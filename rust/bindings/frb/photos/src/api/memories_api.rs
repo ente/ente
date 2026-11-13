@@ -6,6 +6,7 @@ pub use ente_photos::memories::{
     Memory, MemoryBoundary, MemoryFile, MemoryKind, MemoryPerson, OneDay, PeopleActivity,
     PeopleMemory, PeopleMemoryType, Period, ShownClipMemory, ShownPerson, ShownSpecial, ShownTrip,
     SmartMemories, Special, SpecialFormat, ThenAndNow, TimeMemory, TripDetection, TripMemory,
+    TripName,
 };
 use flutter_rust_bridge::frb;
 
@@ -215,9 +216,15 @@ pub struct _Birthday {
 #[frb(mirror(TripMemory))]
 pub struct _TripMemory {
     pub location: Coordinate,
-    pub location_name: Option<String>,
+    pub name: Option<TripName>,
     pub year: i32,
     pub key: String,
+}
+
+#[frb(mirror(TripName))]
+pub enum _TripName {
+    Place(String),
+    Pair { first: String, second: String },
 }
 
 #[frb(mirror(BaseMemory))]
