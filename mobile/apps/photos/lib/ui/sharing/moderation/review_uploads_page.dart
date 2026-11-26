@@ -46,7 +46,6 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
   _View _view = _View.grid;
   (int, int) _result = (0, 0);
   bool _loading = true;
-  bool _allowExit = false;
   String? _error;
   int? _cardStartID;
 
@@ -142,8 +141,10 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
             variant: ButtonComponentVariant.secondary,
             onTap: () {
               Navigator.of(sheetContext).pop();
-              _allowExit = true;
-              Navigator.of(context).pop();
+              setState(() {
+                _queue.retain(const []);
+                _view = _View.grid;
+              });
             },
           ),
         ],
@@ -284,9 +285,8 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
     final colors = context.componentColors;
     return PopScope(
       canPop:
-          _allowExit ||
-          (_queue.choices.isEmpty &&
-              (_view == _View.done || _view == _View.grid)),
+          _queue.choices.isEmpty &&
+          (_view == _View.done || _view == _View.grid),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_view == _View.choices) {
