@@ -917,7 +917,7 @@
     "awaiting_moderator_review": "Awaiting moderator review",
     "remove_upload": "Remove upload",
     "remove_upload_question": "Remove upload?",
-    "remove_upload_explanation": "This permanently deletes the photo.",
+    "remove_upload_explanation": "This photo will be removed from review and won't appear in the album.",
     "uploader_name_hint": "Let everyone know who's sharing these memories",
     "name_placeholder": "Name...",
     "more_details": "More details",
