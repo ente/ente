@@ -285,8 +285,8 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
     return PopScope(
       canPop:
           _allowExit ||
-          _view == _View.done ||
-          (_view == _View.grid && _queue.choices.isEmpty),
+          (_queue.choices.isEmpty &&
+              (_view == _View.done || _view == _View.grid)),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_view == _View.choices) {
@@ -433,14 +433,21 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
                 actions: [
                   SelectionSheetAction(
                     labelText: l10n.reject,
-                    hugeIcon: HugeIcons.strokeRoundedDelete01,
-                    isCritical: true,
+                    iconWidget: HugeIcon(
+                      icon: HugeIcons.strokeRoundedDelete01,
+                      size: 22,
+                      color: colors.warning,
+                    ),
                     onTap: () =>
                         unawaited(_confirmSelected(ReviewChoice.reject)),
                   ),
                   SelectionSheetAction(
                     labelText: l10n.approve,
-                    hugeIcon: HugeIcons.strokeRoundedTick02,
+                    iconWidget: HugeIcon(
+                      icon: HugeIcons.strokeRoundedCheckmarkCircle02,
+                      size: 22,
+                      color: colors.primary,
+                    ),
                     onTap: () =>
                         unawaited(_confirmSelected(ReviewChoice.approve)),
                   ),
@@ -554,7 +561,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
               variant: IconButtonComponentVariant.primary,
               tooltip: l10n.reviewChoices,
               shouldSurfaceExecutionStates: false,
-              icon: const HugeIcon(icon: HugeIcons.strokeRoundedDelete01),
+              icon: const HugeIcon(icon: HugeIcons.strokeRoundedView),
               onTap: queuedCount == 0
                   ? null
                   : () => setState(() => _view = _View.choices),

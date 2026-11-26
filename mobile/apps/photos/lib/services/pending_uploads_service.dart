@@ -89,6 +89,7 @@ class PendingUploadsService {
         file.applyMetadata(
           jsonDecode(utf8.decode(metadata)) as Map<String, dynamic>,
         );
+        file.localID = null;
         final publicMagic = row['pubMagicMetadata'];
         if (publicMagic != null) {
           final decoded = await CryptoUtil.decryptChaCha(
