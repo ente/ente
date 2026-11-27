@@ -25,6 +25,10 @@ impl MemoryBudget {
         allocator::without_budget(work)
     }
 
+    pub(crate) fn with_current<T>(work: impl FnOnce(Option<&Self>) -> T) -> T {
+        allocator::with_current_budget(work)
+    }
+
     pub(crate) fn charge(&self, bytes: usize) {
         let bytes = signed(bytes);
         let used = self
