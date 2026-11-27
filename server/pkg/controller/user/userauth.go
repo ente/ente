@@ -111,9 +111,12 @@ func (c *UserController) SendEmailOTT(context *gin.Context, email string, purpos
 		return stacktrace.Propagate(err, "")
 	}
 	app := auth.GetApp(context)
-	otts, err := c.UserAuthRepo.GetValidOTTs(emailHash, app)
+	otts, latest, err := c.UserAuthRepo.GetValidOTTs(emailHash, app)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
+	}
+	if !config.IsRateLimitDisabled() && latest > time.Microseconds()-OTTResendCooldownInMicroSeconds {
+		return nil
 	}
 	if len(otts) >= OTTActiveCodeLimit {
 		alertMsg := fmt.Sprintf("Too many OTT requests for %s in %d minutes",

@@ -20,6 +20,7 @@ import (
 	timeUtil "github.com/ente/museum/pkg/utils/time"
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
+	"github.com/stretchr/testify/require"
 )
 
 func TestShouldSwallowSendOTTDisclosureErrorAfterLimiter(t *testing.T) {
@@ -199,7 +200,7 @@ func TestSendEmailOTTDoesNotStoreOTTWhenDisclosureErrorSwallowed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to hash email: %v", err)
 	}
-	otts, err := userAuthRepo.GetValidOTTs(emailHash, ente.Photos)
+	otts, _, err := userAuthRepo.GetValidOTTs(emailHash, ente.Photos)
 	if err != nil {
 		t.Fatalf("failed to get valid otts: %v", err)
 	}
@@ -269,7 +270,7 @@ func TestSendEmailOTTBlockedBySendLimiterDoesNotStoreOTT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to hash email: %v", err)
 	}
-	otts, err := userAuthRepo.GetValidOTTs(emailHash, ente.Photos)
+	otts, _, err := userAuthRepo.GetValidOTTs(emailHash, ente.Photos)
 	if err != nil {
 		t.Fatalf("failed to get valid otts: %v", err)
 	}
@@ -303,6 +304,9 @@ func TestSendEmailOTTActiveCapDoesNotTouchSendLimiter(t *testing.T) {
 			t.Fatalf("failed to seed active OTT %d: %v", i, err)
 		}
 	}
+
+	_, err = db.Exec("UPDATE otts SET creation_time = creation_time - 31000000 WHERE email_hash = $1 AND app = $2", emailHash, ente.Photos)
+	require.NoError(t, err)
 
 	limiter := NewOTTSendLimiter()
 	controller := &UserController{
@@ -420,7 +424,7 @@ func TestSendEmailOTTBypassesSendLimiterWhenDisabledLocally(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to hash email %q: %v", email, err)
 			}
-			otts, err := controller.UserAuthRepo.GetValidOTTs(emailHash, ente.Photos)
+			otts, _, err := controller.UserAuthRepo.GetValidOTTs(emailHash, ente.Photos)
 			if err != nil || len(otts) != 1 || otts[0] != "123456" {
 				t.Fatalf("GetValidOTTs(%q) = (%v, %v), want ([123456], nil)", email, otts, err)
 			}

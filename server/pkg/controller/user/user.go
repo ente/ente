@@ -82,6 +82,7 @@ type UserController struct {
 
 const (
 	OTTValidityDurationInMicroSeconds = 60 * 60 * 1000000
+	OTTResendCooldownInMicroSeconds   = 30 * 1000000
 
 	OTTWrongAttemptLimit = 20
 

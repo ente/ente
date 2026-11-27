@@ -105,24 +105,27 @@ func (repo *UserAuthRepository) GetAppsForUser(userID int64) ([]ente.App, error)
 	return apps, nil
 }
 
-func (repo *UserAuthRepository) GetValidOTTs(emailHash string, app ente.App) ([]string, error) {
-	rows, err := repo.DB.Query(`SELECT ott FROM otts WHERE email_hash = $1 AND app = $2 AND expiration_time > $3`,
+func (repo *UserAuthRepository) GetValidOTTs(emailHash string, app ente.App) ([]string, int64, error) {
+	rows, err := repo.DB.Query(`SELECT ott, creation_time FROM otts WHERE email_hash = $1 AND app = $2 AND expiration_time > $3`,
 		emailHash, app, time.Microseconds())
 	if err != nil {
-		return nil, stacktrace.Propagate(err, "")
+		return nil, 0, stacktrace.Propagate(err, "")
 	}
 	defer rows.Close()
 	otts := make([]string, 0)
+	var latest int64
 	for rows.Next() {
 		var ott string
-		err := rows.Scan(&ott)
+		var createdAt int64
+		err := rows.Scan(&ott, &createdAt)
 		if err != nil {
-			return otts, stacktrace.Propagate(err, "")
+			return otts, latest, stacktrace.Propagate(err, "")
 		}
 		otts = append(otts, ott)
+		latest = max(latest, createdAt)
 	}
 
-	return otts, nil
+	return otts, latest, rows.Err()
 }
 
 func (repo *UserAuthRepository) ReserveOTTVerificationAttempt(emailHash string, app ente.App, submittedOTT string, limit int) ([]string, bool, error) {
