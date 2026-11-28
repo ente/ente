@@ -1,1 +1,0 @@
-- Speed up syncing changes to existing photos in large albums.
