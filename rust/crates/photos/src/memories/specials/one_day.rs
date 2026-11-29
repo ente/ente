@@ -1,9 +1,11 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
 
+use ente_location::Coordinate;
+
 use super::{Format, History, special};
 use crate::memories::calendar::{LocalDate, MICROS_PER_DAY, MICROS_PER_HOUR};
-use crate::memories::geo::{Located, mean_location};
+use crate::memories::geo::Located;
 use crate::memories::input::Period;
 use crate::memories::output::{Memory, OneDay, SpecialFormat};
 use crate::memories::photo::Photo;
@@ -72,13 +74,29 @@ impl Day<'_> {
             .any(|member| photo_ids.contains(&member.photo.id))
     }
 
+    fn location(&self) -> Coordinate {
+        let mut latitude_sum = 0.0;
+        let mut longitude_sin_sum = 0.0;
+        let mut longitude_cos_sum = 0.0;
+        for member in &self.members {
+            latitude_sum += member.location.latitude;
+            let (sin, cos) = member.location.longitude.to_radians().sin_cos();
+            longitude_sin_sum += sin;
+            longitude_cos_sum += cos;
+        }
+        Coordinate::new(
+            latitude_sum / self.members.len() as f64,
+            longitude_sin_sum.atan2(longitude_cos_sum).to_degrees(),
+        )
+    }
+
     fn memory(&self, period: Period, places: &Places, selector: &mut Selector) -> Result<Memory> {
         let photos = self.members.iter().map(|member| member.photo).collect();
         Ok(special(
             self.key(),
             SpecialFormat::OneDay(OneDay {
                 date: self.date,
-                location: mean_location(&self.members),
+                location: self.location(),
                 location_name: places.base_name(&self.members),
             }),
             &selector.best_over_time(photos, FRAMES)?,
@@ -273,6 +291,30 @@ mod tests {
             memory.file_ids,
             (1000..1012).chain([1100, 1101]).collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn locates_a_day_with_photos_on_both_sides_of_the_antimeridian() {
+        for longitude in [179.99, -179.99] {
+            let mut travel = travel_day(1000, "2026-04-16", &FULL_DAY, (-16.8, longitude));
+            for file in travel.iter_mut().skip(1).step_by(2) {
+                file.location = Some(Coordinate::new(-16.8, -longitude.signum() * 179.98));
+            }
+
+            let stories = stories(&request(travel), None);
+
+            assert_eq!(stories.len(), 1);
+            let (story, memory) = &stories[0];
+            assert_eq!(story.date, LocalDate::new(2026, 4, 16));
+            assert_eq!(memory.file_ids, (1000..1016).collect::<Vec<_>>());
+            assert!((story.location.latitude + 16.8).abs() < 1e-9);
+            let expected_longitude = -longitude.signum() * 179.995;
+            assert!(
+                (story.location.longitude - expected_longitude).abs() < 1e-9,
+                "expected {expected_longitude}, got {}",
+                story.location.longitude
+            );
+        }
     }
 
     #[test]

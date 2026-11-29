@@ -40,7 +40,8 @@ class Daylight {
     final cosHourAngle = -tan(latitude * pi / 180) * tan(declination);
     final halfDay = acos(cosHourAngle.clamp(-1.0, 1.0)) * 180 / pi * 4;
     final noon = 720 - 4 * longitude - equationOfTime + utcOffset.inMinutes;
-    return Daylight(noon - halfDay, noon + halfDay);
+    final localNoon = noon % _minutesPerDay;
+    return Daylight(localNoon - halfDay, localNoon + halfDay);
   }
 
   bool isUp(double minute) {
