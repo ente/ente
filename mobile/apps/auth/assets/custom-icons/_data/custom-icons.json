@@ -3116,6 +3116,12 @@
     {
       "title": "Zyxel Nebula",
       "slug": "zyxel-nebula"
-    }
+    },
+	    {
+    "title": "SoFi",
+    "slug": "sofi",
+    "hex": "00A2C7",
+    "altNames": ["SoFi Bank", "Social Finance"]
+  }
   ]
 }
