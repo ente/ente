@@ -52,8 +52,8 @@ func (repo *UserAuthRepository) RemoveOTT(emailHash string, ott string, app ente
 }
 
 func (repo *UserAuthRepository) RemoveExpiredOTTs() error {
-	_, err := repo.DB.Exec(`DELETE FROM otts WHERE creation_time <= $1`,
-		time.MicrosecondsBeforeDays(1))
+	_, err := repo.DB.Exec(`DELETE FROM otts WHERE expiration_time <= $1`,
+		time.MicrosecondsBeforeMinutes(23*60))
 	return stacktrace.Propagate(err, "")
 }
 

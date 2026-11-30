@@ -394,7 +394,7 @@ func TestRemoveExpiredOTTsKeepsCodesForADay(t *testing.T) {
 		if err := userAuthRepo.AddOTT(emailHash, ente.Photos, ott, timeUtil.Microseconds()); err != nil {
 			t.Fatalf("failed to seed OTT %s: %v", ott, err)
 		}
-		if _, err := db.Exec(`UPDATE otts SET creation_time = creation_time - $3 WHERE email_hash = $1 AND ott = $2`,
+		if _, err := db.Exec(`UPDATE otts SET creation_time = creation_time - $3, expiration_time = expiration_time - $3 WHERE email_hash = $1 AND ott = $2`,
 			emailHash, ott, age.Microseconds()); err != nil {
 			t.Fatalf("failed to age OTT %s: %v", ott, err)
 		}
