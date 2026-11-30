@@ -63,15 +63,51 @@ pub async fn create_account_for_app(
     email_prefix: &str,
     client_package: &str,
 ) -> TestResult<TestAccount> {
+    let account = signup_without_srp(endpoint, email_prefix, client_package).await?;
+    let client =
+        accounts_client(endpoint, client_package)?.with_auth_token(account.auth_token.clone());
+    let kek = Key::try_from_slice(&b64::decode(KEK)?)?;
+    let srp_user_id = Uuid::new_v4();
+    let login_key = kdf::derive_login_key(&kek);
+    let srp_setup = generate_srp_setup_with_login_key(&login_key, &srp_user_id.to_string())?;
+    let mut srp_session = SrpSession::new(
+        &srp_user_id.to_string(),
+        &srp_setup.srp_salt,
+        &srp_setup.login_sub_key,
+    )?;
+    let response = client
+        .setup_srp(&SetupSrpRequest {
+            srp_user_id: srp_user_id.to_string(),
+            srp_salt: b64::encode(&srp_setup.srp_salt),
+            srp_verifier: b64::encode(&srp_setup.srp_verifier),
+            srp_a: b64::encode(&pad_left(&srp_session.public_a(), 512)),
+        })
+        .await?;
+    let srp_m1 = b64::encode(&srp_session.compute_m1(&b64::decode(&response.srp_b)?)?);
+    let complete = client
+        .complete_srp_setup(&response.setup_id, &srp_m1)
+        .await?;
+    srp_session.verify_m2(&b64::decode(&complete.srp_m2)?)?;
+    Ok(account)
+}
+
+pub async fn create_account_without_srp(
+    endpoint: &str,
+    email_prefix: &str,
+) -> TestResult<TestAccount> {
+    signup_without_srp(endpoint, email_prefix, "io.ente.photos").await
+}
+
+async fn signup_without_srp(
+    endpoint: &str,
+    email_prefix: &str,
+    client_package: &str,
+) -> TestResult<TestAccount> {
     let email = format!(
         "{email_prefix}-{}{HARDCODED_OTT_EMAIL_SUFFIX}",
         Uuid::new_v4()
     );
-    let client = AccountsClient::new(
-        AccountsClientConfig::new(client_package)
-            .with_origin(endpoint.to_string())
-            .with_user_agent("ente-tests"),
-    )?;
+    let client = accounts_client(endpoint, client_package)?;
     client.send_otp(&email, "signup", false).await?;
     let verification = client
         .verify_email(&email, HARDCODED_OTT, Some("testAccount"))
@@ -114,28 +150,6 @@ pub async fn create_account_for_app(
         .set_user_key_attributes(key_attributes.clone())
         .await?;
 
-    let srp_user_id = Uuid::new_v4();
-    let login_key = kdf::derive_login_key(&kek);
-    let srp_setup = generate_srp_setup_with_login_key(&login_key, &srp_user_id.to_string())?;
-    let mut srp_session = SrpSession::new(
-        &srp_user_id.to_string(),
-        &srp_setup.srp_salt,
-        &srp_setup.login_sub_key,
-    )?;
-    let response = client
-        .setup_srp(&SetupSrpRequest {
-            srp_user_id: srp_user_id.to_string(),
-            srp_salt: b64::encode(&srp_setup.srp_salt),
-            srp_verifier: b64::encode(&srp_setup.srp_verifier),
-            srp_a: b64::encode(&pad_left(&srp_session.public_a(), 512)),
-        })
-        .await?;
-    let srp_m1 = b64::encode(&srp_session.compute_m1(&b64::decode(&response.srp_b)?)?);
-    let complete = client
-        .complete_srp_setup(&response.setup_id, &srp_m1)
-        .await?;
-    srp_session.verify_m2(&b64::decode(&complete.srp_m2)?)?;
-
     Ok(TestAccount {
         email,
         password: PASSWORD.into(),
@@ -155,6 +169,14 @@ pub fn current_totp(secret: &str) -> TestResult<String> {
         30,
         6,
         otp::Algorithm::Sha1,
+    )?)
+}
+
+fn accounts_client(endpoint: &str, client_package: &str) -> TestResult<AccountsClient> {
+    Ok(AccountsClient::new(
+        AccountsClientConfig::new(client_package)
+            .with_origin(endpoint.to_string())
+            .with_user_agent("ente-tests"),
     )?)
 }
 

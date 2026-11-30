@@ -2437,6 +2437,7 @@ dependencies = [
  "ente-test-support",
  "getrandom 0.4.3",
  "hex",
+ "log",
  "mockito",
  "serde",
  "serde_json",
