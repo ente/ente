@@ -23,49 +23,47 @@ extension DeviceFiles on FilesDB {
         SqliteAsyncConflictAlgorithm.ignore,
   }) async {
     debugPrint("Inserting missing PathIDToLocalIDMapping");
-    final parameterSets = <List<Object?>>[];
-    int batchCounter = 0;
-    for (MapEntry e in mappingToAdd.entries) {
-      final String pathID = e.key;
-      for (String localID in e.value) {
-        parameterSets.add([localID, pathID]);
-        batchCounter++;
-
-        if (batchCounter == 400) {
-          await _insertBatch(parameterSets, conflictAlgorithm);
-          parameterSets.clear();
-          batchCounter = 0;
-        }
-      }
-    }
-    await _insertBatch(parameterSets, conflictAlgorithm);
-    parameterSets.clear();
-    batchCounter = 0;
+    await _writeMappingInChunks(
+      mappingToAdd,
+      (parameterSets) => _insertBatch(parameterSets, conflictAlgorithm),
+    );
   }
 
   Future<void> deletePathIDToLocalIDMapping(
     Map<String, Set<String>> mappingsToRemove,
   ) async {
     debugPrint("removing PathIDToLocalIDMapping");
-    final parameterSets = <List<Object?>>[];
-    int batchCounter = 0;
-    for (MapEntry e in mappingsToRemove.entries) {
-      final String pathID = e.key;
+    await _writeMappingInChunks(mappingsToRemove, _deleteBatch);
+  }
 
-      for (String localID in e.value) {
+  // Each batch is its own write transaction. Writing in local ID order keeps
+  // every batch within a narrow range of the device_files indexes, so large
+  // batches stay cheap to commit and other writers wait at most one batch.
+  Future<void> _writeMappingInChunks(
+    Map<String, Set<String>> pathIDToLocalIDs,
+    Future<void> Function(List<List<Object?>> parameterSets) writeBatch,
+  ) async {
+    const batchSize = 10000;
+    final pathIDsByLocalID = <String, List<String>>{};
+    for (final entry in pathIDToLocalIDs.entries) {
+      for (final localID in entry.value) {
+        (pathIDsByLocalID[localID] ??= []).add(entry.key);
+      }
+    }
+    final localIDs = pathIDsByLocalID.keys.toList()..sort();
+    var parameterSets = <List<Object?>>[];
+    for (final localID in localIDs) {
+      for (final pathID in pathIDsByLocalID[localID]!) {
         parameterSets.add([localID, pathID]);
-        batchCounter++;
-
-        if (batchCounter == 400) {
-          await _deleteBatch(parameterSets);
-          parameterSets.clear();
-          batchCounter = 0;
+        if (parameterSets.length == batchSize) {
+          await writeBatch(parameterSets);
+          parameterSets = [];
         }
       }
     }
-    await _deleteBatch(parameterSets);
-    parameterSets.clear();
-    batchCounter = 0;
+    if (parameterSets.isNotEmpty) {
+      await writeBatch(parameterSets);
+    }
   }
 
   Future<Map<String, int>> getDevicePathIDToImportedFileCount() async {

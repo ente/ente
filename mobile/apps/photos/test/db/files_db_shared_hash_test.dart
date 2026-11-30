@@ -2,6 +2,7 @@ import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
 import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
+import "package:photos/db/device_files_db.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
@@ -95,6 +96,30 @@ void main() {
       "UPDATE files SET uploaded_file_id = NULL WHERE collection_id = 20",
     );
     expect(await files.getUploadedFile(1, 20), isNull);
+  });
+
+  test("writes and removes device album mappings across chunks", () async {
+    final db = await files.sqliteAsyncDB;
+    await db.execute("DELETE FROM device_files");
+    await db.execute(
+      "INSERT INTO device_files (id, path_id) VALUES ('a-0', 'album-a')",
+    );
+    final mappings = {
+      for (final album in ["a", "b", "c"])
+        "album-$album": {for (var i = 0; i < 7001; i++) "$album-$i"},
+    };
+
+    await files.insertPathIDToLocalIDMapping(mappings);
+    expect(await files.getDevicePathIDToLocalIDMap(), mappings);
+
+    await files.deletePathIDToLocalIDMapping({
+      "album-a": mappings["album-a"]!,
+      "album-b": {for (var i = 1; i < 7001; i++) "b-$i"},
+    });
+    expect(await files.getDevicePathIDToLocalIDMap(), {
+      "album-b": {"b-0"},
+      "album-c": mappings["album-c"],
+    });
   });
 }
 
