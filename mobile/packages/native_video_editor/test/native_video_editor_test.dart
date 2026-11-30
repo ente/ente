@@ -218,6 +218,40 @@ void main() {
     expect(lastCall?.arguments, containsPair('speed', 0.25));
   });
 
+  test('processing sends optional maxHeight and videoBitrate', () async {
+    await NativeVideoEditor.processVideo(
+      inputPath: input.path,
+      outputPath: '${directory.path}/smaller.mp4',
+      maxHeight: 720,
+      videoBitrate: 2000000,
+    );
+
+    expect(lastCall?.arguments, containsPair('maxHeight', 720));
+    expect(lastCall?.arguments, containsPair('videoBitrate', 2000000));
+  });
+
+  test('processing rejects non-positive maxHeight or videoBitrate', () async {
+    lastCall = null;
+
+    await expectLater(
+      NativeVideoEditor.processVideo(
+        inputPath: input.path,
+        outputPath: '${directory.path}/bad-height.mp4',
+        maxHeight: 0,
+      ),
+      throwsArgumentError,
+    );
+    await expectLater(
+      NativeVideoEditor.processVideo(
+        inputPath: input.path,
+        outputPath: '${directory.path}/bad-bitrate.mp4',
+        videoBitrate: -1,
+      ),
+      throwsArgumentError,
+    );
+    expect(lastCall, isNull);
+  });
+
   test('processing result must match the requested output path', () async {
     processResultOverride = {
       'outputPath': '${directory.path}/wrong.mp4',

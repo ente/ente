@@ -243,6 +243,17 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
             result(flutterError("INVALID_ARGS", message: "Invalid arguments"))
             return
         }
+        if (args["maxHeight"] != nil && !(args["maxHeight"] is NSNull))
+            || (args["videoBitrate"] != nil && !(args["videoBitrate"] is NSNull))
+        {
+            result(
+                flutterError(
+                    "UNSUPPORTED",
+                    message: "Resolution and bitrate limits are not supported on iOS"
+                )
+            )
+            return
+        }
         let request: VideoEditRequest
         do {
             request = try makeEditRequest(args: args)

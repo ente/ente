@@ -158,8 +158,17 @@ class FileBottomBarState extends State<FileBottomBar> {
           child: FileShareButton(
             key: shareButtonKey,
             canSendLink: file.isUploaded && file.isOwner && !isFileHidden,
+            shareOptionsEnabled: flagService.shareOptions,
+            getDefaultShareMode: localSettings.getShareModeDefault,
+            onSaveDefaultShareMode: localSettings.setShareModeDefault,
             onSendFile: () =>
                 share(context, [file], shareButtonKey: shareButtonKey),
+            onSendFileWithMode: (mode) => share(
+              context,
+              [file],
+              shareButtonKey: shareButtonKey,
+              mode: mode,
+            ),
             onSendLink: () => _sendLink(file),
           ),
         ),

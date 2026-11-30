@@ -54,6 +54,25 @@ enum DeletePreference {
   }
 }
 
+enum ShareMode {
+  withoutMetadata("without_metadata"),
+  smaller("smaller"),
+  original("original");
+
+  const ShareMode(this._serializedValue);
+
+  final String _serializedValue;
+
+  static ShareMode? _fromSerializedValue(String? value) {
+    return switch (value) {
+      "without_metadata" => withoutMetadata,
+      "smaller" => smaller,
+      "original" => original,
+      _ => null,
+    };
+  }
+}
+
 class LocalSettings {
   static const kCollectionSortPref = "collection_sort_pref";
   static const kGalleryGroupType = "gallery_group_type";
@@ -112,6 +131,7 @@ class LocalSettings {
   static const _kLocalGalleryOnboardingPending =
       "ls.local_gallery_onboarding_pending";
   static const _kDeletePreference = "delete_preference";
+  static const _kShareModeDefault = "share_mode_default_v1";
   static const _kSharedPhotoLocationWarningDismissed =
       "shared_photo_location_warning_dismissed";
   static const _kMediaManagementHintDeleteAttempts =
@@ -758,6 +778,21 @@ class LocalSettings {
       await _prefs.remove(_kDeletePreference);
     } else {
       await _prefs.setString(_kDeletePreference, preference._serializedValue);
+    }
+  }
+
+  ShareMode? getShareModeDefault() {
+    if (!_prefs.containsKey(_kShareModeDefault)) {
+      return null;
+    }
+    return ShareMode._fromSerializedValue(_prefs.getString(_kShareModeDefault));
+  }
+
+  Future<void> setShareModeDefault(ShareMode? mode) async {
+    if (mode == null) {
+      await _prefs.remove(_kShareModeDefault);
+    } else {
+      await _prefs.setString(_kShareModeDefault, mode._serializedValue);
     }
   }
 

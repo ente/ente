@@ -71,8 +71,18 @@ impl DecodedDynamicImage {
         self,
         orient: impl FnOnce(DynamicImage, Option<Orientation>) -> DynamicImage,
     ) -> DecodedImage {
+        self.into_oriented_rgb_with(false, orient)
+    }
+
+    fn into_oriented_rgb_with(
+        self,
+        composite_white: bool,
+        orient: impl FnOnce(DynamicImage, Option<Orientation>) -> DynamicImage,
+    ) -> DecodedImage {
         let (image, orientation) = self.into_srgb();
-        let image = if image.color().bytes_per_pixel() > 3 {
+        let image = if composite_white && image.color().has_alpha() {
+            composite_onto_white(image)
+        } else if image.color().bytes_per_pixel() > 3 {
             DynamicImage::ImageRgb8(image.into_rgb8())
         } else {
             image
@@ -86,6 +96,20 @@ impl DecodedDynamicImage {
             rgb: oriented.into_raw(),
         }
     }
+}
+
+fn composite_onto_white(image: DynamicImage) -> DynamicImage {
+    let rgba = image.into_rgba8();
+    let (width, height) = rgba.dimensions();
+    let mut rgb = image::RgbImage::new(width, height);
+    for (src, dst) in rgba.pixels().zip(rgb.pixels_mut()) {
+        let a = u32::from(src[3]);
+        let bg = 255 * (255 - a) + 127;
+        dst[0] = ((u32::from(src[0]) * a + bg) / 255) as u8;
+        dst[1] = ((u32::from(src[1]) * a + bg) / 255) as u8;
+        dst[2] = ((u32::from(src[2]) * a + bg) / 255) as u8;
+    }
+    DynamicImage::ImageRgb8(rgb)
 }
 
 pub fn decode_image_from_path(image_path: &str) -> ImageResult<DecodedImage> {
@@ -122,6 +146,15 @@ pub fn decode_image_from_bytes(image_bytes: &[u8]) -> ImageResult<DecodedImage> 
     Ok(decoded_dynamic.into_oriented_rgb(|image, orientation| {
         orient_decoded_image_from_bytes(image, image_bytes, orientation)
     }))
+}
+
+pub fn decode_image_from_bytes_on_white(image_bytes: &[u8]) -> ImageResult<DecodedImage> {
+    let decoded_dynamic = decode_bytes_with_image_crate(image_bytes)?;
+    Ok(
+        decoded_dynamic.into_oriented_rgb_with(true, |image, orientation| {
+            orient_decoded_image_from_bytes(image, image_bytes, orientation)
+        }),
+    )
 }
 
 fn decode_bytes_with_image_crate(image_bytes: &[u8]) -> ImageResult<DecodedDynamicImage> {
@@ -1157,5 +1190,20 @@ mod tests {
             decode_image_from_bytes(&ANIMATED_8192X8192_JXL_PREFIX),
             Err(ImageError::TooLarge(_))
         ));
+    }
+
+    #[test]
+    fn decode_image_from_bytes_on_white_composites_alpha_without_changing_shared_decode() {
+        let rgba: [u8; 12] = [12, 34, 56, 0, 0, 0, 0, 128, 20, 80, 200, 255];
+        let mut png = Vec::new();
+        PngEncoder::new(&mut png)
+            .write_image(&rgba, 3, 1, ColorType::Rgba8.into())
+            .unwrap();
+
+        let on_white = super::decode_image_from_bytes_on_white(&png).unwrap();
+        assert_eq!(on_white.rgb, [255, 255, 255, 127, 127, 127, 20, 80, 200]);
+
+        let shared = decode_image_from_bytes(&png).unwrap();
+        assert_eq!(shared.rgb, [12, 34, 56, 0, 0, 0, 20, 80, 200]);
     }
 }

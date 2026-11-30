@@ -192,3 +192,8 @@ opt-level = 3
 
 [profile.dev.package.ente-vecdb]
 opt-level = 3
+
+# rav1d's debug borrow checks capture a backtrace per buffer borrow, so an AVIF decode takes hours.
+[profile.dev.package.rav1d]
+debug-assertions = false
+opt-level = 3

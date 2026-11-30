@@ -14,6 +14,7 @@ class SelectionSheetAction {
   const SelectionSheetAction({
     required this.labelText,
     required this.onTap,
+    this.onLongPress,
     this.hugeIcon,
     this.iconWidget,
     this.shouldShow = true,
@@ -24,6 +25,7 @@ class SelectionSheetAction {
 
   final String labelText;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final List<List<dynamic>>? hugeIcon;
   final Widget? iconWidget;
   final bool shouldShow;
@@ -877,6 +879,7 @@ class _SheetAction extends StatelessWidget {
       enabled: action.onTap != null,
       child: InkWell(
         onTap: action.onTap,
+        onLongPress: action.onLongPress,
         borderRadius: isRow ? null : BorderRadius.circular(Radii.md),
         child: SizedBox(
           height: height,
