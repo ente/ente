@@ -102,11 +102,13 @@ void main() {
     final db = await files.sqliteAsyncDB;
     await db.execute("DELETE FROM device_files");
     await db.execute(
-      "INSERT INTO device_files (id, path_id) VALUES ('a-0', 'album-a')",
+      "INSERT INTO device_files (id, path_id) VALUES ('0', 'album-a')",
     );
+    final shared = {for (var i = 0; i < 7001; i++) "$i"};
     final mappings = {
-      for (final album in ["a", "b", "c"])
-        "album-$album": {for (var i = 0; i < 7001; i++) "$album-$i"},
+      "album-a": shared,
+      "album-b": shared,
+      "album-c": {for (var i = 0; i < 7001; i++) "c-$i"},
     };
 
     await files.insertPathIDToLocalIDMapping(mappings);
@@ -114,10 +116,10 @@ void main() {
 
     await files.deletePathIDToLocalIDMapping({
       "album-a": mappings["album-a"]!,
-      "album-b": {for (var i = 1; i < 7001; i++) "b-$i"},
+      "album-b": {for (var i = 1; i < 7001; i++) "$i"},
     });
     expect(await files.getDevicePathIDToLocalIDMap(), {
-      "album-b": {"b-0"},
+      "album-b": {"0"},
       "album-c": mappings["album-c"],
     });
   });
