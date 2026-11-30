@@ -36,9 +36,7 @@ extension DeviceFiles on FilesDB {
     await _writeMappingInChunks(mappingsToRemove, _deleteBatch);
   }
 
-  // Each batch is its own write transaction. Writing in local ID order keeps
-  // every batch within a narrow range of the device_files indexes, so large
-  // batches stay cheap to commit and other writers wait at most one batch.
+  // Sorted by local ID so each batch touches a narrow index range.
   Future<void> _writeMappingInChunks(
     Map<String, Set<String>> pathIDToLocalIDs,
     Future<void> Function(List<List<Object?>> parameterSets) writeBatch,
@@ -50,14 +48,11 @@ extension DeviceFiles on FilesDB {
       for (final localID in entry.value) {
         (pathIDsByLocalID[localID] ??= []).add(entry.key);
         if (++grouped % batchSize == 0) {
-          // Large libraries have hundreds of thousands of mappings; let the
-          // UI run between slices instead of grouping them all in one go.
           await Future<void>.delayed(Duration.zero);
         }
       }
     }
     final localIDs = pathIDsByLocalID.length > batchSize
-        // Sorting 100k IDs takes ~100 ms; keep it off the UI isolate.
         ? await compute(_sortedIDs, pathIDsByLocalID.keys.toList())
         : (pathIDsByLocalID.keys.toList()..sort());
     var parameterSets = <List<Object?>>[];
