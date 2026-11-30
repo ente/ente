@@ -1,1 +1,0 @@
-- Fixed inline text selection staying unavailable after a Live Photo or Motion Photo finishes loading.
