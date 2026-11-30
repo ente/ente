@@ -68,10 +68,10 @@ impl<S> PromptCache<S> {
         }
     }
 
-    pub(super) fn divergence(&self) -> Option<usize> {
+    pub(super) fn checkpoint_position(&self, mark: Mark) -> Option<usize> {
         self.checkpoints
             .iter()
-            .find(|saved| saved.mark == Mark::Divergence)
+            .find(|saved| saved.mark == mark)
             .map(|saved| saved.pos)
     }
 

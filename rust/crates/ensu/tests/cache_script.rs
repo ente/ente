@@ -285,6 +285,7 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
     let mut previous_chat = None;
     let mut previous_task_change = None;
     let mut previous_summary_swap = None;
+    let mut previous_grounded = None;
     let mut first_prompt_tokens = 0;
     for (index, step) in steps.iter().enumerate() {
         let turn = index + 1;
@@ -531,6 +532,14 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
                     pass.redecoded
                 );
             }
+            if label == "different_grounded" && !cache_stats.rewindable {
+                let checkpoint = previous_grounded.unwrap();
+                assert!(
+                    pass.reused >= checkpoint as i32,
+                    "step {turn} reused {} tokens and the previous grounded question began at {checkpoint}",
+                    pass.reused,
+                );
+            }
             if label == "same_grounding" {
                 assert!(
                     pass.redecoded <= 64,
@@ -577,6 +586,11 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
         };
         previous_chat = if label == "chat" && calls.is_empty() {
             passes.first().map(|pass| (turn, pass.prompt_tokens))
+        } else {
+            None
+        };
+        previous_grounded = if label == "grounded" {
+            cache_stats.turn_start
         } else {
             None
         };

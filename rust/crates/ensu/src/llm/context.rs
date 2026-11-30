@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use super::ExecutionControl;
-use super::cache::PromptCache;
+use super::cache::{Mark, PromptCache};
 use super::execution::ExecutionContext;
 use super::generate::{JobGuard, Tail, generate_pass, register_job};
 use super::model::ModelRef;
@@ -27,7 +27,7 @@ use super::{
 pub struct Context {
     worker: Worker<LocalContext>,
     context_size: u32,
-    supports_partial_prompt_reuse: bool,
+    rewindable: bool,
     supports_tools: bool,
 }
 
@@ -39,6 +39,7 @@ pub struct PromptCacheStats {
     pub rewindable: bool,
     pub checkpoints: usize,
     pub checkpoint_bytes: usize,
+    pub turn_start: Option<usize>,
     pub divergence: Option<usize>,
 }
 
@@ -47,22 +48,17 @@ impl Context {
         initialize: impl FnOnce() -> Result<LocalContext, Error> + Send + 'static,
     ) -> Result<ContextRef, Error> {
         let worker = Worker::spawn(initialize)?;
-        let (context_size, supports_partial_prompt_reuse, supports_tools) =
-            worker.call(|context| {
-                let supports_partial_prompt_reuse =
-                    context.with_model(|model| Ok(!model.is_recurrent() && !model.is_hybrid()))?;
-                let supports_tools =
-                    context.with_model(|model| Ok(super::template::supports_tools(model)))?;
-                Ok((
-                    context.context_size(),
-                    supports_partial_prompt_reuse,
-                    supports_tools,
-                ))
-            })?;
+        let (context_size, rewindable, supports_tools) = worker.call(|context| {
+            let rewindable =
+                context.with_model(|model| Ok(!model.is_recurrent() && !model.is_hybrid()))?;
+            let supports_tools =
+                context.with_model(|model| Ok(super::template::supports_tools(model)))?;
+            Ok((context.context_size(), rewindable, supports_tools))
+        })?;
         Ok(Arc::new(Self {
             worker,
             context_size,
-            supports_partial_prompt_reuse,
+            rewindable,
             supports_tools,
         }))
     }
@@ -120,7 +116,8 @@ impl Context {
     }
 
     pub fn supports_partial_prompt_reuse(&self) -> bool {
-        self.supports_partial_prompt_reuse
+        // The supported native templates mark turn boundaries for hybrid checkpoints.
+        self.rewindable || self.supports_tools
     }
 
     pub fn supports_tools(&self) -> bool {
@@ -128,7 +125,7 @@ impl Context {
     }
 
     pub fn prompt_cache_stats(&self) -> Result<PromptCacheStats, Error> {
-        let rewindable = self.supports_partial_prompt_reuse();
+        let rewindable = self.rewindable;
         self.worker.call(move |context| {
             let state = lock(&context.state);
             Ok(PromptCacheStats {
@@ -136,7 +133,8 @@ impl Context {
                 rewindable,
                 checkpoints: state.prompt_cache.checkpoint_count(),
                 checkpoint_bytes: state.prompt_cache.checkpoint_bytes(),
-                divergence: state.prompt_cache.divergence(),
+                turn_start: state.prompt_cache.checkpoint_position(Mark::TurnStart),
+                divergence: state.prompt_cache.checkpoint_position(Mark::Divergence),
             })
         })
     }
