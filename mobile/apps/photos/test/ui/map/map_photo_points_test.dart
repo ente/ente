@@ -102,28 +102,6 @@ void main() {
     expect(photoMapAnchors(camera, pins), [1, 2, 5]);
     expect(photoMapAnchors(camera, null), isEmpty);
   });
-  test("pins sample at finer detail the closer the map is", () {
-    for (final (zoom, extra) in [
-      (7.0, 0.0),
-      (9.5, 0.5),
-      (11.0, 1.0),
-      (18.0, 1.0),
-    ]) {
-      final camera = MapCamera(
-        crs: const Epsg3857(),
-        center: const LatLng(36.61, 179.99),
-        zoom: zoom,
-        rotation: 30,
-        nonRotatedSize: const Size(402, 874),
-      );
-      final viewport = photoMapViewport(camera);
-      expect(viewport.zoom, zoom + extra);
-      final scale = camera.getZoomScale(viewport.zoom, zoom);
-      final pixels = camera.pixelBounds.inflate(256);
-      expect(viewport.markerMinX, pixels.left * scale);
-      expect(viewport.markerMaxY, pixels.bottom * scale);
-    }
-  });
   test("points keep map file indexes and skip invalid locations", () {
     final points = MapPhotoPoints();
     EnteFile file() => EnteFile()

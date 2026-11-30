@@ -288,7 +288,7 @@ class MapPlaceRow extends StatelessWidget {
         subtitle = strings.placesCount(count: country.places.length);
       }
     } else {
-      title = strings.allPlaces;
+      title = strings.yourMap;
       subtitle = strings.countriesCount(count: places!.all.places.length);
     }
     final stack = photos?.take(3).toList() ?? const <EnteFile>[];
@@ -421,9 +421,7 @@ class MapPlaceRow extends StatelessWidget {
                                 ),
                               ),
                             Text(
-                              photos == null
-                                  ? strings.photos
-                                  : strings.photosNoun(count: photos.length),
+                              strings.photos,
                               style: TextStyles.mini.copyWith(
                                 color: colors.textLight,
                               ),
@@ -596,7 +594,7 @@ class _MapPlacesListState extends State<MapPlacesList> {
             Spacing.md,
           ),
           child: TextInputComponent(
-            hintText: strings.searchPlaces,
+            hintText: strings.search,
             prefix: const HugeIcon(
               icon: HugeIcons.strokeRoundedSearch01,
               size: IconSizes.small,
@@ -637,7 +635,7 @@ class _MapPlacesListState extends State<MapPlacesList> {
                           ]
                         : [
                             MenuComponent(
-                              title: strings.allPlaces,
+                              title: strings.yourMap,
                               titleBold: true,
                               leading: const HugeIcon(
                                 icon: HugeIcons.strokeRoundedGlobe02,

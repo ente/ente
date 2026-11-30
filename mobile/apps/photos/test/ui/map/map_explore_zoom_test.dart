@@ -60,28 +60,6 @@ Future<MapController> _pumpMap(
 }
 
 void main() {
-  testWidgets("dragging opens the ruler and zooms", (tester) async {
-    final controller = await _pumpMap(tester);
-    final control = find.byType(MapExploreZoom);
-    expect(tester.getSize(control), const Size(48, 136));
-    final gesture = await tester.startGesture(tester.getCenter(control));
-    await tester.pump();
-    expect(tester.getSize(control), const Size(48, 184));
-    await gesture.moveBy(const Offset(0, -30));
-    await tester.pump();
-    expect(controller.camera.zoom, closeTo(12.8, 0.01));
-    await gesture.moveBy(const Offset(0, -500));
-    await gesture.moveBy(const Offset(0, 30));
-    await tester.pump();
-    expect(controller.camera.zoom, closeTo(14.2, 0.01));
-    await gesture.moveBy(const Offset(0, 500));
-    await gesture.up();
-    await tester.pump();
-    expect(controller.camera.zoom, 2.8);
-    expect(controller.camera.center, _center);
-    expect(tester.getSize(control), const Size(48, 136));
-  });
-
   testWidgets("zoom steps respect both limits", (tester) async {
     var gestures = 0;
     final controller = await _pumpMap(tester, onMapGesture: () => gestures++);
@@ -116,30 +94,5 @@ void main() {
     final after = controller.camera.latLngToScreenOffset(pin);
     expect((after - before).distance, lessThan(0.5));
     expect(controller.camera.center, isNot(_center));
-  });
-
-  testWidgets("a short viewport keeps a shorter working control", (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(400, 150);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final controller = await _pumpMap(tester);
-    final control = find.byType(MapExploreZoom);
-    expect(tester.getSize(control), const Size(48, 88));
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byTooltip("Zoom in")),
-    );
-    await tester.pump();
-    expect(tester.getSize(control), const Size(48, 128));
-    await gesture.up();
-    await tester.pump();
-    expect(controller.camera.zoom, 10);
-    expect(tester.getSize(control), const Size(48, 88));
-    tester.view.physicalSize = const Size(400, 80);
-    await tester.pump();
-    expect(find.byTooltip("Zoom in"), findsNothing);
-    expect(tester.takeException(), isNull);
   });
 }

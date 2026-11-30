@@ -1,1 +1,1 @@
-- Explore photos on the map and zoom from a region down to a single photo. Tap the place name to jump to a country or city, or search for one, and pull up the gallery to see photos in the visible area. When there are none, jump to the nearest photos. Swipe between photos and return to where the last one was taken.
+- Redesigned the map: jump to a country or city, pull up the photos in view, and go to the nearest photos when there are none.
