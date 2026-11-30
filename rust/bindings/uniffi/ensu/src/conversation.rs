@@ -199,11 +199,11 @@ impl ConversationPreparation {
             &core::LocalTimeZone,
         )
         .map_err(error)?;
-        let mut effects = NativeEffects {
+        let host = MobileHost {
             owner: self,
-            snapshot: &mut snapshot,
             callback,
         };
+        let mut effects = core::ContextEffects::new(&self.context, &self.db, &mut snapshot, host);
         let turn = Arc::new(draft.prepare(Some(self.grounding.clone()), &mut effects)?);
         let tools = turn.tools().map(|_| Arc::new(LlmToolRequest(turn.clone())));
         Ok(PreparedWork {
@@ -290,113 +290,29 @@ impl ConversationPreparation {
     }
 }
 
-struct NativeEffects<'a> {
+struct MobileHost<'a> {
     owner: &'a ConversationPreparation,
-    snapshot: &'a mut db::chat::ConversationSnapshot,
     callback: &'a dyn ConversationProgressCallback,
 }
 
-impl core::Effects for NativeEffects<'_> {
-    fn supports_partial_prompt_reuse(&self) -> bool {
-        self.owner.context.supports_partial_prompt_reuse()
+impl core::TurnHost for MobileHost<'_> {
+    fn cancelled(&self) -> bool {
+        self.owner.cancelled.load(Ordering::Acquire)
     }
 
-    fn supports_tools(&self) -> bool {
-        self.owner.context.supports_tools()
+    fn progress(&self, _: core::SummaryProgress) {
+        self.callback.on_progress();
     }
 
     fn prefer_large_summary_chunks(&self) -> bool {
         self.callback.prefer_large_summary_chunks()
     }
 
-    fn check_current(&mut self) -> Result<(), core::PrepareError> {
-        self.check_cancelled()?;
-        if !self
-            .owner
-            .db
-            .conversation_snapshot_matches(self.snapshot)
-            .map_err(|cause| core::PrepareError::Backend(cause.to_string()))?
-        {
-            return Err(core::PrepareError::Stale);
-        }
-        Ok(())
+    fn summary_job(&self, job_id: llm::JobId) {
+        self.owner.summary_job.store(job_id, Ordering::Release);
     }
 
-    fn check_cancelled(&mut self) -> Result<(), core::PrepareError> {
-        if self.owner.cancelled.load(Ordering::Acquire) {
-            return Err(core::PrepareError::Cancelled);
-        }
-        Ok(())
-    }
-
-    fn measure(
-        &mut self,
-        messages: &[llm::ChatMessage],
-        tools: Option<&llm::ToolRequest>,
-    ) -> Result<usize, core::PrepareError> {
-        self.owner
-            .context
-            .measure_text_chat_prompt(&llm::ChatRequest {
-                messages: messages.to_vec(),
-                tools: tools.cloned(),
-                ..Default::default()
-            })
-            .map_err(|cause| core::PrepareError::Backend(cause.to_string()))
-    }
-
-    fn summarize(
-        &mut self,
-        messages: Vec<llm::ChatMessage>,
-        output: usize,
-    ) -> Result<(String, llm::FinishReason), core::PrepareError> {
-        self.check_current()?;
-        self.callback.on_progress();
-        self.check_cancelled()?;
-        let prompt_tokens = self.measure(&messages, None)?;
-        let generation = core::summary_request(messages, output, prompt_tokens)?;
-        let mut text = String::new();
-        let result = self
-            .owner
-            .context
-            .generate_chat_stream(generation, &mut |event| {
-                if let llm::GenerationEvent::PromptProgress { job_id, .. }
-                | llm::GenerationEvent::Text { job_id, .. } = &event
-                {
-                    self.owner.summary_job.store(*job_id, Ordering::Release);
-                    if self.owner.cancelled.load(Ordering::Acquire) {
-                        llm::cancel(*job_id);
-                    }
-                }
-                if matches!(&event, llm::GenerationEvent::PromptProgress { .. })
-                    || matches!(&event, llm::GenerationEvent::Text { text, .. } if !text.is_empty())
-                {
-                    self.callback.on_progress();
-                }
-                if let llm::GenerationEvent::Text { text: delta, .. } = event
-                    && !self.owner.cancelled.load(Ordering::Acquire)
-                {
-                    text.push_str(&delta);
-                }
-            });
-        self.owner.summary_job.store(0, Ordering::Release);
-        self.check_current()?;
-        let summary = result.map_err(|cause| match cause {
-            llm::Error::Cancelled => core::PrepareError::Cancelled,
-            cause => core::PrepareError::Backend(cause.to_string()),
-        })?;
-        Ok((text, summary.finish_reason))
-    }
-
-    fn checkpoint(&mut self, state: &core::ConversationState) -> Result<(), core::PrepareError> {
-        self.check_current()?;
-        if !self
-            .owner
-            .db
-            .replace_conversation_state(self.snapshot, Some(state.clone()))
-            .map_err(|cause| core::PrepareError::Backend(cause.to_string()))?
-        {
-            return Err(core::PrepareError::Stale);
-        }
-        Ok(())
+    fn check_current_before_summary_error(&self) -> bool {
+        true
     }
 }

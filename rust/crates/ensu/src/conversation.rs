@@ -1,4 +1,5 @@
 mod budget;
+mod effects;
 mod followup;
 mod grounding;
 mod lookup;
@@ -11,6 +12,7 @@ mod uuid_text;
 
 pub use budget::{GenerationBudget, resolve_generation_budget};
 pub use chrono::{Local as LocalTimeZone, TimeZone};
+pub use effects::{ContextEffects, PreparationDbOperation, SummaryProgress, TurnHost};
 pub use followup::direct_followup_references;
 pub use grounding::{FittedGrounding, GroundingCandidates, MAX_GROUNDING_BYTES};
 use grounding::{GroundingPlacement, fit_grounding_with_history};
@@ -114,7 +116,7 @@ pub const MAX_HISTORY_BYTES: usize = 32 * 1024 * 1024;
 const SAFETY_TOKENS: usize = 256;
 const SUMMARY_OUTPUT_TOKENS: usize = 512;
 
-pub fn summary_request(
+fn summary_request(
     messages: Vec<ChatMessage>,
     output: usize,
     prompt_tokens: usize,

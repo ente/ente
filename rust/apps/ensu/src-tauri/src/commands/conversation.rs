@@ -6,7 +6,9 @@ use std::sync::{
 
 use super::{chat_db::ChatDbState, common::ApiError};
 use ente_ensu::{
-    conversation::{self, Effects, PrepareError},
+    conversation::{
+        self, ContextEffects, PreparationDbOperation, PrepareError, SummaryProgress, TurnHost,
+    },
     db::{ChatDb, SqliteBackend, chat::ConversationSnapshot},
     llm,
 };
@@ -125,115 +127,58 @@ fn preparation_error(cause: PrepareError) -> ApiError {
     }
 }
 
-struct NativeEffects<'a> {
-    app: AppHandle,
-    window: WebviewWindow,
+struct DesktopHost<'a> {
+    app: &'a AppHandle,
+    window: &'a WebviewWindow,
     token: &'a str,
-    context: llm::ContextRef,
-    db: Arc<ChatDb<SqliteBackend>>,
-    snapshot: &'a mut ConversationSnapshot,
-    epoch: Arc<AtomicU64>,
+    db: &'a Arc<ChatDb<SqliteBackend>>,
+    epoch: &'a AtomicU64,
     expected_epoch: u64,
 }
-impl Effects for NativeEffects<'_> {
-    fn supports_partial_prompt_reuse(&self) -> bool {
-        self.context.supports_partial_prompt_reuse()
+
+impl DesktopHost<'_> {
+    fn epoch_cancelled(&self) -> bool {
+        self.epoch.load(Ordering::Relaxed) != self.expected_epoch
+    }
+}
+
+impl TurnHost for DesktopHost<'_> {
+    fn cancelled(&self) -> bool {
+        self.epoch_cancelled()
+            || !self
+                .app
+                .state::<ChatDbState>()
+                .database()
+                .is_ok_and(|active| Arc::ptr_eq(&active, self.db))
     }
 
-    fn supports_tools(&self) -> bool {
-        self.context.supports_tools()
-    }
-    fn check_current(&mut self) -> Result<(), PrepareError> {
-        self.check_cancelled()?;
-        if !self
-            .db
-            .conversation_snapshot_matches(self.snapshot)
-            .map_err(|_| PrepareError::Backend("History validation failed".into()))?
-        {
-            return Err(PrepareError::Stale);
+    fn progress(&self, progress: SummaryProgress) {
+        if progress == SummaryProgress::Started {
+            let _ = self.window.emit(
+                "conversation-progress",
+                serde_json::json!({"preparationToken": self.token}),
+            );
         }
-        Ok(())
     }
-    fn check_cancelled(&mut self) -> Result<(), PrepareError> {
-        if self.epoch.load(Ordering::Relaxed) != self.expected_epoch {
-            return Err(PrepareError::Cancelled);
-        }
-        let active = self
-            .app
-            .state::<ChatDbState>()
-            .database()
-            .map_err(|_| PrepareError::Cancelled)?;
-        if !Arc::ptr_eq(&active, &self.db) {
-            return Err(PrepareError::Cancelled);
-        }
-        Ok(())
+
+    fn summary_cancelled(&self, progress: SummaryProgress) -> bool {
+        progress == SummaryProgress::Text && self.epoch_cancelled()
     }
-    fn measure(
-        &mut self,
-        messages: &[llm::ChatMessage],
-        tools: Option<&llm::ToolRequest>,
-    ) -> Result<usize, PrepareError> {
-        self.context
-            .measure_text_chat_prompt(&llm::ChatRequest {
-                messages: messages.to_vec(),
-                tools: tools.cloned(),
-                ..Default::default()
-            })
-            .map_err(|e| PrepareError::Backend(e.to_string()))
-    }
-    fn summarize(
-        &mut self,
-        messages: Vec<llm::ChatMessage>,
-        output: usize,
-    ) -> Result<(String, llm::FinishReason), PrepareError> {
-        self.check_current()?;
-        let _ = self.window.emit(
-            "conversation-progress",
-            serde_json::json!({"preparationToken": self.token}),
-        );
-        let prompt_tokens = self.measure(&messages, None)?;
-        let generation = conversation::summary_request(messages, output, prompt_tokens)?;
-        let mut text = String::new();
-        let epoch = self.epoch.clone();
-        let expected = self.expected_epoch;
-        let summary = self
-            .context
-            .generate_chat_stream(generation, &mut |event| {
-                if let llm::GenerationEvent::Text {
-                    text: delta,
-                    job_id,
-                    ..
-                } = event
-                {
-                    if epoch.load(Ordering::Relaxed) != expected {
-                        llm::cancel(job_id);
-                    } else {
-                        text.push_str(&delta);
-                    }
-                }
-            })
-            .map_err(|e| match e {
-                llm::Error::Cancelled => PrepareError::Cancelled,
-                other => PrepareError::Backend(other.to_string()),
-            })?;
-        self.check_current()?;
-        Ok((text, summary.finish_reason))
-    }
-    fn checkpoint(&mut self, state: &conversation::ConversationState) -> Result<(), PrepareError> {
-        self.check_current()?;
-        if !self
-            .db
-            .replace_conversation_state(self.snapshot, Some(state.clone()))
-            .map_err(|_| {
-                PrepareError::Backend(
+
+    fn database_error(
+        &self,
+        operation: PreparationDbOperation,
+        _: ente_ensu::db::Error,
+    ) -> PrepareError {
+        PrepareError::Backend(
+            match operation {
+                PreparationDbOperation::Validate => "History validation failed",
+                PreparationDbOperation::Checkpoint => {
                     "Unable to save conversation memory; retry after checking available storage"
-                        .into(),
-                )
-            })?
-        {
-            return Err(PrepareError::Stale);
-        }
-        Ok(())
+                }
+            }
+            .into(),
+        )
     }
 }
 
@@ -301,16 +246,15 @@ pub async fn conversation_prepare(
             output: Some(input.max_tokens),
             candidates,
         }, &conversation::LocalTimeZone).map_err(ApiError::from)?;
-        let mut effects = NativeEffects {
-            app,
-            window: work_window,
+        let host = DesktopHost {
+            app: &app,
+            window: &work_window,
             token: &token,
-            context,
-            db: db.clone(),
-            snapshot: &mut snapshot,
-            epoch,
+            db: &db,
+            epoch: &epoch,
             expected_epoch,
         };
+        let mut effects = ContextEffects::new(&context, &db, &mut snapshot, host);
         let turn = Arc::new(draft.prepare(Some(grounding_cache), &mut effects).map_err(preparation_error)?);
         let budget = turn.budget();
         let grounding = turn.grounding();
