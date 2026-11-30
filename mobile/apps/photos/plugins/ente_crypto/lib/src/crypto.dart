@@ -147,7 +147,13 @@ Future<FileEncryptResult> chachaEncryptFileWithVerification(
   }
 
   final inputFile = sourceFile.openSync(mode: FileMode.read);
-  final outFile = destinationFile.openSync(mode: FileMode.writeOnly);
+  final RandomAccessFile outFile;
+  try {
+    outFile = destinationFile.openSync(mode: FileMode.writeOnly);
+  } catch (_) {
+    inputFile.closeSync();
+    rethrow;
+  }
 
   // Keep one chunk write in flight while the next chunk is encrypted. An
   // IOSink queues every unwritten chunk in memory when storage is slower than
