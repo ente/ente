@@ -135,6 +135,12 @@ impl VisitedSet {
         }
     }
 
+    fn contains(&self, slot: u32) -> bool {
+        let word = slot as usize / 64;
+        let mask = 1u64 << (slot % 64);
+        self.words.get(word).is_some_and(|bits| bits & mask != 0)
+    }
+
     fn insert(&mut self, slot: u32) -> bool {
         let word = slot as usize / 64;
         let mask = 1u64 << (slot % 64);
@@ -230,7 +236,14 @@ impl Graph {
         slot_count: usize,
         insert_ordinal: u64,
     ) -> Result<Self, VecDbError> {
-        let mut slots: HashSet<u32> = HashSet::with_capacity(parts.len());
+        let capacity = parts
+            .iter()
+            .map(|part| part.slot as usize)
+            .filter(|&slot| slot < slot_count)
+            .map(|slot| slot + 1)
+            .max()
+            .unwrap_or(0);
+        let mut slots = VisitedSet::with_capacity(capacity);
         for part in &parts {
             if part.slot as usize >= slot_count {
                 return Err(VecDbError::Corrupt(format!(
@@ -265,7 +278,7 @@ impl Graph {
         }
         for part in &parts {
             for list in &part.neighbors {
-                for neighbor in list {
+                for &neighbor in list {
                     if !slots.contains(neighbor) {
                         return Err(VecDbError::Corrupt(format!(
                             "graph node {} links to unknown slot {neighbor}",
@@ -276,7 +289,7 @@ impl Graph {
             }
         }
         match entry_point {
-            Some(slot) if !slots.contains(&slot) => {
+            Some(slot) if !slots.contains(slot) => {
                 return Err(VecDbError::Corrupt(format!(
                     "graph entry point {slot} has no node"
                 )));
@@ -288,11 +301,6 @@ impl Graph {
             }
             _ => {}
         }
-        let capacity = parts
-            .iter()
-            .map(|part| part.slot as usize + 1)
-            .max()
-            .unwrap_or(0);
         let mut graph = Self::new();
         graph.entry_point = entry_point;
         graph.insert_ordinal = insert_ordinal;
@@ -2387,7 +2395,11 @@ mod tests {
         assert!(Graph::from_parts(None, Vec::new(), 0, 0).is_ok());
         assert!(Graph::from_parts(Some(0), vec![node(0, 0, vec![Vec::new()])], 1, 0).is_ok());
         assert!(Graph::from_parts(Some(0), vec![node(0, 1, vec![Vec::new()])], 1, 0).is_err());
-        assert!(Graph::from_parts(Some(0), vec![node(0, 0, vec![vec![9]])], 10, 0).is_err());
+        for neighbor in [9, 64, u32::MAX] {
+            assert!(
+                Graph::from_parts(Some(0), vec![node(0, 0, vec![vec![neighbor]])], 10, 0).is_err()
+            );
+        }
         assert!(Graph::from_parts(None, vec![node(0, 0, vec![Vec::new()])], 1, 0).is_err());
         assert!(Graph::from_parts(Some(5), vec![node(0, 0, vec![Vec::new()])], 6, 0).is_err());
         assert!(
@@ -2401,12 +2413,12 @@ mod tests {
         );
         assert!(
             Graph::from_parts(
-                Some(1),
+                Some(65),
                 vec![
-                    node(0, 0, vec![vec![1]]),
-                    node(1, 1, vec![vec![0], Vec::new()])
+                    node(0, 0, vec![vec![65]]),
+                    node(65, 1, vec![vec![0], Vec::new()])
                 ],
-                2,
+                66,
                 0
             )
             .is_ok()
