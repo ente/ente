@@ -29,6 +29,7 @@ class LockScreenSettings extends ChangeNotifier {
 
   static const configKey = "lock_config";
   static const stateKey = "lock_state";
+  static const _legacyCleanupComplete = "lock_legacy_cleanup_complete";
   static const _pendingLogoutCleanup = "lock_pending_logout_cleanup";
   static const keyHideAppContent = "ls_hide_app_content";
   static const keyShowOfflineModeWarning = "ls_show_offline_mode_warning";
@@ -115,16 +116,37 @@ class LockScreenSettings extends ChangeNotifier {
     if (pendingCleanup || (!_host.isLoggedIn() && !_hasOptedForOfflineMode)) {
       await _clear();
       for (final key in _legacyPreferenceKeys) {
-        await _preferences.remove(key);
+        await _removePreference(key);
       }
       if (pendingCleanup) await _preferences.remove(_pendingLogoutCleanup);
       return;
     }
     final config = await _storage.readChecked(key: configKey);
     if (config == null) {
+      await _removePreference(_legacyCleanupComplete);
       await _migrate();
-      return;
+    } else {
+      await _loadStoredLock(config);
+      if (_preferences.getBool(_legacyCleanupComplete) == true) return;
     }
+    for (final key in _legacySecureKeys) {
+      if (await _legacyStorage.readChecked(key: key) != null) {
+        await _legacyStorage.deleteChecked(key: key);
+      }
+    }
+    for (final key in _legacyPreferenceKeys) {
+      await _removePreference(key);
+    }
+    await _preferences.setBool(_legacyCleanupComplete, true);
+  }
+
+  Future<void> _removePreference(String key) async {
+    if (!await _preferences.remove(key)) {
+      throw StateError("App lock preference removal failed: $key");
+    }
+  }
+
+  Future<void> _loadStoredLock(String config) async {
     _config = _LockConfig.fromJson(jsonDecode(config));
     final state = await _storage.readChecked(key: stateKey);
     _state = state == null
@@ -181,15 +203,9 @@ class LockScreenSettings extends ChangeNotifier {
       failedAttempts: failedAttempts,
       cooldownUntil: cooldownLeft > 0 ? now() + cooldownLeft : null,
     );
-    // The config marks migration complete, so persist it last.
+    // A stored config makes these records authoritative on the next load.
     await _setState(state);
     await _setConfig(config);
-    for (final key in _legacySecureKeys) {
-      await _legacyStorage.deleteChecked(key: key);
-    }
-    for (final key in _legacyPreferenceKeys) {
-      await _preferences.remove(key);
-    }
   }
 
   bool get _isForeground =>

@@ -109,10 +109,10 @@ void main() {
   }
 
   test('keeps the legacy PIN until the new configuration is stored', () async {
-    final values = _DroppingWrites({
+    final values = _FaultyStore({
       'ls_salt': _salt,
       'ls_pin': legacyHash('1234', 4),
-    })..drop = LockScreenSettings.configKey;
+    })..dropWrite = LockScreenSettings.configKey;
     FlutterSecureStorage.setMockInitialValues(values);
     SharedPreferences.setMockInitialValues({'ls_invalid_attempts': 2});
     await settings.init(_Host(true));
@@ -121,12 +121,40 @@ void main() {
     expect(values['ls_salt'], _salt);
     expect(values.containsKey(LockScreenSettings.configKey), isFalse);
 
-    values.drop = null;
+    values.dropWrite = null;
     expect(await settings.shouldShowLockScreen(), isTrue);
     expect(settings.getInvalidAttemptCount(), 2);
     expect(await settings.verifySecret('1234'), isTrue);
     expect(values.containsKey('ls_pin'), isFalse);
     expect(values.containsKey('ls_salt'), isFalse);
+  });
+
+  test('retries interrupted legacy cleanup after restart', () async {
+    final values = _FaultyStore({
+      'ls_salt': _salt,
+      'ls_pin': legacyHash('1234', 4),
+    })..failDelete = 'ls_pin';
+    FlutterSecureStorage.setMockInitialValues(values);
+    SharedPreferences.setMockInitialValues({'ls_invalid_attempts': 2});
+    await settings.init(_Host(true));
+
+    await expectLater(settings.shouldShowLockScreen(), throwsStateError);
+    expect(values['ls_salt'], isNull);
+    expect(values['ls_pin'], isNotNull);
+    final config = values[LockScreenSettings.configKey]!;
+    final state = values[LockScreenSettings.stateKey]!;
+
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setInt('ls_invalid_attempts', 4);
+    values.failDelete = null;
+    await settings.init(_Host(true));
+    expect(await settings.shouldShowLockScreen(), isTrue);
+    expect(values['ls_pin'], isNull);
+    expect(preferences.containsKey('ls_invalid_attempts'), isFalse);
+    expect(values[LockScreenSettings.configKey], config);
+    expect(values[LockScreenSettings.stateKey], state);
+    expect(settings.getInvalidAttemptCount(), 2);
+    expect(await settings.verifySecret('1234'), isTrue);
   });
 
   test('moves a device lock and drops its attempt count', () async {
@@ -215,18 +243,18 @@ void main() {
     'only updates the lock and attempt count after storage confirms the write',
     () async {
       await load();
-      final values = _DroppingWrites(await storage.readAll());
+      final values = _FaultyStore(await storage.readAll());
       FlutterSecureStorage.setMockInitialValues(values);
-      values.drop = LockScreenSettings.configKey;
+      values.dropWrite = LockScreenSettings.configKey;
       await expectLater(settings.setPin('1234'), throwsStateError);
       expect(settings.lockMethod, isNull);
 
-      values.drop = null;
+      values.dropWrite = null;
       await settings.setPin('1234');
-      values.drop = LockScreenSettings.stateKey;
+      values.dropWrite = LockScreenSettings.stateKey;
       await expectLater(settings.verifySecret('0000'), throwsStateError);
       expect(settings.getInvalidAttemptCount(), 0);
-      values.drop = null;
+      values.dropWrite = null;
       expect(await settings.verifySecret('1234'), isTrue);
     },
   );
@@ -305,12 +333,19 @@ class _FakeCrypto implements CryptoApi {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _DroppingWrites extends MapView<String, String> {
-  _DroppingWrites(super.map);
-  String? drop;
+class _FaultyStore extends MapView<String, String> {
+  _FaultyStore(super.map);
+  String? dropWrite;
+  String? failDelete;
+
+  @override
+  String? remove(Object? key) {
+    if (key == failDelete) throw StateError('delete failed');
+    return super.remove(key);
+  }
 
   @override
   void operator []=(String key, String value) {
-    if (key != drop) super[key] = value;
+    if (key != dropWrite) super[key] = value;
   }
 }
