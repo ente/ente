@@ -251,12 +251,8 @@ impl Generation<'_> {
             );
             if callback_failed {
                 context.invalidate_cache();
-                Err(Error::Panicked)
-            } else if cancel_flag.load(Ordering::Acquire) {
-                Err(Error::Cancelled)
-            } else {
-                result
             }
+            settle(result, callback_failed, cancel_flag.load(Ordering::Acquire))
         })?;
 
         let mut callback_failed = false;
@@ -276,6 +272,16 @@ impl Generation<'_> {
             summary: summary.clone(),
         });
         summary
+    }
+}
+
+fn settle<T>(result: Result<T, Error>, callback_failed: bool, cancelled: bool) -> Result<T, Error> {
+    if callback_failed {
+        return Err(Error::Panicked);
+    }
+    match result {
+        Ok(_) if cancelled => Err(Error::Cancelled),
+        result => result,
     }
 }
 
@@ -627,6 +633,37 @@ impl LocalContext {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pass_error_survives_cancellation() {
+        const TOO_LONG: Error = Error::PromptTooLong {
+            tokens: 257,
+            context_size: 256,
+        };
+        for (result, callback_failed, cancelled, expected) in [
+            (Err(TOO_LONG), false, true, Err(TOO_LONG)),
+            (Ok(7), false, true, Err(Error::Cancelled)),
+            (Err(TOO_LONG), true, true, Err(Error::Panicked)),
+            (Ok(7), false, false, Ok(7)),
+        ] {
+            let settled = settle(result, callback_failed, cancelled);
+            assert!(
+                matches!(
+                    (&settled, &expected),
+                    (
+                        Err(Error::PromptTooLong {
+                            tokens: 257,
+                            context_size: 256
+                        }),
+                        Err(Error::PromptTooLong { .. })
+                    ) | (Err(Error::Cancelled), Err(Error::Cancelled))
+                        | (Err(Error::Panicked), Err(Error::Panicked))
+                        | (Ok(7), Ok(7))
+                ),
+                "expected {expected:?}, got {settled:?}"
+            );
+        }
+    }
 
     #[test]
     fn generation_override_preserves_prompt_threads_and_existing_callers() {
