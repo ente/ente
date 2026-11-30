@@ -1822,6 +1822,11 @@ fn saves_decline_past_reports_and_other_peoples_obligations() {
             "That sounds already done, so I haven't added it.",
         ),
         (
+            "Yesterday, I bought milk.",
+            "Buy milk",
+            "That sounds already done, so I haven't added it.",
+        ),
+        (
             "I picked up the dry cleaning on my way home.",
             "Pick up the dry cleaning",
             "That sounds already done, so I haven't added it.",

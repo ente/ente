@@ -520,6 +520,7 @@ pub(super) fn save_veto(text: &str) -> Option<SaveVeto> {
         ["yesterday", rest @ ..] => rest,
         _ => &words,
     };
+    let clause_text = text.strip_prefix("yesterday,").unwrap_or(text);
     if matches!(subject.first(), Some(&("i" | "i've")))
         && (has(&["yesterday", "already", "ago"])
             || words.windows(2).any(|pair| {
@@ -528,7 +529,7 @@ pub(super) fn save_veto(text: &str) -> Option<SaveVeto> {
                         || super::timing::weekday(pair[1]).is_some())
             })
             || subject.get(1).is_some_and(|word| PAST_VERBS.contains(word)))
-        && !text.contains(['.', '?', '!', ';', ',', '\n', '\r'])
+        && !clause_text.contains(['.', '?', '!', ';', ',', '\n', '\r'])
         && !has(&["and", "then", "also", "plus", "but"])
         && !has(&["add", "remind", "need", "must", "should", "gotta"])
         && !has_phrase(&[&["have", "to"], &["got", "to"], &["want", "to"]])
