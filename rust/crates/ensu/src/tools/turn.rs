@@ -287,11 +287,15 @@ fn apply_tool_calls<B: Backend>(
             tool::apply(
                 db,
                 tx,
-                tools.map_or(&[], |tools| &tools.calls),
-                (snapshot.todos(), user_text),
-                shown,
-                (created_at / 1000, zone),
-                tools.and_then(|tools| tools.call_probability),
+                &crate::todo::PlanInput {
+                    calls: tools.map_or(&[], |tools| &tools.calls),
+                    user_text,
+                    shown: &shown,
+                    now_ms: created_at / 1000,
+                    zone,
+                    call_probability: tools.and_then(|tools| tools.call_probability),
+                },
+                snapshot.todos(),
             )?
         };
         if !calls.is_empty()

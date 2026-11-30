@@ -1,6 +1,6 @@
 use crate::llm::{ChatMessage, ChatRequest, ToolOutcome};
 
-use super::{COMPLETE_TOOL, LIST_TOOL, SAVE_TOOL, Todo};
+use super::{COMPLETE_TOOL, LIST_TOOL, PlanInput, SAVE_TOOL, Todo};
 
 pub(super) fn remaining_actions(text: &str, todos: &[Todo]) -> (bool, bool) {
     let mut actions = (false, false);
@@ -75,12 +75,15 @@ impl FollowUp {
             return None;
         }
         let plan = super::plan(
-            &outcome.calls,
-            &tools.quote_source,
-            &[],
+            &PlanInput {
+                calls: &outcome.calls,
+                user_text: &tools.quote_source,
+                shown: &[],
+                now_ms: self.now_ms,
+                zone,
+                call_probability: outcome.call_probability,
+            },
             self.todos.clone(),
-            (self.now_ms, zone),
-            outcome.call_probability,
             &mut uuid::Uuid::nil,
         )
         .ok()?;
@@ -128,12 +131,15 @@ impl FollowUp {
         }
         let lists = |at| {
             super::plan(
-                &outcome.calls,
-                &self.user_text,
-                &[],
+                &PlanInput {
+                    calls: &outcome.calls,
+                    user_text: &self.user_text,
+                    shown: &[],
+                    now_ms: at,
+                    zone,
+                    call_probability: outcome.call_probability,
+                },
                 self.todos.clone(),
-                (at, zone),
-                outcome.call_probability,
                 &mut uuid::Uuid::nil,
             )
             .ok()

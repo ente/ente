@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::db::{Backend, BackendTx, ChatDb, Error, Result};
 use crate::llm::{ToolCall, ToolRequest};
-use crate::todo::{self, ListFilter, Todo, TodoChange};
+use crate::todo::{self, ListFilter, PlanInput, Todo, TodoChange};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -34,35 +34,24 @@ pub(crate) fn request<B: Backend>(
 pub(crate) fn apply<B: Backend, T: BackendTx>(
     db: &ChatDb<B>,
     tx: &T,
-    calls: &[ToolCall],
-    (captured, user_text): (&[Todo], &str),
-    shown: Vec<Uuid>,
-    (now_ms, zone): (i64, &impl chrono::TimeZone),
-    call_probability: Option<f32>,
+    input: &PlanInput<'_, impl chrono::TimeZone>,
+    captured: &[Todo],
 ) -> Result<(Vec<ToolCall>, String, TodoTurnData)> {
     let mut new_ids = Vec::new();
     let mut plan_for = |todos| {
         let mut next = 0;
-        todo::plan(
-            calls,
-            user_text,
-            &shown,
-            todos,
-            (now_ms, zone),
-            call_probability,
-            &mut || {
-                if next == new_ids.len() {
-                    new_ids.push(db.new_uuid());
-                }
-                let id = new_ids[next];
-                next += 1;
-                id
-            },
-        )
+        todo::plan(input, todos, &mut || {
+            if next == new_ids.len() {
+                new_ids.push(db.new_uuid());
+            }
+            let id = new_ids[next];
+            next += 1;
+            id
+        })
         .map_err(|name| Error::UnsupportedOperation(format!("Unknown To Do call {name}")))
     };
     let prepared = plan_for(captured.to_vec())?;
-    let lists = calls.iter().any(|call| call.name == todo::LIST_TOOL);
+    let lists = input.calls.iter().any(|call| call.name == todo::LIST_TOOL);
     let unresolved_completion =
         prepared
             .calls
@@ -82,7 +71,7 @@ pub(crate) fn apply<B: Backend, T: BackendTx>(
         live
     } else {
         if !prepared.changes.is_empty()
-            && todo::matching::unsupported_task_change(user_text, &db.todos(tx)?)
+            && todo::matching::unsupported_task_change(input.user_text, &db.todos(tx)?)
         {
             return Err(Error::ConversationChanged);
         }
@@ -100,10 +89,10 @@ pub(crate) fn apply<B: Backend, T: BackendTx>(
         }
         prepared
     };
-    let text = plan.text(plan.unsure, zone);
+    let text = plan.text(plan.unsure, input.zone);
     let mut data = TodoTurnData {
-        responses: plan.responses(plan.unsure, zone),
-        shown: plan.shown.unwrap_or(shown),
+        responses: plan.responses(plan.unsure, input.zone),
+        shown: plan.shown.unwrap_or_else(|| input.shown.to_vec()),
         ..Default::default()
     };
     if plan.unsure {

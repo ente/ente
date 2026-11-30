@@ -67,6 +67,7 @@ impl Plan {
 struct Step {
     outcome: Outcome,
     change: Option<TodoChange>,
+    unsure: bool,
 }
 
 impl From<Outcome> for Step {
@@ -74,22 +75,28 @@ impl From<Outcome> for Step {
         Self {
             outcome,
             change: None,
+            unsure: false,
         }
     }
 }
 
+pub struct PlanInput<'a, Z> {
+    pub calls: &'a [ToolCall],
+    pub user_text: &'a str,
+    pub shown: &'a [Uuid],
+    pub now_ms: i64,
+    pub zone: &'a Z,
+    pub call_probability: Option<f32>,
+}
+
 pub fn plan(
-    calls: &[ToolCall],
-    user_text: &str,
-    shown: &[Uuid],
+    input: &PlanInput<'_, impl TimeZone>,
     mut todos: Vec<Todo>,
-    (now_ms, zone): (i64, &impl TimeZone),
-    call_probability: Option<f32>,
     new_id: &mut dyn FnMut() -> Uuid,
 ) -> Result<Plan, String> {
-    let mut unique: Vec<&ToolCall> = Vec::with_capacity(calls.len());
+    let mut unique: Vec<&ToolCall> = Vec::with_capacity(input.calls.len());
     let mut since_list = 0;
-    for call in calls {
+    for call in input.calls {
         if call.name == LIST_TOOL {
             since_list = unique.len() + 1;
         } else if call.name == COMPLETE_TOOL && unique[since_list..].contains(&call) {
@@ -98,11 +105,11 @@ pub fn plan(
         unique.push(call);
     }
     let places = refine::places(&unique);
-    let unsupported = matching::unsupported_task_change(user_text, &todos);
-    let now = timing::local_time(now_ms, zone);
+    let unsupported = matching::unsupported_task_change(input.user_text, &todos);
+    let now = timing::local_time(input.now_ms, input.zone);
     let references = refine::references(
         &unique,
-        user_text,
+        input.user_text,
         todos
             .iter()
             .filter(|todo| todo.is_open())
@@ -117,7 +124,7 @@ pub fn plan(
     };
     let mut listed: Option<Vec<Uuid>> = None;
     for (call, place) in unique.into_iter().zip(places) {
-        let current = listed.as_deref().unwrap_or(shown);
+        let current = listed.as_deref().unwrap_or(input.shown);
         let numbered_title = call
             .integer("number")
             .and_then(|number| usize::try_from(number).ok()?.checked_sub(1))
@@ -129,11 +136,11 @@ pub fn plan(
         let step = if unsupported && !matches!(intent, Intent::List { .. }) {
             Outcome::UnsupportedChange.into()
         } else {
-            plan.unsure |= super::needs_backing(call_probability) || intent.unsure();
-            step(
-                &intent, user_text, &mut todos, current, now_ms, zone, new_id,
-            )
+            let mut step = step(&intent, input, &mut todos, current, new_id);
+            step.unsure |= super::needs_backing(input.call_probability) || intent.unsure();
+            step
         };
+        plan.unsure |= step.unsure;
         let shown = step.outcome.shown();
         if let Some(change) = step.change {
             let id = change.before.as_ref().map(|before| before.id);
@@ -161,13 +168,17 @@ pub fn plan(
 
 fn step(
     intent: &Intent,
-    user_text: &str,
+    input: &PlanInput<'_, impl TimeZone>,
     todos: &mut Vec<Todo>,
     shown: &[Uuid],
-    now_ms: i64,
-    zone: &impl TimeZone,
     new_id: &mut dyn FnMut() -> Uuid,
 ) -> Step {
+    let PlanInput {
+        user_text,
+        now_ms,
+        zone,
+        ..
+    } = *input;
     match intent {
         Intent::Save { title, when } => {
             let Some(title) = title
@@ -200,6 +211,7 @@ fn step(
                     after: Some(todo.clone()),
                 }),
                 outcome: Outcome::Saved { todo, deadline },
+                unsure: false,
             }
         }
         Intent::List { filter, query } => {
@@ -258,6 +270,7 @@ fn step(
                             before: Some(todo.clone()),
                             after: Some(after),
                         }),
+                        unsure: false,
                     }
                 }
                 many => Outcome::Ambiguous {
