@@ -1469,6 +1469,7 @@ final class ChatViewModel: ObservableObject {
                     let snapshot = buffer.withLock { $0 }
                     let interrupted: Bool
                     let totalTimeMs: Int64?
+                    var reportedGenerationError = false
                     switch result {
                     case let .success(summary):
                         interrupted = false
@@ -1497,13 +1498,14 @@ final class ChatViewModel: ObservableObject {
                             } else {
                                 generationErrorMessage = "Response failed. Try again."
                             }
+                            reportedGenerationError = true
                         }
                     }
                     await finishGeneration(
                         parent: userNode, response: snapshot.text, tokenCount: snapshot.tokenCount,
                         totalTimeMs: totalTimeMs, interrupted: interrupted,
                         generationId: generationId, citations: citations,
-                        preparation: preparation)
+                        preparation: preparation, reportedGenerationError: reportedGenerationError)
                 }
             do {
                 if prompt.imageFiles.isEmpty {
@@ -1754,7 +1756,7 @@ final class ChatViewModel: ObservableObject {
     private func finishGeneration(
         parent: MessageNode, response: String, tokenCount: Int, totalTimeMs: Int64?,
         interrupted: Bool, generationId: UUID, citations: [GroundedSource] = [],
-        preparation: ConversationPreparation? = nil
+        preparation: ConversationPreparation? = nil, reportedGenerationError: Bool
     ) async {
         var savedResponse: (UUID, String)?
         let rawText = response.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1847,7 +1849,7 @@ final class ChatViewModel: ObservableObject {
                 if case let ConversationError.Refused(reason, _) = error {
                     todoTurnError = TodoTurnError(
                         title: "Couldn’t update To Dos", message: reason.message)
-                } else if preparation != nil {
+                } else if preparation != nil && !reportedGenerationError {
                     generationErrorMessage =
                         "The response could not be saved. Retry the message."
                 }
