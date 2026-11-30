@@ -3,6 +3,7 @@ import "dart:math" as math;
 import "package:ente_components/theme/motion.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
+import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/theme/ente_theme.dart";
@@ -77,7 +78,7 @@ class PhotoMapMarker extends StatelessWidget {
           children: [
             image,
             if (focused &&
-                file.fileType == FileType.livePhoto &&
+                file.isLiveOrMotionPhoto &&
                 !MediaQuery.disableAnimationsOf(context) &&
                 TickerMode.valuesOf(context).enabled &&
                 (ModalRoute.isCurrentOf(context) ?? true))

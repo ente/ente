@@ -29,7 +29,7 @@ class MapPhotoPoints {
         imageIndex: index,
         latitude: location.latitude!,
         longitude: location.longitude!,
-        preferred: file.isLivePhoto,
+        preferred: file.isLiveOrMotionPhoto,
       ),
     );
     return true;

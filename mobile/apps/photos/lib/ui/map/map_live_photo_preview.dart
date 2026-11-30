@@ -4,8 +4,11 @@ import "dart:io";
 import "package:ente_components/theme/motion.dart";
 import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:path_provider/path_provider.dart";
+import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/module/download/file.dart";
+import "package:photos/src/rust/api/motion_photo_api.dart";
 import "package:synchronized/synchronized.dart";
 import "package:video_player/video_player.dart";
 
@@ -45,6 +48,21 @@ class _MapLivePhotoPreviewState extends State<MapLivePhotoPreview>
       final video = await _mediaLoad.synchronized<File?>(() async {
         if (generation != _generation) return null;
         final file = widget.file;
+        if (file.isMotionPhoto) {
+          if (file.isRemoteOnlyFile
+              ? !await isFileCached(file)
+              : !Platform.isAndroid) {
+            return null;
+          }
+          final image = await getFile(file);
+          if (image == null || generation != _generation) return null;
+          final path = await extractMotionVideoFile(
+            filePath: image.path,
+            destinationDirectory: (await getTemporaryDirectory()).path,
+            fileName: "map_motion_photo.mp4",
+          );
+          return path == null ? null : File(path);
+        }
         if (!file.isRemoteOnlyFile) {
           final asset = await file.getAsset;
           if (generation != _generation) return null;
