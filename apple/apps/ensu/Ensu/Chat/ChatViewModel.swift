@@ -1469,12 +1469,10 @@ final class ChatViewModel: ObservableObject {
                     let snapshot = buffer.withLock { $0 }
                     let interrupted: Bool
                     let totalTimeMs: Int64?
-                    var calledTools = false
                     switch result {
                     case let .success(summary):
                         interrupted = false
                         totalTimeMs = summary.totalTimeMs
-                        calledTools = summary.calledTools
                     case let .failure(error):
                         interrupted = true
                         totalTimeMs = nil
@@ -1505,7 +1503,7 @@ final class ChatViewModel: ObservableObject {
                         parent: userNode, response: snapshot.text, tokenCount: snapshot.tokenCount,
                         totalTimeMs: totalTimeMs, interrupted: interrupted,
                         generationId: generationId, citations: citations,
-                        preparation: preparation, calledTools: calledTools)
+                        preparation: preparation)
                 }
             do {
                 if prompt.imageFiles.isEmpty {
@@ -1655,7 +1653,7 @@ final class ChatViewModel: ObservableObject {
                 try control.checkCancellation()
                 self.responseBackgroundTask.prepareAnswer(
                     responseGeneration, maxTokens: UInt32(limits.maxOutput))
-                return try await self.provider.generatePreparedChat(
+                return try await self.provider.generateImageChat(
                     selection,
                     messages: messages.map {
                         LlmChatMessage(role: $0.role.roleString, content: $0.text)
@@ -1714,18 +1712,15 @@ final class ChatViewModel: ObservableObject {
                 return try preparation.run(callback: sink)
             }.value
             try control.beginAnswer()
+            control.setTurn { preparation.stop() }
             onPrepared(preparation)
             do {
-                try await Task.detached { try preparation.validate() }.value
                 try control.checkCancellation()
                 self.responseBackgroundTask.prepareAnswer(
                     responseGeneration, maxTokens: result.maxTokens)
-                let summary = try await self.provider.generatePreparedChat(
-                    selection,
-                    messages: result.messages,
+                let summary = try await self.provider.generateTurn(
+                    preparation,
                     temperature: temperature,
-                    maxTokens: result.maxTokens,
-                    tools: result.tools,
                     control: control,
                     onPromptProgress: onPromptProgress,
                     onToken: onToken
@@ -1759,10 +1754,9 @@ final class ChatViewModel: ObservableObject {
     private func finishGeneration(
         parent: MessageNode, response: String, tokenCount: Int, totalTimeMs: Int64?,
         interrupted: Bool, generationId: UUID, citations: [GroundedSource] = [],
-        preparation: ConversationPreparation? = nil, calledTools: Bool = false
+        preparation: ConversationPreparation? = nil
     ) async {
         var savedResponse: (UUID, String)?
-        let appliesTools = calledTools && !interrupted && !stopRequested && preparation != nil
         let rawText = response.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmed: String
         if rawText.isEmpty || preparation != nil {
@@ -1783,99 +1777,92 @@ final class ChatViewModel: ObservableObject {
             }
         }
         let isActiveGeneration = activeGenerationId == generationId
-        if trimmed.isEmpty && !appliesTools {
-            if isActiveGeneration && !interrupted && !stopRequested
-                && generationErrorMessage == nil
-            {
-                let details =
-                    "session=\(parent.sessionId.uuidString) promptLen=\(parent.text.count)"
-                logger.warning("Generation returned empty response", details: details)
-                generationErrorMessage = "No response from model. Try again."
-            }
-        } else {
+        if isActiveGeneration {
             let tokensPerSecond: Double? = {
                 guard let totalTimeMs, totalTimeMs > 0 else { return nil }
                 return Double(tokenCount) / (Double(totalTimeMs) / 1000.0)
             }()
+            do {
+                let inserted: DbMessage?
+                if let preparation {
+                    inserted = try preparation.finish(stopped: stopRequested)?.message
+                } else if trimmed.isEmpty {
+                    inserted = nil
+                } else {
+                    inserted = try chatDb.insertMessage(
+                        sessionUuid: parent.sessionId.uuidString,
+                        sender: .other,
+                        text: trimmed,
+                        parentMessageUuid: parent.id.uuidString,
+                        attachments: []
+                    )
+                }
 
-            if isActiveGeneration {
-                let meta: [DbAttachmentMeta] = []
-                do {
-                    let inserted: DbMessage
-                    if let preparation {
-                        let finished = try preparation.finishText(text: trimmed, attachments: meta)
-                        inserted = finished.message
-                    } else {
-                        inserted = try chatDb.insertMessage(
-                            sessionUuid: parent.sessionId.uuidString,
-                            sender: .other,
-                            text: trimmed,
-                            parentMessageUuid: parent.id.uuidString,
-                            attachments: meta
+                if let inserted, let assistantId = UUID(uuidString: inserted.uuid) {
+                    logger.info(
+                        "Message created",
+                        details:
+                            "id=\(assistantId.uuidString) session=\(parent.sessionId.uuidString) role=assistant"
+                    )
+                    let timestamp = Date(
+                        timeIntervalSince1970: Double(inserted.createdAtUs) / 1_000_000.0)
+                    let assistant = MessageNode(
+                        id: assistantId,
+                        sessionId: parent.sessionId,
+                        parentId: parent.id,
+                        role: .assistant,
+                        text: inserted.text,
+                        timestamp: timestamp,
+                        attachments: [],
+                        isInterrupted: interrupted,
+                        tokensPerSecond: tokensPerSecond
+                    )
+
+                    if !interrupted && !stopRequested && !Task.isCancelled {
+                        savedResponse = (
+                            assistantId, cleanAssistantText(storedText: inserted.text)
                         )
                     }
-
-                    if let assistantId = UUID(uuidString: inserted.uuid) {
-                        logger.info(
-                            "Message created",
-                            details:
-                                "id=\(assistantId.uuidString) session=\(parent.sessionId.uuidString) role=assistant"
-                        )
-                        let timestamp = Date(
-                            timeIntervalSince1970: Double(inserted.createdAtUs) / 1_000_000.0)
-                        let assistant = MessageNode(
-                            id: assistantId,
-                            sessionId: parent.sessionId,
-                            parentId: parent.id,
-                            role: .assistant,
-                            text: inserted.text,
-                            timestamp: timestamp,
-                            attachments: [],
-                            isInterrupted: interrupted,
-                            tokensPerSecond: tokensPerSecond
-                        )
-
-                        if !interrupted && !stopRequested && !Task.isCancelled {
-                            savedResponse = (
-                                assistantId, cleanAssistantText(storedText: inserted.text)
-                            )
-                        }
-                        messageStore[parent.sessionId, default: []].append(assistant)
-                        invalidateChildrenCache(for: parent.sessionId)
-                        updateSelection(
-                            for: parent.sessionId, parentId: parent.id, childId: assistant.id)
-                        updateSessionPreview(
-                            sessionId: parent.sessionId,
-                            preview: cleanAssistantText(storedText: inserted.text),
-                            date: assistant.timestamp)
-                    } else {
-                        logger.warning(
-                            "Skipping assistant message persistence",
-                            details:
-                                "session=\(parent.sessionId.uuidString) parent=\(parent.id.uuidString) interrupted=\(interrupted) reason=invalid_uuid"
-                        )
-                    }
-                } catch {
-                    if case let ConversationError.Refused(reason, _) = error {
-                        todoTurnError = TodoTurnError(
-                            title: "Couldn’t update To Dos", message: reason.message)
-                    } else if preparation != nil {
-                        generationErrorMessage =
-                            "The response could not be saved. Retry the message."
-                    }
+                    messageStore[parent.sessionId, default: []].append(assistant)
+                    invalidateChildrenCache(for: parent.sessionId)
+                    updateSelection(
+                        for: parent.sessionId, parentId: parent.id, childId: assistant.id)
+                    updateSessionPreview(
+                        sessionId: parent.sessionId,
+                        preview: cleanAssistantText(storedText: inserted.text),
+                        date: assistant.timestamp)
+                } else if inserted != nil {
                     logger.warning(
                         "Skipping assistant message persistence",
                         details:
-                            "session=\(parent.sessionId.uuidString) parent=\(parent.id.uuidString) interrupted=\(interrupted) error=\(error)"
+                            "session=\(parent.sessionId.uuidString) parent=\(parent.id.uuidString) interrupted=\(interrupted) reason=invalid_uuid"
                     )
+                } else if !interrupted && !stopRequested && generationErrorMessage == nil {
+                    let details =
+                        "session=\(parent.sessionId.uuidString) promptLen=\(parent.text.count)"
+                    logger.warning("Generation returned empty response", details: details)
+                    generationErrorMessage = "No response from model. Try again."
                 }
-            } else {
-                logger.info(
-                    "Dropped stale generation response",
+            } catch {
+                if case let ConversationError.Refused(reason, _) = error {
+                    todoTurnError = TodoTurnError(
+                        title: "Couldn’t update To Dos", message: reason.message)
+                } else if preparation != nil {
+                    generationErrorMessage =
+                        "The response could not be saved. Retry the message."
+                }
+                logger.warning(
+                    "Skipping assistant message persistence",
                     details:
-                        "session=\(parent.sessionId.uuidString) parent=\(parent.id.uuidString) interrupted=\(interrupted)"
+                        "session=\(parent.sessionId.uuidString) parent=\(parent.id.uuidString) interrupted=\(interrupted) error=\(error)"
                 )
             }
+        } else if preparation != nil || !trimmed.isEmpty {
+            logger.info(
+                "Dropped stale generation response",
+                details:
+                    "session=\(parent.sessionId.uuidString) parent=\(parent.id.uuidString) interrupted=\(interrupted)"
+            )
         }
 
         if isActiveGeneration {
