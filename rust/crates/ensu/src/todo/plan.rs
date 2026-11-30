@@ -217,13 +217,14 @@ fn step(
             };
             let todo = Todo::new(new_id(), title, due, now_ms);
             todos.push(todo.clone());
+            let unsure = !matching::backs_title(&todo.title, &[user_text]);
             Step {
                 change: Some(TodoChange {
                     before: None,
                     after: Some(todo.clone()),
                 }),
                 outcome: Outcome::Saved { todo, deadline },
-                unsure: false,
+                unsure,
             }
         }
         Intent::List { filter, query } => {

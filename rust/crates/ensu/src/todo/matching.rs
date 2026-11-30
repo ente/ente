@@ -1,3 +1,7 @@
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 use super::Todo;
 
 const IGNORED: &[&str] = &[
@@ -68,6 +72,79 @@ fn same_word(a: &str, b: &str) -> bool {
     }
     let shared = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
     shared >= 4 && shared + 3 >= a.chars().count().max(b.chars().count())
+}
+
+static BACKING_WORD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[\p{Alphabetic}\p{M}\p{Number}]+").unwrap());
+static UNSEGMENTED_SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[\p{Hiragana}\p{Katakana}\p{Han}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]").unwrap()
+});
+
+fn short_stem_matches(a: &str, b: &str) -> bool {
+    let (short, long) = if a.chars().count() <= b.chars().count() {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let stem = if short.chars().count() >= 4 {
+        short.strip_suffix('e').unwrap_or(short)
+    } else {
+        short
+    };
+    let letters = stem.chars().count();
+    letters >= 3
+        && long
+            .strip_prefix(stem)
+            .is_some_and(|suffix| suffix.chars().count() <= 3)
+}
+
+fn backs_unsegmented_word(word: &str, text: &str) -> bool {
+    let letters: Vec<_> = word.chars().collect();
+    let [first, ..] = letters.as_slice() else {
+        return false;
+    };
+    if letters.len() == 1 {
+        return text.contains(*first);
+    }
+    let matched = letters
+        .windows(2)
+        .filter(|pair| {
+            let mut bytes = [0; 8];
+            let end = pair[0].encode_utf8(&mut bytes).len();
+            let len = end + pair[1].encode_utf8(&mut bytes[end..]).len();
+            text.contains(std::str::from_utf8(&bytes[..len]).expect("two UTF-8 characters"))
+        })
+        .count();
+    matched * 3 >= (letters.len() - 1) * 2
+}
+
+pub(super) fn backs_title(title: &str, texts: &[&str]) -> bool {
+    let title = title.to_lowercase();
+    let all: Vec<_> = BACKING_WORD
+        .find_iter(&title)
+        .map(|word| word.as_str())
+        .collect();
+    let content: Vec<_> = all
+        .iter()
+        .copied()
+        .filter(|word| !is_ignored(word) && !FILLER.contains(word))
+        .collect();
+    let words = if content.is_empty() { &all } else { &content };
+    let said: Vec<_> = texts.iter().map(|text| text.to_lowercase()).collect();
+    let said_words: Vec<_> = said
+        .iter()
+        .flat_map(|text| BACKING_WORD.find_iter(text).map(|word| word.as_str()))
+        .collect();
+    !words.is_empty()
+        && words.iter().all(|word| {
+            if UNSEGMENTED_SCRIPT.is_match(word) {
+                said.iter().any(|text| backs_unsegmented_word(word, text))
+            } else {
+                said_words
+                    .iter()
+                    .any(|other| same_word(word, other) || short_stem_matches(word, other))
+            }
+        })
 }
 
 fn completion_words(text: &str) -> Vec<String> {
@@ -453,6 +530,31 @@ pub(crate) fn find_tasks<'a>(todos: &[&'a Todo], query: &str) -> Vec<&'a Todo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn titles_are_backed_by_the_users_words() {
+        for (title, text) in [
+            ("Buy milk", "I'm buying milk"),
+            ("Make a reservation", "I plan on making a reservation"),
+            ("Check in", "I need to check in"),
+            ("Do it now", "Please do it now"),
+            ("买牛奶", "请提醒我买牛奶"),
+            ("米", "お米を買う"),
+            ("ซื้อนม", "ช่วยเตือนให้ซื้อนมด้วย"),
+            ("बिजली का बिल", "बिजली का बिल भरना है"),
+        ] {
+            assert!(backs_title(title, &[text]), "{title:?} from {text:?}");
+        }
+        for (title, text) in [
+            ("Buy pasta", "what's a good recipe for pasta?"),
+            ("Call client 21", "call client 2"),
+            ("Check in", "check the mail"),
+            ("买牛奶", "牛和奶分开"),
+            ("米", "水を買う"),
+        ] {
+            assert!(!backs_title(title, &[text]), "{title:?} from {text:?}");
+        }
+    }
 
     fn names(title: &str, text: &str) -> bool {
         mentions_task(title, text, &|_| false)

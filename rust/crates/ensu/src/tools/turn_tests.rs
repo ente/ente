@@ -1255,6 +1255,21 @@ fn offers_conflict_with_edits_made_since() {
 }
 
 #[test]
+fn a_save_without_a_backed_title_requires_confirmation() {
+    let db = db();
+    let mut chat = Chat::new(&db);
+    let offered = chat.send(
+        "Add stamps",
+        &[call(SAVE_TOOL, &[("title", text("Buy stamps"))])],
+    );
+    assert_eq!(offered.reply.text, "Add “Buy stamps” to your To Dos?");
+    assert_eq!(offered.state.confirm, Confirm::Offered);
+    assert!(db.list_todos().unwrap().is_empty());
+    tool_turn::confirm(&db, offered.reply.uuid).unwrap();
+    assert_eq!(db.list_todos().unwrap()[0].title, "Buy stamps");
+}
+
+#[test]
 fn calls_without_a_confidence_are_offered_and_lists_always_run() {
     let db = db();
     let mut chat = Chat::new(&db);
@@ -1285,7 +1300,7 @@ fn undo_reverts_a_turn_once_and_refuses_after_later_edits() {
     let mut chat = Chat::new(&db);
     let existing = db.create_todo("Pay rent", None).unwrap();
     let turn = chat.send(
-        "Add stamps and I paid rent",
+        "Add buy stamps and I paid rent",
         &[
             call(SAVE_TOOL, &[("title", text("Buy stamps"))]),
             call(COMPLETE_TOOL, &[("task", text("rent"))]),
@@ -1351,7 +1366,7 @@ fn undo_puts_back_the_tasks_left_alone_and_keeps_the_edited_ones() {
         call(SAVE_TOOL, &[("title", text("Buy stamps"))]),
         call(SAVE_TOOL, &[("title", text("Buy milk"))]),
     ];
-    let turn = chat.send("Add stamps and milk", &save);
+    let turn = chat.send("Add buy stamps and buy milk", &save);
     let milk = db
         .list_todos()
         .unwrap()
