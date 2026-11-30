@@ -248,6 +248,13 @@
       "slug": "band"
     },
     {
+      "title": "Barberia",
+      "slug": "barberia",
+      "altNames": [
+        "Barberia Master"
+      ]
+    },
+    {
       "title": "Basebuilder",
       "slug": "basebuilder",
       "hex": "ff6900"
