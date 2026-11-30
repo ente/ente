@@ -630,7 +630,8 @@ pub enum AlbumCommand {
 }
 
 const FILE_HELP: &str = "Refreshes file metadata first; --offline reads previously synced data.
-Use --album to limit the albums read. With --json, list returns an array and view returns one object.
+Use --album to limit the albums read. A file must match every filter you pass to list.
+With --json, list returns an array and view returns one object.
 Fields: id, name, type, ownerId (strings); albumIds (string array);
 createdAt, updatedAt (RFC3339 timestamp strings).
 Nullable fields: modifiedAt (RFC3339 string); location ({latitude, longitude}, numbers);
@@ -667,7 +668,8 @@ pub enum FileCommand {
 }
 
 const DUPLICATES_HELP: &str = "Uses the same duplicate detection and removal rules as Ente Photos.
-Scans files you own in non-hidden albums, including Favorites and archived albums.
+Scans files you own in non-hidden albums you own, including Favorites and archived albums.
+A file in any hidden album is omitted, even if it is also in a visible album.
 Matches stored hashes; a file in several albums is counted once. Files without a hash or known group size are omitted.
 Group IDs are the smallest file ID in each group, not row numbers.
 Keeps a copy with a caption first, then one with an edited name or date, then the first copy in album-name order.
@@ -697,14 +699,17 @@ pub enum DuplicateCommand {
         #[arg(
             value_name = "GROUP",
             conflicts_with = "all",
-            help = "Group IDs from duplicates list; omit to select interactively"
+            help = "Group IDs from duplicate list; omit to select interactively"
         )]
         groups: Vec<i64>,
-        #[arg(long, help = "Select every current duplicate group")]
+        #[arg(
+            long,
+            help = "Select every current duplicate group, including those beyond the list limit"
+        )]
         all: bool,
         #[arg(long, help = "Show the selected removal plan without changing files")]
         dry_run: bool,
-        #[arg(long, help = "Approve removal without a confirmation prompt")]
+        #[arg(long, help = "Approve this change without prompting")]
         yes: bool,
     },
 }
@@ -925,6 +930,7 @@ Request an email code with account request-otp --email EMAIL --app APP --purpose
 Use the same email, app and server as login.
 With --no-input, supply credentials through --input PATH or --input -.
 For unattended vault access, set ENTE_CLI_VAULT_KEY (see vault --help).
+JSON fields: account (the fields of account view), app (string).
 
 Examples:
   ente account login --app photos
@@ -936,7 +942,8 @@ Examples:
         after_long_help = "Requests one email and returns; success means the server accepted the request.
 Use the same email, app and server when completing creation, login or an email change.
 Defaults to creation; use --purpose login for an existing account,
-or --purpose change with the new address for account change-email."
+or --purpose change with the new address for account change-email.
+JSON fields: email, host, app, purpose (strings)."
     )]
     RequestOtp {
         #[arg(long, help = "Email address to verify")]
@@ -967,7 +974,8 @@ Unattended creation requires --accept-terms and --input with email, password and
 Request the code first with account request-otp --email EMAIL [--app APP] [--host URL], using the same app and server as creation.
 Repeating an unfinished creation resumes with its saved keys and the same password.
 Terms: https://ente.io/terms  Privacy: https://ente.io/privacy
-Print the recovery key later with account recovery-key."
+Print the recovery key later with account recovery-key.
+JSON fields: account (the fields of account view), app (string)."
     )]
     Create(CreateArgs),
     #[command(about = "List accounts on this device")]
@@ -1003,14 +1011,18 @@ With --json, returns {\"token\":\"...\"}."
         #[arg(long, value_enum, help = "App whose token to print")]
         app: App,
     },
-    #[command(about = "Make an account the selected one")]
+    #[command(
+        about = "Make an account the selected one",
+        after_long_help = "With --json, returns the account, with the fields of account view."
+    )]
     Switch {
         #[arg(help = "Account name")]
         name: String,
     },
     #[command(
         about = "Change an account's local name",
-        after_help = "With one name, renames the selected or only account. With two, renames OLD_NAME to NEW_NAME."
+        after_help = "With one name, renames the selected or only account. With two, renames OLD_NAME to NEW_NAME.
+With --json, returns the account, with the fields of account view."
     )]
     Rename {
         #[arg(
@@ -1025,7 +1037,8 @@ With --json, returns {\"token\":\"...\"}."
         about = "Log out of an app, or every app when --app is omitted",
         after_long_help = "Removes the local account and its cached data after its last app login is removed.
 Without --app, logs out of all this account's saved app logins on this device.
---local removes the account and its cached data without contacting the server."
+--local removes the account and its cached data without contacting the server.
+JSON fields: account (the fields of account view), remoteLogout (boolean), and app (string) or, without --app, apps (string array)."
     )]
     Logout {
         #[arg(
@@ -1099,7 +1112,7 @@ Without --app, logs out of all this account's saved app logins on this device.
         command: FamilyCommand,
     },
     #[command(
-        about = "Require an email code at login",
+        about = "Manage email verification at login",
         after_long_help = "Email verification asks for a code sent to your email each time you log in.
 Disabling it requires password login (SRP) to be set up for the account.
 Requires network access."
@@ -1124,7 +1137,7 @@ Unattended changes read JSON from --input containing an otp string.
 Request the code first with account request-otp --email NEW_EMAIL --purpose change --app APP --host URL,
 using the same app and server as the account.
 Updates the email saved on this device; the local account name is unchanged.
-Requires network access. With --json, returns the updated account."
+Requires network access. With --json, returns {\"account\": {...}}, the updated account with the fields of account view."
     )]
     ChangeEmail(ChangeEmailArgs),
     #[command(
@@ -1161,7 +1174,7 @@ pub enum SessionCommand {
     Revoke {
         #[arg(value_name = "ID", help = "Session ID from account session list")]
         id: String,
-        #[arg(long, help = "Approve revocation without a confirmation prompt")]
+        #[arg(long, help = "Approve this change without prompting")]
         yes: bool,
     },
 }
@@ -1171,7 +1184,8 @@ pub enum TotpCommand {
     #[command(
         about = "Print a new authenticator setup secret",
         after_long_help = "Requires network access. The secret expires after ten minutes.
-Add it to your authenticator, then run account totp enable --input PATH|- with secret and totp strings."
+Add it to your authenticator, then run account totp enable --input PATH|- with secret and totp strings.
+JSON field: secret (string)."
     )]
     Setup,
     #[command(
@@ -1179,7 +1193,8 @@ Add it to your authenticator, then run account totp enable --input PATH|- with s
         after_long_help = "Without --input, creates a setup secret and prompts for an authenticator code.
 With --input, reads JSON containing secret from account totp setup and totp from your authenticator.
 Requires network access. If confirmation is interrupted, run account totp status.
-Verifying an authenticator code requires your computer's date and time to be correct."
+Verifying an authenticator code requires your computer's date and time to be correct.
+JSON field: totpEnabled (boolean)."
     )]
     Enable {
         #[arg(
@@ -1199,10 +1214,11 @@ JSON field: totpEnabled (boolean)."
         about = "Disable authenticator protection",
         after_long_help = "Login no longer asks for an authenticator code. Requires network access.
 Asks for confirmation; --no-input requires --yes.
-To protect login again, run account totp enable with a new secret."
+To protect login again, run account totp enable with a new secret.
+JSON field: totpEnabled (boolean)."
     )]
     Disable {
-        #[arg(long, help = "Disable without prompting")]
+        #[arg(long, help = "Approve this change without prompting")]
         yes: bool,
     },
 }
@@ -1215,16 +1231,20 @@ pub enum EmailMfaCommand {
 JSON fields: emailMfaEnabled, canDisableEmailMfa (booleans)."
     )]
     Status,
-    #[command(about = "Require an email code at every login")]
+    #[command(
+        about = "Require an email code at every login",
+        after_long_help = "JSON field: emailMfaEnabled (boolean)."
+    )]
     Enable,
     #[command(
         about = "Stop asking for an email code at login",
         after_long_help = "Asks for confirmation; --no-input requires --yes.
 Accounts without password login (SRP) are first asked for the password to set it up;
-ENTE_CLI_PASSWORD supplies it, and --no-input requires it."
+ENTE_CLI_PASSWORD supplies it, and --no-input requires it.
+JSON field: emailMfaEnabled (boolean)."
     )]
     Disable {
-        #[arg(long, help = "Disable without prompting")]
+        #[arg(long, help = "Approve this change without prompting")]
         yes: bool,
     },
 }
@@ -1280,7 +1300,7 @@ pub enum FamilyCommand {
 JSON: {\"left\": true}."
     )]
     Leave {
-        #[arg(long, help = "Approve leaving without a confirmation prompt")]
+        #[arg(long, help = "Approve this change without prompting")]
         yes: bool,
     },
     #[command(about = "Invite, remove and limit members")]
@@ -1309,7 +1329,7 @@ Inviting a pending member again keeps the original invite."
     Remove {
         #[arg(help = "Member ID or email from family view")]
         member: String,
-        #[arg(long, help = "Approve removal without a confirmation prompt")]
+        #[arg(long, help = "Approve this change without prompting")]
         yes: bool,
     },
     #[command(
@@ -1380,6 +1400,7 @@ pub enum AdminUserCommand {
         about = "List users",
         after_long_help = "Lists users in creation order. Fetches all users matching --since before applying --limit.
 --since accepts YYYY-MM-DD (midnight UTC) or RFC3339 with a timezone.
+To list only new users, pass the last createdAt you saw to --since.
 JSON returns an array: id and email (strings), createdAt (RFC3339).
 Requires a login less than ten minutes old.
 

@@ -16,7 +16,7 @@ Storage  10 GB (10737418240 bytes)
 Expires  2027-01-05T10:12:00.000000Z
 ```
 
-A user is selected by email or numeric ID. `ente admin user list --account home-server` lists users in creation order, 100 at a time; add `--all` for every user, or `--since 2026-01-01` for users created after a date.
+A user is selected by email or numeric ID. `ente admin user list --account home-server` lists users in creation order, 100 at a time; add `--all` for every user, or `--since 2026-01-01` for users created after a date. To see only newer users later, pass the last `createdAt` you saw.
 
 ## Change a free subscription
 
