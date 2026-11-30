@@ -237,6 +237,7 @@ class AuthenticatorService {
       _logger.info(
         "${page.entities.length} entries fetched, ${page.deletedIds.length} deleted",
       );
+      if (page.entities.isEmpty && page.deletedIds.isEmpty) return;
       await _db.insertOrReplace(page.entities);
       if (page.deletedIds.isNotEmpty) {
         await _db.deleteByIDs(ids: page.deletedIds);
