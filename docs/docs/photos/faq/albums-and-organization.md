@@ -190,6 +190,12 @@ Use the **Favorites** album. On mobile or desktop, open a photo and tap or click
 
 **Likes** (the heart on photos in shared albums and public links) are collaboration reactions. They are not a library filter. There is no way to filter your library to only photos you liked with the heart. See [Comments and Likes](/photos/features/sharing-and-collaboration/comments-and-likes).
 
+### Do favorites from my phone's gallery app carry over to Ente? {#device-favorites}
+
+No. Favorites you set in your phone's own gallery app, such as Samsung Gallery or Apple Photos, are not added to Ente's **Favorites** album when your photos back up. To favorite a photo in Ente, open it and tap the **star**.
+
+If you're moving from Google Photos, Google Takeout can carry your Google Photos favorites over. See [Migrating from Google Photos](/photos/migration/from-google-photos/).
+
 ## Uncategorized
 
 ### What is the Uncategorized album? {#what-is-uncategorized}
@@ -349,6 +355,8 @@ For detailed guides, see [Hide](/photos/features/albums-and-organization/hide) a
 ### Can I hide albums or photos that are shared with me? {#hide-shared}
 
 You can hide an album shared with you, but you can't hide an individual photo shared with you since hiding of individual files only works for files you own.
+
+If you just want photos shared by others, such as a partner or family member, out of your home gallery, turn on **Hide shared items from home gallery**. They stay in the shared albums. See [Why do photos shared by others appear in my main gallery?](/photos/faq/sharing-and-collaboration#shared-photos-in-gallery).
 
 ### Do archived photos appear in search results? {#archive-search}
 

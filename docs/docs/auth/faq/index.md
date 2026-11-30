@@ -95,6 +95,14 @@ When you sign in, your device uses your password to unlock the master key locall
 
 If you choose **Use without backups**, your codes stay on that device and are not synced to Ente. Make an [encrypted export or local backup](/auth/migration/export) before changing devices or resetting it.
 
+### How do I find my recovery key in Ente Auth? {#auth-find-recovery-key}
+
+If you're signed in to Ente Auth on any device, open `Settings > Account > Recovery key` and authenticate to see your 24-word recovery key. Save it somewhere you can reach without that device, for example written on paper.
+
+If you saved the key when you created your account, search where you saved it (often your Downloads folder) for `ente-recovery-key.txt`.
+
+If you use the same account in Ente Photos or Locker, the recovery key is the same there. If you're signed out on every device, see [How do I find my recovery key?](/photos/faq/security-and-privacy#find-recovery-key).
+
 ### Do I need my Ente recovery key or a website's backup codes? {#recovery-key-or-backup-codes}
 
 Use the recovery method for the account you are trying to access:

@@ -221,6 +221,12 @@ No. Cast plays the album you selected as a slideshow on the TV. Scrolling throug
 
 To show photos from another album, start Cast from that album.
 
+### Can I change how long each photo stays on the TV when casting? {#cast-slide-timing}
+
+No. Cast shows each photo for about 12 seconds, in a random order, and you can't change the timing or skip photos from your phone.
+
+If you want to choose the time per photo or move through photos yourself, play an [album slideshow](/photos/faq/albums-and-organization#album-slideshow-settings) on a tablet or computer instead.
+
 ### Can I use Cast without Chromecast? {#cast-without-chromecast}
 
 Yes! Use the "Pair with PIN" option which works with any device. Load [cast.ente.com](https://cast.ente.com) on your large screen device and enter the displayed PIN on your mobile or web device.
