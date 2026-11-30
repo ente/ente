@@ -13,10 +13,10 @@ pub(crate) fn action_limit_notice(call_count: usize, text: &str) -> Option<&'sta
     )
 }
 
-pub(crate) fn reply(outcomes: &[Outcome], offer: bool, zone: &impl TimeZone) -> String {
+pub(super) fn reply(outcomes: &[Outcome], asks: &[bool], zone: &impl TimeZone) -> String {
     let mut text = String::new();
     let mut after_list = false;
-    for outcome in outcomes {
+    for (outcome, &offer) in outcomes.iter().zip(asks) {
         let list = matches!(outcome, Outcome::Listed { tasks, .. } | Outcome::Ambiguous { tasks } if !tasks.is_empty());
         if !text.is_empty() {
             text.push_str(if list || after_list { "\n\n" } else { "\n" });
@@ -27,7 +27,7 @@ pub(crate) fn reply(outcomes: &[Outcome], offer: bool, zone: &impl TimeZone) -> 
     text
 }
 
-fn sentence(outcome: &Outcome, offer: bool, zone: &impl TimeZone) -> String {
+pub(super) fn sentence(outcome: &Outcome, offer: bool, zone: &impl TimeZone) -> String {
     match outcome {
         Outcome::Saved { todo, deadline } => {
             let due = todo.due_at_ms.map_or_else(String::new, |due| {

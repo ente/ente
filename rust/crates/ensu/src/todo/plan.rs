@@ -49,19 +49,21 @@ pub struct Plan {
     pub calls: Vec<ToolCall>,
     pub changes: Vec<TodoChange>,
     pub shown: Option<Vec<Uuid>>,
-    pub unsure: bool,
     pub outcomes: Vec<Outcome>,
+    pub asks: Vec<bool>,
+    pub offered: Vec<bool>,
 }
 
 impl Plan {
-    pub fn text(&self, offer: bool, zone: &impl TimeZone) -> String {
-        wording::reply(&self.outcomes, offer, zone)
+    pub fn text(&self, zone: &impl TimeZone) -> String {
+        wording::reply(&self.outcomes, &self.asks, zone)
     }
 
-    pub fn responses(&self, offer: bool, zone: &impl TimeZone) -> Vec<String> {
+    pub fn responses(&self, zone: &impl TimeZone) -> Vec<String> {
         self.outcomes
             .iter()
-            .map(|outcome| wording::reply(std::slice::from_ref(outcome), offer, zone))
+            .zip(&self.asks)
+            .map(|(outcome, &asks)| wording::sentence(outcome, asks, zone))
             .collect()
     }
 }
@@ -128,9 +130,11 @@ pub fn plan(
         calls: Vec::with_capacity(unique.len()),
         changes: Vec::new(),
         shown: None,
-        unsure: false,
         outcomes: Vec::with_capacity(unique.len()),
+        asks: Vec::with_capacity(unique.len()),
+        offered: Vec::new(),
     };
+    let mut outcome_changes = Vec::with_capacity(unique.len());
     let mut listed: Option<Vec<Uuid>> = None;
     let initial_todo_count = todos.len();
     for (call, place) in unique.into_iter().zip(places) {
@@ -154,25 +158,27 @@ pub fn plan(
                 (&references, initial_todo_count, repeat),
                 new_id,
             );
-            if !matches!(step.outcome, Outcome::Ambiguous { .. }) {
-                step.unsure |= super::needs_backing(input.call_probability)
-                    || step.change.is_none() && intent.unsure();
-            }
+            step.unsure |= step.change.is_some() && super::needs_backing(input.call_probability);
             step
         };
-        plan.unsure |= step.unsure;
         let shown = step.outcome.shown();
-        if let Some(change) = step.change {
+        let change_index = step.change.map(|change| {
             let id = change.before.as_ref().map(|before| before.id);
-            let earlier = plan
-                .changes
-                .iter_mut()
-                .find(|earlier| id.is_some() && earlier.after.as_ref().map(|after| after.id) == id);
-            match earlier {
-                Some(earlier) => earlier.after = change.after,
-                None => plan.changes.push(change),
+            let earlier = plan.changes.iter().position(|earlier| {
+                id.is_some() && earlier.after.as_ref().map(|after| after.id) == id
+            });
+            if let Some(index) = earlier {
+                plan.changes[index].after = change.after;
+                plan.offered[index] |= step.unsure;
+                index
+            } else {
+                let index = plan.changes.len();
+                plan.changes.push(change);
+                plan.offered.push(step.unsure);
+                index
             }
-        }
+        });
+        outcome_changes.push(change_index);
         let lists = matches!(intent, Intent::List { .. });
         if lists || !shown.is_empty() {
             plan.shown = Some(shown.clone());
@@ -183,6 +189,11 @@ pub fn plan(
         plan.calls.push(intent.to_call());
         plan.outcomes.push(step.outcome);
     }
+    plan.asks.extend(
+        outcome_changes
+            .into_iter()
+            .map(|change| change.is_some_and(|index| plan.offered[index])),
+    );
     Ok(plan)
 }
 

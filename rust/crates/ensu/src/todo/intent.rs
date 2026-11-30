@@ -77,6 +77,7 @@ impl Intent {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn unsure(&self) -> bool {
         matches!(self, Self::Complete { sure: false, .. })
     }

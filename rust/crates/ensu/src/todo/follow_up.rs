@@ -104,7 +104,7 @@ impl FollowUp {
         }
         tools.max_calls = remaining as u8;
         tools.allowed = Some(allowed);
-        let mut responses = plan.responses(false, zone);
+        let mut responses = plan.responses(zone);
         let mut assistant = ChatMessage::new("assistant", "");
         assistant.tool_calls = if responses.len() == outcome.calls.len() {
             outcome.calls.clone()

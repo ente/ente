@@ -1443,6 +1443,79 @@ fn adding_a_duplicate_after_preparation_or_an_offer_makes_it_stale() {
 }
 
 #[test]
+fn sure_changes_apply_while_the_rest_wait_for_confirmation() {
+    for confirm_first in [true, false] {
+        let db = db();
+        let vidhi = db.create_todo("Call Vidhi about Aadhar", None).unwrap();
+        let mut chat = Chat::new(&db);
+        let reply = chat.send(
+            "Add buy bread, and I talked to Vidhi",
+            &[
+                call(SAVE_TOOL, &[("title", text("Buy bread"))]),
+                call(COMPLETE_TOOL, &[("task", text(&vidhi.title))]),
+            ],
+        );
+        assert_eq!(
+            reply.reply.text,
+            "Saved “Buy bread”.\nMark “Call Vidhi about Aadhar” as done?"
+        );
+        assert_eq!(reply.state.undo, Undo::Available);
+        assert_eq!(reply.state.confirm, Confirm::Offered);
+        assert_eq!(db.list_todos().unwrap().len(), 2);
+        assert!(db.get_todo(vidhi.id).unwrap().unwrap().is_open());
+        if confirm_first {
+            let confirmed = tool_turn::confirm(&db, reply.reply.uuid).unwrap();
+            assert_eq!(confirmed.confirm, Confirm::None);
+            assert!(!db.get_todo(vidhi.id).unwrap().unwrap().is_open());
+        }
+        assert_eq!(
+            tool_turn::undo(&db, reply.reply.uuid).unwrap().undo,
+            Undo::Undone
+        );
+        assert_eq!(db.list_todos().unwrap().len(), 1);
+        assert!(db.get_todo(vidhi.id).unwrap().unwrap().is_open());
+        if !confirm_first {
+            assert!(matches!(
+                tool_turn::confirm(&db, reply.reply.uuid),
+                Err(Error::Refused(Refusal::OfferStale))
+            ));
+        }
+    }
+}
+
+#[test]
+fn a_merged_change_is_offered_if_either_step_needs_confirmation() {
+    let db = db();
+    let reply = Chat::new(&db).send(
+        "Add stamps and mark buy stamps done",
+        &[
+            call(SAVE_TOOL, &[("title", text("Buy stamps"))]),
+            call(COMPLETE_TOOL, &[("task", text("Buy stamps"))]),
+        ],
+    );
+    assert_eq!(reply.state.confirm, Confirm::None);
+    assert_eq!(reply.state.undo, Undo::Available);
+    assert!(!db.list_todos().unwrap()[0].is_open());
+
+    let db = self::db();
+    let reply = Chat::new(&db).send(
+        "Add stamps and mark it done",
+        &[
+            call(SAVE_TOOL, &[("title", text("Buy stamps"))]),
+            call(COMPLETE_TOOL, &[("task", text("Buy stamps"))]),
+        ],
+    );
+    assert_eq!(
+        reply.reply.text,
+        "Add “Buy stamps” to your To Dos?\nMark “Buy stamps” as done?"
+    );
+    assert_eq!(reply.state.confirm, Confirm::Offered);
+    assert!(db.list_todos().unwrap().is_empty());
+    tool_turn::confirm(&db, reply.reply.uuid).unwrap();
+    assert!(!db.list_todos().unwrap()[0].is_open());
+}
+
+#[test]
 fn a_save_without_a_backed_title_requires_confirmation() {
     let db = db();
     let mut chat = Chat::new(&db);

@@ -823,6 +823,39 @@ fn turn_preparation_rejects_changed_current_messages_and_stale_history() {
 }
 
 #[test]
+fn mixed_tool_history_marks_only_the_offered_response_as_unconfirmed() {
+    let text = "Saved “Buy bread”.\nMark “Call Vidhi about Aadhar” as done?";
+    let reply = message(2, Sender::Other, text);
+    let turns = std::collections::HashMap::from([(
+        reply.uuid,
+        ToolTurnHistory {
+            responses: text.lines().map(str::to_owned).collect(),
+            asked: vec![1],
+            proposal: Some(false),
+            ..Default::default()
+        },
+    )]);
+    let row = &history_rows(std::slice::from_ref(&reply), &turns)[0]["text"];
+    assert_eq!(
+        row,
+        "Saved “Buy bread”.\nMark “Call Vidhi about Aadhar” as done?\nThe following changes were offered.\nMark “Call Vidhi about Aadhar” as done?\n(The user hasn't confirmed these changes, so they weren't made.)"
+    );
+    let messages = expand_tool_turns(
+        vec![
+            ChatMessage::new("system", ""),
+            ChatMessage::new("assistant", text),
+        ],
+        &[reply],
+        &turns,
+    );
+    assert_eq!(messages[2].content, "Saved “Buy bread”.");
+    assert_eq!(
+        messages[3].content,
+        "Mark “Call Vidhi about Aadhar” as done?\n(The user hasn't confirmed these changes, so they weren't made.)"
+    );
+}
+
+#[test]
 fn tool_turns_render_as_calls_and_tools_are_withdrawn_when_they_cannot_fit() {
     use crate::llm::{ToolCall, ToolValue};
     let history = vec![
@@ -840,6 +873,7 @@ fn tool_turns_render_as_calls_and_tools_are_withdrawn_when_they_cannot_fit() {
         crate::conversation::ToolTurnHistory {
             calls: vec![call.clone()],
             responses: vec!["Saved “Milk”.".into()],
+            asked: vec![],
             undone: true,
             kept_edits: false,
             proposal: None,

@@ -12,6 +12,8 @@ pub(crate) struct TodoTurnData {
     pub(crate) changes: Vec<TodoChange>,
     pub(crate) proposed: Vec<TodoChange>,
     pub(crate) shown: Vec<Uuid>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) asked: Vec<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) shown_at_ms: Option<i64>,
 }
@@ -89,7 +91,7 @@ pub(crate) fn apply<B: Backend, T: BackendTx>(
     let plan = if lists || unresolved_completion {
         let live = plan_for(live_todos)?;
         if live.changes != prepared.changes
-            || live.unsure != prepared.unsure
+            || live.asks != prepared.asks
             || unresolved_completion && live.outcomes != prepared.outcomes
         {
             return Err(Error::ConversationChanged);
@@ -115,8 +117,8 @@ pub(crate) fn apply<B: Backend, T: BackendTx>(
         }
         prepared
     };
-    let text = plan.text(plan.unsure, input.zone);
-    let responses = plan.responses(plan.unsure, input.zone);
+    let text = plan.text(input.zone);
+    let responses = plan.responses(input.zone);
     let (shown, shown_at_ms) = match plan.shown {
         Some(shown) => {
             let at = (!shown.is_empty()).then_some(input.now_ms);
@@ -131,17 +133,23 @@ pub(crate) fn apply<B: Backend, T: BackendTx>(
         shown_at_ms,
         ..Default::default()
     };
-    if plan.unsure {
-        data.proposed = plan.changes;
-    } else {
-        for after in plan
-            .changes
-            .iter()
-            .filter_map(|change| change.after.as_ref())
-        {
-            db.put_todo(tx, after)?;
+    for (change, offered) in plan.changes.into_iter().zip(plan.offered) {
+        if offered {
+            data.proposed.push(change);
+        } else {
+            if let Some(after) = &change.after {
+                db.put_todo(tx, after)?;
+            }
+            data.changes.push(change);
         }
-        data.changes = plan.changes;
+    }
+    if !data.proposed.is_empty() && !data.changes.is_empty() {
+        data.asked = plan
+            .asks
+            .iter()
+            .enumerate()
+            .filter_map(|(index, asks)| asks.then_some(index))
+            .collect();
     }
     Ok((plan.calls, text, data))
 }

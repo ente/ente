@@ -461,6 +461,9 @@ pub fn undo<B: Backend>(db: &ChatDb<B>, reply: Uuid) -> Result<ToolTurnState> {
         record.undone = Some(Undone {
             kept_edits: reverted < record.todo.changes.len(),
         });
+        if record.pending() {
+            record.offer = Some(Offer::Withdrawn);
+        }
         db.put_turn(tx, reply, record.source_id, &record)?;
         db.reply_edited(tx, reply)?;
         Ok((state(db, tx, &record)?, true))
@@ -525,6 +528,7 @@ pub fn history<B: Backend>(
                 kept_edits: record.undone.is_some_and(|undone| undone.kept_edits),
                 calls: record.calls,
                 responses: record.todo.responses,
+                asked: record.todo.asked,
             };
             (reply, history)
         })
@@ -561,6 +565,13 @@ mod tests {
             r#"{"confirmed":true,"withdrawn":true,"todo":{"proposed":[{"before":null,"after":null}]}}"#,
         );
         assert_eq!(both.offer, Some(Offer::Confirmed));
+        assert!(both.todo.asked.is_empty());
+        let mixed = stored(r#"{"todo":{"asked":[1],"proposed":[{"before":null,"after":null}]}}"#);
+        assert_eq!(mixed.todo.asked, [1]);
+        assert_eq!(
+            stored(&serde_json::to_string(&mixed).unwrap()).todo.asked,
+            [1]
+        );
     }
 }
 

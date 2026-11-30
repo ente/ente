@@ -32,29 +32,65 @@ pub use turn::{Turn, TurnDraft, TurnRequest};
 pub struct ToolTurnHistory {
     pub calls: Vec<crate::llm::ToolCall>,
     pub responses: Vec<String>,
+    pub asked: Vec<usize>,
     pub undone: bool,
     pub kept_edits: bool,
     pub proposal: Option<bool>,
 }
 
 impl ToolTurnHistory {
-    fn outcome(&self) -> String {
-        let mut text = String::new();
+    fn proposal_note(&self) -> &'static str {
         match self.proposal {
-            Some(true) => text.push_str("\n(The user confirmed these changes.)"),
-            Some(false) => {
-                text.push_str("\n(The user hasn't confirmed these changes, so they weren't made.)")
-            }
-            None => {}
+            Some(true) => "\n(The user confirmed these changes.)",
+            Some(false) => "\n(The user hasn't confirmed these changes, so they weren't made.)",
+            None => "",
         }
-        if self.undone {
-            text.push_str(if self.kept_edits {
+    }
+
+    fn undo_note(&self) -> &'static str {
+        match (self.undone, self.kept_edits) {
+            (false, _) => "",
+            (true, true) => {
                 "\n(The user undid these changes, except to tasks they had changed since.)"
-            } else {
-                "\n(The user undid these changes.)"
-            });
+            }
+            (true, false) => "\n(The user undid these changes.)",
+        }
+    }
+
+    fn response_text(&self, index: usize, response: &str) -> String {
+        let mut text = response.to_owned();
+        let offered = self.asked.contains(&index);
+        if offered || self.asked.is_empty() {
+            text.push_str(self.proposal_note());
+        }
+        if !offered || self.proposal == Some(true) {
+            text.push_str(self.undo_note());
         }
         text
+    }
+
+    fn summary_note(&self) -> String {
+        if self.asked.is_empty() {
+            return self.proposal_note().to_owned() + self.undo_note();
+        }
+        let mut note = "\nThe following changes were offered.".to_owned();
+        for response in self
+            .asked
+            .iter()
+            .filter_map(|&index| self.responses.get(index))
+        {
+            note.push('\n');
+            note.push_str(response);
+        }
+        note.push_str(self.proposal_note());
+        if self.undone {
+            note.push_str(if self.kept_edits {
+                "\n(The user undid the changes that had been made, except to tasks they had changed since.)"
+            } else {
+                "\n(The user undid the changes that had been made.)"
+            });
+        }
+        note
     }
 }
 
@@ -77,15 +113,12 @@ fn expand_tool_turns(
             .and_then(|m| tool_turns.get(&m.uuid));
         match turn {
             Some(turn) => {
-                let outcome = turn.outcome();
                 let mut call = ChatMessage::new("assistant", "");
                 call.tool_calls = turn.calls.clone();
                 output.push(call);
-                output.extend(
-                    turn.responses
-                        .iter()
-                        .map(|response| ChatMessage::new("tool", response.clone() + &outcome)),
-                );
+                output.extend(turn.responses.iter().enumerate().map(|(index, response)| {
+                    ChatMessage::new("tool", turn.response_text(index, response))
+                }));
             }
             None => output.push(message),
         }
@@ -357,7 +390,7 @@ fn answer_messages(
 
 fn history_rows(history: &[Message], tool_turns: &ToolTurns) -> Vec<serde_json::Value> {
     history.iter().enumerate().map(|(index, m)| {
-        let outcome = tool_turns.get(&m.uuid).map(ToolTurnHistory::outcome).unwrap_or_default();
+        let outcome = tool_turns.get(&m.uuid).map(ToolTurnHistory::summary_note).unwrap_or_default();
         let mut row = serde_json::json!({"id": m.uuid.to_string(), "role": role(m.sender), "text": history_text(m) + &outcome});
         if m.sender == Sender::Other {
             row["completion"] = serde_json::json!("unknown");
