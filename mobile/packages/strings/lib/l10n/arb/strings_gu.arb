@@ -52,6 +52,7 @@
   "addAlbumWidgetPrompt": "તમારી હોમ સ્ક્રીનને કસ્ટમાઇઝ કરવા માટે તેમાં આલ્બમ વિજેટ ઉમેરો.",
   "addANameAndPhoto": "નામ અને ફોટો ઉમેરો",
   "addAnyway": "કોઈપણ રીતે ઉમેરો",
+  "addCode": "કોડ ઉમેરો",
   "addedAMemoryTo": "{albumName} માં એક મેમરી ઉમેરી",
   "@addedAMemoryTo": {
     "description": "Social notification action text shown after a person's name, for example 'John added a memory to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
@@ -67,7 +68,28 @@
       "emailOrName": {}
     }
   },
+  "addedNMemoriesTo": "{albumName} માં {count} યાદો ઉમેરી",
+  "@addedNMemoriesTo": {
+    "description": "Social notification action text shown after a person's name, for example 'John added 4 memories to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
+    "placeholders": {
+      "albumName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addedSuccessfullyTo": "{albumName} માં સફળતાપૂર્વક ઉમેરવામાં આવ્યું",
+  "@addedSuccessfullyTo": {
+    "placeholders": {
+      "albumName": {}
+    }
+  },
+  "addedToQueue": "ક્યૂમાં ઉમેર્યું",
   "addEmail": "ઈમેલ ઉમેરો",
+  "addFamilyMember": "પરિવારના સભ્યને ઉમેરો",
+  "addFiles": "ફાઇલો ઉમેરો",
   "addLocationButton": "ઉમેરો",
   "addMember": "સભ્ય ઉમેરો",
   "addMore": "વધુ ઉમેરો",
@@ -79,6 +101,13 @@
   "addNewEmail": "નવું ઈમેલ ઉમેરો",
   "addOnPageSubtitle": "વધારાની સુવિધાઓની વિગતો",
   "addOns": "વધારાની સુવિધાઓ",
+  "addOnValidTill": "તમારું {storageAmount} એડ-ઓન {endDate} સુધી માન્ય છે",
+  "@addOnValidTill": {
+    "placeholders": {
+      "endDate": {},
+      "storageAmount": {}
+    }
+  },
   "addPage": "પૃષ્ઠ ઉમેરો",
   "@addPage": {
     "description": "Button to capture another page in the document scanner"
@@ -207,7 +236,6 @@
   "backupModePlugInPhone": "તમારો ફોન પ્લગ-ઇન કરો. બેકઅપ લેતી વખતે બેટરી વપરાય છે.",
   "backupModePreservingYourMemories": "તમારી યાદોને સાચવી રાખવી",
   "backupModeScreenDimmingDescription": "બેટરી બચાવવા માટે સ્ક્રીન ઝાંખી થઈ જાય છે. ફરી પાછા આવવા માટે ગમે ત્યારે તેના પર ટેપ કરો.",
-  "backupModeScreenWillDim": "બેટરી બચાવવા માટે સ્ક્રીન આપમેળે ઝાંખી થઈ જશે",
   "backupModeSettingsDescription": "તમારો બેકઅપ પૂર્ણ કરવા માટે એપને ખુલ્લી રાખો",
   "backupModeStart": "બેકઅપ મોડ શરૂ કરો",
   "birthday": "જન્મદિવસ",
@@ -689,7 +717,7 @@
   "legacyEmptyStateDescription": "તમારી ગેરહાજરીમાં, લેગસી તમારા પ્રિયજનોને લોકર પરની તમારી માહિતી મેળવવામાં મદદ કરે છે.",
   "legacyKitEmptyDescription": "તમારા વિશ્વાસુ લોકોને તમારા એકાઉન્ટને પુનઃપ્રાપ્ત કરવા માટે ભેગા થવા સક્ષમ બનાવો",
   "legacyKitRecoveryWarning": "કોઈ લેગસી કીટનો ઉપયોગ કરીને તમારા એકાઉન્ટને પુનઃપ્રાપ્ત કરવાનો પ્રયાસ કરી રહ્યું છે",
-  "legacyPageDesc2": "વિશ્વસનીય સંપર્કો એકાઉન્ટ પુનઃપ્રાપ્તિ શરૂ કરી શકે છે, અને જો ૩૦ દિવસની અંદર બ્લોક ન કરવામાં આવે, તો તેઓ તમારો પાસવર્ડ રીસેટ કરી શકે છે અને તમારા એકાઉન્ટને ઍક્સેસ કરી શકે છે.",
+  "legacyPageDesc2": "વિશ્વસનીય સંપર્કો એકાઉન્ટ પુનઃપ્રાપ્તિ શરૂ કરી શકે છે, અને જો ૩૦ દિવસની અંદર બ્લોક ન કરવામાં આવે, તો તમારો પાસવર્ડ રીસેટ કરો અને તમારા એકાઉન્ટને ઍક્સેસ કરો.",
   "letsTryThatAgain": "ચાલો, તે ફરીથી પ્રયાસ કરીએ",
   "librarySharingDisableDescription": "તમે અગાઉ શેર કરેલા આલ્બમ્સ {recipient} સાથે શેર કરેલા જ રહેશે; તેમાં તમે ઉમેરતા નવા ફોટા પણ સામેલ હશે. નવા આલ્બમ્સ આપમેળે શેર થશે નહીં.\n\nકોઈ આલ્બમ શેર કરવાનું બંધ કરવા માટે, તેના પર ટૅપ કરો અને '{stopSharingLabel}' પસંદ કરો.",
   "@librarySharingDisableDescription": {

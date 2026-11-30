@@ -1,8 +1,4 @@
 {
-  "bringMemoriesTogether": "思い出をひとつにまとめよう",
-  "createMyAccount": "アカウントを作成",
-  "localGalleryPermissionDesc": "写真へのアクセスを許可すると、顔認識で整理できます。すべての処理はデバイス上で行われます。",
-  "onboardingOrganizeDesc": "写真や動画を整理。すべての思い出をひとつの場所に。",
   "acceptTrustInvite": "招待を受け入れる",
   "account": "アカウント",
   "accountCredentials": "シークレット",
@@ -911,7 +907,7 @@
   "groupByWeek": "週",
   "groupByYear": "年",
   "guestView": "ゲストビュー",
-  "guestViewEnablePreSteps": "ゲストビューを有効にするには、システム設定でデバイスのパスコードまたは画面ロックを設定してください。",
+  "guestViewEnablePreSteps": "アプリのロックを有効にするには、システム設定でデバイスのパスコードまたは画面ロックを設定してください。",
   "happyBirthday": "お誕生日おめでとうございます! 🥳",
   "hearUsWhereOptionalTitle": "Ente についてどのようにお聞きになりましたか？（任意）",
   "@hearUsWhereOptionalTitle": {
@@ -1451,7 +1447,7 @@
   "peopleWidgetDesc": "ホーム画面で表示したい人を選択してください。",
   "period": "期間",
   "permanentlyDelete": "完全に削除",
-  "permDeleteWarning": "ゴミ箱内のすべてのアイテムが完全に削除されます\n\nこの操作は元に戻せません",
+  "permDeleteWarning": "ゴミ箱を空にしました\n\nこの操作はもとに戻せません",
   "personalNote": "メモ",
   "personalNoteDescription": "考えや指示を書き留めます。",
   "personIsAge": "{name}が{age}才！",

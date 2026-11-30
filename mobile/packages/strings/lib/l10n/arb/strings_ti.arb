@@ -11,9 +11,9 @@
   },
   "crashAndErrorReporting": "ጸብጻብ ውድቀትን ጌጋን",
   "data": "ሓበሬታ",
-  "deleteCodeMessage": "ነዚ ኮድ ክትድምስሶ ከም እትደሊ ርግጸኛ ዲኻ፧ እዚ ተግባር ንድሕሪት ዘይምለስ እዩ።",
+  "deleteCodeMessage": "ነዚ ኮድ ክትድምስሶ ከም እትደሊ ርግጸኛ ዲኻ፧ እዚ ተግባር ንድሕሪት ዘይምለስ ኣይኮነን።",
   "deleteCodeTitle": "ኮድ ይደምሰሰ፧",
-  "doNotSignOut": "ኣይተውጽኡኒ።",
+  "doNotSignOut": "ኣውጽኡኒ።",
   "@doNotSignOut": {
     "description": "Do not sign out button label"
   },
