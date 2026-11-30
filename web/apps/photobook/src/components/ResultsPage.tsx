@@ -33,7 +33,6 @@ import {
     Typography,
     useMediaQuery,
 } from "@mui/material";
-import { isDevBuild } from "ente-base/env";
 import { saveAsFileAndRevokeObjectURL } from "ente-base/utils/web";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BookBindingSelect from "./BookBindingSelect";
@@ -48,6 +47,7 @@ import CheckoutDialog from "./CheckoutDialog";
 import type { CheckoutProgress } from "./CheckoutProgressContent";
 import CoverTypeDialog from "./CoverTypeDialog";
 import DesktopEditingDialog from "./DesktopEditingDialog";
+import EditorIconButton from "./EditorIconButton";
 import {
     EDITOR_HEADER_HEIGHT,
     EDITOR_PANEL_BOTTOM_INSET,
@@ -392,7 +392,7 @@ function ResultsPage({
         </Box>
     );
 
-    const primaryAction = isDevBuild ? (
+    const primaryAction = (
         <Button
             variant="contained"
             endIcon={checkoutProgress ? undefined : <ArrowRightIcon />}
@@ -406,81 +406,6 @@ function ResultsPage({
             onClick={() => requestBook("checkout")}
         >
             Continue
-        </Button>
-    ) : (
-        <Button
-            id="download-button"
-            variant="contained"
-            aria-label={busy ? `Downloading, ${exportProgress}%` : "Download"}
-            aria-busy={busy}
-            startIcon={
-                <Box
-                    component="span"
-                    sx={{
-                        display: "grid",
-                        placeItems: "center",
-                        width: 20,
-                        height: 20,
-                        flexShrink: 0,
-                    }}
-                >
-                    <DownloadIcon
-                        sx={{
-                            gridArea: "1 / 1",
-                            fontSize: 20,
-                            visibility: busy ? "hidden" : "visible",
-                        }}
-                    />
-                    <CircularProgress
-                        disableShrink
-                        size={mobile ? 16 : 20}
-                        thickness={4}
-                        color="inherit"
-                        aria-hidden="true"
-                        sx={{
-                            gridArea: "1 / 1",
-                            visibility: busy ? "visible" : "hidden",
-                            willChange: "transform",
-                            "& circle": { strokeLinecap: "round" },
-                        }}
-                    />
-                </Box>
-            }
-            disabled={busy || pages.length === 0}
-            onClick={() => requestBook("download")}
-            sx={{
-                ...(mobile ? editorButtonSx : headerButtonSx),
-                ...(mobile && { ml: "auto", gap: busy ? 0.5 : 0 }),
-                ...(busy && { "&.Mui-disabled": { opacity: 1 } }),
-            }}
-        >
-            <Box
-                component="span"
-                sx={{ display: mobile && busy ? "none" : "inline" }}
-            >
-                {busy ? "Downloading" : "Download"}
-            </Box>
-            {busy && (
-                <Box
-                    component="span"
-                    sx={{
-                        display: "inline-flex",
-                        justifyContent: "center",
-                        alignItems: "center",
-                        flexShrink: 0,
-                        width: "4.5ch",
-                        py: 0.5,
-                        borderRadius: "7px",
-                        bgcolor: "rgba(0,0,0,0.12)",
-                        fontSize: 12,
-                        lineHeight: "16px",
-                        fontWeight: 600,
-                        fontVariantNumeric: "tabular-nums",
-                    }}
-                >
-                    {exportProgress}%
-                </Box>
-            )}
         </Button>
     );
 
@@ -553,7 +478,7 @@ function ResultsPage({
                     }
                 >
                     {coverControls}
-                    {isDevBuild && primaryAction}
+                    {primaryAction}
                 </BookHeader>
             )}
 
@@ -617,7 +542,24 @@ function ResultsPage({
                     }}
                 >
                     <ResetBookButton disabled={busy} />
-                    {primaryAction}
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                        <EditorIconButton
+                            label={
+                                exportProgress === null
+                                    ? "Download PDF"
+                                    : `Preparing PDF… ${exportProgress}%`
+                            }
+                            disabled={busy || pages.length === 0}
+                            onClick={() => requestBook("download")}
+                        >
+                            {exportProgress === null ? (
+                                <DownloadIcon />
+                            ) : (
+                                <CircularProgress size={20} color="inherit" />
+                            )}
+                        </EditorIconButton>
+                        {primaryAction}
+                    </Box>
                 </Box>
             )}
 
