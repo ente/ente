@@ -23,10 +23,6 @@ pub(crate) fn without_budget<T>(work: impl FnOnce() -> T) -> T {
     work()
 }
 
-pub(crate) fn with_current_budget<T>(work: impl FnOnce(Option<&MemoryBudget>) -> T) -> T {
-    work(current_budget())
-}
-
 struct Scope(*const MemoryBudget);
 
 impl Scope {

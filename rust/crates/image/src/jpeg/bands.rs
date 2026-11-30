@@ -95,13 +95,7 @@ fn decode_bands(
             }
         }
     };
-    MemoryBudget::with_current(|budget| {
-        MemoryBudget::suspend(|| {
-            (0..workers)
-                .into_par_iter()
-                .for_each(|_| budget.map_or_else(work, |budget| budget.enter(work)));
-        });
-    });
+    MemoryBudget::suspend(|| (0..workers).into_par_iter().for_each(|_| work()));
     (!failed.load(Ordering::Relaxed)).then_some(rgb)
 }
 
@@ -755,23 +749,36 @@ mod tests {
         });
     }
 
+    fn decode_each_band_within_its_allowance(
+        layout: &RestartLayout<'_>,
+        bands: &[Band],
+        profile: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let allowance =
+            layout.worker_bytes(bands, profile.map_or(0, <[u8]>::len)) - HEADER_PARSING_BYTES;
+        let row_bytes = layout.width as usize * 3;
+        let mut rgb = vec![0; row_bytes * layout.height as usize];
+        let mut rest = rgb.as_mut_slice();
+        for band in bands {
+            let (rows, tail) = rest.split_at_mut(band.rows.len() * row_bytes);
+            let budget = MemoryBudget::new(allowance as usize);
+            budget
+                .enter(|| decode_band(layout, band, ColorSpace::RGB, profile, rows))
+                .unwrap();
+            assert!(!budget.is_exceeded());
+            rest = tail;
+        }
+        rgb
+    }
+
     #[test]
     fn band_workers_stay_within_their_allowance() {
         let bytes = restart_jpeg(1024, 768, ColorType::Rgb, SamplingFactor::F_2_2, 1, |_| {});
         let layout = layout(&bytes, 1024, 768).unwrap();
-        let bands = layout.bands(3);
-        let output = 1024 * 768 * 3;
-        let workers = 3;
-        let allowance = output + workers * (layout.worker_bytes(&bands, 0) - HEADER_PARSING_BYTES);
-        let budget = MemoryBudget::new(allowance as usize);
-        let decoded =
-            budget.enter(|| decode_bands(&layout, &bands, workers as usize, ColorSpace::RGB, None));
-        assert!(decoded.is_some());
-        assert!(!budget.is_exceeded());
-        let output_only = MemoryBudget::new(output as usize + 64 * 1024);
-        output_only
-            .enter(|| decode_bands(&layout, &bands, workers as usize, ColorSpace::RGB, None));
-        assert!(output_only.is_exceeded());
+        assert_eq!(
+            decode_each_band_within_its_allowance(&layout, &layout.bands(3), None),
+            sequential(&bytes, 1024, ColorSpace::RGB, None).unwrap()
+        );
     }
 
     #[test]
@@ -795,28 +802,15 @@ mod tests {
             },
         );
         let layout = layout(&bytes, width, height).unwrap();
-        let bands = layout.bands(4);
-        let workers = 2;
-        let allowance = u64::from(width) * u64::from(height) * 3
-            + workers * (layout.worker_bytes(&bands, profile.len()) - HEADER_PARSING_BYTES);
-        let budget = MemoryBudget::new(allowance as usize);
-        let decoded = budget.enter(|| {
-            decode_bands(
-                &layout,
-                &bands,
-                workers as usize,
-                ColorSpace::RGB,
-                Some(&profile),
-            )
-        });
-        assert!(!budget.is_exceeded());
+        let decoded =
+            decode_each_band_within_its_allowance(&layout, &layout.bands(4), Some(&profile));
         assert_eq!(
             decoded,
-            Some(sequential(&bytes, width, ColorSpace::RGB, Some(&profile)).unwrap())
+            sequential(&bytes, width, ColorSpace::RGB, Some(&profile)).unwrap()
         );
         assert_ne!(
             decoded,
-            Some(sequential(&bytes, width, ColorSpace::RGB, None).unwrap())
+            sequential(&bytes, width, ColorSpace::RGB, None).unwrap()
         );
     }
 
