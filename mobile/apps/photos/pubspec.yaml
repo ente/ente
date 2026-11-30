@@ -170,7 +170,6 @@ dependencies:
   photo_manager_image_provider: 2.2.0
   pinput: 5.0.2
   pro_image_editor: 13.3.1
-  protobuf: 4.2.0
   random_access_source: 4.3.1
   receive_sharing_intent: # pub.dev is behind
     git:

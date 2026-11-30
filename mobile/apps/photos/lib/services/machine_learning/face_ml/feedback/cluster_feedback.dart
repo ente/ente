@@ -17,7 +17,6 @@ import "package:photos/service_locator.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering.dart";
 import "package:photos/services/machine_learning/face_ml/face_filtering/face_filtering_constants.dart";
 import "package:photos/services/machine_learning/face_ml/feedback/cluster_averages.dart";
-import "package:photos/services/machine_learning/face_ml/feedback/dart_cluster_averages.dart";
 import "package:photos/services/machine_learning/face_ml/feedback/face_distances.dart";
 import "package:photos/services/machine_learning/face_ml/feedback/store_cluster_averages.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
@@ -1461,19 +1460,10 @@ class ClusterFeedbackService<T> {
     Set<String> ignoredClusters, {
     int minClusterSize = 1,
   }) {
-    if (MLDataDB.isRustBackend) {
-      return StoreClusterAverages.refresh(
-        allClusterIdsToCountMap,
-        ignoredClusters,
-        minClusterSize: minClusterSize,
-      );
-    }
-    return DartClusterAverages.refresh(
+    return StoreClusterAverages.refresh(
       allClusterIdsToCountMap,
       ignoredClusters,
       minClusterSize: minClusterSize,
-      shouldPersistClusterSummaryUpdates:
-          _prepareClusterCentroidVectorDbFuture == null,
     );
   }
 

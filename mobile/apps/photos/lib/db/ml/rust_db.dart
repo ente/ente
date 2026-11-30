@@ -1,5 +1,3 @@
-import "dart:typed_data" hide Int64List;
-
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import "package:logging/logging.dart";
 import "package:path/path.dart" show join;
@@ -11,8 +9,6 @@ import "package:photos/db/ml/clip_vector_db.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/db/ml/ml_exclusive_operation.dart";
 import "package:photos/db/ml/rust_db_model_mappers.dart" as mappers;
-import "package:photos/db/ml/usearch_clip_vector_db.dart";
-import "package:photos/db/ml/usearch_cluster_centroid_vector_db.dart";
 import "package:photos/events/embedding_updated_event.dart";
 import "package:photos/models/ml/clip.dart";
 import "package:photos/models/ml/face/face.dart";
@@ -32,26 +28,14 @@ class RustMLDataDB implements IMLDataDB<int> {
       "cluster_centroid_vector_db_migration_in_progress";
 
   final String _databaseName;
-  final UsearchClipVectorDB _dartClipVectorDB;
-  final UsearchClusterCentroidVectorDB _dartClusterCentroidVectorDB;
 
-  RustMLDataDB._privateConstructor({
-    String databaseName = "ente.ml.db",
-    UsearchClipVectorDB? dartClipVectorDB,
-    UsearchClusterCentroidVectorDB? dartClusterCentroidVectorDB,
-  }) : _databaseName = databaseName,
-       _dartClipVectorDB = dartClipVectorDB ?? UsearchClipVectorDB.instance,
-       _dartClusterCentroidVectorDB =
-           dartClusterCentroidVectorDB ??
-           UsearchClusterCentroidVectorDB.instance;
+  RustMLDataDB._privateConstructor({String databaseName = "ente.ml.db"})
+    : _databaseName = databaseName;
 
   static final RustMLDataDB instance = RustMLDataDB._privateConstructor();
   static final RustMLDataDB localGalleryInstance =
       RustMLDataDB._privateConstructor(
         databaseName: MLDataDB.localGalleryDatabaseName,
-        dartClipVectorDB: UsearchClipVectorDB.localGalleryInstance,
-        dartClusterCentroidVectorDB:
-            UsearchClusterCentroidVectorDB.localGalleryInstance,
       );
 
   Future<rust.MlStore>? _dbFuture;
@@ -72,15 +56,11 @@ class RustMLDataDB implements IMLDataDB<int> {
     final documentsDirectory = await getApplicationDocumentsDirectory();
     final String path = join(documentsDirectory.path, _databaseName);
     _logger.info("Opening rust ML DB access: DB path $path");
-    final rust.MlStore store;
     try {
-      store = await rust.MlStore.open(path: path);
+      return await rust.MlStore.open(path: path);
     } on rust.MlDbError_Downgrade catch (e) {
       throw DatabaseDowngradeError(e.message);
     }
-    await _dartClipVectorDB.invalidateMigrationState();
-    await _dartClusterCentroidVectorDB.invalidateMigrationState();
-    return store;
   }
 
   Future<rust.FillState> fillState(rust.Index index) async =>
@@ -347,9 +327,6 @@ class RustMLDataDB implements IMLDataDB<int> {
       (await store).removePerson(personId: personID);
 
   @override
-  Future<int> getTotalFaceCount() async => (await store).getTotalFaceCount();
-
-  @override
   Future<int> getErroredFaceCount() async =>
       (await store).getErroredFaceCount();
 
@@ -378,12 +355,6 @@ class RustMLDataDB implements IMLDataDB<int> {
   @override
   Future<void> deleteFaceIndexForFiles(List<int> fileIDs) async => (await store)
       .deleteFaceIndexForFiles(fileIds: Int64List.fromList(fileIDs));
-
-  @override
-  Future<void> deleteUnclusteredFaceIndexForFiles(List<int> fileIDs) async =>
-      (await store).deleteUnclusteredFaceIndexForFiles(
-        fileIds: Int64List.fromList(fileIDs),
-      );
 
   @override
   Future<int> getClusteredOrFacelessFileCount() async =>
@@ -461,23 +432,6 @@ class RustMLDataDB implements IMLDataDB<int> {
     Set<String> clusterIDs,
   ) async =>
       (await store).getFileIdToClusterIdSetForCluster(clusterIds: clusterIDs);
-
-  @override
-  Future<void> clusterSummaryUpdate(
-    Map<String, (Uint8List, int)> summary,
-  ) async {
-    if (summary.isEmpty) return;
-    try {
-      await (await store).clusterSummaryUpdate(
-        summary: summary.map(
-          (clusterID, value) =>
-              MapEntry(clusterID, mappers.toClusterSummaryRow(value)),
-        ),
-      );
-    } on rust.MlDbError_Index catch (e, s) {
-      _logClusterCentroidIndexWriteFailure("clusterSummaryUpdate", e, s);
-    }
-  }
 
   @override
   Future<void> deleteClusterSummary(String clusterID) async {
@@ -588,13 +542,6 @@ class RustMLDataDB implements IMLDataDB<int> {
     int minimumMlVersion = clipMlVersion,
   }) async =>
       (await store).getClipIndexedFileCount(minimumMlVersion: minimumMlVersion);
-
-  @override
-  Future<int> getClipVectorizableFileCount({
-    int minimumMlVersion = clipMlVersion,
-  }) async => (await store).getClipVectorizableFileCount(
-    minimumMlVersion: minimumMlVersion,
-  );
 
   @override
   Future<Map<int, int>> petIndexedFileIds({
