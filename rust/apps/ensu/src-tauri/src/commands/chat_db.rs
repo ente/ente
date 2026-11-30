@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use ente_core::b64;
 use ente_ensu::{
-    conversation::LocalTimeZone,
+    conversation::{FinishedTurn, LocalTimeZone},
     db::{self, ChatDb, SqliteBackend},
 };
 use serde::{Deserialize, Serialize};
@@ -414,6 +414,18 @@ pub struct FinishedReplyDto {
     tool_turn: Option<super::todo::ToolTurnStatusDto>,
 }
 
+impl From<FinishedTurn> for FinishedReplyDto {
+    fn from(finished: FinishedTurn) -> Self {
+        for warning in &finished.warnings {
+            logging::log("ChatDb", warning.to_string());
+        }
+        Self {
+            message: finished.reply.message.into(),
+            tool_turn: finished.reply.tool_turn.map(Into::into),
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn chat_db_finish_reply(
     state: State<'_, ChatDbState>,
@@ -422,20 +434,13 @@ pub async fn chat_db_finish_reply(
     input: FinishReplyInput,
 ) -> Result<FinishedReplyDto, ApiError> {
     let app = window.app_handle();
-    let super::conversation::Answer { snapshot, turn } =
+    let super::conversation::Answer { snapshot, turn, .. } =
         conversation_state.take_answer(app, window.label(), &input.preparation_token)?;
     let finished = with_chat_db_async(&state, move |db| {
         turn.finish_text(db, &snapshot, &input.text, Vec::new(), &LocalTimeZone)
     })
     .await?;
-    for warning in &finished.warnings {
-        logging::log("ChatDb", warning.to_string());
-    }
-    let finished = finished.reply;
-    Ok(FinishedReplyDto {
-        message: finished.message.into(),
-        tool_turn: finished.tool_turn.map(Into::into),
-    })
+    Ok(FinishedReplyDto::from(finished))
 }
 
 #[tauri::command]

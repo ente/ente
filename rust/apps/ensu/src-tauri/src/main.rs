@@ -87,6 +87,7 @@ fn main() {
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 commands::voice::clear_for_window(window.app_handle(), Some(window.label()));
+                commands::conversation::clear_for_window(window.app_handle(), window.label());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -137,6 +138,9 @@ fn main() {
             commands::llm::llm_prewarm_multimodal_context,
             commands::llm::llm_generate_chat_stream,
             commands::conversation::conversation_prepare,
+            commands::llm::conversation_generate,
+            commands::conversation::conversation_stop,
+            commands::conversation::conversation_finish,
             commands::followup::conversation_resolve_followup,
             commands::llm::llm_cancel,
             commands::llm::llm_retrieval_epoch,

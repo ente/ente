@@ -24,6 +24,9 @@ tauri-plugin-process = "2.4.0"
 tauri-plugin-updater = "2.13.1"
 uuid = { workspace = true, features = ["v4"] }
 
+[dev-dependencies]
+ente-ensu = { workspace = true, features = ["test-support"] }
+
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 rustix = { version = "1.1.5", features = ["fs"] }

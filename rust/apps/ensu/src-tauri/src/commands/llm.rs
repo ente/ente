@@ -6,7 +6,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use ente_assets::{Asset, AssetStore, download};
-use ente_ensu::{conversation::LocalTimeZone, llm};
+use ente_ensu::{
+    conversation::{self, LocalTimeZone, PassRunner, TimeZone, Turn},
+    llm,
+};
 use serde::Serialize;
 use tauri::async_runtime;
 use tauri::{AppHandle, Emitter, Manager, State as TauriState, WebviewWindow};
@@ -241,50 +244,40 @@ enum Event {
 const EVENT_BATCH_MS: u64 = 80;
 const EVENT_BATCH_BYTES: usize = 2048;
 
-struct EventSink {
-    window: WebviewWindow,
+struct EventSink<F> {
+    emit: F,
+    job_id: Option<llm::JobId>,
     buffered_text: String,
-    buffered_job_id: Option<llm::JobId>,
     buffered_token_id: Option<i32>,
     last_emit: Instant,
 }
 
-impl EventSink {
-    fn new(window: WebviewWindow) -> Self {
+impl<F: FnMut(Event)> EventSink<F> {
+    fn new(emit: F) -> Self {
         Self {
-            window,
+            emit,
+            job_id: None,
             buffered_text: String::new(),
-            buffered_job_id: None,
             buffered_token_id: None,
             last_emit: Instant::now(),
         }
     }
 
     fn flush_text(&mut self) {
-        if self.buffered_text.is_empty() {
-            self.buffered_job_id = None;
-            self.buffered_token_id = None;
-            self.last_emit = Instant::now();
-            return;
-        }
-
-        if let Some(job_id) = self.buffered_job_id.take() {
-            let payload = Event::Text {
+        if let Some(job_id) = self.job_id
+            && !self.buffered_text.is_empty()
+        {
+            (self.emit)(Event::Text {
                 job_id,
                 text: std::mem::take(&mut self.buffered_text),
                 token_id: self.buffered_token_id.take(),
-            };
-            let _ = self.window.emit("llm-event", payload);
-        } else {
-            self.buffered_text.clear();
-            self.buffered_token_id = None;
+            });
         }
-
         self.last_emit = Instant::now();
     }
 }
 
-impl llm::EventSink for EventSink {
+impl<F: FnMut(Event)> llm::EventSink for EventSink<F> {
     fn add(&mut self, event: llm::GenerationEvent) {
         match event {
             llm::GenerationEvent::PromptProgress { .. } => {}
@@ -293,17 +286,19 @@ impl llm::EventSink for EventSink {
                 text,
                 token_id,
             } => {
-                if let Some(current) = self.buffered_job_id
-                    && current != job_id
-                {
+                if self.job_id != Some(job_id) {
                     self.flush_text();
+                    self.job_id = Some(job_id);
+                    (self.emit)(Event::Text {
+                        job_id,
+                        text,
+                        token_id,
+                    });
+                    return;
                 }
-
                 if self.buffered_text.is_empty() {
                     self.last_emit = Instant::now();
                 }
-
-                self.buffered_job_id = Some(job_id);
                 self.buffered_token_id = token_id;
                 self.buffered_text.push_str(&text);
 
@@ -316,7 +311,8 @@ impl llm::EventSink for EventSink {
             }
             llm::GenerationEvent::Done { summary } => {
                 self.flush_text();
-                let _ = self.window.emit("llm-event", Event::Done { summary });
+                self.job_id = None;
+                (self.emit)(Event::Done { summary });
             }
         }
     }
@@ -655,24 +651,77 @@ pub async fn llm_generate_chat_stream(
         .map(|loaded| loaded.handle.clone())
         .ok_or_else(|| ApiError::new("llm_not_ready", "Model context not loaded"))?;
 
-    async_runtime::spawn_blocking(move || {
-        match catch_unwind(AssertUnwindSafe(|| {
-            let mut sink = EventSink::new(window.clone());
-            if let Some(turn) = turn {
-                let mut runner = ente_ensu::conversation::ContextRunner::begin(&context, &mut sink);
-                turn.generate_request(&mut runner, request, &mut sink, &LocalTimeZone)
-            } else {
-                request.tools = None;
-                context.generate_chat_stream(request, &mut sink)
-            }
-        })) {
-            Ok(Ok(summary)) => Ok(summary),
-            Ok(Err(err)) => Err(llm_api_error(err)),
-            Err(payload) => {
-                let message = panic_message(payload);
-                log_command_panic("llm_generate_chat_stream", &message);
-                Err(llm_error(format!("Generation panicked: {message}")))
-            }
+    run_generation("llm_generate_chat_stream", move || {
+        let mut sink = EventSink::new(|event| {
+            let _ = window.emit("llm-event", event);
+        });
+        if let Some(turn) = turn {
+            let mut runner = conversation::ContextRunner::begin(&context, &mut sink);
+            turn.generate_request(&mut runner, request, &mut sink, &LocalTimeZone)
+        } else {
+            request.tools = None;
+            context.generate_chat_stream(request, &mut sink)
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn conversation_generate(
+    state: TauriState<'_, State>,
+    conversation_state: TauriState<'_, super::conversation::State>,
+    window: WebviewWindow,
+    preparation_token: String,
+    sampling: llm::Sampling,
+) -> Result<llm::GenerationSummary, ApiError> {
+    let _lifecycle = state.lifecycle.lock().await;
+    let turn = conversation_state.validate_answer(
+        window.app_handle(),
+        window.label(),
+        &preparation_token,
+        state.model_state_epoch(),
+        state.retrieval_epoch.load(Ordering::Relaxed),
+    )?;
+    let (context, _) = state.conversation_context()?;
+    run_generation("conversation_generate", move || {
+        let mut sink = EventSink::new(|event| {
+            let payload = match event {
+                Event::Text { text, .. } => serde_json::json!({
+                    "preparationToken": preparation_token, "type": "text", "text": text,
+                }),
+                Event::Done { .. } => serde_json::json!({
+                    "preparationToken": preparation_token, "type": "done",
+                }),
+            };
+            let _ = window.emit("conversation-event", payload);
+        });
+        let mut runner = conversation::ContextRunner::begin(&context, &mut sink);
+        generate_work(&turn, &mut runner, sampling, &mut sink, &LocalTimeZone)
+    })
+    .await
+}
+
+pub(super) fn generate_work(
+    turn: &Turn,
+    runner: &mut dyn PassRunner,
+    sampling: llm::Sampling,
+    sink: &mut dyn llm::EventSink,
+    zone: &impl TimeZone,
+) -> Result<llm::GenerationSummary, llm::Error> {
+    turn.generate(runner, sampling, sink, zone)
+}
+
+async fn run_generation(
+    command: &'static str,
+    work: impl FnOnce() -> Result<llm::GenerationSummary, llm::Error> + Send + 'static,
+) -> Result<llm::GenerationSummary, ApiError> {
+    async_runtime::spawn_blocking(move || match catch_unwind(AssertUnwindSafe(work)) {
+        Ok(Ok(summary)) => Ok(summary),
+        Ok(Err(err)) => Err(llm_api_error(err)),
+        Err(payload) => {
+            let message = panic_message(payload);
+            log_command_panic(command, &message);
+            Err(llm_error(format!("Generation panicked: {message}")))
         }
     })
     .await
@@ -709,5 +758,30 @@ pub(crate) fn clear_for_exit(app: &AppHandle) {
         }
     } else {
         logging::log("App", "LLM state unavailable during exit");
+    }
+}
+
+#[cfg(test)]
+mod event_sink_tests {
+    use std::cell::RefCell;
+
+    use ente_ensu::llm::EventSink as _;
+
+    use super::*;
+
+    #[test]
+    fn a_jobs_leading_empty_text_event_is_emitted_immediately() {
+        let events = RefCell::new(Vec::new());
+        let mut sink = EventSink::new(|event| events.borrow_mut().push(event));
+
+        sink.add(llm::GenerationEvent::Text {
+            job_id: 42,
+            text: String::new(),
+            token_id: None,
+        });
+
+        assert!(
+            matches!(events.borrow().as_slice(), [Event::Text { job_id: 42, text, token_id: None }] if text.is_empty())
+        );
     }
 }
