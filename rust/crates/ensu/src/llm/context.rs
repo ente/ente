@@ -228,7 +228,7 @@ pub struct Generation<'a> {
     job_id: super::JobId,
     cancel_flag: Arc<AtomicBool>,
     start: Instant,
-    tail: Option<Tail>,
+    tail: Option<Arc<Tail>>,
     _guard: JobGuard,
 }
 
@@ -239,6 +239,14 @@ impl Generation<'_> {
 
     pub fn cancelled(&self) -> bool {
         self.cancel_flag.load(Ordering::Acquire)
+    }
+
+    pub fn measure(&self, request: &ChatRequest) -> Result<usize, Error> {
+        let request = request.clone();
+        let tail = self.tail.clone();
+        self.context
+            .worker
+            .call(move |context| context.measure_with_tail(&request, tail.as_deref()))
     }
 
     pub fn pass(
@@ -266,7 +274,7 @@ impl Generation<'_> {
             let result = generate_pass(
                 context,
                 request,
-                tail,
+                tail.as_deref(),
                 &mut emit,
                 job_id,
                 cancel_flag.clone(),
@@ -286,7 +294,7 @@ impl Generation<'_> {
             let _ = acknowledge.send(!callback_failed);
         }
         let (summary, tail) = completed.recv().map_err(|_| Error::Panicked)??;
-        self.tail = tail;
+        self.tail = tail.map(Arc::new);
         Ok(summary)
     }
 

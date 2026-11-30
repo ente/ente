@@ -141,10 +141,16 @@ fn should_add_bos(model: &LlamaModel, prompt: &str) -> bool {
     true
 }
 
-fn tokenize_text_prompt(model: &LlamaModel, prompt: &str) -> Result<Vec<LlamaToken>, Error> {
-    let tokens = model
-        .vocab()
-        .tokenize(prompt.as_bytes(), should_add_bos(model, prompt), true);
+fn tokenize_text_prompt(
+    model: &LlamaModel,
+    prompt: &str,
+    tail: Option<&Tail>,
+) -> Result<Vec<LlamaToken>, Error> {
+    let (tokens, _) = splice(tail, prompt, &|text, first| {
+        model
+            .vocab()
+            .tokenize(text.as_bytes(), first && should_add_bos(model, text), true)
+    });
     if tokens.is_empty() {
         return Err(Error::InvalidInput("Prompt produced no tokens".to_string()));
     }
@@ -637,6 +643,14 @@ fn build_sampler(
 
 impl LocalContext {
     pub fn measure_text_chat_prompt(&self, request: &ChatRequest) -> Result<usize, Error> {
+        self.measure_with_tail(request, None)
+    }
+
+    pub(super) fn measure_with_tail(
+        &self,
+        request: &ChatRequest,
+        tail: Option<&Tail>,
+    ) -> Result<usize, Error> {
         if request
             .image_paths
             .as_ref()
@@ -655,7 +669,7 @@ impl LocalContext {
                 request.tools.as_ref(),
                 self.specials.get_or_init(|| vocab::specials(model)),
             )?;
-            Ok(tokenize_text_prompt(model, &prompt.text)?.len())
+            Ok(tokenize_text_prompt(model, &prompt.text, tail)?.len())
         })
     }
 
@@ -718,6 +732,22 @@ pub(super) struct Tail {
     tokens: Vec<LlamaToken>,
 }
 
+fn splice(
+    tail: Option<&Tail>,
+    prompt: &str,
+    tokenize: &dyn Fn(&str, bool) -> Vec<LlamaToken>,
+) -> (Vec<LlamaToken>, bool) {
+    if let Some(tail) = tail
+        && let Some(suffix) = prompt.strip_prefix(&tail.text)
+        && !suffix.is_empty()
+    {
+        let mut tokens = tail.tokens.clone();
+        tokens.extend(tokenize(suffix, false));
+        return (tokens, true);
+    }
+    (tokenize(prompt, true), false)
+}
+
 fn token_mark(model: &LlamaModel, text: &str, tokens: &[LlamaToken], at: usize) -> Option<usize> {
     let suffix = model
         .vocab()
@@ -728,7 +758,7 @@ fn token_mark(model: &LlamaModel, text: &str, tokens: &[LlamaToken], at: usize) 
 pub(super) fn generate_pass(
     context: &LocalContext,
     request: ChatRequest,
-    tail: Option<Tail>,
+    tail: Option<&Tail>,
     sink: &mut dyn EventSink,
     job_id: JobId,
     cancel_flag: Arc<AtomicBool>,
@@ -884,15 +914,7 @@ pub(super) fn generate_pass(
             };
 
             if image_paths.is_empty() {
-                let prompt_tokens = if let Some(Tail { text, mut tokens }) = tail
-                    && let Some(suffix) = prompt.strip_prefix(&text)
-                    && !suffix.is_empty()
-                {
-                    tokens.extend(ctx.model.vocab().tokenize(suffix.as_bytes(), false, true));
-                    tokens
-                } else {
-                    tokenize_text_prompt(ctx.model, &prompt)?
-                };
+                let prompt_tokens = tokenize_text_prompt(ctx.model, &prompt, tail)?;
 
                 let n_ctx = ctx.n_ctx();
                 if prompt_tokens.len() as u32 > n_ctx {
@@ -1181,6 +1203,159 @@ pub fn cancel(job_id: JobId) {
 mod tests {
     use super::{StreamDecoder, token_probability};
     use llama_cpp_2::token::LlamaToken;
+
+    fn toy_tokens(text: &str, first: bool) -> Vec<LlamaToken> {
+        match (text, first) {
+            ("startend", true) => vec![LlamaToken(1), LlamaToken(2)],
+            ("end", false) => vec![LlamaToken(5), LlamaToken(6)],
+            _ => vec![LlamaToken(7)],
+        }
+    }
+
+    #[test]
+    fn spliced_tokens_keep_the_sampled_tail() {
+        let tail = super::Tail {
+            text: "start".into(),
+            tokens: vec![LlamaToken(8), LlamaToken(9)],
+        };
+        let (tokens, spliced) = super::splice(Some(&tail), "startend", &toy_tokens);
+        assert!(spliced);
+        assert_eq!(
+            tokens,
+            [LlamaToken(8), LlamaToken(9), LlamaToken(5), LlamaToken(6)]
+        );
+    }
+
+    #[test]
+    fn measure_counts_the_tokens_the_pass_will_decode() {
+        let tail = super::Tail {
+            text: "start".into(),
+            tokens: vec![LlamaToken(8), LlamaToken(9)],
+        };
+        let canonical = super::splice(None, "startend", &toy_tokens).0.len();
+        let measured = super::splice(Some(&tail), "startend", &toy_tokens).0.len();
+        assert_eq!((canonical, measured), (2, 4));
+    }
+
+    #[test]
+    fn a_tail_that_is_not_a_prefix_falls_back() {
+        for text in ["different", "startend"] {
+            let tail = super::Tail {
+                text: text.into(),
+                tokens: vec![LlamaToken(8), LlamaToken(9)],
+            };
+            assert_eq!(
+                super::splice(Some(&tail), "startend", &toy_tokens),
+                (vec![LlamaToken(1), LlamaToken(2)], false)
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires ENSU_TEST_MODEL pointing to a local attention GGUF model"]
+    fn splice_reuses_a_non_canonical_tail() {
+        use super::{
+            ChatMessage, ChatRequest, GenerationEvent, JobGuard, LocalContext, Tail, build_prompt,
+            generate_pass, register_job, should_add_bos, token_batch, vocab,
+        };
+        use crate::llm::{ContextParams, Model, ModelLoadParams};
+        use std::time::Instant;
+
+        let model = Model::load(ModelLoadParams {
+            model_path: std::env::var("ENSU_TEST_MODEL").unwrap(),
+            n_gpu_layers: Some(99),
+            use_mmap: Some(true),
+            use_mlock: None,
+        })
+        .unwrap();
+        let context = LocalContext::new(
+            &model,
+            ContextParams {
+                context_size: Some(1024),
+                n_threads: Some(4),
+                n_threads_generation: None,
+                n_batch: Some(128),
+            },
+        )
+        .unwrap();
+        let request = ChatRequest {
+            messages: vec![
+                ChatMessage::new("user", "Greet me."),
+                ChatMessage::new("assistant", "Hello"),
+                ChatMessage::new("user", "Say it again."),
+            ],
+            temperature: Some(0.0),
+            max_tokens: Some(1),
+            ..Default::default()
+        };
+        let model = model.model();
+        let prompt = build_prompt(
+            model,
+            request.messages.clone(),
+            None,
+            true,
+            None,
+            &vocab::specials(model),
+        )
+        .unwrap()
+        .text;
+        let (prefix, _) = prompt.split_once("Hello").unwrap();
+        let mut tokens =
+            model
+                .vocab()
+                .tokenize(prefix.as_bytes(), should_add_bos(model, prefix), true);
+        for byte in b"Hello" {
+            tokens.extend(
+                model
+                    .vocab()
+                    .tokenize(std::slice::from_ref(byte), false, true),
+            );
+        }
+        let text = format!("{prefix}Hello");
+        assert_ne!(
+            tokens,
+            model
+                .vocab()
+                .tokenize(text.as_bytes(), should_add_bos(model, &text), true)
+        );
+        let tail = Tail { text, tokens };
+        context
+            .with_context_and_cache_mut(|ctx, cache| {
+                let mut batch = token_batch(&tail.tokens, 0, true, "Failed to build test prefix")?;
+                super::decode_batch(
+                    ctx.get_mut()?,
+                    &mut batch,
+                    false,
+                    "Failed to decode test prefix",
+                )?;
+                cache.extend(&tail.tokens);
+                Ok(())
+            })
+            .unwrap();
+        let measured = context.measure_with_tail(&request, Some(&tail)).unwrap();
+        let mut reused = None;
+        let (job, flag) = register_job();
+        let _guard = JobGuard(job);
+        let (summary, _) = generate_pass(
+            &context,
+            request,
+            Some(&tail),
+            &mut |event| {
+                if let GenerationEvent::PromptProgress {
+                    processed_tokens, ..
+                } = event
+                {
+                    reused.get_or_insert(processed_tokens);
+                }
+            },
+            job,
+            flag,
+            Instant::now(),
+        )
+        .unwrap();
+        assert_eq!(reused, Some(tail.tokens.len() as i32));
+        assert_eq!(summary.prompt_tokens, Some(measured as i32));
+    }
 
     #[test]
     fn token_probability_is_the_softmax_share() {

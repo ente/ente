@@ -36,7 +36,7 @@ impl PassRunner for ContextRunner<'_> {
     }
 
     fn measure(&mut self, request: &ChatRequest) -> Result<usize, llm::Error> {
-        self.context.measure_text_chat_prompt(request)
+        self.generation.measure(request)
     }
 
     fn pass(
