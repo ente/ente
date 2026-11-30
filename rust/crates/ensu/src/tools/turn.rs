@@ -1,6 +1,8 @@
 use crate::todo::Refusal;
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
+use regex::{Regex, RegexSet};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -253,16 +255,6 @@ fn apply_tool_calls<B: Backend>(
         .last()
         .filter(|message| message.sender == Sender::SelfUser)
         .ok_or_else(|| Error::UnsupportedOperation("Tool calls need a user message".into()))?;
-    let shown = snapshot
-        .messages()
-        .iter()
-        .rev()
-        .find(|message| message.sender == Sender::Other)
-        .map(|reply| db.turn::<_, TurnRecord>(db.reader(), reply.uuid))
-        .transpose()?
-        .flatten()
-        .map(|turn| turn.todo.shown)
-        .unwrap_or_default();
     let (message, state) = db.commit_tool_turn(snapshot, request, created_at, |tx| {
         if tools.is_some_and(|outcome| !can_finish(outcome, created_at / 1000)) {
             return Err(Error::ConversationChanged);
@@ -285,6 +277,7 @@ fn apply_tool_calls<B: Backend>(
             )
         } else {
             let calls = tools.map_or(&[][..], |tools| &tools.calls);
+            let shown = recent_list(db, tx, snapshot.messages(), created_at / 1000)?;
             let mut standing_saves = Vec::new();
             if calls.iter().any(|call| call.name == crate::todo::SAVE_TOOL) {
                 for reply in snapshot
@@ -312,7 +305,9 @@ fn apply_tool_calls<B: Backend>(
                     user_text,
                     typed_text: &request.text,
                     standing_saves: &standing_saves,
-                    shown: &shown,
+                    shown: &shown.ids,
+                    shown_sure: shown.sure,
+                    shown_at_ms: shown.at_ms,
                     now_ms: created_at / 1000,
                     zone,
                     call_probability: tools.and_then(|tools| tools.call_probability),
@@ -336,6 +331,58 @@ fn apply_tool_calls<B: Backend>(
         message,
         tool_turn: Some(state),
     })
+}
+
+#[derive(Default)]
+struct RecentList {
+    ids: Vec<Uuid>,
+    at_ms: Option<i64>,
+    sure: bool,
+}
+
+static NUMBERED_ITEMS: LazyLock<RegexSet> = LazyLock::new(|| {
+    RegexSet::new([
+        r"(?:^|\s)(?:1[.)]|\(1\))(?:\s|$)",
+        r"(?:^|\s)(?:2[.)]|\(2\))(?:\s|$)",
+    ])
+    .unwrap()
+});
+static BULLET_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^[ \t]*[-*+•][ \t]+").unwrap());
+
+fn recent_list<B: Backend, T: BackendTx>(
+    db: &ChatDb<B>,
+    tx: &T,
+    messages: &[Message],
+    now_ms: i64,
+) -> Result<RecentList> {
+    const MINUTE_MS: i64 = 60_000;
+    let mut bullets = false;
+    for (gap, reply) in messages
+        .iter()
+        .rev()
+        .filter(|message| message.sender == Sender::Other)
+        .take(9)
+        .enumerate()
+    {
+        if let Some(turn) = db.turn::<_, TurnRecord>(tx, reply.uuid)? {
+            let at = turn.todo.shown_at_ms.unwrap_or(reply.created_at / 1000);
+            let age = now_ms.saturating_sub(at);
+            if turn.todo.shown.is_empty() || age > 24 * 60 * MINUTE_MS {
+                break;
+            }
+            return Ok(RecentList {
+                ids: turn.todo.shown,
+                at_ms: Some(at),
+                sure: gap <= 3 && age <= 30 * MINUTE_MS && !bullets,
+            });
+        }
+        if NUMBERED_ITEMS.matches(&reply.text).iter().count() == 2 {
+            break;
+        }
+        bullets |= BULLET_LINE.is_match(&reply.text);
+    }
+    Ok(RecentList::default())
 }
 
 pub(crate) fn withdraw_offers<B: Backend, T: BackendTx>(

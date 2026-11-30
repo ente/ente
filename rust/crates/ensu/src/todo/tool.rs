@@ -12,6 +12,8 @@ pub(crate) struct TodoTurnData {
     pub(crate) changes: Vec<TodoChange>,
     pub(crate) proposed: Vec<TodoChange>,
     pub(crate) shown: Vec<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) shown_at_ms: Option<i64>,
 }
 
 fn same_task(current: &Todo, left: &Todo) -> bool {
@@ -114,9 +116,19 @@ pub(crate) fn apply<B: Backend, T: BackendTx>(
         prepared
     };
     let text = plan.text(plan.unsure, input.zone);
+    let responses = plan.responses(plan.unsure, input.zone);
+    let (shown, shown_at_ms) = match plan.shown {
+        Some(shown) => {
+            let at = (!shown.is_empty()).then_some(input.now_ms);
+            (shown, at)
+        }
+        None if input.shown_sure => (input.shown.to_vec(), input.shown_at_ms),
+        None => (Vec::new(), None),
+    };
     let mut data = TodoTurnData {
-        responses: plan.responses(plan.unsure, input.zone),
-        shown: plan.shown.unwrap_or_else(|| input.shown.to_vec()),
+        responses,
+        shown,
+        shown_at_ms,
         ..Default::default()
     };
     if plan.unsure {

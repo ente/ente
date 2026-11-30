@@ -88,6 +88,8 @@ pub struct PlanInput<'a, Z> {
     pub typed_text: &'a str,
     pub standing_saves: &'a [ToolCall],
     pub shown: &'a [Uuid],
+    pub shown_sure: bool,
+    pub shown_at_ms: Option<i64>,
     pub now_ms: i64,
     pub zone: &'a Z,
     pub call_probability: Option<f32>,
@@ -148,7 +150,7 @@ pub fn plan(
                 &intent,
                 input,
                 &mut todos,
-                current,
+                (current, listed.is_some() || input.shown_sure),
                 (&references, initial_todo_count, repeat),
                 new_id,
             );
@@ -188,7 +190,7 @@ fn step(
     intent: &Intent,
     input: &PlanInput<'_, impl TimeZone>,
     todos: &mut Vec<Todo>,
-    shown: &[Uuid],
+    (shown, shown_sure): (&[Uuid], bool),
     (references, initial_todo_count, repeat): (&refine::References<'_>, usize, bool),
     new_id: &mut dyn FnMut() -> Uuid,
 ) -> Step {
@@ -303,11 +305,11 @@ fn step(
                 .into(),
                 [todo] => {
                     let unsure = if matches!(target, Target::Position(_)) {
-                        !sure
+                        !sure || !shown_sure
                     } else if matches!(position, PositionEvidence::Supported(number) if shown.get(number - 1) == Some(&todo.id))
                         || matching::names_shown_task(todo, todos, shown, user_text)
                     {
-                        *position == PositionEvidence::Conflicting
+                        !shown_sure || *position == PositionEvidence::Conflicting
                     } else {
                         let (sure, mut rivals) = matching::completion_rivals(
                             todo,

@@ -24,6 +24,86 @@ const COMMAND_SEPARATORS: &[&str] = &[
     "\r\nand then ",
 ];
 
+fn plain_exchange(db: &ChatDb<SqliteBackend>, chat: &mut Chat<'_>, text: &str) {
+    chat.user("Thanks");
+    let reply = tool_turn::finish_reply(db, &chat.snapshot(), text, vec![], None, &zone()).unwrap();
+    chat.path.push(reply.message.uuid);
+}
+
+#[test]
+fn list_references_cross_small_talk_but_respect_the_gap_and_reply_content() {
+    for (reply, gap, age_minutes, expected) in [
+        ("You're welcome.", 1, 0, "Marked “Buy milk” as done."),
+        ("You're welcome.", 4, 0, "Mark “Buy milk” as done?"),
+        ("You're welcome.", 9, 0, "There's no task 1"),
+        ("You're welcome.", 0, 31, "Mark “Buy milk” as done?"),
+        ("You're welcome.", 0, 25 * 60, "There's no task 1"),
+        (
+            "Exercises:\n1. Neck stretch\n(2) Shoulder stretch",
+            1,
+            0,
+            "There's no task 1",
+        ),
+        (
+            "Try this:\n- Neck stretch",
+            1,
+            0,
+            "Mark “Buy milk” as done?",
+        ),
+    ] {
+        let (db, clock) = db_with_clock();
+        let start = db.now_ms();
+        let milk = db.create_todo("Buy milk", None).unwrap();
+        let mut chat = Chat::new(&db);
+        chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
+        for _ in 0..gap {
+            plain_exchange(&db, &mut chat, reply);
+        }
+        if age_minutes > 0 {
+            clock.set(start + age_minutes * 60_000);
+        }
+        let selected = chat.send(
+            "Mark the first one done",
+            &[call(COMPLETE_TOOL, &[("number", ToolValue::Integer(1))])],
+        );
+        assert!(
+            selected.reply.text.starts_with(expected),
+            "{}",
+            selected.reply.text
+        );
+        let milk = db.get_todo(milk.id).unwrap().unwrap();
+        assert_eq!(milk.is_open(), !expected.starts_with("Marked"));
+    }
+}
+
+#[test]
+fn a_save_neither_restarts_nor_copies_a_weak_list_reference() {
+    for (save_after_minutes, expected) in
+        [(29, "Mark “Call Mom” as done?"), (31, "There's no task 1")]
+    {
+        let (db, clock) = db_with_clock();
+        let start = db.now_ms();
+        db.create_todo("Call Mom", None).unwrap();
+        let mut chat = Chat::new(&db);
+        chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
+        clock.set(start + save_after_minutes * 60_000);
+        chat.send(
+            "Add buy milk",
+            &[call(SAVE_TOOL, &[("title", text("Buy milk"))])],
+        );
+        clock.set(start + 58 * 60_000);
+        let selected = chat.send(
+            "Mark the first one done",
+            &[call(COMPLETE_TOOL, &[("number", ToolValue::Integer(1))])],
+        );
+        assert!(
+            selected.reply.text.starts_with(expected),
+            "{}",
+            selected.reply.text
+        );
+    }
+}
+
 #[test]
 fn a_completion_asks_when_another_task_fits_as_well() {
     for (user, picked, expected) in [
@@ -267,10 +347,7 @@ fn chat_calls_save_list_and_complete_tasks_with_one_reply_each() {
         "Mark the first one done",
         &[call(COMPLETE_TOOL, &[("number", ToolValue::Integer(1))])],
     );
-    assert_eq!(
-        later.reply.text,
-        "There's no task 1 in the last list. Ask me to list your tasks again."
-    );
+    assert_eq!(later.reply.text, "“Zed beta” is already done.");
 
     db.create_todo("Zed gamma", None).unwrap();
     let last = chat.send(
