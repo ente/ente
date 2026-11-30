@@ -47,7 +47,7 @@ pub(crate) fn prepare_turn(
 
 pub(super) fn prepare_turn_with_anchor(
     mut input: TurnInput,
-    anchor: Option<GroundingAnchor>,
+    anchor: Option<BlockAnchor>,
     effects: &mut impl Effects,
 ) -> Result<PreparedTurn, PrepareError> {
     let budget = validate_turn(&input, effects)?;
@@ -108,7 +108,16 @@ pub(super) fn prepare_turn_with_anchor(
     }
     let prompt_grounding = match (placement, grounding.context.as_ref()) {
         (GroundingPlacement::CurrentTurn, Some(context)) => {
-            Some(PromptGrounding::new(context, anchor, &input.messages)?)
+            let fingerprint_input = serde_json::to_vec(context)
+                .map_err(|error| PrepareError::Backend(error.to_string()))?;
+            Some(VolatileBlock::new(
+                &[super::prompt::BlockPart {
+                    text: &context.text,
+                    fingerprint_input: &fingerprint_input,
+                }],
+                anchor,
+                &input.messages,
+            )?)
         }
         _ => {
             (input.system, input.current) =

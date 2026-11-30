@@ -1,30 +1,67 @@
 use super::*;
 use crate::db::{self, Backend, ChatDb, chat::ConversationSnapshot};
 use crate::retrieval::{
-    GroundedPromptContext, GroundedSource, IncludedPassage, RetrievalError,
-    finalize_grounded_assistant_text,
+    GroundedSource, IncludedPassage, RetrievalError, finalize_grounded_assistant_text,
 };
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct GroundingAnchor {
+pub(super) struct BlockAnchor {
     message_uuid: Uuid,
     prefix_fingerprint: String,
-    evidence_fingerprint: [u8; 32],
+    content_fingerprint: [u8; 32],
+}
+
+#[derive(Default)]
+struct Anchors {
+    writes: u64,
+    sessions: HashMap<Uuid, (u64, BlockAnchor)>,
 }
 
 #[derive(Default)]
 pub struct GroundingCache {
-    anchor: Mutex<Option<GroundingAnchor>>,
+    anchors: Mutex<Anchors>,
 }
 
 impl GroundingCache {
+    pub(super) fn anchor(&self, session: Uuid) -> Option<BlockAnchor> {
+        let anchors = self.anchors.lock().ok()?;
+        anchors
+            .sessions
+            .get(&session)
+            .map(|(_, anchor)| anchor.clone())
+    }
+
+    pub(super) fn set_anchor(&self, session: Uuid, anchor: Option<BlockAnchor>) {
+        const MAX_ANCHORS: usize = 8;
+        let Ok(mut anchors) = self.anchors.lock() else {
+            return;
+        };
+        let Some(anchor) = anchor else {
+            anchors.sessions.remove(&session);
+            return;
+        };
+        anchors.writes = anchors.writes.wrapping_add(1);
+        let sequence = anchors.writes;
+        anchors.sessions.insert(session, (sequence, anchor));
+        if anchors.sessions.len() > MAX_ANCHORS
+            && let Some(oldest) = anchors
+                .sessions
+                .iter()
+                .min_by_key(|(_, (sequence, _))| *sequence)
+                .map(|(session, _)| *session)
+        {
+            anchors.sessions.remove(&oldest);
+        }
+    }
+
     pub(crate) fn prepare_turn(
         &self,
         input: TurnInput,
         effects: &mut impl Effects,
     ) -> Result<PreparedTurn, PrepareError> {
-        let anchor = self.anchor.lock().ok().and_then(|anchor| anchor.clone());
+        let anchor = self.anchor(input.session);
         super::turn::prepare_turn_with_anchor(input, anchor, effects)
     }
 }
@@ -88,9 +125,8 @@ pub(super) fn save_prepared_reply<B: Backend>(
     prepared.saved = true;
     if finished.reply.tool_turn.is_none()
         && let Some(cache) = cache
-        && let Ok(mut anchor) = cache.anchor.lock()
     {
-        *anchor = prepared.grounding_anchor.take();
+        cache.set_anchor(snapshot.session_uuid(), prepared.grounding_anchor.take());
     }
     Ok(finished)
 }
@@ -147,25 +183,33 @@ fn save_reply<B: Backend>(
     })
 }
 
-pub(super) struct PromptGrounding {
-    text: String,
-    previous: Option<GroundingAnchor>,
-    current: GroundingAnchor,
+pub(super) struct BlockPart<'a> {
+    pub(super) text: &'a str,
+    pub(super) fingerprint_input: &'a [u8],
 }
 
-impl PromptGrounding {
+pub(super) struct VolatileBlock {
+    text: String,
+    previous: Option<BlockAnchor>,
+    current: BlockAnchor,
+}
+
+impl VolatileBlock {
     pub(super) fn new(
-        context: &GroundedPromptContext,
-        previous: Option<GroundingAnchor>,
+        parts: &[BlockPart<'_>],
+        previous: Option<BlockAnchor>,
         history: &[Message],
     ) -> Result<Self, PrepareError> {
         let current = history.last().ok_or(Error::InvalidHistory)?;
-        let evidence_fingerprint = ente_ensu_crypto::sha256(
-            &serde_json::to_vec(context)
-                .map_err(|error| PrepareError::Backend(error.to_string()))?,
-        );
+        let mut fingerprint_input = Vec::new();
+        for part in parts {
+            fingerprint_input
+                .extend_from_slice(&(part.fingerprint_input.len() as u64).to_le_bytes());
+            fingerprint_input.extend_from_slice(part.fingerprint_input);
+        }
+        let content_fingerprint = ente_ensu_crypto::sha256(&fingerprint_input);
         let previous = previous.filter(|anchor| {
-            anchor.evidence_fingerprint == evidence_fingerprint
+            anchor.content_fingerprint == content_fingerprint
                 && history
                     .iter()
                     .position(|message| {
@@ -176,17 +220,21 @@ impl PromptGrounding {
                     })
         });
         Ok(Self {
-            text: context.text.clone(),
+            text: parts
+                .iter()
+                .map(|part| part.text)
+                .collect::<Vec<_>>()
+                .join("\n\n"),
             previous,
-            current: GroundingAnchor {
+            current: BlockAnchor {
                 message_uuid: current.uuid,
                 prefix_fingerprint: fingerprint(history),
-                evidence_fingerprint,
+                content_fingerprint,
             },
         })
     }
 
-    fn target<'a>(&'a self, tail: &[Message]) -> (usize, &'a GroundingAnchor) {
+    fn target<'a>(&'a self, tail: &[Message]) -> (usize, &'a BlockAnchor) {
         if let Some(anchor) = &self.previous
             && let Some(index) = tail
                 .iter()
@@ -203,7 +251,7 @@ impl PromptGrounding {
         messages[index].content = format!("{}\n\n{}", self.text, messages[index].content);
     }
 
-    pub(super) fn anchor(&self, tail: &[Message]) -> GroundingAnchor {
+    pub(super) fn anchor(&self, tail: &[Message]) -> BlockAnchor {
         self.target(tail).1.clone()
     }
 }

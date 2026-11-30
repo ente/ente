@@ -48,7 +48,7 @@ pub trait Effects {
 pub struct PreparationResult {
     pub messages: Vec<ChatMessage>,
     pub prompt_tokens: usize,
-    pub(super) grounding_anchor: Option<GroundingAnchor>,
+    pub(super) grounding_anchor: Option<BlockAnchor>,
     pub(super) saved: bool,
 }
 
@@ -69,7 +69,7 @@ pub struct Preparation {
     summary_output: usize,
     state: Option<ConversationState>,
     covered: usize,
-    grounding: Option<PromptGrounding>,
+    grounding: Option<VolatileBlock>,
     tool_turns: std::collections::HashMap<Uuid, super::ToolTurnHistory>,
     tools: Option<ToolRequest>,
 }
@@ -144,7 +144,7 @@ impl Preparation {
         self
     }
 
-    pub(super) fn with_grounding(mut self, grounding: Option<PromptGrounding>) -> Self {
+    pub(super) fn with_grounding(mut self, grounding: Option<VolatileBlock>) -> Self {
         self.grounding = grounding;
         self
     }

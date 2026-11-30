@@ -19,8 +19,8 @@ use grounding::{GroundingPlacement, fit_grounding_with_history};
 use lookup::{HistoryLookup, lookup_history, requested_history};
 pub use pass::{ContextRunner, PassRunner};
 pub use prepare::{Effects, Preparation, PreparationResult, PrepareError};
+use prompt::{BlockAnchor, VolatileBlock};
 pub use prompt::{FinishWarning, FinishedTurn, GroundingCache};
-use prompt::{GroundingAnchor, PromptGrounding};
 pub use state::AnswerEvidence;
 pub(crate) use state::{ConversationEnvelope, valid_answer_passages};
 #[cfg(test)]
