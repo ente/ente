@@ -445,6 +445,7 @@ internal class ChatStoreActions(
         if (state.value.chat.preparationStatus != null) activePreparation?.cancel()
         activeFollowup?.cancel()
         stopRequested = true
+        activePreparation?.stop()
         llmProvider.stopGeneration()
         generationJob?.cancel()
     }
@@ -1399,24 +1400,17 @@ internal class ChatStoreActions(
                     state.update {
                         it.copy(chat = it.chat.copy(preparationStatus = "Preparing conversation"))
                     }
-                    val result = preparation.work.run(progress)
+                    preparation.work.run(progress)
                     if (!isActive() || stopRequested)
                         throw kotlinx.coroutines.CancellationException()
-                    chatRepository.validateConversation(preparation)
                     withContext(Dispatchers.Main) {
                         if (!isActive() || stopRequested)
                             throw kotlinx.coroutines.CancellationException()
                         state.update { it.copy(chat = it.chat.copy(preparationStatus = null)) }
                     }
                     val generated = runCatching {
-                        llmProvider.generatePreparedChat(
-                            context,
-                            result.messages,
-                            result.maxTokens,
-                            temperature,
-                            result.tools,
-                        ) { token ->
-                            if (!isActive() || stopRequested) llmProvider.stopGeneration()
+                        llmProvider.generateTurn(preparation.work, temperature) { token ->
+                            if (!isActive() || stopRequested) preparationControl.stop()
                             else {
                                 buffer.append(token)
                                 tokens += estimateTokens(token)
@@ -1429,9 +1423,7 @@ internal class ChatStoreActions(
                         }
                     }
                     withContext(Dispatchers.Main + NonCancellable) {
-                        val error = generated.exceptionOrNull()
-                        val interrupted = stopRequested || error != null
-                        val calledTools = !interrupted && generated.getOrNull()?.calledTools == true
+                        val interrupted = stopRequested || generated.isFailure
                         finishGeneration(
                             sessionId,
                             userMessage,
@@ -1440,13 +1432,7 @@ internal class ChatStoreActions(
                             generated.getOrNull()?.totalTimeMs,
                             interrupted = interrupted,
                             shouldUpdateUi = isActive(),
-                            saveAnswer = { chatRepository.insertPreparedAnswer(preparation, it) },
-                            saveTodoTurn =
-                                if (calledTools) {
-                                    { chatRepository.applyToolCalls(preparation) }
-                                } else {
-                                    null
-                                },
+                            finishTurn = { chatRepository.finishTurn(preparation, stopRequested) },
                         )
                     }
                     generated.getOrThrow()
@@ -1493,6 +1479,7 @@ internal class ChatStoreActions(
         when (error) {
             is ConversationException.CurrentInputTooLarge -> CURRENT_INPUT_TOO_LARGE_MESSAGE
             is ConversationException.Other -> error.detail
+            is LlmException.Other -> error.detail
             else -> error.message ?: "Unable to prepare conversation"
         }
 
@@ -1505,75 +1492,10 @@ internal class ChatStoreActions(
         interrupted: Boolean,
         shouldUpdateUi: Boolean,
         citations: List<GroundedSource> = emptyList(),
-        saveAnswer: ((String) -> ChatMessage)? = null,
-        saveTodoTurn: (() -> TodoTurn)? = null,
+        finishTurn: (() -> TodoTurn?)? = null,
     ) {
-        if (saveTodoTurn != null) {
-            finishTodoTurn(sessionId, parentMessage, shouldUpdateUi, saveTodoTurn)
-            return
-        }
-        val rawText = buffer.toString().trim()
-        val finalText =
-            if (rawText.isNotEmpty() && saveAnswer == null) {
-                runCatching { finalizeGroundedAssistantText(rawText, citations) }
-                    .getOrElse { error ->
-                        logRepository.log(
-                            LogLevel.Warning,
-                            "Assistant source finalization failed",
-                            details = "session=$sessionId parent=${parentMessage.id}",
-                            tag = "Chat",
-                            throwable = error,
-                        )
-                        runCatching { finalizeGroundedAssistantText(rawText, emptyList()) }
-                            .getOrDefault("")
-                    }
-            } else {
-                rawText
-            }
-        if (finalText.isNotEmpty()) {
-            val tokensPerSecond =
-                if (totalTimeMs != null && totalTimeMs > 0) {
-                    tokenCount.toDouble() / (totalTimeMs / 1000.0)
-                } else null
-
-            if (shouldUpdateUi) {
-                val inserted = runCatching {
-                    saveAnswer?.invoke(rawText)
-                        ?: chatRepository.insertMessage(
-                            sessionId = sessionId,
-                            parentId = parentMessage.id,
-                            author = MessageAuthor.Assistant,
-                            text = finalText,
-                            attachments = emptyList(),
-                        )
-                }
-                    .getOrElse { error ->
-                        logRepository.log(
-                            LogLevel.Warning,
-                            "Skipping assistant message persistence",
-                            details =
-                                "session=$sessionId parent=${parentMessage.id} interrupted=$interrupted",
-                            tag = "Chat",
-                            throwable = error,
-                        )
-                        null
-                    }
-
-                if (inserted != null) {
-                    val assistantMessage =
-                        inserted.copy(
-                            isInterrupted = interrupted,
-                            tokensPerSecond = tokensPerSecond,
-                        )
-
-                    recordAssistantReply(
-                        sessionId,
-                        parentMessage.id,
-                        assistantMessage,
-                        notifyCompletion = !interrupted,
-                    )
-                }
-            } else {
+        if (!shouldUpdateUi) {
+            if (finishTurn != null || buffer.isNotEmpty()) {
                 logRepository.log(
                     LogLevel.Info,
                     "Dropped stale generation response",
@@ -1582,61 +1504,109 @@ internal class ChatStoreActions(
                     tag = "Chat",
                 )
             }
-        }
-
-        endGeneration(sessionId, shouldUpdateUi)
-    }
-
-    private fun finishTodoTurn(
-        sessionId: String,
-        parentMessage: ChatMessage,
-        shouldUpdateUi: Boolean,
-        saveTodoTurn: () -> TodoTurn,
-    ) {
-        if (!shouldUpdateUi) {
-            logRepository.log(
-                LogLevel.Info,
-                "Dropped stale To Do turn",
-                details = "session=$sessionId parent=${parentMessage.id}",
-                tag = "Chat",
-            )
             endGeneration(sessionId, shouldUpdateUi)
             return
         }
         val turn =
-            runCatching(saveTodoTurn).getOrElse { error ->
+            if (finishTurn != null) {
+                runCatching(finishTurn).getOrElse { error ->
+                    logRepository.log(
+                        LogLevel.Error,
+                        "Failed to finish conversation turn",
+                        details = "session=$sessionId parent=${parentMessage.id}",
+                        tag = "Chat",
+                        throwable = error,
+                    )
+                    val refused =
+                        (error as? ConversationException.Refused)?.let {
+                            TodoTurnError("Couldn't update To Dos", it.reason.message())
+                        }
+                    state.update {
+                        it.copy(
+                            chat =
+                                if (refused != null) {
+                                    it.chat.copy(todoTurnError = refused)
+                                } else {
+                                    it.chat.copy(
+                                        transientAssistantError =
+                                            "Couldn't save the reply. Retry the message.",
+                                        transientAssistantParentId = parentMessage.id,
+                                    )
+                                }
+                        )
+                    }
+                    null
+                }
+            } else {
+                saveImageReply(
+                        sessionId,
+                        parentMessage.id,
+                        buffer.toString(),
+                        citations,
+                        interrupted,
+                    )
+                    ?.let { TodoTurn(it, status = null) }
+            }
+        if (turn != null) {
+            val tokensPerSecond =
+                if (turn.status == null && totalTimeMs != null && totalTimeMs > 0) {
+                    tokenCount.toDouble() / (totalTimeMs / 1000.0)
+                } else null
+            val reply =
+                turn.reply.copy(isInterrupted = interrupted, tokensPerSecond = tokensPerSecond)
+            recordAssistantReply(
+                sessionId,
+                parentMessage.id,
+                reply,
+                notifyCompletion = !interrupted,
+            )
+            turn.status?.let { publishTodoTurn(reply.id, it) }
+        }
+        endGeneration(sessionId, shouldUpdateUi)
+    }
+
+    private fun saveImageReply(
+        sessionId: String,
+        parentId: String,
+        streamed: String,
+        citations: List<GroundedSource>,
+        interrupted: Boolean,
+    ): ChatMessage? {
+        val rawText = streamed.trim()
+        if (rawText.isEmpty()) return null
+        val text = runCatching {
+            finalizeGroundedAssistantText(rawText, citations)
+        }
+            .getOrElse { error ->
                 logRepository.log(
-                    LogLevel.Error,
-                    "Failed to apply To Do calls",
-                    details = "session=$sessionId parent=${parentMessage.id}",
+                    LogLevel.Warning,
+                    "Assistant source finalization failed",
+                    details = "session=$sessionId parent=$parentId",
                     tag = "Chat",
                     throwable = error,
                 )
-                val refused =
-                    (error as? ConversationException.Refused)?.let {
-                        TodoTurnError("Couldn't update To Dos", it.reason.message())
-                    }
-                state.update {
-                    it.copy(
-                        chat =
-                            if (refused != null) {
-                                it.chat.copy(todoTurnError = refused)
-                            } else {
-                                it.chat.copy(
-                                    transientAssistantError =
-                                        "Couldn't update your To Dos. Retry the message.",
-                                    transientAssistantParentId = parentMessage.id,
-                                )
-                            }
-                    )
-                }
+                runCatching { finalizeGroundedAssistantText(rawText, emptyList()) }.getOrDefault("")
+            }
+        if (text.isEmpty()) return null
+        return runCatching {
+            chatRepository.insertMessage(
+                sessionId = sessionId,
+                parentId = parentId,
+                author = MessageAuthor.Assistant,
+                text = text,
+                attachments = emptyList(),
+            )
+        }
+            .getOrElse { error ->
+                logRepository.log(
+                    LogLevel.Warning,
+                    "Skipping assistant message persistence",
+                    details = "session=$sessionId parent=$parentId interrupted=$interrupted",
+                    tag = "Chat",
+                    throwable = error,
+                )
                 null
             }
-        if (turn != null) {
-            recordAssistantReply(sessionId, parentMessage.id, turn.reply)
-            publishTodoTurn(turn.reply.id, turn.status)
-        }
-        endGeneration(sessionId, shouldUpdateUi)
     }
 
     private fun recordAssistantReply(
