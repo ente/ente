@@ -1,3 +1,5 @@
+import "dart:io";
+
 class KeyDerivationError extends Error {}
 
 class LoginKeyDerivationError extends Error {}
@@ -28,6 +30,16 @@ extension FutureErrorHandling<T> on Future<T> {
         final parts = msg.split(kVerificationErrorTag + ':');
         final errorMessage = parts.length > 1 ? parts[1].trim() : msg;
         throw VerificationError(errorMessage);
+      }
+      // The worker only sends the error text back. Rebuild a full-storage
+      // error so callers can still recognise it by its OS error code.
+      final storageFull = RegExp(r'errno = (28|112)\)').firstMatch(msg);
+      if (msg.contains('FileSystemException') && storageFull != null) {
+        throw FileSystemException(
+          msg,
+          null,
+          OSError(msg, int.parse(storageFull.group(1)!)),
+        );
       }
       throw e;
     });
