@@ -43,7 +43,6 @@ class LockScreenSettings {
   ];
 
   static const _storage = FlutterSecureStorage(
-    aOptions: AndroidOptions(sharedPreferencesName: "io.ente.lock"),
     iOptions: IOSOptions(
       accountName: "io.ente.lock",
       accessibility: KeychainAccessibility.first_unlock_this_device,
