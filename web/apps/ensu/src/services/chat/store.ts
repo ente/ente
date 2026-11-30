@@ -627,12 +627,13 @@ export interface FinishedReply {
 
 export const finishPreparedReply = async (
     preparationToken: string,
-    text: string,
-): Promise<FinishedReply> => {
+    stopped: boolean,
+): Promise<FinishedReply | null> => {
     const finished = await invokeChat<{
         message: NativeMessage;
         toolTurn: ToolTurnStatus | null;
-    }>("chat_db_finish_reply", { input: { preparationToken, text } });
+    } | null>("conversation_finish", { preparationToken, stopped });
+    if (!finished) return null;
     return {
         message: fromNativeMessage(finished.message),
         toolTurn: finished.toolTurn,

@@ -35,21 +35,13 @@ export interface GenerateSummary {
     prompt_tokens: number | null;
     generated_tokens: number | null;
     total_time_ms: number | null;
-    tools?: { calls: unknown[] } | null;
 }
 
 export type GenerateEvent =
     | { type: "text"; job_id: number; text: string; token_id?: number | null }
     | { type: "done"; summary: GenerateSummary };
 
-export interface GenerateChatRequest {
-    messages: LlmMessage[];
-    templateOverride?: string;
-    addAssistant?: boolean;
-    imagePaths?: string[];
-    mmprojPath?: string;
-    mediaMarker?: string;
-    maxTokens?: number;
+export interface Sampling {
     temperature?: number;
     topP?: number;
     topK?: number;
@@ -57,7 +49,16 @@ export interface GenerateChatRequest {
     frequencyPenalty?: number;
     presencePenalty?: number;
     seed?: number;
+}
+
+export interface GenerateChatRequest extends Sampling {
+    messages: LlmMessage[];
+    templateOverride?: string;
+    addAssistant?: boolean;
+    imagePaths?: string[];
+    mmprojPath?: string;
+    mediaMarker?: string;
+    maxTokens?: number;
     stopSequences?: string[];
     grammar?: string;
-    preparationToken?: string;
 }

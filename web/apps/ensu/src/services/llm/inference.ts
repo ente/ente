@@ -12,11 +12,13 @@ import {
 import wllamaPackage from "@wllama/wllama/package.json";
 import { namedError } from "ente-base/error";
 import log from "ente-base/log";
+import { generateDesktopTurn, stopDesktopTurn } from "./conversation";
 import type {
     GenerateChatRequest,
     GenerateEvent,
     GenerateSummary,
     LlmMessage,
+    Sampling,
 } from "./types";
 
 const CDN_BASE = `https://cdn.jsdelivr.net/npm/@wllama/wllama@${wllamaPackage.version}/src`;
@@ -70,6 +72,12 @@ export interface InferenceBackend {
         request: GenerateChatRequest,
         onEvent?: (event: GenerateEvent) => void,
     ): Promise<GenerateSummary>;
+    generateTurn?(
+        preparationToken: string,
+        sampling: Sampling,
+        onText: (text: string) => void,
+    ): Promise<GenerateSummary>;
+    stopTurn?(preparationToken: string): Promise<void>;
     prewarmMultimodalContext?(
         mmprojPath: string,
         mediaMarker?: string,
@@ -653,10 +661,7 @@ class TauriInference implements InferenceBackend {
             });
             const summary = await invoke<GenerateSummary>(
                 "llm_generate_chat_stream",
-                {
-                    request: buildGenerateChatRequest(request),
-                    preparationToken: request.preparationToken,
-                },
+                { request: buildGenerateChatRequest(request) },
             );
             await done;
             return summary;
@@ -667,6 +672,28 @@ class TauriInference implements InferenceBackend {
         } finally {
             unlisten();
         }
+    }
+
+    async generateTurn(
+        preparationToken: string,
+        sampling: Sampling,
+        onText: (text: string) => void,
+    ): Promise<GenerateSummary> {
+        try {
+            return await generateDesktopTurn(
+                preparationToken,
+                sampling,
+                onText,
+            );
+        } catch (error) {
+            const err = normalizeInvokeError(error, "Generation failed");
+            log.error("LLM tauri turn failed", err);
+            throw err;
+        }
+    }
+
+    stopTurn(preparationToken: string): Promise<void> {
+        return stopDesktopTurn(preparationToken);
     }
 
     async cancel(jobId: number) {
