@@ -25,12 +25,12 @@ fn key_response(server: &mut Server, key: &Key) -> Mock {
 
 fn entity(id: u128, updated_at: i64, value: &Value, key: &Key) -> Value {
     let encrypted = blob::encrypt(&serde_json::to_vec(value).unwrap(), key).unwrap();
-    json!({"id": Uuid::from_u128(id), "updatedAt": updated_at, "isDeleted": false,
+    json!({"id": Uuid::from_u128(id), "createdAt": 1, "updatedAt": updated_at, "isDeleted": false,
         "encryptedData": b64::encode(&encrypted.encrypted_data), "header": b64::encode(encrypted.decryption_header.as_bytes())})
 }
 
 fn deleted(id: u128, updated_at: i64) -> Value {
-    json!({"id": Uuid::from_u128(id), "updatedAt": updated_at, "isDeleted": true, "encryptedData": null, "header": null})
+    json!({"id": Uuid::from_u128(id), "createdAt": 1, "updatedAt": updated_at, "isDeleted": true, "encryptedData": null, "header": null})
 }
 
 fn page(server: &mut Server, since: i64, rows: Vec<Value>) -> Mock {

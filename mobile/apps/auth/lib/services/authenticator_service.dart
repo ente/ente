@@ -1,17 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:ente_auth/core/configuration.dart';
-import 'package:ente_auth/core/errors.dart';
 import 'package:ente_auth/events/codes_updated_event.dart';
 import 'package:ente_auth/events/trigger_logout_event.dart';
-import 'package:ente_auth/gateway/authenticator.dart';
-import 'package:ente_auth/models/authenticator/auth_entity.dart';
-import 'package:ente_auth/models/authenticator/auth_key.dart';
 import 'package:ente_auth/models/authenticator/entity_result.dart';
 import 'package:ente_auth/models/authenticator/local_auth_entity.dart';
+import 'package:ente_auth/services/authenticated_session.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/src/rust/api/sync_api.dart' as rust;
 import 'package:ente_auth/store/authenticator_db.dart';
 import 'package:ente_auth/store/offline_authenticator_db.dart';
 import 'package:ente_crypto_api/ente_crypto_api.dart';
@@ -32,7 +29,6 @@ class AuthenticatorService {
   final _logger = Logger((AuthenticatorService).toString());
   final _config = Configuration.instance;
   late SharedPreferences _prefs;
-  late AuthenticatorGateway _gateway;
   late AuthenticatorDB _db;
   late OfflineAuthenticatorDB _offlineDb;
   final String _lastEntitySyncTime = "lastEntitySyncTime";
@@ -55,7 +51,6 @@ class AuthenticatorService {
     _prefs = await SharedPreferences.getInstance();
     _db = AuthenticatorDB.instance;
     _offlineDb = OfflineAuthenticatorDB.instance;
-    _gateway = AuthenticatorGateway();
     if (Configuration.instance.hasConfiguredAccount()) {
       unawaited(onlineSync());
     }
@@ -159,7 +154,7 @@ class AuthenticatorService {
       return;
     }
     if (result.id != null && accountMode.isOnline) {
-      await _gateway.deleteEntity(result.id!);
+      await rust.deleteEntity(session: authenticatedSession(), id: result.id!);
     } else {
       debugPrint("Skipping delete since account mode is offline");
     }
@@ -218,7 +213,7 @@ class AuthenticatorService {
       _logger.info("local push completed");
       Bus.instance.fire(CodesUpdatedEvent());
       return true;
-    } on UnauthorizedError {
+    } on rust.AuthSyncError_Unauthorized {
       if ((await _db.removeSyncedData()) > 0) {
         Bus.instance.fire(CodesUpdatedEvent());
       }
@@ -233,40 +228,22 @@ class AuthenticatorService {
   }
 
   Future<void> _remoteToLocalSync() async {
-    _logger.info('Initiating remote to local sync');
-    final int lastSyncTime = _prefs.getInt(_lastEntitySyncTime) ?? 0;
-    _logger.info("Current sync is $lastSyncTime");
-    const int fetchLimit = 500;
-    late final List<AuthEntity> result;
-    late final int? epochTimeInMicroseconds;
-    (result, epochTimeInMicroseconds) = await _gateway.getDiff(
-      lastSyncTime,
-      limit: fetchLimit,
-    );
-    PreferenceService.instance.computeAndStoreTimeOffset(
-      epochTimeInMicroseconds,
-    );
-
-    _logger.info("${result.length} entries fetched from remote");
-    if (result.isEmpty) {
-      return;
-    }
-    final maxSyncTime = result.map((e) => e.updatedAt).reduce(max);
-    List<String> deletedIDs = result
-        .where((element) => element.isDeleted)
-        .map((e) => e.id)
-        .toList();
-    _logger.info("${deletedIDs.length} entries deleted");
-    result.removeWhere((element) => element.isDeleted);
-    await _db.insertOrReplace(result);
-    if (deletedIDs.isNotEmpty) {
-      await _db.deleteByIDs(ids: deletedIDs);
-    }
-    await _prefs.setInt(_lastEntitySyncTime, maxSyncTime);
-    _logger.info("Setting synctime to $maxSyncTime");
-    if (result.length == fetchLimit) {
-      _logger.info("Diff limit reached, pulling again");
-      await _remoteToLocalSync();
+    final session = authenticatedSession();
+    int sinceTime = _prefs.getInt(_lastEntitySyncTime) ?? 0;
+    _logger.info("Syncing remote entries since $sinceTime");
+    while (true) {
+      final page = await rust.getDiff(session: session, sinceTime: sinceTime);
+      PreferenceService.instance.computeAndStoreTimeOffset(page.serverTime);
+      _logger.info(
+        "${page.entities.length} entries fetched, ${page.deletedIds.length} deleted",
+      );
+      await _db.insertOrReplace(page.entities);
+      if (page.deletedIds.isNotEmpty) {
+        await _db.deleteByIDs(ids: page.deletedIds);
+      }
+      sinceTime = page.nextCursor;
+      await _prefs.setInt(_lastEntitySyncTime, sinceTime);
+      if (!page.hasMore) return;
     }
   }
 
@@ -277,30 +254,30 @@ class AuthenticatorService {
         .where((element) => element.shouldSync || element.id == null)
         .toList();
     _logger.info("${pendingUpdate.length} entries to be updated at remote");
+    if (pendingUpdate.isEmpty) return;
+    final session = authenticatedSession();
     for (LocalAuthEntity entity in pendingUpdate) {
       if (entity.id == null) {
         _logger.info("Adding new entry");
-        final authEntity = await _gateway.createEntity(
-          entity.encryptedData,
-          entity.header,
+        final id = await rust.createEntity(
+          session: session,
+          encryptedData: entity.encryptedData,
+          header: entity.header,
         );
-        await _db.updateLocalEntity(
-          entity.copyWith(id: authEntity.id, shouldSync: false),
-        );
+        await _db.updateLocalEntity(entity.copyWith(id: id, shouldSync: false));
       } else {
         _logger.info("Updating entry");
-        await _gateway.updateEntity(
-          entity.id!,
-          entity.encryptedData,
-          entity.header,
+        await rust.updateEntity(
+          session: session,
+          id: entity.id!,
+          encryptedData: entity.encryptedData,
+          header: entity.header,
         );
         await _db.updateLocalEntity(entity.copyWith(shouldSync: false));
       }
     }
-    if (pendingUpdate.isNotEmpty) {
-      _logger.info("Initiating remote sync since local entries were pushed");
-      await _remoteToLocalSync();
-    }
+    _logger.info("Initiating remote sync since local entries were pushed");
+    await _remoteToLocalSync();
   }
 
   Future<Uint8List> getOrCreateAuthDataKey(AccountMode mode) async {
@@ -311,21 +288,26 @@ class AuthenticatorService {
       return _config.getAuthSecretKey()!;
     }
     try {
-      final AuthKey response = await _gateway.getKey();
-      final authKey = CryptoUtil.decryptSync(
-        CryptoUtil.base642bin(response.encryptedKey),
-        _config.getKey()!,
-        CryptoUtil.base642bin(response.header),
-      );
-      await _config.setAuthSecretKey(CryptoUtil.bin2base64(authKey));
-      return authKey;
-    } on AuthenticatorKeyNotFound catch (e) {
-      _logger.info("AuthenticatorKeyNotFound generating key ${e.stackTrace}");
+      final session = authenticatedSession();
+      final response = await rust.fetchKey(session: session);
+      if (response != null) {
+        final authKey = CryptoUtil.decryptSync(
+          CryptoUtil.base642bin(response.encryptedKey),
+          _config.getKey()!,
+          CryptoUtil.base642bin(response.header),
+        );
+        await _config.setAuthSecretKey(CryptoUtil.bin2base64(authKey));
+        return authKey;
+      }
+      _logger.info("No authenticator key, generating one");
       final key = CryptoUtil.generateKey();
       final encryptedKeyData = CryptoUtil.encryptSync(key, _config.getKey()!);
-      await _gateway.createKey(
-        CryptoUtil.bin2base64(encryptedKeyData.encryptedData!),
-        CryptoUtil.bin2base64(encryptedKeyData.nonce!),
+      await rust.createKey(
+        session: session,
+        key: rust.AuthKey(
+          encryptedKey: CryptoUtil.bin2base64(encryptedKeyData.encryptedData!),
+          header: CryptoUtil.bin2base64(encryptedKeyData.nonce!),
+        ),
       );
       await _config.setAuthSecretKey(CryptoUtil.bin2base64(key));
       return key;

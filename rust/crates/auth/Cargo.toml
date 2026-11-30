@@ -4,6 +4,7 @@ edition.workspace = true
 
 [features]
 default = []
+museum = []
 import = [
     "dep:aes",
     "dep:aes-gcm",
@@ -38,6 +39,9 @@ url.workspace = true
 urlencoding.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 zeroize.workspace = true
+
+[dev-dependencies]
+ente-test-support.workspace = true
 
 [lints]
 workspace = true

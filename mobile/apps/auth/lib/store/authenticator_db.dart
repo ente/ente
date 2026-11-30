@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ente_auth/models/authenticator/auth_entity.dart';
 import 'package:ente_auth/models/authenticator/local_auth_entity.dart';
+import 'package:ente_auth/src/rust/api/sync_api.dart';
 import 'package:ente_auth/utils/directory_utils.dart';
 import 'package:ente_base/ente_base.dart';
 import 'package:flutter/foundation.dart';

@@ -84,8 +84,9 @@ pub async fn refresh(db: &mut Db, session: &Session) -> Result<()> {
     }
     loop {
         let page = ente_auth::diff(session, cursor).await?;
-        let complete = page.len() < ente_auth::PAGE_SIZE;
+        let complete = !page.has_more;
         let next = page
+            .entities
             .last()
             .map_or(cursor, |entity| entity.updated_at.saturating_sub(1).max(0));
         db.write(|tx| {
@@ -95,7 +96,7 @@ pub async fn refresh(db: &mut Db, session: &Session) -> Result<()> {
                      encrypted_data=excluded.encrypted_data, header=excluded.header",
             )?;
             let mut delete = tx.prepare_cached("DELETE FROM auth_entities WHERE id=?1")?;
-            for entity in &page {
+            for entity in &page.entities {
                 let id = entity.id.to_string();
                 if entity.is_deleted {
                     delete.execute([&id])?;

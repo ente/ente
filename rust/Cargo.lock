@@ -2474,6 +2474,7 @@ dependencies = [
  "argon2",
  "cbc 0.2.1",
  "ente-core",
+ "ente-test-support",
  "hex",
  "hmac 0.13.0",
  "pbkdf2",
@@ -2495,8 +2496,10 @@ name = "ente-auth-frb"
 version = "0.0.0"
 dependencies = [
  "ente-auth",
+ "ente-core",
  "ente-frb-lib",
  "flutter_rust_bridge",
+ "uuid",
 ]
 
 [[package]]
