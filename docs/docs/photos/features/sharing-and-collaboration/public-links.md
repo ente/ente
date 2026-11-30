@@ -13,7 +13,7 @@ You can create public links in two ways: from an existing album, or by selecting
 
 ### From an album
 
-If you imported photos from [nested folders](/photos/faq/albums-and-organization#nested-folders), your link shares the resulting album without the original folder hierarchy.
+Ente albums are flat. If you uploaded [nested folders](/photos/faq/albums-and-organization#nested-folders), the public link shows the album's photos without the original folder structure.
 
 Share an entire album via a public link:
 
