@@ -1,4 +1,5 @@
 import { useBook } from "@/context/book";
+import { usePhotoImport } from "@/hooks/usePhotoImport";
 import { useSpineTitlePrompt } from "@/hooks/useSpineTitlePrompt";
 import { useSpreads } from "@/hooks/useSpreads";
 import { normalizeBookPages } from "@/lib/bookPages";
@@ -14,12 +15,17 @@ import {
     getBindingPrintSelection,
     getPrintBinding,
     getPrintExportError,
+    PRINT_BINDINGS,
     PrintExportValidationError,
     type PrintBinding,
     type PrintSelection,
 } from "@/lib/printProducts";
 import { getSpreadLabel } from "@/lib/spreads";
-import { editorButtonSx, headerButtonSx } from "@/theme/buttons";
+import {
+    editorButtonSx,
+    editorToolbarButtonSx,
+    headerButtonSx,
+} from "@/theme/buttons";
 import { popupShadow, toolbarColors, uiColors } from "@/theme/colors";
 import {
     Alert,
@@ -54,7 +60,7 @@ import {
     EDITOR_PANEL_SX,
     MOBILE_QUERY,
 } from "./editorLayout";
-import { ArrowRightIcon, EditIcon } from "./icons";
+import { ArrowRightIcon, CheckoutIcon, EditIcon } from "./icons";
 import PrintValidationDialog, {
     type PrintValidation,
 } from "./PrintValidationDialog";
@@ -78,11 +84,21 @@ function ResultsPage({
     onAddPhotos: () => void;
 }) {
     const mobile = useMediaQuery(MOBILE_QUERY, { noSsr: true });
-    const { book, photos, setBook, waitForEnteOriginals } = useBook(
+    const { dismissDeliveryCheck } = usePhotoImport();
+    const {
+        book,
+        photos,
+        setBook,
+        waitForEnteOriginals,
+        deliveryDestination,
+        setDeliveryDestination,
+    } = useBook(
         "book",
         "photos",
         "setBook",
         "waitForEnteOriginals",
+        "deliveryDestination",
+        "setDeliveryDestination",
     );
     const viewerRef = useRef<BookViewerHandle>(null);
     const previewContainerRef = useRef<HTMLElement>(null);
@@ -204,13 +220,19 @@ function ResultsPage({
             return;
         }
         withSpineTitle((title) => {
-            if (action === "checkout") setDeliveryBook({ cover, title });
-            else void downloadPdf(printSelection);
+            if (action === "checkout") {
+                setDeliveryBook({ cover, title });
+                if (deliveryDestination)
+                    void startCheckout(cover, title, deliveryDestination);
+            } else void downloadPdf(printSelection);
         });
     };
 
     const requestBook = (action: BookAction) => {
-        if (binding) continueWithCover(action, binding);
+        if (action === "checkout") dismissDeliveryCheck();
+        if (PRINT_BINDINGS.length === 1)
+            continueWithCover(action, PRINT_BINDINGS[0]);
+        else if (binding) continueWithCover(action, binding);
         else setPendingCoverAction(action);
     };
 
@@ -378,23 +400,37 @@ function ResultsPage({
                     mobile ? setDesktopEditingOpen(true) : onEdit()
                 }
                 sx={{
-                    ...editorButtonSx,
-                    px: 1,
-                    color: toolbarColors.text,
-                    "&, &:hover": { bgcolor: "transparent" },
+                    ...editorToolbarButtonSx,
+                    ...(mobile ? {} : headerButtonSx),
+                    minWidth: "auto",
+                    mr: mobile ? 0 : 1,
+                    gap: 0,
+                    "&, &:hover, &:active, &.Mui-focusVisible, &.Mui-disabled":
+                        { boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.04)" },
                     "& .MuiButton-startIcon": { ml: 0, mr: "8px" },
                 }}
             >
                 Edit
             </Button>
-            {!mobile && <BookBindingSelect disabled={busy} />}
+            {!mobile && PRINT_BINDINGS.length > 1 && (
+                <BookBindingSelect disabled={busy} />
+            )}
         </Box>
     );
 
     const primaryAction = (
         <Button
             variant="contained"
-            endIcon={checkoutProgress ? undefined : <ArrowRightIcon />}
+            startIcon={
+                !checkoutProgress && deliveryDestination ? (
+                    <CheckoutIcon />
+                ) : undefined
+            }
+            endIcon={
+                !checkoutProgress && !deliveryDestination ? (
+                    <ArrowRightIcon />
+                ) : undefined
+            }
             aria-busy={!!checkoutProgress}
             disabled={busy || pages.length === 0}
             sx={{
@@ -404,7 +440,7 @@ function ResultsPage({
             }}
             onClick={() => requestBook("checkout")}
         >
-            Continue
+            {deliveryDestination ? "Checkout" : "Continue"}
         </Button>
     );
 
@@ -450,8 +486,6 @@ function ResultsPage({
                                 maxWidth: { xs: 210, lg: 400, xl: 720 },
                             }}
                         >
-                            Photos look blurry? This is a lower-resolution
-                            preview.{" "}
                             <Link
                                 component="button"
                                 type="button"
@@ -461,6 +495,7 @@ function ResultsPage({
                                 onClick={() => requestBook("download")}
                                 sx={{
                                     color: toolbarColors.text,
+                                    "&:hover": { color: toolbarColors.text },
                                     verticalAlign: "baseline",
                                     textUnderlineOffset: "3px",
                                     "&:focus-visible": {
@@ -470,7 +505,7 @@ function ResultsPage({
                                 }}
                             >
                                 {exportProgress === null
-                                    ? "Download the PDF to see the print quality."
+                                    ? "View the full-resolution print file"
                                     : `Preparing PDF… ${exportProgress}%`}
                             </Link>
                         </Typography>
@@ -557,6 +592,7 @@ function ResultsPage({
                     pages={exportPages.length}
                     progress={checkoutProgress}
                     onClose={() => setDeliveryBook(undefined)}
+                    onDestinationChange={setDeliveryDestination}
                     onContinue={(destination) => {
                         void startCheckout(
                             deliveryBook.cover,
@@ -566,7 +602,7 @@ function ResultsPage({
                     }}
                 />
             )}
-            {pendingCoverAction && (
+            {PRINT_BINDINGS.length > 1 && pendingCoverAction && (
                 <CoverTypeDialog
                     onClose={() => setPendingCoverAction(undefined)}
                     onContinue={(cover) => {

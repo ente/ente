@@ -44,10 +44,9 @@ export const PRINT_PRODUCTS = [
 
 export type PrintProduct = (typeof PRINT_PRODUCTS)[number];
 export type PrintBinding = PrintProduct["binding"];
-export const PRINT_BINDINGS = [
+export const PRINT_BINDINGS: readonly [PrintBinding, ...PrintBinding[]] = [
     "Layflat",
-    "Softcover",
-] as const satisfies readonly PrintBinding[];
+];
 
 export const PRINT_BINDING_PRICES: Record<PrintBinding, number> = {
     Layflat: 99,

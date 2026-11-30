@@ -1,10 +1,53 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { uploadBook } from "./checkout";
+import { checkDelivery, uploadBook } from "./checkout";
 
 const book = { binding: "Layflat", pages: 24, title: "A weekend" } as const;
 const upload = { id: "book-1", uploadId: "upload-1", token: "book-token" };
 
 afterEach(() => vi.unstubAllGlobals());
+
+test("checks delivery for the selected destination and book", async () => {
+    const destination = { countryCode: "US", postalCode: "10001" };
+    const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+        .mockResolvedValueOnce(new Response(null, { status: 422 }))
+        .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetch);
+
+    expect(await checkDelivery("Layflat", 24, destination)).toBe(true);
+    expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toEqual({
+        cover: "layflat",
+        pages: 24,
+        destination,
+    });
+    expect(await checkDelivery("Layflat", 24, destination)).toBe(false);
+    await expect(checkDelivery("Layflat", 24, destination)).rejects.toThrow();
+});
+
+test("allows a dismissed delivery check to cancel its request", async () => {
+    const controller = new AbortController();
+    const fetch = vi.fn<typeof globalThis.fetch>(
+        (_, init) =>
+            new Promise((_, reject) => {
+                init?.signal?.addEventListener("abort", () =>
+                    reject(new DOMException("Aborted", "AbortError")),
+                );
+            }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    const check = checkDelivery(
+        "Layflat",
+        24,
+        { countryCode: "US", postalCode: "10001" },
+        controller.signal,
+    );
+    const rejected = expect(check).rejects.toThrow();
+    controller.abort();
+    await rejected;
+    expect(fetch).toHaveBeenCalledTimes(1);
+});
 
 test("uploads the exported bytes in order and retries only the failed part", async () => {
     const first = new Uint8Array(16 * 1024 * 1024).fill(42);

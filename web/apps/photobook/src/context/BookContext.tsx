@@ -5,15 +5,18 @@ import {
     makeBlankPage,
     normalizeBookPages,
 } from "@/lib/bookPages";
+import type { DeliveryDestination } from "@/lib/checkout";
 import {
     clearAll,
     getAppView,
     getBookState,
+    getDeliveryDestination,
     getPhotos,
     getPreview,
     getThumbnail,
     saveAppView,
     saveBookState,
+    saveDeliveryDestination,
     savePhotoBlob,
     savePhotos,
     savePreview,
@@ -43,7 +46,13 @@ import {
 } from "@/lib/photoPlacement";
 import { PreviewCache } from "@/lib/previewCache";
 import { constrainTextBlock } from "@/lib/printLayout";
-import { canDeletePage, canInsertPage } from "@/lib/printProducts";
+import {
+    canDeletePage,
+    canInsertPage,
+    DEFAULT_PRINT_SELECTION,
+    getPrintBinding,
+    PRINT_BINDINGS,
+} from "@/lib/printProducts";
 import type {
     AppView,
     BookPage,
@@ -63,7 +72,12 @@ import React, {
 } from "react";
 import { BookContext, createBookStore } from "./book";
 
-const emptyBook: BookState = { title: "", pages: [], currentSpreadIndex: 0 };
+const emptyBook: BookState = {
+    title: "",
+    pages: [],
+    currentSpreadIndex: 0,
+    printSelection: DEFAULT_PRINT_SELECTION,
+};
 
 function isPendingEnteOriginal(photo: Photo): boolean {
     return photo.source === "ente" && photo.originalStatus === "pending";
@@ -142,6 +156,8 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
     const [appView, setAppViewState] = useState<AppView>("edit");
     const [loading, setLoading] = useState(true);
     const [restoreFailed, setRestoreFailed] = useState(false);
+    const [deliveryDestination, setDeliveryDestination] =
+        useState<DeliveryDestination | null>(null);
     const [photos, setPhotos] = useState<Photo[]>([]);
     const photosRef = useRef<Photo[]>(photos);
     photosRef.current = photos;
@@ -268,6 +284,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                         saveBookState({ ...book, currentSpreadIndex }),
                         savePhotos(photos),
                         saveAppView(appView),
+                        saveDeliveryDestination(deliveryDestination),
                     ]),
                 )
                 .catch((error: unknown) =>
@@ -281,6 +298,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         book,
         photos,
         appView,
+        deliveryDestination,
         currentSpreadIndex,
         loading,
         restoreFailed,
@@ -290,11 +308,14 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         void (async () => {
             try {
-                const [savedView, savedPhotos, savedBook] = await Promise.all([
-                    getAppView(),
-                    getPhotos(),
-                    getBookState(),
-                ]);
+                const [savedView, savedPhotos, savedBook, savedDestination] =
+                    await Promise.all([
+                        getAppView(),
+                        getPhotos(),
+                        getBookState(),
+                        getDeliveryDestination(),
+                    ]);
+                setDeliveryDestination(savedDestination);
 
                 if (savedBook?.pages.length === 0 && savedView === "edit") {
                     setBookRaw(emptyBook);
@@ -317,10 +338,18 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
 
                     setPhotos(savedPhotos);
                     setThumbnailUrls(thumbUrls);
+                    const savedBinding = getPrintBinding(
+                        savedBook.printSelection,
+                    );
                     setBookRaw(
                         normalizeCoverLayout({
                             ...savedBook,
                             title: savedBook.title ?? emptyBook.title,
+                            printSelection:
+                                savedBinding &&
+                                PRINT_BINDINGS.includes(savedBinding)
+                                    ? savedBook.printSelection
+                                    : DEFAULT_PRINT_SELECTION,
                         }),
                     );
                     setCurrentSpreadIndex(savedBook.currentSpreadIndex);
@@ -1389,6 +1418,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             setPhotos([]);
             setThumbnailUrls(new Map());
             setBookRaw(emptyBook);
+            setDeliveryDestination(null);
             undoStackRef.current = [];
             redoStackRef.current = [];
             setCanUndo(false);
@@ -1411,6 +1441,8 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
 
     const value = {
         appView,
+        deliveryDestination,
+        setDeliveryDestination,
         setAppView,
         loading,
         photos,

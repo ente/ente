@@ -19,12 +19,14 @@ export async function checkDelivery(
     binding: PrintBinding,
     pages: number,
     destination: DeliveryDestination,
+    signal?: AbortSignal,
 ) {
     const response = await send(
         "/checkout",
         "",
         {
             method: "POST",
+            signal,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 cover: binding.toLowerCase(),

@@ -3,6 +3,7 @@ import ResultsPage from "@/components/ResultsPage";
 import { useBook, useBookSelector } from "@/context/book";
 import { usePhotoImport } from "@/hooks/usePhotoImport";
 import { MAX_AUTO_LAYOUT_PHOTOS } from "@/lib/photoPlacement";
+import { getPrintBinding, PRINT_BINDINGS } from "@/lib/printProducts";
 import { popupShadow, uiColors } from "@/theme/colors";
 import {
     Alert,
@@ -21,6 +22,7 @@ import {
     useState,
 } from "react";
 import type { SidebarTab, SidebarTabsState } from "./BookSidebar";
+import DeliveryCheckDialog from "./DeliveryCheckDialog";
 import { MOBILE_QUERY } from "./editorLayout";
 import ImportProgress from "./ImportProgress";
 import PhotoChoiceDialog from "./PhotoChoiceDialog";
@@ -56,6 +58,7 @@ export default function AppShell() {
         addPhotos,
         processingPhotos,
         processingProgress,
+        setDeliveryDestination,
     } = useBook(
         "appView",
         "setAppView",
@@ -66,6 +69,7 @@ export default function AppShell() {
         "addPhotos",
         "processingPhotos",
         "processingProgress",
+        "setDeliveryDestination",
     );
     const showPreview = mobile || appView === "results";
     const handleEdit = useCallback(() => {
@@ -75,8 +79,27 @@ export default function AppShell() {
     useLayoutEffect(() => {
         setSidebarOpen(!showPreview);
     }, [showPreview]);
-    const { importActive, importCompleted, clearImportCompleted } =
-        usePhotoImport();
+    const {
+        importActive,
+        importCompleted,
+        clearImportCompleted,
+        deliveryCheckPending,
+        dismissDeliveryCheck,
+    } = usePhotoImport();
+    const [deliveryCheckOpen, setDeliveryCheckOpen] = useState(false);
+    useEffect(() => {
+        if (importActive || !deliveryCheckPending) {
+            setDeliveryCheckOpen(false);
+            return;
+        }
+        const timeout = window.setTimeout(
+            () => setDeliveryCheckOpen(true),
+            8000,
+        );
+        return () => window.clearTimeout(timeout);
+    }, [importActive, deliveryCheckPending]);
+    const showPhotoChoice =
+        !importActive && importCompleted && isLargeAlbum && !mobile;
     useEffect(() => {
         if (importActive) {
             sidebarScrollPositions.current = { pages: 0, photos: 0 };
@@ -234,9 +257,7 @@ export default function AppShell() {
             </Snackbar>
 
             <PhotoChoiceDialog
-                open={
-                    !importActive && importCompleted && isLargeAlbum && !mobile
-                }
+                open={showPhotoChoice}
                 title="Make it yours"
                 description="We’ve picked some photos to get you started. You’ll find your whole album in the Photos tab to choose from."
                 primary={{
@@ -245,6 +266,21 @@ export default function AppShell() {
                 }}
                 onClose={clearImportCompleted}
             />
+
+            {!importActive &&
+                deliveryCheckPending &&
+                deliveryCheckOpen &&
+                !showPhotoChoice && (
+                    <DeliveryCheckDialog
+                        cover={
+                            getPrintBinding(book.printSelection) ??
+                            PRINT_BINDINGS[0]
+                        }
+                        pages={book.pages.length}
+                        onClose={dismissDeliveryCheck}
+                        onDestinationChange={setDeliveryDestination}
+                    />
+                )}
 
             <Snackbar
                 open={Boolean(importNotice)}

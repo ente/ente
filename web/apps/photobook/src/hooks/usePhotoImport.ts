@@ -39,6 +39,7 @@ function usePhotoImportSession() {
         processingPhotos,
         processingProgress,
         setAppView,
+        setDeliveryDestination,
         loading,
     } = useBook(
         "addPhotos",
@@ -46,6 +47,7 @@ function usePhotoImportSession() {
         "processingPhotos",
         "processingProgress",
         "setAppView",
+        "setDeliveryDestination",
         "loading",
     );
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -53,6 +55,11 @@ function usePhotoImportSession() {
     const [importError, setImportError] = useState<string | null>(null);
     const [importActive, setImportActive] = useState(false);
     const [importCompleted, setImportCompleted] = useState(false);
+    const [deliveryCheckPending, setDeliveryCheckPending] = useState(false);
+    const dismissDeliveryCheck = useCallback(
+        () => setDeliveryCheckPending(false),
+        [],
+    );
     useEffect(() => {
         if (importCompleted && hasBook) setImportActive(false);
     }, [importCompleted, hasBook]);
@@ -86,6 +93,7 @@ function usePhotoImportSession() {
         importingRef.current = true;
         setImportActive(true);
         setImportCompleted(false);
+        setDeliveryCheckPending(false);
         setImporting(true);
         setImportError(null);
         setEnteError(null);
@@ -170,6 +178,8 @@ function usePhotoImportSession() {
                 await addEntePhotos(credentials, files);
                 handoffRef.current = null;
                 setEnteUrl("");
+                setDeliveryDestination(null);
+                setDeliveryCheckPending(true);
                 setImportCompleted(true);
             } catch (e) {
                 const cancelled =
@@ -186,7 +196,13 @@ function usePhotoImportSession() {
                 setImporting(false);
             }
         },
-        [hasBook, addEntePhotos, requestPassword, beginImport],
+        [
+            hasBook,
+            addEntePhotos,
+            requestPassword,
+            beginImport,
+            setDeliveryDestination,
+        ],
     );
 
     const handleImportEnte = useCallback(
@@ -250,6 +266,8 @@ function usePhotoImportSession() {
                 try {
                     await addPhotos(valid, { replace: true });
                     retryFilesRef.current = [];
+                    setDeliveryDestination(null);
+                    setDeliveryCheckPending(true);
                     setImportCompleted(true);
                 } catch (error) {
                     setImportError(
@@ -263,7 +281,7 @@ function usePhotoImportSession() {
                 }
             }
         },
-        [addPhotos, beginImport],
+        [addPhotos, beginImport, setDeliveryDestination],
     );
 
     const retryImport = useCallback(() => {
@@ -320,7 +338,6 @@ function usePhotoImportSession() {
               : 0,
         closeEnteDialog,
         handleImportEnte,
-        importEnteAlbum,
         handleReplaceBook,
         handleSubmitPassword,
         handleCancelPassword,
@@ -331,6 +348,8 @@ function usePhotoImportSession() {
         importActive,
         importCompleted,
         clearImportCompleted,
+        deliveryCheckPending,
+        dismissDeliveryCheck,
         importing: importing || (importActive && importCompleted),
         dismissImport,
         chooseAnotherAlbum,

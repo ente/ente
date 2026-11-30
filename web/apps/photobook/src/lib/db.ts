@@ -1,11 +1,13 @@
 import log from "ente-base/log";
 import { openDB, type DBSchema } from "idb";
+import type { DeliveryDestination } from "./checkout";
 import type { AppView, BookState, Photo } from "./types";
 
 interface Metadata {
     bookState: BookState;
     photos: Photo[];
     appView: AppView;
+    deliveryDestination: DeliveryDestination | null;
 }
 
 interface PhotobookDBSchema extends DBSchema {
@@ -97,6 +99,12 @@ export const getPhotos = () => getMetadata("photos");
 export const saveAppView = (view: AppView) => saveMetadata("appView", view);
 
 export const getAppView = () => getMetadata("appView");
+
+export const saveDeliveryDestination = (
+    destination: DeliveryDestination | null,
+) => saveMetadata("deliveryDestination", destination);
+
+export const getDeliveryDestination = () => getMetadata("deliveryDestination");
 
 export async function clearAll(): Promise<void> {
     const db = await photobookDB();

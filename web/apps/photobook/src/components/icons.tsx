@@ -26,6 +26,7 @@ import {
     Redo03Icon,
     RotateCcwIcon,
     RotateCwIcon,
+    ShoppingCart02Icon,
     TextFontIcon,
     Undo03Icon,
 } from "@hugeicons/core-free-icons";
@@ -62,6 +63,9 @@ export const PreviewIcon = forwardRef<SVGSVGElement, SvgIconProps>(
 );
 export const UploadIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={CloudUploadIcon} />,
+);
+export const CheckoutIcon = forwardRef<SVGSVGElement, SvgIconProps>(
+    (props, ref) => <AppIcon {...props} ref={ref} icon={ShoppingCart02Icon} />,
 );
 
 export const ArrowRightIcon = forwardRef<SVGSVGElement, SvgIconProps>(
