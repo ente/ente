@@ -55,7 +55,7 @@ pub async fn delete_account(
         &session.secret_key,
     )?;
     let challenge = String::from_utf8(challenge).map_err(|e| Error::Decode(e.to_string()))?;
-    let challenge = payload::deletion_challenge(&session.api, &challenge)?;
+    let challenge = payload::deletion_challenge(&challenge)?;
     send_request(session.api.delete("/users/delete").json(&Request {
         challenge,
         reason_category: reason,

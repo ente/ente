@@ -348,10 +348,7 @@ pub struct TwoFactorRecoveryResponse {
 pub struct RemoveTwoFactorRequest {
     #[serde(rename = "sessionID")]
     pub session_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub secret: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub proof: Option<String>,
+    pub proof: String,
     pub two_factor_type: TwoFactorType,
 }
 
@@ -359,8 +356,7 @@ impl fmt::Debug for RemoveTwoFactorRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RemoveTwoFactorRequest")
             .field("session_id", &"[REDACTED]")
-            .field("secret", &self.secret.as_ref().map(|_| "[REDACTED]"))
-            .field("proof", &self.proof.as_ref().map(|_| "[REDACTED]"))
+            .field("proof", &"[REDACTED]")
             .field("two_factor_type", &self.two_factor_type)
             .finish()
     }
@@ -432,8 +428,7 @@ mod tests {
         const SENSITIVE: &str = "test-only-sensitive-value";
         let remove = RemoveTwoFactorRequest {
             session_id: SENSITIVE.into(),
-            secret: Some(SENSITIVE.into()),
-            proof: Some(SENSITIVE.into()),
+            proof: SENSITIVE.into(),
             two_factor_type: TwoFactorType::Passkey,
         };
         let configure = ConfigurePasskeyRecoveryRequest {
@@ -451,14 +446,6 @@ mod tests {
             assert!(output.contains("[REDACTED]"));
         }
         assert!(format!("{remove:?}").contains("Passkey"));
-        let without_credentials = RemoveTwoFactorRequest {
-            secret: None,
-            proof: None,
-            ..remove
-        };
-        let output = format!("{without_credentials:?}");
-        assert!(output.contains("secret: None"));
-        assert!(output.contains("proof: None"));
     }
 
     #[test]
