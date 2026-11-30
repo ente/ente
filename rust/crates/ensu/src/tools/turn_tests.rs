@@ -1822,6 +1822,11 @@ fn saves_decline_past_reports_and_other_peoples_obligations() {
             "That sounds already done, so I haven't added it.",
         ),
         (
+            "I picked up the dry cleaning on my way home.",
+            "Pick up the dry cleaning",
+            "That sounds already done, so I haven't added it.",
+        ),
+        (
             "My wife needs to renew her passport.",
             "Renew passport",
             "That's on them, so I haven't added it to your list.",
@@ -1831,10 +1836,15 @@ fn saves_decline_past_reports_and_other_peoples_obligations() {
             "Call bank",
             "That's on them, so I haven't added it to your list.",
         ),
+        (
+            "My colleague Ravi has to finish the budget by Thursday.",
+            "Finish the budget",
+            "That's on them, so I haven't added it to your list.",
+        ),
     ] {
         let db = db();
         let reply = Chat::new(&db).send(user, &[call(SAVE_TOOL, &[("title", text(title))])]);
-        assert_eq!(reply.reply.text, wording);
+        assert_eq!(reply.reply.text, wording, "{user}");
         assert_eq!(reply.state.confirm, Confirm::None);
         assert!(db.list_todos().unwrap().is_empty());
     }
@@ -1844,6 +1854,20 @@ fn saves_decline_past_reports_and_other_peoples_obligations() {
         ("I need to buy milk", "Buy milk"),
         ("I have to call the bank", "Call bank"),
         ("I forgot to buy milk yesterday", "Buy milk"),
+        ("I didnt buy milk yesterday", "Buy milk"),
+        ("I did not buy milk yesterday", "Buy milk"),
+        (
+            "I will return the shoes I bought last week",
+            "Return the shoes",
+        ),
+        ("I went to the store, get milk tomorrow", "Get milk"),
+        ("I went to the store, get milk", "Get milk"),
+        ("I want the last loaf", "Last loaf"),
+        (
+            "I booked a dentist appointment for tomorrow",
+            "Dentist appointment",
+        ),
+        ("My boss wants to meet tomorrow at 3", "Meet"),
         ("Remind my wife to renew her passport", "Renew passport"),
         (
             "Mi esposa necesita renovar su pasaporte",
@@ -1852,7 +1876,8 @@ fn saves_decline_past_reports_and_other_peoples_obligations() {
     ] {
         let db = db();
         let reply = Chat::new(&db).send(user, &[call(SAVE_TOOL, &[("title", text(title))])]);
-        assert_eq!(reply.reply.text, format!("Saved “{title}”."));
+        assert_eq!(reply.reply.text, format!("Saved “{title}”."), "{user}");
+        assert_eq!(reply.state.confirm, Confirm::None);
         assert_eq!(db.list_todos().unwrap().len(), 1);
     }
 }

@@ -522,13 +522,23 @@ pub(super) fn save_veto(text: &str) -> Option<SaveVeto> {
     };
     if matches!(subject.first(), Some(&("i" | "i've")))
         && (has(&["yesterday", "already", "ago"])
-            || words.windows(2).any(|pair| pair[0] == "last")
+            || words.windows(2).any(|pair| {
+                pair[0] == "last"
+                    && (matches!(pair[1], "night" | "week" | "month" | "year" | "weekend")
+                        || super::timing::weekday(pair[1]).is_some())
+            })
             || subject.get(1).is_some_and(|word| PAST_VERBS.contains(word)))
-        && !text.contains(['.', '?', '!', ';', '\n', '\r'])
+        && !text.contains(['.', '?', '!', ';', ',', '\n', '\r'])
         && !has(&["and", "then", "also", "plus", "but"])
         && !has(&["add", "remind", "need", "must", "should", "gotta"])
         && !has_phrase(&[&["have", "to"], &["got", "to"], &["want", "to"]])
-        && !has(&["forgot", "meant", "missed", "didn't", "haven't", "couldn't"])
+        && !has(&[
+            "forgot", "meant", "missed", "not", "never", "didn't", "didnt", "haven't", "havent",
+            "couldn't", "couldnt",
+        ])
+        && !has(&[
+            "will", "i'll", "going", "gonna", "tomorrow", "tonight", "later", "next",
+        ])
     {
         return Some(SaveVeto::PastReport);
     }
@@ -548,9 +558,7 @@ pub(super) fn save_veto(text: &str) -> Option<SaveVeto> {
         "boss",
     ];
     let obligation = |words: &[&str]| match words {
-        ["has" | "needs" | "wants", "to", verb, ..] | ["must" | "should", verb, ..] => {
-            *verb != "be"
-        }
+        ["has" | "needs", "to", verb, ..] | ["must" | "should", verb, ..] => *verb != "be",
         _ => false,
     };
     if let ["my" | "our", relation, rest @ ..] = words.as_slice()

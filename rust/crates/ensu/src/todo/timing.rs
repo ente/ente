@@ -97,7 +97,7 @@ pub(crate) fn number_word(word: &str) -> Option<i64> {
     })
 }
 
-fn weekday(word: &str) -> Option<Weekday> {
+pub(super) fn weekday(word: &str) -> Option<Weekday> {
     let word = word
         .strip_suffix('s')
         .filter(|w| w.ends_with("day"))
