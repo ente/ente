@@ -1,4 +1,4 @@
-use super::cache::{Mark, PromptCache};
+use super::cache::{Mark, PromptCache, next_prompt_stop};
 use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::LlamaModel;
@@ -912,11 +912,13 @@ pub(super) fn generate_pass(
                     return Err(Error::InvalidInput("Context batch size is 0".to_string()));
                 }
 
-                let turn_start = marks
-                    .turn_start
-                    .filter(|_| ctx.can_checkpoint_partially())
-                    .and_then(|at| token_mark(ctx.model, &prompt, &prompt_tokens, at));
-                let keep = prompt_cache.prepare(ctx.get_mut()?, &prompt_tokens);
+                let locate = |mark: Option<usize>| {
+                    mark.filter(|_| ctx.can_checkpoint_partially())
+                        .and_then(|at| token_mark(ctx.model, &prompt, &prompt_tokens, at))
+                };
+                let turn_start = locate(marks.turn_start);
+                let turn_end = locate(marks.turn_end);
+                let keep = prompt_cache.prepare(ctx.get_mut()?, &prompt_tokens, turn_start);
                 prompt_cache.release_on_low_memory(ctx.available_memory());
                 let allow_gpu = !cfg!(target_os = "ios")
                     || ctx.can_checkpoint_partially()
@@ -931,9 +933,12 @@ pub(super) fn generate_pass(
                 let mut logits_index: i32 = 0;
                 while token_offset < prompt_tokens.len() {
                     check_cancelled(&cancel_flag)?;
-                    let stop = turn_start
-                        .filter(|&pos| pos > token_offset)
-                        .unwrap_or(prompt_tokens.len());
+                    let divergence = prompt_cache.pending_divergence();
+                    let stop = next_prompt_stop(
+                        token_offset,
+                        prompt_tokens.len(),
+                        [turn_start, turn_end, divergence],
+                    );
                     let decoded = ctx.run(
                         allow_gpu,
                         ExecutionState::Replay {
@@ -967,8 +972,15 @@ pub(super) fn generate_pass(
                     let chunk = &prompt_tokens[token_offset..end];
                     prompt_cache.sync(ctx.epoch());
                     prompt_cache.extend(chunk);
-                    if turn_start == Some(end) {
-                        prompt_cache.capture(ctx.get()?, Mark::TurnStart, ctx.available_memory());
+                    let available = ctx.available_memory();
+                    for (position, mark) in [
+                        (turn_start, Mark::TurnStart),
+                        (turn_end, Mark::TurnEnd),
+                        (divergence, Mark::Divergence),
+                    ] {
+                        if position == Some(end) {
+                            prompt_cache.capture(ctx.get()?, mark, available);
+                        }
                     }
 
                     if end == prompt_tokens.len() {

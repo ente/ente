@@ -19,6 +19,7 @@ const QWEN_SHA256: [u8; 32] = [
 #[derive(Default)]
 pub(super) struct TextMarks {
     pub(super) turn_start: Option<usize>,
+    pub(super) turn_end: Option<usize>,
 }
 
 pub(super) struct Prompt {
@@ -171,6 +172,9 @@ fn render(
                     marks.turn_start = Some(prompt.len());
                 }
                 chatml_turn(&mut prompt, role(message), &message.content);
+                if role(message) == "user" {
+                    marks.turn_end = Some(prompt.len());
+                }
             }
             if add_assistant {
                 prompt.push_str("<|im_start|>assistant\n");
@@ -237,6 +241,9 @@ fn render_lfm(bos: &str, mut messages: &[ChatMessage], add_assistant: bool) -> (
             marks.turn_start = Some(prompt.len());
         }
         chatml_turn(&mut prompt, role(message), content);
+        if role(message) == "user" {
+            marks.turn_end = Some(prompt.len());
+        }
     }
     if add_assistant {
         prompt.push_str("<|im_start|>assistant\n");
@@ -301,6 +308,9 @@ fn render_gemma(
                 .is_none_or(|next| !matches!(role(next), "assistant" | "tool"))
         {
             prompt.push_str("<turn|>\n");
+        }
+        if current_role == "user" {
+            marks.turn_end = Some(prompt.len());
         }
         previous_role = Some(current_role);
     }
@@ -377,6 +387,9 @@ fn render_qwen(
             }
             _ => return Err(template_error("Unexpected message role.")),
         }
+        if index == last_query {
+            marks.turn_end = Some(prompt.len());
+        }
     }
     if add_assistant {
         prompt.push_str("<|im_start|>assistant\n<think>\n\n</think>\n\n");
@@ -392,6 +405,55 @@ mod tool_history_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn marks_sit_before_the_last_user_header_and_after_that_turn() {
+        let messages = messages(&[
+            ("system", "Be concise."),
+            ("user", "Earlier question"),
+            ("assistant", "Earlier answer"),
+            ("user", "Current question"),
+            ("assistant", "A call"),
+            ("tool", "A tool response"),
+        ]);
+        let alternatives = [
+            (
+                render("chatml", "", "", &messages, true).unwrap(),
+                "<|im_start|>user\n",
+                "<|im_end|>\n",
+            ),
+            (
+                render_lfm("<bos>", &messages, true),
+                "<|im_start|>user\n",
+                "<|im_end|>\n",
+            ),
+            (
+                render_gemma("<bos>", &messages, true),
+                "<|turn>user\n",
+                "<turn|>\n",
+            ),
+            (
+                render_qwen(&messages, true).unwrap(),
+                "<|im_start|>user\n",
+                "<|im_end|>\n",
+            ),
+        ];
+        for ((text, marks), header, close) in alternatives {
+            assert_eq!(
+                &text[marks.turn_start.unwrap()..marks.turn_end.unwrap()],
+                format!("{header}Current question{close}")
+            );
+        }
+        let wrapped = [
+            ChatMessage::new("user", "Current question"),
+            ChatMessage::new("user", "<tool_response>Wrapped response</tool_response>"),
+        ];
+        let (text, marks) = render_qwen(&wrapped, true).unwrap();
+        assert_eq!(
+            &text[marks.turn_start.unwrap()..marks.turn_end.unwrap()],
+            "<|im_start|>user\nCurrent question<|im_end|>\n"
+        );
+    }
 
     fn messages(turns: &[(&str, &str)]) -> Vec<ChatMessage> {
         turns

@@ -273,6 +273,8 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
         path.push(message.uuid);
     };
     let mut previous_list = None;
+    let mut previous_chat = None;
+    let mut previous_task_change = None;
     for (index, step) in steps.iter().enumerate() {
         let turn = index + 1;
         let mut candidates = GroundingCandidates::new(vec![], vec![], 0).unwrap();
@@ -475,7 +477,7 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
         }
         if let Some(pass) = passes.first() {
             if label == "regenerate" {
-                let limit = if cache_stats.rewindable { 1 } else { 32 };
+                let limit = if cache_stats.rewindable { 1 } else { 8 };
                 assert!(
                     pass.redecoded <= limit,
                     "step {turn} decoded {} tokens",
@@ -498,9 +500,47 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
                     pass.reused
                 );
             }
+            if label == "chat"
+                && !cache_stats.rewindable
+                && let Some((previous_turn, previous_prompt)) = previous_chat
+                && previous_turn + 1 == turn
+            {
+                assert!(
+                    pass.reused >= previous_prompt - 8,
+                    "step {turn} reused only {} of the previous {previous_prompt} tokens",
+                    pass.reused
+                );
+            }
+            if label == "task_change"
+                && !cache_stats.rewindable
+                && let Some((previous_turn, position)) = previous_task_change
+                && previous_turn + 1 == turn
+                && cache_stats.divergence == Some(position)
+            {
+                assert_eq!(
+                    pass.reused, position as i32,
+                    "step {turn} failed to reuse the stored divergence"
+                );
+            }
         }
         previous_list = if !applied && names.contains(&todo::LIST_TOOL) {
             passes.first().map(|pass| pass.prompt_tokens)
+        } else {
+            None
+        };
+        previous_chat = if label == "chat" && calls.is_empty() {
+            passes.first().map(|pass| (turn, pass.prompt_tokens))
+        } else {
+            None
+        };
+        previous_task_change = if label == "task_change" {
+            if !cache_stats.rewindable {
+                assert!(
+                    cache_stats.divergence.is_some(),
+                    "step {turn} did not retain a task-change checkpoint"
+                );
+            }
+            cache_stats.divergence.map(|position| (turn, position))
         } else {
             None
         };

@@ -7,6 +7,8 @@ use super::memory::{can_hold_checkpoint, has_required_work_reserve};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mark {
     TurnStart,
+    TurnEnd,
+    Divergence,
 }
 
 struct Checkpoint<S> {
@@ -21,6 +23,7 @@ pub(super) struct PromptCache<S = SeqState> {
     tokens: Vec<LlamaToken>,
     epoch: u64,
     checkpoints: Vec<Checkpoint<S>>,
+    pending_divergence: Option<usize>,
 }
 
 impl<S> Default for PromptCache<S> {
@@ -29,6 +32,7 @@ impl<S> Default for PromptCache<S> {
             tokens: Vec::new(),
             epoch: 0,
             checkpoints: Vec::new(),
+            pending_divergence: None,
         }
     }
 }
@@ -41,6 +45,7 @@ impl<S> PromptCache<S> {
     pub(super) fn clear(&mut self) {
         self.tokens.clear();
         self.checkpoints.clear();
+        self.pending_divergence = None;
     }
 
     pub(super) fn truncate(&mut self, keep: usize) {
@@ -61,6 +66,17 @@ impl<S> PromptCache<S> {
             self.epoch = epoch;
             self.checkpoints.clear();
         }
+    }
+
+    pub(super) fn divergence(&self) -> Option<usize> {
+        self.checkpoints
+            .iter()
+            .find(|saved| saved.mark == Mark::Divergence)
+            .map(|saved| saved.pos)
+    }
+
+    pub(super) fn pending_divergence(&self) -> Option<usize> {
+        self.pending_divergence
     }
 
     pub(super) fn checkpoint_count(&self) -> usize {
@@ -84,6 +100,9 @@ impl<S> PromptCache<S> {
         available: Option<u64>,
     ) {
         let pos = self.tokens.len();
+        if mark == Mark::Divergence {
+            self.pending_divergence = None;
+        }
         if pos == 0 || !kv.can_checkpoint() {
             return;
         }
@@ -99,10 +118,25 @@ impl<S> PromptCache<S> {
             return;
         }
         self.checkpoints.retain(|saved| saved.mark != mark);
-        if !can_hold_checkpoint(bytes, self.checkpoint_bytes(), available) {
-            if !has_required_work_reserve(available.map(|free| free.saturating_sub(bytes as u64))) {
-                self.checkpoints.clear();
+        if !has_required_work_reserve(available.map(|free| free.saturating_sub(bytes as u64))) {
+            self.checkpoints.clear();
+            return;
+        }
+        if !can_hold_checkpoint(bytes, 0, available) {
+            return;
+        }
+        let eviction = match mark {
+            Mark::TurnStart => &[Mark::TurnEnd, Mark::Divergence][..],
+            Mark::Divergence => &[Mark::TurnEnd][..],
+            Mark::TurnEnd => &[],
+        };
+        for mark in eviction {
+            if can_hold_checkpoint(bytes, self.checkpoint_bytes(), available) {
+                break;
             }
+            self.checkpoints.retain(|saved| saved.mark != *mark);
+        }
+        if !can_hold_checkpoint(bytes, self.checkpoint_bytes(), available) {
             return;
         }
         if let Some(state) = kv.capture() {
@@ -120,7 +154,9 @@ impl<S> PromptCache<S> {
         &mut self,
         kv: &mut impl KvStore<State = S>,
         prompt: &[LlamaToken],
+        turn_start: Option<usize>,
     ) -> usize {
+        self.pending_divergence = None;
         let common = common_prefix(&self.tokens, prompt);
         if common > 0 {
             if common == self.tokens.len() {
@@ -142,14 +178,36 @@ impl<S> PromptCache<S> {
                 && kv.remove_from(saved.pos)
             {
                 let keep = saved.pos;
+                let from_divergence = saved.mark == Mark::Divergence;
                 self.truncate(keep);
+                if from_divergence {
+                    self.schedule_divergence(keep, common, turn_start);
+                }
                 return keep;
             }
         }
         kv.clear();
         self.clear();
+        if kv.can_checkpoint() {
+            self.schedule_divergence(0, common, turn_start);
+        }
         0
     }
+
+    fn schedule_divergence(&mut self, keep: usize, common: usize, turn_start: Option<usize>) {
+        if turn_start.is_some_and(|start| common < start) && common.saturating_sub(keep) > 64 {
+            self.pending_divergence = Some(common);
+        }
+    }
+}
+
+pub(super) fn next_prompt_stop(offset: usize, len: usize, positions: [Option<usize>; 3]) -> usize {
+    positions
+        .into_iter()
+        .flatten()
+        .filter(|&pos| pos > offset)
+        .min()
+        .unwrap_or(len)
 }
 
 pub(super) trait KvStore {
@@ -276,7 +334,10 @@ mod tests {
     #[test]
     fn append_keeps_everything() {
         let (mut cache, mut kv) = hybrid_cache();
-        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2, 3, 4, 5, 6])), 5);
+        assert_eq!(
+            cache.prepare(&mut kv, &tokens(&[1, 2, 3, 4, 5, 6]), None),
+            5
+        );
         assert!(kv.operations.is_empty());
         assert_eq!(cache.checkpoint_count(), 1);
     }
@@ -284,7 +345,7 @@ mod tests {
     #[test]
     fn a_valid_checkpoint_is_restored_then_trimmed() {
         let (mut cache, mut kv) = hybrid_cache();
-        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2, 3, 9])), 2);
+        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2, 3, 9]), None), 2);
         assert_eq!(
             kv.operations,
             [Operation::Restore(2), Operation::RemoveFrom(2)]
@@ -296,7 +357,7 @@ mod tests {
     #[test]
     fn a_checkpoint_beyond_the_common_prefix_is_never_used() {
         let (mut cache, mut kv) = hybrid_cache();
-        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 9, 2])), 0);
+        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 9, 2]), None), 0);
         assert_eq!(kv.operations, [Operation::Clear]);
         assert_eq!(cache.checkpoint_count(), 0);
     }
@@ -305,7 +366,7 @@ mod tests {
     fn a_changed_prefix_is_rejected_by_identity() {
         let (mut cache, mut kv) = hybrid_cache();
         cache.tokens[0] = LlamaToken(10);
-        assert_eq!(cache.prepare(&mut kv, &tokens(&[10, 2, 3, 9])), 0);
+        assert_eq!(cache.prepare(&mut kv, &tokens(&[10, 2, 3, 9]), None), 0);
         assert_eq!(kv.operations, [Operation::Clear]);
     }
 
@@ -315,7 +376,7 @@ mod tests {
             let (mut cache, mut kv) = hybrid_cache();
             kv.fail_restore = fail_restore;
             kv.fail_trim = !fail_restore;
-            assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2, 3, 9])), 0);
+            assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2, 3, 9]), None), 0);
             assert_eq!(kv.operations.last(), Some(&Operation::Clear));
             assert!(cache.tokens().is_empty());
             assert_eq!(cache.checkpoint_count(), 0);
@@ -352,7 +413,7 @@ mod tests {
     fn an_empty_token_list_still_clears_the_kv() {
         let (mut cache, mut kv) = hybrid_cache();
         cache.clear();
-        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2])), 0);
+        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2]), None), 0);
         assert_eq!(kv.operations, [Operation::Clear]);
     }
 
@@ -362,6 +423,81 @@ mod tests {
         cache.capture(&kv, Mark::TurnStart, Some(0));
         assert_eq!(cache.checkpoint_count(), 0);
         assert_eq!(cache.tokens().len(), 5);
+    }
+
+    #[test]
+    fn the_highest_valid_checkpoint_wins() {
+        let mut cache = PromptCache::default();
+        let mut kv = FakeKv::default();
+        for (id, mark) in [
+            (1, Mark::Divergence),
+            (2, Mark::TurnStart),
+            (3, Mark::TurnEnd),
+        ] {
+            kv.checkpoint = Some(id as usize);
+            cache.push(LlamaToken(id));
+            cache.capture(&kv, mark, None);
+        }
+        cache.extend(&tokens(&[4, 5]));
+        assert_eq!(
+            cache.prepare(&mut kv, &tokens(&[1, 2, 3, 4, 99]), Some(4)),
+            3
+        );
+        assert_eq!(
+            kv.operations,
+            [Operation::Restore(3), Operation::RemoveFrom(3)]
+        );
+    }
+
+    #[test]
+    fn a_costly_rewind_schedules_a_divergence_stop() {
+        let mut cache = PromptCache::default();
+        let mut kv = FakeKv {
+            checkpoint: Some(2),
+            ..Default::default()
+        };
+        cache.extend(&tokens(&[1, 2]));
+        cache.capture(&kv, Mark::Divergence, None);
+        cache.extend(&[LlamaToken(3); 100]);
+        let mut prompt = cache.tokens()[..96].to_vec();
+        prompt.extend_from_slice(&tokens(&[4, 5, 6]));
+        assert_eq!(cache.prepare(&mut kv, &prompt, Some(98)), 2);
+        assert_eq!(cache.pending_divergence(), Some(96));
+    }
+
+    #[test]
+    fn a_full_clear_before_the_turn_mark_schedules_a_divergence_stop() {
+        let mut cache = PromptCache::default();
+        let mut kv = FakeKv {
+            checkpoint: Some(99),
+            ..Default::default()
+        };
+        cache.extend(&[LlamaToken(1); 99]);
+        cache.capture(&kv, Mark::TurnStart, None);
+        cache.push(LlamaToken(2));
+        let mut prompt = cache.tokens()[..96].to_vec();
+        prompt.extend_from_slice(&tokens(&[4, 5, 6]));
+        assert_eq!(cache.prepare(&mut kv, &prompt, Some(98)), 0);
+        assert_eq!(cache.pending_divergence(), Some(96));
+        assert_eq!(kv.operations, [Operation::Clear]);
+    }
+
+    #[test]
+    fn a_turn_checkpoint_restart_schedules_nothing() {
+        let (mut cache, mut kv) = hybrid_cache();
+        cache.extend(&[LlamaToken(1); 100]);
+        let mut prompt = cache.tokens()[..96].to_vec();
+        prompt.extend_from_slice(&tokens(&[4, 5, 6]));
+        assert_eq!(cache.prepare(&mut kv, &prompt, Some(98)), 2);
+        assert_eq!(cache.pending_divergence(), None);
+    }
+
+    #[test]
+    fn a_decode_call_ends_at_the_next_stop() {
+        let positions = [Some(10), Some(20), Some(5)];
+        for (offset, stop) in [(0, 5), (5, 10), (11, 20), (20, 30)] {
+            assert_eq!(next_prompt_stop(offset, 30, positions), stop);
+        }
     }
 
     fn tokens(ids: &[i32]) -> Vec<LlamaToken> {
@@ -430,7 +566,7 @@ mod tests {
                 tokens: cached.clone(),
                 ..Default::default()
             };
-            assert_eq!(reused.prepare(&mut restored, &prompt), expected);
+            assert_eq!(reused.prepare(&mut restored, &prompt, None), expected);
             assert_eq!(reused.tokens().len(), expected);
             if expected == 0 {
                 assert_eq!(restored.kv_cache_seq_pos_max(0), -1);
@@ -521,7 +657,8 @@ mod tests {
                             rewindable: can_rewind,
                             ..Default::default()
                         },
-                        &tokens(&prompt)
+                        &tokens(&prompt),
+                        None
                     ),
                     expected,
                     "cached={cached:?}, prompt={prompt:?}, can_rewind={can_rewind}"

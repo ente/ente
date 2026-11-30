@@ -39,6 +39,7 @@ pub struct PromptCacheStats {
     pub rewindable: bool,
     pub checkpoints: usize,
     pub checkpoint_bytes: usize,
+    pub divergence: Option<usize>,
 }
 
 impl Context {
@@ -135,6 +136,7 @@ impl Context {
                 rewindable,
                 checkpoints: state.prompt_cache.checkpoint_count(),
                 checkpoint_bytes: state.prompt_cache.checkpoint_bytes(),
+                divergence: state.prompt_cache.divergence(),
             })
         })
     }
