@@ -17,5 +17,3 @@ mod preprocess;
 mod runtime;
 pub mod scan;
 pub mod types;
-#[cfg(feature = "usearch")]
-pub mod vector_db;
