@@ -1,5 +1,5 @@
 use super::*;
-use crate::db::{self, AttachmentMeta, Backend, ChatDb, chat::ConversationSnapshot};
+use crate::db::{self, Backend, ChatDb, chat::ConversationSnapshot};
 use crate::retrieval::{
     GroundedPromptContext, GroundedSource, IncludedPassage, RetrievalError,
     finalize_grounded_assistant_text,
@@ -66,7 +66,6 @@ pub(super) struct Answer<'a> {
     pub text: &'a str,
     pub sources: &'a [GroundedSource],
     pub passages: Vec<IncludedPassage>,
-    pub attachments: Vec<AttachmentMeta>,
     pub mode: ReplyMode<'a>,
 }
 
@@ -122,14 +121,12 @@ fn save_reply<B: Backend>(
         }
     };
     let finished = match reply.mode {
-        ReplyMode::Plain => {
-            crate::tools::turn::finish_plain_reply(db, snapshot, &text, reply.attachments)
-        }
+        ReplyMode::Plain => crate::tools::turn::finish_plain_reply(db, snapshot, &text, Vec::new()),
         ReplyMode::ToolAware(outcome) => crate::tools::turn::finish_reply_inner(
             db,
             snapshot,
             &text,
-            reply.attachments,
+            Vec::new(),
             outcome,
             can_finish,
             zone,

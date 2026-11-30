@@ -7,10 +7,10 @@ use ente_ensu::{conversation as core, db, llm, retrieval};
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::db::{DbAttachmentMeta, EnsuDb, to_message};
+use crate::db::{EnsuDb, to_message};
 use crate::llm::{
-    CallbackSink, LlmChatMessage, LlmContext, LlmError, LlmGenerationEventCallback,
-    LlmGenerationSummary, LlmSampling, LlmToolRequest,
+    CallbackSink, LlmContext, LlmError, LlmGenerationEventCallback, LlmGenerationSummary,
+    LlmSampling,
 };
 use crate::retrieval::GroundedExcerpt;
 use crate::todos::FinishedReply;
@@ -67,9 +67,7 @@ pub struct ConversationRequest {
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ConversationResult {
-    pub messages: Vec<LlmChatMessage>,
     pub max_tokens: u32,
-    pub tools: Option<Arc<LlmToolRequest>>,
 }
 
 #[uniffi::export(foreign)]
@@ -80,12 +78,7 @@ pub trait ConversationProgressCallback: Send + Sync {
 
 enum Work {
     Pending(Box<ConversationRequest>),
-    Ready(Box<PreparedWork>),
-}
-
-struct PreparedWork {
-    snapshot: db::chat::ConversationSnapshot,
-    tools: Option<Arc<LlmToolRequest>>,
+    Ready(Box<db::chat::ConversationSnapshot>),
 }
 
 #[derive(uniffi::Object)]
@@ -131,11 +124,11 @@ impl ConversationPreparation {
 
     fn check(&self, work: &Work) -> Result<(), ConversationError> {
         self.check_cancelled()?;
-        if let Work::Ready(work) = work
+        if let Work::Ready(snapshot) = work
             && (self.turn.get().is_none_or(|turn| turn.is_saved())
                 || !self
                     .db
-                    .conversation_snapshot_matches(&work.snapshot)
+                    .conversation_snapshot_matches(snapshot)
                     .map_err(error)?)
         {
             return Err(ConversationError::Stale);
@@ -240,28 +233,13 @@ impl ConversationPreparation {
         self.check(&work)?;
         if let Work::Pending(input) = &*work {
             let (snapshot, turn) = self.start(input.as_ref().clone(), callback.as_ref())?;
-            let tools = turn.tools().map(|_| Arc::new(LlmToolRequest(turn.clone())));
             self.turn.set(turn).map_err(|_| ConversationError::Stale)?;
-            *work = Work::Ready(Box::new(PreparedWork { snapshot, tools }));
+            *work = Work::Ready(Box::new(snapshot));
         }
-        let Work::Ready(work) = &*work else {
-            return Err(ConversationError::Stale);
-        };
         let turn = self.prepared_turn()?;
         Ok(ConversationResult {
-            messages: turn.messages().into_iter().map(Into::into).collect(),
             max_tokens: turn.max_tokens() as u32,
-            tools: work.tools.clone(),
         })
-    }
-
-    pub fn validate(&self) -> Result<(), ConversationError> {
-        let work = self.work.lock().map_err(error)?;
-        self.check(&work)?;
-        let Work::Ready(_) = &*work else {
-            return Err(error("Conversation preparation is not complete"));
-        };
-        Ok(())
     }
 
     pub fn generate(
@@ -286,43 +264,30 @@ impl ConversationPreparation {
     pub fn finish(&self, stopped: bool) -> Result<Option<FinishedReply>, ConversationError> {
         let work = self.work.lock().map_err(error)?;
         self.check(&work)?;
-        let Work::Ready(work) = &*work else {
+        let Work::Ready(snapshot) = &*work else {
             return Err(error("Conversation preparation is not complete"));
         };
         finish_work(
             self.prepared_turn()?,
             &self.db,
-            &work.snapshot,
+            snapshot,
             stopped,
             &core::LocalTimeZone,
         )
         .map(|finished| finished.map(finished_reply))
     }
-
-    pub fn finish_text(
-        &self,
-        text: String,
-        attachments: Vec<DbAttachmentMeta>,
-    ) -> Result<FinishedReply, ConversationError> {
-        let work = self.work.lock().map_err(error)?;
-        self.check(&work)?;
-        let Work::Ready(work) = &*work else {
-            return Err(error("Conversation preparation is not complete"));
-        };
-        self.prepared_turn()?
-            .finish_text(
-                &self.db,
-                &work.snapshot,
-                &text,
-                attachments.into_iter().map(Into::into).collect(),
-                &core::LocalTimeZone,
-            )
-            .map(finished_reply)
-            .map_err(finish_error)
-    }
 }
 
 impl ConversationPreparation {
+    fn validate(&self) -> Result<(), ConversationError> {
+        let work = self.work.lock().map_err(error)?;
+        self.check(&work)?;
+        let Work::Ready(_) = &*work else {
+            return Err(error("Conversation preparation is not complete"));
+        };
+        Ok(())
+    }
+
     fn prepared_turn(&self) -> Result<&core::Turn, ConversationError> {
         self.turn
             .get()

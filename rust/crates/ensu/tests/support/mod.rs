@@ -88,7 +88,7 @@ pub fn system_prompt() -> String {
 pub struct TurnRun {
     pub summary: GenerationSummary,
     pub reply: String,
-    pub finished: FinishedReply,
+    pub finished: Option<FinishedReply>,
     pub events: Vec<(Duration, GenerationEvent)>,
 }
 
@@ -127,10 +127,8 @@ pub fn run_turn(
     if let Some(tools) = turn.tools_mut() {
         tune(tools);
     }
-    let request = ChatRequest {
-        messages: turn.messages(),
+    let sampling = llm::Sampling {
         temperature: Some(0.0),
-        max_tokens: Some(turn.max_tokens().try_into().unwrap()),
         ..Default::default()
     };
     let mut events = Vec::new();
@@ -145,12 +143,12 @@ pub fn run_turn(
     };
     let mut runner = ContextRunner::begin(context, &mut sink);
     let summary = turn
-        .generate_request(&mut runner, request, &mut sink, &zone())
+        .generate(&mut runner, sampling, &mut sink, &zone())
         .unwrap_or_else(|error| panic!("generation failed for {:?}: {error}", user.text));
     let finished = turn
-        .finish_text(db, snapshot, &reply, vec![], &zone())
+        .finish(db, snapshot, false, &zone())
         .unwrap()
-        .reply;
+        .map(|finished| finished.reply);
     TurnRun {
         summary,
         reply,

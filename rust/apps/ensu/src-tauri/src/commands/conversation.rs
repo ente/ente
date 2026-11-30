@@ -15,7 +15,6 @@ use ente_ensu::{
         TurnRequest,
     },
     db::{ChatDb, SqliteBackend, chat::ConversationSnapshot},
-    llm,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State as TauriState, WebviewWindow, async_runtime};
@@ -42,9 +41,9 @@ struct Slot {
     cancel_epoch: u64,
 }
 
-pub(crate) struct Answer {
-    pub(crate) snapshot: Arc<ConversationSnapshot>,
-    pub(crate) turn: Arc<Turn>,
+struct Answer {
+    snapshot: Arc<ConversationSnapshot>,
+    turn: Arc<Turn>,
     db: Arc<Database>,
 }
 
@@ -133,7 +132,7 @@ impl State {
             .map_err(|_| error("Preparation state is unavailable"))
     }
 
-    pub(crate) fn validate_answer(
+    pub(crate) fn validate_turn(
         &self,
         app: &AppHandle,
         window: &str,
@@ -148,17 +147,6 @@ impl State {
             cancel_epoch,
             app.state::<ChatDbState>().database(),
         )
-    }
-
-    pub(crate) fn take_answer(
-        &self,
-        app: &AppHandle,
-        window: &str,
-        token: &str,
-    ) -> Result<Answer, ApiError> {
-        let mut slots = self.slots()?;
-        let answer = slots.answer(window, token, app.state::<ChatDbState>().database());
-        slots.complete(window, token, answer)
     }
 
     fn stop(&self, window: &str, token: &str) -> Result<(), ApiError> {
@@ -191,8 +179,6 @@ pub struct Request {
     expected_user_text: String,
     history_query: Option<String>,
     grounding_candidates: Option<conversation::GroundingCandidates>,
-    #[serde(default)]
-    max_tokens: Option<usize>,
     preparation_token: String,
     cancellation_epoch: u64,
     resolution_token: Option<String>,
@@ -202,7 +188,6 @@ pub struct Request {
 #[serde(rename_all = "camelCase")]
 pub struct Response {
     preparation_token: String,
-    messages: Vec<llm::ChatMessage>,
 }
 
 fn error(message: impl Into<String>) -> ApiError {
@@ -327,7 +312,7 @@ pub async fn conversation_prepare(
             current: input.current,
             history_query: input.history_query,
             context: context.context_size() as usize,
-            output: input.max_tokens,
+            output: None,
             candidates,
         };
         let turn = prepare_work(
@@ -357,7 +342,6 @@ pub async fn conversation_prepare(
         Ok((
             Response {
                 preparation_token: token.clone(),
-                messages: turn.messages(),
             },
             Slot {
                 token,
@@ -434,6 +418,7 @@ pub async fn conversation_finish(
 
 #[cfg(test)]
 mod tests {
+    use ente_ensu::llm;
     use ente_ensu::testing::{Golden, Script, ScriptedEffects, ScriptedRunner, scripts, zone};
 
     use super::*;

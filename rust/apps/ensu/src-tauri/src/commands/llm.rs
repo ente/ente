@@ -626,23 +626,10 @@ pub async fn llm_prewarm_multimodal_context(
 #[tauri::command]
 pub async fn llm_generate_chat_stream(
     state: TauriState<'_, State>,
-    conversation_state: TauriState<'_, super::conversation::State>,
     window: WebviewWindow,
     mut request: llm::ChatRequest,
-    preparation_token: Option<String>,
 ) -> Result<llm::GenerationSummary, ApiError> {
     let _lifecycle = state.lifecycle.lock().await;
-    let turn = match preparation_token.as_deref() {
-        Some(token) => Some(conversation_state.validate_answer(
-            window.app_handle(),
-            window.label(),
-            token,
-            state.model_state_epoch(),
-            state.retrieval_epoch.load(Ordering::Relaxed),
-        )?),
-        None => None,
-    };
-
     let context = state
         .context
         .lock()
@@ -655,13 +642,8 @@ pub async fn llm_generate_chat_stream(
         let mut sink = EventSink::new(|event| {
             let _ = window.emit("llm-event", event);
         });
-        if let Some(turn) = turn {
-            let mut runner = conversation::ContextRunner::begin(&context, &mut sink);
-            turn.generate_request(&mut runner, request, &mut sink, &LocalTimeZone)
-        } else {
-            request.tools = None;
-            context.generate_chat_stream(request, &mut sink)
-        }
+        request.tools = None;
+        context.generate_chat_stream(request, &mut sink)
     })
     .await
 }
@@ -675,7 +657,7 @@ pub async fn conversation_generate(
     sampling: llm::Sampling,
 ) -> Result<llm::GenerationSummary, ApiError> {
     let _lifecycle = state.lifecycle.lock().await;
-    let turn = conversation_state.validate_answer(
+    let turn = conversation_state.validate_turn(
         window.app_handle(),
         window.label(),
         &preparation_token,

@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::db::{self, AttachmentMeta, Backend, ChatDb, chat::ConversationSnapshot};
+use crate::db::{self, Backend, ChatDb, chat::ConversationSnapshot};
 use crate::llm::{self, EventSink, GenerationEvent, GenerationSummary, ToolOutcome};
 use crate::todo::{Todo, follow_up::FollowUp};
 use crate::tools::turn as tool_turn;
@@ -271,7 +271,7 @@ impl Turn {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub fn messages(&self) -> Vec<ChatMessage> {
+    pub(super) fn messages(&self) -> Vec<ChatMessage> {
         self.state().prepared.messages.clone()
     }
 
@@ -287,7 +287,7 @@ impl Turn {
         &self.grounding
     }
 
-    pub fn tools(&self) -> Option<&ToolRequest> {
+    pub(super) fn tools(&self) -> Option<&ToolRequest> {
         self.tools.as_ref().map(|session| &session.request)
     }
 
@@ -311,57 +311,6 @@ impl Turn {
         sink: &mut dyn EventSink,
         zone: &impl chrono::TimeZone,
     ) -> Result<GenerationSummary, llm::Error> {
-        self.run(
-            runner,
-            || ChatRequest {
-                messages: self.messages(),
-                max_tokens: Some(self.budget.output as i32),
-                temperature: sampling.temperature,
-                top_p: sampling.top_p,
-                top_k: sampling.top_k,
-                repeat_penalty: sampling.repeat_penalty,
-                frequency_penalty: sampling.frequency_penalty,
-                presence_penalty: sampling.presence_penalty,
-                seed: sampling.seed,
-                ..Default::default()
-            },
-            sink,
-            zone,
-        )
-    }
-
-    pub fn stop(&self) {
-        self.stopped.store(true, Ordering::SeqCst);
-        let job_id = self.job_id.load(Ordering::SeqCst);
-        if job_id > 0 {
-            llm::cancel(job_id);
-        }
-    }
-
-    fn check_cancelled(&self, runner: &dyn PassRunner) -> Result<(), llm::Error> {
-        if self.stopped.load(Ordering::SeqCst) || runner.cancelled() {
-            return Err(llm::Error::Cancelled);
-        }
-        Ok(())
-    }
-
-    pub fn generate_request(
-        &self,
-        runner: &mut dyn PassRunner,
-        request: ChatRequest,
-        sink: &mut dyn EventSink,
-        zone: &impl chrono::TimeZone,
-    ) -> Result<GenerationSummary, llm::Error> {
-        self.run(runner, || request, sink, zone)
-    }
-
-    fn run(
-        &self,
-        runner: &mut dyn PassRunner,
-        request: impl FnOnce() -> ChatRequest,
-        sink: &mut dyn EventSink,
-        zone: &impl chrono::TimeZone,
-    ) -> Result<GenerationSummary, llm::Error> {
         let _running = self
             .running
             .lock()
@@ -374,8 +323,20 @@ impl Turn {
         let job_id = runner.job_id();
         self.job_id.store(job_id, Ordering::SeqCst);
         self.check_cancelled(runner)?;
-        let mut request = request();
-        request.tools = self.tools().cloned();
+        let max_tokens = self.budget.output as i32;
+        let request = ChatRequest {
+            messages: self.messages(),
+            max_tokens: Some(max_tokens),
+            temperature: sampling.temperature,
+            top_p: sampling.top_p,
+            top_k: sampling.top_k,
+            repeat_penalty: sampling.repeat_penalty,
+            frequency_penalty: sampling.frequency_penalty,
+            presence_penalty: sampling.presence_penalty,
+            seed: sampling.seed,
+            tools: self.tools().cloned(),
+            ..Default::default()
+        };
         let mut tee = |event| {
             if let GenerationEvent::Text { text: piece, .. } = &event {
                 self.state()
@@ -384,7 +345,6 @@ impl Turn {
             }
             sink.add(event);
         };
-        let max_tokens = request.max_tokens.unwrap_or(8192);
         let follow_up = self
             .tools
             .as_ref()
@@ -427,6 +387,21 @@ impl Turn {
         Ok(summary)
     }
 
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        let job_id = self.job_id.load(Ordering::SeqCst);
+        if job_id > 0 {
+            llm::cancel(job_id);
+        }
+    }
+
+    fn check_cancelled(&self, runner: &dyn PassRunner) -> Result<(), llm::Error> {
+        if self.stopped.load(Ordering::SeqCst) || runner.cancelled() {
+            return Err(llm::Error::Cancelled);
+        }
+        Ok(())
+    }
+
     pub fn finish<B: Backend>(
         &self,
         db: &ChatDb<B>,
@@ -460,7 +435,7 @@ impl Turn {
                 _ => {}
             }
         }
-        let answer = self.answer(text, Vec::new(), mode);
+        let answer = self.answer(text, mode);
         let finished = self.save(db, snapshot, prepared, answer, zone)?;
         if let TurnPhase::Completed(outcome) = phase {
             *outcome = None;
@@ -468,36 +443,7 @@ impl Turn {
         Ok(Some(finished))
     }
 
-    pub fn finish_text<B: Backend>(
-        &self,
-        db: &ChatDb<B>,
-        snapshot: &ConversationSnapshot,
-        text: &str,
-        attachments: Vec<AttachmentMeta>,
-        zone: &impl chrono::TimeZone,
-    ) -> db::Result<FinishedTurn> {
-        let mut state = self.state();
-        let TurnState {
-            prepared,
-            phase,
-            text: streamed,
-        } = &mut *state;
-        let calls = phase.calls();
-        let text = if calls.is_some() { streamed } else { text };
-        let answer = self.answer(text, attachments, ReplyMode::ToolAware(calls));
-        let finished = self.save(db, snapshot, prepared, answer, zone)?;
-        if let TurnPhase::Completed(outcome) = phase {
-            *outcome = None;
-        }
-        Ok(finished)
-    }
-
-    fn answer<'a>(
-        &'a self,
-        text: &'a str,
-        attachments: Vec<AttachmentMeta>,
-        mode: ReplyMode<'a>,
-    ) -> Answer<'a> {
+    fn answer<'a>(&'a self, text: &'a str, mode: ReplyMode<'a>) -> Answer<'a> {
         let (sources, passages) = self
             .grounding
             .context
@@ -513,7 +459,6 @@ impl Turn {
             text,
             sources,
             passages,
-            attachments,
             mode,
         }
     }

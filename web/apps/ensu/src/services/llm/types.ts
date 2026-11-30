@@ -1,4 +1,4 @@
-type LlmRole = "system" | "user" | "assistant" | "tool";
+type LlmRole = "system" | "user" | "assistant";
 
 export interface LlmMessage {
     role: LlmRole;

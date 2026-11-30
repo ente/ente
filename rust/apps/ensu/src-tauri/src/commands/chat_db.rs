@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use ente_core::b64;
 use ente_ensu::{
-    conversation::{FinishedTurn, LocalTimeZone},
+    conversation::FinishedTurn,
     db::{self, ChatDb, SqliteBackend},
 };
 use serde::{Deserialize, Serialize};
@@ -400,13 +400,6 @@ pub async fn chat_db_insert_message(
     .await
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FinishReplyInput {
-    preparation_token: String,
-    text: String,
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FinishedReplyDto {
@@ -424,23 +417,6 @@ impl From<FinishedTurn> for FinishedReplyDto {
             tool_turn: finished.reply.tool_turn.map(Into::into),
         }
     }
-}
-
-#[tauri::command]
-pub async fn chat_db_finish_reply(
-    state: State<'_, ChatDbState>,
-    conversation_state: State<'_, super::conversation::State>,
-    window: tauri::WebviewWindow,
-    input: FinishReplyInput,
-) -> Result<FinishedReplyDto, ApiError> {
-    let app = window.app_handle();
-    let super::conversation::Answer { snapshot, turn, .. } =
-        conversation_state.take_answer(app, window.label(), &input.preparation_token)?;
-    let finished = with_chat_db_async(&state, move |db| {
-        turn.finish_text(db, &snapshot, &input.text, Vec::new(), &LocalTimeZone)
-    })
-    .await?;
-    Ok(FinishedReplyDto::from(finished))
 }
 
 #[tauri::command]
