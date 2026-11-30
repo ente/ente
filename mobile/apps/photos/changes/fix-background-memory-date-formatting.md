@@ -1,1 +1,0 @@
-- Fix Memories and home screen widget refreshes after a background launch.
