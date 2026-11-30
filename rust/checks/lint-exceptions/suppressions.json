@@ -28,6 +28,7 @@
     "rust/crates/core/src/crypto/kdf.rs": ["clippy::expect_used"],
     "rust/crates/core/src/crypto/secretbox.rs": ["clippy::expect_used"],
     "rust/crates/core/src/crypto/types.rs": ["clippy::expect_used"],
+    "rust/crates/core/src/thread_priority.rs": ["unsafe_code"],
     "rust/crates/ensu/src/config.rs": ["clippy::expect_used"],
     "rust/crates/ensu/src/llm/generate.rs": ["clippy::expect_used"],
     "rust/crates/ensu/src/model/mod.rs": ["clippy::expect_used"],

@@ -47,10 +47,7 @@ class ComputeController {
 
   bool get isDeviceHealthy => _isDeviceHealthy;
   bool get shouldRunCompute =>
-      _hasCompletedInitialHealthChecks &&
-      _isDeviceHealthy &&
-      _canRunMLGivenUserInteraction() &&
-      !computeBlocked;
+      _hasCompletedInitialHealthChecks && _isDeviceHealthy && !computeBlocked;
 
   void _setDeviceHealth(bool healthy) {
     if (_isDeviceHealthy == healthy) return;
@@ -198,7 +195,6 @@ class ComputeController {
     if (!_isUserInteracting) {
       _logger.info("User is interacting with the app");
       _isUserInteracting = true;
-      _fireControlEvent();
     }
     _resetTimer();
   }
@@ -214,7 +210,7 @@ class ComputeController {
   void forceOverrideML({required bool turnOn}) {
     _logger.info("Forcing to turn on ML: $turnOn");
     _temporaryInteractionOverride = turnOn;
-    _fireControlEvent();
+    _fireControlEvent(announceAvailable: turnOn);
   }
 
   Future<void> setMLInteractionOverride({
@@ -226,7 +222,7 @@ class ComputeController {
     }
     _debugInteractionOverride = turnOn;
     _logger.info("ML debug interaction override set to: $turnOn");
-    _fireControlEvent();
+    _fireControlEvent(announceAvailable: turnOn);
   }
 
   void blockCompute({required String blocker}) {
@@ -241,7 +237,7 @@ class ComputeController {
     _fireControlEvent();
   }
 
-  void _fireControlEvent() {
+  void _fireControlEvent({bool announceAvailable = false}) {
     if (!_hasCompletedInitialHealthChecks) {
       _logger.fine(
         "Skipping control event because initial health checks are incomplete",
@@ -249,7 +245,8 @@ class ComputeController {
       return;
     }
     final shouldRunCompute = this.shouldRunCompute;
-    if (shouldRunCompute != _canRunCompute) {
+    if (shouldRunCompute != _canRunCompute ||
+        (announceAvailable && shouldRunCompute)) {
       _canRunCompute = shouldRunCompute;
       _logger.info(
         "Firing event: $shouldRunCompute      (device health: $_isDeviceHealthy, user interaction: $_isUserInteracting, mlInteractionOverride: $interactionOverride, blockers: $_computeBlocks)",
@@ -261,7 +258,7 @@ class ComputeController {
   void _startInteractionTimer(Duration timeout) {
     _userInteractionTimer = Timer(timeout, () {
       _isUserInteracting = false;
-      _fireControlEvent();
+      _fireControlEvent(announceAvailable: true);
     });
   }
 

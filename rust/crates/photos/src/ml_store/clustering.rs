@@ -2,13 +2,15 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use ente_core::thread_priority::run_at_background_priority;
+
 use super::fill::decode_centroid;
 use super::{CLUSTER_CENTROID_DIMENSIONS, Error, MlStore, Result};
 use crate::face_clustering::{
     ClusterMean, Face, IncrementalFace, cluster_incrementally, new_cluster_id, recluster,
 };
 use crate::ml_db::vector_encoding::{decode_evector, encode_evector};
-use crate::ml_db::{ClusterSummary, try_file_id_from_face_id};
+use crate::ml_db::{ClusterSummary, FaceForClustering, try_file_id_from_face_id};
 
 const BUCKET_SIZE: usize = 10_000;
 const BUCKET_STEP: usize = 7_500;
@@ -87,38 +89,14 @@ impl MlStore {
         mut request: FaceClusteringRequest,
     ) -> Result<FaceClusteringRun> {
         check_distance_threshold(request.distance_threshold)?;
-        let mut faces = Vec::new();
-        let mut missing_files = HashSet::new();
-        let mut invalid_faces = 0;
-        for face in self.db.get_faces_for_clustering()? {
-            let Some(&creation_time) = request.file_creation_times.get(&face.file_id) else {
-                missing_files.insert(face.file_id);
-                continue;
-            };
-            let Some(embedding) = face.embedding.filter(|embedding| is_clusterable(embedding))
-            else {
-                invalid_faces += 1;
-                continue;
-            };
-            let rejected_cluster_ids = request
-                .rejected_cluster_ids
-                .remove(&face.face_id)
-                .unwrap_or_default();
-            faces.push(IncrementalFace {
-                face: Face {
-                    face_id: face.face_id,
-                    embedding,
-                    creation_time: Some(creation_time),
-                },
-                cluster_id: face.cluster_id,
-                bad: face.bad,
-                rejected_cluster_ids,
-            });
-        }
-        let missing_files: Vec<i64> = missing_files.into_iter().collect();
+        let rows = self.db.get_faces_for_clustering()?;
+        let PreparedFaces {
+            faces,
+            missing_files,
+            invalid_faces,
+        } = run_at_background_priority(|| prepare_faces(rows, &mut request));
         self.db
             .delete_unclustered_face_index_for_files(&missing_files)?;
-        faces.sort_by_key(|face| Reverse(face.face.creation_time));
 
         let unclustered_faces = faces
             .iter()
@@ -152,13 +130,16 @@ impl MlStore {
         let Some(bucket) = run.next_bucket() else {
             return Ok(None);
         };
-        let clustering = cluster_incrementally(
-            run.faces[bucket.clone()].to_vec(),
-            run.distance_threshold,
-            &run.cluster_means,
-        );
-        let written =
-            self.assign_face_clusters(&clustering.assignments, &summaries(&clustering.means));
+        let (clustering, cluster_summaries) = run_at_background_priority(|| {
+            let clustering = cluster_incrementally(
+                run.faces[bucket.clone()].to_vec(),
+                run.distance_threshold,
+                &run.cluster_means,
+            );
+            let cluster_summaries = summaries(&clustering.means);
+            (clustering, cluster_summaries)
+        });
+        let written = self.assign_face_clusters(&clustering.assignments, &cluster_summaries);
         if let Ok(()) | Err(Error::Index(_)) = written {
             run.record(bucket.clone(), &clustering.assignments);
             run.cluster_means.extend(clustering.means);
@@ -208,16 +189,62 @@ impl MlStore {
     }
 
     fn cluster_means(&self) -> Result<HashMap<String, ClusterMean>> {
-        Ok(self
-            .db
-            .get_all_cluster_summary(None)?
-            .into_iter()
-            .filter_map(|(cluster_id, summary)| {
-                let mean = decode_centroid(&cluster_id, &summary.avg)?;
-                let count = usize::try_from(summary.count).ok()?;
-                Some((cluster_id, ClusterMean { mean, count }))
-            })
-            .collect())
+        let cluster_summaries = self.db.get_all_cluster_summary(None)?;
+        Ok(run_at_background_priority(|| {
+            cluster_summaries
+                .into_iter()
+                .filter_map(|(cluster_id, summary)| {
+                    let mean = decode_centroid(&cluster_id, &summary.avg)?;
+                    let count = usize::try_from(summary.count).ok()?;
+                    Some((cluster_id, ClusterMean { mean, count }))
+                })
+                .collect()
+        }))
+    }
+}
+
+struct PreparedFaces {
+    faces: Vec<IncrementalFace>,
+    missing_files: Vec<i64>,
+    invalid_faces: usize,
+}
+
+fn prepare_faces(
+    rows: Vec<FaceForClustering>,
+    request: &mut FaceClusteringRequest,
+) -> PreparedFaces {
+    let mut faces = Vec::new();
+    let mut missing_files = HashSet::new();
+    let mut invalid_faces = 0;
+    for face in rows {
+        let Some(&creation_time) = request.file_creation_times.get(&face.file_id) else {
+            missing_files.insert(face.file_id);
+            continue;
+        };
+        let Some(embedding) = face.embedding.filter(|embedding| is_clusterable(embedding)) else {
+            invalid_faces += 1;
+            continue;
+        };
+        let rejected_cluster_ids = request
+            .rejected_cluster_ids
+            .remove(&face.face_id)
+            .unwrap_or_default();
+        faces.push(IncrementalFace {
+            face: Face {
+                face_id: face.face_id,
+                embedding,
+                creation_time: Some(creation_time),
+            },
+            cluster_id: face.cluster_id,
+            bad: face.bad,
+            rejected_cluster_ids,
+        });
+    }
+    faces.sort_by_key(|face| Reverse(face.face.creation_time));
+    PreparedFaces {
+        faces,
+        missing_files: missing_files.into_iter().collect(),
+        invalid_faces,
     }
 }
 

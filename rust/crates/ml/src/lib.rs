@@ -1,4 +1,5 @@
 pub mod assets;
+mod background_priority;
 mod clip;
 mod cv;
 mod decode;
