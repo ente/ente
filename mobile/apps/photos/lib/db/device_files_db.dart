@@ -45,12 +45,21 @@ extension DeviceFiles on FilesDB {
   ) async {
     const batchSize = 10000;
     final pathIDsByLocalID = <String, List<String>>{};
+    var grouped = 0;
     for (final entry in pathIDToLocalIDs.entries) {
       for (final localID in entry.value) {
         (pathIDsByLocalID[localID] ??= []).add(entry.key);
+        if (++grouped % batchSize == 0) {
+          // Large libraries have hundreds of thousands of mappings; let the
+          // UI run between slices instead of grouping them all in one go.
+          await Future<void>.delayed(Duration.zero);
+        }
       }
     }
-    final localIDs = pathIDsByLocalID.keys.toList()..sort();
+    final localIDs = pathIDsByLocalID.length > batchSize
+        // Sorting 100k IDs takes ~100 ms; keep it off the UI isolate.
+        ? await compute(_sortedIDs, pathIDsByLocalID.keys.toList())
+        : (pathIDsByLocalID.keys.toList()..sort());
     var parameterSets = <List<Object?>>[];
     for (final localID in localIDs) {
       for (final pathID in pathIDsByLocalID[localID]!) {
@@ -499,3 +508,5 @@ extension DeviceFiles on FilesDB {
       ''', parameterSets);
   }
 }
+
+List<String> _sortedIDs(List<String> ids) => ids..sort();
