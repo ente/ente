@@ -84,6 +84,7 @@ Jump to a category:
 - [How do I change the gallery layout?](/photos/faq/albums-and-organization#gallery-layout)
 - [How do I change how many photos fit on my screen?](/photos/faq/albums-and-organization#gallery-photos-per-row)
 - [How do I view only my starred or Favorite photos?](/photos/faq/albums-and-organization#view-favorites)
+- [Do favorites from my phone's gallery app carry over to Ente?](/photos/faq/albums-and-organization#device-favorites)
 
 ### Uncategorized
 
@@ -547,6 +548,7 @@ Jump to a category:
 - [Why does a video look lower quality than the original?](/photos/faq/advanced-features#video-lower-quality)
 - [How does Cast work?](/photos/faq/advanced-features#how-does-cast-work)
 - [Can I use Ente as a photo frame on a tablet or TV?](/photos/faq/advanced-features#photo-frame)
+- [Can I change how long each photo stays on the TV when casting?](/photos/faq/advanced-features#cast-slide-timing)
 - [Can I use Cast without Chromecast?](/photos/faq/advanced-features#cast-without-chromecast)
 - [App crashes with video streaming enabled](/photos/faq/advanced-features#app-crashes-video-streaming)
 - [Video upload failures with streaming enabled](/photos/faq/advanced-features#video-upload-failures-streaming)

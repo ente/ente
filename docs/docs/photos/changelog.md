@@ -7,6 +7,37 @@ description: Release notes of recent updates to Ente Photos mobile and desktop a
 
 A short summary list of changes to the Ente Photos mobile and desktop apps. For a more descriptive list with screenshots and blog post links, see the [news](https://ente.com/news).
 
+## v1.3.71 (mobile) - Nov 2026
+
+- **Review old photos, reclaim space.** Signed-in users can swipe through their gallery month by month and mark photos for deletion. Open **Old photos** from **Settings → Free up space** or jump straight in from What’s New.
+- **Revamped the Android photo picker.** Browse your gallery, search, and open albums when attaching photos or videos in another app. This works in Local Gallery too. Signed-in users can select Ente and device media together when the other app allows multiple attachments.
+- Added filename sorting for photos and videos in albums.
+- Added Indonesian and Swedish language support.
+- Improved trip memories with better trip names, fewer repeats, and day trips shown around their anniversaries.
+- Reduced loading when opening the photo editor and fixed Original cropping to preserve the photo’s proportions.
+- Fixed editing backed-up photos and videos when the original is no longer on the device.
+- Improved upload retries on unreliable connections and fixed backups pausing when the phone reports Wi-Fi and mobile data together.
+- Fixed manually added videos failing to upload when automatic video backup is off.
+- Fixed the upload button staying hidden after sync and the viewer toolbar failing to refresh after an upload.
+- Clarified the Backup mode prompt and renamed Faster uploads to Smart routing.
+- Made more photo actions available in the scrolling selection row and smoothed the transition to the expanded menu.
+- Made the swipe to open Settings smoother.
+- Improved Similar Images matching between new and older photos and kept near-identical shots together.
+- Fixed blank People covers after sign-in, face suggestions that failed to refresh after sync, and rejected faces reappearing in groups.
+- Fixed missing face thumbnails for some very high-resolution photos.
+- Fixed photos disappearing from the location view after narrowing and then widening its radius.
+- Fixed deleted device items holding up Local Gallery indexing on Android 12 and newer when Ente has full media access.
+- Added a swipe-down gesture to close Memory Lane when opened from the home screen.
+- Improved alphabetical sorting for accented names and capture-date detection in filenames with a sequence number before the date.
+- Improved screen reader labels and announcements in search, photo menus, and other controls.
+- Corrected translations for account recovery, sharing, backup status, and deletion warnings.
+- Extended the location-data reminder to videos shared into Ente from other apps.
+- On iOS, downloaded videos keep the capture date shown in Ente, and repeat download taps during a save avoid duplicate copies.
+- On iOS, photos and videos shared into Ente stay available for retry after storage or plan limits interrupt backup.
+- Fixed iOS sign-in to self-hosted servers that use a private certificate authority trusted by the device.
+- The Security screen now confirms your two-factor status before allowing changes. Self-hosted servers that omit this status show Retry.
+- Passkey recovery now directs you to support when recovery is unavailable. Legacy contact setup uses the same contact identity shown during verification.
+
 ## v1.3.70 (mobile) - Nov 2026
 
 - Made backup checks faster for libraries with many folders and reduced repeated album refreshes during backup.

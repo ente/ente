@@ -2,6 +2,7 @@ package s3config
 
 import (
 	"fmt"
+	"net/http"
 	"slices"
 
 	"github.com/aws/aws-sdk-go/aws"
@@ -22,6 +23,7 @@ type S3Config struct {
 	derivedStorageDC          string
 	s3Configs                 map[string]*aws.Config
 	s3Clients                 map[string]s3.S3
+	httpClient                *http.Client
 	isWasabiComplianceEnabled bool
 	// Indicates if local minio buckets are being used. Enables various
 	// debugging workarounds; not tested/intended for production.
@@ -58,6 +60,22 @@ var (
 // before we can delete the object.
 const WasabiObjectConditionalHoldDays = 21
 
+const (
+	s3MaxIdleConns        = 512
+	s3MaxIdleConnsPerHost = 128
+)
+
+func newS3HTTPClient() *http.Client {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return &http.Client{}
+	}
+	transport := base.Clone()
+	transport.MaxIdleConns = s3MaxIdleConns
+	transport.MaxIdleConnsPerHost = s3MaxIdleConnsPerHost
+	return &http.Client{Transport: transport}
+}
+
 func NewS3Config() *S3Config {
 	s3Config := new(S3Config)
 	s3Config.initialize()
@@ -92,14 +110,17 @@ func (config *S3Config) initialize() {
 	usePathStyleURLs := viper.GetBool("s3.use_path_style_urls")
 	areLocalBuckets := viper.GetBool("s3.are_local_buckets")
 	config.areLocalBuckets = areLocalBuckets
+	httpClient := newS3HTTPClient()
+	config.httpClient = httpClient
 
 	for _, dc := range dcs {
 		config.buckets[dc] = viper.GetString("s3." + dc + ".bucket")
 		s3Config := aws.Config{
 			Credentials: credentials.NewStaticCredentials(viper.GetString("s3."+dc+".key"),
 				viper.GetString("s3."+dc+".secret"), ""),
-			Endpoint: aws.String(viper.GetString("s3." + dc + ".endpoint")),
-			Region:   aws.String(viper.GetString("s3." + dc + ".region")),
+			Endpoint:   aws.String(viper.GetString("s3." + dc + ".endpoint")),
+			Region:     aws.String(viper.GetString("s3." + dc + ".region")),
+			HTTPClient: httpClient,
 		}
 		if usePathStyleURLs || viper.GetBool("s3."+dc+".use_path_style_urls") || areLocalBuckets {
 			s3Config.S3ForcePathStyle = aws.Bool(true)
@@ -178,6 +199,10 @@ func (config *S3Config) GetS3Config(dcOrBucketID string) *aws.Config {
 
 func (config *S3Config) GetS3Client(dcOrBucketID string) s3.S3 {
 	return config.s3Clients[dcOrBucketID]
+}
+
+func (config *S3Config) HTTPClient() *http.Client {
+	return config.httpClient
 }
 
 func (config *S3Config) GetHotDataCenter() string {

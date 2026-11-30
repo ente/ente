@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go/aws/client"
 	"github.com/ente/museum/ente"
@@ -352,4 +354,95 @@ func newReplicationTestController(t *testing.T, endpoint, primary string, local,
 		dest.Client.Retryer = client.DefaultRetryer{NumMaxRetries: 0}
 	}
 	return c
+}
+
+type countingRoundTripper struct {
+	base  http.RoundTripper
+	calls *atomic.Int32
+}
+
+func (c countingRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
+	c.calls.Add(1)
+	return c.base.RoundTrip(r)
+}
+
+func TestReplicationDownloadUsesConfiguredClient(t *testing.T) {
+	var newConns atomic.Int32
+	var reqCount atomic.Int32
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := reqCount.Add(1)
+		if n == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, "temporary failure")
+			return
+		}
+		_, _ = io.WriteString(w, "encrypted")
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			newConns.Add(1)
+		}
+	}
+	server.Start()
+	t.Cleanup(server.Close)
+
+	c := newReplicationTestController(t, server.URL, "wasabi", true, false)
+	httpClient := c.S3Config.HTTPClient()
+	require.NotNil(t, httpClient)
+
+	var roundTripCalls atomic.Int32
+	origTransport := httpClient.Transport
+	httpClient.Transport = countingRoundTripper{
+		base:  origTransport,
+		calls: &roundTripCalls,
+	}
+	t.Cleanup(func() {
+		httpClient.Transport = origTransport
+	})
+
+	file, err := os.CreateTemp(c.tempStorage, "download")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = file.Close() })
+
+	_, err = c.downloadFromSource("1/object", file, c.wasabiDest)
+	require.Error(t, err)
+
+	require.NoError(t, file.Truncate(0))
+	_, err = file.Seek(0, io.SeekStart)
+	require.NoError(t, err)
+
+	n, err := c.downloadFromSource("1/object", file, c.wasabiDest)
+	require.NoError(t, err)
+	require.EqualValues(t, len("encrypted"), n)
+	require.EqualValues(t, 2, roundTripCalls.Load())
+	require.EqualValues(t, 1, newConns.Load())
+}
+
+func TestReplicationDownloadBoundsStalledErrorDrain(t *testing.T) {
+	origTimeout := replicationErrorDrainTimeout
+	replicationErrorDrainTimeout = 50 * time.Millisecond
+	t.Cleanup(func() {
+		replicationErrorDrainTimeout = origTimeout
+	})
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		<-r.Context().Done()
+	}))
+	t.Cleanup(server.Close)
+
+	c := newReplicationTestController(t, server.URL, "wasabi", true, false)
+	file, err := os.CreateTemp(c.tempStorage, "download-stalled-error")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = file.Close() })
+
+	start := time.Now()
+	_, err = c.downloadFromSource("1/object", file, c.wasabiDest)
+	elapsed := time.Since(start)
+
+	require.ErrorContains(t, err, "500")
+	require.Less(t, elapsed, time.Second)
 }

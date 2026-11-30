@@ -7,6 +7,11 @@ on:
                 description: Space-separated Pages app names, in deployment order
                 required: true
                 type: string
+        secrets:
+            CLOUDFLARE_ACCOUNT_ID:
+                required: true
+            CLOUDFLARE_API_TOKEN:
+                required: true
 
 permissions:
     contents: read
