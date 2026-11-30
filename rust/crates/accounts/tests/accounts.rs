@@ -9,7 +9,9 @@ use ente_accounts::{
         change_password, check_session_validity, enable_two_factor, passkey_management_url,
         recover_two_factor,
     },
-    login::{LoginFlow, LoginStep},
+    login::{
+        LoginFlow, LoginStep, recover_account, unlock, unlock_with_master_key, unlock_with_password,
+    },
     models::TwoFactorType,
     security::{EmailMfaStatus, change_email, get_email_mfa_status, set_email_mfa, setup_srp},
     signup::Signup,
@@ -26,7 +28,7 @@ fn accounts() -> TestResult {
 }
 
 async fn run(museum: &Museum) -> TestResult {
-    let endpoint = &museum.endpoint().replace("127.0.0.1", "localhost");
+    let endpoint = museum.endpoint();
     let email = format!(
         "accounts-e2e-{}{HARDCODED_OTT_EMAIL_SUFFIX}",
         Uuid::new_v4()
@@ -89,9 +91,8 @@ async fn run(museum: &Museum) -> TestResult {
     .await?;
     assert_eq!(recovered.id, created.user_id);
     let response = recovered.into();
-    let recovered = recovery_client.unlock_with_password(&response, &password)?;
-    let restored =
-        recovery_client.unlock_with_master_key(&response, &created.secrets.master_key)?;
+    let recovered = unlock_with_password(&response, &password)?;
+    let restored = unlock_with_master_key(&response, &created.secrets.master_key)?;
     assert_eq!(restored.secrets.token, recovered.secrets.token);
     assert_eq!(restored.recovery_key, recovered.recovery_key);
     let recovery_client =
@@ -156,7 +157,7 @@ async fn run(museum: &Museum) -> TestResult {
     let (response, kek) = unchanged_client
         .login_with_srp(&password, &original_srp_attributes)
         .await?;
-    let unchanged_login = unchanged_client.unlock(&response, &kek)?;
+    let unchanged_login = unlock(&response, &kek)?;
     assert_eq!(
         unchanged_login.secrets.master_key,
         created.secrets.master_key
@@ -217,13 +218,13 @@ async fn run(museum: &Museum) -> TestResult {
     let (response, kek) = login_client
         .login_with_srp(&new_password, &updated_srp_attributes)
         .await?;
-    let changed_login = login_client.unlock(&response, &kek)?;
+    let changed_login = unlock(&response, &kek)?;
     assert_eq!(changed_login.secrets.master_key, created.secrets.master_key);
     login_client.send_otp(&email, "login", false).await?;
     let response = login_client
         .verify_email(&email, HARDCODED_OTT, None)
         .await?;
-    let recovered = login_client.recover_account(&response, &created.recovery_key)?;
+    let recovered = recover_account(&response, &created.recovery_key)?;
     assert_eq!(recovered.secrets.secret_key, created.secrets.secret_key);
     let recovered_client =
         login_client.with_auth_token(b64::encode_url_safe(&recovered.secrets.token));
@@ -257,7 +258,7 @@ async fn run(museum: &Museum) -> TestResult {
         .login_with_srp(&reset_password, &reset_srp_attributes)
         .await?;
     assert_eq!(
-        login_client.unlock(&response, &kek)?.secrets.master_key,
+        unlock(&response, &kek)?.secrets.master_key,
         created.secrets.master_key
     );
 
@@ -276,7 +277,7 @@ async fn run(museum: &Museum) -> TestResult {
                 &recovered.secrets.token,
             ))),
             client_package: Some("io.ente.photos".into()),
-            ..ente_core::http::ApiConfig::new(endpoint.clone())
+            ..ente_core::http::ApiConfig::new(endpoint.to_string())
         },
         recovered.user_id,
         ente_core::crypto::Key::try_from_slice(&recovered.secrets.master_key)?,
