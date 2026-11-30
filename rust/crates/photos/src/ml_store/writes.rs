@@ -242,7 +242,7 @@ fn centroid_batch(summary: &HashMap<String, ClusterSummary>) -> IndexBatch {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::sync::mpsc;
     use std::thread;
     use std::time::Duration;
@@ -263,6 +263,13 @@ mod tests {
     use crate::ml_store::tests::{degrade_clip_index_through_a_failed_compaction, open_in};
     use crate::ml_store::{Error, FillOutcome, FillState, Index, MlStore};
 
+    fn named(file_id: i64, name: &str) -> FaceRow {
+        FaceRow {
+            face_id: format!("{file_id}_{name}"),
+            ..face(file_id, 0.0)
+        }
+    }
+
     fn face_ids(store: &MlStore, file_id: i64) -> Vec<String> {
         let mut ids: Vec<String> = store
             .db()
@@ -279,10 +286,6 @@ mod tests {
     fn put_ml_data_replaces_the_faces_it_carries_and_stores_clip() {
         let (_directory, store) = open();
         store.fill_clip_index(false).unwrap();
-        let named = |file_id: i64, name: &str| FaceRow {
-            face_id: format!("{file_id}_{name}"),
-            ..face(file_id, 0.0)
-        };
         store.put_ml_data(&[]).unwrap();
         store
             .put_ml_data(&[
@@ -335,6 +338,50 @@ mod tests {
             drop(mutations);
             assert_eq!(returned, Ok(true));
         });
+    }
+
+    #[test]
+    fn put_ml_data_drops_the_cluster_links_of_the_faces_it_replaces() {
+        let (_directory, store) = open();
+        store
+            .put_ml_data(&[
+                MlData {
+                    file_id: 1,
+                    faces: Some(vec![named(1, "a"), named(1, "b")]),
+                    clip: None,
+                },
+                MlData {
+                    file_id: 2,
+                    faces: Some(vec![named(2, "a")]),
+                    clip: None,
+                },
+            ])
+            .unwrap();
+        let assignments = [("1_a", "c1"), ("1_b", "c1"), ("2_a", "c2")]
+            .map(|(face_id, cluster_id)| (face_id.to_owned(), cluster_id.to_owned()));
+        store
+            .db()
+            .update_face_id_to_cluster_id(&HashMap::from(assignments))
+            .unwrap();
+
+        store
+            .put_ml_data(&[MlData {
+                file_id: 1,
+                faces: Some(vec![named(1, "b"), named(1, "c")]),
+                clip: None,
+            }])
+            .unwrap();
+        let clusters = store
+            .db()
+            .get_cluster_to_face_ids(&HashSet::from(["c1".to_owned(), "c2".to_owned()]))
+            .unwrap();
+        assert_eq!(
+            clusters,
+            HashMap::from([
+                ("c1".to_owned(), vec!["1_b".to_owned()]),
+                ("c2".to_owned(), vec!["2_a".to_owned()]),
+            ])
+        );
     }
 
     #[test]

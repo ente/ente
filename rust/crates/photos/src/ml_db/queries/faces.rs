@@ -84,9 +84,23 @@ impl MlDb {
         file_ids: &[i64],
         faces: &[FaceRow],
     ) -> Result<()> {
+        let replacing: HashSet<&str> = faces.iter().map(|face| face.face_id.as_str()).collect();
         self.write_transaction(|transaction| {
+            let mut stored =
+                transaction.prepare_cached("SELECT face_id FROM faces WHERE file_id = ?")?;
+            let mut unassign =
+                transaction.prepare_cached("DELETE FROM face_clusters WHERE face_id = ?")?;
             let mut delete = transaction.prepare_cached("DELETE FROM faces WHERE file_id = ?")?;
             for file_id in file_ids {
+                let stored_ids = stored
+                    .query_map([file_id], |row| Ok(row.get::<_, String>(0)?))?
+                    .collect::<db::Result<Vec<_>>>()?;
+                for face_id in stored_ids
+                    .iter()
+                    .filter(|face_id| !replacing.contains(face_id.as_str()))
+                {
+                    unassign.execute([face_id])?;
+                }
                 delete.execute([file_id])?;
             }
             let mut insert = transaction.prepare_cached(UPSERT_FACE)?;
