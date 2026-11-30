@@ -71,10 +71,7 @@ class SearchQueryService {
           .getFacesIfNameMatches(query)
           .then(
             (results) => results
-                .where(
-                  (result) =>
-                      result.name().toLowerCase().contains(query.toLowerCase()),
-                )
+                .where((result) => peopleNameMatches(result.name(), query))
                 .toList(),
           ),
       _searchService.getCollectionSearchResults(query),

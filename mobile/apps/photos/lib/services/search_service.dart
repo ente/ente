@@ -66,6 +66,11 @@ import "package:photos/ui/viewer/search/result/magic_result_screen.dart";
 import "package:photos/utils/cache_util.dart";
 import "package:photos/utils/people_sort_util.dart";
 
+// The People search rule: a name matches when it contains the query, ignoring
+// case. Used both to skip loading faces and to filter the loaded results.
+bool peopleNameMatches(String name, String query) =>
+    name.toLowerCase().contains(query.toLowerCase());
+
 class SearchService {
   Future<List<EnteFile>>? _cachedFilesFuture;
   Future<List<EnteFile>>? _cachedFilesForSearch;
@@ -1305,12 +1310,11 @@ class SearchService {
   // start loading faces before other providers run.
   Future<List<GenericSearchResult>> getFacesIfNameMatches(String query) async {
     if (!isLocalGalleryMode) {
-      final lowerQuery = query.toLowerCase();
       final persons =
           PersonService.instance.getCachedPersons() ??
           (await PersonService.instance.getPersonsMap()).values;
       if (!persons.any(
-        (person) => person.data.name.toLowerCase().contains(lowerQuery),
+        (person) => peopleNameMatches(person.data.name, query),
       )) {
         return [];
       }
