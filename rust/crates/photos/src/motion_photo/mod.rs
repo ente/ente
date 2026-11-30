@@ -8,6 +8,8 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 
+use ente_exif::{Limits, Mode, namespace};
+
 const BUFFER_SIZE: usize = 64 * 1024;
 const MAX_VIDEO_BYTES_SIZE: usize = 64 * 1024 * 1024;
 
@@ -75,17 +77,26 @@ fn get_motion_video_index<R: Read + Seek>(
     size: usize,
 ) -> Result<Option<VideoIndex>, MotionPhotoError> {
     reader.rewind()?;
-    if let Some(index) = find_largest_ftyp_segment(&mut *reader, size)? {
-        return Ok(Some(index));
+    let index = if let Some(index) = find_largest_ftyp_segment(&mut *reader, size)? {
+        Some(index)
+    } else {
+        reader.rewind()?;
+        match xmp::extract_xmp(reader.take(size as u64)) {
+            Ok(data) => extract_video_index_from_xmp(&data, size),
+            Err(MotionPhotoError::Xml(_)) => None,
+            // None clears existing motion-photo tags.
+            Err(err) => return Err(err),
+        }
+    };
+    if index.is_some()
+        && let Ok(metadata) = ente_exif::read(reader, Mode::Summary, Limits::default())
+        && metadata
+            .property(namespace::CAMERA, "MotionPhoto")
+            .is_some_and(|value| value != "1")
+    {
+        return Ok(None);
     }
-
-    reader.rewind()?;
-    match xmp::extract_xmp(reader.take(size as u64)) {
-        Ok(data) => Ok(extract_video_index_from_xmp(&data, size)),
-        Err(MotionPhotoError::Xml(_)) => Ok(None),
-        // None clears existing motion-photo tags.
-        Err(err) => Err(err),
-    }
+    Ok(index)
 }
 
 pub fn extract_motion_video_from_path<P: AsRef<Path>>(
@@ -374,6 +385,44 @@ mod tests {
         let index = get_motion_video_index(&bytes).expect("video index should exist");
         assert_eq!(index.start, bytes.len() - 32);
         assert_eq!(index.end, bytes.len());
+    }
+
+    #[test]
+    fn motion_photo_flag_can_disable_video_detection() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("motion.jpg");
+        let xmp_header = b"http://ns.adobe.com/xap/1.0/\0";
+        for brand in [*b"isom", *b"iso8"] {
+            let video = make_ftyp_box(brand);
+            for (flag, enabled) in [("1", true), ("0", false), ("-1", false)] {
+                let xmp = format!(
+                    r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description xmlns:Camera="http://ns.google.com/photos/1.0/camera/"
+ xmlns:Item="http://ns.google.com/photos/1.0/container/item/"
+ Camera:MotionPhoto="{flag}" Item:Mime="video/mp4" Item:Length="{}"/>
+</rdf:RDF></x:xmpmeta>"#,
+                    video.len()
+                );
+                let length = u16::try_from(2 + xmp_header.len() + xmp.len()).unwrap();
+                let mut jpeg = b"\xff\xd8\xff\xe1".to_vec();
+                jpeg.extend_from_slice(&length.to_be_bytes());
+                jpeg.extend_from_slice(xmp_header);
+                jpeg.extend_from_slice(xmp.as_bytes());
+                jpeg.extend_from_slice(b"\xff\xd9");
+                let start = jpeg.len();
+                jpeg.extend_from_slice(&video);
+                fs::write(&path, &jpeg).unwrap();
+                assert_eq!(
+                    get_motion_video_index_from_path(&path).unwrap(),
+                    enabled.then_some(VideoIndex {
+                        start,
+                        end: jpeg.len(),
+                    }),
+                    "brand {brand:?}, MotionPhoto={flag}"
+                );
+            }
+        }
     }
 
     #[test]
