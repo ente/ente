@@ -97,9 +97,11 @@ If you choose **Use without backups**, your codes stay on that device and are no
 
 ### How do I find my recovery key in Ente Auth? {#auth-find-recovery-key}
 
-If you're signed in to Ente Auth on any device, open `Settings > Account > Recovery key` and authenticate to see your 24-word recovery key. Save it somewhere you can reach without that device, for example written on paper.
+If you're signed in to the Ente Auth mobile app, open `Settings > Account > Recovery key` and authenticate to see your 24-word recovery key. Save it somewhere you can reach without that device, for example written on paper.
 
 If you saved the key when you created your account, search where you saved it (often your Downloads folder) for `ente-recovery-key.txt`.
+
+If you're signed in only to Auth on the web, use the mobile app to view your key, or look for the copy you saved when you created your account. Auth on the web does not show the recovery key.
 
 If you use the same account in Ente Photos or Locker, the recovery key is the same there. If you're signed out on every device, see [How do I find my recovery key?](/photos/faq/security-and-privacy#find-recovery-key).
 
