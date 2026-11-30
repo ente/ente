@@ -309,6 +309,7 @@ Future<void> _runMinimally(
 ) async {
   try {
     if (shouldStop?.call() ?? false) return;
+    await initializeDateFormatting();
     final PackageInfo packageInfo = await PackageInfo.fromPlatform();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await _scheduleHeartBeat(prefs, true);
@@ -368,9 +369,6 @@ Future<void> _runMinimally(
     _logger.info("[BG TASK] sync completed");
 
     if (shouldStop?.call() ?? false) return;
-    _logger.info("[BG TASK] locale fetch");
-    final locale = await getLocale();
-    await initializeDateFormatting(locale?.languageCode ?? "en");
     _logger.info("[BG TASK] home widget sync");
     if (!isLocalGalleryMode && hasGrantedMLConsent) {
       try {
@@ -448,6 +446,7 @@ Future<void> _init(
   ForegroundStartupMode startupMode = ForegroundStartupMode.normal,
 }) async {
   try {
+    await initializeDateFormatting();
     bool initComplete = false;
     final isPickerStartup =
         !isBackground && startupMode == ForegroundStartupMode.picker;
