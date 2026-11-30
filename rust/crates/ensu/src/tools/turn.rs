@@ -186,6 +186,17 @@ pub fn finish_reply<B: Backend>(
     finish_reply_inner(db, snapshot, text, attachments, tools, &|_, _| true, zone)
 }
 
+pub(crate) fn is_applied_retry<B: Backend>(
+    db: &ChatDb<B>,
+    snapshot: &ConversationSnapshot,
+) -> Result<bool> {
+    let user_text = snapshot
+        .messages()
+        .last()
+        .map_or("", |message| message.text.as_str());
+    request_text(db, db.reader(), snapshot.messages(), user_text).map(|(_, applied)| applied)
+}
+
 pub(crate) fn finish_reply_inner<B: Backend>(
     db: &ChatDb<B>,
     snapshot: &ConversationSnapshot,
@@ -195,16 +206,20 @@ pub(crate) fn finish_reply_inner<B: Backend>(
     can_finish: &dyn Fn(&ToolOutcome, i64) -> bool,
     zone: &impl chrono::TimeZone,
 ) -> Result<FinishedReply> {
-    let user_text = snapshot
-        .messages()
-        .last()
-        .map_or("", |message| message.text.as_str());
-    let (_, applied) = request_text(db, db.reader(), snapshot.messages(), user_text)?;
-    if applied || tools.is_some_and(|tools| !tools.calls.is_empty()) {
+    if is_applied_retry(db, snapshot)? || tools.is_some_and(|tools| !tools.calls.is_empty()) {
         let finished = apply_tool_calls(db, snapshot, tools, text, can_finish, zone)?;
         db.tools_changed();
         return Ok(finished);
     }
+    finish_plain_reply(db, snapshot, text, attachments)
+}
+
+pub(crate) fn finish_plain_reply<B: Backend>(
+    db: &ChatDb<B>,
+    snapshot: &ConversationSnapshot,
+    text: &str,
+    attachments: Vec<AttachmentMeta>,
+) -> Result<FinishedReply> {
     let message = db.insert_message_guarded(
         snapshot.session_uuid(),
         "other",

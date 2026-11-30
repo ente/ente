@@ -174,7 +174,7 @@ pub(super) struct Fake {
     pub(super) summary_contains_grounding: bool,
     incomplete_finish: Option<FinishReason>,
     cancel_after_generation: bool,
-    cancel_during_measure: bool,
+    pub(super) cancel_during_measure: bool,
     cancelled: bool,
     stale: bool,
     stale_after_lookup: bool,

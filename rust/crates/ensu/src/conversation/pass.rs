@@ -1,6 +1,7 @@
-use crate::llm::{self, ChatRequest, Context, EventSink, Generation, GenerationSummary};
+use crate::llm::{self, ChatRequest, Context, EventSink, Generation, GenerationSummary, JobId};
 
 pub trait PassRunner {
+    fn job_id(&self) -> JobId;
     fn context_size(&self) -> usize;
     fn measure(&mut self, request: &ChatRequest) -> Result<usize, llm::Error>;
     fn pass(
@@ -26,6 +27,10 @@ impl<'a> ContextRunner<'a> {
 }
 
 impl PassRunner for ContextRunner<'_> {
+    fn job_id(&self) -> JobId {
+        self.generation.job_id()
+    }
+
     fn context_size(&self) -> usize {
         self.context.context_size() as usize
     }

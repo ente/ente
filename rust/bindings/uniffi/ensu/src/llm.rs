@@ -329,7 +329,7 @@ impl LlmContext {
                     ente_ensu::conversation::ContextRunner::begin(&self.handle, &mut sink);
                 tools
                     .0
-                    .generate(&mut runner, request.into(), &mut sink, &LocalTimeZone)
+                    .generate_request(&mut runner, request.into(), &mut sink, &LocalTimeZone)
             }
             None => self.handle.generate_chat_stream(request.into(), &mut sink),
         }

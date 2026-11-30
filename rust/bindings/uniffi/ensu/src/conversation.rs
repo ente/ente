@@ -265,7 +265,7 @@ impl ConversationPreparation {
         };
         let finished = work
             .turn
-            .finish(
+            .finish_text(
                 &self.db,
                 &work.snapshot,
                 &text,

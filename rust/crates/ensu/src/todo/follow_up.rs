@@ -47,6 +47,11 @@ impl FollowUp {
             user_text,
         }
     }
+
+    pub(crate) fn unfinished() -> &'static str {
+        super::wording::UNFINISHED_FOLLOW_UP
+    }
+
     pub(crate) fn next(
         &self,
         mut request: ChatRequest,

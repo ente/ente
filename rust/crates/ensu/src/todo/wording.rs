@@ -3,6 +3,9 @@ use chrono::TimeZone;
 use super::plan::{Outcome, SavedDeadline};
 use super::{LIST_LIMIT, Todo, timing};
 
+pub(super) const UNFINISHED_FOLLOW_UP: &str =
+    "I couldn't work out the rest of that message. If you asked for something more, send it again.";
+
 pub(crate) fn reply(outcomes: &[Outcome], offer: bool, zone: &impl TimeZone) -> String {
     let mut text = String::new();
     let mut after_list = false;

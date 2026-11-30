@@ -145,10 +145,10 @@ pub fn run_turn(
     };
     let mut runner = ContextRunner::begin(context, &mut sink);
     let summary = turn
-        .generate(&mut runner, request, &mut sink, &zone())
+        .generate_request(&mut runner, request, &mut sink, &zone())
         .unwrap_or_else(|error| panic!("generation failed for {:?}: {error}", user.text));
     let finished = turn
-        .finish(db, snapshot, &reply, vec![], &zone())
+        .finish_text(db, snapshot, &reply, vec![], &zone())
         .unwrap()
         .reply;
     TurnRun {

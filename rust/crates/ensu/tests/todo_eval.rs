@@ -1257,6 +1257,10 @@ impl conversation::Effects for ReplayEffects {
 struct Replay<'a>(Option<(llm::ToolOutcome, &'a str)>);
 
 impl conversation::PassRunner for Replay<'_> {
+    fn job_id(&self) -> llm::JobId {
+        0
+    }
+
     fn context_size(&self) -> usize {
         4096
     }
@@ -1352,7 +1356,7 @@ fn recorded_model_calls_plan_the_same() {
             max_tokens: Some(160),
             ..Default::default()
         };
-        turn.generate(
+        turn.generate_request(
             &mut Replay(Some((outcome.clone(), &record.reply))),
             request,
             &mut |_| {},
@@ -1360,7 +1364,7 @@ fn recorded_model_calls_plan_the_same() {
         )
         .unwrap();
         let finished = turn
-            .finish(db, snapshot, &record.reply, vec![], &support::zone())
+            .finish_text(db, snapshot, &record.reply, vec![], &support::zone())
             .unwrap()
             .reply;
         let changed = db.list_todos().unwrap() != before;

@@ -786,7 +786,7 @@ fn grounding_cache_publishes_only_saved_answers_and_preserves_evidence_positions
                 sources: &[],
                 passages: vec![],
                 attachments: vec![],
-                outcome: None,
+                mode: super::prompt::ReplyMode::Plain,
             },
             &|_, _| true,
             &crate::tools::test_support::zone(),

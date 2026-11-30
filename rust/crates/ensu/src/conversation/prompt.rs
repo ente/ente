@@ -57,12 +57,17 @@ pub struct FinishedTurn {
     pub warnings: Vec<FinishWarning>,
 }
 
+pub(super) enum ReplyMode<'a> {
+    Plain,
+    ToolAware(Option<&'a crate::llm::ToolOutcome>),
+}
+
 pub(super) struct Answer<'a> {
     pub text: &'a str,
     pub sources: &'a [GroundedSource],
     pub passages: Vec<IncludedPassage>,
     pub attachments: Vec<AttachmentMeta>,
-    pub outcome: Option<&'a crate::llm::ToolOutcome>,
+    pub mode: ReplyMode<'a>,
 }
 
 pub(super) fn save_prepared_reply<B: Backend>(
@@ -98,12 +103,12 @@ fn save_reply<B: Backend>(
     zone: &impl chrono::TimeZone,
 ) -> db::Result<FinishedTurn> {
     let mut warnings = Vec::new();
-    let text = if reply.outcome.is_some_and(|outcome| {
+    let text = if matches!(reply.mode, ReplyMode::ToolAware(Some(outcome)) if
         outcome
             .calls
             .iter()
             .any(|call| call.name != crate::todo::LIST_TOOL)
-    }) {
+    ) {
         String::new()
     } else {
         match finalize_grounded_assistant_text(reply.text, reply.sources) {
@@ -116,15 +121,20 @@ fn save_reply<B: Backend>(
             }
         }
     };
-    let finished = crate::tools::turn::finish_reply_inner(
-        db,
-        snapshot,
-        &text,
-        reply.attachments,
-        reply.outcome,
-        can_finish,
-        zone,
-    )?;
+    let finished = match reply.mode {
+        ReplyMode::Plain => {
+            crate::tools::turn::finish_plain_reply(db, snapshot, &text, reply.attachments)
+        }
+        ReplyMode::ToolAware(outcome) => crate::tools::turn::finish_reply_inner(
+            db,
+            snapshot,
+            &text,
+            reply.attachments,
+            outcome,
+            can_finish,
+            zone,
+        ),
+    }?;
     if finished.tool_turn.is_none() && !reply.passages.is_empty() {
         match db.save_answer_evidence(snapshot, finished.message.uuid, reply.passages) {
             Ok(true) => {}

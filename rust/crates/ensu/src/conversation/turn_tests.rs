@@ -20,6 +20,16 @@ fn prepare(
 ) -> Turn {
     let mut effects = Fake::default();
     effects.no_tools = no_tools;
+    draft(db, snapshot, user)
+        .prepare(None, &mut effects)
+        .unwrap()
+}
+
+fn draft<'a>(
+    db: &'a ChatDb<SqliteBackend>,
+    snapshot: &ConversationSnapshot,
+    user: &str,
+) -> TurnDraft<'a, SqliteBackend> {
     Turn::begin(
         db,
         snapshot,
@@ -36,17 +46,15 @@ fn prepare(
         &zone(),
     )
     .unwrap()
-    .prepare(None, &mut effects)
-    .unwrap()
 }
 
 fn execute(
     turn: &Turn,
-    runner: &mut ScriptedRunner,
+    runner: &mut ScriptedRunner<'_>,
     output: i32,
 ) -> (Result<GenerationSummary, llm::Error>, Vec<GenerationEvent>) {
     let mut events = Vec::new();
-    let result = turn.generate(
+    let result = turn.generate_request(
         runner,
         ChatRequest {
             messages: turn.messages(),
@@ -95,11 +103,199 @@ fn a_text_reply_saves_client_text_with_or_without_tools() {
         assert_eq!(outcome.is_none(), no_tools);
         assert_eq!(runner.seen[0].tools.as_ref(), turn.tools());
         let finished = turn
-            .finish(&db, &snapshot, "Client reply", vec![], &zone())
+            .finish_text(&db, &snapshot, "Client reply", vec![], &zone())
             .unwrap();
         assert_eq!(finished.reply.message.text, "Client reply");
         assert!(finished.reply.tool_turn.is_none());
         assert!(db.list_todos().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn a_prepared_turn_supplies_its_prompt_and_saves_its_streamed_text() {
+    for no_tools in [false, true] {
+        let db = db();
+        let mut chat = Chat::new(&db);
+        chat.user("Hi");
+        let snapshot = chat.snapshot();
+        let turn = prepare(&db, &snapshot, "Hi", no_tools);
+        let mut runner = ScriptedRunner::new([Pass {
+            text: "  Hello\0 there  \n",
+            ..Default::default()
+        }]);
+        turn.generate(
+            &mut runner,
+            llm::Sampling {
+                temperature: Some(0.2),
+                seed: Some(42),
+                ..Default::default()
+            },
+            &mut |_| {},
+            &zone(),
+        )
+        .unwrap();
+        runner.assert_done();
+        let request = &runner.seen[0];
+        assert_eq!(request.messages, turn.messages());
+        assert_eq!(request.max_tokens, Some(128));
+        assert_eq!(request.tools.as_ref(), turn.tools());
+        assert_eq!(request.temperature, Some(0.2));
+        assert_eq!(request.seed, Some(42));
+        let finished = turn
+            .finish(&db, &snapshot, false, &zone())
+            .unwrap()
+            .unwrap();
+        assert_eq!(finished.reply.message.text, "Hello there");
+        assert!(finished.reply.tool_turn.is_none());
+    }
+}
+
+#[test]
+fn stop_keeps_only_streamed_text_until_the_turn_commits() {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum StopAt {
+        DuringPrepare,
+        BeforeGeneration,
+        Text,
+        Runner(StopPoint),
+        Done,
+        Finish,
+        AfterCommit,
+    }
+
+    let partial = || Pass {
+        text: "Partial reply",
+        ..Default::default()
+    };
+    let add = "Add buy milk.";
+    for (when, user, passes, expected) in [
+        (StopAt::DuringPrepare, add, vec![], None),
+        (StopAt::BeforeGeneration, add, vec![], None),
+        (
+            StopAt::Text,
+            "Tell me a story",
+            vec![partial()],
+            Some("Partial reply"),
+        ),
+        (StopAt::Runner(StopPoint::BeforePass(1)), add, vec![], None),
+        (
+            StopAt::Runner(StopPoint::AfterPass(1)),
+            MIXED,
+            vec![list()],
+            None,
+        ),
+        (
+            StopAt::Runner(StopPoint::Measure),
+            MIXED,
+            vec![list()],
+            None,
+        ),
+        (
+            StopAt::Text,
+            MIXED,
+            vec![list(), partial()],
+            Some("Partial reply"),
+        ),
+        (StopAt::Done, add, vec![save(SURE)], None),
+        (
+            StopAt::Done,
+            MIXED,
+            vec![list(), partial()],
+            Some("Partial reply"),
+        ),
+        (StopAt::Finish, add, vec![save(SURE)], None),
+        (
+            StopAt::Done,
+            "Try again",
+            vec![partial()],
+            Some("Partial reply"),
+        ),
+        (
+            StopAt::AfterCommit,
+            add,
+            vec![save(SURE)],
+            Some("Saved “Buy milk”."),
+        ),
+    ] {
+        let db = db();
+        db.create_todo("Call Ana", None).unwrap();
+        let mut chat = Chat::new(&db);
+        if user == "Try again" {
+            chat.send(add, &save(SURE).calls);
+        }
+        chat.user(user);
+        let snapshot = chat.snapshot();
+        let before = db.list_todos().unwrap();
+        let states_before = tool_turn::states(&db, chat.session).unwrap();
+        if when == StopAt::DuringPrepare {
+            let mut effects = Fake::default();
+            effects.cancel_during_measure = true;
+            assert!(matches!(
+                draft(&db, &snapshot, user).prepare(None, &mut effects),
+                Err(PrepareError::Cancelled)
+            ));
+            assert_eq!(db.get_messages(chat.session).unwrap().len(), 1);
+            assert_eq!(db.list_todos().unwrap(), before);
+            assert_eq!(tool_turn::states(&db, chat.session).unwrap(), states_before);
+            continue;
+        }
+        let turn = prepare(&db, &snapshot, user, false);
+        let mut runner = ScriptedRunner::new(passes);
+        if let StopAt::Runner(point) = when {
+            runner.stop = Some((&turn, point));
+        }
+        if when == StopAt::BeforeGeneration {
+            turn.stop();
+        }
+        let result = turn.generate(
+            &mut runner,
+            llm::Sampling::default(),
+            &mut |event| match (when, event) {
+                (StopAt::Text, GenerationEvent::Text { .. })
+                | (StopAt::Done, GenerationEvent::Done { .. }) => turn.stop(),
+                _ => {}
+            },
+            &zone(),
+        );
+        runner.assert_done();
+        match when {
+            StopAt::BeforeGeneration | StopAt::Text | StopAt::Runner(_) => {
+                assert!(matches!(result, Err(llm::Error::Cancelled)), "{when:?}");
+            }
+            _ => {
+                result.unwrap();
+            }
+        }
+        if when == StopAt::BeforeGeneration {
+            assert!(runner.seen.is_empty());
+        }
+        let finished = turn
+            .finish(&db, &snapshot, when == StopAt::Finish, &zone())
+            .unwrap();
+        assert_eq!(
+            finished
+                .as_ref()
+                .map(|finished| finished.reply.message.text.as_str()),
+            expected,
+            "{when:?}"
+        );
+        if when == StopAt::AfterCommit {
+            turn.stop();
+            let reply = finished.unwrap().reply;
+            assert_eq!(state(&db, &reply.message).unwrap().undo, Undo::Available);
+            assert_eq!(db.list_todos().unwrap().len(), before.len() + 1);
+        } else {
+            assert!(
+                finished.is_none_or(|finished| finished.reply.tool_turn.is_none()),
+                "{when:?}"
+            );
+            assert_eq!(db.list_todos().unwrap(), before, "{when:?}");
+            assert_eq!(
+                tool_turn::states(&db, chat.session).unwrap(),
+                states_before,
+                "{when:?}"
+            );
+        }
     }
 }
 
@@ -115,7 +311,7 @@ fn save_is_applied_or_offered_at_the_recorded_probability() {
             .0
             .unwrap();
         let finished = turn
-            .finish(&db, &snapshot, "Client reply", vec![], &zone())
+            .finish_text(&db, &snapshot, "Client reply", vec![], &zone())
             .unwrap();
         let state = finished.reply.tool_turn.unwrap();
         if probability == SURE {
@@ -143,7 +339,7 @@ fn a_list_only_turn_runs_one_pass() {
         .0
         .unwrap();
     assert!(
-        turn.finish(&db, &snapshot, "Ignored", vec![], &zone())
+        turn.finish_text(&db, &snapshot, "Ignored", vec![], &zone())
             .unwrap()
             .reply
             .message
@@ -197,7 +393,7 @@ fn list_then_save_merges_both_passes() {
         assert!(tool_message.content.contains("1. Call Ana"));
         assert!(tool_message.content.contains("The listing is complete."));
         let finished = turn
-            .finish(&db, &snapshot, "Client reply", vec![], &zone())
+            .finish_text(&db, &snapshot, "Client reply", vec![], &zone())
             .unwrap()
             .reply;
         let state = finished.tool_turn.unwrap();
@@ -236,7 +432,7 @@ fn list_then_reply_keeps_probability_and_stores_streamed_text() {
         [GenerationEvent::Text { .. }, GenerationEvent::Done { .. }]
     ));
     let reply = turn
-        .finish(&db, &snapshot, "", vec![], &zone())
+        .finish_text(&db, &snapshot, "", vec![], &zone())
         .unwrap()
         .reply;
     assert_eq!(reply.tool_turn.unwrap().confirm, Confirm::None);
@@ -276,7 +472,7 @@ fn interrupted_follow_up_keeps_no_outcome_and_emits_no_done() {
     let failed_pass = ScriptedRunner::new([
         list(),
         Pass {
-            fail: true,
+            error: Some(llm::Error::Panicked),
             ..Default::default()
         },
     ]);
@@ -308,6 +504,107 @@ fn interrupted_follow_up_keeps_no_outcome_and_emits_no_done() {
 }
 
 #[test]
+fn failed_generation_keeps_its_partial_text() {
+    let db = db();
+    let mut chat = Chat::new(&db);
+    chat.user("Tell me a story");
+    let snapshot = chat.snapshot();
+    let turn = prepare(&db, &snapshot, "Tell me a story", false);
+    let mut runner = ScriptedRunner::new([Pass {
+        text: "  Once\0 upon a time ",
+        error: Some(llm::Error::Panicked),
+        ..Default::default()
+    }]);
+    let result = turn.generate(&mut runner, llm::Sampling::default(), &mut |_| {}, &zone());
+    assert!(matches!(result, Err(llm::Error::Panicked)));
+    let finished = turn
+        .finish(&db, &snapshot, false, &zone())
+        .unwrap()
+        .unwrap();
+    assert_eq!(finished.reply.message.text, "Once upon a time");
+    assert!(finished.reply.tool_turn.is_none());
+}
+
+#[test]
+fn malformed_follow_up_saves_the_list_with_a_notice() {
+    let notice = "I couldn't work out the rest of that message. If you asked for something more, send it again.";
+    for failure in [
+        llm::ToolCallFailure::Unfinished,
+        llm::ToolCallFailure::Invalid,
+    ] {
+        let db = db();
+        db.create_todo("Call Ana", None).unwrap();
+        let before = db.list_todos().unwrap();
+        let mut chat = Chat::new(&db);
+        chat.user(MIXED);
+        let snapshot = chat.snapshot();
+        let turn = prepare(&db, &snapshot, MIXED, false);
+        let mut runner = ScriptedRunner::new([
+            list(),
+            Pass {
+                text: "Discarded follow-up",
+                error: Some(failure.into()),
+                ..Default::default()
+            },
+        ]);
+        let mut events = Vec::new();
+        let summary = turn
+            .generate(
+                &mut runner,
+                llm::Sampling::default(),
+                &mut |event| events.push(event),
+                &zone(),
+            )
+            .unwrap();
+        assert_eq!(summary.tools.unwrap().calls, list().calls);
+        assert!(
+            matches!(events.as_slice(), [GenerationEvent::Text { .. }, GenerationEvent::Text { text, .. }, GenerationEvent::Done { .. }] if text == notice)
+        );
+        let reply = turn
+            .finish(&db, &snapshot, false, &zone())
+            .unwrap()
+            .unwrap()
+            .reply;
+        assert_eq!(
+            reply.message.text,
+            format!("1. Call Ana — no due date\n\n{notice}")
+        );
+        assert!(reply.tool_turn.is_some());
+        assert_eq!(db.list_todos().unwrap(), before);
+    }
+}
+
+#[test]
+fn cancelled_follow_up_saves_no_notice_or_list() {
+    let db = db();
+    let mut chat = Chat::new(&db);
+    chat.user(MIXED);
+    let snapshot = chat.snapshot();
+    let turn = prepare(&db, &snapshot, MIXED, false);
+    let mut runner = ScriptedRunner::new([
+        list(),
+        Pass {
+            error: Some(llm::Error::Cancelled),
+            ..Default::default()
+        },
+    ]);
+    let mut events = Vec::new();
+    let result = turn.generate(
+        &mut runner,
+        llm::Sampling::default(),
+        &mut |event| events.push(event),
+        &zone(),
+    );
+    assert!(matches!(result, Err(llm::Error::Cancelled)));
+    assert!(events.is_empty());
+    assert!(
+        turn.finish(&db, &snapshot, false, &zone())
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
 fn an_abstained_follow_up_keeps_only_completed_calls() {
     for completed in [false, true] {
         let db = db();
@@ -330,7 +627,9 @@ fn an_abstained_follow_up_keeps_only_completed_calls() {
         let outcome = execute(&turn, &mut runner, 128).0.unwrap().tools.unwrap();
         assert!(outcome.abstained);
         assert_eq!(outcome.calls, expected);
-        let finished = turn.finish(&db, &snapshot, "", vec![], &zone()).unwrap();
+        let finished = turn
+            .finish_text(&db, &snapshot, "", vec![], &zone())
+            .unwrap();
         if completed {
             assert!(finished.reply.message.text.ends_with("Saved “Buy milk”."));
             assert_eq!(db.list_todos().unwrap().len(), before.len() + 1);
@@ -348,17 +647,24 @@ fn a_refused_finish_keeps_the_outcome() {
     chat.back();
     let snapshot = chat.snapshot();
     let turn = prepare(&db, &snapshot, "Buy milk", false);
-    execute(&turn, &mut ScriptedRunner::new([save(SURE)]), 128)
-        .0
-        .unwrap();
+    turn.generate(
+        &mut ScriptedRunner::new([save(SURE)]),
+        llm::Sampling::default(),
+        &mut |_| {},
+        &zone(),
+    )
+    .unwrap();
     assert!(matches!(
-        turn.finish(&db, &snapshot, "", vec![], &zone()),
+        turn.finish(&db, &snapshot, false, &zone()),
         Err(db::Error::Refused(crate::todo::Refusal::EarlierReplyStands))
     ));
     assert!(turn.has_outcome());
     tool_turn::undo(&db, first.reply.uuid).unwrap();
-    turn.finish(&db, &chat.snapshot(), "", vec![], &zone())
-        .unwrap();
+    assert!(
+        turn.finish(&db, &chat.snapshot(), false, &zone())
+            .unwrap()
+            .is_some()
+    );
     assert!(turn.is_saved() && !turn.has_outcome());
 }
 
@@ -400,7 +706,7 @@ fn list_then_complete_checks_commit_against_the_prepared_list() {
             }
             Change::Midnight => clock.set(local_ms("2026-11-12 00:00")),
         }
-        let result = turn.finish(&db, &snapshot, "", vec![], &zone());
+        let result = turn.finish_text(&db, &snapshot, "", vec![], &zone());
         if matches!(change, Change::None) {
             assert!(
                 result
@@ -446,7 +752,9 @@ fn a_time_qualified_save_after_a_title_is_kept() {
     execute(&turn, &mut ScriptedRunner::new([first, second]), 128)
         .0
         .unwrap();
-    let finished = turn.finish(&db, &snapshot, "", vec![], &zone()).unwrap();
+    let finished = turn
+        .finish_text(&db, &snapshot, "", vec![], &zone())
+        .unwrap();
     let open = db
         .list_todos()
         .unwrap()
@@ -472,19 +780,27 @@ struct Pass {
     probability: Option<f32>,
     generated: i32,
     abstained: bool,
-    fail: bool,
+    error: Option<llm::Error>,
     cancel_after: bool,
 }
 
-struct ScriptedRunner {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StopPoint {
+    BeforePass(usize),
+    AfterPass(usize),
+    Measure,
+}
+
+struct ScriptedRunner<'a> {
     passes: VecDeque<Pass>,
     seen: Vec<ChatRequest>,
     measured: usize,
     cancel_on_measure: bool,
     cancel: bool,
+    stop: Option<(&'a Turn, StopPoint)>,
 }
 
-impl ScriptedRunner {
+impl ScriptedRunner<'_> {
     fn new(passes: impl IntoIterator<Item = Pass>) -> Self {
         Self {
             passes: passes.into_iter().collect(),
@@ -492,21 +808,37 @@ impl ScriptedRunner {
             measured: 16,
             cancel_on_measure: false,
             cancel: false,
+            stop: None,
         }
     }
 
     fn assert_done(&self) {
         assert!(self.passes.is_empty());
     }
+
+    fn stop_at(&self, point: StopPoint) -> bool {
+        if let Some((turn, stop)) = self.stop
+            && stop == point
+        {
+            turn.stop();
+            return true;
+        }
+        false
+    }
 }
 
-impl PassRunner for ScriptedRunner {
+impl PassRunner for ScriptedRunner<'_> {
+    fn job_id(&self) -> llm::JobId {
+        0
+    }
+
     fn context_size(&self) -> usize {
         4096
     }
 
     fn measure(&mut self, _: &ChatRequest) -> Result<usize, llm::Error> {
         self.cancel |= self.cancel_on_measure;
+        self.stop_at(StopPoint::Measure);
         Ok(self.measured)
     }
 
@@ -515,12 +847,13 @@ impl PassRunner for ScriptedRunner {
         request: ChatRequest,
         sink: &mut dyn EventSink,
     ) -> Result<GenerationSummary, llm::Error> {
-        let pass = self.passes.pop_front().unwrap();
         let tools = request.tools.is_some();
         self.seen.push(request);
-        if pass.fail {
-            return Err(llm::Error::Panicked);
+        let number = self.seen.len();
+        if self.stop_at(StopPoint::BeforePass(number)) {
+            return Err(llm::Error::Cancelled);
         }
+        let pass = self.passes.pop_front().unwrap();
         if !pass.text.is_empty() {
             sink.add(GenerationEvent::Text {
                 job_id: 1,
@@ -529,6 +862,10 @@ impl PassRunner for ScriptedRunner {
             });
         }
         self.cancel = pass.cancel_after;
+        self.stop_at(StopPoint::AfterPass(number));
+        if let Some(error) = pass.error {
+            return Err(error);
+        }
         Ok(GenerationSummary {
             job_id: 1,
             prompt_tokens: Some(16),

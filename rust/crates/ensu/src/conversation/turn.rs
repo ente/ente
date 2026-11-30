@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::db::{self, AttachmentMeta, Backend, ChatDb, chat::ConversationSnapshot};
@@ -5,7 +6,7 @@ use crate::llm::{self, EventSink, GenerationEvent, GenerationSummary, ToolOutcom
 use crate::todo::{Todo, follow_up::FollowUp};
 use crate::tools::turn as tool_turn;
 
-use super::prompt::{Answer, save_prepared_reply};
+use super::prompt::{Answer, ReplyMode, save_prepared_reply};
 use super::*;
 
 pub(crate) struct TurnInput {
@@ -172,9 +173,24 @@ struct ToolSession {
     follow_up: FollowUp,
 }
 
+enum TurnPhase {
+    Prepared,
+    Interrupted,
+    Completed(Option<ToolOutcome>),
+}
+
+impl TurnPhase {
+    fn calls(&self) -> Option<&ToolOutcome> {
+        match self {
+            Self::Completed(Some(outcome)) if !outcome.calls.is_empty() => Some(outcome),
+            _ => None,
+        }
+    }
+}
+
 struct TurnState {
     prepared: PreparationResult,
-    outcome: Option<ToolOutcome>,
+    phase: TurnPhase,
     text: String,
 }
 
@@ -183,6 +199,9 @@ pub struct Turn {
     grounding: FittedGrounding,
     cache: Option<Arc<GroundingCache>>,
     tools: Option<ToolSession>,
+    running: Mutex<()>,
+    stopped: AtomicBool,
+    job_id: AtomicI64,
     state: Mutex<TurnState>,
 }
 
@@ -207,9 +226,12 @@ impl<B: Backend> TurnDraft<'_, B> {
             grounding: prepared.grounding,
             cache,
             tools,
+            running: Mutex::new(()),
+            stopped: AtomicBool::new(false),
+            job_id: AtomicI64::new(0),
             state: Mutex::new(TurnState {
                 prepared: result,
-                outcome: None,
+                phase: TurnPhase::Prepared,
                 text: String::new(),
             }),
         })
@@ -275,7 +297,7 @@ impl Turn {
 
     #[cfg(all(test, feature = "sqlite"))]
     pub(super) fn has_outcome(&self) -> bool {
-        self.state().outcome.is_some()
+        matches!(self.state().phase, TurnPhase::Completed(Some(_)))
     }
 
     pub fn is_saved(&self) -> bool {
@@ -285,20 +307,80 @@ impl Turn {
     pub fn generate(
         &self,
         runner: &mut dyn PassRunner,
-        mut request: ChatRequest,
+        sampling: llm::Sampling,
         sink: &mut dyn EventSink,
         zone: &impl chrono::TimeZone,
     ) -> Result<GenerationSummary, llm::Error> {
+        self.run(
+            runner,
+            || ChatRequest {
+                messages: self.messages(),
+                max_tokens: Some(self.budget.output as i32),
+                temperature: sampling.temperature,
+                top_p: sampling.top_p,
+                top_k: sampling.top_k,
+                repeat_penalty: sampling.repeat_penalty,
+                frequency_penalty: sampling.frequency_penalty,
+                presence_penalty: sampling.presence_penalty,
+                seed: sampling.seed,
+                ..Default::default()
+            },
+            sink,
+            zone,
+        )
+    }
+
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        let job_id = self.job_id.load(Ordering::SeqCst);
+        if job_id > 0 {
+            llm::cancel(job_id);
+        }
+    }
+
+    fn check_cancelled(&self, runner: &dyn PassRunner) -> Result<(), llm::Error> {
+        if self.stopped.load(Ordering::SeqCst) || runner.cancelled() {
+            return Err(llm::Error::Cancelled);
+        }
+        Ok(())
+    }
+
+    pub fn generate_request(
+        &self,
+        runner: &mut dyn PassRunner,
+        request: ChatRequest,
+        sink: &mut dyn EventSink,
+        zone: &impl chrono::TimeZone,
+    ) -> Result<GenerationSummary, llm::Error> {
+        self.run(runner, || request, sink, zone)
+    }
+
+    fn run(
+        &self,
+        runner: &mut dyn PassRunner,
+        request: impl FnOnce() -> ChatRequest,
+        sink: &mut dyn EventSink,
+        zone: &impl chrono::TimeZone,
+    ) -> Result<GenerationSummary, llm::Error> {
+        let _running = self
+            .running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         {
             let mut state = self.state();
-            state.outcome = None;
+            state.phase = TurnPhase::Interrupted;
             state.text.clear();
         }
+        let job_id = runner.job_id();
+        self.job_id.store(job_id, Ordering::SeqCst);
+        self.check_cancelled(runner)?;
+        let mut request = request();
         request.tools = self.tools().cloned();
-        let mut text = String::new();
         let mut tee = |event| {
             if let GenerationEvent::Text { text: piece, .. } = &event {
-                text.extend(piece.chars().filter(|&c| c != '\0'));
+                self.state()
+                    .text
+                    .extend(piece.chars().filter(|&c| c != '\0'));
             }
             sink.add(event);
         };
@@ -308,9 +390,7 @@ impl Turn {
             .as_ref()
             .map(|session| (&session.follow_up, request.clone()));
         let first = runner.pass(request, &mut tee)?;
-        if runner.cancelled() {
-            return Err(llm::Error::Cancelled);
-        }
+        self.check_cancelled(runner)?;
         let remaining = max_tokens
             .saturating_sub(first.generated_tokens.unwrap_or(i32::MAX))
             .max(0);
@@ -318,32 +398,77 @@ impl Turn {
             .zip(first.tools.as_ref())
             .filter(|_| remaining > 0)
             .and_then(|((follow_up, request), outcome)| follow_up.next(request, outcome, zone));
-        let summary = if let Some(mut next) = next
-            && runner.measure(&next)?.saturating_add(remaining as usize) <= runner.context_size()
-        {
-            if runner.cancelled() {
-                return Err(llm::Error::Cancelled);
+        let mut summary = first;
+        if let Some(mut next) = next {
+            let measured = runner.measure(&next)?;
+            self.check_cancelled(runner)?;
+            if measured.saturating_add(remaining as usize) <= runner.context_size() {
+                next.max_tokens = Some(remaining);
+                let previous_text_len = self.state().text.len();
+                match runner.pass(next, &mut tee) {
+                    Ok(second) => summary = merge(summary, second),
+                    Err(llm::Error::ToolCall(_)) if self.check_cancelled(runner).is_ok() => {
+                        self.state().text.truncate(previous_text_len);
+                        tee(GenerationEvent::Text {
+                            job_id,
+                            text: FollowUp::unfinished().into(),
+                            token_id: None,
+                        });
+                    }
+                    Err(error) => return Err(error),
+                }
             }
-            next.max_tokens = Some(remaining);
-            merge(first, runner.pass(next, &mut tee)?)
-        } else {
-            first
-        };
-        if runner.cancelled() {
-            return Err(llm::Error::Cancelled);
         }
-        {
-            let mut state = self.state();
-            state.outcome = summary.tools.clone();
-            state.text = text;
-        }
+        self.check_cancelled(runner)?;
         sink.add(GenerationEvent::Done {
             summary: summary.clone(),
         });
+        self.state().phase = TurnPhase::Completed(summary.tools.clone());
         Ok(summary)
     }
 
     pub fn finish<B: Backend>(
+        &self,
+        db: &ChatDb<B>,
+        snapshot: &ConversationSnapshot,
+        stopped: bool,
+        zone: &impl chrono::TimeZone,
+    ) -> db::Result<Option<FinishedTurn>> {
+        let _running = self
+            .running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self.state();
+        let stopped = stopped || self.stopped.load(Ordering::SeqCst);
+        let TurnState {
+            prepared,
+            phase,
+            text,
+        } = &mut *state;
+        let mode = if !stopped && matches!(phase, TurnPhase::Completed(_)) {
+            ReplyMode::ToolAware(phase.calls())
+        } else {
+            ReplyMode::Plain
+        };
+        let text = text.trim();
+        if text.is_empty() && !prepared.is_saved() {
+            match mode {
+                ReplyMode::Plain => return Ok(None),
+                ReplyMode::ToolAware(None) if !tool_turn::is_applied_retry(db, snapshot)? => {
+                    return Ok(None);
+                }
+                _ => {}
+            }
+        }
+        let answer = self.answer(text, Vec::new(), mode);
+        let finished = self.save(db, snapshot, prepared, answer, zone)?;
+        if let TurnPhase::Completed(outcome) = phase {
+            *outcome = None;
+        }
+        Ok(Some(finished))
+    }
+
+    pub fn finish_text<B: Backend>(
         &self,
         db: &ChatDb<B>,
         snapshot: &ConversationSnapshot,
@@ -354,11 +479,25 @@ impl Turn {
         let mut state = self.state();
         let TurnState {
             prepared,
-            outcome,
+            phase,
             text: streamed,
         } = &mut *state;
-        let calls = outcome.as_ref().filter(|outcome| !outcome.calls.is_empty());
+        let calls = phase.calls();
         let text = if calls.is_some() { streamed } else { text };
+        let answer = self.answer(text, attachments, ReplyMode::ToolAware(calls));
+        let finished = self.save(db, snapshot, prepared, answer, zone)?;
+        if let TurnPhase::Completed(outcome) = phase {
+            *outcome = None;
+        }
+        Ok(finished)
+    }
+
+    fn answer<'a>(
+        &'a self,
+        text: &'a str,
+        attachments: Vec<AttachmentMeta>,
+        mode: ReplyMode<'a>,
+    ) -> Answer<'a> {
         let (sources, passages) = self
             .grounding
             .context
@@ -370,27 +509,36 @@ impl Turn {
                 )
             })
             .unwrap_or_default();
-        let finished = save_prepared_reply(
+        Answer {
+            text,
+            sources,
+            passages,
+            attachments,
+            mode,
+        }
+    }
+
+    fn save<B: Backend>(
+        &self,
+        db: &ChatDb<B>,
+        snapshot: &ConversationSnapshot,
+        prepared: &mut PreparationResult,
+        answer: Answer<'_>,
+        zone: &impl chrono::TimeZone,
+    ) -> db::Result<FinishedTurn> {
+        save_prepared_reply(
             self.cache.as_deref(),
             db,
             snapshot,
             prepared,
-            Answer {
-                text,
-                sources,
-                passages,
-                attachments,
-                outcome: calls,
-            },
+            answer,
             &|outcome, now| {
                 self.tools
                     .as_ref()
                     .is_none_or(|tools| tools.follow_up.can_finish(outcome, now, zone))
             },
             zone,
-        )?;
-        *outcome = None;
-        Ok(finished)
+        )
     }
 }
 
