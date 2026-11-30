@@ -35,6 +35,12 @@ class InlineTextDetectionController {
     if (state == null || state._didFileChange(file, state.widget.file)) return;
     state._handleLongPressAt(globalPosition);
   }
+
+  void onFinalStillLoaded(EnteFile file) {
+    final state = _state;
+    if (state == null || !identical(state.widget.file, file)) return;
+    state._useFinalStill();
+  }
 }
 
 // Live and motion photos detect text regions first. A long press on text starts
@@ -43,12 +49,14 @@ class InlineTextDetection extends StatefulWidget {
   final EnteFile file;
   final InlineTextDetectionController controller;
   final bool isGuestView;
+  final ValueGetter<File?> getFinalStill;
   final VoidCallback onLongPressSelection;
 
   const InlineTextDetection({
     required this.file,
     required this.controller,
     required this.isGuestView,
+    required this.getFinalStill,
     required this.onLongPressSelection,
     super.key,
   });
@@ -75,6 +83,9 @@ class _InlineTextDetectionState extends State<InlineTextDetection> {
   int _evaluationGeneration = 0;
   int _regionDetectionAttempt = 0;
   Timer? _regionRetryTimer;
+  Completer<File?>? _pendingFinalStill;
+  bool _waitingForFinalStill = false;
+  bool _retriedWithFinalStill = false;
   TextRegionDetectionResult? _detectedRegions;
   bool _overlayActive = false;
   bool _isPreparingOnDemand = false;
@@ -157,6 +168,7 @@ class _InlineTextDetectionState extends State<InlineTextDetection> {
     _ocrService.onViewerClosed();
     _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
     _regionRetryTimer?.cancel();
+    _completePendingFinalStill(null);
     _zoomSettleTimer?.cancel();
     _globalLongPressTimer?.cancel();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(
@@ -171,7 +183,10 @@ class _InlineTextDetectionState extends State<InlineTextDetection> {
     _evaluationGeneration++;
     _regionRetryTimer?.cancel();
     _regionRetryTimer = null;
+    _completePendingFinalStill(null);
     _regionDetectionAttempt = 0;
+    _waitingForFinalStill = false;
+    _retriedWithFinalStill = false;
     _cancelTrackedGlobalPointer();
     _ocrHitPointers.clear();
     _imageSizeRequestId++;
@@ -265,15 +280,22 @@ class _InlineTextDetectionState extends State<InlineTextDetection> {
     }
 
     _regionDetectionAttempt++;
+    _waitingForFinalStill = false;
+    bool resolvingStill = true;
     try {
-      final File? localFile = await _resolveStillImage(generation);
+      File? localFile = await _resolveRegionStill(generation);
       if (!mounted || generation != _evaluationGeneration) return;
       if (localFile == null || !localFile.existsSync()) {
+        localFile = _readableFinalStill();
+      }
+      if (localFile == null) {
         throw StateError("Live-photo still is unavailable");
       }
 
+      resolvingStill = false;
+      final localPath = localFile.path;
       setState(() {
-        _localFilePath = localFile.path;
+        _localFilePath = localPath;
       });
       final detectorStatus = await _ocrService.prepareModels(
         components: {OcrModelComponent.detector},
@@ -284,13 +306,13 @@ class _InlineTextDetectionState extends State<InlineTextDetection> {
       }
 
       final result = await _ocrService
-          .detectTextRegions(imagePath: localFile.path)
+          .detectTextRegions(imagePath: localPath)
           .timeout(_regionDetectionTimeout);
       if (!mounted || generation != _evaluationGeneration) return;
 
       _cacheRegionResult(
         cacheKey,
-        _RegionCacheEntry(localPath: localFile.path, result: result),
+        _RegionCacheEntry(localPath: localPath, result: result),
       );
       setState(() {
         _detectedRegions = result;
@@ -303,8 +325,59 @@ class _InlineTextDetectionState extends State<InlineTextDetection> {
         error,
         stackTrace,
       );
-      _scheduleRegionRetry(generation);
+      _waitingForFinalStill = resolvingStill;
+      if (!_useFinalStill()) {
+        _scheduleRegionRetry(generation);
+      }
     }
+  }
+
+  File? _readableFinalStill() {
+    final still = widget.getFinalStill();
+    return still != null && still.existsSync() ? still : null;
+  }
+
+  Future<File?> _resolveRegionStill(int generation) async {
+    final still = _readableFinalStill();
+    if (still != null) return still;
+
+    final pending = Completer<File?>();
+    _pendingFinalStill = pending;
+    try {
+      return await Future.any([
+        pending.future,
+        _resolveStillImage(generation, pendingFinalStill: pending),
+      ]);
+    } finally {
+      if (identical(_pendingFinalStill, pending)) {
+        _completePendingFinalStill(null);
+      }
+    }
+  }
+
+  void _completePendingFinalStill(File? still) {
+    final pending = _pendingFinalStill;
+    _pendingFinalStill = null;
+    pending?.complete(still);
+  }
+
+  bool _useFinalStill() {
+    final lookupPending = _pendingFinalStill != null;
+    if (!lookupPending && (!_waitingForFinalStill || _retriedWithFinalStill)) {
+      return false;
+    }
+    final still = _readableFinalStill();
+    if (still == null) return false;
+
+    if (lookupPending) {
+      _completePendingFinalStill(still);
+      return true;
+    }
+    _retriedWithFinalStill = true;
+    _regionRetryTimer?.cancel();
+    _regionRetryTimer = null;
+    unawaited(_evaluateFile(isRetry: true));
+    return true;
   }
 
   void _scheduleRegionRetry(int generation) {
@@ -392,11 +465,18 @@ class _InlineTextDetectionState extends State<InlineTextDetection> {
     }
   }
 
-  Future<File?> _resolveStillImage(int generation) async {
+  Future<File?> _resolveStillImage(
+    int generation, {
+    Completer<File?>? pendingFinalStill,
+  }) async {
     final file = widget.file;
     final canUseUploadedCopy = file.isUploaded && !file.isRemoteOnlyFile;
     File? localFile = await _ocrService.resolveImageFile(file);
-    if (!mounted || generation != _evaluationGeneration) return null;
+    if (!mounted ||
+        generation != _evaluationGeneration ||
+        (pendingFinalStill?.isCompleted ?? false)) {
+      return null;
+    }
     if (canUseUploadedCopy && (localFile == null || !localFile.existsSync())) {
       localFile = await getFileFromServer(file);
     }
