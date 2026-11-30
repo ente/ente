@@ -6,6 +6,8 @@ pub mod llm;
 pub mod model;
 pub mod notes;
 pub mod retrieval;
+#[cfg(all(feature = "sqlite", any(test, feature = "test-support")))]
+pub mod testing;
 pub mod todo;
 pub mod tools;
 
