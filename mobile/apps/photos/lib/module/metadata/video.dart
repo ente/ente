@@ -31,7 +31,9 @@ ParsedExifDateTime? videoCaptureTime(FFProbeProps? props) {
   try {
     final parsed = getDateTimeInDeviceTimezone(creationDate, null);
     final offsetTime = parsed.offsetTime;
-    if (offsetTime == null || offsetTime == "Z") {
+    if (offsetTime == null ||
+        offsetTime == "Z" ||
+        parsed.time.microsecondsSinceEpoch == 0) {
       return null;
     }
     return parsed;
