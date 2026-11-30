@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::helpers::{MAX_SQL_BIND_PARAMS_PER_QUERY, bind_placeholders, group_into, pair};
-use crate::db::{self, Row, ToSql, params_from_iter};
+use crate::db::{self, Params, Row, ToSql, params_from_iter};
 
 use super::clip::CLIP_ML_VERSION;
 use super::pets::PET_ML_VERSION;
@@ -76,23 +76,25 @@ const UPSERT_FACE: &str = r#"
 
 impl MlDb {
     pub fn bulk_insert_faces(&self, faces: &[FaceRow]) -> Result<()> {
-        self.write_batch_atomic(
-            UPSERT_FACE,
-            faces.iter().map(|face| {
-                (
-                    face.file_id,
-                    &face.face_id,
-                    &face.detection_json,
-                    encode_evector(&face.embedding),
-                    face.score,
-                    face.blur,
-                    face.is_sideways,
-                    face.image_height,
-                    face.image_width,
-                    face.ml_version,
-                )
-            }),
-        )
+        self.write_batch_atomic(UPSERT_FACE, faces.iter().map(face_parameters))
+    }
+
+    pub(crate) fn replace_faces_for_files(
+        &self,
+        file_ids: &[i64],
+        faces: &[FaceRow],
+    ) -> Result<()> {
+        self.write_transaction(|transaction| {
+            let mut delete = transaction.prepare_cached("DELETE FROM faces WHERE file_id = ?")?;
+            for file_id in file_ids {
+                delete.execute([file_id])?;
+            }
+            let mut insert = transaction.prepare_cached(UPSERT_FACE)?;
+            for face in faces {
+                insert.execute(face_parameters(face))?;
+            }
+            Ok(())
+        })
     }
 
     pub fn face_indexed_file_ids(&self, minimum_ml_version: i64) -> Result<HashMap<i64, i64>> {
@@ -593,6 +595,21 @@ pub(super) fn is_bad_face_for_clustering(
 pub(super) fn file_id_from_face_id(face_id: &str) -> Result<i64> {
     try_file_id_from_face_id(face_id)
         .ok_or_else(|| Error::Invalid(format!("Error parsing faceId: {face_id}")))
+}
+
+fn face_parameters(face: &FaceRow) -> impl Params + '_ {
+    (
+        face.file_id,
+        &face.face_id,
+        &face.detection_json,
+        encode_evector(&face.embedding),
+        face.score,
+        face.blur,
+        face.is_sideways,
+        face.image_height,
+        face.image_width,
+        face.ml_version,
+    )
 }
 
 pub(crate) fn try_file_id_from_face_id(face_id: &str) -> Option<i64> {
