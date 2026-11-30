@@ -23,23 +23,18 @@ void main() {
 
     SharedPreferences.setMockInitialValues({
       Configuration.hasOptedForOfflineModeKey: true,
-      LockScreenSettings.keyAppLockSet: true,
-      LockScreenSettings.keyHasMigratedLockScreenChanges: true,
     });
     FlutterSecureStorage.setMockInitialValues({
       Configuration.offlineAuthSecretKey: 'offline-key',
-      LockScreenSettings.pin: 'pin-hash',
-      LockScreenSettings.saltKey: 'salt',
+      'ls_pin': 'pin-hash',
+      'ls_salt': 'c2FsdA==',
     });
     final config = Configuration.instance;
     final lock = LockScreenSettings.instance;
-    const storage = FlutterSecureStorage();
 
     Future<void> expectPinLockPreserved() async {
-      expect(await storage.read(key: LockScreenSettings.pin), 'pin-hash');
-      expect(await storage.read(key: LockScreenSettings.saltKey), 'salt');
-      expect(lock.getIsAppLockSet(), true);
       expect(await lock.shouldShowLockScreen(), true);
+      expect(lock.lockMethod, LockMethod.pin);
     }
 
     await config.init([]);
@@ -59,5 +54,8 @@ void main() {
     );
     expect(config.hasConfiguredAccount(), true);
     await expectPinLockPreserved();
+
+    await config.logout();
+    expect(await lock.shouldShowLockScreen(), false);
   });
 }

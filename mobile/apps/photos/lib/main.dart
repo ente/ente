@@ -179,9 +179,7 @@ Future<void> _runInForeground(
           onLogout: (context) => UserService.instance.logout(context),
         ),
         enabled:
-            await LockScreenSettings.instance.shouldShowLockScreen(
-              isAppLaunch: true,
-            ) ||
+            await LockScreenSettings.instance.shouldShowLockScreen() ||
             localSettings.isOnGuestView(),
         onUnlock: () {
           unawaited(localSettings.setOnGuestView(false));

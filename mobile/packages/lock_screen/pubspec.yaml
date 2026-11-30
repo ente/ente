@@ -25,6 +25,7 @@ dependencies:
     path: ../ui
   ente_utils:
     path: ../utils
+  ffi: 2.2.0
   flutter:
     sdk: flutter
   flutter_animate: 4.5.2

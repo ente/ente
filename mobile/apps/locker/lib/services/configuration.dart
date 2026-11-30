@@ -1,6 +1,5 @@
 import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/services/user_service.dart';
-import 'package:ente_base/models/database.dart';
 import 'package:ente_configuration/base_configuration.dart';
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
@@ -16,7 +15,6 @@ import 'package:locker/src/rust/third_party/ente_frb_lib/active_sessions.dart'
 import 'package:locker/src/rust/third_party/ente_frb_lib/recovery.dart'
     as recovery;
 import 'package:logging/logging.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class Configuration extends BaseConfiguration
     implements LockScreenHost, AccountSettingsHost {
@@ -25,18 +23,6 @@ class Configuration extends BaseConfiguration
   static final Configuration instance = Configuration._privateConstructor();
 
   final _logger = Logger('Configuration');
-
-  @override
-  Future<void> init(List<EnteBaseDatabase> dbs) async {
-    await super.init(dbs);
-    if (!isLoggedIn()) {
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.remove(LockScreenSettings.keyAppLockSet);
-      await preferences.remove(LockScreenSettings.keyShouldShowLockScreen);
-      await preferences.remove(LockScreenSettings.keyInvalidAttempts);
-      await preferences.remove(LockScreenSettings.lastInvalidAttemptTime);
-    }
-  }
 
   @override
   EnteAppIdentity get appIdentity => const EnteAppIdentity(
@@ -49,9 +35,6 @@ class Configuration extends BaseConfiguration
   @override
   List<String> get secureStorageKeys => [
     ...BaseConfiguration.accountSecureStorageKeys,
-    LockScreenSettings.saltKey,
-    LockScreenSettings.pin,
-    LockScreenSettings.password,
   ];
 
   @override
@@ -98,6 +81,7 @@ class Configuration extends BaseConfiguration
     CollectionService.instance.clearCache();
     FavoritesService.instance.clearCache();
     await super.logout(autoLogout: autoLogout);
+    await LockScreenSettings.instance.clear();
     clearAuthenticatedSession();
     try {
       await clearAllOfflineFileCopies();

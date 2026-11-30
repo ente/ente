@@ -1,6 +1,6 @@
+import 'dart:async';
 import 'dart:io';
 
-import 'package:ente_components/ente_components.dart';
 import 'package:ente_lock_screen/auth_util.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_lock_screen/ui/app_lock.dart';
@@ -44,7 +44,7 @@ class LocalAuthenticationService {
         return false;
       }
       final appLock = AppLock.of(context);
-      appLock?.setEnabled(false);
+      appLock?.suspendForAuthentication();
       bool result = false;
       WindowsLocalAuthenticationException? windowsLocalAuthException;
       LocalAuthenticationUnavailableException? localAuthUnavailableException;
@@ -63,9 +63,7 @@ class LocalAuthenticationService {
         localAuthUnavailableException = e;
         logger.warning("System local authentication unavailable", e, s);
       } finally {
-        appLock?.setEnabled(
-          await LockScreenSettings.instance.shouldShowLockScreen(),
-        );
+        appLock?.resumeAfterAuthentication(succeeded: result);
         if (refocusWindows) {
           await PlatformUtil.refocusWindows();
         }
@@ -102,107 +100,42 @@ class LocalAuthenticationService {
 
   Future<bool> requestEnteAuthForLockScreen(
     BuildContext context,
-    String? savedPin,
-    String? savedPassword, {
+    LockMethod method, {
     bool isAuthenticatingOnAppLaunch = false,
     bool isAuthenticatingForInAppChange = false,
   }) async {
-    if (savedPassword != null) {
+    final settings = LockScreenSettings.instance;
+    if (await settings.cooldownRemaining() == Duration.zero &&
+        context.mounted) {
       final result = await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (BuildContext context) {
-            return LockScreenPassword(
-              isChangingLockScreenSettings: true,
-              isAuthenticatingForInAppChange: isAuthenticatingForInAppChange,
-              isAuthenticatingOnAppLaunch: isAuthenticatingOnAppLaunch,
-              authPass: savedPassword,
-            );
-          },
+          builder: (BuildContext context) => method == LockMethod.password
+              ? LockScreenPassword(
+                  isChangingLockScreenSettings: true,
+                  isAuthenticatingForInAppChange:
+                      isAuthenticatingForInAppChange,
+                  isAuthenticatingOnAppLaunch: isAuthenticatingOnAppLaunch,
+                )
+              : LockScreenPin(
+                  isChangingLockScreenSettings: true,
+                  isAuthenticatingForInAppChange:
+                      isAuthenticatingForInAppChange,
+                  isAuthenticatingOnAppLaunch: isAuthenticatingOnAppLaunch,
+                ),
         ),
       );
       if (result == true) {
         return true;
       }
     }
-    if (savedPin != null) {
-      if (!context.mounted) {
-        return false;
-      }
-      final result = await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (BuildContext context) {
-            return LockScreenPin(
-              isChangingLockScreenSettings: true,
-              isAuthenticatingForInAppChange: isAuthenticatingForInAppChange,
-              isAuthenticatingOnAppLaunch: isAuthenticatingOnAppLaunch,
-              authPin: savedPin,
-            );
-          },
-        ),
-      );
-      if (result == true) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  Future<bool> requestLocalAuthForLockScreen(
-    BuildContext context,
-    bool shouldEnableLockScreen,
-    String infoMessage,
-    String errorDialogContent, [
-    String errorDialogTitle = "",
-  ]) async {
-    final unlockReason = context.strings.unlock;
-    if (await isLocalAuthSupportedOnDevice()) {
-      if (!context.mounted) {
-        return false;
-      }
-      final appLock = AppLock.of(context)!;
-      bool didEnableLockScreen = false;
-      appLock.disable();
-      try {
-        final result = await requestAuthentication(
-          context,
-          infoMessage,
-          macOSReason: unlockReason,
-        );
-        if (result) {
-          appLock.setEnabled(shouldEnableLockScreen);
-          await LockScreenSettings.instance.setSystemLockScreen(
-            shouldEnableLockScreen,
-          );
-          didEnableLockScreen = true;
-          return true;
-        }
-      } on WindowsLocalAuthenticationException catch (e, s) {
-        logger.warning("Windows local authentication failed", e, s);
-        if (context.mounted) {
-          showToast(context, e.userMessage);
-        }
-      } on LocalAuthenticationUnavailableException catch (e, s) {
-        logger.warning("System local authentication unavailable", e, s);
-        if (context.mounted) {
-          await showLocalAuthenticationUnavailableMessage(context, e);
-        }
-      } finally {
-        if (!didEnableLockScreen) {
-          appLock.setEnabled(
-            await LockScreenSettings.instance.shouldShowLockScreen(),
-          );
-        }
-      }
-    } else {
-      if (context.mounted) {
-        // ignore: unawaited_futures
-        showErrorBottomSheetComponent(
-          context: context,
-          title: errorDialogTitle.isEmpty
-              ? context.strings.error
-              : errorDialogTitle,
-          message: errorDialogContent,
-        );
+    // Too many wrong tries inside the app lock it, so the lock screen's
+    // cooldown and logout apply.
+    if (!isAuthenticatingOnAppLaunch &&
+        settings.getInvalidAttemptCount() > 4 &&
+        context.mounted) {
+      final appLock = AppLock.of(context);
+      if (appLock != null) {
+        unawaited(appLock.showLockScreen());
       }
     }
     return false;

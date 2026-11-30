@@ -32,35 +32,29 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
   @override
   void initState() {
     super.initState();
-    hideAppContent = _lockScreenSettings.getShouldHideAppContent();
     autoLockTimeInMilliseconds = _lockScreenSettings.getAutoLockTime();
-    _initializeSettings();
+    _readSettings();
     appLock = _lockScreenSettings.getIsAppLockSet();
   }
 
-  Future<void> _initializeSettings() async {
-    final bool passwordEnabled = await _lockScreenSettings.isPasswordSet();
-    final bool pinEnabled = await _lockScreenSettings.isPinSet();
-    final bool shouldHideAppContent = _lockScreenSettings
-        .getShouldHideAppContent();
-    final bool systemLockEnabled = _lockScreenSettings
-        .shouldShowSystemLockScreen();
-    if (!mounted) {
-      return;
+  void _readSettings() {
+    final method = _lockScreenSettings.lockMethod;
+    isPasswordEnabled = method == LockMethod.password;
+    isPinEnabled = method == LockMethod.pin;
+    isSystemLockEnabled = method == LockMethod.device;
+    hideAppContent = _lockScreenSettings.getShouldHideAppContent();
+  }
+
+  void _refreshSettings() {
+    if (mounted) {
+      setState(_readSettings);
     }
-    setState(() {
-      isPasswordEnabled = passwordEnabled;
-      isPinEnabled = pinEnabled;
-      hideAppContent = shouldHideAppContent;
-      isSystemLockEnabled = systemLockEnabled;
-    });
   }
 
   Future<void> _deviceLock() async {
     if (await LocalAuthenticationService.instance
         .isLocalAuthSupportedOnDevice()) {
-      await _lockScreenSettings.removePinAndPassword();
-      await _lockScreenSettings.setSystemLockScreen(true);
+      await _lockScreenSettings.useDeviceLock();
     } else {
       final linuxStatus = await LocalAuthenticationService.instance
           .getLinuxLocalAuthSetupStatus();
@@ -68,7 +62,7 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
         if (mounted) {
           await showLinuxSystemAuthSetupDialog(context);
         }
-        await _initializeSettings();
+        _refreshSettings();
         return;
       }
       if (mounted) {
@@ -81,7 +75,7 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
         );
       }
     }
-    await _initializeSettings();
+    _refreshSettings();
   }
 
   Future<void> _pinLock() async {
@@ -92,15 +86,10 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
         },
       ),
     );
-
     if (result == true) {
-      await _lockScreenSettings.setSystemLockScreen(false);
-      await _lockScreenSettings.setAppLockEnabled(true);
-      setState(() {
-        appLock = _lockScreenSettings.getIsAppLockSet();
-      });
+      appLock = _lockScreenSettings.getIsAppLockSet();
     }
-    await _initializeSettings();
+    _refreshSettings();
   }
 
   Future<void> _passwordLock() async {
@@ -112,30 +101,23 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
       ),
     );
     if (result == true) {
-      await _lockScreenSettings.setSystemLockScreen(false);
-      await _lockScreenSettings.setAppLockEnabled(true);
-      setState(() {
-        appLock = _lockScreenSettings.getIsAppLockSet();
-      });
+      appLock = _lockScreenSettings.getIsAppLockSet();
     }
-    await _initializeSettings();
+    _refreshSettings();
   }
 
   Future<void> _onToggleSwitch() async {
-    AppLock.of(context)!.setEnabled(!appLock);
-    if (await LocalAuthenticationService.instance
-        .isLocalAuthSupportedOnDevice()) {
-      await _lockScreenSettings.setSystemLockScreen(!appLock);
-      await _lockScreenSettings.setAppLockEnabled(!appLock);
+    final enable = !appLock;
+    AppLock.of(context)!.setEnabled(enable);
+    if (enable &&
+        await LocalAuthenticationService.instance
+            .isLocalAuthSupportedOnDevice()) {
+      await _lockScreenSettings.useDeviceLock();
     } else {
-      await _lockScreenSettings.setSystemLockScreen(false);
-      await _lockScreenSettings.setAppLockEnabled(false);
+      await _lockScreenSettings.removeLock();
     }
-    await _lockScreenSettings.removePinAndPassword();
-    await _initializeSettings();
-    setState(() {
-      appLock = !appLock;
-    });
+    appLock = enable;
+    _refreshSettings();
   }
 
   Future<void> _onAutoLock() async {

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:ente_accounts/ente_accounts.dart';
 import 'package:ente_components/ente_components.dart';
@@ -41,8 +40,6 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
   bool _hasAuthenticationFailed = false;
   int? lastAuthenticatingTime;
   bool isTimerRunning = false;
-  int lockedTimeInSeconds = 0;
-  int invalidAttemptCount = 0;
   int remainingTimeInSeconds = 0;
   final _lockscreenSetting = LockScreenSettings.instance;
   bool _suppressAutoPrompt = false;
@@ -53,7 +50,6 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
   void initState() {
     _logger.info("initiatingState");
     super.initState();
-    invalidAttemptCount = _lockscreenSetting.getInvalidAttemptCount();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
       final Map<String, dynamic>? args =
@@ -225,21 +221,9 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
       _hasPlacedAppInBackground = false;
       final bool didAuthInLast5Seconds =
           lastAuthenticatingTime != null &&
-          DateTime.now().millisecondsSinceEpoch - lastAuthenticatingTime! <
-              5000;
+          _lockscreenSetting.now() - lastAuthenticatingTime! < 5000;
       if (!_hasAuthenticationFailed && !didAuthInLast5Seconds) {
-        if (_lockscreenSetting.getlastInvalidAttemptTime() >
-                DateTime.now().millisecondsSinceEpoch &&
-            !_isShowingLockScreen) {
-          final int time =
-              (_lockscreenSetting.getlastInvalidAttemptTime() -
-                  DateTime.now().millisecondsSinceEpoch) ~/
-              1000;
-          Future.delayed(Duration.zero, () {
-            startLockTimer(time);
-            _showLockScreen(source: "lifeCycle");
-          });
-        } else if (!_suppressAutoPrompt) {
+        if (!_suppressAutoPrompt) {
           _showLockScreen(source: "lifeCycle");
         }
       } else {
@@ -285,8 +269,9 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
   }
 
   double _getFractionOfTimeElapsed() {
-    final int totalLockedTime = lockedTimeInSeconds =
-        pow(2, invalidAttemptCount - 5).toInt() * 30;
+    final int totalLockedTime = cooldownAfter(
+      _lockscreenSetting.getInvalidAttemptCount(),
+    ).inSeconds;
     if (remainingTimeInSeconds == 0) return 1;
 
     return 1 - remainingTimeInSeconds / totalLockedTime;
@@ -316,21 +301,28 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
     await dialog.hide();
   }
 
-  Future<void> _showLockScreen({String source = ''}) async {
-    final int currentTimestamp = DateTime.now().millisecondsSinceEpoch;
-    _logger.info("Showing lock screen $source $currentTimestamp");
-    try {
-      if (currentTimestamp < _lockscreenSetting.getlastInvalidAttemptTime() &&
-          !_isShowingLockScreen) {
-        final int remainingTime =
-            (_lockscreenSetting.getlastInvalidAttemptTime() -
-                currentTimestamp) ~/
-            1000;
+  // Returns false once the lock screen should stop prompting.
+  Future<bool> _waitForAttemptPolicy() async {
+    if (_lockscreenSetting.getInvalidAttemptCount() > 9 &&
+        widget.config.isLoggedIn()) {
+      await _autoLogoutOnMaxInvalidAttempts();
+      return false;
+    }
+    final remaining = await _lockscreenSetting.cooldownRemaining();
+    if (remaining > Duration.zero) {
+      await startLockTimer((remaining.inMilliseconds + 999) ~/ 1000);
+    }
+    return true;
+  }
 
-        await startLockTimer(remainingTime);
-        if (!mounted) {
-          return;
-        }
+  Future<void> _showLockScreen({String source = ''}) async {
+    _logger.info("Showing lock screen $source");
+    try {
+      if (!_isShowingLockScreen && !await _waitForAttemptPolicy()) {
+        return;
+      }
+      if (!mounted) {
+        return;
       }
       _isShowingLockScreen = true;
       final result = isTimerRunning
@@ -346,35 +338,19 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
         _isShowingLockScreen = false;
         return;
       }
-      _logger.finest("LockScreen Result $result $currentTimestamp");
+      _logger.finest("LockScreen Result $result");
       _isShowingLockScreen = false;
       if (result) {
-        lastAuthenticatingTime = DateTime.now().millisecondsSinceEpoch;
+        lastAuthenticatingTime = _lockscreenSetting.now();
         AppLock.of(context)?.didUnlock();
-        await _lockscreenSetting.setInvalidAttemptCount(0);
         setState(() {
-          lockedTimeInSeconds = 15;
           isTimerRunning = false;
         });
       } else {
         // Backgrounding the app is not a failed authentication.
         if (!_hasPlacedAppInBackground) {
-          if (_lockscreenSetting.getInvalidAttemptCount() > 4 &&
-              invalidAttemptCount !=
-                  _lockscreenSetting.getInvalidAttemptCount()) {
-            invalidAttemptCount = _lockscreenSetting.getInvalidAttemptCount();
-
-            if (invalidAttemptCount > 9 && widget.config.isLoggedIn()) {
-              await _autoLogoutOnMaxInvalidAttempts();
-              return;
-            }
-
-            lockedTimeInSeconds = pow(2, invalidAttemptCount - 5).toInt() * 30;
-            await _lockscreenSetting.setLastInvalidAttemptTime(
-              DateTime.now().millisecondsSinceEpoch +
-                  lockedTimeInSeconds * 1000,
-            );
-            await startLockTimer(lockedTimeInSeconds);
+          if (!await _waitForAttemptPolicy()) {
+            return;
           }
           _hasAuthenticationFailed = true;
           _logger.info("Authentication failed");

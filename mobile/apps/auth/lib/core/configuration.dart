@@ -53,15 +53,6 @@ class Configuration extends BaseConfiguration
         accessibility: KeychainAccessibility.first_unlock_this_device,
       ),
     );
-    if (!isLoggedIn() && !hasOptedForOfflineMode()) {
-      for (final key in lockScreenSecureStorageKeys) {
-        await _secureStorage.delete(key: key);
-      }
-      await _preferences.remove(LockScreenSettings.keyAppLockSet);
-      await _preferences.remove(LockScreenSettings.keyShouldShowLockScreen);
-      await _preferences.remove(LockScreenSettings.keyInvalidAttempts);
-      await _preferences.remove(LockScreenSettings.lastInvalidAttemptTime);
-    }
     sqfliteFfiInit();
     await _initOfflineAccount();
     await _initOnlineAccount();
@@ -84,13 +75,6 @@ class Configuration extends BaseConfiguration
     authSecretKeyKey,
     // Note: offlineAuthSecretKey is intentionally not included here
     // as it persists across logouts for offline mode
-  ];
-
-  @override
-  List<String> get lockScreenSecureStorageKeys => [
-    LockScreenSettings.saltKey,
-    LockScreenSettings.pin,
-    LockScreenSettings.password,
   ];
 
   @override
@@ -138,6 +122,7 @@ class Configuration extends BaseConfiguration
     await WatchService.clearBeforeLogout();
     _authSecretKey = null;
     await super.logout();
+    await LockScreenSettings.instance.clear();
   }
 
   Future<void> setAuthSecretKey(String? authSecretKey) async {

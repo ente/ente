@@ -6,6 +6,7 @@ import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_contacts/contacts.dart';
 import "package:ente_crypto/ente_crypto.dart";
 import 'package:ente_lock_screen/lock_screen_host.dart';
+import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:flutter/services.dart";
 import "package:flutter/widgets.dart";
@@ -250,6 +251,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     _cachedToken = null;
     await _preferences.clear();
     await _secureStorage.deleteAll();
+    await LockScreenSettings.instance.clear();
     _key = null;
     _secretKey = null;
     _volatilePassword = null;

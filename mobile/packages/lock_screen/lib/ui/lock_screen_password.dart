@@ -14,13 +14,11 @@ class LockScreenPassword extends StatefulWidget {
     this.isChangingLockScreenSettings = false,
     this.isAuthenticatingOnAppLaunch = false,
     this.isAuthenticatingForInAppChange = false,
-    this.authPass,
   });
 
   final bool isChangingLockScreenSettings;
   final bool isAuthenticatingOnAppLaunch;
   final bool isAuthenticatingForInAppChange;
-  final String? authPass;
   @override
   State<LockScreenPassword> createState() => _LockScreenPasswordState();
 }
@@ -30,15 +28,8 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
   final _focusNode = FocusNode();
   final _isFormValid = ValueNotifier<bool>(false);
   final _submitNotifier = ValueNotifier(false);
-  int invalidAttemptsCount = 0;
 
   final _lockscreenSetting = LockScreenSettings.instance;
-  @override
-  void initState() {
-    super.initState();
-    invalidAttemptsCount = _lockscreenSetting.getInvalidAttemptCount();
-  }
-
   @override
   void dispose() {
     super.dispose();
@@ -128,19 +119,7 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
   }
 
   Future<bool> _confirmPasswordAuth(String inputtedPassword) async {
-    final matched = _lockscreenSetting.useLegacyHashFallback
-        ? await _lockscreenSetting.verifyWithLegacyFallback(
-            text: inputtedPassword,
-            storedHash: widget.authPass,
-            storageKey: LockScreenSettings.password,
-          )
-        : await _lockscreenSetting.verify(
-            text: inputtedPassword,
-            storedHash: widget.authPass,
-          );
-    if (matched) {
-      await _lockscreenSetting.setInvalidAttemptCount(0);
-
+    if (await _lockscreenSetting.verifySecret(inputtedPassword)) {
       if (mounted) {
         widget.isAuthenticatingOnAppLaunch ||
                 widget.isAuthenticatingForInAppChange
@@ -153,12 +132,8 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
       }
       return true;
     } else {
-      if (widget.isAuthenticatingOnAppLaunch) {
-        invalidAttemptsCount++;
-        await _lockscreenSetting.setInvalidAttemptCount(invalidAttemptsCount);
-        if (invalidAttemptsCount > 4 && mounted) {
-          Navigator.of(context).pop(false);
-        }
+      if (_lockscreenSetting.getInvalidAttemptCount() > 4 && mounted) {
+        Navigator.of(context).pop(false);
       }
 
       await HapticFeedback.vibrate();

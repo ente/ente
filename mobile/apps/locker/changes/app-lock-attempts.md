@@ -1,0 +1,1 @@
+- Counted wrong app-lock PIN and password tries inside the app towards the lock-out.

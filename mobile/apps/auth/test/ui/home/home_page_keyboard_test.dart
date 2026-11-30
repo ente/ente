@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ente_accounts/services/user_service.dart';
@@ -49,8 +50,6 @@ void main() {
 
     SharedPreferences.setMockInitialValues({
       Configuration.hasOptedForOfflineModeKey: true,
-      LockScreenSettings.keyAppLockSet: true,
-      LockScreenSettings.keyHasMigratedLockScreenChanges: true,
     });
     FlutterSecureStorage.setMockInitialValues({});
     PackageInfo.setMockInitialValues(
@@ -87,13 +86,17 @@ void main() {
         '${usePin ? "PIN" : "password"} keeps keyboard focus after manual lock '
         'with search ${searchOpen ? "open" : "closed"}',
         (tester) async {
-          const storage = FlutterSecureStorage();
-          await storage.delete(
-            key: usePin ? LockScreenSettings.password : LockScreenSettings.pin,
+          await const FlutterSecureStorage().write(
+            key: LockScreenSettings.configKey,
+            value: jsonEncode({
+              'v': 1,
+              'method': usePin ? 'pin' : 'password',
+              'autoLockMs': 5000,
+            }),
           );
-          await storage.write(
-            key: usePin ? LockScreenSettings.pin : LockScreenSettings.password,
-            value: 'unused-hash',
+          await LockScreenSettings.instance.init(
+            Configuration.instance,
+            hasOptedForOfflineMode: true,
           );
           await _pumpHome(tester);
           final homeSearch = tester.widget<TextField>(

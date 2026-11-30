@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_configuration/base_configuration.dart';
-import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -141,7 +140,6 @@ void main() {
     secureValues.addAll({
       BaseConfiguration.tokenKey: 'token',
       BaseConfiguration.keyKey: 'a2V5',
-      LockScreenSettings.pin: 'pin-hash',
     });
     failingCalls.addAll([
       'read:${BaseConfiguration.tokenKey}',
@@ -151,7 +149,6 @@ void main() {
     await config.init([]);
 
     expect(config.isLoggedIn(), true);
-    expect(secureValues[LockScreenSettings.pin], 'pin-hash');
 
     failingCalls.clear();
     await config.init([]);

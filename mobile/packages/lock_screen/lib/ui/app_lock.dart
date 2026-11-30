@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import "package:ente_lock_screen/lock_screen_settings.dart";
 import 'package:flutter/foundation.dart';
@@ -56,6 +57,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
   late bool _didUnlockForAppLaunch;
   late bool _isLocked;
   bool _isInactive = false;
+  bool _authenticating = false;
   late bool _enabled;
   late ThemeMode _themeMode;
   int? _backgroundedAt;
@@ -97,34 +99,87 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
 
     if (state == AppLifecycleState.paused &&
         (!this._isLocked && this._didUnlockForAppLaunch)) {
-      this._backgroundedAt = DateTime.now().millisecondsSinceEpoch;
-      this._setLocked(true);
-      this._backgroundLockLatencyTimer = Timer(
-        Duration(milliseconds: LockScreenSettings.instance.getAutoLockTime()),
-        () {
-          this._backgroundedAt = null;
-          unawaited(this.showLockScreen());
-        },
-      );
+      this._backgroundedAt ??= LockScreenSettings.instance.now();
+      if (!this._authenticating) {
+        this._lockAfterDelay();
+      }
     }
 
     if (state == AppLifecycleState.resumed) {
       this._backgroundLockLatencyTimer?.cancel();
-      final int? backgroundedAt = this._backgroundedAt;
-      this._backgroundedAt = null;
-
-      if (backgroundedAt != null) {
-        final int elapsed =
-            DateTime.now().millisecondsSinceEpoch - backgroundedAt;
-        if (elapsed >= LockScreenSettings.instance.getAutoLockTime()) {
-          unawaited(this.showLockScreen());
-        } else {
-          this._setLocked(false);
+      if (this._authenticating) {
+        if (!this._backgroundTimeExpired) {
+          this._backgroundedAt = null;
         }
+      } else {
+        this._checkBackgroundTime();
       }
     }
 
     super.didChangeAppLifecycleState(state);
+  }
+
+  bool get _backgroundTimeExpired {
+    final int? backgroundedAt = this._backgroundedAt;
+    return backgroundedAt != null &&
+        LockScreenSettings.instance.now() - backgroundedAt >=
+            LockScreenSettings.instance.getAutoLockTime();
+  }
+
+  void _lockAfterDelay() {
+    this._setLocked(true);
+    final int elapsed =
+        LockScreenSettings.instance.now() - this._backgroundedAt!;
+    this._backgroundLockLatencyTimer = Timer(
+      Duration(
+        milliseconds: max(
+          0,
+          LockScreenSettings.instance.getAutoLockTime() - elapsed,
+        ),
+      ),
+      () {
+        this._backgroundedAt = null;
+        unawaited(this.showLockScreen());
+      },
+    );
+  }
+
+  void _checkBackgroundTime() {
+    if (this._backgroundedAt == null) {
+      return;
+    }
+    final bool expired = this._backgroundTimeExpired;
+    this._backgroundedAt = null;
+    if (expired) {
+      unawaited(this.showLockScreen());
+    } else {
+      this._setLocked(false);
+    }
+  }
+
+  // System prompts can background the app, so pauses during an in-app
+  // authentication are timed and enforced once it ends.
+  void suspendForAuthentication() {
+    setState(() {
+      this._authenticating = true;
+    });
+  }
+
+  void resumeAfterAuthentication({required bool succeeded}) {
+    setState(() {
+      this._authenticating = false;
+    });
+    if (succeeded || !this._enabled || this._isLocked) {
+      this._backgroundedAt = null;
+    }
+    if (this._backgroundedAt == null) {
+      return;
+    }
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      this._checkBackgroundTime();
+    } else {
+      this._lockAfterDelay();
+    }
   }
 
   @override
@@ -180,7 +235,8 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
       fit: StackFit.expand,
       children: [
         this.widget.builder(args),
-        if (this._isLocked || (this._enabled && this._isInactive))
+        if (this._isLocked ||
+            (this._enabled && !this._authenticating && this._isInactive))
           Positioned.fill(
             key: appLockContentObscurerKey,
             child: AbsorbPointer(

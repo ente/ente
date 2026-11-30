@@ -57,8 +57,6 @@ abstract class BaseConfiguration {
 
   String recoveryKeyToMnemonic(String recoveryKeyHex);
 
-  List<String> get lockScreenSecureStorageKeys => const [];
-
   Future<void> init(List<EnteBaseDatabase> dbs) async {
     _databases = dbs;
     _tempDocumentsDirPath =
@@ -86,9 +84,6 @@ abstract class BaseConfiguration {
       await _preferences.setString(endPointKey, savedEndpoint);
     }
     await resetSecureStorage();
-    for (final key in lockScreenSecureStorageKeys) {
-      await _secureStorage.delete(key: key);
-    }
     for (final db in _databases) {
       await db.clearTable();
     }

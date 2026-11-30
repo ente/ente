@@ -277,17 +277,12 @@ Future<bool> requestAuthentication(
   bool isAuthenticatingForInAppChange = false,
 }) async {
   final l10n = context.strings;
-  final String? savedPin = await LockScreenSettings.instance.getPin();
-  final String? savedPassword = await LockScreenSettings.instance.getPassword();
-  if (savedPassword != null || savedPin != null) {
-    if (!context.mounted) {
-      return false;
-    }
+  final method = LockScreenSettings.instance.lockMethod;
+  if (method == LockMethod.pin || method == LockMethod.password) {
     return await LocalAuthenticationService.instance
         .requestEnteAuthForLockScreen(
           context,
-          savedPin,
-          savedPassword,
+          method!,
           isAuthenticatingOnAppLaunch: isOpeningApp,
           isAuthenticatingForInAppChange: isAuthenticatingForInAppChange,
         );

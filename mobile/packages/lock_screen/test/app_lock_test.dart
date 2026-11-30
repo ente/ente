@@ -1,24 +1,25 @@
 import 'dart:ui' as ui;
 
+import 'package:ente_lock_screen/boot_clock.dart';
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_lock_screen/ui/app_lock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('lifecycle content visibility', () {
     setUp(() async {
-      SharedPreferences.setMockInitialValues({
-        LockScreenSettings.keyHasMigratedLockScreenChanges: true,
-        LockScreenSettings.autoLockTime: 5000,
-      });
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
       await LockScreenSettings.instance.init(
         _OfflineHost(),
         hasOptedForOfflineMode: true,
       );
+      await LockScreenSettings.instance.shouldShowLockScreen();
     });
 
     testWidgets('iOS covers interruptions without locking the session', (
@@ -67,6 +68,46 @@ void main() {
           expect(await _paintedColor(tester), _sensitiveColor);
         }
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }
+
+    for (final (name, pauses, succeeded, locks) in const [
+      ('a failed one locks after a long pause', [6000], false, true),
+      ('a successful one forgives a long pause', [6000], true, false),
+      ('short pauses do not add up', [3000, 3000], false, false),
+    ]) {
+      testWidgets('in-app authentication: $name', (tester) async {
+        var now = 0;
+        LockScreenSettings.instance.clock = () => now;
+        addTearDown(() => LockScreenSettings.instance.clock = bootClockMillis);
+        await _pumpUnlockedApp(tester);
+        final appLock = AppLock.of(
+          tester.element(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is ColoredBox && widget.color == _sensitiveColor,
+            ),
+          ),
+        )!;
+
+        appLock.suspendForAuthentication();
+        for (final pause in pauses) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+          await tester.pump();
+          now += pause;
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pump();
+          now += 10000;
+        }
+        expect(find.text('Unlock'), findsNothing);
+        appLock.resumeAfterAuthentication(succeeded: succeeded);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unlock'), locks ? findsOneWidget : findsNothing);
+      });
     }
   });
 

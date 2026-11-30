@@ -1,8 +1,9 @@
 import "dart:async";
 import "dart:convert";
-import "dart:io";
+import "dart:math";
 
 import "package:ente_crypto_api/ente_crypto_api.dart";
+import "package:ente_lock_screen/boot_clock.dart";
 import "package:ente_lock_screen/lock_screen_host.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_screen_cover/ente_screen_cover.dart";
@@ -10,26 +11,53 @@ import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:local_auth/local_auth.dart";
+import "package:logging/logging.dart";
 import "package:shared_preferences/shared_preferences.dart";
+
+enum LockMethod { device, pin, password }
+
+Duration cooldownAfter(int failedAttempts) => failedAttempts < 5
+    ? Duration.zero
+    : Duration(seconds: 30 << (failedAttempts - 5));
 
 class LockScreenSettings {
   LockScreenSettings._privateConstructor();
 
   static final LockScreenSettings instance =
       LockScreenSettings._privateConstructor();
-  static const password = "ls_password";
-  static const pin = "ls_pin";
-  static const saltKey = "ls_salt";
-  static const keyInvalidAttempts = "ls_invalid_attempts";
-  static const lastInvalidAttemptTime = "ls_last_invalid_attempt_time";
-  static const autoLockTime = "ls_auto_lock_time";
+
+  static const configKey = "lock_config";
+  static const stateKey = "lock_state";
   static const keyHideAppContent = "ls_hide_app_content";
-  static const keyAppLockSet = "ls_is_app_lock_set";
-  static const keyHasMigratedLockScreenChanges =
-      "ls_has_migrated_lock_screen_changes";
   static const keyShowOfflineModeWarning = "ls_show_offline_mode_warning";
-  static const keyShouldShowLockScreen = "should_show_lock_screen";
   static const String kIsLightMode = "is_light_mode";
+
+  static const _legacySecureKeys = ["ls_salt", "ls_pin", "ls_password"];
+  static const _legacyPreferenceKeys = [
+    "ls_auto_lock_time",
+    "ls_invalid_attempts",
+    "ls_last_invalid_attempt_time",
+    "ls_is_app_lock_set",
+    "ls_has_migrated_lock_screen_changes",
+    "should_show_lock_screen",
+  ];
+
+  static const _storage = FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accountName: "io.ente.lock",
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+    mOptions: MacOsOptions(
+      accountName: "io.ente.lock",
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
+  static const _legacyStorage = FlutterSecureStorage();
+  // libsodium's interactive memory limit and sensitive ops limit.
+  static const _legacyMemLimit = 64 << 20;
+  static const _legacyOpsLimit = 4;
+
+  final _logger = Logger("LockScreenSettings");
 
   final List<Duration> autoLockDurations = const [
     Duration(milliseconds: 650),
@@ -40,9 +68,19 @@ class LockScreenSettings {
     Duration(minutes: 30),
   ];
 
-  late LockScreenHost _config;
+  int Function() _clock = bootClockMillis;
+
+  int now() => _clock();
+
+  @visibleForTesting
+  set clock(int Function() clock) => _clock = clock;
+
+  late LockScreenHost _host;
   late SharedPreferences _preferences;
-  late FlutterSecureStorage _secureStorage;
+  late _LockConfig _config;
+  late _LockState _state;
+  Future<void>? _loading;
+  bool _hasOptedForOfflineMode = false;
   bool _useLegacyHashFallback = false;
   bool _hideAppContentDefault = false;
   String _appLogoAsset = 'assets/svg/app-logo.svg';
@@ -56,20 +94,135 @@ class LockScreenSettings {
     String appLogoAsset = 'assets/svg/app-logo.svg',
     double? appLogoHeight,
   }) async {
-    _config = config;
+    _host = config;
+    _hasOptedForOfflineMode = hasOptedForOfflineMode;
     _useLegacyHashFallback = useLegacyHashFallback;
     _hideAppContentDefault = hideAppContentDefault;
     _appLogoAsset = appLogoAsset;
     _appLogoHeight = appLogoHeight;
-    _secureStorage = const FlutterSecureStorage();
     _preferences = await SharedPreferences.getInstance();
+    _loading = null;
 
     // Workaround for privacyScreen not working when app is killed and opened.
     await setHideAppContent(getShouldHideAppContent());
+  }
 
-    await runLockScreenChangesMigration();
+  Future<void> _ensureLoaded() => _loading ??= _load();
 
-    await _clearLsDataInKeychainIfFreshInstall(hasOptedForOfflineMode);
+  Future<void> _load() async {
+    await _waitForForeground();
+    // Keychain entries survive uninstall, so clear them after a reinstall.
+    if (!_host.isLoggedIn() && !_hasOptedForOfflineMode) {
+      await clear();
+      for (final key in _legacyPreferenceKeys) {
+        await _preferences.remove(key);
+      }
+      return;
+    }
+    final config = await _storage.read(key: configKey);
+    if (config == null) {
+      await _migrate();
+      return;
+    }
+    _config = _LockConfig.fromJson(jsonDecode(config));
+    final state = await _storage.read(key: stateKey);
+    _state = state == null
+        ? const _LockState()
+        : _LockState.fromJson(jsonDecode(state));
+  }
+
+  // On iOS a keychain read the device refuses returns null, so the old items
+  // are read only in the foreground.
+  Future<void> _migrate() async {
+    String? salt;
+    String? pin;
+    String? password;
+    do {
+      await _waitForForeground();
+      salt = await _legacyStorage.read(key: "ls_salt");
+      pin = await _legacyStorage.read(key: "ls_pin");
+      password = await _legacyStorage.read(key: "ls_password");
+    } while (!_isForeground);
+
+    final hash = password ?? pin;
+    final failedAttempts = hash == null
+        ? 0
+        : _preferences.getInt("ls_invalid_attempts") ?? 0;
+    final cooldownLeft = min(
+      (_preferences.getInt("ls_last_invalid_attempt_time") ?? 0) -
+          DateTime.now().millisecondsSinceEpoch,
+      cooldownAfter(failedAttempts).inMilliseconds,
+    );
+    final config = _LockConfig(
+      method: password != null
+          ? LockMethod.password
+          : pin != null
+          ? LockMethod.pin
+          : _preferences.getBool("should_show_lock_screen") == true
+          ? LockMethod.device
+          : null,
+      hash: hash,
+      salt: hash == null ? null : salt,
+      memLimit: hash == null ? null : _legacyMemLimit,
+      opsLimit: hash == null ? null : _legacyOpsLimit,
+      autoLockMs:
+          _preferences.getInt("ls_auto_lock_time") ??
+          _LockConfig.defaultAutoLockMs,
+    );
+    await _setConfig(config);
+    await _setState(
+      _LockState(
+        failedAttempts: failedAttempts,
+        cooldownUntil: cooldownLeft > 0 ? now() + cooldownLeft : null,
+      ),
+    );
+    // A failed iOS keychain write is silent, so check it before deleting.
+    if (await _storage.read(key: configKey) != config.encoded) {
+      _logger.severe("Lock settings were not saved, keeping the old ones");
+      return;
+    }
+    for (final key in _legacySecureKeys) {
+      await _legacyStorage.delete(key: key);
+    }
+    for (final key in _legacyPreferenceKeys) {
+      await _preferences.remove(key);
+    }
+  }
+
+  bool get _isForeground =>
+      defaultTargetPlatform != TargetPlatform.iOS ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  Future<void> _waitForForeground() async {
+    while (!_isForeground) {
+      final resumed = Completer<void>();
+      final listener = AppLifecycleListener(onResume: resumed.complete);
+      try {
+        await resumed.future;
+      } finally {
+        listener.dispose();
+      }
+    }
+  }
+
+  Future<void> _setConfig(_LockConfig config) async {
+    await _storage.write(key: configKey, value: config.encoded);
+    _config = config;
+  }
+
+  Future<void> _setState(_LockState state) async {
+    await _storage.write(key: stateKey, value: state.encoded);
+    _state = state;
+  }
+
+  Future<void> clear() async {
+    await _storage.delete(key: configKey);
+    await _storage.delete(key: stateKey);
+    for (final key in _legacySecureKeys) {
+      await _legacyStorage.delete(key: key);
+    }
+    _config = const _LockConfig();
+    _state = const _LockState();
   }
 
   Future<void> setOfflineModeWarningStatus(bool value) async {
@@ -78,22 +231,6 @@ class LockScreenSettings {
 
   bool getOfflineModeWarningStatus() {
     return _preferences.getBool(keyShowOfflineModeWarning) ?? true;
-  }
-
-  Future<void> runLockScreenChangesMigration() async {
-    if (_preferences.getBool(keyHasMigratedLockScreenChanges) != null) {
-      return;
-    }
-
-    final bool passwordEnabled = await isPasswordSet();
-    final bool pinEnabled = await isPinSet();
-    final bool systemLockEnabled = shouldShowSystemLockScreen();
-
-    if (passwordEnabled || pinEnabled || systemLockEnabled) {
-      await setAppLockEnabled(true);
-    }
-
-    await _preferences.setBool(keyHasMigratedLockScreenChanges, true);
   }
 
   Future<void> setLightMode(bool isLightMode) async {
@@ -117,217 +254,212 @@ class LockScreenSettings {
     return _preferences.getBool(keyHideAppContent) ?? _hideAppContentDefault;
   }
 
-  Future<void> setAutoLockTime(Duration duration) async {
-    await _preferences.setInt(autoLockTime, duration.inMilliseconds);
+  Future<bool> shouldShowLockScreen() async {
+    await _ensureLoaded();
+    return _config.method != null;
   }
 
-  int getAutoLockTime() {
-    return _preferences.getInt(autoLockTime) ?? 5000;
-  }
+  LockMethod? get lockMethod => _config.method;
 
-  Future<void> setLastInvalidAttemptTime(int time) async {
-    await _preferences.setInt(lastInvalidAttemptTime, time);
-  }
+  bool getIsAppLockSet() => _config.method != null;
 
-  int getlastInvalidAttemptTime() {
-    return _preferences.getInt(lastInvalidAttemptTime) ?? 0;
-  }
+  Future<void> setAutoLockTime(Duration duration) =>
+      _setConfig(_config.withAutoLock(duration.inMilliseconds));
 
-  int getInvalidAttemptCount() {
-    return _preferences.getInt(keyInvalidAttempts) ?? 0;
-  }
+  int getAutoLockTime() => _config.autoLockMs;
 
-  Future<void> setInvalidAttemptCount(int count) async {
-    await _preferences.setInt(keyInvalidAttempts, count);
-  }
+  Future<void> setPin(String pin) => _setSecret(LockMethod.pin, pin);
 
-  Future<void> setAppLockEnabled(bool value) async {
-    await _preferences.setBool(keyAppLockSet, value);
-  }
+  Future<void> setPassword(String password) =>
+      _setSecret(LockMethod.password, password);
 
-  bool getIsAppLockSet() {
-    return _preferences.getBool(keyAppLockSet) ?? false;
-  }
+  Future<void> useDeviceLock() => _setConfig(
+    _LockConfig(method: LockMethod.device, autoLockMs: _config.autoLockMs),
+  );
 
-  static Uint8List _generateSalt() {
-    return CryptoUtil.getSaltToDeriveKey();
-  }
+  Future<void> removeLock() =>
+      _setConfig(_LockConfig(autoLockMs: _config.autoLockMs));
 
-  Future<void> setPin(String userPin) async {
-    await _secureStorage.delete(key: saltKey);
-    final salt = _generateSalt();
-
-    final hash = CryptoUtil.cryptoPwHash(
-      utf8.encode(userPin),
-      salt,
-      CryptoUtil.pwhashMemLimitInteractive,
-      CryptoUtil.pwhashOpsLimitSensitive,
+  Future<void> _setSecret(LockMethod method, String secret) {
+    final salt = CryptoUtil.getSaltToDeriveKey();
+    final memLimit = CryptoUtil.pwhashMemLimitInteractive;
+    final opsLimit = CryptoUtil.pwhashOpsLimitSensitive;
+    return _setConfig(
+      _LockConfig(
+        method: method,
+        hash: _hash(secret, salt, memLimit, opsLimit),
+        salt: base64Encode(salt),
+        memLimit: memLimit,
+        opsLimit: opsLimit,
+        autoLockMs: _config.autoLockMs,
+      ),
     );
-    final String saltPin = base64Encode(salt);
-    final String hashedPin = base64Encode(hash);
-
-    await _secureStorage.write(key: saltKey, value: saltPin);
-    await _secureStorage.write(key: pin, value: hashedPin);
-    await _secureStorage.delete(key: password);
-
-    return;
   }
 
-  Future<Uint8List?> getSalt() async {
-    final String? salt = await _secureStorage.read(key: saltKey);
-    if (salt == null) return null;
-    return base64Decode(salt);
-  }
+  static String _hash(
+    String secret,
+    Uint8List salt,
+    int memLimit,
+    int opsLimit,
+  ) => base64Encode(
+    CryptoUtil.cryptoPwHash(utf8.encode(secret), salt, memLimit, opsLimit),
+  );
 
-  Future<String?> getPin() async {
-    return _secureStorage.read(key: pin);
-  }
+  int getInvalidAttemptCount() => _state.failedAttempts;
 
-  Future<void> setPassword(String pass) async {
-    await _secureStorage.delete(key: saltKey);
-    final salt = _generateSalt();
-
-    final hash = CryptoUtil.cryptoPwHash(
-      utf8.encode(pass),
-      salt,
-      CryptoUtil.pwhashMemLimitInteractive,
-      CryptoUtil.pwhashOpsLimitSensitive,
+  // The try is counted before the slow hash runs, so closing the app during
+  // the check does not undo it.
+  Future<bool> verifySecret(String secret) async {
+    final failedAttempts = _state.failedAttempts + 1;
+    await _setState(
+      _LockState(
+        failedAttempts: failedAttempts,
+        cooldownUntil: failedAttempts < 5
+            ? null
+            : now() + cooldownAfter(failedAttempts).inMilliseconds,
+      ),
     );
-
-    await _secureStorage.write(key: saltKey, value: base64Encode(salt));
-    await _secureStorage.write(key: password, value: base64Encode(hash));
-    await _secureStorage.delete(key: pin);
-
-    return;
+    final config = _config;
+    final hash = config.hash;
+    final salt = config.salt;
+    if (hash == null || salt == null) return false;
+    final saltBytes = base64Decode(salt);
+    var matched =
+        _hash(secret, saltBytes, config.memLimit!, config.opsLimit!) == hash;
+    // Photos may still have hashes made with legacy Interactive ops.
+    if (!matched &&
+        _useLegacyHashFallback &&
+        _hash(
+              secret,
+              saltBytes,
+              config.memLimit!,
+              CryptoUtil.pwhashOpsLimitInteractive,
+            ) ==
+            hash) {
+      matched = true;
+      // Upgrade best-effort; a storage failure must not reject the secret.
+      try {
+        await _setConfig(
+          config.withHash(
+            _hash(
+              secret,
+              saltBytes,
+              config.memLimit!,
+              CryptoUtil.pwhashOpsLimitSensitive,
+            ),
+          ),
+        );
+      } catch (_) {}
+    }
+    if (matched) {
+      await _setState(const _LockState());
+    }
+    return matched;
   }
 
-  Future<String?> getPassword() async {
-    return _secureStorage.read(key: password);
+  Future<Duration> cooldownRemaining() async {
+    final until = _state.cooldownUntil;
+    if (until == null) return Duration.zero;
+    final time = now();
+    final full = cooldownAfter(_state.failedAttempts).inMilliseconds;
+    // The boot clock restarts after a reboot, so the cooldown starts over.
+    if (until - time > full) {
+      await _setState(
+        _LockState(
+          failedAttempts: _state.failedAttempts,
+          cooldownUntil: time + full,
+        ),
+      );
+      return Duration(milliseconds: full);
+    }
+    return Duration(milliseconds: max(0, until - time));
   }
-
-  bool get useLegacyHashFallback => _useLegacyHashFallback;
 
   String get appLogoAsset => _appLogoAsset;
 
   double? get appLogoHeight => _appLogoHeight;
 
-  Future<bool> verify({
-    required String text,
-    required String? storedHash,
-  }) async {
-    if (storedHash == null) return false;
-    final Uint8List? salt = await getSalt();
-    if (salt == null) return false;
-    final hash = base64Encode(
-      CryptoUtil.cryptoPwHash(
-        utf8.encode(text),
-        salt,
-        CryptoUtil.pwhashMemLimitInteractive,
-        CryptoUtil.pwhashOpsLimitSensitive,
-      ),
-    );
-    return hash == storedHash;
-  }
-
-  // Photos may still have hashes made with legacy Interactive ops.
-  // Upgrade them best-effort; a storage failure must not reject the secret.
-  Future<bool> verifyWithLegacyFallback({
-    required String text,
-    required String? storedHash,
-    required String storageKey,
-  }) async {
-    if (await verify(text: text, storedHash: storedHash)) return true;
-    if (storedHash == null) return false;
-    final Uint8List? salt = await getSalt();
-    if (salt == null) return false;
-    final secret = utf8.encode(text);
-
-    final legacy = base64Encode(
-      CryptoUtil.cryptoPwHash(
-        secret,
-        salt,
-        CryptoUtil.pwhashMemLimitInteractive,
-        CryptoUtil.pwhashOpsLimitInteractive,
-      ),
-    );
-    if (legacy != storedHash) return false;
-
-    final upgraded = base64Encode(
-      CryptoUtil.cryptoPwHash(
-        secret,
-        salt,
-        CryptoUtil.pwhashMemLimitInteractive,
-        CryptoUtil.pwhashOpsLimitSensitive,
-      ),
-    );
-    try {
-      await _secureStorage.write(key: storageKey, value: upgraded);
-    } catch (_) {}
-    return true;
-  }
-
-  Future<void> removePinAndPassword() async {
-    await _secureStorage.delete(key: saltKey);
-    await _secureStorage.delete(key: pin);
-    await _secureStorage.delete(key: password);
-  }
-
-  Future<bool> isPinSet() async {
-    return await _secureStorage.containsKey(key: pin);
-  }
-
-  Future<bool> isPasswordSet() async {
-    return await _secureStorage.containsKey(key: password);
-  }
-
-  Future<bool> shouldShowLockScreen({bool isAppLaunch = false}) async {
-    final waitForForeground =
-        isAppLaunch && defaultTargetPlatform == TargetPlatform.iOS;
-    if (waitForForeground &&
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-      final resumed = Completer<void>();
-      final listener = AppLifecycleListener(onResume: () => resumed.complete());
-      try {
-        await resumed.future;
-      } finally {
-        listener.dispose();
-      }
-    }
-    final bool isPin = await isPinSet();
-    final bool isPass = await isPasswordSet();
-    if (waitForForeground &&
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-      return shouldShowLockScreen(isAppLaunch: true);
-    }
-    return isPin || isPass || shouldShowSystemLockScreen();
-  }
-
-  bool shouldShowSystemLockScreen() {
-    if (_preferences.containsKey(keyShouldShowLockScreen)) {
-      return _preferences.getBool(keyShouldShowLockScreen)!;
-    } else {
-      return false;
-    }
-  }
-
-  Future<void> setSystemLockScreen(bool value) {
-    return _preferences.setBool(keyShouldShowLockScreen, value);
-  }
-
-  // Keychain entries survive uninstall, so clear them after a reinstall.
-  Future<void> _clearLsDataInKeychainIfFreshInstall(
-    bool hasOptedForOfflineMode,
-  ) async {
-    if ((Platform.isIOS || Platform.isMacOS) &&
-        !_config.isLoggedIn() &&
-        !hasOptedForOfflineMode) {
-      await _secureStorage.delete(key: password);
-      await _secureStorage.delete(key: pin);
-      await _secureStorage.delete(key: saltKey);
-    }
-  }
-
   Future<bool> isDeviceSupported() async {
     return await LocalAuthentication().isDeviceSupported();
   }
+}
+
+class _LockConfig {
+  const _LockConfig({
+    this.method,
+    this.hash,
+    this.salt,
+    this.memLimit,
+    this.opsLimit,
+    this.autoLockMs = defaultAutoLockMs,
+  });
+
+  factory _LockConfig.fromJson(Map<String, dynamic> json) => _LockConfig(
+    method: switch (json["method"]) {
+      final String name => LockMethod.values.byName(name),
+      _ => null,
+    },
+    hash: json["hash"] as String?,
+    salt: json["salt"] as String?,
+    memLimit: json["memLimit"] as int?,
+    opsLimit: json["opsLimit"] as int?,
+    autoLockMs: json["autoLockMs"] as int,
+  );
+
+  static const defaultAutoLockMs = 5000;
+
+  final LockMethod? method;
+  final String? hash;
+  final String? salt;
+  final int? memLimit;
+  final int? opsLimit;
+  final int autoLockMs;
+
+  String get encoded => jsonEncode({
+    "v": 1,
+    "method": ?method?.name,
+    "hash": ?hash,
+    "salt": ?salt,
+    "memLimit": ?memLimit,
+    "opsLimit": ?opsLimit,
+    "autoLockMs": autoLockMs,
+  });
+
+  _LockConfig withAutoLock(int autoLockMs) => _LockConfig(
+    method: method,
+    hash: hash,
+    salt: salt,
+    memLimit: memLimit,
+    opsLimit: opsLimit,
+    autoLockMs: autoLockMs,
+  );
+
+  _LockConfig withHash(String hash) => _LockConfig(
+    method: method,
+    hash: hash,
+    salt: salt,
+    memLimit: memLimit,
+    opsLimit: opsLimit,
+    autoLockMs: autoLockMs,
+  );
+}
+
+class _LockState {
+  const _LockState({this.failedAttempts = 0, this.cooldownUntil});
+
+  factory _LockState.fromJson(Map<String, dynamic> json) => _LockState(
+    failedAttempts: json["failedAttempts"] as int,
+    cooldownUntil: json["cooldownUntil"] as int?,
+  );
+
+  final int failedAttempts;
+
+  // Boot clock milliseconds.
+  final int? cooldownUntil;
+
+  String get encoded => jsonEncode({
+    "v": 1,
+    "failedAttempts": failedAttempts,
+    "cooldownUntil": ?cooldownUntil,
+  });
 }

@@ -17,13 +17,11 @@ class LockScreenPin extends StatefulWidget {
     this.isChangingLockScreenSettings = false,
     this.isAuthenticatingOnAppLaunch = false,
     this.isAuthenticatingForInAppChange = false,
-    this.authPin,
   });
 
   final bool isAuthenticatingOnAppLaunch;
   final bool isChangingLockScreenSettings;
   final bool isAuthenticatingForInAppChange;
-  final String? authPin;
   @override
   State<LockScreenPin> createState() => _LockScreenPinState();
 }
@@ -33,7 +31,6 @@ class _LockScreenPinState extends State<LockScreenPin> {
 
   final LockScreenSettings _lockscreenSetting = LockScreenSettings.instance;
   bool isPinValid = false;
-  int invalidAttemptsCount = 0;
   bool isPlatformDesktop = false;
 
   @override
@@ -41,7 +38,6 @@ class _LockScreenPinState extends State<LockScreenPin> {
     super.initState();
     isPlatformDesktop =
         Platform.isLinux || Platform.isMacOS || Platform.isWindows;
-    invalidAttemptsCount = _lockscreenSetting.getInvalidAttemptCount();
   }
 
   @override
@@ -51,19 +47,7 @@ class _LockScreenPinState extends State<LockScreenPin> {
   }
 
   Future<bool> confirmPinAuth(String inputtedPin) async {
-    final matched = _lockscreenSetting.useLegacyHashFallback
-        ? await _lockscreenSetting.verifyWithLegacyFallback(
-            text: inputtedPin,
-            storedHash: widget.authPin,
-            storageKey: LockScreenSettings.pin,
-          )
-        : await _lockscreenSetting.verify(
-            text: inputtedPin,
-            storedHash: widget.authPin,
-          );
-    if (matched) {
-      invalidAttemptsCount = 0;
-      await _lockscreenSetting.setInvalidAttemptCount(0);
+    if (await _lockscreenSetting.verifySecret(inputtedPin)) {
       if (mounted) {
         widget.isAuthenticatingOnAppLaunch ||
                 widget.isAuthenticatingForInAppChange
@@ -90,12 +74,8 @@ class _LockScreenPinState extends State<LockScreenPin> {
         });
       }
 
-      if (widget.isAuthenticatingOnAppLaunch) {
-        invalidAttemptsCount++;
-        await _lockscreenSetting.setInvalidAttemptCount(invalidAttemptsCount);
-        if (invalidAttemptsCount > 4 && mounted) {
-          Navigator.of(context).pop(false);
-        }
+      if (_lockscreenSetting.getInvalidAttemptCount() > 4 && mounted) {
+        Navigator.of(context).pop(false);
       }
       return false;
     }

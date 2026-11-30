@@ -1,0 +1,234 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:ente_crypto_api/ente_crypto_api.dart';
+import 'package:ente_lock_screen/boot_clock.dart';
+import 'package:ente_lock_screen/lock_screen_host.dart';
+import 'package:ente_lock_screen/lock_screen_settings.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final crypto = _FakeCrypto();
+  final settings = LockScreenSettings.instance;
+  const storage = FlutterSecureStorage();
+  var now = 1000000;
+
+  setUpAll(() => registerCryptoApi(crypto));
+
+  setUp(() {
+    crypto.failHash = false;
+    now = 1000000;
+    settings.clock = () => now;
+  });
+
+  tearDown(() => settings.clock = bootClockMillis);
+
+  Future<void> load({
+    Map<String, String> secure = const {},
+    Map<String, Object> preferences = const {},
+    bool loggedIn = true,
+    bool useLegacyHashFallback = false,
+  }) async {
+    FlutterSecureStorage.setMockInitialValues(Map.of(secure));
+    SharedPreferences.setMockInitialValues(preferences);
+    await settings.init(
+      _Host(loggedIn),
+      useLegacyHashFallback: useLegacyHashFallback,
+    );
+    await settings.shouldShowLockScreen();
+  }
+
+  Future<Map<String, dynamic>> stored(String key) async =>
+      jsonDecode((await storage.read(key: key))!) as Map<String, dynamic>;
+
+  String legacyHash(String secret, int opsLimit) => base64Encode(
+    crypto.cryptoPwHash(
+      utf8.encode(secret),
+      base64Decode(_salt),
+      crypto.pwhashMemLimitInteractive,
+      opsLimit,
+    ),
+  );
+
+  test('moves a PIN lock into one keychain item', () async {
+    await load(
+      secure: {'ls_salt': _salt, 'ls_pin': legacyHash('1234', 4)},
+      preferences: {
+        'ls_auto_lock_time': 15000,
+        'ls_invalid_attempts': 5,
+        'ls_last_invalid_attempt_time':
+            DateTime.now().millisecondsSinceEpoch + 20000,
+        'ls_is_app_lock_set': true,
+      },
+    );
+
+    expect(settings.lockMethod, LockMethod.pin);
+    expect(settings.getAutoLockTime(), 15000);
+    expect(settings.getInvalidAttemptCount(), 5);
+    expect(
+      (await settings.cooldownRemaining()).inSeconds,
+      inInclusiveRange(18, 20),
+    );
+    expect(await storage.read(key: 'ls_pin'), isNull);
+    expect(await storage.read(key: 'ls_salt'), isNull);
+    expect(
+      (await SharedPreferences.getInstance()).getKeys(),
+      isNot(contains('ls_auto_lock_time')),
+    );
+    expect(await stored(LockScreenSettings.configKey), {
+      'v': 1,
+      'method': 'pin',
+      'hash': legacyHash('1234', 4),
+      'salt': _salt,
+      'memLimit': crypto.pwhashMemLimitInteractive,
+      'opsLimit': 4,
+      'autoLockMs': 15000,
+    });
+
+    now += 20000;
+    expect(await settings.verifySecret('1234'), isTrue);
+    expect(settings.getInvalidAttemptCount(), 0);
+  });
+
+  test('moves a device lock and drops its attempt count', () async {
+    await load(
+      preferences: {'should_show_lock_screen': true, 'ls_invalid_attempts': 3},
+    );
+
+    expect(settings.lockMethod, LockMethod.device);
+    expect(settings.getInvalidAttemptCount(), 0);
+    expect(await settings.shouldShowLockScreen(), isTrue);
+  });
+
+  test('clears the lock when signed out', () async {
+    await load(
+      secure: {'ls_salt': _salt, 'ls_pin': legacyHash('1234', 4)},
+      preferences: {'ls_auto_lock_time': 15000},
+      loggedIn: false,
+    );
+
+    expect(await settings.shouldShowLockScreen(), isFalse);
+    expect(await storage.read(key: 'ls_pin'), isNull);
+    expect(await storage.read(key: LockScreenSettings.configKey), isNull);
+    expect(
+      (await SharedPreferences.getInstance()).getKeys(),
+      isNot(contains('ls_auto_lock_time')),
+    );
+  });
+
+  test('counts a try before checking it', () async {
+    await load();
+    await settings.setPin('1234');
+
+    crypto.failHash = true;
+    await expectLater(settings.verifySecret('0000'), throwsStateError);
+
+    expect((await stored(LockScreenSettings.stateKey))['failedAttempts'], 1);
+  });
+
+  test('the fifth wrong try starts a cooldown on the boot clock', () async {
+    await load();
+    await settings.setPin('1234');
+
+    for (var i = 0; i < 5; i++) {
+      expect(await settings.verifySecret('0000'), isFalse);
+    }
+    expect(await settings.cooldownRemaining(), const Duration(seconds: 30));
+
+    now += 10000;
+    expect(await settings.cooldownRemaining(), const Duration(seconds: 20));
+
+    now += 20000;
+    expect(await settings.cooldownRemaining(), Duration.zero);
+    expect(await settings.verifySecret('0000'), isFalse);
+    expect(await settings.cooldownRemaining(), const Duration(seconds: 60));
+  });
+
+  test('a reboot restarts the cooldown', () async {
+    await load();
+    await settings.setPin('1234');
+    for (var i = 0; i < 5; i++) {
+      await settings.verifySecret('0000');
+    }
+
+    now = 5000;
+    await load(
+      secure: {
+        LockScreenSettings.configKey: (await storage.read(
+          key: LockScreenSettings.configKey,
+        ))!,
+        LockScreenSettings.stateKey: (await storage.read(
+          key: LockScreenSettings.stateKey,
+        ))!,
+      },
+    );
+
+    expect(await settings.cooldownRemaining(), const Duration(seconds: 30));
+    now += 30000;
+    expect(await settings.cooldownRemaining(), Duration.zero);
+  });
+
+  test('upgrades a legacy Photos hash', () async {
+    await load(
+      secure: {'ls_salt': _salt, 'ls_password': legacyHash('secret', 2)},
+      useLegacyHashFallback: true,
+    );
+
+    expect(settings.lockMethod, LockMethod.password);
+    expect(await settings.verifySecret('secret'), isTrue);
+    expect(
+      (await stored(LockScreenSettings.configKey))['hash'],
+      legacyHash('secret', 4),
+    );
+  });
+}
+
+final _salt = base64Encode(List.filled(16, 7));
+
+class _Host implements LockScreenHost {
+  _Host(this.loggedIn);
+
+  final bool loggedIn;
+
+  @override
+  bool isLoggedIn() => loggedIn;
+
+  @override
+  Future<void> logout() async {}
+}
+
+class _FakeCrypto implements CryptoApi {
+  bool failHash = false;
+
+  @override
+  Uint8List getSaltToDeriveKey() => base64Decode(_salt);
+
+  @override
+  Uint8List cryptoPwHash(
+    Uint8List password,
+    Uint8List salt,
+    int memLimit,
+    int opsLimit,
+  ) {
+    if (failHash) throw StateError('closed during the check');
+    return utf8.encode(
+      '$memLimit/$opsLimit/${base64Encode(salt)}/${utf8.decode(password)}',
+    );
+  }
+
+  @override
+  int get pwhashMemLimitInteractive => 64 << 20;
+
+  @override
+  int get pwhashOpsLimitInteractive => 2;
+
+  @override
+  int get pwhashOpsLimitSensitive => 4;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
