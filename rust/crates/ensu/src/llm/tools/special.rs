@@ -64,22 +64,45 @@ impl Specials {
         specials
     }
 
+    fn matching_token<'a>(&'a self, text: &str, first: char) -> Option<&'a String> {
+        self.tokens
+            .get(&first)?
+            .iter()
+            .find(|token| text.starts_with(token.as_str()))
+    }
+
+    #[cfg(test)]
+    pub(super) fn without_separator(tokens: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            separator: None,
+            ..Self::new(tokens)
+        }
+    }
+
+    fn remove_markers<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        let mut output = Cow::Borrowed(text);
+        // A deletion can join the surrounding text into another marker.
+        while let Some((at, len)) = output.char_indices().find_map(|(at, first)| {
+            self.matching_token(&output[at..], first)
+                .map(|token| (at, token.len()))
+        }) {
+            output.to_mut().replace_range(at..at + len, "");
+        }
+        output
+    }
+
     pub(crate) fn plain<'a>(&self, text: &'a str) -> Cow<'a, str> {
         if self.tokens.is_empty() {
             return Cow::Borrowed(text);
         }
+        let Some(separator) = self.separator else {
+            return self.remove_markers(text);
+        };
         let mut plain = None;
         let mut copied = 0;
         for (at, first) in text.char_indices() {
-            let Some(token) = self.tokens.get(&first).and_then(|tokens| {
-                tokens
-                    .iter()
-                    .find(|token| text[at..].starts_with(token.as_str()))
-            }) else {
+            let Some(token) = self.matching_token(&text[at..], first) else {
                 continue;
-            };
-            let Some(separator) = self.separator else {
-                return Cow::Borrowed("");
             };
             let output = plain.get_or_insert_with(|| String::with_capacity(text.len()));
             output.push_str(&text[copied..at]);

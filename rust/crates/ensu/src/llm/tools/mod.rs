@@ -200,8 +200,9 @@ pub(super) fn calls_before_abstention(
 }
 
 fn clean_text(text: &mut String, specials: &Specials) {
-    if let std::borrow::Cow::Owned(clean) = specials.plain(text) {
-        *text = clean;
+    let clean = specials.plain(text);
+    if clean != text.as_str() {
+        *text = clean.into_owned();
     }
 }
 
