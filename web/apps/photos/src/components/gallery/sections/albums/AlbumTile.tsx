@@ -47,24 +47,19 @@ export const AlbumTile = ({
                     collection &&
                     (isIncoming ? (
                         <CornerBadge sx={bottomRight}>
-                            <BadgeAvatar email={collection.owner.email} />
+                            <RingedAvatar>
+                                <BadgeAvatar email={collection.owner.email} />
+                            </RingedAvatar>
                         </CornerBadge>
                     ) : (
                         <OutgoingShareBadge collection={collection} />
                     ))}
                 {showCoverBadges && (isFavorites || isPinned) && (
-                    <CornerBadge
-                        sx={{
-                            ...bottomLeft,
-                            gap: "4px",
-                            color: "white",
-                            opacity: 0.6,
-                        }}
-                    >
+                    <StatusPill sx={bottomLeft}>
                         {isFavorites && (
                             <HugeiconsIcon
                                 icon={StarIcon}
-                                size={20}
+                                size={14}
                                 fill="currentColor"
                                 aria-hidden
                             />
@@ -76,7 +71,7 @@ export const AlbumTile = ({
                                 aria-hidden
                             />
                         )}
-                    </CornerBadge>
+                    </StatusPill>
                 )}
             </ItemCard>
             <Stack
@@ -155,7 +150,6 @@ const OutgoingShareBadge = ({ collection }: { collection: Collection }) => {
     const { sharees, publicURLs } = collection;
     const publicURL = publicURLs[0];
     if (!sharees.length && !publicURL) return null;
-    const isGroup = sharees.length > 1;
     const hasMore = sharees.length > badgeAvatarLimit;
     const shown = sharees.slice(0, badgeAvatarLimit - Number(hasMore));
     const isLinkExpired =
@@ -163,17 +157,7 @@ const OutgoingShareBadge = ({ collection }: { collection: Collection }) => {
         publicURL.validTill > 0 &&
         publicURL.validTill < Date.now() * 1000;
     return (
-        <CornerBadge
-            sx={{
-                ...topLeft,
-                gap: isGroup ? 0 : "4px",
-                ...(isGroup && {
-                    padding: "1px",
-                    borderRadius: "40px",
-                    backgroundColor: "rgba(255,255,255,.92)",
-                }),
-            }}
-        >
+        <SharePill sx={topLeft}>
             {!!sharees.length && (
                 <AvatarStack>
                     {shown.map((sharee) => (
@@ -194,18 +178,12 @@ const OutgoingShareBadge = ({ collection }: { collection: Collection }) => {
             )}
             {publicURL && (
                 <BadgeSlot
-                    sx={{
-                        color: isLinkExpired
-                            ? "warning.main"
-                            : isGroup
-                              ? "#000"
-                              : "white",
-                    }}
+                    sx={{ color: isLinkExpired ? "warning.main" : "#1f1f1f" }}
                 >
-                    <HugeiconsIcon icon={Link05Icon} size={16} aria-hidden />
+                    <HugeiconsIcon icon={Link05Icon} size={13} aria-hidden />
                 </BadgeSlot>
             )}
-        </CornerBadge>
+        </SharePill>
     );
 };
 
@@ -217,6 +195,28 @@ const CornerBadge = styled("span")({
     position: "absolute",
     display: "flex",
     alignItems: "center",
+});
+
+// Sharing badges sit on a light pill and status badges on a dark one, so
+// both stay readable on any cover.
+const SharePill = styled(CornerBadge)({
+    padding: 1,
+    borderRadius: 40,
+    backgroundColor: "rgba(255,255,255,.92)",
+});
+
+const StatusPill = styled(CornerBadge)({
+    gap: 4,
+    padding: "3px 6px",
+    borderRadius: 40,
+    color: "white",
+    backgroundColor: "rgba(0,0,0,.45)",
+});
+
+const RingedAvatar = styled("span")({
+    display: "flex",
+    borderRadius: "50%",
+    boxShadow: "0 0 0 1px rgba(255,255,255,.92)",
 });
 
 const AvatarStack = styled("span")({
