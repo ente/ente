@@ -11,7 +11,7 @@ final class _Timespec extends Struct {
   external int nanoseconds;
 }
 
-const _darwinClockMonotonic = 6;
+const _darwinClockMonotonicRaw = 4;
 const _linuxClockBoottime = 7;
 
 /// Milliseconds since boot, including time asleep. Changing the date does not
@@ -28,7 +28,7 @@ int Function() _bootClock() {
     );
   }
   final clockId = Platform.isIOS || Platform.isMacOS
-      ? _darwinClockMonotonic
+      ? _darwinClockMonotonicRaw
       : _linuxClockBoottime;
   final clockGettime = DynamicLibrary.process()
       .lookupFunction<

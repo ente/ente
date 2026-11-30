@@ -166,19 +166,28 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
   }
 
   void resumeAfterAuthentication({required bool succeeded}) {
+    if (!mounted) {
+      return;
+    }
     setState(() {
       this._authenticating = false;
     });
-    if (succeeded || !this._enabled || this._isLocked) {
+    if (!this._enabled || this._isLocked) {
       this._backgroundedAt = null;
+      return;
+    }
+    final bool paused =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused;
+    if (succeeded) {
+      this._backgroundedAt = paused ? LockScreenSettings.instance.now() : null;
     }
     if (this._backgroundedAt == null) {
       return;
     }
-    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-      this._checkBackgroundTime();
-    } else {
+    if (paused) {
       this._lockAfterDelay();
+    } else {
+      this._checkBackgroundTime();
     }
   }
 

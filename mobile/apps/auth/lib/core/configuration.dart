@@ -121,8 +121,8 @@ class Configuration extends BaseConfiguration
     clearAuthenticatedSession();
     await WatchService.clearBeforeLogout();
     _authSecretKey = null;
-    await super.logout();
     await LockScreenSettings.instance.clear();
+    await super.logout();
   }
 
   Future<void> setAuthSecretKey(String? authSecretKey) async {

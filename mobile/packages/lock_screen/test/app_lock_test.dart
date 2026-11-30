@@ -109,6 +109,29 @@ void main() {
         expect(find.text('Unlock'), locks ? findsOneWidget : findsNothing);
       });
     }
+
+    testWidgets('in-app authentication: a success while paused still locks', (
+      tester,
+    ) async {
+      await _pumpUnlockedApp(tester);
+      final appLock = AppLock.of(
+        tester.element(
+          find.byWidgetPredicate(
+            (widget) => widget is ColoredBox && widget.color == _sensitiveColor,
+          ),
+        ),
+      )!;
+
+      appLock.suspendForAuthentication();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      appLock.resumeAfterAuthentication(succeeded: true);
+      await tester.pump(const Duration(seconds: 6));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unlock'), findsOneWidget);
+    });
   });
 
   testWidgets('updates theme mode after startup', (tester) async {

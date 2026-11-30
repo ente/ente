@@ -105,6 +105,7 @@ class LocalAuthenticationService {
     bool isAuthenticatingForInAppChange = false,
   }) async {
     final settings = LockScreenSettings.instance;
+    final appLock = isAuthenticatingOnAppLaunch ? null : AppLock.of(context);
     if (await settings.cooldownRemaining() == Duration.zero &&
         context.mounted) {
       final result = await Navigator.of(context).push(
@@ -130,13 +131,8 @@ class LocalAuthenticationService {
     }
     // Too many wrong tries inside the app lock it, so the lock screen's
     // cooldown and logout apply.
-    if (!isAuthenticatingOnAppLaunch &&
-        settings.getInvalidAttemptCount() > 4 &&
-        context.mounted) {
-      final appLock = AppLock.of(context);
-      if (appLock != null) {
-        unawaited(appLock.showLockScreen());
-      }
+    if (appLock != null && settings.getInvalidAttemptCount() > 4) {
+      unawaited(appLock.showLockScreen());
     }
     return false;
   }

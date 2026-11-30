@@ -43,6 +43,7 @@ class LockScreenSettings {
   ];
 
   static const _storage = FlutterSecureStorage(
+    aOptions: AndroidOptions(sharedPreferencesName: "io.ente.lock"),
     iOptions: IOSOptions(
       accountName: "io.ente.lock",
       accessibility: KeychainAccessibility.first_unlock_this_device,
@@ -169,17 +170,23 @@ class LockScreenSettings {
           _preferences.getInt("ls_auto_lock_time") ??
           _LockConfig.defaultAutoLockMs,
     );
-    await _setConfig(config);
-    await _setState(
-      _LockState(
-        failedAttempts: failedAttempts,
-        cooldownUntil: cooldownLeft > 0 ? now() + cooldownLeft : null,
-      ),
+    final state = _LockState(
+      failedAttempts: failedAttempts,
+      cooldownUntil: cooldownLeft > 0 ? now() + cooldownLeft : null,
     );
-    // A failed iOS keychain write is silent, so check it before deleting.
-    if (await _storage.read(key: configKey) != config.encoded) {
-      _logger.severe("Lock settings were not saved, keeping the old ones");
-      return;
+    _config = config;
+    _state = state;
+    // A failed iOS keychain write is silent, so each item is read back. The
+    // config goes last because its presence ends the migration.
+    for (final (key, value) in [
+      (stateKey, state.encoded),
+      (configKey, config.encoded),
+    ]) {
+      await _storage.write(key: key, value: value);
+      if (await _storage.read(key: key) != value) {
+        _logger.severe("Lock settings were not saved, keeping the old ones");
+        return;
+      }
     }
     for (final key in _legacySecureKeys) {
       await _legacyStorage.delete(key: key);
@@ -273,18 +280,23 @@ class LockScreenSettings {
   Future<void> setPassword(String password) =>
       _setSecret(LockMethod.password, password);
 
-  Future<void> useDeviceLock() => _setConfig(
+  Future<void> useDeviceLock() => _replaceLock(
     _LockConfig(method: LockMethod.device, autoLockMs: _config.autoLockMs),
   );
 
   Future<void> removeLock() =>
-      _setConfig(_LockConfig(autoLockMs: _config.autoLockMs));
+      _replaceLock(_LockConfig(autoLockMs: _config.autoLockMs));
+
+  Future<void> _replaceLock(_LockConfig config) async {
+    await _setConfig(config);
+    await _setState(const _LockState());
+  }
 
   Future<void> _setSecret(LockMethod method, String secret) {
     final salt = CryptoUtil.getSaltToDeriveKey();
     final memLimit = CryptoUtil.pwhashMemLimitInteractive;
     final opsLimit = CryptoUtil.pwhashOpsLimitSensitive;
-    return _setConfig(
+    return _replaceLock(
       _LockConfig(
         method: method,
         hash: _hash(secret, salt, memLimit, opsLimit),

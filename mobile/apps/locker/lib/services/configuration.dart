@@ -80,8 +80,8 @@ class Configuration extends BaseConfiguration
   Future<void> logout({bool autoLogout = false}) async {
     CollectionService.instance.clearCache();
     FavoritesService.instance.clearCache();
-    await super.logout(autoLogout: autoLogout);
     await LockScreenSettings.instance.clear();
+    await super.logout(autoLogout: autoLogout);
     clearAuthenticatedSession();
     try {
       await clearAllOfflineFileCopies();

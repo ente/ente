@@ -172,6 +172,19 @@ void main() {
     expect(await settings.cooldownRemaining(), Duration.zero);
   });
 
+  test('changing the lock method clears the attempts', () async {
+    await load();
+    await settings.setPin('1234');
+    for (var i = 0; i < 5; i++) {
+      await settings.verifySecret('0000');
+    }
+
+    await settings.useDeviceLock();
+
+    expect(settings.getInvalidAttemptCount(), 0);
+    expect(await settings.cooldownRemaining(), Duration.zero);
+  });
+
   test('upgrades a legacy Photos hash', () async {
     await load(
       secure: {'ls_salt': _salt, 'ls_password': legacyHash('secret', 2)},
