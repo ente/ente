@@ -11,7 +11,6 @@ import {
     CheckmarkCircle02Icon,
     CloudUploadIcon,
     Delete02Icon,
-    Download04Icon,
     Edit02Icon,
     FileAddIcon,
     ImageAdd02Icon,
@@ -60,9 +59,6 @@ export const AddPageIcon = forwardRef<SVGSVGElement, SvgIconProps>(
 );
 export const PreviewIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={PlayIcon} />,
-);
-export const DownloadIcon = forwardRef<SVGSVGElement, SvgIconProps>(
-    (props, ref) => <AppIcon {...props} ref={ref} icon={Download04Icon} />,
 );
 export const UploadIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={CloudUploadIcon} />,
