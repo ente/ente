@@ -4,7 +4,6 @@ edition.workspace = true
 
 [features]
 default = []
-museum = []
 import = [
     "dep:aes",
     "dep:aes-gcm",
@@ -18,6 +17,7 @@ import = [
     "dep:sha2",
     "dep:subtle",
 ]
+museum = []
 
 [dependencies]
 aes = { version = "0.9.4", optional = true }
