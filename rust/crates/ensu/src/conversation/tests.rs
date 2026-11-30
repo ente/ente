@@ -366,7 +366,7 @@ fn fits_without_inference_and_reuses_saved_memory_after_restore() {
     assert_eq!(fresh.calls, 0);
     assert!(prompt_tokens <= 1280);
     assert_eq!(messages.last().unwrap().content, "What is pending?");
-    assert!(messages[0].content.contains("Keep data offline"));
+    assert!(messages[1].content.contains("Keep data offline"));
     let mut expanded = Preparation::new(
         Uuid::from_u128(100),
         history.clone(),
@@ -382,16 +382,9 @@ fn fits_without_inference_and_reuses_saved_memory_after_restore() {
         prompt_tokens,
         ..
     } = expanded.run(&mut fresh).unwrap();
-    assert_eq!(
-        serde_json::to_value(&messages).unwrap(),
-        serde_json::to_value(answer_messages(
-            "System",
-            None,
-            &history,
-            "What is pending?"
-        ))
-        .unwrap()
-    );
+    assert_eq!(messages[0].content, "System");
+    assert!(messages[1].content.contains("Keep data offline"));
+    assert_eq!(messages.len(), history.len() - expanded.covered() + 3);
     assert_eq!(prompt_tokens, fresh.measure(&messages, None).unwrap());
     assert_eq!(expanded.state(), state.as_ref());
     assert_eq!(fresh.calls, 0);
@@ -422,7 +415,7 @@ fn larger_summary_chunks_reduce_work_and_preserve_restored_memory() {
         assert_eq!(restored_effects.calls, 0);
         assert!(restored_result.prompt_tokens <= 1280);
         assert!(
-            restored_result.messages[0]
+            restored_result.messages[1]
                 .content
                 .contains("Keep data offline")
         );
@@ -518,7 +511,7 @@ fn recovers_omitted_details_without_resummarizing_or_duplicating_tail() {
     .unwrap()
     .with_history_query(Some("What is the reservation code?".into()));
     let mut effects = Fake::default();
-    let base = answer_messages("System", Some(&state.summary.text), &history[2..], current);
+    let base = prep.answer_messages(Some(&state.summary.text), &history[2..], current);
     let base_tokens = effects.measure(&base, None).unwrap();
     let PreparationResult {
         messages,
@@ -533,7 +526,7 @@ fn recovers_omitted_details_without_resummarizing_or_duplicating_tail() {
     assert!(recovered.ends_with(current));
     assert!(!recovered.contains("departure is tomorrow"));
     assert_eq!(
-        messages[1].content,
+        messages[2].content,
         "The reservation departure is tomorrow."
     );
     assert!(prompt_tokens - base_tokens <= 2816 / 8);
@@ -570,7 +563,8 @@ fn history_recovery_respects_remaining_input_budget() {
     .unwrap();
     let mut effects = Fake::default();
     let current = "What is the reservation code?";
-    let base = answer_messages("System", Some(&state.summary.text), &[], current);
+    let mut base = answer_messages("System", &[], current);
+    base.insert(1, memory_message(&state.summary.text));
     let context = effects.measure(&base, None).unwrap() + 128 + SAFETY_TOKENS;
     let mut prep = Preparation::new(
         Uuid::from_u128(100),
@@ -920,4 +914,38 @@ fn tool_turns_render_as_calls_and_tools_are_withdrawn_when_they_cannot_fit() {
         assert_eq!(prepared.tools.is_none(), no_tools);
         assert_eq!(messages.last().unwrap().content, asked);
     }
+}
+
+#[test]
+fn a_stored_summary_is_rendered_even_when_the_full_history_fits() {
+    let history = vec![
+        message(1, Sender::SelfUser, "The reservation code is 123."),
+        message(2, Sender::Other, "Noted."),
+    ];
+    let state = ConversationState::new(
+        history[0].session_uuid,
+        &history,
+        "The reservation code is 123.".into(),
+    )
+    .unwrap();
+    let mut preparation = Preparation::new(
+        history[0].session_uuid,
+        history,
+        "System".into(),
+        "What is the code?".into(),
+        4096,
+        128,
+        Some(state),
+    )
+    .unwrap();
+    let mut effects = Fake::default();
+    let result = preparation.run(&mut effects).unwrap();
+    assert_eq!(result.messages.len(), 3);
+    assert_eq!(result.messages[1].role, "system");
+    assert!(
+        result.messages[1]
+            .content
+            .contains("The reservation code is 123.")
+    );
+    assert_eq!(effects.calls, 0);
 }

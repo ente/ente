@@ -224,7 +224,15 @@ pub(crate) fn adapt_messages(
     specials: &Specials,
 ) -> Vec<super::ChatMessage> {
     let mut output = Vec::with_capacity(messages.len() + 1);
-    if let (Some(format), Some(tools)) = (format, tools) {
+    let mut messages = messages.into_iter().peekable();
+    let system = messages.next_if(|message| message.role == "system");
+    let memory = system
+        .as_ref()
+        .and_then(|_| messages.next_if(|message| message.role == "system"));
+    let body = system
+        .as_ref()
+        .map(|message| specials.plain(&message.content));
+    let content = if let (Some(format), Some(tools)) = (format, tools) {
         let mut specs = tools.tools.clone();
         for spec in &mut specs {
             clean_text(&mut spec.description, specials);
@@ -242,22 +250,24 @@ pub(crate) fn adapt_messages(
             clean_calls(&mut example.calls, specials);
         }
         let declarations = format.declarations(&specs, &examples, has_token);
-        let system = messages
-            .first()
-            .filter(|message| message.role == "system")
-            .map(|message| specials.plain(&message.content));
-        let content = match (format, system.as_deref()) {
+        Some(match (format, body.as_deref()) {
             (_, None) | (_, Some("")) => declarations,
             (Format::Gemma, Some(system)) => format!("{}{declarations}", system.trim()),
             (Format::Lfm, Some(system)) => format!("{system}\n{declarations}"),
             (Format::Qwen, Some(system)) => format!("{system}\n\n{declarations}"),
-        };
+        })
+    } else {
+        body.map(std::borrow::Cow::into_owned)
+    };
+    if let Some(mut content) = content {
+        if let Some(memory) = memory {
+            content.push_str("\n\n");
+            content.push_str(&specials.plain(&memory.content));
+        }
         output.push(super::ChatMessage::new("system", content));
     }
-    let skip =
-        usize::from(!output.is_empty() && messages.first().is_some_and(|m| m.role == "system"));
     let mut pending_calls = std::collections::VecDeque::new();
-    for mut message in messages.into_iter().skip(skip) {
+    for mut message in messages {
         if message.role != "assistant" {
             clean_text(&mut message.content, specials);
         }

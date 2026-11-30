@@ -159,17 +159,21 @@ impl Preparation {
         self
     }
 
-    fn answer_messages(
+    pub(super) fn answer_messages(
         &self,
         memory: Option<&str>,
         tail: &[Message],
         current: &str,
     ) -> Vec<ChatMessage> {
-        let mut messages = answer_messages(&self.system, memory, tail, current);
+        let mut messages = answer_messages(&self.system, tail, current);
         if let Some(grounding) = &self.grounding {
             grounding.apply(tail, &mut messages);
         }
-        super::expand_tool_turns(messages, tail, &self.tool_turns)
+        let mut messages = super::expand_tool_turns(messages, tail, &self.tool_turns);
+        if let Some(memory) = memory {
+            messages.insert(1, memory_message(memory));
+        }
+        messages
     }
 
     fn result(
@@ -234,14 +238,6 @@ impl Preparation {
         let mandatory = self.answer_messages(None, &[], &self.current);
         if effects.measure(&mandatory, self.tools.as_ref())? > self.input_budget {
             return Err(PrepareError::CurrentInputTooLarge);
-        }
-        if self.covered > 0 {
-            let messages = self.answer_messages(None, &self.history, &self.current);
-            let prompt_tokens = effects.measure(&messages, self.tools.as_ref())?;
-            if prompt_tokens <= self.input_budget {
-                effects.check_current()?;
-                return Ok(self.result(messages, prompt_tokens, &self.history));
-            }
         }
         loop {
             effects.check_current()?;

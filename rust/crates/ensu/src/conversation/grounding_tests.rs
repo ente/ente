@@ -122,7 +122,6 @@ fn fit_followup(
             &GroundingPlacement::System
                 .apply("System", query, Some(&context))
                 .0,
-            None,
             &[],
             query
         ))
@@ -597,7 +596,7 @@ fn explicit_history_displaces_optional_search_without_losing_original_text() {
         .unwrap();
     assert_eq!(required.excerpts[0].text, history[0].text);
     let current = required.prepend_required(query);
-    let budget = measure(&answer_messages("System", None, &[], &current)).unwrap() + 1;
+    let budget = measure(&answer_messages("System", &[], &current)).unwrap() + 1;
     let candidates = GroundingCandidates::new(
         vec![],
         vec![hit(&"Optional search. ".repeat(100), "extra.md")],
@@ -814,7 +813,7 @@ fn grounding_cache_publishes_only_saved_answers_and_preserves_evidence_positions
         history.extend([answer, user]);
     };
     let mut first = prepare(&history, vec![source.clone()]);
-    let original = answer_messages("System", None, &history[..2], &history[2].text);
+    let original = answer_messages("System", &history[..2], &history[2].text);
     assert_eq!(first.messages[0].content, "System");
     for (actual, expected) in first.messages[1..3].iter().zip(&original[1..3]) {
         assert_eq!(actual.role, expected.role);

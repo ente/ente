@@ -59,10 +59,9 @@ pub(super) fn prepare_turn_with_anchor(
     let tools = match input.tools.tools.take() {
         Some(tools)
             if effects.supports_tools()
-                && effects.measure(
-                    &answer_messages(&input.system, None, &[], &asked),
-                    Some(&tools),
-                )? <= budget.input =>
+                && effects
+                    .measure(&answer_messages(&input.system, &[], &asked), Some(&tools))?
+                    <= budget.input =>
         {
             input.current = asked;
             Some(tools)

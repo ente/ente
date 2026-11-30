@@ -406,3 +406,50 @@ fn the_follow_up_pass_extends_the_first_pass() {
         }
     }
 }
+
+#[test]
+fn memory_follows_the_declarations_in_every_format() {
+    let tools = crate::todo::chat_tools("Buy tea", &[]);
+    let memory = ChatMessage::new("system", "Conversation memory follows. The code is 123.");
+    let current = ChatMessage::new("user", "What is pending?");
+    let messages = vec![
+        ChatMessage::new("system", "Be concise."),
+        memory.clone(),
+        current.clone(),
+    ];
+    for format in FORMATS {
+        let prompt = crate::llm::render_native(format, messages.clone(), Some(&tools));
+        assert!(
+            prompt.find("save_to_do").unwrap() < prompt.find(&memory.content).unwrap(),
+            "{format:?}"
+        );
+    }
+    let messages = vec![ChatMessage::new("system", ""), memory.clone(), current];
+    let adapted =
+        super::super::tools::adapt_messages(None, messages, None, &|_| false, &Specials::default());
+    assert_eq!(adapted.len(), 2);
+    assert_eq!(adapted[0].content, format!("\n\n{}", memory.content));
+}
+
+#[test]
+fn a_memory_change_keeps_the_declarations_prefix() {
+    let tools = crate::todo::chat_tools("Buy tea", &["Buy milk"]);
+    for format in FORMATS {
+        let prompt = |memory| {
+            crate::llm::render_native(
+                format,
+                vec![
+                    ChatMessage::new("system", "Be concise."),
+                    ChatMessage::new("system", format!("Conversation memory follows. {memory}")),
+                    ChatMessage::new("user", "What is pending?"),
+                ],
+                Some(&tools),
+            )
+        };
+        let first = prompt("The code is 123.");
+        let second = prompt("The code is 456.");
+        let prefix = first.split_once("Conversation memory follows.").unwrap().0;
+        assert!(prefix.contains("save_to_do"));
+        assert!(second.starts_with(prefix), "{format:?}");
+    }
+}

@@ -44,7 +44,10 @@ enum Step {
     Say(&'static str, &'static str),
     Grounded(&'static str, &'static str, Note),
     RenameTask(&'static str, &'static str),
-    SwapSummary(&'static str),
+    SwapSummary {
+        memory: &'static str,
+        regenerate: bool,
+    },
     Summarize,
     UndoLast,
     Regenerate,
@@ -237,8 +240,14 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
             "What time does the East desk close according to the Office access note?",
             Note::Office,
         ),
-        Step::SwapSummary("The reservation code is ALOE-706."),
-        Step::SwapSummary("The reservation code is ALOE-927."),
+        Step::SwapSummary {
+            memory: "The reservation code is ALOE-706.",
+            regenerate: false,
+        },
+        Step::SwapSummary {
+            memory: "The reservation code is ALOE-927.",
+            regenerate: true,
+        },
         Step::Summarize,
         Step::Say(
             "after_summary",
@@ -275,6 +284,8 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
     let mut previous_list = None;
     let mut previous_chat = None;
     let mut previous_task_change = None;
+    let mut previous_summary_swap = None;
+    let mut first_prompt_tokens = 0;
     for (index, step) in steps.iter().enumerate() {
         let turn = index + 1;
         let mut candidates = GroundingCandidates::new(vec![], vec![], 0).unwrap();
@@ -301,12 +312,23 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
                 append(&mut path, "self", "Reply with the word ready.");
                 ("task_change", true)
             }
-            Step::SwapSummary(memory) => {
-                append(
-                    &mut path,
-                    "self",
-                    "What is the reservation code? Reply with the code only.",
-                );
+            Step::SwapSummary { memory, regenerate } => {
+                if *regenerate {
+                    // Keep the same question and tail so only the stored summary changes.
+                    if path.last().is_some_and(|uuid| {
+                        db.get_message(*uuid)
+                            .unwrap()
+                            .is_some_and(|message| message.sender == Sender::Other)
+                    }) {
+                        path.pop();
+                    }
+                } else {
+                    append(
+                        &mut path,
+                        "self",
+                        "What is the reservation code? Reply with the code only.",
+                    );
+                }
                 summary_swap = Some(*memory);
                 ("summary_swap", true)
             }
@@ -476,6 +498,31 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
             );
         }
         if let Some(pass) = passes.first() {
+            if index == 0 {
+                first_prompt_tokens = pass.prompt_tokens;
+            }
+            if label == "summarize" {
+                assert!(run.summarized, "step {turn} did not run summarization");
+            }
+            if label == "summary_swap" {
+                assert!(
+                    !run.summarized,
+                    "step {turn} ran summarization for a stored swap"
+                );
+                if cache_stats.rewindable {
+                    assert!(
+                        pass.reused >= first_prompt_tokens - 32,
+                        "step {turn} re-read the tool declarations"
+                    );
+                } else if let Some((last_turn, position)) = previous_summary_swap
+                    && last_turn + 1 == turn
+                {
+                    assert_eq!(
+                        pass.reused, position as i32,
+                        "step {turn} failed to reuse the summary divergence checkpoint"
+                    );
+                }
+            }
             if label == "regenerate" {
                 let limit = if cache_stats.rewindable { 1 } else { 8 };
                 assert!(
@@ -530,6 +577,17 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
         };
         previous_chat = if label == "chat" && calls.is_empty() {
             passes.first().map(|pass| (turn, pass.prompt_tokens))
+        } else {
+            None
+        };
+        previous_summary_swap = if label == "summary_swap" {
+            if !cache_stats.rewindable {
+                assert!(
+                    cache_stats.divergence.is_some(),
+                    "step {turn} did not retain a summary checkpoint"
+                );
+            }
+            cache_stats.divergence.map(|position| (turn, position))
         } else {
             None
         };
