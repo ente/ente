@@ -322,10 +322,21 @@ impl Effects for ScriptedEffects {
     }
 }
 
+pub enum Exchange {
+    Text {
+        user: &'static str,
+        reply: &'static str,
+    },
+    Tool {
+        user: &'static str,
+        calls: Vec<ToolCall>,
+    },
+}
+
 pub struct Script {
     pub name: &'static str,
     pub todos: &'static [&'static str],
-    pub history: &'static [(&'static str, &'static str)],
+    pub history: Vec<Exchange>,
     pub user: &'static str,
     pub passes: Vec<Pass>,
     pub stop: Option<StopPoint>,
@@ -339,9 +350,16 @@ impl Script {
             db.create_todo(title, None)?;
         }
         let mut chat = Chat::new(&db)?;
-        for (user, reply) in self.history {
-            chat.user(user)?;
-            chat.insert("other", reply)?;
+        for exchange in &self.history {
+            match exchange {
+                Exchange::Text { user, reply } => {
+                    chat.user(user)?;
+                    chat.insert("other", reply)?;
+                }
+                Exchange::Tool { user, calls } => {
+                    chat.send(user, calls)?;
+                }
+            }
         }
         chat.user(self.user)?;
         let snapshot = chat.snapshot()?;
@@ -406,7 +424,10 @@ pub fn scripts() -> Vec<Script> {
         Script {
             name: "plain reply",
             todos: &[],
-            history: &[("Hi", "Hello")],
+            history: vec![Exchange::Text {
+                user: "Hi",
+                reply: "Hello",
+            }],
             user: "How are you?",
             passes: vec![Pass {
                 text: "  I'm well. ",
@@ -422,7 +443,7 @@ pub fn scripts() -> Vec<Script> {
         Script {
             name: "save with a due date",
             todos: &[],
-            history: &[],
+            history: vec![],
             user: "Add buy milk tomorrow at 9am.",
             passes: vec![Pass {
                 calls: vec![call(
@@ -449,7 +470,7 @@ pub fn scripts() -> Vec<Script> {
         Script {
             name: "list with follow-up text",
             todos: &["Call Ana"],
-            history: &[],
+            history: vec![],
             user: "Show my tasks and add buy milk.",
             passes: vec![
                 list(),
@@ -472,7 +493,7 @@ pub fn scripts() -> Vec<Script> {
         Script {
             name: "stopped between passes",
             todos: &["Call Ana"],
-            history: &[],
+            history: vec![],
             user: "Show my tasks and add buy milk.",
             passes: vec![list()],
             stop: Some(StopPoint::Measure),
@@ -480,6 +501,26 @@ pub fn scripts() -> Vec<Script> {
                 reply_text: None,
                 tool_turn: None,
                 todos_after: vec![no_due("Call Ana")],
+            },
+        },
+        Script {
+            name: "retry after an applied change",
+            todos: &[],
+            history: vec![Exchange::Tool {
+                user: "Add buy milk.",
+                calls: vec![call(SAVE_TOOL, &[("title", text("Buy milk"))])],
+            }],
+            user: "Try again",
+            passes: vec![],
+            stop: None,
+            golden: Golden {
+                reply_text: Some("That action already succeeded.".into()),
+                tool_turn: Some(ToolTurnState {
+                    undo: Undo::None,
+                    confirm: Confirm::None,
+                    can_retry: true,
+                }),
+                todos_after: vec![no_due("Buy milk")],
             },
         },
     ]

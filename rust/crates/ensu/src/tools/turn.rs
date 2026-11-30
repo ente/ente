@@ -155,6 +155,7 @@ pub(crate) fn turn_tools<B: Backend>(
         tools: (!applied).then(|| tool::request(db, snapshot.todos(), request, zone)),
         history: history(db, messages)?,
         current_override: (!applied && request != user_text).then(|| request.to_owned()),
+        applied,
     })
 }
 
@@ -186,10 +187,7 @@ pub fn finish_reply<B: Backend>(
     finish_reply_inner(db, snapshot, text, attachments, tools, &|_, _| true, zone)
 }
 
-pub(crate) fn is_applied_retry<B: Backend>(
-    db: &ChatDb<B>,
-    snapshot: &ConversationSnapshot,
-) -> Result<bool> {
+fn is_applied_retry<B: Backend>(db: &ChatDb<B>, snapshot: &ConversationSnapshot) -> Result<bool> {
     let user_text = snapshot
         .messages()
         .last()
@@ -207,11 +205,17 @@ pub(crate) fn finish_reply_inner<B: Backend>(
     zone: &impl chrono::TimeZone,
 ) -> Result<FinishedReply> {
     if is_applied_retry(db, snapshot)? || tools.is_some_and(|tools| !tools.calls.is_empty()) {
-        let finished = apply_tool_calls(db, snapshot, tools, text, can_finish, zone)?;
-        db.tools_changed();
-        return Ok(finished);
+        return apply_tool_calls(db, snapshot, tools, text, can_finish, false, zone);
     }
     finish_plain_reply(db, snapshot, text, attachments)
+}
+
+pub(crate) fn finish_applied_retry<B: Backend>(
+    db: &ChatDb<B>,
+    snapshot: &ConversationSnapshot,
+    zone: &impl chrono::TimeZone,
+) -> Result<FinishedReply> {
+    apply_tool_calls(db, snapshot, None, "", &|_, _| true, true, zone)
 }
 
 pub(crate) fn finish_plain_reply<B: Backend>(
@@ -240,6 +244,7 @@ fn apply_tool_calls<B: Backend>(
     tools: Option<&ToolOutcome>,
     reply_text: &str,
     can_finish: &dyn Fn(&ToolOutcome, i64) -> bool,
+    require_applied: bool,
     zone: &impl chrono::TimeZone,
 ) -> Result<FinishedReply> {
     let created_at = db.now_us();
@@ -262,13 +267,16 @@ fn apply_tool_calls<B: Backend>(
         if tools.is_some_and(|outcome| !can_finish(outcome, created_at / 1000)) {
             return Err(Error::ConversationChanged);
         }
+        let (user_text, applied) = request_text(db, tx, snapshot.messages(), &request.text)?;
+        if require_applied && !applied {
+            return Err(Error::ConversationChanged);
+        }
         for (_, earlier) in db.turns_by_source::<_, TurnRecord>(tx, request.uuid)? {
             if undoable(db, tx, &earlier)? {
                 return Err(Refusal::EarlierReplyStands.into());
             }
         }
         withdraw_offers(db, tx, request.uuid)?;
-        let (user_text, applied) = request_text(db, tx, snapshot.messages(), &request.text)?;
         let (calls, mut text, todo) = if applied {
             (
                 Vec::new(),
@@ -297,6 +305,7 @@ fn apply_tool_calls<B: Backend>(
         let state = state(db, tx, &record)?;
         Ok((text, record, state))
     })?;
+    db.tools_changed();
     Ok(FinishedReply {
         message,
         tool_turn: Some(state),

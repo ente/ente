@@ -59,6 +59,7 @@ pub struct FinishedTurn {
 
 pub(super) enum ReplyMode<'a> {
     Plain,
+    AppliedRetry,
     ToolAware(Option<&'a crate::llm::ToolOutcome>),
 }
 
@@ -122,6 +123,7 @@ fn save_reply<B: Backend>(
     };
     let finished = match reply.mode {
         ReplyMode::Plain => crate::tools::turn::finish_plain_reply(db, snapshot, &text, Vec::new()),
+        ReplyMode::AppliedRetry => crate::tools::turn::finish_applied_retry(db, snapshot, zone),
         ReplyMode::ToolAware(outcome) => crate::tools::turn::finish_reply_inner(
             db,
             snapshot,

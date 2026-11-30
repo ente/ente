@@ -172,12 +172,7 @@ fn stop_keeps_only_streamed_text_until_the_turn_commits() {
             Some("Partial reply"),
         ),
         (StopAt::Finish, add, vec![save(SURE)], None),
-        (
-            StopAt::Done,
-            "Try again",
-            vec![partial()],
-            Some("Partial reply"),
-        ),
+        (StopAt::Done, "Try again", vec![], None),
         (
             StopAt::AfterCommit,
             add,
@@ -743,6 +738,56 @@ fn a_time_qualified_save_after_a_title_is_kept() {
             .text
             .contains("Saved “Save passwords”")
     );
+}
+
+#[test]
+fn applied_retries_skip_prompt_preparation_and_generation() {
+    let db = db();
+    let mut chat = Chat::new(&db);
+    chat.send("Add buy milk.", &save(SURE).calls);
+    chat.user("Try again");
+    let snapshot = chat.snapshot();
+    let mut effects = Fake::default();
+    effects.cancel_during_measure = true;
+    let turn = draft(&db, &snapshot, "Try again", 128)
+        .prepare(None, &mut effects)
+        .unwrap();
+    assert!(turn.messages().is_empty());
+
+    let mut runner = ScriptedRunner::new([]);
+    let (summary, events) = execute(&turn, &mut runner);
+    assert_eq!(summary.unwrap().generated_tokens, Some(0));
+    assert!(runner.seen.is_empty());
+    assert!(matches!(events.as_slice(), [GenerationEvent::Done { .. }]));
+
+    let finished = turn
+        .finish(&db, &snapshot, false, &zone())
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        finished.reply.message.text,
+        "That action already succeeded."
+    );
+    assert_eq!(db.list_todos().unwrap().len(), 1);
+}
+
+#[test]
+fn applied_retry_refuses_to_finish_if_the_change_was_undone() {
+    let db = db();
+    let mut chat = Chat::new(&db);
+    let original = chat.send("Add buy milk.", &save(SURE).calls);
+    chat.user("Try again");
+    let turn = prepare(&db, &chat.snapshot(), "Try again", false);
+    execute(&turn, &mut ScriptedRunner::new([])).0.unwrap();
+
+    tool_turn::undo(&db, original.reply.uuid).unwrap();
+    let current = chat.snapshot();
+    assert!(matches!(
+        turn.finish(&db, &current, false, &zone()),
+        Err(db::Error::ConversationChanged)
+    ));
+    assert!(db.list_todos().unwrap().is_empty());
+    assert!(!turn.is_saved());
 }
 
 #[test]

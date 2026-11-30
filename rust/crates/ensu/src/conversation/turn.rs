@@ -28,6 +28,7 @@ pub(crate) struct TurnTools {
     pub tools: Option<ToolRequest>,
     pub history: std::collections::HashMap<Uuid, ToolTurnHistory>,
     pub current_override: Option<String>,
+    pub applied: bool,
 }
 
 pub(crate) struct PreparedTurn {
@@ -49,20 +50,7 @@ pub(super) fn prepare_turn_with_anchor(
     anchor: Option<GroundingAnchor>,
     effects: &mut impl Effects,
 ) -> Result<PreparedTurn, PrepareError> {
-    effects.check_current()?;
-    validate_path(&input.messages)?;
-    if input
-        .messages
-        .first()
-        .is_some_and(|message| message.session_uuid != input.session)
-    {
-        return Err(Error::InvalidHistory.into());
-    }
-    let current = input.messages.last().ok_or(Error::InvalidHistory)?;
-    if current.sender != Sender::SelfUser || current.text != input.expected_user_text {
-        return Err(PrepareError::Stale);
-    }
-    let budget = resolve_generation_budget(input.context, input.output)?;
+    let budget = validate_turn(&input, effects)?;
     let asked = input
         .tools
         .current_override
@@ -151,6 +139,26 @@ pub(super) fn prepare_turn_with_anchor(
     })
 }
 
+fn validate_turn(
+    input: &TurnInput,
+    effects: &mut impl Effects,
+) -> Result<GenerationBudget, PrepareError> {
+    effects.check_current()?;
+    validate_path(&input.messages)?;
+    if input
+        .messages
+        .first()
+        .is_some_and(|message| message.session_uuid != input.session)
+    {
+        return Err(Error::InvalidHistory.into());
+    }
+    let current = input.messages.last().ok_or(Error::InvalidHistory)?;
+    if current.sender != Sender::SelfUser || current.text != input.expected_user_text {
+        return Err(PrepareError::Stale);
+    }
+    Ok(resolve_generation_budget(input.context, input.output)?)
+}
+
 pub struct TurnRequest {
     pub session: Uuid,
     pub system: String,
@@ -199,6 +207,7 @@ pub struct Turn {
     grounding: FittedGrounding,
     cache: Option<Arc<GroundingCache>>,
     tools: Option<ToolSession>,
+    applied_retry: bool,
     running: Mutex<()>,
     stopped: AtomicBool,
     job_id: AtomicI64,
@@ -211,21 +220,43 @@ impl<B: Backend> TurnDraft<'_, B> {
         cache: Option<Arc<GroundingCache>>,
         effects: &mut impl Effects,
     ) -> Result<Turn, PrepareError> {
-        let mut prepared = match &cache {
-            Some(cache) => cache.prepare_turn(self.input, effects)?,
-            None => prepare_turn(self.input, effects)?,
+        let applied_retry = self.input.tools.applied;
+        let (budget, grounding, request, result) = if applied_retry {
+            (
+                validate_turn(&self.input, effects)?,
+                FittedGrounding {
+                    history_included: false,
+                    context: None,
+                    repacked: false,
+                    evidence_tokens: 0,
+                },
+                None,
+                PreparationResult {
+                    messages: Vec::new(),
+                    prompt_tokens: 0,
+                    grounding_anchor: None,
+                    saved: false,
+                },
+            )
+        } else {
+            let mut prepared = match &cache {
+                Some(cache) => cache.prepare_turn(self.input, effects)?,
+                None => prepare_turn(self.input, effects)?,
+            };
+            let result = prepared.preparation.run(effects)?;
+            (prepared.budget, prepared.grounding, prepared.tools, result)
         };
-        let result = prepared.preparation.run(effects)?;
         effects.check_current()?;
-        let tools = prepared.tools.map(|request| ToolSession {
+        let tools = request.map(|request| ToolSession {
             follow_up: FollowUp::new(self.todos, self.db.now_ms(), request.quote_source.clone()),
             request,
         });
         Ok(Turn {
-            budget: prepared.budget,
-            grounding: prepared.grounding,
+            budget,
+            grounding,
             cache,
             tools,
+            applied_retry,
             running: Mutex::new(()),
             stopped: AtomicBool::new(false),
             job_id: AtomicI64::new(0),
@@ -323,6 +354,17 @@ impl Turn {
         let job_id = runner.job_id();
         self.job_id.store(job_id, Ordering::SeqCst);
         self.check_cancelled(runner)?;
+        if self.applied_retry {
+            let summary = GenerationSummary {
+                job_id,
+                prompt_tokens: Some(0),
+                generated_tokens: Some(0),
+                total_time_ms: None,
+                finish_reason: llm::FinishReason::Eog,
+                tools: None,
+            };
+            return Ok(self.complete(summary, sink));
+        }
         let max_tokens = self.budget.output as i32;
         let request = ChatRequest {
             messages: self.messages(),
@@ -380,11 +422,15 @@ impl Turn {
             }
         }
         self.check_cancelled(runner)?;
+        Ok(self.complete(summary, sink))
+    }
+
+    fn complete(&self, summary: GenerationSummary, sink: &mut dyn EventSink) -> GenerationSummary {
         sink.add(GenerationEvent::Done {
             summary: summary.clone(),
         });
         self.state().phase = TurnPhase::Completed(summary.tools.clone());
-        Ok(summary)
+        summary
     }
 
     pub fn stop(&self) {
@@ -420,20 +466,19 @@ impl Turn {
             phase,
             text,
         } = &mut *state;
-        let mode = if !stopped && matches!(phase, TurnPhase::Completed(_)) {
-            ReplyMode::ToolAware(phase.calls())
-        } else {
+        let mode = if stopped || !matches!(phase, TurnPhase::Completed(_)) {
             ReplyMode::Plain
+        } else if self.applied_retry {
+            ReplyMode::AppliedRetry
+        } else {
+            ReplyMode::ToolAware(phase.calls())
         };
         let text = text.trim();
-        if text.is_empty() && !prepared.is_saved() {
-            match mode {
-                ReplyMode::Plain => return Ok(None),
-                ReplyMode::ToolAware(None) if !tool_turn::is_applied_retry(db, snapshot)? => {
-                    return Ok(None);
-                }
-                _ => {}
-            }
+        if text.is_empty()
+            && !prepared.is_saved()
+            && matches!(mode, ReplyMode::Plain | ReplyMode::ToolAware(None))
+        {
+            return Ok(None);
         }
         let answer = self.answer(text, mode);
         let finished = self.save(db, snapshot, prepared, answer, zone)?;
