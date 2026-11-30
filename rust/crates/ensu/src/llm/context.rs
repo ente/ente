@@ -36,6 +36,9 @@ pub type ContextRef = Arc<Context>;
 #[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct PromptCacheStats {
     pub tokens: usize,
+    pub rewindable: bool,
+    pub checkpoints: usize,
+    pub checkpoint_bytes: usize,
 }
 
 impl Context {
@@ -124,9 +127,14 @@ impl Context {
     }
 
     pub fn prompt_cache_stats(&self) -> Result<PromptCacheStats, Error> {
-        self.worker.call(|context| {
+        let rewindable = self.supports_partial_prompt_reuse();
+        self.worker.call(move |context| {
+            let state = lock(&context.state);
             Ok(PromptCacheStats {
-                tokens: lock(&context.state).prompt_cache.tokens().len(),
+                tokens: state.prompt_cache.tokens().len(),
+                rewindable,
+                checkpoints: state.prompt_cache.checkpoint_count(),
+                checkpoint_bytes: state.prompt_cache.checkpoint_bytes(),
             })
         })
     }
@@ -402,9 +410,11 @@ impl LocalContext {
         let mut state = lock(&self.state);
         let ContextState { cell, prompt_cache } = &mut *state;
         cell.with_dependent_mut(|_owner, context| {
-            if context.ensure_context()? {
+            if context.get().is_err() {
                 prompt_cache.clear();
             }
+            context.ensure_context()?;
+            prompt_cache.sync(context.epoch());
             func(context, prompt_cache)
         })
     }

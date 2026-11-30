@@ -218,6 +218,8 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
         Step::Regenerate,
         Step::Say("list_then_act", "Show my open tasks and add buy coffee."),
         Step::Say("chat", "Say goodbye in three words."),
+        Step::Say("list", "Show my open tasks."),
+        Step::Say("chat", "Say hello in one word."),
         Step::RenameTask("Wash the car", "Wash the blue car"),
         Step::RenameTask("Wash the blue car", "Wash the red car"),
         Step::Grounded(
@@ -260,6 +262,7 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
         &json!({
             "model": model,
             "partial_prompt_reuse": context.supports_partial_prompt_reuse(),
+            "rewindable": context.prompt_cache_stats().unwrap().rewindable,
             "supports_tools": context.supports_tools(),
         }),
     );
@@ -269,6 +272,7 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
             .unwrap();
         path.push(message.uuid);
     };
+    let mut previous_list = None;
     for (index, step) in steps.iter().enumerate() {
         let turn = index + 1;
         let mut candidates = GroundingCandidates::new(vec![], vec![], 0).unwrap();
@@ -449,6 +453,8 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
             path.push(reply.message.uuid);
         }
         let state = finished.and_then(|reply| reply.tool_turn);
+        let cache_stats = context.prompt_cache_stats().unwrap();
+        let applied = state.is_some_and(|state| state.undo == Undo::Available);
         write_line(
             &mut output,
             &json!({
@@ -456,11 +462,48 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
                 "generated_tokens": run.summary.generated_tokens, "called": names,
                 "reply": finished.map(|reply| &reply.message.text),
                 "summarized": run.summarized,
-                "cache": context.prompt_cache_stats().unwrap(),
+                "cache": cache_stats,
                 "offered": state.is_some_and(|state| state.confirm == Confirm::Offered),
-                "applied": state.is_some_and(|state| state.undo == Undo::Available),
+                "applied": applied,
             }),
         );
+        if index == 0 && !cache_stats.rewindable {
+            assert!(
+                cache_stats.checkpoints > 0,
+                "first hybrid turn did not capture a checkpoint"
+            );
+        }
+        if let Some(pass) = passes.first() {
+            if label == "regenerate" {
+                let limit = if cache_stats.rewindable { 1 } else { 32 };
+                assert!(
+                    pass.redecoded <= limit,
+                    "step {turn} decoded {} tokens",
+                    pass.redecoded
+                );
+            }
+            if label == "same_grounding" {
+                assert!(
+                    pass.redecoded <= 64,
+                    "step {turn} decoded {} tokens",
+                    pass.redecoded
+                );
+            }
+            if label == "chat"
+                && let Some(previous_prompt) = previous_list
+            {
+                assert!(
+                    pass.reused >= previous_prompt - 32,
+                    "step {turn} reused {} tokens (previous list {previous_prompt})",
+                    pass.reused
+                );
+            }
+        }
+        previous_list = if !applied && names.contains(&todo::LIST_TOOL) {
+            passes.first().map(|pass| pass.prompt_tokens)
+        } else {
+            None
+        };
     }
     output.flush().unwrap();
     assert_eq!(

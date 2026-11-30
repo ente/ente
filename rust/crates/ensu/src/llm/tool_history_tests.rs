@@ -113,7 +113,7 @@ fn stored_multi_call_turns_render_each_gemma_response_with_its_own_call() {
                 &|_| true,
                 &Specials::new([]),
             );
-            let prompt = render_gemma("<bos>", &adapted, true);
+            let prompt = render_gemma("<bos>", &adapted, true).0;
             let mut suffix = String::new();
             if confidence < 0.9 {
                 suffix.push_str(if stage == 0 {
@@ -163,9 +163,9 @@ const FORMATS: [Format; 3] = [Format::Gemma, Format::Lfm, Format::Qwen];
 
 fn render_for(format: Format, messages: &[ChatMessage], add: bool) -> String {
     match format {
-        Format::Gemma => render_gemma("<bos>", messages, add),
-        Format::Lfm => render_lfm("<bos>", messages, add),
-        Format::Qwen => render_qwen(messages, add).unwrap(),
+        Format::Gemma => render_gemma("<bos>", messages, add).0,
+        Format::Lfm => render_lfm("<bos>", messages, add).0,
+        Format::Qwen => render_qwen(messages, add).unwrap().0,
     }
 }
 

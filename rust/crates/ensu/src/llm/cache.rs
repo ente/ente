@@ -1,18 +1,51 @@
 use llama_cpp_2::context::LlamaContext;
+use llama_cpp_2::context::session::{LlamaStateSeqFlags, SeqState};
 use llama_cpp_2::token::LlamaToken;
 
-#[derive(Default)]
-pub(super) struct PromptCache {
-    tokens: Vec<LlamaToken>,
+use super::memory::{can_hold_checkpoint, has_required_work_reserve};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Mark {
+    TurnStart,
 }
 
-impl PromptCache {
+struct Checkpoint<S> {
+    mark: Mark,
+    pos: usize,
+    prefix: [u8; 32],
+    bytes: usize,
+    state: S,
+}
+
+pub(super) struct PromptCache<S = SeqState> {
+    tokens: Vec<LlamaToken>,
+    epoch: u64,
+    checkpoints: Vec<Checkpoint<S>>,
+}
+
+impl<S> Default for PromptCache<S> {
+    fn default() -> Self {
+        Self {
+            tokens: Vec::new(),
+            epoch: 0,
+            checkpoints: Vec::new(),
+        }
+    }
+}
+
+impl<S> PromptCache<S> {
     pub(super) fn tokens(&self) -> &[LlamaToken] {
         &self.tokens
     }
 
     pub(super) fn clear(&mut self) {
         self.tokens.clear();
+        self.checkpoints.clear();
+    }
+
+    pub(super) fn truncate(&mut self, keep: usize) {
+        self.tokens.truncate(keep);
+        self.checkpoints.retain(|saved| saved.pos <= keep);
     }
 
     pub(super) fn extend(&mut self, tokens: &[LlamaToken]) {
@@ -23,28 +56,123 @@ impl PromptCache {
         self.tokens.push(token);
     }
 
-    pub(super) fn prepare(&mut self, kv: &mut impl KvStore, prompt: &[LlamaToken]) -> usize {
-        let mut keep = reusable_prefix_len(&self.tokens, prompt, kv.can_rewind());
-        if keep > 0 && keep < self.tokens.len() && !kv.remove_from(keep) {
-            keep = 0;
+    pub(super) fn sync(&mut self, epoch: u64) {
+        if self.epoch != epoch {
+            self.epoch = epoch;
+            self.checkpoints.clear();
         }
-        if keep == 0 {
-            kv.clear();
+    }
+
+    pub(super) fn checkpoint_count(&self) -> usize {
+        self.checkpoints.len()
+    }
+
+    pub(super) fn checkpoint_bytes(&self) -> usize {
+        self.checkpoints.iter().map(|saved| saved.bytes).sum()
+    }
+
+    pub(super) fn release_on_low_memory(&mut self, available: Option<u64>) {
+        if !has_required_work_reserve(available) {
+            self.checkpoints.clear();
         }
-        self.tokens.truncate(keep);
-        keep
+    }
+
+    pub(super) fn capture(
+        &mut self,
+        kv: &impl KvStore<State = S>,
+        mark: Mark,
+        available: Option<u64>,
+    ) {
+        let pos = self.tokens.len();
+        if pos == 0 || !kv.can_checkpoint() {
+            return;
+        }
+        self.release_on_low_memory(available);
+        let bytes = kv.state_size();
+        let prefix = prefix_hash(&self.tokens);
+        if bytes == 0
+            || self
+                .checkpoints
+                .iter()
+                .any(|saved| saved.mark == mark && saved.pos == pos && saved.prefix == prefix)
+        {
+            return;
+        }
+        self.checkpoints.retain(|saved| saved.mark != mark);
+        if !can_hold_checkpoint(bytes, self.checkpoint_bytes(), available) {
+            if !has_required_work_reserve(available.map(|free| free.saturating_sub(bytes as u64))) {
+                self.checkpoints.clear();
+            }
+            return;
+        }
+        if let Some(state) = kv.capture() {
+            self.checkpoints.push(Checkpoint {
+                mark,
+                pos,
+                prefix,
+                bytes,
+                state,
+            });
+        }
+    }
+
+    pub(super) fn prepare(
+        &mut self,
+        kv: &mut impl KvStore<State = S>,
+        prompt: &[LlamaToken],
+    ) -> usize {
+        let common = common_prefix(&self.tokens, prompt);
+        if common > 0 {
+            if common == self.tokens.len() {
+                return common;
+            }
+            if kv.can_rewind() {
+                if kv.remove_from(common) {
+                    self.truncate(common);
+                    return common;
+                }
+            } else if let Some(saved) = self
+                .checkpoints
+                .iter()
+                .filter(|saved| {
+                    saved.pos <= common && prefix_hash(&prompt[..saved.pos]) == saved.prefix
+                })
+                .max_by_key(|saved| saved.pos)
+                && kv.restore(&saved.state)
+                && kv.remove_from(saved.pos)
+            {
+                let keep = saved.pos;
+                self.truncate(keep);
+                return keep;
+            }
+        }
+        kv.clear();
+        self.clear();
+        0
     }
 }
 
 pub(super) trait KvStore {
+    type State;
+
     fn can_rewind(&self) -> bool;
+    fn can_checkpoint(&self) -> bool;
     fn remove_from(&mut self, pos: usize) -> bool;
     fn clear(&mut self);
+    fn state_size(&self) -> usize;
+    fn capture(&self) -> Option<Self::State>;
+    fn restore(&mut self, state: &Self::State) -> bool;
 }
 
 impl KvStore for LlamaContext<'_> {
+    type State = SeqState;
+
     fn can_rewind(&self) -> bool {
-        !self.model.is_recurrent() && !self.model.is_hybrid() && self.kv_cache_seq_pos_min(0) == 0
+        !self.can_checkpoint() && self.kv_cache_seq_pos_min(0) == 0
+    }
+
+    fn can_checkpoint(&self) -> bool {
+        self.model.is_recurrent() || self.model.is_hybrid()
     }
 
     fn remove_from(&mut self, pos: usize) -> bool {
@@ -54,25 +182,187 @@ impl KvStore for LlamaContext<'_> {
     fn clear(&mut self) {
         self.clear_kv_cache();
     }
+
+    fn state_size(&self) -> usize {
+        self.state_seq_get_size_ext(0, LlamaStateSeqFlags::PARTIAL_ONLY)
+    }
+
+    fn capture(&self) -> Option<SeqState> {
+        self.state_seq_get(0, LlamaStateSeqFlags::PARTIAL_ONLY).ok()
+    }
+
+    fn restore(&mut self, state: &SeqState) -> bool {
+        self.state_seq_set(state, 0).is_ok()
+    }
 }
 
-fn reusable_prefix_len(cached: &[LlamaToken], prompt: &[LlamaToken], can_rewind: bool) -> usize {
-    let keep = cached
+fn common_prefix(cached: &[LlamaToken], prompt: &[LlamaToken]) -> usize {
+    cached
         .iter()
         .zip(prompt)
         .take_while(|(cached, prompt)| cached == prompt)
         .count()
-        .min(prompt.len().saturating_sub(1));
-    if !can_rewind && keep < cached.len() {
-        0
-    } else {
-        keep
+        .min(prompt.len().saturating_sub(1))
+}
+
+fn prefix_hash(tokens: &[LlamaToken]) -> [u8; 32] {
+    let mut bytes = Vec::with_capacity(tokens.len().saturating_mul(4));
+    for token in tokens {
+        bytes.extend_from_slice(&token.0.to_le_bytes());
     }
+    ente_ensu_crypto::sha256(&bytes)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Debug, PartialEq, Eq)]
+    enum Operation {
+        Restore(usize),
+        RemoveFrom(usize),
+        Clear,
+    }
+
+    #[derive(Default)]
+    struct FakeKv {
+        rewindable: bool,
+        checkpoint: Option<usize>,
+        fail_restore: bool,
+        fail_trim: bool,
+        operations: Vec<Operation>,
+    }
+
+    impl KvStore for FakeKv {
+        type State = usize;
+
+        fn can_rewind(&self) -> bool {
+            self.rewindable
+        }
+        fn can_checkpoint(&self) -> bool {
+            !self.rewindable
+        }
+        fn state_size(&self) -> usize {
+            usize::from(self.checkpoint.is_some())
+        }
+        fn capture(&self) -> Option<usize> {
+            self.checkpoint
+        }
+        fn restore(&mut self, state: &usize) -> bool {
+            self.operations.push(Operation::Restore(*state));
+            !self.fail_restore
+        }
+        fn remove_from(&mut self, pos: usize) -> bool {
+            self.operations.push(Operation::RemoveFrom(pos));
+            !self.fail_trim
+        }
+        fn clear(&mut self) {
+            self.operations.push(Operation::Clear);
+        }
+    }
+
+    fn hybrid_cache() -> (PromptCache<usize>, FakeKv) {
+        let mut cache = PromptCache::default();
+        let kv = FakeKv {
+            checkpoint: Some(2),
+            ..Default::default()
+        };
+        cache.extend(&tokens(&[1, 2]));
+        cache.capture(&kv, Mark::TurnStart, None);
+        cache.extend(&tokens(&[3, 4, 5]));
+        (cache, kv)
+    }
+
+    #[test]
+    fn append_keeps_everything() {
+        let (mut cache, mut kv) = hybrid_cache();
+        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2, 3, 4, 5, 6])), 5);
+        assert!(kv.operations.is_empty());
+        assert_eq!(cache.checkpoint_count(), 1);
+    }
+
+    #[test]
+    fn a_valid_checkpoint_is_restored_then_trimmed() {
+        let (mut cache, mut kv) = hybrid_cache();
+        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2, 3, 9])), 2);
+        assert_eq!(
+            kv.operations,
+            [Operation::Restore(2), Operation::RemoveFrom(2)]
+        );
+        assert_eq!(cache.tokens(), tokens(&[1, 2]));
+        assert_eq!(cache.checkpoint_count(), 1);
+    }
+
+    #[test]
+    fn a_checkpoint_beyond_the_common_prefix_is_never_used() {
+        let (mut cache, mut kv) = hybrid_cache();
+        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 9, 2])), 0);
+        assert_eq!(kv.operations, [Operation::Clear]);
+        assert_eq!(cache.checkpoint_count(), 0);
+    }
+
+    #[test]
+    fn a_changed_prefix_is_rejected_by_identity() {
+        let (mut cache, mut kv) = hybrid_cache();
+        cache.tokens[0] = LlamaToken(10);
+        assert_eq!(cache.prepare(&mut kv, &tokens(&[10, 2, 3, 9])), 0);
+        assert_eq!(kv.operations, [Operation::Clear]);
+    }
+
+    #[test]
+    fn a_failed_restore_or_trim_clears_everything() {
+        for fail_restore in [true, false] {
+            let (mut cache, mut kv) = hybrid_cache();
+            kv.fail_restore = fail_restore;
+            kv.fail_trim = !fail_restore;
+            assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2, 3, 9])), 0);
+            assert_eq!(kv.operations.last(), Some(&Operation::Clear));
+            assert!(cache.tokens().is_empty());
+            assert_eq!(cache.checkpoint_count(), 0);
+        }
+    }
+
+    #[test]
+    fn clear_truncate_and_a_new_epoch_drop_checkpoints() {
+        for method in 0..3 {
+            let (mut cache, _) = hybrid_cache();
+            match method {
+                0 => cache.clear(),
+                1 => cache.truncate(1),
+                _ => cache.sync(1),
+            }
+            assert_eq!(cache.checkpoint_count(), 0);
+        }
+    }
+
+    #[test]
+    fn rewindable_models_store_nothing() {
+        let (mut cache, _) = hybrid_cache();
+        cache.sync(1);
+        let kv = FakeKv {
+            rewindable: true,
+            checkpoint: Some(cache.tokens().len()),
+            ..Default::default()
+        };
+        cache.capture(&kv, Mark::TurnStart, None);
+        assert_eq!(cache.checkpoint_count(), 0);
+    }
+
+    #[test]
+    fn an_empty_token_list_still_clears_the_kv() {
+        let (mut cache, mut kv) = hybrid_cache();
+        cache.clear();
+        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2])), 0);
+        assert_eq!(kv.operations, [Operation::Clear]);
+    }
+
+    #[test]
+    fn checkpoints_are_dropped_when_the_reserve_would_fail() {
+        let (mut cache, kv) = hybrid_cache();
+        cache.capture(&kv, Mark::TurnStart, Some(0));
+        assert_eq!(cache.checkpoint_count(), 0);
+        assert_eq!(cache.tokens().len(), 5);
+    }
 
     fn tokens(ids: &[i32]) -> Vec<LlamaToken> {
         ids.iter().copied().map(LlamaToken).collect()
@@ -138,6 +428,7 @@ mod tests {
             prompt.push(LlamaToken(cached[prefix % cached.len()].0 + 1));
             let mut reused = PromptCache {
                 tokens: cached.clone(),
+                ..Default::default()
             };
             assert_eq!(reused.prepare(&mut restored, &prompt), expected);
             assert_eq!(reused.tokens().len(), expected);
@@ -221,7 +512,17 @@ mod tests {
         ] {
             for (can_rewind, expected) in [(true, rewind), (false, append_only)] {
                 assert_eq!(
-                    reusable_prefix_len(&tokens(&cached), &tokens(&prompt), can_rewind),
+                    PromptCache {
+                        tokens: tokens(&cached),
+                        ..Default::default()
+                    }
+                    .prepare(
+                        &mut FakeKv {
+                            rewindable: can_rewind,
+                            ..Default::default()
+                        },
+                        &tokens(&prompt)
+                    ),
                     expected,
                     "cached={cached:?}, prompt={prompt:?}, can_rewind={can_rewind}"
                 );

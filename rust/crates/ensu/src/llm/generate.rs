@@ -1,4 +1,4 @@
-use super::cache::PromptCache;
+use super::cache::{Mark, PromptCache};
 use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::LlamaModel;
@@ -530,6 +530,7 @@ impl GenerationJob<'_> {
                 cache.prompt.clear();
                 return Err(err);
             }
+            cache.prompt.sync(ctx.epoch());
             cache.prompt.push(token);
 
             logits_index = 0;
@@ -717,6 +718,13 @@ pub(super) struct Tail {
     tokens: Vec<LlamaToken>,
 }
 
+fn token_mark(model: &LlamaModel, text: &str, tokens: &[LlamaToken], at: usize) -> Option<usize> {
+    let suffix = model
+        .vocab()
+        .tokenize(text.get(at..)?.as_bytes(), false, true);
+    (!suffix.is_empty() && tokens.ends_with(&suffix)).then(|| tokens.len() - suffix.len())
+}
+
 pub(super) fn generate_pass(
     context: &LocalContext,
     request: ChatRequest,
@@ -821,6 +829,7 @@ pub(super) fn generate_pass(
                 tool_request.as_ref(),
                 context.specials.get_or_init(|| vocab::specials(ctx.model)),
             )?;
+            let marks = built.marks;
             let prompt = built.text;
             let mut banned = Vec::new();
             if let Some(format) = built.native_format
@@ -903,7 +912,12 @@ pub(super) fn generate_pass(
                     return Err(Error::InvalidInput("Context batch size is 0".to_string()));
                 }
 
+                let turn_start = marks
+                    .turn_start
+                    .filter(|_| ctx.can_checkpoint_partially())
+                    .and_then(|at| token_mark(ctx.model, &prompt, &prompt_tokens, at));
                 let keep = prompt_cache.prepare(ctx.get_mut()?, &prompt_tokens);
+                prompt_cache.release_on_low_memory(ctx.available_memory());
                 let allow_gpu = !cfg!(target_os = "ios")
                     || ctx.can_checkpoint_partially()
                     || prompt_tokens.len() - keep >= MIN_GPU_PROMPT_TOKENS;
@@ -917,6 +931,9 @@ pub(super) fn generate_pass(
                 let mut logits_index: i32 = 0;
                 while token_offset < prompt_tokens.len() {
                     check_cancelled(&cancel_flag)?;
+                    let stop = turn_start
+                        .filter(|&pos| pos > token_offset)
+                        .unwrap_or(prompt_tokens.len());
                     let decoded = ctx.run(
                         allow_gpu,
                         ExecutionState::Replay {
@@ -926,7 +943,7 @@ pub(super) fn generate_pass(
                         },
                         |ctx, batch_size, synchronize| {
                             check_cancelled(&cancel_flag)?;
-                            let end = (token_offset + batch_size).min(prompt_tokens.len());
+                            let end = (token_offset + batch_size).min(stop);
                             let chunk = &prompt_tokens[token_offset..end];
                             let mut batch = token_batch(
                                 chunk,
@@ -948,7 +965,11 @@ pub(super) fn generate_pass(
                         }
                     };
                     let chunk = &prompt_tokens[token_offset..end];
+                    prompt_cache.sync(ctx.epoch());
                     prompt_cache.extend(chunk);
+                    if turn_start == Some(end) {
+                        prompt_cache.capture(ctx.get()?, Mark::TurnStart, ctx.available_memory());
+                    }
 
                     if end == prompt_tokens.len() {
                         logits_index = (chunk.len() - 1) as i32;
