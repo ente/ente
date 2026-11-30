@@ -265,7 +265,6 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     _isTokenUnavailable = false;
     await _preferences.clear();
     await _secureStorage.deleteAll();
-    await LockScreenSettings.instance.clear();
     _key = null;
     _secretKey = null;
     _volatilePassword = null;
@@ -355,6 +354,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     } else {
       await _preferences.setBool("auto_logout", true);
     }
+    await LockScreenSettings.instance.clearAfterLogout();
   }
 
   Future<void> _clearTempFolderOnLogout() async {

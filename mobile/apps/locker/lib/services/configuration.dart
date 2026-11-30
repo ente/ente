@@ -99,7 +99,6 @@ class Configuration extends BaseConfiguration
   Future<void> logout({bool autoLogout = false}) async {
     CollectionService.instance.clearCache();
     FavoritesService.instance.clearCache();
-    await LockScreenSettings.instance.clear();
     await super.logout(autoLogout: autoLogout);
     clearAuthenticatedSession();
     try {
@@ -107,5 +106,6 @@ class Configuration extends BaseConfiguration
     } catch (e, s) {
       _logger.warning('Failed to clear offline file copies on logout', e, s);
     }
+    await LockScreenSettings.instance.clearAfterLogout();
   }
 }

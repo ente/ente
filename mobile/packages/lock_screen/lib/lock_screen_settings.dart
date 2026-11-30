@@ -12,6 +12,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:local_auth/local_auth.dart";
+import "package:logging/logging.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 enum LockMethod { device, pin, password }
@@ -28,6 +29,7 @@ class LockScreenSettings extends ChangeNotifier {
 
   static const configKey = "lock_config";
   static const stateKey = "lock_state";
+  static const _pendingLogoutCleanup = "lock_pending_logout_cleanup";
   static const keyHideAppContent = "ls_hide_app_content";
   static const keyShowOfflineModeWarning = "ls_show_offline_mode_warning";
   static const String kIsLightMode = "is_light_mode";
@@ -109,11 +111,13 @@ class LockScreenSettings extends ChangeNotifier {
   Future<void> _load() async {
     await _waitForForeground();
     // Keychain entries survive uninstall, so clear them after a reinstall.
-    if (!_host.isLoggedIn() && !_hasOptedForOfflineMode) {
+    final pendingCleanup = _preferences.getBool(_pendingLogoutCleanup) ?? false;
+    if (pendingCleanup || (!_host.isLoggedIn() && !_hasOptedForOfflineMode)) {
       await _clear();
       for (final key in _legacyPreferenceKeys) {
         await _preferences.remove(key);
       }
+      if (pendingCleanup) await _preferences.remove(_pendingLogoutCleanup);
       return;
     }
     final config = await _storage.readChecked(key: configKey);
@@ -240,7 +244,19 @@ class LockScreenSettings extends ChangeNotifier {
     }
   }
 
-  Future<void> clear() => _serialize(_clear);
+  Future<void> clearAfterLogout() => _serialize(() async {
+    try {
+      await _clear();
+    } catch (error, stack) {
+      Logger(
+        "LockScreenSettings",
+      ).warning("Deferring lock cleanup after logout", error, stack);
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool(_pendingLogoutCleanup, true);
+      _resetLock();
+      _loaded = false;
+    }
+  });
 
   Future<void> _clear() async {
     for (final key in _legacySecureKeys) {
@@ -248,6 +264,10 @@ class LockScreenSettings extends ChangeNotifier {
     }
     await _storage.deleteChecked(key: stateKey);
     await _storage.deleteChecked(key: configKey);
+    _resetLock();
+  }
+
+  void _resetLock() {
     _state = const _LockState();
     _updateConfig(const _LockConfig());
   }
@@ -281,37 +301,40 @@ class LockScreenSettings extends ChangeNotifier {
     return _preferences.getBool(keyHideAppContent) ?? _hideAppContentDefault;
   }
 
-  Future<bool> shouldShowLockScreen() => _serialize(() async {
-    if (!_loaded) {
-      await _load();
-      _loaded = true;
-    }
-    return getIsAppLockSet();
-  });
+  Future<T> _withLoadedLock<T>(FutureOr<T> Function() operation) =>
+      _serialize(() async {
+        if (!_loaded) {
+          await _load();
+          _loaded = true;
+        }
+        return operation();
+      });
+
+  Future<bool> shouldShowLockScreen() => _withLoadedLock(getIsAppLockSet);
 
   LockMethod? get lockMethod => _config.method;
 
   bool getIsAppLockSet() => _config.method != null;
 
-  Future<void> setAutoLockTime(Duration duration) => _serialize(
+  Future<void> setAutoLockTime(Duration duration) => _withLoadedLock(
     () => _setConfig(_config.withAutoLock(duration.inMilliseconds)),
   );
 
   int getAutoLockTime() => _config.autoLockMs;
 
   Future<void> setPin(String pin) =>
-      _serialize(() => _setSecret(LockMethod.pin, pin));
+      _withLoadedLock(() => _setSecret(LockMethod.pin, pin));
 
   Future<void> setPassword(String password) =>
-      _serialize(() => _setSecret(LockMethod.password, password));
+      _withLoadedLock(() => _setSecret(LockMethod.password, password));
 
-  Future<void> useDeviceLock() => _serialize(
+  Future<void> useDeviceLock() => _withLoadedLock(
     () => _replaceLock(
       _LockConfig(method: LockMethod.device, autoLockMs: _config.autoLockMs),
     ),
   );
 
-  Future<void> removeLock() => _serialize(
+  Future<void> removeLock() => _withLoadedLock(
     () => _replaceLock(_LockConfig(autoLockMs: _config.autoLockMs)),
   );
 
@@ -350,7 +373,7 @@ class LockScreenSettings extends ChangeNotifier {
   // The try is counted before the slow hash runs, so closing the app during
   // the check does not undo it.
   Future<bool> verifySecret(String secret) =>
-      _serialize(() => _verifySecret(secret));
+      _withLoadedLock(() => _verifySecret(secret));
 
   bool get canAttempt => !shouldLogOut && cooldownRemaining() == Duration.zero;
 
