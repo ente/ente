@@ -47,7 +47,6 @@ import CheckoutDialog from "./CheckoutDialog";
 import type { CheckoutProgress } from "./CheckoutProgressContent";
 import CoverTypeDialog from "./CoverTypeDialog";
 import DesktopEditingDialog from "./DesktopEditingDialog";
-import EditorIconButton from "./EditorIconButton";
 import {
     EDITOR_HEADER_HEIGHT,
     EDITOR_PANEL_BOTTOM_INSET,
@@ -55,7 +54,7 @@ import {
     EDITOR_PANEL_SX,
     MOBILE_QUERY,
 } from "./editorLayout";
-import { ArrowRightIcon, DownloadIcon, EditIcon } from "./icons";
+import { ArrowRightIcon, EditIcon } from "./icons";
 import PrintValidationDialog, {
     type PrintValidation,
 } from "./PrintValidationDialog";
@@ -542,24 +541,7 @@ function ResultsPage({
                     }}
                 >
                     <ResetBookButton disabled={busy} />
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        <EditorIconButton
-                            label={
-                                exportProgress === null
-                                    ? "Download PDF"
-                                    : `Preparing PDF… ${exportProgress}%`
-                            }
-                            disabled={busy || pages.length === 0}
-                            onClick={() => requestBook("download")}
-                        >
-                            {exportProgress === null ? (
-                                <DownloadIcon />
-                            ) : (
-                                <CircularProgress size={20} color="inherit" />
-                            )}
-                        </EditorIconButton>
-                        {primaryAction}
-                    </Box>
+                    {primaryAction}
                 </Box>
             )}
 

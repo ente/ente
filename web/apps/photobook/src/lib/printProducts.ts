@@ -51,7 +51,8 @@ export const PRINT_BINDINGS = [
 
 export function getPrintBindingLabel(binding: PrintBinding) {
     const inches = (BOOK_SIZE_MM / 25.4).toFixed(1);
-    return `${binding} (${inches} x ${inches}")`;
+    const price = binding === "Softcover" ? 49 : 99;
+    return `${binding} (${inches} x ${inches}") · $${price}`;
 }
 
 export function getSpineTitle(title?: string) {
