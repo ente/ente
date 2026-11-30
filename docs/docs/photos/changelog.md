@@ -7,6 +7,71 @@ description: Release notes of recent updates to Ente Photos mobile and desktop a
 
 A short summary list of changes to the Ente Photos mobile and desktop apps. For a more descriptive list with screenshots and blog post links, see the [news](https://ente.com/news).
 
+## v2.0.0 (desktop) - Nov 2026
+
+- Added a Feed for shared photos, likes, and comments.
+- Refreshed the album cover picker and added covers to album and person headers.
+- Create albums directly from the sidebar. 
+- Added filename sorting within albums.
+- Open maps from albums and click a place to see its photos.
+- Added searchable album overviews with filters, shortcuts, and back navigation.
+- Refreshed the album-sharing dialogs and panels.
+- Updated the password authentication dialog to match the new album dialog.
+- Fixed caption compatibility when importing and exporting photos.
+- Added a date scrubber to jump through the All view.
+- Fixed dates and times not following the selected app language. - @y9ndra
+- Clarified download errors and fixed incomplete streamed downloads being reported as finished.
+- File downloads, ZIP downloads, and desktop saves now show progress based on bytes transferred.
+- Protected photos in hidden albums during duplicate cleanup.
+- Switched the desktop app to Electron’s built-in protocol handler.
+- Upload directly into empty albums and delete empty albums in bulk from their overview.
+- Clarified the message for expired sign-in attempts.
+- Fixed export folder names for albums with special characters. - @Sriram-PR
+- Refreshed family invitations, member actions, and storage-limit controls.
+- Updated video processing to FFmpeg 9.0.2, with native Windows ARM64 support.
+- Fixed video preview generation when temporary folder paths contain spaces.
+- Added "(Ignored)" labels for ignored people in File Info.
+- Refreshed the file info and EXIF panes with island styling and clearer controls.
+- Updated person ordering in File Info to match the mobile app.
+- Improved date detection in filenames with sequence numbers. (@laurenspriem)
+- Use earlier file creation dates as a fallback for desktop imports.
+- Improved gallery loading placeholders and refreshed the welcome screen.
+- Redesigned photo search with a keyboard shortcut and suggestions and results grouped by category.
+- Simplified the Hidden and Archive overviews.
+- Fixed issues with edited photo locations.
+- Filter photos by multiple people.
+- Added a collapsible navigation rail.
+- Stacked notifications to prevent overlap.
+- Fixed the window opening off-screen when the display it was last on is no longer connected. - @y9ndra
+- Added a prompt to enable machine learning when opening People.
+- Added a searchable People overview with more detected faces and refreshed face-naming and suggestion dialogs.
+- Redesigned the photo editor with a larger preview and updated controls.
+- Added photo editor filter presets with thumbnail previews and full-resolution exports.
+- Added a searchable Places view with photo covers for locations and refreshed the map tools.
+- Redesigned the plan picker in sign-up and Settings, with clearer monthly and yearly pricing.
+- Fixed prefix searches matching inside words.
+- Manage public links in the new Links view, including passwords, sharing settings, and covers.
+- Prevented saving recovery keys before they finish loading.
+- Made album and photo selection controls fit narrow windows.
+- Fixed searches for Sunday or midnight not showing a date suggestion. - @y9ndra
+- Redesigned Settings with a two-panel layout.
+- Added search to Settings.
+- Clarified the storage-limit error when favoriting a shared photo.
+- Fixed Shift selection getting stuck after switching windows. - @adnanadil377
+- Renamed “Faster uploads” to “Smart routing.”
+- Refreshed the Large Files and Duplicates review screens.
+- Added support for Tatar translations.
+- Restricted access to temporary media files.
+- Added a transparency grid background for photos in viewer (@mohdsultan18).
+- Fixed failed uploads being shown as skipped and highlighted failures in red.
+- Upload progress reaches 100% when the upload finishes.
+- Disabled viewer shortcuts while the album picker is open.
+- Redesigned the photo viewer and refreshed its dialogs.
+- Fixed the wrong photo appearing after moving an item to Trash.
+- Fixed viewer crashes when uploads change the gallery.
+- Fixed manual uploads being cancelled when a new file appeared in a watched folder.
+- Add volume slider to web video player controls (@mohdsultan18)
+
 ## v1.3.71 (mobile) - Nov 2026
 
 - **Review old photos, reclaim space.** Signed-in users can swipe through their gallery month by month and mark photos for deletion. Open **Old photos** from **Settings → Free up space** or jump straight in from What’s New.
