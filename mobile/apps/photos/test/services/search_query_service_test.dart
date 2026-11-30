@@ -212,11 +212,18 @@ void main() {
     for (final query in ["beach", "2023", "bear"]) {
       expect(await search.getFacesIfNameMatches(query), isEmpty);
     }
-    // A name match goes on to load faces from the ML DB, which tests lack.
+    // A name match goes on to getAllFace, which fails only because tests have
+    // no ML DB. That error proves the gate passed the query through.
     for (final query in ["b", "BEA", "İLK"]) {
       await expectLater(
         search.getFacesIfNameMatches(query),
-        throwsA(isA<StateError>()),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            "message",
+            "MLDataDB.initialize must be called before use",
+          ),
+        ),
         reason: query,
       );
     }
