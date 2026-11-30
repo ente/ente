@@ -1,5 +1,6 @@
 import {
     getPrintBindingLabel,
+    PRINT_BINDING_PRICES,
     PRINT_BINDINGS,
     type PrintBinding,
 } from "@/lib/printProducts";
@@ -92,7 +93,36 @@ export default function CoverTypeDialog({
                         <FormControlLabel
                             key={option}
                             value={option}
-                            label={getPrintBindingLabel(option)}
+                            label={
+                                <Box
+                                    sx={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "space-between",
+                                        gap: 2,
+                                    }}
+                                >
+                                    <Box component="span">
+                                        {getPrintBindingLabel(option)}
+                                    </Box>
+                                    <Box
+                                        component="span"
+                                        sx={{
+                                            flexShrink: 0,
+                                            px: 1,
+                                            py: 0.25,
+                                            borderRadius: "6px",
+                                            bgcolor: toolbarColors.control,
+                                            color: toolbarColors.text,
+                                            fontSize: 13,
+                                            fontWeight: 600,
+                                            fontVariantNumeric: "tabular-nums",
+                                        }}
+                                    >
+                                        ${PRINT_BINDING_PRICES[option]}
+                                    </Box>
+                                </Box>
+                            }
                             control={
                                 <Radio
                                     disableRipple
@@ -102,8 +132,13 @@ export default function CoverTypeDialog({
                             sx={{
                                 m: 0,
                                 py: 0.5,
+                                pr: 1.5,
                                 borderRadius: "12px",
                                 bgcolor: toolbarColors.background,
+                                "& .MuiFormControlLabel-label": {
+                                    flex: 1,
+                                    minWidth: 0,
+                                },
                                 "&:has(input:focus-visible)": {
                                     outline: `2px solid ${accentGreen}`,
                                     outlineOffset: 2,

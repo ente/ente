@@ -49,10 +49,14 @@ export const PRINT_BINDINGS = [
     "Softcover",
 ] as const satisfies readonly PrintBinding[];
 
+export const PRINT_BINDING_PRICES: Record<PrintBinding, number> = {
+    Layflat: 99,
+    Softcover: 49,
+};
+
 export function getPrintBindingLabel(binding: PrintBinding) {
     const inches = (BOOK_SIZE_MM / 25.4).toFixed(1);
-    const price = binding === "Softcover" ? 49 : 99;
-    return `${binding} (${inches} x ${inches}") · $${price}`;
+    return `${binding} (${inches} x ${inches}")`;
 }
 
 export function getSpineTitle(title?: string) {
