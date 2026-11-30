@@ -111,17 +111,15 @@ func (c *UserController) SendEmailOTT(context *gin.Context, email string, purpos
 		return stacktrace.Propagate(err, "")
 	}
 	app := auth.GetApp(context)
-	otts, latest, err := c.UserAuthRepo.GetValidOTTs(emailHash, app)
+	otts, latest, err := c.UserAuthRepo.GetRecentOTTs(emailHash, app)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if !config.IsRateLimitDisabled() && latest > time.Microseconds()-OTTResendCooldownInMicroSeconds {
+	if latest > time.Microseconds()-OTTResendCooldownInMicroSeconds {
 		return nil
 	}
 	if len(otts) >= OTTActiveCodeLimit {
-		alertMsg := fmt.Sprintf("Too many OTT requests for %s in %d minutes",
-			emailUtil.GetMaskedEmailWithHint(email),
-			OTTValidityDurationInMicroSeconds/(60*1000000))
+		alertMsg := fmt.Sprintf("Too many OTT requests for %s in the last 24 hours", emailUtil.GetMaskedEmailWithHint(email))
 		go c.DiscordController.NotifyPotentialAbuse(alertMsg)
 		return stacktrace.Propagate(ente.ErrTooManyBadRequest, "too many OTT requests")
 	}

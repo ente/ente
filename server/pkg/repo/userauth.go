@@ -52,8 +52,8 @@ func (repo *UserAuthRepository) RemoveOTT(emailHash string, ott string, app ente
 }
 
 func (repo *UserAuthRepository) RemoveExpiredOTTs() error {
-	_, err := repo.DB.Exec(`DELETE FROM otts WHERE expiration_time <= $1`,
-		time.Microseconds())
+	_, err := repo.DB.Exec(`DELETE FROM otts WHERE creation_time <= $1`,
+		time.MicrosecondsBeforeDays(1))
 	return stacktrace.Propagate(err, "")
 }
 
@@ -105,9 +105,9 @@ func (repo *UserAuthRepository) GetAppsForUser(userID int64) ([]ente.App, error)
 	return apps, nil
 }
 
-func (repo *UserAuthRepository) GetValidOTTs(emailHash string, app ente.App) ([]string, int64, error) {
-	rows, err := repo.DB.Query(`SELECT ott, creation_time FROM otts WHERE email_hash = $1 AND app = $2 AND expiration_time > $3`,
-		emailHash, app, time.Microseconds())
+func (repo *UserAuthRepository) GetRecentOTTs(emailHash string, app ente.App) ([]string, int64, error) {
+	rows, err := repo.DB.Query(`SELECT ott, creation_time FROM otts WHERE email_hash = $1 AND app = $2 AND creation_time > $3`,
+		emailHash, app, time.MicrosecondsBeforeDays(1))
 	if err != nil {
 		return nil, 0, stacktrace.Propagate(err, "")
 	}
@@ -116,16 +116,16 @@ func (repo *UserAuthRepository) GetValidOTTs(emailHash string, app ente.App) ([]
 	var latest int64
 	for rows.Next() {
 		var ott string
-		var createdAt int64
-		err := rows.Scan(&ott, &createdAt)
+		var creationTime int64
+		err := rows.Scan(&ott, &creationTime)
 		if err != nil {
 			return otts, latest, stacktrace.Propagate(err, "")
 		}
 		otts = append(otts, ott)
-		latest = max(latest, createdAt)
+		latest = max(latest, creationTime)
 	}
 
-	return otts, latest, rows.Err()
+	return otts, latest, nil
 }
 
 func (repo *UserAuthRepository) ReserveOTTVerificationAttempt(emailHash string, app ente.App, submittedOTT string, limit int) ([]string, bool, error) {
