@@ -399,7 +399,7 @@ pub(super) fn command_clauses<'a>(text: &'a str, todos: &[Todo]) -> Vec<CommandC
                 .zip(span)
                 .all(|(word, (_, _, token))| word == token)
             {
-                named.push(span[0].0..span[span.len() - 1].1);
+                named.push((span[0].0..span[span.len() - 1].1, todo.is_open()));
             }
         }
     }
@@ -410,12 +410,12 @@ pub(super) fn command_clauses<'a>(text: &'a str, todos: &[Todo]) -> Vec<CommandC
         };
         let clause = &text[start..end];
         let in_title = clause.to_ascii_lowercase().find(command).is_some_and(|at| {
-            named.iter().any(|range| {
+            named.iter().any(|(range, open)| {
                 range.start < start
                     && range.end >= start + at + command.len()
                     && (range.end >= end
                         || (content_words(&text[range.end..end]).is_empty()
-                            && !super::timing::mentions_time(&text[range.end..end])))
+                            && (*open || !super::timing::mentions_time(&text[range.end..end]))))
             })
         });
         parsed.push(CommandClause {
@@ -425,6 +425,36 @@ pub(super) fn command_clauses<'a>(text: &'a str, todos: &[Todo]) -> Vec<CommandC
         });
     }
     parsed
+}
+
+pub(super) fn fragment_of_named_task(title: &str, text: &str, todos: &[Todo]) -> bool {
+    let fragment = words(title);
+    if fragment.is_empty() {
+        return false;
+    }
+    let said = words(text);
+    todos.iter().filter(|todo| todo.is_open()).any(|todo| {
+        let name = words(&todo.title);
+        fragment.iter().all(|word| name.contains(word))
+            && name.iter().any(|word| !fragment.contains(word))
+            && said.windows(name.len()).any(|span| span == name)
+    })
+}
+
+static ITEM_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^[ \t]*(?:[-*+•]|[0-9]+[.)]|\([0-9]+\))[ \t]+\S").unwrap());
+static ITEM_SEPARATOR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)[,;\r\n、，&]|\b(?:and|then)\b").unwrap());
+
+pub(super) fn item_count(text: &str) -> usize {
+    let lines = ITEM_LINE.find_iter(text).count();
+    if lines >= 2 {
+        return lines;
+    }
+    ITEM_SEPARATOR
+        .split(text)
+        .filter(|item| !item.trim().is_empty())
+        .count()
 }
 
 pub(crate) fn unsupported_task_change(text: &str, todos: &[Todo]) -> bool {
@@ -626,14 +656,21 @@ mod tests {
 
     #[test]
     fn time_qualifier_distinguishes_a_save_from_a_task_title() {
-        let mut task = todo("Research and save passwords");
-        task.completed_at_ms = Some(1);
-        for (suffix, in_title) in [("", true), (" please", true), (" today", false)] {
-            let input = format!("List research and save passwords{suffix}");
-            let clauses = command_clauses(&input, std::slice::from_ref(&task));
-            assert_eq!(clauses.len(), 2);
-            assert_eq!(clauses[1].text.trim(), format!("save passwords{suffix}"));
-            assert_eq!(clauses[1].in_title, in_title, "{input}");
+        for open in [true, false] {
+            let mut task = todo("Buy milk and add eggs");
+            task.completed_at_ms = (!open).then_some(1);
+            let tasks = [task];
+            for (suffix, in_title) in [("", true), (" please", true), (" today", open)] {
+                let input = format!("Show buy milk and add eggs{suffix}");
+                let clauses = command_clauses(&input, &tasks);
+                assert_eq!(clauses.len(), 2);
+                assert_eq!(clauses[1].text.trim(), format!("add eggs{suffix}"));
+                assert_eq!(clauses[1].in_title, in_title, "{input}");
+                assert_eq!(
+                    super::super::follow_up::remaining_actions(&input, &tasks),
+                    (!in_title, false)
+                );
+            }
         }
     }
 

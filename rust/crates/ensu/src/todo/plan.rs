@@ -235,6 +235,13 @@ fn step(
             if duplicate.is_some_and(|index| index >= initial_todo_count) {
                 return Outcome::AlreadySaved { title }.into();
             }
+            let unsure = duplicate.is_some()
+                || !backed
+                || matching::fragment_of_named_task(
+                    &title,
+                    user_text,
+                    &todos[..initial_todo_count],
+                );
             let todo = Todo::new(new_id(), title, due, now_ms);
             todos.push(todo.clone());
             let outcome = if duplicate.is_some() {
@@ -253,7 +260,7 @@ fn step(
                     after: Some(todo),
                 }),
                 outcome,
-                unsure: duplicate.is_some() || !backed,
+                unsure,
             }
         }
         Intent::List { filter, query } => {

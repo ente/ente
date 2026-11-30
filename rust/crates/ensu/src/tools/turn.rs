@@ -322,6 +322,14 @@ fn apply_tool_calls<B: Backend>(
             text.push_str("\n\n");
             text.push_str(reply_text.trim());
         }
+        if !calls.is_empty()
+            && let Some(notice) = tools.and_then(|tools| {
+                crate::todo::action_limit_notice(tools.calls.len(), &request.text)
+            })
+        {
+            text.push_str("\n\n");
+            text.push_str(notice);
+        }
         let record = TurnRecord::new(request.uuid, calls, todo);
         let state = state(db, tx, &record)?;
         Ok((text, record, state))

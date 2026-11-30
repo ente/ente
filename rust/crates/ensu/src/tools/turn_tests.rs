@@ -105,6 +105,38 @@ fn a_save_neither_restarts_nor_copies_a_weak_list_reference() {
 }
 
 #[test]
+fn full_tool_batch_warns_only_when_the_message_has_more_items() {
+    for (user, truncated) in [
+        (
+            "Buy milk, then call Mom, book flight, pay rent, and buy tea",
+            true,
+        ),
+        ("- Buy milk\n- Call Mom\n- Book flight\n- Pay rent", false),
+        ("Buy milk, then call Mom; book flight，and pay rent", false),
+    ] {
+        let db = db();
+        let calls = ["Buy milk", "Call Mom", "Book flight", "Pay rent"]
+            .map(|title| call(SAVE_TOOL, &[("title", text(title))]));
+        let result = Chat::new(&db).send(user, &calls);
+        assert_eq!(db.list_todos().unwrap().len(), 4);
+        assert_eq!(result.reply.text.ends_with("I can do up to 4 To Do actions per message, so I may have missed some. Send the rest again."), truncated);
+    }
+}
+
+#[test]
+fn a_save_of_only_part_of_a_named_open_task_is_offered() {
+    let db = db();
+    db.create_todo("Buy bread and milk", None).unwrap();
+    let result = Chat::new(&db).send(
+        "Show buy bread and milk",
+        &[call(SAVE_TOOL, &[("title", text("milk"))])],
+    );
+    assert_eq!(result.reply.text, "Add “Milk” to your To Dos?");
+    assert_eq!(result.state.confirm, Confirm::Offered);
+    assert_eq!(db.list_todos().unwrap().len(), 1);
+}
+
+#[test]
 fn a_completion_asks_when_another_task_fits_as_well() {
     for (user, picked, expected) in [
         ("I emailed the bank", "Email bank", Some("Email bank")),
@@ -835,6 +867,7 @@ fn follow_up_only_runs_for_a_remaining_action() {
         "List tasks about 'Research and save passwords'",
         "List tasks about Research and save passwords",
         "List research and save passwords please",
+        "List research and save passwords today",
         "List tasks about Research and\nsave passwords",
         "List tasks about RESEARCH AND SAVE PASSWORDS",
         "List tasks about 'Research; save passwords'",
@@ -865,7 +898,6 @@ fn follow_up_only_runs_for_a_remaining_action() {
         "List tasks about Research;\nplease save passwords",
         "List tasks about Research\nand save passwords",
         "List research and save passwords for Mom",
-        "List research and save passwords today",
     ] {
         request.tools.as_mut().unwrap().quote_source = user.to_owned();
         assert!(next(&request, &listed).is_some(), "{user}");

@@ -20,6 +20,7 @@ use crate::llm::{
 use matching::asks_again;
 pub(crate) use matching::{choice_label, find_tasks};
 pub use plan::{Outcome, Plan, PlanInput, SavedDeadline, plan};
+pub(crate) use wording::action_limit_notice;
 
 pub const LIST_LIMIT: usize = 20;
 pub const MAX_TITLE_CHARS: usize = 200;
