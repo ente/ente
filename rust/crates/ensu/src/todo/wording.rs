@@ -51,6 +51,8 @@ pub(super) fn sentence(outcome: &Outcome, offer: bool, zone: &impl TimeZone) -> 
         Outcome::Untitled => "I couldn't save a task without a title.".into(),
         Outcome::Duplicate { title } => format!("“{title}” is already on your list. Add it again?"),
         Outcome::AlreadySaved { title } => format!("“{title}” is already on your list."),
+        Outcome::PastReport => "That sounds already done, so I haven't added it.".into(),
+        Outcome::OtherPersonsTask => "That's on them, so I haven't added it to your list.".into(),
         Outcome::Listed { tasks, total } => {
             let mut lines = numbered(tasks, zone);
             if *total > LIST_LIMIT {

@@ -353,10 +353,12 @@ static NUMBERED_ITEMS: LazyLock<RegexSet> = LazyLock::new(|| {
         r"(?:^|\s)(?:1[.)]|\(1\))(?:\s|$)",
         r"(?:^|\s)(?:2[.)]|\(2\))(?:\s|$)",
     ])
-    .unwrap()
+    .unwrap_or_else(|error| panic!("Invalid numbered item patterns ({error})"))
 });
-static BULLET_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?m)^[ \t]*[-*+•][ \t]+").unwrap());
+static BULLET_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*[-*+•][ \t]+")
+        .unwrap_or_else(|error| panic!("Invalid bullet line pattern ({error})"))
+});
 
 fn recent_list<B: Backend, T: BackendTx>(
     db: &ChatDb<B>,

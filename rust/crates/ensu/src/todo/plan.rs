@@ -21,6 +21,8 @@ pub enum Outcome {
     Saved { todo: Todo, deadline: SavedDeadline },
     Duplicate { title: String },
     AlreadySaved { title: String },
+    PastReport,
+    OtherPersonsTask,
     Untitled,
     Listed { tasks: Vec<Todo>, total: usize },
     NothingListed,
@@ -213,6 +215,13 @@ fn step(
     } = *input;
     match intent {
         Intent::Save { title, when } => {
+            if let Some(veto) = matching::save_veto(user_text) {
+                return match veto {
+                    matching::SaveVeto::PastReport => Outcome::PastReport,
+                    matching::SaveVeto::OtherPersonsTask => Outcome::OtherPersonsTask,
+                }
+                .into();
+            }
             let Some(title) = save_title(title.as_deref()) else {
                 return Outcome::Untitled.into();
             };

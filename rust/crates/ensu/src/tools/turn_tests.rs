@@ -1605,6 +1605,55 @@ fn consecutive_offers_can_be_confirmed_in_either_order() {
 }
 
 #[test]
+fn saves_decline_past_reports_and_other_peoples_obligations() {
+    for (user, title, wording) in [
+        (
+            "I bought milk yesterday.",
+            "Buy milk",
+            "That sounds already done, so I haven't added it.",
+        ),
+        (
+            "Yesterday I bought milk.",
+            "Buy milk",
+            "That sounds already done, so I haven't added it.",
+        ),
+        (
+            "My wife needs to renew her passport.",
+            "Renew passport",
+            "That's on them, so I haven't added it to your list.",
+        ),
+        (
+            "My wife has to call the bank tomorrow.",
+            "Call bank",
+            "That's on them, so I haven't added it to your list.",
+        ),
+    ] {
+        let db = db();
+        let reply = Chat::new(&db).send(user, &[call(SAVE_TOOL, &[("title", text(title))])]);
+        assert_eq!(reply.reply.text, wording);
+        assert_eq!(reply.state.confirm, Confirm::None);
+        assert!(db.list_todos().unwrap().is_empty());
+    }
+
+    for (user, title) in [
+        ("I bought bread and add eggs", "Eggs"),
+        ("I need to buy milk", "Buy milk"),
+        ("I have to call the bank", "Call bank"),
+        ("I forgot to buy milk yesterday", "Buy milk"),
+        ("Remind my wife to renew her passport", "Renew passport"),
+        (
+            "Mi esposa necesita renovar su pasaporte",
+            "Renovar pasaporte",
+        ),
+    ] {
+        let db = db();
+        let reply = Chat::new(&db).send(user, &[call(SAVE_TOOL, &[("title", text(title))])]);
+        assert_eq!(reply.reply.text, format!("Saved “{title}”."));
+        assert_eq!(db.list_todos().unwrap().len(), 1);
+    }
+}
+
+#[test]
 fn a_save_without_a_backed_title_requires_confirmation() {
     let db = db();
     let mut chat = Chat::new(&db);

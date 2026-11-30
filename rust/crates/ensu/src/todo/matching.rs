@@ -74,10 +74,13 @@ fn same_word(a: &str, b: &str) -> bool {
     shared >= 4 && shared + 3 >= a.chars().count().max(b.chars().count())
 }
 
-static BACKING_WORD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"[\p{Alphabetic}\p{M}\p{Number}]+").unwrap());
+static BACKING_WORD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[\p{Alphabetic}\p{M}\p{Number}]+")
+        .unwrap_or_else(|error| panic!("Invalid backing word pattern ({error})"))
+});
 static UNSEGMENTED_SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"[\p{Hiragana}\p{Katakana}\p{Han}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]").unwrap()
+    Regex::new(r"[\p{Hiragana}\p{Katakana}\p{Han}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]")
+        .unwrap_or_else(|error| panic!("Invalid script pattern ({error})"))
 });
 
 fn short_stem_matches(a: &str, b: &str) -> bool {
@@ -106,13 +109,13 @@ fn backs_unsegmented_word(word: &str, text: &str) -> bool {
     if letters.len() == 1 {
         return text.contains(*first);
     }
+    let mut bigram = String::with_capacity(8);
     let matched = letters
         .windows(2)
         .filter(|pair| {
-            let mut bytes = [0; 8];
-            let end = pair[0].encode_utf8(&mut bytes).len();
-            let len = end + pair[1].encode_utf8(&mut bytes[end..]).len();
-            text.contains(std::str::from_utf8(&bytes[..len]).expect("two UTF-8 characters"))
+            bigram.clear();
+            bigram.extend(pair.iter());
+            text.contains(bigram.as_str())
         })
         .count();
     matched * 3 >= (letters.len() - 1) * 2
@@ -441,10 +444,14 @@ pub(super) fn fragment_of_named_task(title: &str, text: &str, todos: &[Todo]) ->
     })
 }
 
-static ITEM_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?m)^[ \t]*(?:[-*+•]|[0-9]+[.)]|\([0-9]+\))[ \t]+\S").unwrap());
-static ITEM_SEPARATOR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)[,;\r\n、，&]|\b(?:and|then)\b").unwrap());
+static ITEM_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*(?:[-*+•]|[0-9]+[.)]|\([0-9]+\))[ \t]+\S")
+        .unwrap_or_else(|error| panic!("Invalid item line pattern ({error})"))
+});
+static ITEM_SEPARATOR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)[,;\r\n、，&]|\b(?:and|then)\b")
+        .unwrap_or_else(|error| panic!("Invalid item separator pattern ({error})"))
+});
 
 pub(super) fn item_count(text: &str) -> usize {
     let lines = ITEM_LINE.find_iter(text).count();
@@ -455,6 +462,96 @@ pub(super) fn item_count(text: &str) -> usize {
         .split(text)
         .filter(|item| !item.trim().is_empty())
         .count()
+}
+
+pub(super) enum SaveVeto {
+    PastReport,
+    OtherPersonsTask,
+}
+
+pub(super) fn save_veto(text: &str) -> Option<SaveVeto> {
+    let text = text.to_lowercase().replace('’', "'");
+    let text = text.trim().trim_end_matches(['.', '?', '!']);
+    let words: Vec<_> = text
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .map(|word| word.trim_matches('\''))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let has = |options: &[&str]| words.iter().any(|word| options.contains(word));
+    let has_phrase = |phrases: &[&[&str]]| {
+        phrases
+            .iter()
+            .any(|phrase| words.windows(phrase.len()).any(|span| span == *phrase))
+    };
+
+    const PAST_VERBS: &[&str] = &[
+        "bought",
+        "called",
+        "paid",
+        "sent",
+        "did",
+        "finished",
+        "went",
+        "emailed",
+        "booked",
+        "ordered",
+        "picked",
+        "cleaned",
+        "fixed",
+        "made",
+        "took",
+        "talked",
+        "renewed",
+        "cancelled",
+    ];
+    let subject = match words.as_slice() {
+        ["yesterday", rest @ ..] => rest,
+        _ => &words,
+    };
+    if matches!(subject.first(), Some(&("i" | "i've")))
+        && (has(&["yesterday", "already", "ago"])
+            || words.windows(2).any(|pair| pair[0] == "last")
+            || subject.get(1).is_some_and(|word| PAST_VERBS.contains(word)))
+        && !text.contains(['.', '?', '!', ';', '\n', '\r'])
+        && !has(&["and", "then", "also", "plus", "but"])
+        && !has(&["add", "remind", "need", "must", "should", "gotta"])
+        && !has_phrase(&[&["have", "to"], &["got", "to"], &["want", "to"]])
+        && !has(&["forgot", "meant", "missed", "didn't", "haven't", "couldn't"])
+    {
+        return Some(SaveVeto::PastReport);
+    }
+
+    const RELATIONS: &[&str] = &[
+        "wife",
+        "husband",
+        "mom",
+        "dad",
+        "sister",
+        "brother",
+        "son",
+        "daughter",
+        "friend",
+        "flatmate",
+        "colleague",
+        "boss",
+    ];
+    let obligation = |words: &[&str]| match words {
+        ["has" | "needs" | "wants", "to", verb, ..] | ["must" | "should", verb, ..] => {
+            *verb != "be"
+        }
+        _ => false,
+    };
+    if let ["my" | "our", relation, rest @ ..] = words.as_slice()
+        && RELATIONS.contains(relation)
+        && !words
+            .iter()
+            .any(|word| matches!(word.split('\'').next(), Some("i" | "me" | "we")))
+        && !has(&["add", "remind"])
+        && (obligation(rest) || rest.get(1..).is_some_and(obligation))
+    {
+        return Some(SaveVeto::OtherPersonsTask);
+    }
+    None
 }
 
 pub(crate) fn unsupported_task_change(text: &str, todos: &[Todo]) -> bool {
