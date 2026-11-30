@@ -221,7 +221,7 @@ impl MapClusterer {
         let world = MapViewport::new(
             GeoBounds::new(0.0, 0.0, 0.0, 0.0)?,
             zoom,
-            PixelBounds::new(0.0, 0.0, world_size, world_size)?,
+            PixelBounds::new(0.0, -1.0, world_size, world_size + 1.0)?,
         )?;
         Ok(self
             .cluster(world, &[])
@@ -490,6 +490,20 @@ mod tests {
                 .unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn the_nearest_group_includes_photos_at_the_poles() {
+        let clusterer =
+            MapClusterer::new(vec![point(1, 90.0, 0.0), point(2, -90.0, 0.0)], 10.0).unwrap();
+
+        for (latitude, item_index) in [(80.0, 1), (-80.0, 2)] {
+            let nearest = clusterer
+                .nearest_group(Coordinate::new(latitude, 0.0), 0.0)
+                .unwrap()
+                .unwrap();
+            assert_eq!(nearest.group.item_index, item_index);
+        }
     }
 
     fn point(item_index: u32, latitude: f64, longitude: f64) -> MapPoint {
