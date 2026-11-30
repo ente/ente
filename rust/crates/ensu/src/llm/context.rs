@@ -2,7 +2,6 @@ use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::context::params::{LlamaContextParams, LlamaPoolingType};
 use llama_cpp_2::model::LlamaModel;
 use llama_cpp_2::mtmd::{MtmdContext, MtmdContextParams, mtmd_default_marker};
-use llama_cpp_2::token::LlamaToken;
 use self_cell::self_cell;
 use serde::{Deserialize, Serialize};
 use std::ffi::CString;
@@ -15,6 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use super::ExecutionControl;
+use super::cache::PromptCache;
 use super::execution::ExecutionContext;
 use super::generate::{JobGuard, Tail, generate_pass, register_job};
 use super::model::ModelRef;
@@ -126,7 +126,7 @@ impl Context {
     pub fn prompt_cache_stats(&self) -> Result<PromptCacheStats, Error> {
         self.worker.call(|context| {
             Ok(PromptCacheStats {
-                tokens: lock(&context.state).cached_tokens.len(),
+                tokens: lock(&context.state).prompt_cache.tokens().len(),
             })
         })
     }
@@ -135,7 +135,7 @@ impl Context {
         self.worker
             .call(|context| {
                 let state = lock(&context.state);
-                Ok(!state.cached_tokens.is_empty()
+                Ok(!state.prompt_cache.tokens().is_empty()
                     && state.cell.borrow_dependent().can_preserve_state())
             })
             .unwrap_or(false)
@@ -343,7 +343,7 @@ struct CachedMtmdContext {
 
 struct ContextState {
     cell: ContextCell,
-    cached_tokens: Vec<LlamaToken>,
+    prompt_cache: PromptCache,
 }
 
 pub(super) struct LocalContext {
@@ -378,7 +378,7 @@ impl LocalContext {
             specials: OnceLock::new(),
             state: Mutex::new(ContextState {
                 cell,
-                cached_tokens: Vec::new(),
+                prompt_cache: PromptCache::default(),
             }),
             mtmd_context: Mutex::new(None),
             embedding_params,
@@ -396,19 +396,16 @@ impl LocalContext {
         &self,
         func: impl for<'a, 'b> FnOnce(
             &'b mut ExecutionContext<'a>,
-            &'b mut Vec<LlamaToken>,
+            &'b mut PromptCache,
         ) -> Result<R, Error>,
     ) -> Result<R, Error> {
         let mut state = lock(&self.state);
-        let ContextState {
-            cell,
-            cached_tokens,
-        } = &mut *state;
+        let ContextState { cell, prompt_cache } = &mut *state;
         cell.with_dependent_mut(|_owner, context| {
             if context.ensure_context()? {
-                cached_tokens.clear();
+                prompt_cache.clear();
             }
-            func(context, cached_tokens)
+            func(context, prompt_cache)
         })
     }
 
@@ -459,7 +456,7 @@ impl LocalContext {
     }
 
     pub(super) fn invalidate_cache(&self) {
-        lock(&self.state).cached_tokens.clear();
+        lock(&self.state).prompt_cache.clear();
     }
 }
 

@@ -1,3 +1,4 @@
+use super::cache::PromptCache;
 use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::LlamaModel;
@@ -293,7 +294,7 @@ pub(super) fn decode_batch(
 }
 
 struct GenerationCache<'a> {
-    tokens: &'a mut Vec<LlamaToken>,
+    prompt: &'a mut PromptCache,
     multimodal: Option<MultimodalPrompt<'a>>,
 }
 
@@ -516,7 +517,7 @@ impl GenerationJob<'_> {
             if let Err(err) = ctx.run(
                 allow_gpu,
                 ExecutionState::Replay {
-                    tokens: cache.tokens,
+                    tokens: cache.prompt.tokens(),
                     multimodal: cache.multimodal,
                     cancelled: self.cancel_flag,
                 },
@@ -526,10 +527,10 @@ impl GenerationJob<'_> {
                 },
             ) {
                 ctx.clear_kv_cache();
-                cache.tokens.clear();
+                cache.prompt.clear();
                 return Err(err);
             }
-            cache.tokens.push(token);
+            cache.prompt.push(token);
 
             logits_index = 0;
             pos += 1;
@@ -774,7 +775,7 @@ pub(super) fn generate_pass(
     };
 
     let result = match catch_unwind(AssertUnwindSafe(|| {
-        context.with_context_and_cache_mut(|ctx, cached_tokens| {
+        context.with_context_and_cache_mut(|ctx, prompt_cache| {
             let add_assistant = add_assistant.unwrap_or(true);
             let mut messages = messages;
             let image_paths = image_paths.unwrap_or_default();
@@ -902,7 +903,7 @@ pub(super) fn generate_pass(
                     return Err(Error::InvalidInput("Context batch size is 0".to_string()));
                 }
 
-                let keep = prepare_prompt_cache(ctx.get_mut()?, cached_tokens, &prompt_tokens);
+                let keep = prompt_cache.prepare(ctx.get_mut()?, &prompt_tokens);
                 let allow_gpu = !cfg!(target_os = "ios")
                     || ctx.can_checkpoint_partially()
                     || prompt_tokens.len() - keep >= MIN_GPU_PROMPT_TOKENS;
@@ -919,7 +920,7 @@ pub(super) fn generate_pass(
                     let decoded = ctx.run(
                         allow_gpu,
                         ExecutionState::Replay {
-                            tokens: cached_tokens,
+                            tokens: prompt_cache.tokens(),
                             multimodal: None,
                             cancelled: &cancel_flag,
                         },
@@ -942,12 +943,12 @@ pub(super) fn generate_pass(
                         Ok(end) => end,
                         Err(err) => {
                             ctx.clear_kv_cache();
-                            cached_tokens.clear();
+                            prompt_cache.clear();
                             return Err(err);
                         }
                     };
                     let chunk = &prompt_tokens[token_offset..end];
-                    cached_tokens.extend_from_slice(chunk);
+                    prompt_cache.extend(chunk);
 
                     if end == prompt_tokens.len() {
                         logits_index = (chunk.len() - 1) as i32;
@@ -969,7 +970,7 @@ pub(super) fn generate_pass(
                     ctx,
                     &mut sampler,
                     GenerationCache {
-                        tokens: cached_tokens,
+                        prompt: prompt_cache,
                         multimodal: None,
                     },
                     pos,
@@ -1048,7 +1049,7 @@ pub(super) fn generate_pass(
             }
 
             ctx.clear_kv_cache();
-            cached_tokens.clear();
+            prompt_cache.clear();
             check_cancelled(&cancel_flag)?;
 
             let multimodal = MultimodalPrompt {
@@ -1085,7 +1086,7 @@ pub(super) fn generate_pass(
                 ctx,
                 &mut sampler,
                 GenerationCache {
-                    tokens: &mut Vec::new(),
+                    prompt: &mut PromptCache::default(),
                     multimodal: Some(multimodal),
                 },
                 n_past,
@@ -1133,44 +1134,6 @@ pub(super) fn generate_pass(
     Ok((summary, next_tail))
 }
 
-fn prepare_prompt_cache(
-    ctx: &mut LlamaContext,
-    cached: &mut Vec<LlamaToken>,
-    prompt: &[LlamaToken],
-) -> usize {
-    let can_rewind =
-        !ctx.model.is_recurrent() && !ctx.model.is_hybrid() && ctx.kv_cache_seq_pos_min(0) == 0;
-    let mut keep = reusable_prefix_len(cached, prompt, can_rewind);
-    if keep > 0
-        && keep < cached.len()
-        && !matches!(
-            ctx.clear_kv_cache_seq(Some(0), Some(keep as u32), None),
-            Ok(true)
-        )
-    {
-        keep = 0;
-    }
-    if keep == 0 {
-        ctx.clear_kv_cache();
-    }
-    cached.truncate(keep);
-    keep
-}
-
-fn reusable_prefix_len(cached: &[LlamaToken], prompt: &[LlamaToken], can_rewind: bool) -> usize {
-    let keep = cached
-        .iter()
-        .zip(prompt)
-        .take_while(|(cached, prompt)| cached == prompt)
-        .count()
-        .min(prompt.len().saturating_sub(1));
-    if !can_rewind && keep < cached.len() {
-        0
-    } else {
-        keep
-    }
-}
-
 pub fn cancel(job_id: JobId) {
     if job_id <= 0 {
         cancel_all();
@@ -1183,12 +1146,8 @@ pub fn cancel(job_id: JobId) {
 
 #[cfg(test)]
 mod tests {
-    use super::{StreamDecoder, reusable_prefix_len, token_probability};
+    use super::{StreamDecoder, token_probability};
     use llama_cpp_2::token::LlamaToken;
-
-    fn tokens(ids: &[i32]) -> Vec<LlamaToken> {
-        ids.iter().copied().map(LlamaToken).collect()
-    }
 
     #[test]
     fn token_probability_is_the_softmax_share() {
@@ -1258,158 +1217,6 @@ mod tests {
             }
             assert_eq!(output, expected);
             assert_eq!(did_stop, stopped);
-        }
-    }
-
-    #[test]
-    #[ignore = "requires ENSU_TEST_SWA_MODEL"]
-    fn restored_sliding_window_cache_only_reuses_retained_history() {
-        use super::{prepare_prompt_cache, token_batch};
-        use crate::llm::execution::{ExecutionContext, ExecutionState};
-        use crate::llm::{ExecutionControl, ExecutionParams, Model, ModelLoadParams, backend};
-        use llama_cpp_2::context::{params::LlamaContextParams, session::LlamaStateSeqFlags};
-        use std::num::NonZeroU32;
-        use std::sync::{Arc, atomic::AtomicBool};
-
-        let model = Model::load(ModelLoadParams {
-            model_path: std::env::var("ENSU_TEST_SWA_MODEL").unwrap(),
-            n_gpu_layers: Some(0),
-            use_mmap: None,
-            use_mlock: None,
-        })
-        .unwrap();
-        assert!(!model.model().is_hybrid() && !model.model().is_recurrent());
-        let params = LlamaContextParams::default()
-            .with_n_ctx(NonZeroU32::new(2048))
-            .with_n_threads(4)
-            .with_n_threads_batch(4)
-            .with_n_batch(512)
-            .with_n_ubatch(512)
-            .with_op_offload(false)
-            .with_offload_kqv(false);
-        let mut context = model
-            .model()
-            .new_context(backend().unwrap(), params.clone())
-            .unwrap();
-        let phrase = model.model().vocab().tokenize(
-            b"The quick brown fox jumped over the lazy dog. ",
-            true,
-            true,
-        );
-        let mut cached: Vec<_> = phrase.into_iter().cycle().take(1024).collect();
-        for (offset, chunk) in cached.chunks(512).enumerate() {
-            let mut batch = token_batch(
-                chunk,
-                (offset * 512) as i32,
-                true,
-                "Failed to add test token",
-            )
-            .unwrap();
-            context.decode(&mut batch).unwrap();
-        }
-        let snapshot = context
-            .state_seq_get(0, LlamaStateSeqFlags::empty())
-            .unwrap();
-        let mut restored = model
-            .model()
-            .new_context(backend().unwrap(), params.clone())
-            .unwrap();
-        for (prefix, expected) in [(100, 0), (1024, 1024)] {
-            restored.state_seq_set(&snapshot, 0).unwrap();
-            assert!(restored.kv_cache_seq_pos_min(0) > 0);
-            let mut prompt = cached[..prefix].to_vec();
-            prompt.push(LlamaToken(cached[prefix % cached.len()].0 + 1));
-            let mut reused = cached.clone();
-            assert_eq!(
-                prepare_prompt_cache(&mut restored, &mut reused, &prompt),
-                expected
-            );
-            assert_eq!(reused.len(), expected);
-            if expected == 0 {
-                assert_eq!(restored.kv_cache_seq_pos_max(0), -1);
-            }
-        }
-
-        let full = context
-            .state_seq_get(-1, LlamaStateSeqFlags::empty())
-            .unwrap();
-        restored.state_seq_set(&full, 0).unwrap();
-        let mut switching = ExecutionContext::new(restored, params, false);
-        let control = Arc::new(ExecutionControl::new(|| u64::MAX));
-        control
-            .set_params(ExecutionParams {
-                allow_gpu: false,
-                n_threads: 4,
-                n_threads_generation: 4,
-                batch_size: 256,
-            })
-            .unwrap();
-        switching.control = Some(control);
-        let cancelled = AtomicBool::new(false);
-        switching
-            .run(
-                false,
-                ExecutionState::Replay {
-                    tokens: &cached,
-                    multimodal: None,
-                    cancelled: &cancelled,
-                },
-                |_, _, _| Ok(()),
-            )
-            .unwrap();
-        assert_eq!(switching.get().unwrap().kv_cache_seq_pos_min(0), 0);
-        let start = cached.len();
-        for position in start..start + 8 {
-            let token = cached[position % start];
-            let mut batch =
-                token_batch(&[token], position as i32, true, "Failed to add test token").unwrap();
-            context.decode(&mut batch).unwrap();
-            switching
-                .run(
-                    false,
-                    ExecutionState::Replay {
-                        tokens: &cached,
-                        multimodal: None,
-                        cancelled: &cancelled,
-                    },
-                    |ctx, _, _| {
-                        ctx.decode(&mut batch).unwrap();
-                        Ok(())
-                    },
-                )
-                .unwrap();
-            assert!(
-                context
-                    .get_logits()
-                    .iter()
-                    .zip(switching.get().unwrap().get_logits())
-                    .all(|(a, b)| (a - b).abs() < 1e-5)
-            );
-            cached.push(token);
-        }
-    }
-
-    #[test]
-    fn reuses_only_supported_prompt_prefixes() {
-        for (cached, prompt, rewind, append_only) in [
-            (vec![], vec![1], 0, 0),
-            (vec![1, 2], vec![], 0, 0),
-            (vec![1], vec![1], 0, 0),
-            (vec![1, 2], vec![1], 0, 0),
-            (vec![1, 2], vec![1, 2], 1, 0),
-            (vec![1, 2, 3], vec![1, 2], 1, 0),
-            (vec![1, 2, 3], vec![1, 2, 4, 5], 2, 0),
-            (vec![1, 2], vec![1, 3, 4], 1, 0),
-            (vec![1, 2], vec![1, 2, 3], 2, 2),
-            (vec![1, 2], vec![9, 2, 3], 0, 0),
-        ] {
-            for (can_rewind, expected) in [(true, rewind), (false, append_only)] {
-                assert_eq!(
-                    reusable_prefix_len(&tokens(&cached), &tokens(&prompt), can_rewind),
-                    expected,
-                    "cached={cached:?}, prompt={prompt:?}, can_rewind={can_rewind}"
-                );
-            }
         }
     }
 }
