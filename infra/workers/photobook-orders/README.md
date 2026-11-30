@@ -1,10 +1,10 @@
-# Live photobook checkout
+# Photobook ordering
 
 The photobook editor checks standard delivery for the selected book using the country and postal code. When Prodigi offers delivery, the editor uploads the private PDF and opens Shopify checkout. The Worker charges USD 49 for a 210 mm Softcover or USD 99 for a 210 mm Layflat through the draft invoice. Both include standard shipping. Shopify handles the address, tax and payment. The paid webhook queues the book for production. Prodigi’s dispatch callback updates the Shopify fulfillment and requests a shipping email, with tracking when supplied. Closing the editor after checkout opens has no effect on fulfillment.
 
 ## 1. Set up the two variants in Ente Merch
 
-In Shopify admin, open **Products → Ente Photobook**. Configure Softcover at USD 49 and Layflat at USD 99. Use a physical product at a merchant-managed location, with inventory tracking off for print on demand. Keep the product off public sales channels during private testing. Customers who have a draft invoice use its checkout link. An unlisted storefront product is still accessible by direct link.
+In Shopify admin, open **Products → Ente Photobook**. Configure Softcover at USD 49 and Layflat at USD 99. Use a physical product at a merchant-managed location, with inventory tracking off for print on demand. Keep the product off public sales channels; photobook customers use the generated draft checkout. An unlisted storefront product is still accessible by direct link.
 
 Both Shopify variant IDs are configured in [wrangler.jsonc](./wrangler.jsonc). If you replace a variant in Shopify, update its ID there before deploying.
 
@@ -33,11 +33,7 @@ http.host eq "photobook-orders.ente.com" and http.request.uri.path in {"/checkou
 
 Select **IP**, **10 requests** per **1 minute**, **Block** for **1 minute**, then **Deploy**. Exact path matching keeps multipart uploads, Shopify webhooks and Prodigi callbacks outside the rule. The Free plan supports only a 10-second window and cannot scope a rate limiting rule to this hostname. A path-only rule would apply across the zone. [Cloudflare dashboard instructions](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/) · [Plan limits](https://developers.cloudflare.com/waf/rate-limiting-rules/#availability)
 
-For a private pilot on any plan, use **Create rule → Custom rules** with the **Block** action and the expression below. Replace the example IP with your public IP before deploying. This restricts uploads to the tester and can be used on Free for local testing. [Cloudflare IP allowlist example](https://developers.cloudflare.com/waf/custom-rules/use-cases/allow-traffic-from-ips-in-allowlist/)
-
-```text
-http.host eq "photobook-orders.ente.com" and (http.request.uri.path in {"/checkout" "/uploads"} or starts_with(http.request.uri.path, "/uploads/")) and not ip.src in {192.0.2.1}
-```
+If a pilot IP restriction is enabled for this hostname, remove it before opening checkout to customers. Keep the rate limiting rule enabled.
 
 ### Deploy from the dashboard
 
@@ -84,23 +80,18 @@ npm exec -- wrangler secret put BOOK_SECRET
 - Generate a new random secret for `BOOK_SECRET`, for example with `openssl rand -hex 32`. Keep this stable while outstanding orders have signed PDF or callback links.
 - If your Worker hostname differs, update `PUBLIC_ORIGIN` in `wrangler.jsonc`, the Shopify webhook URL, and the editor's `NEXT_PUBLIC_PHOTOBOOK_UPLOAD_ORIGIN`. This public variable contains only the Worker origin. Integration credentials belong in Worker secrets.
 
-## 4. Place the first order from your local editor
+## 4. Verify production checkout
 
 Check the deployed endpoint from your terminal. Expect JSON with softcover and layflat prices of 49 and 99 USD. Opening a draft checkout in the next step also tests the upload and Shopify credentials.
 
 ```sh
-curl -fsS -H 'Origin: http://localhost:3014' https://photobook-orders.ente.com/checkout
+curl -fsS -H 'Origin: https://photobook.ente.com' https://photobook-orders.ente.com/checkout
 ```
 
-Start the development editor from the repository root in another terminal. It uses the production Worker by default.
+Deploy and configure the Worker before releasing the editor. Production and development editor builds both expose checkout and use `https://photobook-orders.ente.com` by default.
 
-```sh
-cd web
-npm run dev:photobook
-```
-
-1. Open [the local photobook app](http://localhost:3014), create a book, set the spine title, and choose a cover. Both bindings accept 24–100 pages including both covers, in even counts.
-2. Click **Checkout** in the preview and enter the delivery country and postal code (where used). The editor checks the selected cover and page count with Prodigi before preparing the PDF. Try another destination if standard delivery is unavailable. When delivery is available, click **Proceed to checkout** to upload the PDF and open Shopify. Enter the remaining address and check the price, shipping, and tax there. Shopify applies its own shipping profiles if the address changes.
+1. Open [the photobook app](https://photobook.ente.com), create a book, set the spine title, and choose a cover. Both bindings accept 24–100 pages including both covers, in even counts.
+2. Click **Continue** in the preview and enter the delivery country and postal code (where used). The editor checks the selected cover and page count with Prodigi before preparing the PDF. Try another destination if standard delivery is unavailable. When delivery is available, click **Upload book & check out** to upload the PDF and open Shopify. Enter the remaining address and check the price, shipping, and tax there. Shopify applies its own shipping profiles if the address changes.
 3. Pay only when you want a real print. Shopify sends the buyer's order confirmation. Check the paid order in Shopify and look for `ente-shopify-<numeric Shopify order ID>` in the **live** Prodigi dashboard.
 4. After dispatch, open the Shopify order timeline and the buyer's shipping email. Retry delivery of the same event reuses the existing print order or Shopify fulfillment.
 
@@ -112,4 +103,4 @@ The daily cleanup deletes Ente photobook drafts at least seven days old that are
 
 The Worker queues payment and shipment events before acknowledging their delivery. The queue temporarily holds the delivery address for a paid book. A callback can arrive before tracking becomes visible. Failed work is retried with backoff. Investigate entries in `photobook-orders-failed` if a paid order or shipping notification is missing. Resolve the cause, then resend the message to `photobook-orders` with the original IDs so the print order's idempotency key stays the same. Manage reversals or print problems using the Shopify order and its Prodigi merchant reference.
 
-Production editor builds offer a local PDF download. When you choose to open ordering publicly, enable the checkout button in those builds and remove the pilot IP restriction.
+PDF download remains available alongside checkout.
