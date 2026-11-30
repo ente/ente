@@ -13,10 +13,11 @@ vi.mock("@/utils/album-filters", () => import("../src/utils/album-filters"));
 
 const goBack = (destination: GalleryDestination) => {
     const send = vi.fn<(action: NavigationAction) => void>();
+    const setAlbumSearchQuery = vi.fn<(query: string) => void>();
     const preferences = {
         setAlbumOpenedFromOverview: vi.fn(),
         setAlbumFilter: vi.fn(),
-        setAlbumSearchQuery: vi.fn(),
+        setAlbumSearchQuery,
         albumOpenedFromOverview: undefined,
         albumSearchQuery: "",
     } as unknown as ReturnType<typeof useGalleryPreferences>;
@@ -32,7 +33,10 @@ const goBack = (destination: GalleryDestination) => {
         return null;
     };
     renderToStaticMarkup(<Probe />);
-    return send.mock.calls.map(([action]) => action);
+    return {
+        actions: send.mock.calls.map(([action]) => action),
+        setAlbumSearchQuery,
+    };
 };
 
 describe("Back from albums nested in Hidden and Archive", () => {
@@ -40,19 +44,31 @@ describe("Back from albums nested in Hidden and Archive", () => {
         ["hidden-albums", PseudoCollectionID.hiddenItems],
         ["archive-albums", PseudoCollectionID.archiveItems],
     ] as const)("%s album returns to its overview", (albumMode, overviewID) => {
-        const [action] = goBack({
-            section: "albums",
-            albumMode,
-            collectionID: 10,
-        });
+        const {
+            actions: [action],
+        } = goBack({ section: "albums", albumMode, collectionID: 10 });
         expect(action).toMatchObject({
             type: "showCollectionSummary",
             collectionSummaryID: overviewID,
         });
     });
 
+    test.each(["hidden-albums", "archive-albums"] as const)(
+        "%s album clears the sidebar search on Back",
+        (albumMode) => {
+            const { setAlbumSearchQuery } = goBack({
+                section: "albums",
+                albumMode,
+                collectionID: 10,
+            });
+            expect(setAlbumSearchQuery).toHaveBeenCalledWith("");
+        },
+    );
+
     test("the Archive overview itself still returns to the album groups", () => {
-        const [action] = goBack({
+        const {
+            actions: [action],
+        } = goBack({
             section: "albums",
             albumMode: "archive-albums",
             collectionID: PseudoCollectionID.archiveItems,

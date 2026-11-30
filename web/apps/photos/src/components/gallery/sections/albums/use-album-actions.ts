@@ -97,6 +97,7 @@ export const useAlbumActions = ({
             collectionID !== undefined &&
             collectionID > 0
         ) {
+            setAlbumSearchQuery("");
             showSummary(
                 albumMode == "hidden-albums"
                     ? PseudoCollectionID.hiddenItems
