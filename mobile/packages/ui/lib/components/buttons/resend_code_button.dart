@@ -17,8 +17,11 @@ class ResendCodeButton extends StatefulWidget {
 
   static final _deadlines = <String, DateTime>{};
 
+  @visibleForTesting
+  static DateTime Function() now = DateTime.now;
+
   static void recordSend(String email) {
-    _deadlines[email.trim().toLowerCase()] = DateTime.now().add(
+    _deadlines[email.trim().toLowerCase()] = now().add(
       const Duration(seconds: 30),
     );
   }
@@ -34,7 +37,8 @@ class _ResendCodeButtonState extends State<ResendCodeButton> {
     final deadline =
         ResendCodeButton._deadlines[widget.email.trim().toLowerCase()];
     if (deadline == null) return 0;
-    return (deadline.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+    return (deadline.difference(ResendCodeButton.now()).inMilliseconds / 1000)
+        .ceil();
   }
 
   @override
