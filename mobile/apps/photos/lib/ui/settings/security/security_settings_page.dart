@@ -5,7 +5,6 @@ import "package:ente_account_settings/account_settings.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_crypto/ente_crypto.dart";
-import "package:ente_lock_screen/auth_util.dart";
 import "package:ente_lock_screen/local_authentication_service.dart";
 import "package:ente_lock_screen/ui/lock_screen_options.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
@@ -273,10 +272,12 @@ class _SecuritySettingsPageState extends State<SecuritySettingsPage> {
   Future<void> _onAppLockTap(BuildContext context) async {
     if (await LocalAuthentication().isDeviceSupported()) {
       if (!context.mounted) return;
-      final bool result = await requestAuthentication(
-        context,
-        context.strings.authToChangeLockscreenSetting,
-      );
+      final result = await LocalAuthenticationService.instance
+          .requestLocalAuthentication(
+            context,
+            context.strings.authToChangeLockscreenSetting,
+            useDebugAuthCache: false,
+          );
       if (result) {
         if (!context.mounted) return;
         await Navigator.of(context).push(

@@ -31,3 +31,7 @@ dev_dependencies:
     sdk: flutter
 
 flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: ConfigurationPlugin

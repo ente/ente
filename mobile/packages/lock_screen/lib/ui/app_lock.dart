@@ -13,7 +13,6 @@ class AppLock extends StatefulWidget {
   final Widget Function(Object?) builder;
   final Widget lockScreen;
   final bool enabled;
-  final Duration backgroundLockLatency;
   final ThemeData? darkTheme;
   final ThemeData? lightTheme;
   final ThemeMode savedThemeMode;
@@ -37,7 +36,6 @@ class AppLock extends StatefulWidget {
     this.debugShowCheckedModeBanner = true,
     this.enabled = true,
     this.locale,
-    this.backgroundLockLatency = const Duration(seconds: 0),
     this.darkTheme,
     this.lightTheme,
     this.onUnlock,
@@ -51,30 +49,32 @@ class AppLock extends StatefulWidget {
   State<AppLock> createState() => _AppLockState();
 }
 
-class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
-  static final GlobalKey<NavigatorState> _navigatorKey = GlobalKey();
+enum _LockPhase { lockedOnLaunch, unlocked, covered }
 
-  late bool _didUnlockForAppLaunch;
-  late bool _isLocked;
+class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey();
+  Future<void>? _lockRoute;
+
+  late _LockPhase _phase;
   bool _isInactive = false;
   bool _authenticating = false;
   late bool _enabled;
   late ThemeMode _themeMode;
   int? _backgroundedAt;
 
-  Timer? _backgroundLockLatencyTimer;
+  Timer? _autoLockTimer;
 
   @override
   void initState() {
     super.initState();
 
     WidgetsBinding.instance.addObserver(this);
+    LockScreenSettings.instance.addListener(_updateLockMethod);
 
-    this._didUnlockForAppLaunch = !this.widget.enabled;
-    this._isLocked = false;
+    _phase = widget.enabled ? _LockPhase.lockedOnLaunch : _LockPhase.unlocked;
     this._enabled = this.widget.enabled;
     this._themeMode = this.widget.savedThemeMode;
-    this.widget.onLockStateChanged?.call(!this._didUnlockForAppLaunch);
+    widget.onLockStateChanged?.call(_phase != _LockPhase.unlocked);
   }
 
   @override
@@ -97,16 +97,10 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
       return;
     }
 
-    if (state == AppLifecycleState.paused &&
-        (!this._isLocked && this._didUnlockForAppLaunch)) {
-      this._backgroundedAt ??= LockScreenSettings.instance.now();
-      if (!this._authenticating) {
-        this._lockAfterDelay();
-      }
-    }
+    if (state == AppLifecycleState.paused) _onPause();
 
     if (state == AppLifecycleState.resumed) {
-      this._backgroundLockLatencyTimer?.cancel();
+      this._autoLockTimer?.cancel();
       if (this._authenticating) {
         if (!this._backgroundTimeExpired) {
           this._backgroundedAt = null;
@@ -119,6 +113,12 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
   }
 
+  void _onPause() {
+    if (_phase != _LockPhase.unlocked) return;
+    _backgroundedAt ??= LockScreenSettings.instance.now();
+    if (!_authenticating) _lockAfterDelay();
+  }
+
   bool get _backgroundTimeExpired {
     final int? backgroundedAt = this._backgroundedAt;
     return backgroundedAt != null &&
@@ -127,10 +127,10 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
   }
 
   void _lockAfterDelay() {
-    this._setLocked(true);
+    _setPhase(_LockPhase.covered);
     final int elapsed =
         LockScreenSettings.instance.now() - this._backgroundedAt!;
-    this._backgroundLockLatencyTimer = Timer(
+    this._autoLockTimer = Timer(
       Duration(
         milliseconds: max(
           0,
@@ -153,16 +153,18 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     if (expired) {
       unawaited(this.showLockScreen());
     } else {
-      this._setLocked(false);
+      _setPhase(_LockPhase.unlocked);
     }
   }
 
   // System prompts can background the app, so pauses during an in-app
   // authentication are timed and enforced once it ends.
-  void suspendForAuthentication() {
+  bool suspendForAuthentication() {
+    if (_authenticating || _phase != _LockPhase.unlocked) return false;
     setState(() {
       this._authenticating = true;
     });
+    return true;
   }
 
   void resumeAfterAuthentication({required bool succeeded}) {
@@ -172,7 +174,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     setState(() {
       this._authenticating = false;
     });
-    if (!this._enabled || this._isLocked) {
+    if (!this._enabled || _phase != _LockPhase.unlocked) {
       this._backgroundedAt = null;
       return;
     }
@@ -194,8 +196,9 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    LockScreenSettings.instance.removeListener(_updateLockMethod);
 
-    this._backgroundLockLatencyTimer?.cancel();
+    this._autoLockTimer?.cancel();
 
     super.dispose();
   }
@@ -244,7 +247,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
       fit: StackFit.expand,
       children: [
         this.widget.builder(args),
-        if (this._isLocked ||
+        if (_phase == _LockPhase.covered ||
             (this._enabled && !this._authenticating && this._isInactive))
           Positioned.fill(
             key: appLockContentObscurerKey,
@@ -261,19 +264,47 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
   }
 
   void didUnlock([Object? args]) {
-    this.widget.onUnlock?.call();
-    if (this._didUnlockForAppLaunch) {
-      this._didUnlockOnAppPaused();
+    final wasLaunch = _phase == _LockPhase.lockedOnLaunch;
+    if (_phase == _LockPhase.unlocked) return;
+    widget.onUnlock?.call();
+    _setPhase(_LockPhase.unlocked);
+    final navigator = _navigatorKey.currentState!;
+    if (wasLaunch) {
+      navigator.pushReplacementNamed('/unlocked', arguments: args);
     } else {
-      this._didUnlockOnAppLaunch(args);
+      navigator.pop();
     }
   }
 
-  void setEnabled(bool enabled) {
-    if (enabled) {
-      this.enable();
-    } else {
-      this.disable();
+  Future<void> didLogOut(ModalRoute<void> lockRoute) async {
+    final navigator = lockRoute.navigator!;
+    // Dispose the account navigator before mounting the signed-out app.
+    while (!lockRoute.isFirst) {
+      navigator.removeRouteBelow(lockRoute);
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    _autoLockTimer?.cancel();
+    _backgroundedAt = null;
+    _enabled = false;
+    _authenticating = false;
+    _setPhase(_LockPhase.unlocked);
+    navigator.pushReplacementNamed('/unlocked');
+  }
+
+  void _updateLockMethod() {
+    final enabled = LockScreenSettings.instance.getIsAppLockSet();
+    if (_enabled == enabled) return;
+    setState(() => _enabled = enabled);
+    if (!enabled) {
+      _autoLockTimer?.cancel();
+      _backgroundedAt = null;
+      if (_phase == _LockPhase.covered && _lockRoute == null) {
+        _setPhase(_LockPhase.unlocked);
+      }
+    } else if (WidgetsBinding.instance.lifecycleState ==
+        AppLifecycleState.paused) {
+      _onPause();
     }
   }
 
@@ -286,62 +317,26 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     });
   }
 
-  void enable() {
-    setState(() {
-      this._enabled = true;
-    });
+  Future<void> showLockScreen({bool manual = false}) {
+    if (_phase == _LockPhase.lockedOnLaunch) return Future.value();
+    return _lockRoute ??= _presentLockScreen(manual);
   }
 
-  void disable() {
-    setState(() {
-      this._enabled = false;
-    });
-  }
-
-  Future<void> showLockScreen() {
-    this._setLocked(true);
-    return _navigatorKey.currentState!.pushNamed(
-      '/lock-screen',
-      arguments: {"manual": false},
-    );
-  }
-
-  // Manual lock must not auto-authenticate on its first frame.
-  Future<void> showManualLockScreen() {
-    this._setLocked(true);
-    return _navigatorKey.currentState!.pushNamed(
-      '/lock-screen',
-      arguments: {"manual": true},
-    );
-  }
-
-  void _didUnlockOnAppLaunch(Object? args) {
-    this._didUnlockForAppLaunch = true;
-    this.widget.onLockStateChanged?.call(this._isLocked);
-    _navigatorKey.currentState!.pushReplacementNamed(
-      '/unlocked',
-      arguments: args,
-    );
-  }
-
-  void _didUnlockOnAppPaused() {
-    this._setLocked(false);
-    _navigatorKey.currentState!.pop();
-  }
-
-  void _setLocked(bool locked) {
-    if (this._isLocked == locked) {
-      return;
+  Future<void> _presentLockScreen(bool manual) async {
+    _setPhase(_LockPhase.covered);
+    try {
+      await _navigatorKey.currentState!.pushNamed(
+        '/lock-screen',
+        arguments: {'manual': manual},
+      );
+    } finally {
+      _lockRoute = null;
     }
-    if (!mounted) {
-      this._isLocked = locked;
-      return;
-    }
-    setState(() {
-      this._isLocked = locked;
-    });
-    this.widget.onLockStateChanged?.call(
-      this._isLocked || !this._didUnlockForAppLaunch,
-    );
+  }
+
+  void _setPhase(_LockPhase phase) {
+    if (_phase == phase) return;
+    setState(() => _phase = phase);
+    widget.onLockStateChanged?.call(phase != _LockPhase.unlocked);
   }
 }

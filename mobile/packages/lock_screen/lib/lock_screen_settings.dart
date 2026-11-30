@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 import "dart:math";
 
+import "package:ente_configuration/secure_storage.dart";
 import "package:ente_crypto_api/ente_crypto_api.dart";
 import "package:ente_lock_screen/boot_clock.dart";
 import "package:ente_lock_screen/lock_screen_host.dart";
@@ -11,7 +12,6 @@ import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:local_auth/local_auth.dart";
-import "package:logging/logging.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 enum LockMethod { device, pin, password }
@@ -20,7 +20,7 @@ Duration cooldownAfter(int failedAttempts) => failedAttempts < 5
     ? Duration.zero
     : Duration(seconds: 30 << (failedAttempts - 5));
 
-class LockScreenSettings {
+class LockScreenSettings extends ChangeNotifier {
   LockScreenSettings._privateConstructor();
 
   static final LockScreenSettings instance =
@@ -57,8 +57,6 @@ class LockScreenSettings {
   static const _legacyMemLimit = 64 << 20;
   static const _legacyOpsLimit = 4;
 
-  final _logger = Logger("LockScreenSettings");
-
   final List<Duration> autoLockDurations = const [
     Duration(milliseconds: 650),
     Duration(seconds: 5),
@@ -79,7 +77,8 @@ class LockScreenSettings {
   late SharedPreferences _preferences;
   late _LockConfig _config;
   late _LockState _state;
-  Future<void>? _loading;
+  bool _loaded = false;
+  Future<void>? _pending;
   bool _hasOptedForOfflineMode = false;
   bool _useLegacyHashFallback = false;
   bool _hideAppContentDefault = false;
@@ -101,50 +100,55 @@ class LockScreenSettings {
     _appLogoAsset = appLogoAsset;
     _appLogoHeight = appLogoHeight;
     _preferences = await SharedPreferences.getInstance();
-    _loading = null;
+    _loaded = false;
 
     // Workaround for privacyScreen not working when app is killed and opened.
     await setHideAppContent(getShouldHideAppContent());
   }
 
-  Future<void> _ensureLoaded() => _loading ??= _load();
-
   Future<void> _load() async {
     await _waitForForeground();
     // Keychain entries survive uninstall, so clear them after a reinstall.
     if (!_host.isLoggedIn() && !_hasOptedForOfflineMode) {
-      await clear();
+      await _clear();
       for (final key in _legacyPreferenceKeys) {
         await _preferences.remove(key);
       }
       return;
     }
-    final config = await _storage.read(key: configKey);
+    final config = await _storage.readChecked(key: configKey);
     if (config == null) {
       await _migrate();
       return;
     }
     _config = _LockConfig.fromJson(jsonDecode(config));
-    final state = await _storage.read(key: stateKey);
+    final state = await _storage.readChecked(key: stateKey);
     _state = state == null
         ? const _LockState()
         : _LockState.fromJson(jsonDecode(state));
+    final until = _state.cooldownUntil;
+    if (until != null) {
+      final latest =
+          now() + cooldownAfter(_state.failedAttempts).inMilliseconds;
+      if (until > latest) {
+        await _setState(
+          _LockState(
+            failedAttempts: _state.failedAttempts,
+            cooldownUntil: latest,
+          ),
+        );
+      }
+    }
   }
 
-  // On iOS a keychain read the device refuses returns null, so the old items
-  // are read only in the foreground.
   Future<void> _migrate() async {
-    String? salt;
-    String? pin;
-    String? password;
-    do {
-      await _waitForForeground();
-      salt = await _legacyStorage.read(key: "ls_salt");
-      pin = await _legacyStorage.read(key: "ls_pin");
-      password = await _legacyStorage.read(key: "ls_password");
-    } while (!_isForeground);
-
+    final salt = await _legacyStorage.readChecked(key: "ls_salt");
+    final pin = await _legacyStorage.readChecked(key: "ls_pin");
+    final password = await _legacyStorage.readChecked(key: "ls_password");
     final hash = password ?? pin;
+    if ((salt == null) != (hash == null)) {
+      throw StateError("Incomplete legacy app lock");
+    }
     final failedAttempts = hash == null
         ? 0
         : _preferences.getInt("ls_invalid_attempts") ?? 0;
@@ -162,7 +166,7 @@ class LockScreenSettings {
           ? LockMethod.device
           : null,
       hash: hash,
-      salt: hash == null ? null : salt,
+      salt: salt,
       memLimit: hash == null ? null : _legacyMemLimit,
       opsLimit: hash == null ? null : _legacyOpsLimit,
       autoLockMs:
@@ -173,22 +177,11 @@ class LockScreenSettings {
       failedAttempts: failedAttempts,
       cooldownUntil: cooldownLeft > 0 ? now() + cooldownLeft : null,
     );
-    _config = config;
-    _state = state;
-    // A failed iOS keychain write is silent, so each item is read back. The
-    // config goes last because its presence ends the migration.
-    for (final (key, value) in [
-      (stateKey, state.encoded),
-      (configKey, config.encoded),
-    ]) {
-      await _storage.write(key: key, value: value);
-      if (await _storage.read(key: key) != value) {
-        _logger.severe("Lock settings were not saved, keeping the old ones");
-        return;
-      }
-    }
+    // The config marks migration complete, so persist it last.
+    await _setState(state);
+    await _setConfig(config);
     for (final key in _legacySecureKeys) {
-      await _legacyStorage.delete(key: key);
+      await _legacyStorage.deleteChecked(key: key);
     }
     for (final key in _legacyPreferenceKeys) {
       await _preferences.remove(key);
@@ -212,23 +205,51 @@ class LockScreenSettings {
   }
 
   Future<void> _setConfig(_LockConfig config) async {
-    await _storage.write(key: configKey, value: config.encoded);
+    await _write(configKey, config.encoded);
+    _updateConfig(config);
+  }
+
+  void _updateConfig(_LockConfig config) {
+    final methodChanged = _loaded && _config.method != config.method;
     _config = config;
+    if (methodChanged) notifyListeners();
   }
 
   Future<void> _setState(_LockState state) async {
-    await _storage.write(key: stateKey, value: state.encoded);
+    await _write(stateKey, state.encoded);
     _state = state;
   }
 
-  Future<void> clear() async {
-    await _storage.delete(key: configKey);
-    await _storage.delete(key: stateKey);
-    for (final key in _legacySecureKeys) {
-      await _legacyStorage.delete(key: key);
+  Future<void> _write(String key, String value) async {
+    await _storage.write(key: key, value: value);
+    if (await _storage.readChecked(key: key) != value) {
+      throw StateError("App lock write failed: $key");
     }
-    _config = const _LockConfig();
+  }
+
+  Future<T> _serialize<T>(Future<T> Function() operation) async {
+    final previous = _pending;
+    final done = Completer<void>();
+    _pending = done.future;
+    try {
+      if (previous != null) await previous;
+      return await operation();
+    } finally {
+      if (identical(_pending, done.future)) _pending = null;
+      done.complete();
+    }
+  }
+
+  Future<void> clear() => _serialize(_clear);
+
+  Future<void> _clear() async {
+    for (final key in _legacySecureKeys) {
+      await _legacyStorage.deleteChecked(key: key);
+    }
+    await _storage.deleteChecked(key: stateKey);
+    await _storage.deleteChecked(key: configKey);
     _state = const _LockState();
+    _updateConfig(const _LockConfig());
   }
 
   Future<void> setOfflineModeWarningStatus(bool value) async {
@@ -260,35 +281,43 @@ class LockScreenSettings {
     return _preferences.getBool(keyHideAppContent) ?? _hideAppContentDefault;
   }
 
-  Future<bool> shouldShowLockScreen() async {
-    await _ensureLoaded();
-    return _config.method != null;
-  }
+  Future<bool> shouldShowLockScreen() => _serialize(() async {
+    if (!_loaded) {
+      await _load();
+      _loaded = true;
+    }
+    return getIsAppLockSet();
+  });
 
   LockMethod? get lockMethod => _config.method;
 
   bool getIsAppLockSet() => _config.method != null;
 
-  Future<void> setAutoLockTime(Duration duration) =>
-      _setConfig(_config.withAutoLock(duration.inMilliseconds));
+  Future<void> setAutoLockTime(Duration duration) => _serialize(
+    () => _setConfig(_config.withAutoLock(duration.inMilliseconds)),
+  );
 
   int getAutoLockTime() => _config.autoLockMs;
 
-  Future<void> setPin(String pin) => _setSecret(LockMethod.pin, pin);
+  Future<void> setPin(String pin) =>
+      _serialize(() => _setSecret(LockMethod.pin, pin));
 
   Future<void> setPassword(String password) =>
-      _setSecret(LockMethod.password, password);
+      _serialize(() => _setSecret(LockMethod.password, password));
 
-  Future<void> useDeviceLock() => _replaceLock(
-    _LockConfig(method: LockMethod.device, autoLockMs: _config.autoLockMs),
+  Future<void> useDeviceLock() => _serialize(
+    () => _replaceLock(
+      _LockConfig(method: LockMethod.device, autoLockMs: _config.autoLockMs),
+    ),
   );
 
-  Future<void> removeLock() =>
-      _replaceLock(_LockConfig(autoLockMs: _config.autoLockMs));
+  Future<void> removeLock() => _serialize(
+    () => _replaceLock(_LockConfig(autoLockMs: _config.autoLockMs)),
+  );
 
   Future<void> _replaceLock(_LockConfig config) async {
-    await _setConfig(config);
     await _setState(const _LockState());
+    await _setConfig(config);
   }
 
   Future<void> _setSecret(LockMethod method, String secret) {
@@ -320,7 +349,15 @@ class LockScreenSettings {
 
   // The try is counted before the slow hash runs, so closing the app during
   // the check does not undo it.
-  Future<bool> verifySecret(String secret) async {
+  Future<bool> verifySecret(String secret) =>
+      _serialize(() => _verifySecret(secret));
+
+  bool get canAttempt => !shouldLogOut && cooldownRemaining() == Duration.zero;
+
+  bool get shouldLogOut => _state.failedAttempts >= 10 && _host.isLoggedIn();
+
+  Future<bool> _verifySecret(String secret) async {
+    if (!canAttempt) return false;
     final failedAttempts = _state.failedAttempts + 1;
     await _setState(
       _LockState(
@@ -368,22 +405,10 @@ class LockScreenSettings {
     return matched;
   }
 
-  Future<Duration> cooldownRemaining() async {
+  Duration cooldownRemaining() {
     final until = _state.cooldownUntil;
     if (until == null) return Duration.zero;
-    final time = now();
-    final full = cooldownAfter(_state.failedAttempts).inMilliseconds;
-    // The boot clock restarts after a reboot, so the cooldown starts over.
-    if (until - time > full) {
-      await _setState(
-        _LockState(
-          failedAttempts: _state.failedAttempts,
-          cooldownUntil: time + full,
-        ),
-      );
-      return Duration(milliseconds: full);
-    }
-    return Duration(milliseconds: max(0, until - time));
+    return Duration(milliseconds: max(0, until - now()));
   }
 
   String get appLogoAsset => _appLogoAsset;

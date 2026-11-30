@@ -1334,7 +1334,7 @@ class _HomePageState extends State<HomePage> {
     if (shouldShowLockScreen) {
       if (!mounted) return;
       // Manual lock: do not auto-prompt Touch ID; wait for user tap
-      await AppLock.of(context)!.showManualLockScreen();
+      await AppLock.of(context)!.showLockScreen(manual: true);
     } else {
       if (!mounted) return;
       await showDialogWidget(

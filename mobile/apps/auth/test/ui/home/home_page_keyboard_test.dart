@@ -155,7 +155,8 @@ void main() {
       find.byType(TextField, skipOffstage: false),
     );
     final lock = AppLock.of(context)!;
-    final lockFuture = lock.showManualLockScreen();
+    final lockFuture = lock.showLockScreen(manual: true);
+    expect(lock.showLockScreen(), same(lockFuture));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA, character: 'a');
     await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
@@ -204,6 +205,7 @@ void main() {
 }
 
 Future<void> _pumpHome(WidgetTester tester, {Widget? sibling}) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   Widget app() => MaterialApp(
     theme: lightThemeData,
     localizationsDelegates: StringsLocalizations.localizationsDelegates,

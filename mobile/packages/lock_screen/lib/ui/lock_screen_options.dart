@@ -4,7 +4,6 @@ import "dart:io";
 import "package:ente_components/ente_components.dart";
 import "package:ente_lock_screen/local_authentication_service.dart";
 import "package:ente_lock_screen/lock_screen_settings.dart";
-import "package:ente_lock_screen/ui/app_lock.dart";
 import "package:ente_lock_screen/ui/local_authentication_unavailable_dialog.dart";
 import "package:ente_lock_screen/ui/lock_screen_auto_lock.dart";
 import "package:ente_lock_screen/ui/lock_screen_password.dart";
@@ -22,33 +21,10 @@ class LockScreenOptions extends StatefulWidget {
 
 class _LockScreenOptionsState extends State<LockScreenOptions> {
   final LockScreenSettings _lockScreenSettings = LockScreenSettings.instance;
-  late bool appLock = false;
-  bool isPinEnabled = false;
-  bool isPasswordEnabled = false;
-  late int autoLockTimeInMilliseconds;
-  late bool hideAppContent;
-  late bool isSystemLockEnabled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    autoLockTimeInMilliseconds = _lockScreenSettings.getAutoLockTime();
-    _readSettings();
-    appLock = _lockScreenSettings.getIsAppLockSet();
-  }
-
-  void _readSettings() {
-    final method = _lockScreenSettings.lockMethod;
-    isPasswordEnabled = method == LockMethod.password;
-    isPinEnabled = method == LockMethod.pin;
-    isSystemLockEnabled = method == LockMethod.device;
-    hideAppContent = _lockScreenSettings.getShouldHideAppContent();
-  }
+  late bool _showMethods = _lockScreenSettings.getIsAppLockSet();
 
   void _refreshSettings() {
-    if (mounted) {
-      setState(_readSettings);
-    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _deviceLock() async {
@@ -78,61 +54,34 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
     _refreshSettings();
   }
 
-  Future<void> _pinLock() async {
-    final result = await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (BuildContext context) {
-          return const LockScreenPin();
-        },
-      ),
-    );
-    if (result == true) {
-      appLock = _lockScreenSettings.getIsAppLockSet();
-    }
-    _refreshSettings();
-  }
-
-  Future<void> _passwordLock() async {
-    final result = await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (BuildContext context) {
-          return const LockScreenPassword();
-        },
-      ),
-    );
-    if (result == true) {
-      appLock = _lockScreenSettings.getIsAppLockSet();
-    }
+  Future<void> _chooseSecret(Widget screen) async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<bool>(builder: (_) => screen));
     _refreshSettings();
   }
 
   Future<void> _onToggleSwitch() async {
-    final enable = !appLock;
-    AppLock.of(context)!.setEnabled(enable);
-    if (enable &&
-        await LocalAuthenticationService.instance
-            .isLocalAuthSupportedOnDevice()) {
-      await _lockScreenSettings.useDeviceLock();
-    } else {
+    if (_showMethods) {
       await _lockScreenSettings.removeLock();
+    } else if (await LocalAuthenticationService.instance
+        .isLocalAuthSupportedOnDevice()) {
+      await _lockScreenSettings.useDeviceLock();
     }
-    appLock = enable;
+    _showMethods = !_showMethods;
     _refreshSettings();
   }
 
   Future<void> _onAutoLock() async {
-    await routeToPage(context, const LockScreenAutoLock()).then((value) {
-      setState(() {
-        autoLockTimeInMilliseconds = _lockScreenSettings.getAutoLockTime();
-      });
-    });
+    await routeToPage(context, const LockScreenAutoLock());
+    _refreshSettings();
   }
 
   Future<void> _onHideContent() async {
-    setState(() {
-      hideAppContent = !hideAppContent;
-    });
-    await _lockScreenSettings.setHideAppContent(hideAppContent);
+    await _lockScreenSettings.setHideAppContent(
+      !_lockScreenSettings.getShouldHideAppContent(),
+    );
+    _refreshSettings();
   }
 
   String _formatTime(Duration duration) {
@@ -177,7 +126,7 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
                               MenuComponent(
                                 title: context.strings.appLock,
                                 trailing: ToggleSwitchComponent.async(
-                                  value: () => appLock,
+                                  value: () => _showMethods,
                                   onChanged: () => _onToggleSwitch(),
                                 ),
                               ),
@@ -185,7 +134,7 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
                                 duration: const Duration(milliseconds: 210),
                                 switchInCurve: Curves.easeOut,
                                 switchOutCurve: Curves.easeIn,
-                                child: !appLock
+                                child: !_showMethods
                                     ? Padding(
                                         padding: const EdgeInsets.only(
                                           top: 14,
@@ -207,7 +156,7 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
                             duration: const Duration(milliseconds: 210),
                             switchInCurve: Curves.easeOut,
                             switchOutCurve: Curves.easeIn,
-                            child: appLock
+                            child: _showMethods
                                 ? Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -217,7 +166,10 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
                                         items: [
                                           MenuComponent(
                                             title: context.strings.deviceLock,
-                                            trailing: isSystemLockEnabled
+                                            trailing:
+                                                _lockScreenSettings
+                                                        .lockMethod ==
+                                                    LockMethod.device
                                                 ? Icon(
                                                     Icons.check,
                                                     color: colors.textBase,
@@ -227,23 +179,33 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
                                           ),
                                           MenuComponent(
                                             title: context.strings.pinLock,
-                                            trailing: isPinEnabled
+                                            trailing:
+                                                _lockScreenSettings
+                                                        .lockMethod ==
+                                                    LockMethod.pin
                                                 ? Icon(
                                                     Icons.check,
                                                     color: colors.textBase,
                                                   )
                                                 : null,
-                                            onTap: () => _pinLock(),
+                                            onTap: () => _chooseSecret(
+                                              const LockScreenPin(),
+                                            ),
                                           ),
                                           MenuComponent(
                                             title: context.strings.password,
-                                            trailing: isPasswordEnabled
+                                            trailing:
+                                                _lockScreenSettings
+                                                        .lockMethod ==
+                                                    LockMethod.password
                                                 ? Icon(
                                                     Icons.check,
                                                     color: colors.textBase,
                                                   )
                                                 : null,
-                                            onTap: () => _passwordLock(),
+                                            onTap: () => _chooseSecret(
+                                              const LockScreenPassword(),
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -254,7 +216,8 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
                                               subtitle: _formatTime(
                                                 Duration(
                                                   milliseconds:
-                                                      autoLockTimeInMilliseconds,
+                                                      _lockScreenSettings
+                                                          .getAutoLockTime(),
                                                 ),
                                               ),
                                               onTap: () => _onAutoLock(),
@@ -284,11 +247,12 @@ class _LockScreenOptionsState extends State<LockScreenOptions> {
                               ? Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    SizedBox(height: appLock ? 24 : 8),
+                                    SizedBox(height: _showMethods ? 24 : 8),
                                     MenuComponent(
                                       title: context.strings.hideContent,
                                       trailing: ToggleSwitchComponent.async(
-                                        value: () => hideAppContent,
+                                        value: _lockScreenSettings
+                                            .getShouldHideAppContent,
                                         onChanged: () => _onHideContent(),
                                       ),
                                     ),

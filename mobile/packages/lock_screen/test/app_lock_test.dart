@@ -22,6 +22,34 @@ void main() {
       await LockScreenSettings.instance.shouldShowLockScreen();
     });
 
+    testWidgets('enabling a saved lock takes effect in the running app', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _buildAppLock(ThemeMode.light, lockScreen: const Text('Locked')),
+      );
+      await LockScreenSettings.instance.useDeviceLock();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(seconds: 6));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Locked'), findsOneWidget);
+    });
+
+    testWidgets('removing the lock cancels a pending background lock', (
+      tester,
+    ) async {
+      await LockScreenSettings.instance.useDeviceLock();
+      await _pumpUnlockedApp(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await LockScreenSettings.instance.removeLock();
+      await tester.pump(const Duration(seconds: 6));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock'), findsNothing);
+      expect(await _paintedColor(tester), _sensitiveColor);
+    });
+
     testWidgets('iOS covers interruptions without locking the session', (
       tester,
     ) async {
@@ -89,7 +117,8 @@ void main() {
           ),
         )!;
 
-        appLock.suspendForAuthentication();
+        expect(appLock.suspendForAuthentication(), isTrue);
+        expect(appLock.suspendForAuthentication(), isFalse);
         for (final pause in pauses) {
           tester.binding.handleAppLifecycleStateChanged(
             AppLifecycleState.paused,

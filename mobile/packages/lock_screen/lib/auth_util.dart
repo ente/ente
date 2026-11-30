@@ -274,7 +274,6 @@ Future<bool> requestAuthentication(
   String? title,
   String? macOSReason,
   bool isOpeningApp = false,
-  bool isAuthenticatingForInAppChange = false,
 }) async {
   final l10n = context.strings;
   final method = LockScreenSettings.instance.lockMethod;
@@ -284,7 +283,6 @@ Future<bool> requestAuthentication(
           context,
           method!,
           isAuthenticatingOnAppLaunch: isOpeningApp,
-          isAuthenticatingForInAppChange: isAuthenticatingForInAppChange,
         );
   }
   final localAuth = LocalAuthentication();

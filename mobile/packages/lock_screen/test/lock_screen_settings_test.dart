@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -69,10 +70,7 @@ void main() {
     expect(settings.lockMethod, LockMethod.pin);
     expect(settings.getAutoLockTime(), 15000);
     expect(settings.getInvalidAttemptCount(), 5);
-    expect(
-      (await settings.cooldownRemaining()).inSeconds,
-      inInclusiveRange(18, 20),
-    );
+    expect(settings.cooldownRemaining().inSeconds, inInclusiveRange(18, 20));
     expect(await storage.read(key: 'ls_pin'), isNull);
     expect(await storage.read(key: 'ls_salt'), isNull);
     expect(
@@ -92,6 +90,43 @@ void main() {
     now += 20000;
     expect(await settings.verifySecret('1234'), isTrue);
     expect(settings.getInvalidAttemptCount(), 0);
+  });
+
+  for (final missing in ['ls_pin', 'ls_salt']) {
+    test(
+      'preserves an incomplete migration and retries after $missing returns',
+      () async {
+        final legacy = {'ls_salt': _salt, 'ls_pin': legacyHash('1234', 4)};
+        final incomplete = Map.of(legacy)..remove(missing);
+        await expectLater(load(secure: incomplete), throwsStateError);
+        expect(await storage.readAll(), incomplete);
+
+        FlutterSecureStorage.setMockInitialValues(legacy);
+        expect(await settings.shouldShowLockScreen(), isTrue);
+        expect(await settings.verifySecret('1234'), isTrue);
+      },
+    );
+  }
+
+  test('keeps the legacy PIN until the new configuration is stored', () async {
+    final values = _DroppingWrites({
+      'ls_salt': _salt,
+      'ls_pin': legacyHash('1234', 4),
+    })..drop = LockScreenSettings.configKey;
+    FlutterSecureStorage.setMockInitialValues(values);
+    SharedPreferences.setMockInitialValues({'ls_invalid_attempts': 2});
+    await settings.init(_Host(true));
+    await expectLater(settings.shouldShowLockScreen(), throwsStateError);
+    expect(values['ls_pin'], legacyHash('1234', 4));
+    expect(values['ls_salt'], _salt);
+    expect(values.containsKey(LockScreenSettings.configKey), isFalse);
+
+    values.drop = null;
+    expect(await settings.shouldShowLockScreen(), isTrue);
+    expect(settings.getInvalidAttemptCount(), 2);
+    expect(await settings.verifySecret('1234'), isTrue);
+    expect(values.containsKey('ls_pin'), isFalse);
+    expect(values.containsKey('ls_salt'), isFalse);
   });
 
   test('moves a device lock and drops its attempt count', () async {
@@ -134,18 +169,22 @@ void main() {
     await load();
     await settings.setPin('1234');
 
-    for (var i = 0; i < 5; i++) {
-      expect(await settings.verifySecret('0000'), isFalse);
-    }
-    expect(await settings.cooldownRemaining(), const Duration(seconds: 30));
+    final checks = await Future.wait(
+      List.generate(5, (_) => settings.verifySecret('0000')),
+    );
+    expect(checks, everyElement(isFalse));
+    expect(settings.getInvalidAttemptCount(), 5);
+    expect(await settings.verifySecret('1234'), isFalse);
+    expect(settings.getInvalidAttemptCount(), 5);
+    expect(settings.cooldownRemaining(), const Duration(seconds: 30));
 
     now += 10000;
-    expect(await settings.cooldownRemaining(), const Duration(seconds: 20));
+    expect(settings.cooldownRemaining(), const Duration(seconds: 20));
 
     now += 20000;
-    expect(await settings.cooldownRemaining(), Duration.zero);
+    expect(settings.cooldownRemaining(), Duration.zero);
     expect(await settings.verifySecret('0000'), isFalse);
-    expect(await settings.cooldownRemaining(), const Duration(seconds: 60));
+    expect(settings.cooldownRemaining(), const Duration(seconds: 60));
   });
 
   test('a reboot restarts the cooldown', () async {
@@ -167,10 +206,30 @@ void main() {
       },
     );
 
-    expect(await settings.cooldownRemaining(), const Duration(seconds: 30));
+    expect(settings.cooldownRemaining(), const Duration(seconds: 30));
     now += 30000;
-    expect(await settings.cooldownRemaining(), Duration.zero);
+    expect(settings.cooldownRemaining(), Duration.zero);
   });
+
+  test(
+    'only updates the lock and attempt count after storage confirms the write',
+    () async {
+      await load();
+      final values = _DroppingWrites(await storage.readAll());
+      FlutterSecureStorage.setMockInitialValues(values);
+      values.drop = LockScreenSettings.configKey;
+      await expectLater(settings.setPin('1234'), throwsStateError);
+      expect(settings.lockMethod, isNull);
+
+      values.drop = null;
+      await settings.setPin('1234');
+      values.drop = LockScreenSettings.stateKey;
+      await expectLater(settings.verifySecret('0000'), throwsStateError);
+      expect(settings.getInvalidAttemptCount(), 0);
+      values.drop = null;
+      expect(await settings.verifySecret('1234'), isTrue);
+    },
+  );
 
   test('changing the lock method clears the attempts', () async {
     await load();
@@ -182,7 +241,7 @@ void main() {
     await settings.useDeviceLock();
 
     expect(settings.getInvalidAttemptCount(), 0);
-    expect(await settings.cooldownRemaining(), Duration.zero);
+    expect(settings.cooldownRemaining(), Duration.zero);
   });
 
   test('upgrades a legacy Photos hash', () async {
@@ -244,4 +303,14 @@ class _FakeCrypto implements CryptoApi {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _DroppingWrites extends MapView<String, String> {
+  _DroppingWrites(super.map);
+  String? drop;
+
+  @override
+  void operator []=(String key, String value) {
+    if (key != drop) super[key] = value;
+  }
 }

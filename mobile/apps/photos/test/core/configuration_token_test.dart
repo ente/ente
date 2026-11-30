@@ -1,9 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:photos/app_mode.dart';
 import 'package:photos/core/configuration.dart';
+import 'package:photos/settings/local_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -29,6 +33,11 @@ void main() {
     final secureValues = {
       Configuration.tokenKey: 'token',
       Configuration.keyKey: 'a2V5',
+      LockScreenSettings.configKey: jsonEncode({
+        'v': 1,
+        'method': 'device',
+        'autoLockMs': 5000,
+      }),
     };
     var isAvailable = false;
     final changes = <String>[];
@@ -37,7 +46,8 @@ void main() {
         changes.add(call.method);
         return null;
       }
-      if (!isAvailable) {
+      if (!isAvailable &&
+          (call.arguments as Map)['key'] == Configuration.tokenKey) {
         throw PlatformException(code: 'unavailable');
       }
       return secureValues[(call.arguments as Map)['key']];
@@ -53,6 +63,11 @@ void main() {
     await config.init(preferences);
 
     expect(preferences.getBool(Configuration.hasSecureTokenKey), true);
+    expect(config.isLoggedIn(), isTrue);
+    final lock = LockScreenSettings.instance;
+    await lock.init(config);
+    expect(await lock.shouldShowLockScreen(), isTrue);
+    expect(changes, isEmpty);
 
     isAvailable = true;
     await config.init(preferences);
@@ -60,6 +75,29 @@ void main() {
     expect(config.getToken(), 'token');
     expect(changes, isEmpty);
   });
+
+  test(
+    'local gallery keeps its migrated device lock across two launches',
+    () async {
+      final values = <String, String>{};
+      FlutterSecureStorage.setMockInitialValues(values);
+      SharedPreferences.setMockInitialValues({'should_show_lock_screen': true});
+      final preferences = await SharedPreferences.getInstance();
+      final lock = LockScreenSettings.instance;
+      final config = Configuration.instance;
+      await LocalSettings(preferences).setAppMode(AppMode.localGallery);
+      for (var launch = 0; launch < 2; launch++) {
+        await config.init(preferences);
+        await lock.init(
+          config,
+          hasOptedForOfflineMode: LocalSettings(preferences).isLocalGalleryMode,
+        );
+        expect(await lock.shouldShowLockScreen(), isTrue);
+        expect(lock.lockMethod, LockMethod.device);
+        expect(preferences.containsKey('should_show_lock_screen'), isFalse);
+      }
+    },
+  );
 
   test('moves a plaintext token into secure storage', () async {
     SharedPreferences.setMockInitialValues({Configuration.tokenKey: 'token'});

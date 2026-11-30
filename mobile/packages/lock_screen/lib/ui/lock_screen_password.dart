@@ -2,23 +2,15 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_lock_screen/lock_screen_settings.dart";
 import 'package:ente_lock_screen/ui/lock_screen_app_bar_logo.dart';
 import "package:ente_lock_screen/ui/lock_screen_confirm_password.dart";
-import "package:ente_lock_screen/ui/lock_screen_options.dart";
 import "package:ente_lock_screen/ui/lock_screen_submit_fab.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 
 class LockScreenPassword extends StatefulWidget {
-  const LockScreenPassword({
-    super.key,
-    this.isChangingLockScreenSettings = false,
-    this.isAuthenticatingOnAppLaunch = false,
-    this.isAuthenticatingForInAppChange = false,
-  });
+  const LockScreenPassword({super.key, this.verify = false});
 
-  final bool isChangingLockScreenSettings;
-  final bool isAuthenticatingOnAppLaunch;
-  final bool isAuthenticatingForInAppChange;
+  final bool verify;
   @override
   State<LockScreenPassword> createState() => _LockScreenPasswordState();
 }
@@ -80,7 +72,7 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  widget.isChangingLockScreenSettings
+                  widget.verify
                       ? context.strings.enterAppLockPassword
                       : context.strings.setNewPassword,
                   textAlign: TextAlign.center,
@@ -118,45 +110,36 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
     );
   }
 
-  Future<bool> _confirmPasswordAuth(String inputtedPassword) async {
+  Future<void> _verifyPassword(String inputtedPassword) async {
     if (await _lockscreenSetting.verifySecret(inputtedPassword)) {
       if (mounted) {
-        widget.isAuthenticatingOnAppLaunch ||
-                widget.isAuthenticatingForInAppChange
-            ? Navigator.of(context).pop(true)
-            : Navigator.of(context).pushReplacement(
-                MaterialPageRoute(
-                  builder: (context) => const LockScreenOptions(),
-                ),
-              );
+        Navigator.of(context).pop(true);
       }
-      return true;
-    } else {
-      if (_lockscreenSetting.getInvalidAttemptCount() > 4 && mounted) {
-        Navigator.of(context).pop(false);
-      }
-
-      await HapticFeedback.vibrate();
-      throw Exception("Incorrect password");
+      return;
     }
+    if (!_lockscreenSetting.canAttempt && mounted) {
+      Navigator.of(context).pop(false);
+    }
+
+    await HapticFeedback.vibrate();
+    throw Exception("Incorrect password");
   }
 
   Future<void> _confirmPassword() async {
     if (_passwordController.text.isEmpty) return;
 
-    if (widget.isChangingLockScreenSettings) {
-      await _confirmPasswordAuth(_passwordController.text);
+    if (widget.verify) {
+      await _verifyPassword(_passwordController.text);
       return;
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (BuildContext context) =>
-              LockScreenConfirmPassword(password: _passwordController.text),
-        ),
-      );
-      if (mounted) {
-        _passwordController.clear();
-      }
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (BuildContext context) =>
+            LockScreenConfirmPassword(password: _passwordController.text),
+      ),
+    );
+    if (mounted) {
+      _passwordController.clear();
     }
   }
 }

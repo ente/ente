@@ -35,16 +35,13 @@ class LockScreen extends StatefulWidget {
 
 class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
   final _logger = Logger("LockScreen");
-  bool _isShowingLockScreen = false;
-  bool _hasPlacedAppInBackground = false;
-  bool _hasAuthenticationFailed = false;
-  int? lastAuthenticatingTime;
-  bool isTimerRunning = false;
+  final _settings = LockScreenSettings.instance;
+  bool _prompting = false;
+  bool _promptOnResume = false;
+  bool _skipNextResume = false;
+  Timer? _cooldownTimer;
   int remainingTimeInSeconds = 0;
-  final _lockscreenSetting = LockScreenSettings.instance;
-  bool _suppressAutoPrompt = false;
-  // Opening the Linux setup guide backgrounds the app; skip that resume.
-  bool _suppressNextLifecyclePrompt = false;
+  bool get isTimerRunning => remainingTimeInSeconds > 0;
 
   @override
   void initState() {
@@ -55,9 +52,8 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
       final Map<String, dynamic>? args =
           ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
       final bool isManualPresentation = args?['manual'] as bool? ?? false;
-      _suppressAutoPrompt = isManualPresentation;
       if (!isManualPresentation) {
-        _showLockScreen(source: "postFrameInit");
+        _showLockScreen();
       }
     });
   }
@@ -79,10 +75,7 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
             : const SizedBox.shrink(),
       ),
       body: GestureDetector(
-        onTap: () {
-          if (isTimerRunning) return;
-          _showLockScreen(source: "tap");
-        },
+        onTap: _showLockScreen,
         child: Center(
           child: Column(
             children: [
@@ -167,7 +160,7 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
                       ],
                     )
                   : GestureDetector(
-                      onTap: () => _showLockScreen(source: "tap"),
+                      onTap: () => _showLockScreen(),
                       child: Text(
                         context.strings.tapToUnlock,
                         style: TextStyles.body,
@@ -211,66 +204,28 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _logger.info(state.toString());
-    if (state == AppLifecycleState.resumed && !_isShowingLockScreen) {
-      if (_suppressNextLifecyclePrompt) {
-        _suppressNextLifecyclePrompt = false;
-        _hasPlacedAppInBackground = false;
-        return;
-      }
-      _hasPlacedAppInBackground = false;
-      final bool didAuthInLast5Seconds =
-          lastAuthenticatingTime != null &&
-          _lockscreenSetting.now() - lastAuthenticatingTime! < 5000;
-      if (!_hasAuthenticationFailed && !didAuthInLast5Seconds) {
-        if (!_suppressAutoPrompt) {
-          _showLockScreen(source: "lifeCycle");
-        }
-      } else {
-        _hasAuthenticationFailed = false;
-      }
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      if (!_isShowingLockScreen) {
-        _hasPlacedAppInBackground = true;
-        _hasAuthenticationFailed = false;
-        _suppressAutoPrompt = false;
-      }
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      _cooldownTimer?.cancel();
+      if (!_prompting) _promptOnResume = true;
+    } else if (state == AppLifecycleState.resumed) {
+      final prompt = _promptOnResume && !_skipNextResume;
+      _promptOnResume = false;
+      _skipNextResume = false;
+      if (prompt) unawaited(_showLockScreen());
     }
   }
 
   @override
   void dispose() {
-    _logger.info('disposing');
+    _cooldownTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  Future<void> startLockTimer(int timeInSeconds) async {
-    if (isTimerRunning) {
-      return;
-    }
-
-    setState(() {
-      isTimerRunning = true;
-      remainingTimeInSeconds = timeInSeconds;
-    });
-
-    while (remainingTimeInSeconds > 0) {
-      await Future.delayed(const Duration(seconds: 1));
-      setState(() {
-        remainingTimeInSeconds--;
-      });
-    }
-
-    setState(() {
-      isTimerRunning = false;
-    });
-  }
-
   double _getFractionOfTimeElapsed() {
     final int totalLockedTime = cooldownAfter(
-      _lockscreenSetting.getInvalidAttemptCount(),
+      _settings.getInvalidAttemptCount(),
     ).inSeconds;
     if (remainingTimeInSeconds == 0) return 1;
 
@@ -291,92 +246,76 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _autoLogoutOnMaxInvalidAttempts() async {
-    _logger.info("Auto logout on max invalid attempts");
-    Navigator.of(context, rootNavigator: true).pop('dialog');
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    final dialog = createProgressDialog(context, context.strings.loggingOut);
-    await dialog.show();
-    await widget.config.logout();
-    await dialog.hide();
-  }
-
-  // Returns false once the lock screen should stop prompting.
-  Future<bool> _waitForAttemptPolicy() async {
-    if (_lockscreenSetting.getInvalidAttemptCount() > 9 &&
-        widget.config.isLoggedIn()) {
-      await _autoLogoutOnMaxInvalidAttempts();
+  Future<bool> _applyAttemptPolicy() async {
+    _cooldownTimer?.cancel();
+    if (_settings.shouldLogOut) {
+      final appLock = AppLock.of(context)!;
+      final lockRoute = ModalRoute.of(context)!;
+      final dialog = createProgressDialog(context, context.strings.loggingOut);
+      await dialog.show();
+      try {
+        await widget.config.logout();
+      } finally {
+        await dialog.hide();
+      }
+      if (mounted) await appLock.didLogOut(lockRoute);
       return false;
     }
-    final remaining = await _lockscreenSetting.cooldownRemaining();
-    if (remaining > Duration.zero) {
-      await startLockTimer((remaining.inMilliseconds + 999) ~/ 1000);
+    final remaining = _settings.cooldownRemaining();
+    final seconds = (remaining.inMilliseconds + 999) ~/ 1000;
+    if (remainingTimeInSeconds != seconds) {
+      setState(() => remainingTimeInSeconds = seconds);
     }
-    return true;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      _promptOnResume = true;
+      return false;
+    }
+    if (seconds == 0) return true;
+    _cooldownTimer = Timer(
+      seconds == 1 ? remaining : const Duration(seconds: 1),
+      _showLockScreen,
+    );
+    return false;
   }
 
-  Future<void> _showLockScreen({String source = ''}) async {
-    _logger.info("Showing lock screen $source");
+  Future<void> _showLockScreen() async {
+    if (_prompting) return;
+    _prompting = true;
     try {
-      if (!_isShowingLockScreen && !await _waitForAttemptPolicy()) {
-        return;
-      }
-      if (!mounted) {
-        return;
-      }
-      _isShowingLockScreen = true;
-      final result = isTimerRunning
-          ? false
-          : await requestAuthentication(
-              context,
-              widget.authReasonBuilder?.call(context) ??
-                  context.strings.authToViewSecrets,
-              macOSReason: context.strings.unlock,
-              isOpeningApp: true,
-            );
-      if (!mounted) {
-        _isShowingLockScreen = false;
-        return;
-      }
-      _logger.finest("LockScreen Result $result");
-      _isShowingLockScreen = false;
+      if (!await _applyAttemptPolicy() || !mounted) return;
+      final result = await requestAuthentication(
+        context,
+        widget.authReasonBuilder?.call(context) ??
+            context.strings.authToViewSecrets,
+        macOSReason: context.strings.unlock,
+        isOpeningApp: true,
+      );
+      if (!mounted) return;
       if (result) {
-        lastAuthenticatingTime = _lockscreenSetting.now();
         AppLock.of(context)?.didUnlock();
-        setState(() {
-          isTimerRunning = false;
-        });
       } else {
-        // Backgrounding the app is not a failed authentication.
-        if (!_hasPlacedAppInBackground) {
-          if (!await _waitForAttemptPolicy()) {
-            return;
-          }
-          _hasAuthenticationFailed = true;
-          _logger.info("Authentication failed");
-        }
+        await _applyAttemptPolicy();
       }
     } on WindowsLocalAuthenticationException catch (e, s) {
-      _isShowingLockScreen = false;
       _logger.warning("Windows local authentication failed", e, s);
       if (mounted) {
         showToast(context, e.userMessage);
       }
     } on LocalAuthenticationUnavailableException catch (e, s) {
-      _isShowingLockScreen = false;
       _logger.warning("System local authentication unavailable", e, s);
       if (mounted) {
         await showLocalAuthenticationUnavailableMessage(
           context,
           e,
           onOpenGuide: () {
-            _suppressNextLifecyclePrompt = true;
+            _skipNextResume = true;
           },
         );
       }
     } catch (e, s) {
-      _isShowingLockScreen = false;
       _logger.severe("Failed to show lock screen", e, s);
+    } finally {
+      _prompting = false;
     }
   }
 }

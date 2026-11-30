@@ -44,7 +44,7 @@ class LocalAuthenticationService {
         return false;
       }
       final appLock = AppLock.of(context);
-      appLock?.suspendForAuthentication();
+      if (appLock != null && !appLock.suspendForAuthentication()) return false;
       bool result = false;
       WindowsLocalAuthenticationException? windowsLocalAuthException;
       LocalAuthenticationUnavailableException? localAuthUnavailableException;
@@ -54,7 +54,6 @@ class LocalAuthenticationService {
           infoMessage,
           title: title,
           macOSReason: unlockReason,
-          isAuthenticatingForInAppChange: true,
         );
       } on WindowsLocalAuthenticationException catch (e, s) {
         windowsLocalAuthException = e;
@@ -102,27 +101,15 @@ class LocalAuthenticationService {
     BuildContext context,
     LockMethod method, {
     bool isAuthenticatingOnAppLaunch = false,
-    bool isAuthenticatingForInAppChange = false,
   }) async {
     final settings = LockScreenSettings.instance;
     final appLock = isAuthenticatingOnAppLaunch ? null : AppLock.of(context);
-    if (await settings.cooldownRemaining() == Duration.zero &&
-        context.mounted) {
+    if (settings.canAttempt && context.mounted) {
       final result = await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (BuildContext context) => method == LockMethod.password
-              ? LockScreenPassword(
-                  isChangingLockScreenSettings: true,
-                  isAuthenticatingForInAppChange:
-                      isAuthenticatingForInAppChange,
-                  isAuthenticatingOnAppLaunch: isAuthenticatingOnAppLaunch,
-                )
-              : LockScreenPin(
-                  isChangingLockScreenSettings: true,
-                  isAuthenticatingForInAppChange:
-                      isAuthenticatingForInAppChange,
-                  isAuthenticatingOnAppLaunch: isAuthenticatingOnAppLaunch,
-                ),
+              ? const LockScreenPassword(verify: true)
+              : const LockScreenPin(verify: true),
         ),
       );
       if (result == true) {
@@ -131,7 +118,7 @@ class LocalAuthenticationService {
     }
     // Too many wrong tries inside the app lock it, so the lock screen's
     // cooldown and logout apply.
-    if (appLock != null && settings.getInvalidAttemptCount() > 4) {
+    if (appLock != null && !settings.canAttempt) {
       unawaited(appLock.showLockScreen());
     }
     return false;
