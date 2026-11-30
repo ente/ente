@@ -329,24 +329,73 @@ enum Pick {
     Abstain,
 }
 
-fn accepts(grammar: &mut LlamaSampler, token: LlamaToken, logit: f32) -> bool {
-    let mut single = LlamaTokenDataArray::new(vec![LlamaTokenData::new(token, logit, 0.0)], false);
-    grammar.apply(&mut single);
-    single.data[0].logit().is_finite()
+trait Constraint {
+    fn allows(&mut self, token: LlamaToken, logit: f32) -> bool;
+    fn best(&mut self, logits: &[f32]) -> Option<LlamaToken>;
+    fn accept(&mut self, token: LlamaToken);
 }
 
-struct ToolDecode {
+impl Constraint for LlamaSampler {
+    fn allows(&mut self, token: LlamaToken, logit: f32) -> bool {
+        let mut single =
+            LlamaTokenDataArray::new(vec![LlamaTokenData::new(token, logit, 0.0)], false);
+        self.apply(&mut single);
+        single.data[0].logit().is_finite()
+    }
+
+    fn best(&mut self, logits: &[f32]) -> Option<LlamaToken> {
+        let mut all = LlamaTokenDataArray::new(
+            logits
+                .iter()
+                .enumerate()
+                .map(|(index, &logit)| LlamaTokenData::new(LlamaToken(index as i32), logit, 0.0))
+                .collect(),
+            false,
+        );
+        self.apply(&mut all);
+        all.data
+            .iter()
+            .filter(|candidate| candidate.logit().is_finite())
+            .max_by(|a, b| a.logit().total_cmp(&b.logit()))
+            .map(LlamaTokenData::id)
+    }
+
+    fn accept(&mut self, token: LlamaToken) {
+        LlamaSampler::accept(self, token);
+    }
+}
+
+struct ToolDecode<G: Constraint = LlamaSampler> {
     format: Format,
     request: ToolRequest,
     open: LlamaToken,
-    grammar: LlamaSampler,
-    veto: Option<LlamaSampler>,
+    grammar: G,
+    veto: Option<G>,
     abstained: bool,
     rejected_steps: u32,
     state: ToolState,
     raw: Vec<u8>,
     tokens: Vec<LlamaToken>,
     probability: Option<f32>,
+}
+
+type ToolGrammars = (String, Option<String>);
+
+fn tool_grammars(
+    format: Format,
+    request: &ToolRequest,
+    token: &dyn Fn(&str) -> Option<i32>,
+) -> Result<Option<ToolGrammars>, Error> {
+    if request.allowed.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(None);
+    }
+    let grammar = tools::grammar(format, request, false, token)?;
+    let veto = request
+        .allowed
+        .as_ref()
+        .map(|_| tools::grammar(format, request, true, token))
+        .transpose()?;
+    Ok(Some((grammar, veto)))
 }
 
 fn token_probability(logits: &[f32], token: LlamaToken) -> f32 {
@@ -368,9 +417,24 @@ impl ToolDecode {
         index: i32,
         reply: &mut LlamaSampler,
     ) -> Result<Pick, Error> {
+        self.step(
+            ctx.get_logits_ith(index),
+            |token| ctx.model.vocab().is_eog(token),
+            || reply.sample(ctx, index),
+        )
+    }
+}
+
+impl<G: Constraint> ToolDecode<G> {
+    fn step(
+        &mut self,
+        logits: &[f32],
+        is_eog: impl FnOnce(LlamaToken) -> bool,
+        sample_reply: impl FnOnce() -> LlamaToken,
+    ) -> Result<Pick, Error> {
         match self.state {
             ToolState::Undecided => {
-                let probability = token_probability(ctx.get_logits_ith(index), self.open);
+                let probability = token_probability(logits, self.open);
                 self.probability = Some(probability);
                 if probability >= self.request.min_call_probability {
                     self.state = ToolState::Call;
@@ -381,16 +445,19 @@ impl ToolDecode {
                     Ok(Pick::Token(self.open))
                 } else {
                     self.state = ToolState::Reply;
-                    Ok(Pick::Token(reply.sample(ctx, index)))
+                    Ok(Pick::Token(sample_reply()))
                 }
             }
-            ToolState::Reply => Ok(Pick::Token(reply.sample(ctx, index))),
-            ToolState::Call => self.constrained(ctx, index),
+            ToolState::Reply => Ok(Pick::Token(sample_reply())),
+            ToolState::Call => self.constrained(logits, is_eog),
         }
     }
 
-    fn constrained(&mut self, ctx: &LlamaContext, index: i32) -> Result<Pick, Error> {
-        let logits = ctx.get_logits_ith(index);
+    fn constrained(
+        &mut self,
+        logits: &[f32],
+        is_eog: impl FnOnce(LlamaToken) -> bool,
+    ) -> Result<Pick, Error> {
         let best = logits
             .iter()
             .enumerate()
@@ -398,28 +465,23 @@ impl ToolDecode {
             .map(|(i, logit)| (i as i32, *logit))
             .ok_or(super::ToolCallFailure::Invalid)?;
         let preferred = LlamaToken(best.0);
-        let token = if accepts(&mut self.grammar, preferred, best.1) {
+        let token = if self.grammar.allows(preferred, best.1) {
             preferred
         } else {
-            let mut all = ctx.token_data_array_ith(index);
-            self.grammar.apply(&mut all);
-            all.data
-                .iter()
-                .filter(|candidate| candidate.logit().is_finite())
-                .max_by(|a, b| a.logit().total_cmp(&b.logit()))
-                .map(LlamaTokenData::id)
+            self.grammar
+                .best(logits)
                 .ok_or(super::ToolCallFailure::Invalid)?
         };
         self.rejected_steps += u32::from(token != preferred);
         if self
             .veto
             .as_mut()
-            .is_some_and(|veto| !accepts(veto, token, logits[token.0 as usize]))
+            .is_some_and(|veto| !veto.allows(token, logits[token.0 as usize]))
         {
             self.abstained = true;
             return Ok(Pick::Abstain);
         }
-        if !ctx.model.vocab().is_eog(token) {
+        if !is_eog(token) {
             self.grammar.accept(token);
             if let Some(veto) = &mut self.veto {
                 veto.accept(token);
@@ -867,25 +929,17 @@ pub(super) fn generate_pass(
             {
                 banned.push(open);
                 if let Some(request) = tool_request
-                    && request
-                        .allowed
-                        .as_ref()
-                        .is_none_or(|allowed| !allowed.is_empty())
+                    && let Some((grammar, veto)) = tool_grammars(format, &request, &|text| {
+                        vocab::single_token(ctx.model, text).map(|token| token.0)
+                    })?
                 {
-                    let sampler = |narrowed| {
-                        let grammar = tools::grammar(format, &request, narrowed, &|text| {
-                            vocab::single_token(ctx.model, text).map(|token| token.0)
-                        })?;
-                        LlamaSampler::grammar(ctx.model, &grammar, "root").map_err(|err| {
-                            Error::InvalidInput(format_error("Invalid tool grammar", err))
+                    let compile = |grammar: &str| {
+                        LlamaSampler::grammar(ctx.model, grammar, "root").map_err(|error| {
+                            Error::InvalidInput(format_error("Invalid tool grammar", error))
                         })
                     };
-                    let grammar = sampler(false)?;
-                    let veto = request
-                        .allowed
-                        .as_ref()
-                        .map(|_| sampler(true))
-                        .transpose()?;
+                    let grammar = compile(&grammar)?;
+                    let veto = veto.as_deref().map(compile).transpose()?;
                     job.tool = Some(ToolDecode {
                         format,
                         request,
@@ -1209,6 +1263,174 @@ mod tests {
             ("startend", true) => vec![LlamaToken(1), LlamaToken(2)],
             ("end", false) => vec![LlamaToken(5), LlamaToken(6)],
             _ => vec![LlamaToken(7)],
+        }
+    }
+
+    #[derive(Default)]
+    struct TestGrammar {
+        legal: Vec<LlamaToken>,
+        accepted: Vec<LlamaToken>,
+    }
+
+    impl super::Constraint for TestGrammar {
+        fn allows(&mut self, token: LlamaToken, _: f32) -> bool {
+            self.legal.contains(&token)
+        }
+
+        fn best(&mut self, logits: &[f32]) -> Option<LlamaToken> {
+            logits
+                .iter()
+                .enumerate()
+                .filter(|(id, _)| self.legal.contains(&LlamaToken(*id as i32)))
+                .max_by(|(_, a), (_, b)| a.total_cmp(b))
+                .map(|(id, _)| LlamaToken(id as i32))
+        }
+
+        fn accept(&mut self, token: LlamaToken) {
+            self.accepted.push(token);
+        }
+    }
+
+    fn decoder(allowed: &[i32], veto: Option<&[i32]>) -> super::ToolDecode<TestGrammar> {
+        let grammar = |ids: &[i32]| TestGrammar {
+            legal: ids.iter().copied().map(LlamaToken).collect(),
+            ..Default::default()
+        };
+        let mut request = crate::todo::chat_tools("Buy milk", &[]);
+        request.min_call_probability = 0.5;
+        super::ToolDecode {
+            format: super::Format::Lfm,
+            request,
+            open: LlamaToken(0),
+            grammar: grammar(allowed),
+            veto: veto.map(grammar),
+            abstained: false,
+            rejected_steps: 0,
+            state: super::ToolState::Undecided,
+            raw: Vec::new(),
+            tokens: Vec::new(),
+            probability: None,
+        }
+    }
+
+    fn open(decoder: &mut super::ToolDecode<TestGrammar>) {
+        assert_eq!(
+            decoder
+                .step(&[10.0, 0.0], |_| false, || panic!("expected tool opening"))
+                .unwrap(),
+            super::Pick::Token(LlamaToken(0))
+        );
+    }
+
+    #[test]
+    fn the_open_token_is_accepted_by_both_grammars() {
+        let mut decoder = decoder(&[], Some(&[]));
+        open(&mut decoder);
+        assert_eq!(decoder.grammar.accepted, [LlamaToken(0)]);
+        assert_eq!(decoder.veto.unwrap().accepted, [LlamaToken(0)]);
+    }
+
+    #[test]
+    fn a_low_call_probability_never_touches_the_grammars() {
+        let mut decoder = decoder(&[], Some(&[]));
+        assert_eq!(
+            decoder
+                .step(&[0.0, 10.0], |_| false, || LlamaToken(1))
+                .unwrap(),
+            super::Pick::Token(LlamaToken(1))
+        );
+        assert!(decoder.grammar.accepted.is_empty());
+        assert!(decoder.veto.unwrap().accepted.is_empty());
+    }
+
+    #[test]
+    fn the_fallback_token_counts_a_rejected_step() {
+        let mut decoder = decoder(&[1], None);
+        open(&mut decoder);
+        assert_eq!(
+            decoder
+                .step(&[10.0, 1.0], |_| false, || panic!("expected tool call"))
+                .unwrap(),
+            super::Pick::Token(LlamaToken(1))
+        );
+        assert_eq!(decoder.rejected_steps, 1);
+        assert_eq!(decoder.grammar.accepted, [LlamaToken(0), LlamaToken(1)]);
+    }
+
+    #[test]
+    fn a_vetoed_token_abstains_and_is_not_accepted() {
+        let mut decoder = decoder(&[1], Some(&[]));
+        open(&mut decoder);
+        assert_eq!(
+            decoder
+                .step(&[0.0, 10.0], |_| false, || panic!("expected tool call"))
+                .unwrap(),
+            super::Pick::Abstain
+        );
+        assert!(decoder.abstained);
+        assert_eq!(decoder.grammar.accepted, [LlamaToken(0)]);
+        assert_eq!(decoder.veto.unwrap().accepted, [LlamaToken(0)]);
+    }
+
+    #[test]
+    fn eog_is_not_fed_to_the_grammars() {
+        let mut decoder = decoder(&[1], Some(&[1]));
+        open(&mut decoder);
+        assert_eq!(
+            decoder
+                .step(
+                    &[0.0, 10.0],
+                    |token| token == LlamaToken(1),
+                    || panic!("expected tool call")
+                )
+                .unwrap(),
+            super::Pick::Token(LlamaToken(1))
+        );
+        assert_eq!(decoder.grammar.accepted, [LlamaToken(0)]);
+        assert_eq!(decoder.veto.unwrap().accepted, [LlamaToken(0)]);
+    }
+
+    #[test]
+    fn no_legal_token_is_invalid() {
+        let mut decoder = decoder(&[], None);
+        open(&mut decoder);
+        assert!(
+            decoder
+                .step(&[10.0, 0.0], |_| false, || panic!("expected tool call"))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn only_the_veto_grammar_is_narrowed() {
+        for format in [
+            super::Format::Gemma,
+            super::Format::Lfm,
+            super::Format::Qwen,
+        ] {
+            let mut request = crate::todo::chat_tools("Buy milk", &[]);
+            let token = |_: &str| Some(1);
+            let (full, no_veto) = super::tool_grammars(format, &request, &token)
+                .unwrap()
+                .unwrap();
+            assert!(no_veto.is_none());
+            request.allowed = Some(vec![crate::todo::SAVE_TOOL.into()]);
+            let (same, veto) = super::tool_grammars(format, &request, &token)
+                .unwrap()
+                .unwrap();
+            assert_eq!(same, full);
+            assert!(
+                veto.unwrap()
+                    .lines()
+                    .any(|line| line.starts_with("call ::=")
+                        && !line.contains(crate::todo::LIST_TOOL))
+            );
+            request.allowed = Some(vec![]);
+            assert!(
+                super::tool_grammars(format, &request, &token)
+                    .unwrap()
+                    .is_none()
+            );
         }
     }
 

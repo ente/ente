@@ -375,24 +375,34 @@ fn the_follow_up_pass_extends_the_first_pass() {
         tools: Some(tools),
         ..Default::default()
     };
-    let outcome = ToolOutcome {
-        calls: vec![ToolCall {
-            name: LIST_TOOL.into(),
-            arguments: Default::default(),
-        }],
-        call_probability: Some(1.0),
-        ..Default::default()
-    };
     let follow_up =
         crate::todo::follow_up::FollowUp::new(db.list_todos().unwrap(), db.now_ms(), user.into());
-    let second = follow_up.next(first.clone(), &outcome, &zone()).unwrap();
-    for format in FORMATS {
-        let first_prompt =
-            crate::llm::render_native(format, first.messages.clone(), first.tools.as_ref());
-        let prefix = first_prompt + &format.render_calls(&outcome.calls);
-        let second_prompt =
-            crate::llm::render_native(format, second.messages.clone(), second.tools.as_ref());
-        let suffix = second_prompt.strip_prefix(&prefix).unwrap();
-        assert!(suffix.contains("1. Buy milk") && suffix.contains("The listing is complete."));
+    for count in [1, 2] {
+        let outcome = ToolOutcome {
+            calls: [
+                ToolCall {
+                    name: LIST_TOOL.into(),
+                    arguments: Default::default(),
+                },
+                ToolCall {
+                    name: LIST_TOOL.into(),
+                    arguments: [("query".into(), ToolValue::Text("milk".into()))].into(),
+                },
+            ][..count]
+                .to_vec(),
+            call_probability: Some(1.0),
+            ..Default::default()
+        };
+        let second = follow_up.next(first.clone(), &outcome, &zone()).unwrap();
+        for format in FORMATS {
+            let first_prompt =
+                crate::llm::render_native(format, first.messages.clone(), first.tools.as_ref());
+            let prefix = first_prompt + &format.render_calls(&outcome.calls);
+            let second_prompt =
+                crate::llm::render_native(format, second.messages.clone(), second.tools.as_ref());
+            let suffix = second_prompt.strip_prefix(&prefix).unwrap();
+            assert_eq!(suffix.matches("1. Buy milk").count(), count);
+            assert!(suffix.contains("The listing is complete."));
+        }
     }
 }
