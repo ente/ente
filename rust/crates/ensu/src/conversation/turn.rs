@@ -208,6 +208,7 @@ struct TurnState {
     prepared: PreparationResult,
     phase: TurnPhase,
     text: String,
+    notice_at: Option<usize>,
 }
 
 pub struct Turn {
@@ -272,6 +273,7 @@ impl<B: Backend> TurnDraft<'_, B> {
                 prepared: result,
                 phase: TurnPhase::Prepared,
                 text: String::new(),
+                notice_at: None,
             }),
         })
     }
@@ -358,6 +360,7 @@ impl Turn {
             let mut state = self.state();
             state.phase = TurnPhase::Interrupted;
             state.text.clear();
+            state.notice_at = None;
         }
         let job_id = runner.job_id();
         self.job_id.store(job_id, Ordering::SeqCst);
@@ -418,7 +421,11 @@ impl Turn {
                 match runner.pass(next, &mut tee) {
                     Ok(second) => summary = merge(summary, second),
                     Err(llm::Error::ToolCall(_)) if self.check_cancelled(runner).is_ok() => {
-                        self.state().text.truncate(previous_text_len);
+                        {
+                            let mut state = self.state();
+                            state.text.truncate(previous_text_len);
+                            state.notice_at = Some(previous_text_len);
+                        }
                         tee(GenerationEvent::Text {
                             job_id,
                             text: FollowUp::unfinished().into(),
@@ -473,6 +480,7 @@ impl Turn {
             prepared,
             phase,
             text,
+            notice_at,
         } = &mut *state;
         let mode = if stopped || !matches!(phase, TurnPhase::Completed(_)) {
             ReplyMode::Plain
@@ -481,7 +489,12 @@ impl Turn {
         } else {
             ReplyMode::ToolAware(phase.calls())
         };
-        let text = text.trim();
+        let text = if matches!(mode, ReplyMode::Plain) {
+            notice_at.and_then(|at| text.get(..at)).unwrap_or(text)
+        } else {
+            text.as_str()
+        }
+        .trim();
         if text.is_empty()
             && !prepared.is_saved()
             && matches!(mode, ReplyMode::Plain | ReplyMode::ToolAware(None))

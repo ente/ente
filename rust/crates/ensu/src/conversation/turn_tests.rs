@@ -8,6 +8,8 @@ use crate::tools::test_support::*;
 use crate::tools::turn::{self as tool_turn, Confirm, Undo};
 
 const MIXED: &str = "Show my tasks and add buy milk.";
+const FOLLOW_UP_NOTICE: &str =
+    "I couldn't work out the rest of that message. If you asked for something more, send it again.";
 
 fn prepare(
     db: &ChatDb<SqliteBackend>,
@@ -491,7 +493,6 @@ fn failed_generation_keeps_its_partial_text() {
 
 #[test]
 fn malformed_follow_up_saves_the_list_with_a_notice() {
-    let notice = "I couldn't work out the rest of that message. If you asked for something more, send it again.";
     for failure in [
         llm::ToolCallFailure::Unfinished,
         llm::ToolCallFailure::Invalid,
@@ -522,7 +523,7 @@ fn malformed_follow_up_saves_the_list_with_a_notice() {
             .unwrap();
         assert_eq!(summary.tools.unwrap().calls, list().calls);
         assert!(
-            matches!(events.as_slice(), [GenerationEvent::Text { .. }, GenerationEvent::Text { text, .. }, GenerationEvent::Done { .. }] if text == notice)
+            matches!(events.as_slice(), [GenerationEvent::Text { .. }, GenerationEvent::Text { text, .. }, GenerationEvent::Done { .. }] if text == FOLLOW_UP_NOTICE)
         );
         let reply = turn
             .finish(&db, &snapshot, false, &zone())
@@ -531,11 +532,150 @@ fn malformed_follow_up_saves_the_list_with_a_notice() {
             .reply;
         assert_eq!(
             reply.message.text,
-            format!("1. Call Ana — no due date\n\n{notice}")
+            format!("1. Call Ana — no due date\n\n{FOLLOW_UP_NOTICE}")
         );
         assert!(reply.tool_turn.is_some());
         assert_eq!(db.list_todos().unwrap(), before);
     }
+}
+
+#[test]
+fn stop_discards_the_malformed_follow_up_notice_from_saved_text() {
+    enum StopAt {
+        Finish,
+        Notice,
+        AfterDone,
+    }
+
+    for stop_at in [StopAt::Finish, StopAt::Notice, StopAt::AfterDone] {
+        for first_text in ["", "Here’s what’s on your list."] {
+            let db = db();
+            db.create_todo("Call Ana", None).unwrap();
+            let before = db.list_todos().unwrap();
+            let mut chat = Chat::new(&db);
+            chat.user(MIXED);
+            let snapshot = chat.snapshot();
+            let turn = prepare(&db, &snapshot, MIXED, false);
+            let mut runner = ScriptedRunner::new([
+                Pass {
+                    text: first_text,
+                    ..list()
+                },
+                Pass {
+                    text: "Discarded follow-up",
+                    error: Some(llm::ToolCallFailure::Invalid.into()),
+                    ..Default::default()
+                },
+            ]);
+            let result = turn.generate(
+                &mut runner,
+                llm::Sampling::default(),
+                &mut |event| {
+                    if matches!(stop_at, StopAt::Notice)
+                        && matches!(event, GenerationEvent::Text { text, .. } if text == FOLLOW_UP_NOTICE)
+                    {
+                        turn.stop();
+                    }
+                },
+                &zone(),
+            );
+            if matches!(stop_at, StopAt::Notice) {
+                assert!(matches!(result, Err(llm::Error::Cancelled)));
+            } else {
+                result.unwrap();
+            }
+            if matches!(stop_at, StopAt::AfterDone) {
+                turn.stop();
+            }
+            let finished = turn
+                .finish(&db, &snapshot, matches!(stop_at, StopAt::Finish), &zone())
+                .unwrap();
+            let expected = (!first_text.is_empty()).then_some(first_text);
+            assert_eq!(
+                finished
+                    .as_ref()
+                    .map(|turn| turn.reply.message.text.as_str()),
+                expected
+            );
+            assert!(finished.is_none_or(|turn| turn.reply.tool_turn.is_none()));
+            assert_eq!(
+                db.get_messages(chat.session).unwrap().len(),
+                1 + usize::from(expected.is_some())
+            );
+            assert_eq!(db.list_todos().unwrap(), before);
+        }
+    }
+}
+
+#[test]
+fn a_repeated_generation_saves_its_stopped_text_after_a_notice() {
+    let db = db();
+    let mut chat = Chat::new(&db);
+    chat.user(MIXED);
+    let snapshot = chat.snapshot();
+    let turn = prepare(&db, &snapshot, MIXED, false);
+    let mut runner = ScriptedRunner::new([
+        list(),
+        Pass {
+            error: Some(llm::ToolCallFailure::Invalid.into()),
+            ..Default::default()
+        },
+    ]);
+    let (result, events) = execute(&turn, &mut runner);
+    result.unwrap();
+    assert!(
+        matches!(events.as_slice(), [GenerationEvent::Text { text, .. }, GenerationEvent::Done { .. }] if text == FOLLOW_UP_NOTICE)
+    );
+
+    let mut runner = ScriptedRunner::new([Pass {
+        text: "Partial",
+        ..Default::default()
+    }]);
+    execute(&turn, &mut runner).0.unwrap();
+    let finished = turn.finish(&db, &snapshot, true, &zone()).unwrap().unwrap();
+    assert_eq!(finished.reply.message.text, "Partial");
+    assert!(finished.reply.tool_turn.is_none());
+    assert_eq!(db.get_messages(chat.session).unwrap().len(), 2);
+}
+
+#[test]
+fn a_cancelled_repeat_saves_nothing_after_stopping_at_a_notice() {
+    let db = db();
+    let mut chat = Chat::new(&db);
+    chat.user(MIXED);
+    let snapshot = chat.snapshot();
+    let turn = prepare(&db, &snapshot, MIXED, false);
+    let mut runner = ScriptedRunner::new([
+        Pass {
+            text: "Here’s what’s on your list.",
+            ..list()
+        },
+        Pass {
+            error: Some(llm::ToolCallFailure::Invalid.into()),
+            ..Default::default()
+        },
+    ]);
+    let result = turn.generate(
+        &mut runner,
+        llm::Sampling::default(),
+        &mut |event| {
+            if matches!(event, GenerationEvent::Text { text, .. } if text == FOLLOW_UP_NOTICE) {
+                turn.stop();
+            }
+        },
+        &zone(),
+    );
+    assert!(matches!(result, Err(llm::Error::Cancelled)));
+
+    let (result, events) = execute(&turn, &mut ScriptedRunner::new([]));
+    assert!(matches!(result, Err(llm::Error::Cancelled)));
+    assert!(events.is_empty());
+    assert!(
+        turn.finish(&db, &snapshot, false, &zone())
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(db.get_messages(chat.session).unwrap().len(), 1);
 }
 
 #[test]
