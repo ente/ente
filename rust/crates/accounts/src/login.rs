@@ -7,6 +7,7 @@ use crate::{
     AccountSecrets, AccountsClient, AuthenticatedAccount, Error, Result,
     auth::{self, KeyAttributes, SrpAttributes, derive_kek, get_recovery_key, payload},
     models::AuthResponse,
+    security,
 };
 
 pub enum LoginStep {
@@ -71,7 +72,14 @@ impl LoginFlow {
             return Err(Error::InvalidInput("Password is not expected".into()));
         };
         if let Some(response) = response {
-            let account = client.unlock_with_password(response, password)?;
+            let kek = password_kek(response, password)?;
+            let account = client.unlock(response, &kek)?;
+            if self.attributes.is_none() {
+                let client = client.with_auth_token(b64::encode_url_safe(&account.secrets.token));
+                if let Err(error) = security::setup_srp_with_kek(&client.api, &kek).await {
+                    log::warn!("Could not set up SRP: {error}");
+                }
+            }
             self.state = State::Complete;
             Ok(LoginStep::Complete(Box::new(account)))
         } else {
@@ -207,17 +215,7 @@ impl AccountsClient {
         auth_response: &AuthResponse,
         password: &str,
     ) -> Result<AuthenticatedAccount> {
-        let attributes = auth_response
-            .key_attributes
-            .as_ref()
-            .ok_or(Error::MissingKeyAttributes)?;
-        let kek = derive_kek(
-            password,
-            &attributes.kek_salt,
-            attributes.mem_limit,
-            attributes.ops_limit,
-        )?;
-        self.unlock(auth_response, &kek)
+        self.unlock(auth_response, &password_kek(auth_response, password)?)
     }
 
     pub fn unlock(&self, auth_response: &AuthResponse, kek: &[u8]) -> Result<AuthenticatedAccount> {
@@ -316,6 +314,19 @@ impl AccountsClient {
             recovery_key,
         })
     }
+}
+
+fn password_kek(auth_response: &AuthResponse, password: &str) -> Result<SecretVec> {
+    let attributes = auth_response
+        .key_attributes
+        .as_ref()
+        .ok_or(Error::MissingKeyAttributes)?;
+    derive_kek(
+        password,
+        &attributes.kek_salt,
+        attributes.mem_limit,
+        attributes.ops_limit,
+    )
 }
 
 fn decode_plain_token(token: &str) -> Result<SecretVec> {

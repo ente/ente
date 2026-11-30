@@ -856,6 +856,116 @@ fn interactive_prompts_from_creation_to_email_change() -> ente_test_support::Tes
     })
 }
 
+#[cfg(all(unix, feature = "museum"))]
+#[test]
+fn accounts_without_srp_set_it_up_from_the_password() -> ente_test_support::TestResult {
+    use ente_test_support::{
+        HARDCODED_OTT, Museum,
+        account_fixture::{PASSWORD, TestAccount, create_account_without_srp},
+    };
+    Museum::run(|museum| {
+        let origin = museum.endpoint();
+        let runtime = tokio::runtime::Runtime::new()?;
+        let srp_rows = |account: &TestAccount| {
+            museum.query_sql(&format!(
+                "SELECT count(*) FROM srp_auth WHERE user_id = {}",
+                account.user_id
+            ))
+        };
+
+        let account = runtime.block_on(create_account_without_srp(origin, "cli-no-srp-login"))?;
+        let login = |otp: Option<&str>| {
+            TestHome::new().with_input(
+                &[
+                    "account",
+                    "login",
+                    "--app",
+                    "photos",
+                    "--host",
+                    origin,
+                    "--input",
+                    "-",
+                    "--no-input",
+                ],
+                &serde_json::to_vec(
+                    &json!({"email": account.email, "password": PASSWORD, "otp": otp}),
+                )
+                .unwrap(),
+            )
+        };
+        assert!(failure(&login(None)).contains("login requires otp"));
+        TestHome::new().json(&[
+            "account",
+            "request-otp",
+            "--email",
+            &account.email,
+            "--host",
+            origin,
+            "--purpose",
+            "login",
+        ]);
+        success(login(Some(HARDCODED_OTT)));
+        assert_eq!(srp_rows(&account)?, "1");
+        success(login(None));
+
+        let account = runtime.block_on(create_account_without_srp(origin, "cli-no-srp-disable"))?;
+        let home = TestHome::new();
+        let id = uuid::Uuid::new_v4();
+        home.write_vault(&json!({
+            "selected": id,
+            "accounts": [{
+                "storage_id": id, "db_key": vec![42u8; 32], "name": account.email,
+                "email": account.email, "origin": origin, "user_id": account.user_id,
+                "identity": {
+                    "master_key": account.master_key, "recovery_key": account.recovery_key,
+                    "secret_key": account.secret_key
+                },
+                "sessions": {"photos": {"token": b64::decode_url_safe(&account.auth_token)?}}
+            }]
+        }));
+        assert_eq!(
+            home.json(&["account", "email-mfa", "enable"]),
+            json!({"emailMfaEnabled": true})
+        );
+        let disable = ["account", "email-mfa", "disable", "--yes", "--no-input"];
+        let error = failure(&home.run(&disable));
+        assert!(error.contains("set ENTE_CLI_PASSWORD"), "{error}");
+        let error = failure(
+            &home
+                .command(&disable)
+                .env("ENTE_CLI_PASSWORD", "not the password")
+                .output()?,
+        );
+        assert!(
+            error.contains("incorrect password; email verification is still enabled"),
+            "{error}"
+        );
+        assert_eq!(
+            home.json(&["account", "email-mfa", "status"]),
+            json!({"emailMfaEnabled": true, "canDisableEmailMfa": false})
+        );
+        assert_eq!(srp_rows(&account)?, "0");
+        success(
+            Command::new("python3")
+                .arg(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/tests/cli/account_prompt.py"
+                ))
+                .arg(cli_binary())
+                .args([origin, &account.email, "srp", PASSWORD])
+                .env("ENTE_CLI_HOME", home.dir.path())
+                .env("ENTE_CLI_VAULT_KEY", b64::encode(home.key.as_bytes()))
+                .output()?,
+        );
+        assert_eq!(
+            home.json(&["account", "email-mfa", "status"]),
+            json!({"emailMfaEnabled": false, "canDisableEmailMfa": true})
+        );
+        assert_eq!(srp_rows(&account)?, "1");
+        Ok(())
+    })
+}
+
 const GB: i64 = 1 << 30;
 
 fn seed_sessions(home: &TestHome, origin: &str, sessions: Value) {

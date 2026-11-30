@@ -1,4 +1,7 @@
-use ente_core::{Session, http};
+use ente_core::{
+    Session,
+    http::{self, Api},
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -68,9 +71,13 @@ pub async fn setup_srp(
         key_attributes.ops_limit,
     )?;
     auth::decrypt_keys_only(&kek, key_attributes)?;
+    setup_srp_with_kek(&session.api, &kek).await
+}
+
+pub(crate) async fn setup_srp_with_kek(api: &Api, kek: &[u8]) -> Result<()> {
     let srp_user_id = Uuid::new_v4();
-    let srp = auth::generate_srp_setup(&kek, &srp_user_id.to_string())?;
-    signup::register_srp(&session.api, srp_user_id, &srp).await
+    let srp = auth::generate_srp_setup(kek, &srp_user_id.to_string())?;
+    signup::register_srp(api, srp_user_id, &srp).await
 }
 
 pub async fn change_email(session: &Session, email: &str, ott: &str) -> Result<()> {

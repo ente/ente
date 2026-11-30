@@ -5,7 +5,7 @@ use dialoguer::{Confirm, Password, console::Term};
 use ente_accounts::{
     DEFAULT_API_ORIGIN, lifecycle::TwoFactorSetup, security, sessions, signup::Signup,
 };
-use ente_core::{b64, crypto::Key};
+use ente_core::{Session, b64, crypto::Key};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -19,7 +19,7 @@ use crate::{
     },
     login::{self, Credentials},
     output::{self, AccountView},
-    parse_json, read_input,
+    parse_json, password, read_input,
     vault::{Account, DbKey, State, Vault},
 };
 
@@ -467,7 +467,8 @@ pub async fn email_mfa(
     }
     let state = State::load()?;
     let account = &state.accounts[state.resolve(selected)?];
-    let session = api::session(account, account.app(app)?)?;
+    let app = account.app(app)?;
+    let session = api::session(account, app)?;
     let enabled = match command {
         EmailMfaCommand::Status => {
             let status = security::get_email_mfa_status(&session).await?;
@@ -487,14 +488,13 @@ pub async fn email_mfa(
             false
         }
     };
-    security::set_email_mfa(&session, enabled)
-        .await
-        .map_err(|error| match error {
-            ente_accounts::Error::SrpNotConfigured => anyhow::anyhow!(
-                "email verification cannot be disabled until password login (SRP) is set up for this account; log in to an Ente app with your password, then retry"
-            ),
-            error => error.into(),
-        })?;
+    match security::set_email_mfa(&session, enabled).await {
+        Err(ente_accounts::Error::SrpNotConfigured) => {
+            setup_srp(account, app, &session, options).await?;
+            security::set_email_mfa(&session, enabled).await
+        }
+        result => result,
+    }?;
     output::action(
         options.json,
         &json!({"emailMfaEnabled": enabled}),
@@ -504,6 +504,31 @@ pub async fn email_mfa(
             "Email verification is disabled."
         },
     )
+}
+
+async fn setup_srp(
+    account: &Account,
+    app: App,
+    session: &Session,
+    options: &Options,
+) -> Result<()> {
+    let password = password::read("Password", false, options).context(
+        "this account needs password login (SRP) set up before email verification can be disabled",
+    )?;
+    let key_attributes = api::accounts_client(&account.origin, app)?
+        .with_auth_token(b64::encode_url_safe(account.token(app)?))
+        .get_session_validity()
+        .await?
+        .key_attributes
+        .ok_or(ente_accounts::Error::MissingKeyAttributes)?;
+    security::setup_srp(session, &password, &key_attributes)
+        .await
+        .map_err(|error| match error {
+            ente_accounts::Error::IncorrectPassword => {
+                anyhow::anyhow!("incorrect password; email verification is still enabled")
+            }
+            error => error.into(),
+        })
 }
 
 pub async fn change_email(args: ChangeEmailArgs, options: &Options) -> Result<()> {
