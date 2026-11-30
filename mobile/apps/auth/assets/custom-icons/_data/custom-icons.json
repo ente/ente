@@ -2491,6 +2491,12 @@
       "title": "Snapchat"
     },
     {
+      "title": "SoFi",
+      "slug": "sofi",
+      "hex": "00A2C7",
+      "altNames": ["SoFi Bank", "Social Finance"]
+    },
+    {
       "title": "Sony",
       "slug": "sony",
       "hex": "000000"
