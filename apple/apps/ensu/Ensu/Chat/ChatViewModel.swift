@@ -1803,7 +1803,7 @@ final class ChatViewModel: ObservableObject {
                 do {
                     let inserted: DbMessage
                     if let preparation {
-                        let finished = try preparation.finish(text: trimmed, attachments: meta)
+                        let finished = try preparation.finishText(text: trimmed, attachments: meta)
                         inserted = finished.message
                     } else {
                         inserted = try chatDb.insertMessage(

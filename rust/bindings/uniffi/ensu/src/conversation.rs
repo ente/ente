@@ -1,5 +1,5 @@
 use std::sync::{
-    Arc, Mutex,
+    Arc, Mutex, OnceLock,
     atomic::{AtomicBool, AtomicI64, Ordering},
 };
 
@@ -8,7 +8,10 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::db::{DbAttachmentMeta, EnsuDb, to_message};
-use crate::llm::{LlmChatMessage, LlmContext, LlmToolRequest};
+use crate::llm::{
+    CallbackSink, LlmChatMessage, LlmContext, LlmError, LlmGenerationEventCallback,
+    LlmGenerationSummary, LlmSampling, LlmToolRequest,
+};
 use crate::retrieval::GroundedExcerpt;
 use crate::todos::FinishedReply;
 
@@ -82,7 +85,6 @@ enum Work {
 
 struct PreparedWork {
     snapshot: db::chat::ConversationSnapshot,
-    turn: Arc<core::Turn>,
     tools: Option<Arc<LlmToolRequest>>,
 }
 
@@ -92,6 +94,7 @@ pub struct ConversationPreparation {
     context: llm::ContextRef,
     grounding: Arc<core::GroundingCache>,
     work: Mutex<Work>,
+    turn: OnceLock<Arc<core::Turn>>,
     cancelled: AtomicBool,
     summary_job: AtomicI64,
 }
@@ -111,6 +114,7 @@ impl EnsuDb {
             context: context.handle.clone(),
             grounding: context.grounding.clone(),
             work: Mutex::new(Work::Pending(Box::new(input))),
+            turn: OnceLock::new(),
             cancelled: AtomicBool::new(false),
             summary_job: AtomicI64::new(0),
         }))
@@ -128,7 +132,7 @@ impl ConversationPreparation {
     fn check(&self, work: &Work) -> Result<(), ConversationError> {
         self.check_cancelled()?;
         if let Work::Ready(work) = work
-            && (work.turn.is_saved()
+            && (self.turn.get().is_none_or(|turn| turn.is_saved())
                 || !self
                     .db
                     .conversation_snapshot_matches(&work.snapshot)
@@ -143,7 +147,7 @@ impl ConversationPreparation {
         &self,
         mut input: ConversationRequest,
         callback: &dyn ConversationProgressCallback,
-    ) -> Result<PreparedWork, ConversationError> {
+    ) -> Result<(db::chat::ConversationSnapshot, Arc<core::Turn>), ConversationError> {
         self.check_cancelled()?;
         let session = Uuid::parse_str(&input.session_uuid).map_err(error)?;
         let path = input
@@ -183,34 +187,31 @@ impl ConversationPreparation {
             input.searched.into_iter().map(Into::into).collect(),
             core::MAX_GROUNDING_BYTES,
         )?;
-        let draft = core::Turn::begin(
-            &self.db,
-            &snapshot,
-            core::TurnRequest {
-                session,
-                expected_user_text: input.expected_user_text,
-                system: input.system,
-                current: input.current,
-                history_query: input.history_query,
-                context: self.context.context_size() as usize,
-                output: input.max_tokens.map(|value| value as usize),
-                candidates,
-            },
-            &core::LocalTimeZone,
-        )
-        .map_err(error)?;
-        let host = MobileHost {
-            owner: self,
-            callback,
+        let request = core::TurnRequest {
+            session,
+            expected_user_text: input.expected_user_text,
+            system: input.system,
+            current: input.current,
+            history_query: input.history_query,
+            context: self.context.context_size() as usize,
+            output: input.max_tokens.map(|value| value as usize),
+            candidates,
         };
-        let mut effects = core::ContextEffects::new(&self.context, &self.db, &mut snapshot, host);
-        let turn = Arc::new(draft.prepare(Some(self.grounding.clone()), &mut effects)?);
-        let tools = turn.tools().map(|_| Arc::new(LlmToolRequest(turn.clone())));
-        Ok(PreparedWork {
-            snapshot,
-            turn,
-            tools,
-        })
+        let turn = prepare_work(
+            &self.db,
+            &mut snapshot,
+            request,
+            &self.grounding,
+            &core::LocalTimeZone,
+            |snapshot| {
+                let host = MobileHost {
+                    owner: self,
+                    callback,
+                };
+                core::ContextEffects::new(&self.context, &self.db, snapshot, host)
+            },
+        )?;
+        Ok((snapshot, turn))
     }
 }
 
@@ -222,6 +223,13 @@ impl ConversationPreparation {
         if job > 0 {
             llm::cancel(job);
         }
+        self.stop();
+    }
+
+    pub fn stop(&self) {
+        if let Some(turn) = self.turn.get() {
+            turn.stop();
+        }
     }
 
     pub fn run(
@@ -231,15 +239,18 @@ impl ConversationPreparation {
         let mut work = self.work.lock().map_err(error)?;
         self.check(&work)?;
         if let Work::Pending(input) = &*work {
-            let prepared = self.start(input.as_ref().clone(), callback.as_ref())?;
-            *work = Work::Ready(Box::new(prepared));
+            let (snapshot, turn) = self.start(input.as_ref().clone(), callback.as_ref())?;
+            let tools = turn.tools().map(|_| Arc::new(LlmToolRequest(turn.clone())));
+            self.turn.set(turn).map_err(|_| ConversationError::Stale)?;
+            *work = Work::Ready(Box::new(PreparedWork { snapshot, tools }));
         }
         let Work::Ready(work) = &*work else {
             return Err(ConversationError::Stale);
         };
+        let turn = self.prepared_turn()?;
         Ok(ConversationResult {
-            messages: work.turn.messages().into_iter().map(Into::into).collect(),
-            max_tokens: work.turn.max_tokens() as u32,
+            messages: turn.messages().into_iter().map(Into::into).collect(),
+            max_tokens: turn.max_tokens() as u32,
             tools: work.tools.clone(),
         })
     }
@@ -253,18 +264,52 @@ impl ConversationPreparation {
         Ok(())
     }
 
-    pub fn finish(
+    pub fn generate(
+        &self,
+        sampling: LlmSampling,
+        callback: Arc<dyn LlmGenerationEventCallback>,
+    ) -> Result<LlmGenerationSummary, LlmError> {
+        self.validate().map_err(generation_error)?;
+        let turn = self.prepared_turn().map_err(generation_error)?;
+        let mut sink = CallbackSink { callback };
+        let mut runner = core::ContextRunner::begin(&self.context, &mut sink);
+        generate_work(
+            turn,
+            &mut runner,
+            sampling.into(),
+            &mut sink,
+            &core::LocalTimeZone,
+        )
+        .map(Into::into)
+    }
+
+    pub fn finish(&self, stopped: bool) -> Result<Option<FinishedReply>, ConversationError> {
+        let work = self.work.lock().map_err(error)?;
+        self.check(&work)?;
+        let Work::Ready(work) = &*work else {
+            return Err(error("Conversation preparation is not complete"));
+        };
+        finish_work(
+            self.prepared_turn()?,
+            &self.db,
+            &work.snapshot,
+            stopped,
+            &core::LocalTimeZone,
+        )
+        .map(|finished| finished.map(finished_reply))
+    }
+
+    pub fn finish_text(
         &self,
         text: String,
         attachments: Vec<DbAttachmentMeta>,
     ) -> Result<FinishedReply, ConversationError> {
-        let mut work = self.work.lock().map_err(error)?;
+        let work = self.work.lock().map_err(error)?;
         self.check(&work)?;
-        let Work::Ready(work) = &mut *work else {
+        let Work::Ready(work) = &*work else {
             return Err(error("Conversation preparation is not complete"));
         };
-        let finished = work
-            .turn
+        self.prepared_turn()?
             .finish_text(
                 &self.db,
                 &work.snapshot,
@@ -272,21 +317,84 @@ impl ConversationPreparation {
                 attachments.into_iter().map(Into::into).collect(),
                 &core::LocalTimeZone,
             )
-            .map_err(|cause| match cause {
-                db::Error::Refused(refusal) => ConversationError::Refused {
-                    reason: refusal.into(),
-                    detail: refusal.to_string(),
-                },
-                db::Error::ConversationChanged => ConversationError::Stale,
-                cause => error(cause),
-            })?;
-        for warning in &finished.warnings {
-            ente_uniffi_log::warn!(target: "Conversation", "{warning}");
-        }
-        Ok(FinishedReply {
-            message: to_message(finished.reply.message),
-            tool_turn: finished.reply.tool_turn.map(Into::into),
-        })
+            .map(finished_reply)
+            .map_err(finish_error)
+    }
+}
+
+impl ConversationPreparation {
+    fn prepared_turn(&self) -> Result<&core::Turn, ConversationError> {
+        self.turn
+            .get()
+            .map(Arc::as_ref)
+            .ok_or_else(|| error("Conversation preparation is not complete"))
+    }
+}
+
+fn prepare_work<'a, E: core::Effects>(
+    db: &'a db::ChatDb<db::SqliteBackend>,
+    snapshot: &'a mut db::chat::ConversationSnapshot,
+    request: core::TurnRequest,
+    grounding: &Arc<core::GroundingCache>,
+    zone: &impl core::TimeZone,
+    effects: impl FnOnce(&'a mut db::chat::ConversationSnapshot) -> E,
+) -> Result<Arc<core::Turn>, ConversationError> {
+    let draft = core::Turn::begin(db, snapshot, request, zone).map_err(error)?;
+    Ok(Arc::new(draft.prepare(
+        Some(grounding.clone()),
+        &mut effects(snapshot),
+    )?))
+}
+
+fn generate_work(
+    turn: &core::Turn,
+    runner: &mut dyn core::PassRunner,
+    sampling: llm::Sampling,
+    sink: &mut dyn llm::EventSink,
+    zone: &impl core::TimeZone,
+) -> Result<llm::GenerationSummary, LlmError> {
+    turn.generate(runner, sampling, sink, zone)
+        .map_err(LlmError::from)
+}
+
+fn finish_work(
+    turn: &core::Turn,
+    db: &db::ChatDb<db::SqliteBackend>,
+    snapshot: &db::chat::ConversationSnapshot,
+    stopped: bool,
+    zone: &impl core::TimeZone,
+) -> Result<Option<core::FinishedTurn>, ConversationError> {
+    turn.finish(db, snapshot, stopped, zone)
+        .map_err(finish_error)
+}
+
+fn generation_error(cause: ConversationError) -> LlmError {
+    match cause {
+        ConversationError::Cancelled => LlmError::Cancelled,
+        cause => LlmError::Other {
+            detail: cause.to_string(),
+        },
+    }
+}
+
+fn finish_error(cause: db::Error) -> ConversationError {
+    match cause {
+        db::Error::Refused(refusal) => ConversationError::Refused {
+            reason: refusal.into(),
+            detail: refusal.to_string(),
+        },
+        db::Error::ConversationChanged => ConversationError::Stale,
+        cause => error(cause),
+    }
+}
+
+fn finished_reply(finished: core::FinishedTurn) -> FinishedReply {
+    for warning in &finished.warnings {
+        ente_uniffi_log::warn!(target: "Conversation", "{warning}");
+    }
+    FinishedReply {
+        message: to_message(finished.reply.message),
+        tool_turn: finished.reply.tool_turn.map(Into::into),
     }
 }
 
@@ -314,5 +422,51 @@ impl core::TurnHost for MobileHost<'_> {
 
     fn check_current_before_summary_error(&self) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ente_ensu::testing::{Golden, ScriptedEffects, ScriptedRunner, scripts, zone};
+
+    use super::*;
+
+    #[test]
+    fn mobile_turn_contract_matches_shared_scripts() {
+        for mut script in scripts() {
+            let (db, mut snapshot) = script.set_up().unwrap();
+            let zone = zone().unwrap();
+            let request = script.request(&snapshot);
+            let turn = prepare_work(&db, &mut snapshot, request, &Arc::default(), &zone, |_| {
+                ScriptedEffects
+            })
+            .unwrap();
+            let mut runner = ScriptedRunner::new(std::mem::take(&mut script.passes));
+            runner.stop = script.stop.map(|point| (turn.as_ref(), point));
+            let result = generate_work(
+                &turn,
+                &mut runner,
+                llm::Sampling::default(),
+                &mut |_| {},
+                &zone,
+            );
+            if script.stop.is_some() {
+                assert!(
+                    matches!(result, Err(LlmError::Cancelled)),
+                    "{}",
+                    script.name
+                );
+            } else {
+                result.unwrap();
+            }
+            assert!(runner.is_done(), "{}", script.name);
+            let finished = finish_work(&turn, &db, &snapshot, false, &zone).unwrap();
+            assert_eq!(
+                Golden::read(&db, finished.as_ref()).unwrap(),
+                script.golden,
+                "{}",
+                script.name
+            );
+        }
     }
 }

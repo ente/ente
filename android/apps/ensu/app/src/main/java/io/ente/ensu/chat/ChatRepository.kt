@@ -168,12 +168,12 @@ class ChatRepository(
         text: String,
     ): ChatMessage {
         checkConversationOwner(prepared)
-        return toMessage(prepared.work.finish(text, emptyList()).message, emptyList())
+        return toMessage(prepared.work.finishText(text, emptyList()).message, emptyList())
     }
 
     internal fun applyToolCalls(prepared: PreparedConversation): TodoTurn {
         checkConversationOwner(prepared)
-        val finished = prepared.work.finish("", emptyList())
+        val finished = prepared.work.finishText("", emptyList())
         return TodoTurn(
             reply = toMessage(finished.message, emptyList()),
             status = checkNotNull(finished.toolTurn),
