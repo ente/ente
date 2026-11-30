@@ -1516,6 +1516,95 @@ fn a_merged_change_is_offered_if_either_step_needs_confirmation() {
 }
 
 #[test]
+fn an_offer_expires_after_two_distinct_later_users_are_answered() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let db = db();
+    let mut chat = Chat::new(&db);
+    let offered = chat.send_as(
+        "Add buy tea",
+        &[call(SAVE_TOOL, &[("title", text("Buy tea"))])],
+        UNSURE,
+    );
+    let notifications = Arc::new(AtomicUsize::new(0));
+    db.observe_tools(Arc::new({
+        let notifications = Arc::clone(&notifications);
+        move || {
+            notifications.fetch_add(1, Ordering::Relaxed);
+        }
+    }));
+    plain_exchange(&db, &mut chat, "You're welcome.");
+    assert_eq!(notifications.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        state(&db, &offered.reply).unwrap().confirm,
+        Confirm::Offered
+    );
+    let first_later_user = chat.path[chat.path.len() - 2];
+    db.insert_message(
+        chat.session,
+        "other",
+        "Any time.",
+        Some(first_later_user),
+        vec![],
+    )
+    .unwrap();
+    assert_eq!(
+        state(&db, &offered.reply).unwrap().confirm,
+        Confirm::Offered
+    );
+    let snapshot = chat.snapshot();
+
+    // An answer on another branch counts, but does not alter the captured path.
+    let second = db
+        .insert_message(
+            chat.session,
+            "self",
+            "Hello",
+            Some(offered.reply.uuid),
+            vec![],
+        )
+        .unwrap();
+    assert_eq!(
+        state(&db, &offered.reply).unwrap().confirm,
+        Confirm::Offered
+    );
+    db.insert_message(chat.session, "other", "Hi.", Some(second.uuid), vec![])
+        .unwrap();
+    assert_eq!(notifications.load(Ordering::Relaxed), 3);
+    assert_eq!(state(&db, &offered.reply).unwrap().confirm, Confirm::Stale);
+    assert!(db.conversation_snapshot_matches(&snapshot).unwrap());
+    assert!(matches!(
+        tool_turn::confirm(&db, offered.reply.uuid),
+        Err(Error::Refused(Refusal::OfferStale))
+    ));
+    assert!(db.list_todos().unwrap().is_empty());
+}
+
+#[test]
+fn consecutive_offers_can_be_confirmed_in_either_order() {
+    for reverse in [false, true] {
+        let db = db();
+        let mut chat = Chat::new(&db);
+        let mut replies =
+            [("Add buy tea", "Buy tea"), ("Add buy milk", "Buy milk")].map(|(user, title)| {
+                chat.send_as(user, &[call(SAVE_TOOL, &[("title", text(title))])], UNSURE)
+                    .reply
+            });
+        if reverse {
+            replies.reverse();
+        }
+        for reply in replies {
+            assert_eq!(state(&db, &reply).unwrap().confirm, Confirm::Offered);
+            tool_turn::confirm(&db, reply.uuid).unwrap();
+        }
+        assert_eq!(db.list_todos().unwrap().len(), 2);
+    }
+}
+
+#[test]
 fn a_save_without_a_backed_title_requires_confirmation() {
     let db = db();
     let mut chat = Chat::new(&db);

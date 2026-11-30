@@ -331,7 +331,7 @@ fn apply_tool_calls<B: Backend>(
             text.push_str(notice);
         }
         let record = TurnRecord::new(request.uuid, calls, todo);
-        let state = state(db, tx, &record)?;
+        let state = state(db, tx, &record, None)?;
         Ok((text, record, state))
     })?;
     db.tools_changed();
@@ -417,11 +417,12 @@ pub fn confirm<B: Backend>(db: &ChatDb<B>, reply: Uuid) -> Result<ToolTurnState>
             .ok_or_else(|| no_turn(reply))?;
         match record.offer {
             None => return Err(Refusal::NothingOffered.into()),
-            Some(Offer::Confirmed) => return Ok((Ok(state(db, tx, &record)?), false)),
+            Some(Offer::Confirmed) => return Ok((Ok(state(db, tx, &record, Some(reply))?), false)),
             Some(Offer::Withdrawn) => return Ok((Err(Refusal::OfferStale.into()), false)),
             Some(Offer::Pending) => {}
         }
-        let stands = tool::confirm(db, tx, &mut record.todo, now)?;
+        let stands =
+            !offer_expired(db, tx, Some(reply))? && tool::confirm(db, tx, &mut record.todo, now)?;
         record.offer = Some(if stands {
             Offer::Confirmed
         } else {
@@ -430,7 +431,7 @@ pub fn confirm<B: Backend>(db: &ChatDb<B>, reply: Uuid) -> Result<ToolTurnState>
         db.put_turn(tx, reply, record.source_id, &record)?;
         db.reply_edited(tx, reply)?;
         let confirmed = if stands {
-            Ok(state(db, tx, &record)?)
+            Ok(state(db, tx, &record, Some(reply))?)
         } else {
             Err(Refusal::OfferStale.into())
         };
@@ -449,7 +450,7 @@ pub fn undo<B: Backend>(db: &ChatDb<B>, reply: Uuid) -> Result<ToolTurnState> {
             .turn::<_, TurnRecord>(tx, reply)?
             .ok_or_else(|| no_turn(reply))?;
         if record.undone.is_some() {
-            return Ok((state(db, tx, &record)?, false));
+            return Ok((state(db, tx, &record, Some(reply))?, false));
         }
         if !record.changed() {
             return Err(Refusal::NothingChanged.into());
@@ -466,7 +467,7 @@ pub fn undo<B: Backend>(db: &ChatDb<B>, reply: Uuid) -> Result<ToolTurnState> {
         }
         db.put_turn(tx, reply, record.source_id, &record)?;
         db.reply_edited(tx, reply)?;
-        Ok((state(db, tx, &record)?, true))
+        Ok((state(db, tx, &record, Some(reply))?, true))
     })?;
     if changed {
         db.tools_changed();
@@ -478,10 +479,22 @@ fn undoable<B: Backend, T: BackendTx>(db: &ChatDb<B>, tx: &T, record: &TurnRecor
     Ok(record.live() && tool::changes_stand(db, tx, &record.todo)?)
 }
 
+fn offer_expired<B: Backend, T: BackendTx>(
+    db: &ChatDb<B>,
+    tx: &T,
+    reply: Option<Uuid>,
+) -> Result<bool> {
+    match reply {
+        Some(reply) => Ok(db.users_answered_after(tx, reply)? >= 2),
+        None => Ok(false),
+    }
+}
+
 fn state<B: Backend, T: BackendTx>(
     db: &ChatDb<B>,
     tx: &T,
     record: &TurnRecord,
+    reply: Option<Uuid>,
 ) -> Result<ToolTurnState> {
     let undo = match record.undone {
         _ if !record.changed() => Undo::None,
@@ -492,7 +505,11 @@ fn state<B: Backend, T: BackendTx>(
     };
     let confirm = match record.offer {
         None | Some(Offer::Confirmed) => Confirm::None,
-        Some(Offer::Pending) if tool::offer_stands(db, tx, &record.todo)? => Confirm::Offered,
+        Some(Offer::Pending)
+            if !offer_expired(db, tx, reply)? && tool::offer_stands(db, tx, &record.todo)? =>
+        {
+            Confirm::Offered
+        }
         Some(Offer::Pending | Offer::Withdrawn) => Confirm::Stale,
     };
     Ok(ToolTurnState {
@@ -505,7 +522,7 @@ fn state<B: Backend, T: BackendTx>(
 pub fn states<B: Backend>(db: &ChatDb<B>, session: Uuid) -> Result<HashMap<Uuid, ToolTurnState>> {
     db.session_turns::<TurnRecord>(session)?
         .into_iter()
-        .map(|(reply, record)| Ok((reply, state(db, db.reader(), &record)?)))
+        .map(|(reply, record)| Ok((reply, state(db, db.reader(), &record, Some(reply))?)))
         .collect()
 }
 
