@@ -550,10 +550,13 @@ class FilesDB with SqlDbBase {
 
   Future<EnteFile?> getUploadedFile(int uploadedID, int collectionID) async {
     final db = await instance.sqliteAsyncDB;
-    final results = await db.getAll(
-      'SELECT * FROM $filesTable WHERE $columnUploadedFileID = ? AND $columnCollectionID = ?',
-      [uploadedID, collectionID],
-    );
+    var query =
+        'SELECT * FROM $filesTable WHERE $columnUploadedFileID = ? AND $columnCollectionID = ?';
+    if (uploadedID != -1 && collectionID != -1) {
+      // Match cid_uid's partial predicate so SQLite can use the pair index.
+      query += ' AND $columnCollectionID != -1 AND $columnUploadedFileID != -1';
+    }
+    final results = await db.getAll(query, [uploadedID, collectionID]);
     if (results.isEmpty) {
       return null;
     }
