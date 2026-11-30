@@ -334,7 +334,7 @@ fn step(
                     let unsure = if matches!(target, Target::Position(_)) {
                         !sure || !shown_sure
                     } else if matches!(position, PositionEvidence::Supported(number) if shown.get(number - 1) == Some(&todo.id))
-                        || matching::names_shown_task(todo, todos, shown, user_text)
+                        || (shown_sure && matching::names_shown_task(todo, todos, shown, user_text))
                     {
                         !shown_sure || *position == PositionEvidence::Conflicting
                     } else {

@@ -77,6 +77,72 @@ fn list_references_cross_small_talk_but_respect_the_gap_and_reply_content() {
 }
 
 #[test]
+fn named_completions_can_apply_after_a_weak_list_reference() {
+    for (reply, gap, age_minutes, user) in [
+        ("", 0, 31, "I called the bank"),
+        ("You're welcome.", 4, 0, "Mark call bank done"),
+        (
+            "Try this:\n- Neck stretch\n- Shoulder stretch",
+            1,
+            0,
+            "I called the bank",
+        ),
+    ] {
+        let (db, clock) = db_with_clock();
+        let start = db.now_ms();
+        let bank = db.create_todo("Call bank", None).unwrap();
+        let milk = db.create_todo("Buy milk", None).unwrap();
+        let mut chat = Chat::new(&db);
+        chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
+        for _ in 0..gap {
+            plain_exchange(&db, &mut chat, reply);
+        }
+        clock.set(start + age_minutes * 60_000);
+        let result = chat.send(user, &[call(COMPLETE_TOOL, &[("task", text("Call bank"))])]);
+        assert_eq!(result.reply.text, "Marked “Call bank” as done.", "{user}");
+        assert_eq!(result.state.confirm, Confirm::None);
+        assert!(!db.get_todo(bank.id).unwrap().unwrap().is_open());
+        assert!(db.get_todo(milk.id).unwrap().unwrap().is_open());
+    }
+}
+
+#[test]
+fn a_weak_list_does_not_skip_completion_rivals() {
+    for rival_already_shown in [true, false] {
+        let (db, clock) = db_with_clock();
+        let start = db.now_ms();
+        db.create_todo("Call bank", None).unwrap();
+        if rival_already_shown {
+            db.create_todo("Email bank", None).unwrap();
+        }
+        let mut chat = Chat::new(&db);
+        chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
+        if !rival_already_shown {
+            db.create_todo("Email bank", None).unwrap();
+        }
+        let before = db.list_todos().unwrap();
+        clock.set(start + 31 * 60_000);
+        let user = if rival_already_shown {
+            "I rang the bank"
+        } else {
+            "The bank one"
+        };
+        let result = chat.send(user, &[call(COMPLETE_TOOL, &[("task", text("Call bank"))])]);
+        assert!(
+            result
+                .reply
+                .text
+                .starts_with("Which one should I mark as done?\n1. Call bank"),
+            "{user}: {}",
+            result.reply.text
+        );
+        assert!(result.reply.text.contains("2. Email bank"));
+        assert_eq!(result.state.confirm, Confirm::None);
+        assert_eq!(db.list_todos().unwrap(), before);
+    }
+}
+
+#[test]
 fn a_save_neither_restarts_nor_copies_a_weak_list_reference() {
     for (save_after_minutes, expected) in
         [(29, "Mark “Call Mom” as done?"), (31, "There's no task 1")]
