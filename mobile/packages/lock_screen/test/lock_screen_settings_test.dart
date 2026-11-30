@@ -46,14 +46,15 @@ void main() {
   Future<Map<String, dynamic>> stored(String key) async =>
       jsonDecode((await storage.read(key: key))!) as Map<String, dynamic>;
 
-  String legacyHash(String secret, int opsLimit) => base64Encode(
-    crypto.cryptoPwHash(
-      utf8.encode(secret),
-      base64Decode(_salt),
-      crypto.pwhashMemLimitInteractive,
-      opsLimit,
-    ),
-  );
+  String legacyHash(String secret, int opsLimit, {String? salt}) =>
+      base64Encode(
+        crypto.cryptoPwHash(
+          utf8.encode(secret),
+          base64Decode(salt ?? _salt),
+          crypto.pwhashMemLimitInteractive,
+          opsLimit,
+        ),
+      );
 
   test('moves a PIN lock into one keychain item', () async {
     await load(
@@ -156,6 +157,61 @@ void main() {
     expect(settings.getInvalidAttemptCount(), 2);
     expect(await settings.verifySecret('1234'), isTrue);
   });
+
+  for (final (method, opsLimit) in [
+    (LockMethod.pin, 4),
+    (LockMethod.password, 4),
+    (LockMethod.pin, 2),
+  ]) {
+    test(
+      'recovers an interrupted switch to ${method.name} at ops $opsLimit',
+      () async {
+        const pin = '1234';
+        const password = 'my password';
+        final switchedToPin = method == LockMethod.pin;
+        final oldSalt = base64Encode(List.filled(16, 3));
+        final secret = switchedToPin ? pin : password;
+        final staleSecret = switchedToPin ? password : pin;
+        await load(
+          secure: {
+            'ls_salt': _salt,
+            'ls_pin': legacyHash(
+              pin,
+              opsLimit,
+              salt: switchedToPin ? _salt : oldSalt,
+            ),
+            'ls_password': legacyHash(
+              password,
+              opsLimit,
+              salt: switchedToPin ? oldSalt : _salt,
+            ),
+          },
+          preferences: {'ls_invalid_attempts': 2},
+          useLegacyHashFallback: opsLimit == 2,
+        );
+        await settings.setAutoLockTime(const Duration(seconds: 15));
+        await settings.init(_Host(true), useLegacyHashFallback: opsLimit == 2);
+
+        expect(await settings.verifySecret(staleSecret), isFalse);
+        expect(settings.getInvalidAttemptCount(), 3);
+        expect(settings.hasLegacyPinCandidate, isTrue);
+        expect(settings.lockMethod, LockMethod.password);
+        expect(await settings.verifySecret(secret), isTrue);
+        expect(settings.hasLegacyPinCandidate, isFalse);
+        expect(settings.lockMethod, method);
+        expect(settings.getInvalidAttemptCount(), 0);
+        expect(await stored(LockScreenSettings.configKey), {
+          'v': 1,
+          'method': method.name,
+          'hash': legacyHash(secret, 4),
+          'salt': _salt,
+          'memLimit': crypto.pwhashMemLimitInteractive,
+          'opsLimit': 4,
+          'autoLockMs': 15000,
+        });
+      },
+    );
+  }
 
   test('moves a device lock and drops its attempt count', () async {
     await load(

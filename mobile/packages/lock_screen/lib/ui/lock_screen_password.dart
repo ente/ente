@@ -34,6 +34,12 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
   @override
   Widget build(BuildContext context) {
     final colorTheme = context.componentColors;
+    final strings = context.strings;
+    final acceptsPin =
+        widget.verify && _lockscreenSetting.hasLegacyPinCandidate;
+    final title = widget.verify
+        ? strings.enterAppLockPassword
+        : strings.setNewPassword;
 
     return Scaffold(
       backgroundColor: colorTheme.backgroundBase,
@@ -72,9 +78,7 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  widget.verify
-                      ? context.strings.enterAppLockPassword
-                      : context.strings.setNewPassword,
+                  acceptsPin ? strings.appLock : title,
                   textAlign: TextAlign.center,
                   style: TextStyles.bodyBold,
                 ),
@@ -85,7 +89,9 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
                     focusNode: _focusNode,
                     child: TextInputComponent(
                       controller: _passwordController,
-                      hintText: context.strings.password,
+                      hintText: acceptsPin
+                          ? "${strings.pin} / ${strings.password}"
+                          : strings.password,
                       autofocus: true,
                       focusNode: _focusNode,
                       textCapitalization: TextCapitalization.none,

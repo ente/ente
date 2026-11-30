@@ -192,6 +192,7 @@ class LockScreenSettings extends ChangeNotifier {
           ? LockMethod.device
           : null,
       hash: hash,
+      legacyPinHash: password == null ? null : pin,
       salt: salt,
       memLimit: hash == null ? null : _legacyMemLimit,
       opsLimit: hash == null ? null : _legacyOpsLimit,
@@ -330,6 +331,8 @@ class LockScreenSettings extends ChangeNotifier {
 
   LockMethod? get lockMethod => _config.method;
 
+  bool get hasLegacyPinCandidate => _config.legacyPinHash != null;
+
   bool getIsAppLockSet() => _config.method != null;
 
   Future<void> setAutoLockTime(Duration duration) => _withLoadedLock(
@@ -407,41 +410,31 @@ class LockScreenSettings extends ChangeNotifier {
       ),
     );
     final config = _config;
-    final hash = config.hash;
     final salt = config.salt;
-    if (hash == null || salt == null) return false;
+    if (config.hash == null || salt == null) return false;
     final saltBytes = base64Decode(salt);
-    var matched =
-        _hash(secret, saltBytes, config.memLimit!, config.opsLimit!) == hash;
+    final hash = _hash(secret, saltBytes, config.memLimit!, config.opsLimit!);
+    var method = config.methodForHash(hash);
     // Photos may still have hashes made with legacy Interactive ops.
-    if (!matched &&
-        _useLegacyHashFallback &&
+    if (method == null && _useLegacyHashFallback) {
+      method = config.methodForHash(
         _hash(
-              secret,
-              saltBytes,
-              config.memLimit!,
-              CryptoUtil.pwhashOpsLimitInteractive,
-            ) ==
-            hash) {
-      matched = true;
-      // Upgrade best-effort; a storage failure must not reject the secret.
+          secret,
+          saltBytes,
+          config.memLimit!,
+          CryptoUtil.pwhashOpsLimitInteractive,
+        ),
+      );
+    }
+    if (method == null) return false;
+    if (hash != config.hash || config.legacyPinHash != null) {
+      // The verified secret remains usable if saving the upgrade fails.
       try {
-        await _setConfig(
-          config.withHash(
-            _hash(
-              secret,
-              saltBytes,
-              config.memLimit!,
-              CryptoUtil.pwhashOpsLimitSensitive,
-            ),
-          ),
-        );
+        await _setConfig(config.withVerifiedSecret(method, hash));
       } catch (_) {}
     }
-    if (matched) {
-      await _setState(const _LockState());
-    }
-    return matched;
+    await _setState(const _LockState());
+    return true;
   }
 
   Duration cooldownRemaining() {
@@ -463,6 +456,7 @@ class _LockConfig {
   const _LockConfig({
     this.method,
     this.hash,
+    this.legacyPinHash,
     this.salt,
     this.memLimit,
     this.opsLimit,
@@ -475,6 +469,7 @@ class _LockConfig {
       _ => null,
     },
     hash: json["hash"] as String?,
+    legacyPinHash: json["legacyPinHash"] as String?,
     salt: json["salt"] as String?,
     memLimit: json["memLimit"] as int?,
     opsLimit: json["opsLimit"] as int?,
@@ -485,6 +480,8 @@ class _LockConfig {
 
   final LockMethod? method;
   final String? hash;
+  // An interrupted legacy method change can leave both hashes for one salt.
+  final String? legacyPinHash;
   final String? salt;
   final int? memLimit;
   final int? opsLimit;
@@ -494,22 +491,30 @@ class _LockConfig {
     "v": 1,
     "method": ?method?.name,
     "hash": ?hash,
+    "legacyPinHash": ?legacyPinHash,
     "salt": ?salt,
     "memLimit": ?memLimit,
     "opsLimit": ?opsLimit,
     "autoLockMs": autoLockMs,
   });
 
+  LockMethod? methodForHash(String candidate) {
+    if (candidate == hash) return method;
+    if (candidate == legacyPinHash) return LockMethod.pin;
+    return null;
+  }
+
   _LockConfig withAutoLock(int autoLockMs) => _LockConfig(
     method: method,
     hash: hash,
+    legacyPinHash: legacyPinHash,
     salt: salt,
     memLimit: memLimit,
     opsLimit: opsLimit,
     autoLockMs: autoLockMs,
   );
 
-  _LockConfig withHash(String hash) => _LockConfig(
+  _LockConfig withVerifiedSecret(LockMethod method, String hash) => _LockConfig(
     method: method,
     hash: hash,
     salt: salt,
