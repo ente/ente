@@ -74,6 +74,28 @@ void main() {
     expect(matches, hasLength(count));
     expect(matches["hash-1000"]?.uploadedFileID, 1001);
   });
+
+  test("looks up files by uploaded ID and collection", () async {
+    await files.clearTable();
+    const pairs = [(1, 10), (1, 20), (-1, 10), (1, -1), (-1, -1)];
+    await files.insertMultiple([
+      for (final (id, collection) in pairs)
+        _storedFile(uploadedFileID: id, ownerID: 7, hash: "")
+          ..collectionID = collection,
+    ]);
+    for (final (id, collection) in pairs) {
+      final file = await files.getUploadedFile(id, collection);
+      expect(file, isNotNull);
+      expect(file!.uploadedFileID, id == -1 ? null : id);
+      expect(file.collectionID, collection == -1 ? null : collection);
+    }
+    expect(await files.getUploadedFile(2, 10), isNull);
+    final db = await files.sqliteAsyncDB;
+    await db.execute(
+      "UPDATE files SET uploaded_file_id = NULL WHERE collection_id = 20",
+    );
+    expect(await files.getUploadedFile(1, 20), isNull);
+  });
 }
 
 EnteFile _storedFile({

@@ -141,6 +141,7 @@ A "device" is determined by the combination of IP address and browser/app (User-
 - Different browsers on the same device = separate devices
 - Same browser from different networks (e.g., home vs mobile data) = separate devices
 - Once a device has accessed the link, it can continue accessing it even if the limit is later reached
+- The limit counts every device that has opened the link, not just the devices viewing it right now. Once it's reached, new devices can't open the link
 
 **When to use:**
 

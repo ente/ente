@@ -141,8 +141,22 @@ def passkey(expect, send):
     expect(b"Logged in")
 
 
+def set_up_srp(expect, send):
+    expect(f"Disable email verification for {email} on {origin}?".encode())
+    send(b"y")
+    expect(b"Password:")
+    if sys.argv[6:] == ["race"]:
+        print("password", flush=True)
+        assert sys.stdin.readline().strip() == "raced"
+    send(sys.argv[5].encode(), True)
+    expect(b"Email verification is disabled.")
+
+
 if sys.argv[4:] == ["passkey"]:
     run([binary, "account", "login", "--app", "auth", "--host", origin, "--email", email], passkey)
+    sys.exit()
+if sys.argv[4:5] == ["srp"]:
+    run([binary, "account", "email-mfa", "disable"], set_up_srp)
     sys.exit()
 
 run([binary, "account", "create", "--host", origin], create)

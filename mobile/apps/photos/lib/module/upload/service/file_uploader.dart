@@ -644,10 +644,13 @@ class FileUploader {
           contentMd5: thumbnailMd5,
         );
       }
+      final videoCaptureTime = isUpdatedFile
+          ? null
+          : mediaUploadData.derivedMetadata.videoCaptureTime;
       final exifData = mediaUploadData.derivedMetadata.exifData;
       final ParsedExifDateTime? exifTime = exifData != null
           ? await tryParseExifDateTime(null, exifData)
-          : null;
+          : videoCaptureTime;
       file.metadataVersion = EnteFile.kCurrentMetadataVersion;
       final preparedMetadata = await prepareUploadMetadata(
         file,

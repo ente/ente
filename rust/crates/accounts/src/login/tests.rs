@@ -66,6 +66,63 @@ async fn login_without_srp_requests_an_email_code() {
 }
 
 #[tokio::test]
+async fn login_without_srp_sets_it_up_with_the_new_token_and_ignores_failures() {
+    let generated =
+        auth::generate_keys_with_strength("password", KeyDerivationStrength::Interactive).unwrap();
+    let token = [255; 32];
+    let mut server = Server::new_async().await;
+    server
+        .mock("GET", "/users/srp/attributes?email=user%40example.org")
+        .with_status(404)
+        .create_async()
+        .await;
+    server.mock("POST", "/users/ott").create_async().await;
+    server
+        .mock("POST", "/users/verify-email")
+        .with_body(
+            json!({"id": 77, "keyAttributes": generated.key_attributes,
+            "token": b64::encode_url_safe(&token)})
+            .to_string(),
+        )
+        .create_async()
+        .await;
+    let setup = server
+        .mock("POST", "/users/srp/setup")
+        .match_header("x-auth-token", b64::encode_url_safe(&token).as_str())
+        .with_status(400)
+        .with_body(r#"{"code":"BAD_REQUEST","message":"SRP setup already complete"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    let details = server
+        .mock("GET", "/users/details/v2?memoryCount=false")
+        .match_header("x-auth-token", Matcher::Missing)
+        .with_body(r#"{"email":"user@example.org"}"#)
+        .create_async()
+        .await;
+    let client = make_client(server.url());
+    let (mut flow, _) = LoginFlow::start(&client, "user@example.org".into())
+        .await
+        .unwrap();
+    assert!(matches!(
+        flow.submit_code(&client, "123456").await.unwrap(),
+        LoginStep::Password
+    ));
+    assert!(matches!(
+        flow.submit_password(&client, "wrong").await,
+        Err(Error::IncorrectPassword)
+    ));
+    let LoginStep::Complete(account) = flow.submit_password(&client, "password").await.unwrap()
+    else {
+        panic!("login did not complete");
+    };
+    assert_eq!(account.secrets.token, token);
+    setup.assert_async().await;
+    client.email().await.unwrap();
+    details.assert_async().await;
+}
+
+#[tokio::test]
 async fn email_login_retries_password_and_accepts_plain_token() {
     let generated =
         auth::generate_keys_with_strength("password", KeyDerivationStrength::Interactive).unwrap();
@@ -80,6 +137,11 @@ async fn email_login_retries_password_and_accepts_plain_token() {
         json!({"id": 77, "keyAttributes": attributes, "token": b64::encode_url_safe(&token)}),
     )
     .await;
+    let setup = server
+        .mock("POST", "/users/srp/setup")
+        .expect(0)
+        .create_async()
+        .await;
 
     assert!(matches!(
         flow.submit_password(&client, "password").await,
@@ -111,6 +173,7 @@ async fn email_login_retries_password_and_accepts_plain_token() {
         flow.submit_password(&client, "password").await,
         Err(Error::InvalidInput(_))
     ));
+    setup.assert_async().await;
 }
 
 #[tokio::test]

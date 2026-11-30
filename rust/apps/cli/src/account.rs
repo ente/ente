@@ -19,7 +19,7 @@ use crate::{
     },
     login::{self, Credentials},
     output::{self, AccountView},
-    parse_json, read_input,
+    parse_json, password, read_input,
     vault::{Account, DbKey, State, Vault},
 };
 
@@ -487,14 +487,22 @@ pub async fn email_mfa(
             false
         }
     };
-    security::set_email_mfa(&session, enabled)
-        .await
-        .map_err(|error| match error {
-            ente_accounts::Error::SrpNotConfigured => anyhow::anyhow!(
-                "email verification cannot be disabled until password login (SRP) is set up for this account; log in to an Ente app with your password, then retry"
-            ),
-            error => error.into(),
-        })?;
+    match security::set_email_mfa(&session, enabled).await {
+        Err(ente_accounts::Error::SrpNotConfigured) => {
+            let password = password::read("Password", false, options).context(
+                "this account needs password login (SRP) set up before email verification can be disabled",
+            )?;
+            security::disable_email_mfa_with_password(&session, &password)
+                .await
+                .map_err(|error| match error {
+                    ente_accounts::Error::IncorrectPassword => {
+                        anyhow::anyhow!("incorrect password; email verification is still enabled")
+                    }
+                    error => error.into(),
+                })
+        }
+        result => result.map_err(Into::into),
+    }?;
     output::action(
         options.json,
         &json!({"emailMfaEnabled": enabled}),

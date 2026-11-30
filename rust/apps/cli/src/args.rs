@@ -1219,7 +1219,9 @@ JSON fields: emailMfaEnabled, canDisableEmailMfa (booleans)."
     Enable,
     #[command(
         about = "Stop asking for an email code at login",
-        after_long_help = "Asks for confirmation; --no-input requires --yes."
+        after_long_help = "Asks for confirmation; --no-input requires --yes.
+Accounts without password login (SRP) are first asked for the password to set it up;
+ENTE_CLI_PASSWORD supplies it, and --no-input requires it."
     )]
     Disable {
         #[arg(long, help = "Disable without prompting")]

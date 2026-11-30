@@ -104,7 +104,7 @@ The CLI prints a secret to add to your authenticator app, asks for a code from i
 ente account email-mfa enable
 ```
 
-Every later login then asks for a code sent to your email. `ente account email-mfa status` shows the setting, and `ente account email-mfa disable` turns it off after confirmation (`--yes` skips the prompt). Disabling needs password login (SRP), which an Ente app sets up the first time you log in there with your password.
+Every later login then asks for a code sent to your email. `ente account email-mfa status` shows the setting, and `ente account email-mfa disable` turns it off after confirmation (`--yes` skips the prompt). Disabling needs password login (SRP). For older accounts that lack it, logging in with your password sets it up, and `disable` asks for your password to set it up first (with `--no-input`, it reads `ENTE_CLI_PASSWORD`).
 
 ## Change your email
 

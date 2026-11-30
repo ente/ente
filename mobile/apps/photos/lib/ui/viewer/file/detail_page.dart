@@ -503,10 +503,14 @@ class _BodyState extends State<_Body> {
                     return const SizedBox.shrink();
                   }
                   if (flagService.ocrOverlayEnabled) {
+                    final file = _files![selectedIndex];
                     return InlineTextDetection(
-                      file: _files![selectedIndex],
+                      file: file,
                       controller: _inlineTextDetectionController,
                       isGuestView: isGuestView,
+                      getFinalStill: () => identical(_selectedFile, file)
+                          ? _renderedFiles[file.tag]
+                          : null,
                       onLongPressSelection: _enterFullScreenForSelectedText,
                     );
                   }
@@ -733,8 +737,13 @@ class _BodyState extends State<_Body> {
             },
             backgroundDecoration: const BoxDecoration(color: Colors.black),
             onFinalImageLoaded: (localFile) {
+              if (!mounted) return;
               _renderedFiles[file.tag] = localFile;
-              if (_selectedFile?.tag == file.tag) {
+              final selectedFile = _selectedFile;
+              if (identical(selectedFile, file)) {
+                _inlineTextDetectionController.onFinalStillLoaded(file);
+              }
+              if (selectedFile?.tag == file.tag) {
                 _evaluateQrIfEligible(file);
                 unawaited(_warmAdjacentJpegs());
               }
