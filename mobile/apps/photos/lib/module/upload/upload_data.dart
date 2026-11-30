@@ -294,12 +294,11 @@ Future<void> _decorateEnteFileData(
       );
     }
   }
-  await updateLocationFromEmbeddedMetadata(
-    file,
-    sourceFile,
-    exifData,
-    videoProps: videoProps,
-  );
+  if (file.isVideo) {
+    _applyVideoLocation(file, videoProps);
+  } else {
+    await updateLocationFromEmbeddedMetadata(file, sourceFile, exifData);
+  }
   if (Platform.isIOS) {
     final originalTitle = await asset.titleAsync;
     if (originalTitle.isNotEmpty) {
@@ -353,12 +352,7 @@ Future<MediaUploadData> _getMediaUploadDataFromAppCache(EnteFile file) async {
       sourceVideoInfo: thumbnailResult.videoInfo,
     );
     videoProps = await getVideoProps(sourceFile);
-  }
-
-  if (!file.hasLocation && file.isVideo && Platform.isAndroid) {
-    if (videoProps?.location != null) {
-      file.location = videoProps!.location;
-    }
+    _applyVideoLocation(file, videoProps);
   }
   return MediaUploadData(
     sourceFile: sourceFile,
@@ -374,6 +368,13 @@ Future<MediaUploadData> _getMediaUploadDataFromAppCache(EnteFile file) async {
       videoCaptureTime: videoCaptureTime(videoProps),
     ),
   );
+}
+
+void _applyVideoLocation(EnteFile file, FFProbeProps? videoProps) {
+  final location = videoProps?.location;
+  if (Platform.isAndroid && !file.hasLocation && location != null) {
+    file.location = location;
+  }
 }
 
 Future<({Uint8List? data, NativeVideoInfo? videoInfo})>
