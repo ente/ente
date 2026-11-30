@@ -1377,9 +1377,9 @@ fn recorded_model_calls_plan_the_same() {
         );
     }
     assert_eq!(replayed, cases.keys().cloned().collect());
-    assert_eq!(tally.offers, 2);
+    assert_eq!(tally.offers, 1);
     assert_eq!(tally.applied_false_changes, 0);
     assert_eq!(tally.offered_false_changes, 0);
     assert_eq!(tally.unnecessary_confirmations, 1);
-    assert_eq!(tally.wrong_offers, 1);
+    assert_eq!(tally.wrong_offers, 0);
 }

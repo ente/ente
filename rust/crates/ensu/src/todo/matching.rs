@@ -70,6 +70,83 @@ fn same_word(a: &str, b: &str) -> bool {
     shared >= 4 && shared + 3 >= a.chars().count().max(b.chars().count())
 }
 
+fn completion_words(text: &str) -> Vec<String> {
+    content_words(text)
+        .into_iter()
+        .filter(|word| !super::timing::is_time_word(word))
+        .collect()
+}
+
+fn matches_word(word: &str, words: &[String]) -> bool {
+    words.iter().any(|other| same_word(word, other))
+}
+
+fn completion_score<'a>(title: &str, text: &str, said: &'a [String]) -> (u8, Vec<&'a str>) {
+    let title_words = completion_words(title);
+    let level =
+        if !title_words.is_empty() && title_words.iter().all(|word| matches_word(word, said)) {
+            2
+        } else {
+            u8::from(super::refine::names_task(title, text))
+        };
+    let hits = said
+        .iter()
+        .filter(|word| matches_word(word, &title_words))
+        .map(String::as_str)
+        .collect();
+    (level, hits)
+}
+
+pub(super) fn completion_rivals(
+    picked: &Todo,
+    todos: &[Todo],
+    user_text: &str,
+    without_save_titles: &str,
+) -> (bool, Vec<Todo>) {
+    let said = completion_words(user_text);
+    let other_said = completion_words(without_save_titles);
+    let (level, hits) = completion_score(&picked.title, user_text, &said);
+    let rivals = todos
+        .iter()
+        .filter(|other| other.is_open() && other.id != picked.id)
+        .filter(|other| {
+            let (other_level, other_hits) =
+                completion_score(&other.title, without_save_titles, &other_said);
+            if level == 0 {
+                return !other_hits.is_empty();
+            }
+            let overlap = other_hits.iter().any(|word| hits.contains(word));
+            let strict_subset = other_hits.iter().all(|word| hits.contains(word))
+                && hits.iter().any(|word| !other_hits.contains(word));
+            overlap && other_level >= level && !strict_subset
+        })
+        .cloned()
+        .collect();
+    (level > 0, rivals)
+}
+
+pub(super) fn names_shown_task(
+    picked: &Todo,
+    todos: &[Todo],
+    shown: &[uuid::Uuid],
+    text: &str,
+) -> bool {
+    if !shown.contains(&picked.id) {
+        return false;
+    }
+    let said = content_words(text);
+    let title = content_words(&picked.title);
+    if !said.iter().all(|word| matches_word(word, &title)) {
+        return false;
+    }
+    let other_titles: Vec<_> = todos
+        .iter()
+        .filter(|todo| todo.id != picked.id && shown.contains(&todo.id))
+        .flat_map(|todo| content_words(&todo.title))
+        .collect();
+    said.iter().any(|word| !matches_word(word, &other_titles))
+}
+
 pub(crate) fn mentions_task(title: &str, text: &str, skip: &dyn Fn(&str) -> bool) -> bool {
     let title = content_words(title);
     let rest = usize::from(title.len() > 1);

@@ -480,6 +480,13 @@ fn future_deadline_day_alias(quote: &str) -> Option<&'static str> {
     }
 }
 
+pub(super) fn is_time_word(word: &str) -> bool {
+    future_deadline_day_alias(word).is_some()
+        || weekday(word).is_some()
+        || month(word).is_some()
+        || TIME_WORDS.contains(&word)
+}
+
 pub fn mentions_time(quote: &str) -> bool {
     let lower = quote.to_lowercase().replace([',', ';', '!', '?'], " ");
     future_deadline_day_alias(&lower).is_some()
@@ -488,9 +495,7 @@ pub fn mentions_time(quote: &str) -> bool {
             .map(|word| word.trim_matches(|c: char| c == '.' || c == '"' || c == '\''))
             .any(|word| {
                 word.chars().any(|c| c.is_ascii_digit())
-                    || weekday(word).is_some()
-                    || month(word).is_some()
-                    || TIME_WORDS.contains(&word)
+                    || is_time_word(word)
                     || word.ends_with("am") && word[..word.len() - 2].parse::<u32>().is_ok()
             })
 }

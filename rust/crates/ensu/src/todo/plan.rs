@@ -1,7 +1,7 @@
 use chrono::{NaiveDateTime, TimeZone};
 use uuid::Uuid;
 
-use super::intent::{Intent, Target};
+use super::intent::{Intent, PositionEvidence, Target};
 use super::{
     COMPLETE_TOOL, LIST_LIMIT, LIST_TOOL, MAX_TITLE_CHARS, Todo, TodoChange, matching, refine,
     timing, wording,
@@ -123,6 +123,7 @@ pub fn plan(
         outcomes: Vec::with_capacity(unique.len()),
     };
     let mut listed: Option<Vec<Uuid>> = None;
+    let initial_todo_count = todos.len();
     for (call, place) in unique.into_iter().zip(places) {
         let current = listed.as_deref().unwrap_or(input.shown);
         let numbered_title = call
@@ -136,8 +137,18 @@ pub fn plan(
         let step = if unsupported && !matches!(intent, Intent::List { .. }) {
             Outcome::UnsupportedChange.into()
         } else {
-            let mut step = step(&intent, input, &mut todos, current, new_id);
-            step.unsure |= super::needs_backing(input.call_probability) || intent.unsure();
+            let mut step = step(
+                &intent,
+                input,
+                &mut todos,
+                current,
+                (&references, initial_todo_count),
+                new_id,
+            );
+            if !matches!(step.outcome, Outcome::Ambiguous { .. }) {
+                step.unsure |= super::needs_backing(input.call_probability)
+                    || step.change.is_none() && intent.unsure();
+            }
             step
         };
         plan.unsure |= step.unsure;
@@ -171,6 +182,7 @@ fn step(
     input: &PlanInput<'_, impl TimeZone>,
     todos: &mut Vec<Todo>,
     shown: &[Uuid],
+    (references, initial_todo_count): (&refine::References<'_>, usize),
     new_id: &mut dyn FnMut() -> Uuid,
 ) -> Step {
     let PlanInput {
@@ -226,8 +238,12 @@ fn step(
             }
             .into()
         }
-        Intent::Complete { target, .. } => {
-            let target = if let Target::Position(number) = *target {
+        Intent::Complete {
+            target,
+            sure,
+            position,
+        } => {
+            let found = if let Target::Position(number) = *target {
                 let id = usize::try_from(number)
                     .ok()
                     .and_then(|n| n.checked_sub(1))
@@ -252,12 +268,33 @@ fn step(
             } else {
                 return Outcome::Unspecified.into();
             };
-            match target.as_slice() {
+            match found.as_slice() {
                 [todo] if !todo.is_open() => Outcome::AlreadyDone {
                     title: todo.title.clone(),
                 }
                 .into(),
                 [todo] => {
+                    let unsure = if matches!(target, Target::Position(_)) {
+                        !sure
+                    } else if matches!(position, PositionEvidence::Supported(number) if shown.get(number - 1) == Some(&todo.id))
+                        || matching::names_shown_task(todo, todos, shown, user_text)
+                    {
+                        *position == PositionEvidence::Conflicting
+                    } else {
+                        let (sure, mut rivals) = matching::completion_rivals(
+                            todo,
+                            &todos[..initial_todo_count],
+                            user_text,
+                            references.without_save_titles(),
+                        );
+                        if !rivals.is_empty() {
+                            rivals.push(todo.clone());
+                            super::sort_for_display(&mut rivals);
+                            rivals.truncate(LIST_LIMIT);
+                            return Outcome::Ambiguous { tasks: rivals }.into();
+                        }
+                        !sure || *position == PositionEvidence::Conflicting
+                    };
                     let after = todo.changed(now_ms, |todo| todo.completed_at_ms = Some(now_ms));
                     if let Some(stored) = todos.iter_mut().find(|stored| stored.id == todo.id) {
                         *stored = after.clone();
@@ -270,7 +307,7 @@ fn step(
                             before: Some(todo.clone()),
                             after: Some(after),
                         }),
-                        unsure: false,
+                        unsure,
                     }
                 }
                 many => Outcome::Ambiguous {

@@ -25,6 +25,84 @@ const COMMAND_SEPARATORS: &[&str] = &[
 ];
 
 #[test]
+fn a_completion_asks_when_another_task_fits_as_well() {
+    for (user, picked, expected) in [
+        ("I emailed the bank", "Email bank", Some("Email bank")),
+        ("I emailed the bank", "Call bank", None),
+        ("I rang the bank", "Email bank", None),
+        ("I rang the bank", "Call bank", None),
+    ] {
+        let db = db();
+        db.create_todo("Call bank", None).unwrap();
+        db.create_todo("Email bank", None).unwrap();
+        let before = db.list_todos().unwrap();
+        let result = Chat::new(&db).send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
+        assert_eq!(result.state.confirm, Confirm::None);
+        if let Some(title) = expected {
+            assert_eq!(result.reply.text, format!("Marked “{title}” as done."));
+        } else {
+            assert!(
+                result
+                    .reply
+                    .text
+                    .starts_with("Which one should I mark as done?\n1. Call bank")
+            );
+            assert_eq!(db.list_todos().unwrap(), before);
+        }
+    }
+
+    for (tasks, user, picked) in [
+        (
+            ["Buy milk", "Buy oat milk"],
+            "I bought the oat milk",
+            "Buy oat milk",
+        ),
+        (
+            ["Call client", "Call client 3"],
+            "I called client 3",
+            "Call client 3",
+        ),
+    ] {
+        let db = db();
+        for title in tasks {
+            db.create_todo(title, None).unwrap();
+        }
+        let result = Chat::new(&db).send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
+        assert_eq!(result.reply.text, format!("Marked “{picked}” as done."));
+    }
+
+    for other in ["Pay gas bill", "Buy milk"] {
+        let db = db();
+        db.create_todo(other, None).unwrap();
+        db.create_todo("Pay phone bill", None).unwrap();
+        let before = db.list_todos().unwrap();
+        let mut chat = Chat::new(&db);
+        let result = chat.send(
+            "Check off the electricity bill",
+            &[call(COMPLETE_TOOL, &[("task", text("Pay phone bill"))])],
+        );
+        assert_eq!(db.list_todos().unwrap(), before);
+        if other == "Pay gas bill" {
+            assert!(
+                result
+                    .reply
+                    .text
+                    .starts_with("Which one should I mark as done?\n1. Pay gas bill")
+            );
+            assert_eq!(result.state.confirm, Confirm::None);
+            let clarified = chat.send(
+                "the gas one",
+                &[call(COMPLETE_TOOL, &[("task", text("Pay gas bill"))])],
+            );
+            assert_eq!(clarified.reply.text, "Marked “Pay gas bill” as done.");
+        } else {
+            assert_eq!(result.reply.text, "Mark “Pay phone bill” as done?");
+            assert_eq!(result.state.confirm, Confirm::Offered);
+        }
+    }
+}
+
+#[test]
 fn chat_calls_save_list_and_complete_tasks_with_one_reply_each() {
     let db = db();
     let mut chat = Chat::new(&db);

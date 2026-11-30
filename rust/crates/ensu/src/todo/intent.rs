@@ -15,6 +15,13 @@ pub(crate) enum Target {
     Unspecified,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PositionEvidence {
+    None,
+    Supported(usize),
+    Conflicting,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Intent {
     Save {
@@ -28,6 +35,7 @@ pub(crate) enum Intent {
     Complete {
         target: Target,
         sure: bool,
+        position: PositionEvidence,
     },
 }
 
