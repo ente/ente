@@ -150,9 +150,10 @@ pub(super) fn backs_title(title: &str, texts: &[&str]) -> bool {
         })
 }
 
-fn completion_words(text: &str) -> Vec<String> {
-    content_words(text)
-        .into_iter()
+fn without_time_words(words: &[String]) -> Vec<&str> {
+    words
+        .iter()
+        .map(String::as_str)
         .filter(|word| !super::timing::is_time_word(word))
         .collect()
 }
@@ -161,18 +162,23 @@ fn matches_word(word: &str, words: &[String]) -> bool {
     words.iter().any(|other| same_word(word, other))
 }
 
-fn completion_score<'a>(title: &str, text: &str, said: &'a [String]) -> (u8, Vec<&'a str>) {
-    let title_words = completion_words(title);
+fn completion_score<'a>(
+    title: &str,
+    text: &str,
+    said: &[String],
+    said_without_time: &[&'a str],
+) -> (u8, Vec<&'a str>) {
+    let title_words = content_words(title);
     let level =
         if !title_words.is_empty() && title_words.iter().all(|word| matches_word(word, said)) {
             2
         } else {
             u8::from(super::refine::names_task(title, text))
         };
-    let hits = said
+    let hits = said_without_time
         .iter()
+        .copied()
         .filter(|word| matches_word(word, &title_words))
-        .map(String::as_str)
         .collect();
     (level, hits)
 }
@@ -183,15 +189,21 @@ pub(super) fn completion_rivals(
     user_text: &str,
     without_save_titles: &str,
 ) -> (bool, Vec<Todo>) {
-    let said = completion_words(user_text);
-    let other_said = completion_words(without_save_titles);
-    let (level, hits) = completion_score(&picked.title, user_text, &said);
+    let said = content_words(user_text);
+    let other_said = content_words(without_save_titles);
+    let said_without_time = without_time_words(&said);
+    let other_said_without_time = without_time_words(&other_said);
+    let (level, hits) = completion_score(&picked.title, user_text, &said, &said_without_time);
     let rivals = todos
         .iter()
         .filter(|other| other.is_open() && other.id != picked.id)
         .filter(|other| {
-            let (other_level, other_hits) =
-                completion_score(&other.title, without_save_titles, &other_said);
+            let (other_level, other_hits) = completion_score(
+                &other.title,
+                without_save_titles,
+                &other_said,
+                &other_said_without_time,
+            );
             if level == 0 {
                 return !other_hits.is_empty();
             }

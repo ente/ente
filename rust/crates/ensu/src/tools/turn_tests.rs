@@ -215,6 +215,144 @@ fn a_completion_asks_when_another_task_fits_as_well() {
 }
 
 #[test]
+fn named_completion_keeps_time_words_in_task_titles() {
+    enum Reply {
+        Applied,
+        Offered,
+        Question,
+    }
+    use Reply::{Applied, Offered, Question};
+
+    for (picked, rival, user, expected) in [
+        (
+            "Call tonight",
+            Some("Buy milk"),
+            "I called the bank",
+            Offered,
+        ),
+        (
+            "Read later",
+            Some("Buy milk"),
+            "I read the article",
+            Offered,
+        ),
+        (
+            "Pay May rent",
+            Some("Pay June rent"),
+            "I paid the May rent",
+            Applied,
+        ),
+        ("Call bank", None, "I called the bank today", Applied),
+        (
+            "Book trip",
+            Some("Book weekend trip"),
+            "I booked the weekend trip",
+            Question,
+        ),
+        (
+            "Call mom",
+            Some("Call mom Sunday"),
+            "I called mom on Sunday",
+            Question,
+        ),
+        (
+            "Friday report",
+            Some("Expense report"),
+            "I finished the Friday report",
+            Applied,
+        ),
+        (
+            "Morning run",
+            Some("Long run"),
+            "Mark morning run as done",
+            Applied,
+        ),
+        (
+            "May rent",
+            Some("June rent"),
+            "I paid the May rent",
+            Applied,
+        ),
+        (
+            "Call bank",
+            Some("Call tonight"),
+            "I called the bank tonight",
+            Applied,
+        ),
+        (
+            "Buy oat milk",
+            Some("Order milk tonight"),
+            "I bought the oat milk tonight",
+            Applied,
+        ),
+        (
+            "Call bank",
+            Some("Call bank tomorrow"),
+            "I called the bank",
+            Applied,
+        ),
+        (
+            "Renew home insurance",
+            Some("Morning run"),
+            "Sorted the insurance this morning",
+            Offered,
+        ),
+    ] {
+        let db = db();
+        let selected = db.create_todo(picked, None).unwrap();
+        let rival = rival.map(|title| db.create_todo(title, None).unwrap());
+        let before = db.list_todos().unwrap();
+        let result = Chat::new(&db).send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
+        match expected {
+            Applied => {
+                assert_eq!(
+                    result.reply.text,
+                    format!("Marked “{picked}” as done."),
+                    "{user}"
+                );
+                assert_eq!(result.state.confirm, Confirm::None);
+                assert!(!db.get_todo(selected.id).unwrap().unwrap().is_open());
+                if let Some(other) = rival {
+                    assert_eq!(db.get_todo(other.id).unwrap(), Some(other));
+                }
+            }
+            Offered => {
+                assert_eq!(
+                    result.reply.text,
+                    format!("Mark “{picked}” as done?"),
+                    "{user}"
+                );
+                assert_eq!(result.state.confirm, Confirm::Offered);
+                assert_eq!(db.list_todos().unwrap(), before);
+            }
+            Question => {
+                assert!(
+                    result
+                        .reply
+                        .text
+                        .starts_with("Which one should I mark as done?\n"),
+                    "{user}: {}",
+                    result.reply.text
+                );
+                let other = rival.unwrap();
+                for title in [picked, other.title.as_str()] {
+                    assert!(
+                        result
+                            .reply
+                            .text
+                            .contains(&format!(". {title} — no due date")),
+                        "{user}: {}",
+                        result.reply.text
+                    );
+                }
+                assert_eq!(result.state.confirm, Confirm::None);
+                assert_eq!(db.list_todos().unwrap(), before);
+            }
+        }
+    }
+}
+
+#[test]
 fn chat_calls_save_list_and_complete_tasks_with_one_reply_each() {
     let db = db();
     let mut chat = Chat::new(&db);
