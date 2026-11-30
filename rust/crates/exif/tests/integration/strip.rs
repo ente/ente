@@ -299,6 +299,41 @@ fn jpeg_progressive_strips_exif_and_com_between_scans() {
 }
 
 #[test]
+fn jpeg_padded_ff_metadata_and_icc_segments_are_handled() {
+    let exif = tiff(
+        &[
+            (0x10f, 2, 6, b"Canon\0".to_vec()),
+            (0x112, 3, 1, vec![6, 0]),
+        ],
+        false,
+    );
+    let exif_seg = segment(0xe1, &[b"Exif\0\0".as_slice(), &exif].concat());
+    let icc_payload = [b"ICC_PROFILE\0\x01\x01".as_slice(), b"dummy-icc"].concat();
+    let icc_seg = segment(0xe2, &icc_payload);
+    let com_seg = segment(0xfe, b"padded-comment");
+
+    let mut input = vec![0xff, 0xd8];
+    input.push(0xff);
+    input.extend(&exif_seg);
+    input.extend([0xff, 0xff]);
+    input.extend(&icc_seg);
+    input.push(0xff);
+    input.extend(&com_seg);
+    input.extend(&jpeg(&[], "")[2..]);
+
+    assert!(verify_clean(&mut Cursor::new(&input)).is_err());
+
+    let (cleaned, report) = strip_bytes(&input).unwrap();
+    assert!(report.exif_removed);
+    assert!(report.comment_removed);
+    assert_eq!(report.orientation_preserved, Some(6));
+    verify_clean(&mut Cursor::new(&cleaned)).unwrap();
+    assert!(cleaned.windows(icc_payload.len()).any(|w| w == icc_payload));
+    assert!(!cleaned.windows(5).any(|w| w == b"Canon"));
+    assert!(!cleaned.windows(14).any(|w| w == b"padded-comment"));
+}
+
+#[test]
 fn jpeg_trailing_data_truncated_at_eoi() {
     let video = [
         box_bytes(*b"ftyp", b"isom\0\0\0\0isom"),

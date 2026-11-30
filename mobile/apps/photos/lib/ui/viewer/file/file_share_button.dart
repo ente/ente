@@ -102,32 +102,20 @@ class _FileShareButtonState extends State<FileShareButton> {
     final sendFile = widget.onSendFile;
     final sendLink = widget.onSendLink;
     try {
-      if (!widget.shareOptionsEnabled) {
-        if (!widget.canSendLink) {
-          await sendFile();
+      final FutureOr<void> Function() shareFile;
+      if (widget.shareOptionsEnabled) {
+        final defaultMode = widget.getDefaultShareMode?.call();
+        if (defaultMode == null) {
+          await _runShareOptionsSheet(currentDefault: null);
           return;
         }
-        final action = await _showLegacyFileShareSheet();
-        if (!mounted) return;
-        switch (action) {
-          case _FileShareAction.file:
-            await sendFile();
-          case _FileShareAction.link:
-            await sendLink();
-          case null:
-            break;
-        }
-        return;
-      }
-
-      final defaultMode = widget.getDefaultShareMode?.call();
-      if (defaultMode == null) {
-        await _runShareOptionsSheet(currentDefault: null);
-        return;
+        shareFile = () => _sendFileWithMode(defaultMode);
+      } else {
+        shareFile = sendFile;
       }
 
       if (!widget.canSendLink) {
-        await _sendFileWithMode(defaultMode);
+        await shareFile();
         return;
       }
 
@@ -135,7 +123,7 @@ class _FileShareButtonState extends State<FileShareButton> {
       if (!mounted) return;
       switch (action) {
         case _FileShareAction.file:
-          await _sendFileWithMode(defaultMode);
+          await shareFile();
         case _FileShareAction.link:
           await sendLink();
         case null:

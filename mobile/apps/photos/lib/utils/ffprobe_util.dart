@@ -141,46 +141,14 @@ class FFProbeUtil {
       } else if (type != MediaStreamTypes.audio) {
         violations.add('stream[$i] key: ${FFProbeKeys.streamType}');
       }
-      final disposition = stream[FFProbeKeys.disposition]?.toString() ?? '';
-      if (disposition.contains('attached_pic')) {
-        violations.add('stream[$i] key: ${FFProbeKeys.disposition}');
-      }
       for (final entry in stream.entries) {
         final key = entry.key;
         if (key is! String) {
           violations.add('stream[$i] non-string key');
           continue;
         }
-        if (!_allowedStreamKeys.contains(key)) {
+        if (!_isAllowedStreamEntry(key, entry.value)) {
           violations.add('stream[$i] key: $key');
-          continue;
-        }
-        if (key == FFProbeKeys.language) {
-          final value = entry.value?.toString().trim().toLowerCase() ?? '';
-          if (value.isNotEmpty && value != 'und') {
-            violations.add('stream[$i] key: ${FFProbeKeys.language}');
-          }
-        } else if (key == FFProbeKeys.handlerName) {
-          final value = entry.value?.toString().trim() ?? '';
-          if (value.isNotEmpty &&
-              !_allowedDefaultHandlerNames.contains(value)) {
-            violations.add('stream[$i] key: ${FFProbeKeys.handlerName}');
-          }
-        } else if (key == FFProbeKeys.vendorId) {
-          final raw = entry.value;
-          final value = raw?.toString().trim() ?? '';
-          if (raw != 0 &&
-              value.isNotEmpty &&
-              !_allowedVendorIds.contains(value)) {
-            violations.add('stream[$i] key: ${FFProbeKeys.vendorId}');
-          }
-        } else if (key == FFProbeKeys.rotation) {
-          final raw = entry.value;
-          if (raw != null &&
-              raw is! num &&
-              num.tryParse(raw.toString().trim()) == null) {
-            violations.add('stream[$i] key: ${FFProbeKeys.rotation}');
-          }
         }
       }
     }
@@ -188,6 +156,29 @@ class FFProbeUtil {
       violations.add('missing video stream');
     }
     return violations;
+  }
+
+  static bool _isAllowedStreamEntry(String key, dynamic value) {
+    if (!_allowedStreamKeys.contains(key)) return false;
+    switch (key) {
+      case FFProbeKeys.disposition:
+        return !(value?.toString().contains('attached_pic') ?? false);
+      case FFProbeKeys.language:
+        final text = value?.toString().trim().toLowerCase() ?? '';
+        return text.isEmpty || text == 'und';
+      case FFProbeKeys.handlerName:
+        final text = value?.toString().trim() ?? '';
+        return text.isEmpty || _allowedDefaultHandlerNames.contains(text);
+      case FFProbeKeys.vendorId:
+        final text = value?.toString().trim() ?? '';
+        return value == 0 || text.isEmpty || _allowedVendorIds.contains(text);
+      case FFProbeKeys.rotation:
+        return value == null ||
+            value is num ||
+            num.tryParse(value.toString().trim()) != null;
+      default:
+        return true;
+    }
   }
 
   static Map getMetadata(Map props) {

@@ -72,7 +72,7 @@ import "package:photos/utils/device_info.dart";
 import "package:photos/utils/email_util.dart";
 import "package:photos/utils/intent_util.dart";
 import "package:photos/utils/photos_crypto_api_adapter.dart";
-import "package:photos/utils/share_util.dart";
+import "package:photos/utils/share_prepare.dart";
 import 'package:rive/rive.dart' as rive;
 import 'package:shared_preferences/shared_preferences.dart';
 import "package:worker_pool/worker_pool.dart";

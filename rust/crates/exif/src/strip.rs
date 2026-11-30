@@ -4,8 +4,9 @@ use std::io::{Read, Seek, SeekFrom, Write};
 
 const XMP_HEADER: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const EXTENDED_XMP_HEADER: &[u8] = b"http://ns.adobe.com/xmp/extension/\0";
-const EXIF_HEADER: &[u8] = b"Exif\0\0";
-const ICC_HEADER: &[u8] = b"ICC_PROFILE\0";
+const EXIF_HEADER: [u8; 6] = *b"Exif\0\0";
+const ICC_HEADER: [u8; 12] = *b"ICC_PROFILE\0";
+const PNG_SIGNATURE: [u8; 8] = *b"\x89PNG\r\n\x1a\n";
 const COPY_BUF_SIZE: usize = 64 * 1024;
 const VP8X_FLAG_EXIF: u8 = 0x08;
 const VP8X_FLAG_XMP: u8 = 0x04;
@@ -23,31 +24,34 @@ pub struct StripReport {
     pub orientation_preserved: Option<u32>,
 }
 
+enum SupportedFormat {
+    Jpeg,
+    Png,
+    Webp,
+}
+
 pub fn strip<R: Read + Seek, W: Write>(
     input: &mut R,
     output: &mut W,
 ) -> Result<StripReport, Error> {
-    let format = detect_supported_format(input)?;
+    let (format, total_len) = detect_supported_format(input)?;
     input.seek(SeekFrom::Start(0))?;
     match format {
-        Format::Jpeg => strip_jpeg(input, output),
-        Format::Png => strip_png(input, output),
-        Format::Webp => strip_webp(input, output),
-        _ => Err(Error::Unsupported("format")),
+        SupportedFormat::Jpeg => strip_jpeg(input, output, total_len),
+        SupportedFormat::Png => strip_png(input, output, total_len),
+        SupportedFormat::Webp => strip_webp(input, output, total_len),
     }
 }
 
 pub fn verify_clean<R: Read + Seek>(source: &mut R) -> Result<(), Error> {
-    let format = detect_supported_format(source)?;
+    let (format, total_len) = detect_supported_format(source)?;
     source.seek(SeekFrom::Start(0))?;
     let metadata = crate::read(source, Mode::Details, Limits::default())?;
     verify_metadata_clean(&metadata)?;
-    source.seek(SeekFrom::Start(0))?;
     match format {
-        Format::Jpeg => verify_jpeg_container(source),
-        Format::Png => verify_png_container(source),
-        Format::Webp => verify_webp_container(source),
-        _ => Err(Error::Unsupported("format")),
+        SupportedFormat::Jpeg => verify_jpeg_container(source, total_len),
+        SupportedFormat::Png => verify_png_container(source, total_len),
+        SupportedFormat::Webp => verify_webp_container(source, total_len),
     }
 }
 
@@ -72,22 +76,25 @@ fn verify_metadata_clean(metadata: &Metadata) -> Result<(), Error> {
     Ok(())
 }
 
-fn detect_supported_format<R: Read + Seek>(source: &mut R) -> Result<Format, Error> {
+fn detect_supported_format<R: Read + Seek>(
+    source: &mut R,
+) -> Result<(SupportedFormat, u64), Error> {
     let len = source.seek(SeekFrom::End(0))?;
     source.seek(SeekFrom::Start(0))?;
     let mut header = [0u8; 12];
-    let n = (len as usize).min(header.len());
+    let n = len.min(header.len() as u64) as usize;
     source.read_exact(&mut header[..n])?;
     let header = &header[..n];
-    if header.starts_with(b"\xff\xd8") {
-        Ok(Format::Jpeg)
-    } else if header.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Ok(Format::Png)
+    let format = if header.starts_with(b"\xff\xd8") {
+        SupportedFormat::Jpeg
+    } else if header.starts_with(&PNG_SIGNATURE) {
+        SupportedFormat::Png
     } else if header.starts_with(b"RIFF") && header.get(8..12) == Some(b"WEBP") {
-        Ok(Format::Webp)
+        SupportedFormat::Webp
     } else {
-        Err(Error::Unsupported("format"))
-    }
+        return Err(Error::Unsupported("format"));
+    };
+    Ok((format, len))
 }
 
 // --- JPEG ---
@@ -116,9 +123,8 @@ struct JpegLayout {
 fn strip_jpeg<R: Read + Seek, W: Write>(
     input: &mut R,
     output: &mut W,
+    total_len: u64,
 ) -> Result<StripReport, Error> {
-    let total_len = input.seek(SeekFrom::End(0))?;
-    input.seek(SeekFrom::Start(0))?;
     let metadata = crate::read(input, Mode::Details, Limits::default())?;
     let layout = scan_jpeg(input, total_len)?;
 
@@ -152,19 +158,17 @@ fn strip_jpeg<R: Read + Seek, W: Write>(
                                 jfif[0..4].copy_from_slice(&[0xff, 0xe0, 0x00, 0x10]);
                                 jfif[4..16].copy_from_slice(&header);
                                 output.write_all(&jfif)?;
-                                if let Some(exif) = pending_exif.take() {
-                                    output.write_all(&exif)?;
-                                }
+                                write_pending_exif(output, &mut pending_exif)?;
                             }
                         }
                     }
                     0xe1 => {
-                        let prefix = read_exact_vec(
-                            input,
-                            payload_offset,
-                            payload_len.min(EXTENDED_XMP_HEADER.len()),
-                        )?;
-                        if prefix.starts_with(EXIF_HEADER) {
+                        let mut prefix = [0u8; EXTENDED_XMP_HEADER.len()];
+                        let n = payload_len.min(prefix.len());
+                        input.seek(SeekFrom::Start(payload_offset))?;
+                        input.read_exact(&mut prefix[..n])?;
+                        let prefix = &prefix[..n];
+                        if prefix.starts_with(&EXIF_HEADER) {
                             report.exif_removed = true;
                         } else if prefix.starts_with(XMP_HEADER)
                             || prefix.starts_with(EXTENDED_XMP_HEADER)
@@ -172,71 +176,48 @@ fn strip_jpeg<R: Read + Seek, W: Write>(
                             report.xmp_removed = true;
                         }
                     }
-                    0xe2 => {
-                        let prefix = read_exact_vec(
-                            input,
-                            payload_offset,
-                            payload_len.min(ICC_HEADER.len()),
-                        )?;
-                        if prefix == ICC_HEADER {
-                            if let Some(exif) = pending_exif.take() {
-                                output.write_all(&exif)?;
-                            }
-                            copy_range(input, output, seg_start, seg_total, &mut buf)?;
-                        }
+                    0xe2 if has_prefix(input, payload_offset, payload_len, ICC_HEADER)? => {
+                        write_pending_exif(output, &mut pending_exif)?;
+                        copy_range(input, output, seg_start, seg_total, &mut buf)?;
                     }
-                    0xeb => {
-                        report.jumbf_removed = true;
+                    0xee if has_prefix(input, payload_offset, payload_len, *b"Adobe")? => {
+                        write_pending_exif(output, &mut pending_exif)?;
+                        copy_range(input, output, seg_start, seg_total, &mut buf)?;
                     }
-                    0xed => {
-                        report.iptc_or_photoshop_removed = true;
-                    }
-                    0xee => {
-                        let prefix = read_exact_vec(input, payload_offset, payload_len.min(5))?;
-                        if prefix == b"Adobe" {
-                            if let Some(exif) = pending_exif.take() {
-                                output.write_all(&exif)?;
-                            }
-                            copy_range(input, output, seg_start, seg_total, &mut buf)?;
-                        }
-                    }
-                    0xfe => {
-                        report.comment_removed = true;
-                    }
-                    0xe3..=0xea | 0xec | 0xef => {}
+                    0xeb => report.jumbf_removed = true,
+                    0xed => report.iptc_or_photoshop_removed = true,
+                    0xfe => report.comment_removed = true,
+                    0xe2..=0xef => {}
                     _ => {
-                        if let Some(exif) = pending_exif.take() {
-                            output.write_all(&exif)?;
-                        }
+                        write_pending_exif(output, &mut pending_exif)?;
                         copy_range(input, output, seg_start, seg_total, &mut buf)?;
                     }
                 }
             }
             JpegPiece::Scan { offset, len } | JpegPiece::RawSlice { offset, len } => {
-                if let Some(exif) = pending_exif.take() {
-                    output.write_all(&exif)?;
-                }
+                write_pending_exif(output, &mut pending_exif)?;
                 copy_range(input, output, offset, len, &mut buf)?;
             }
         }
     }
 
-    if let Some(exif) = pending_exif.take() {
-        output.write_all(&exif)?;
-    }
+    write_pending_exif(output, &mut pending_exif)?;
     output.write_all(&[0xff, 0xd9])?;
 
     Ok(report)
 }
 
+fn write_pending_exif<W: Write>(
+    output: &mut W,
+    pending_exif: &mut Option<[u8; 36]>,
+) -> Result<(), Error> {
+    if let Some(exif) = pending_exif.take() {
+        output.write_all(&exif)?;
+    }
+    Ok(())
+}
+
 fn scan_jpeg<R: Read + Seek>(input: &mut R, end: u64) -> Result<JpegLayout, Error> {
-    if end < 4 {
-        return Err(Error::Malformed("JPEG too small"));
-    }
-    let soi = read_exact_array::<2, _>(input, 0)?;
-    if soi != [0xff, 0xd8] {
-        return Err(Error::Malformed("JPEG SOI"));
-    }
     let mut pieces = Vec::new();
     let mut offset = 2;
     let mut segments_seen = 0usize;
@@ -300,20 +281,11 @@ fn scan_jpeg<R: Read + Seek>(input: &mut R, end: u64) -> Result<JpegLayout, Erro
                 len: next_marker - marker_start,
             });
             offset = next_marker;
-        } else if marker_start + 4 == payload_offset {
+        } else {
             pieces.push(JpegPiece::Segment {
                 marker,
                 payload_offset,
                 payload_len,
-            });
-        } else {
-            // Multiple 0xFF fill bytes before marker: normalize non-metadata coding segments via RawSlice.
-            if matches!(marker, 0xe0..=0xef | 0xfe) {
-                return Err(Error::Malformed("padded JPEG metadata marker"));
-            }
-            pieces.push(JpegPiece::RawSlice {
-                offset: marker_start,
-                len: offset - marker_start,
             });
         }
     }
@@ -331,7 +303,7 @@ fn scan_entropy_data<R: Read + Seek>(
     let mut prev_ff = false;
     let mut ff_start = start;
     while pos < end {
-        let want = ((end - pos) as usize).min(buf.len());
+        let want = (end - pos).min(buf.len() as u64) as usize;
         let n = input.read(&mut buf[..want])?;
         if n == 0 {
             return Err(Error::Malformed("truncated JPEG scan"));
@@ -357,24 +329,15 @@ fn scan_entropy_data<R: Read + Seek>(
     Err(Error::Malformed("missing JPEG EOI"))
 }
 
-fn build_minimal_jpeg_exif(orientation: u32) -> Vec<u8> {
-    let mut seg = Vec::with_capacity(36);
-    seg.extend_from_slice(&[0xff, 0xe1]);
-    seg.extend_from_slice(&34u16.to_be_bytes());
-    seg.extend_from_slice(EXIF_HEADER);
-    seg.extend_from_slice(b"II*\0\x08\0\0\0");
-    seg.extend_from_slice(&1u16.to_le_bytes());
-    seg.extend_from_slice(&0x0112u16.to_le_bytes());
-    seg.extend_from_slice(&3u16.to_le_bytes());
-    seg.extend_from_slice(&1u32.to_le_bytes());
-    seg.extend_from_slice(&(orientation as u16).to_le_bytes());
-    seg.extend_from_slice(&0u16.to_le_bytes());
-    seg.extend_from_slice(&0u32.to_le_bytes());
-    seg
+fn build_minimal_jpeg_exif(orientation: u32) -> [u8; 36] {
+    let [lo, hi] = (orientation as u16).to_le_bytes();
+    [
+        0xff, 0xe1, 0x00, 34, b'E', b'x', b'i', b'f', 0, 0, b'I', b'I', b'*', 0, 8, 0, 0, 0, 1, 0,
+        0x12, 0x01, 3, 0, 1, 0, 0, 0, lo, hi, 0, 0, 0, 0, 0, 0,
+    ]
 }
 
-fn verify_jpeg_container<R: Read + Seek>(source: &mut R) -> Result<(), Error> {
-    let total_len = source.seek(SeekFrom::End(0))?;
+fn verify_jpeg_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Result<(), Error> {
     let layout = scan_jpeg(source, total_len)?;
     if layout.eoi_end != total_len {
         return Err(Error::Malformed("trailing bytes after JPEG EOI"));
@@ -410,22 +373,17 @@ fn verify_jpeg_container<R: Read + Seek>(source: &mut R) -> Result<(), Error> {
                 if saw_sos {
                     return Err(Error::Malformed("remaining APP1 metadata after SOS"));
                 }
-                let prefix =
-                    read_exact_vec(source, payload_offset, payload_len.min(EXIF_HEADER.len()))?;
-                if prefix != EXIF_HEADER {
+                if !has_prefix(source, payload_offset, payload_len, EXIF_HEADER)? {
                     return Err(Error::Malformed("remaining APP1 metadata"));
                 }
             }
             0xe2 => {
-                let prefix =
-                    read_exact_vec(source, payload_offset, payload_len.min(ICC_HEADER.len()))?;
-                if prefix != ICC_HEADER {
+                if !has_prefix(source, payload_offset, payload_len, ICC_HEADER)? {
                     return Err(Error::Malformed("remaining APP2 metadata"));
                 }
             }
             0xee => {
-                let prefix = read_exact_vec(source, payload_offset, payload_len.min(5))?;
-                if prefix != b"Adobe" {
+                if !has_prefix(source, payload_offset, payload_len, *b"Adobe")? {
                     return Err(Error::Malformed("remaining APP14 metadata"));
                 }
             }
@@ -440,6 +398,12 @@ fn verify_jpeg_container<R: Read + Seek>(source: &mut R) -> Result<(), Error> {
 }
 
 // --- PNG ---
+
+struct ChunkHeader {
+    kind: [u8; 4],
+    len: u64,
+    total: u64,
+}
 
 fn is_allowed_png_chunk(kind: [u8; 4]) -> bool {
     matches!(
@@ -466,12 +430,32 @@ fn is_allowed_png_chunk(kind: [u8; 4]) -> bool {
     )
 }
 
+fn read_png_chunk_header<R: Read + Seek>(
+    input: &mut R,
+    offset: u64,
+    total_len: u64,
+) -> Result<ChunkHeader, Error> {
+    if total_len - offset < 12 {
+        return Err(Error::Malformed("PNG chunk header"));
+    }
+    let header = read_exact_array::<8, _>(input, offset)?;
+    let len = u64::from(be32(&header));
+    let total = len + 12;
+    if total > total_len - offset {
+        return Err(Error::Malformed("PNG chunk length"));
+    }
+    Ok(ChunkHeader {
+        kind: [header[4], header[5], header[6], header[7]],
+        len,
+        total,
+    })
+}
+
 fn strip_png<R: Read + Seek, W: Write>(
     input: &mut R,
     output: &mut W,
+    total_len: u64,
 ) -> Result<StripReport, Error> {
-    let total_len = input.seek(SeekFrom::End(0))?;
-    input.seek(SeekFrom::Start(0))?;
     let metadata = crate::read(input, Mode::Details, Limits::default())?;
     if metadata.orientation().is_some_and(|o| o != 1) {
         return Err(Error::Unsupported("PNG EXIF orientation"));
@@ -482,11 +466,6 @@ fn strip_png<R: Read + Seek, W: Write>(
         ..StripReport::default()
     };
 
-    let sig = read_exact_array::<8, _>(input, 0)?;
-    if &sig != b"\x89PNG\r\n\x1a\n" {
-        return Err(Error::Malformed("PNG signature"));
-    }
-
     let mut offset = 8u64;
     let mut chunks = Vec::new();
     let mut saw_ihdr = false;
@@ -494,28 +473,17 @@ fn strip_png<R: Read + Seek, W: Write>(
     let mut exif_ranges = Vec::new();
 
     while offset < total_len {
-        if total_len - offset < 12 {
-            return Err(Error::Malformed("PNG chunk header"));
-        }
-        let header = read_exact_array::<8, _>(input, offset)?;
-        let len = u64::from(be32(&header));
-        let kind = [header[4], header[5], header[6], header[7]];
-        let chunk_total = len
-            .checked_add(12)
-            .ok_or(Error::Malformed("PNG chunk size"))?;
-        if chunk_total > total_len - offset {
-            return Err(Error::Malformed("PNG chunk length"));
-        }
-        match &kind {
+        let chunk = read_png_chunk_header(input, offset, total_len)?;
+        match &chunk.kind {
             b"IHDR" => {
-                if offset != 8 || len != 13 {
+                if offset != 8 || chunk.len != 13 {
                     return Err(Error::Malformed("PNG IHDR"));
                 }
                 saw_ihdr = true;
-                chunks.push((offset, chunk_total));
+                chunks.push((offset, chunk.total));
             }
             b"eXIf" => {
-                exif_ranges.push((offset, offset + chunk_total));
+                exif_ranges.push((offset, offset + chunk.total));
                 report.exif_removed = true;
             }
             b"tEXt" | b"zTXt" | b"iTXt" | b"tIME" => {
@@ -525,33 +493,29 @@ fn strip_png<R: Read + Seek, W: Write>(
                 report.jumbf_removed = true;
             }
             b"IEND" => {
-                if len != 0 || !saw_ihdr {
+                if chunk.len != 0 || !saw_ihdr {
                     return Err(Error::Malformed("PNG IEND"));
                 }
-                chunks.push((offset, chunk_total));
+                chunks.push((offset, chunk.total));
                 saw_iend = true;
                 break;
             }
-            _ if is_allowed_png_chunk(kind) => {
-                chunks.push((offset, chunk_total));
+            _ if is_allowed_png_chunk(chunk.kind) => {
+                chunks.push((offset, chunk.total));
             }
             _ => {}
         }
-        offset += chunk_total;
+        offset += chunk.total;
     }
 
     if !saw_ihdr || !saw_iend {
         return Err(Error::Malformed("incomplete PNG"));
     }
-    if metadata.issues.iter().any(|issue| {
-        exif_ranges
-            .iter()
-            .any(|&(s, e)| (s..e).contains(&issue.offset))
-    }) {
+    if has_issue_in_ranges(&metadata, &exif_ranges) {
         return Err(Error::Malformed("unparseable PNG EXIF"));
     }
 
-    output.write_all(&sig)?;
+    output.write_all(&PNG_SIGNATURE)?;
     let mut buf = vec![0u8; COPY_BUF_SIZE];
     for (chunk_offset, chunk_total) in chunks {
         copy_range(input, output, chunk_offset, chunk_total, &mut buf)?;
@@ -559,32 +523,16 @@ fn strip_png<R: Read + Seek, W: Write>(
     Ok(report)
 }
 
-fn verify_png_container<R: Read + Seek>(source: &mut R) -> Result<(), Error> {
-    let total_len = source.seek(SeekFrom::End(0))?;
-    let sig = read_exact_array::<8, _>(source, 0)?;
-    if &sig != b"\x89PNG\r\n\x1a\n" {
-        return Err(Error::Malformed("PNG signature"));
-    }
+fn verify_png_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Result<(), Error> {
     let mut offset = 8u64;
     let mut saw_iend = false;
     while offset < total_len {
-        if total_len - offset < 12 {
-            return Err(Error::Malformed("PNG chunk header"));
-        }
-        let header = read_exact_array::<8, _>(source, offset)?;
-        let len = u64::from(be32(&header));
-        let kind = [header[4], header[5], header[6], header[7]];
-        let chunk_total = len
-            .checked_add(12)
-            .ok_or(Error::Malformed("PNG chunk size"))?;
-        if chunk_total > total_len - offset {
-            return Err(Error::Malformed("PNG chunk length"));
-        }
-        if !is_allowed_png_chunk(kind) {
+        let chunk = read_png_chunk_header(source, offset, total_len)?;
+        if !is_allowed_png_chunk(chunk.kind) {
             return Err(Error::Malformed("disallowed PNG chunk"));
         }
-        offset += chunk_total;
-        if &kind == b"IEND" {
+        offset += chunk.total;
+        if &chunk.kind == b"IEND" {
             saw_iend = true;
             break;
         }
@@ -604,12 +552,32 @@ fn is_allowed_webp_chunk(kind: [u8; 4]) -> bool {
     )
 }
 
+fn read_webp_chunk_header<R: Read + Seek>(
+    input: &mut R,
+    offset: u64,
+    riff_end: u64,
+) -> Result<ChunkHeader, Error> {
+    if riff_end - offset < 8 {
+        return Err(Error::Malformed("WebP chunk header"));
+    }
+    let ch = read_exact_array::<8, _>(input, offset)?;
+    let len = u64::from(le32(&ch[4..8]));
+    let total = 8 + len + (len & 1);
+    if total > riff_end - offset {
+        return Err(Error::Malformed("WebP chunk length"));
+    }
+    Ok(ChunkHeader {
+        kind: [ch[0], ch[1], ch[2], ch[3]],
+        len,
+        total,
+    })
+}
+
 fn strip_webp<R: Read + Seek, W: Write>(
     input: &mut R,
     output: &mut W,
+    total_len: u64,
 ) -> Result<StripReport, Error> {
-    let total_len = input.seek(SeekFrom::End(0))?;
-    input.seek(SeekFrom::Start(0))?;
     let metadata = crate::read(input, Mode::Details, Limits::default())?;
     if metadata.orientation().is_some_and(|o| o != 1) {
         return Err(Error::Unsupported("WebP EXIF orientation"));
@@ -620,11 +588,7 @@ fn strip_webp<R: Read + Seek, W: Write>(
         ..StripReport::default()
     };
 
-    let header = read_exact_array::<12, _>(input, 0)?;
-    if &header[0..4] != b"RIFF" || &header[8..12] != b"WEBP" {
-        return Err(Error::Malformed("WebP header"));
-    }
-    let riff_end = u64::from(le32(&header[4..8])) + 8;
+    let riff_end = u64::from(le32(&read_exact_array::<4, _>(input, 4)?)) + 8;
     if riff_end < 12 || riff_end > total_len {
         return Err(Error::Malformed("RIFF size"));
     }
@@ -635,60 +599,41 @@ fn strip_webp<R: Read + Seek, W: Write>(
     }
 
     let mut chunks = Vec::new();
-    let mut body_size = 4u64; // "WEBP"
+    let mut body_size = 4u64;
     let mut offset = 12u64;
     let mut exif_ranges = Vec::new();
 
     while offset < riff_end {
-        if riff_end - offset < 8 {
-            return Err(Error::Malformed("WebP chunk header"));
-        }
-        let ch = read_exact_array::<8, _>(input, offset)?;
-        let kind = [ch[0], ch[1], ch[2], ch[3]];
-        let len = u64::from(le32(&ch[4..8]));
-        let total = 8u64
-            .checked_add(len)
-            .and_then(|v| v.checked_add(len & 1))
-            .ok_or(Error::Malformed("WebP chunk size"))?;
-        if total > riff_end - offset {
-            return Err(Error::Malformed("WebP chunk length"));
-        }
-        match &kind {
+        let chunk = read_webp_chunk_header(input, offset, riff_end)?;
+        match &chunk.kind {
             b"EXIF" => {
-                exif_ranges.push((offset, offset + total));
+                exif_ranges.push((offset, offset + chunk.total));
                 report.exif_removed = true;
             }
-            b"XMP " => {
-                report.xmp_removed = true;
-            }
-            b"C2PA" => {
-                report.jumbf_removed = true;
-            }
+            b"XMP " => report.xmp_removed = true,
+            b"C2PA" => report.jumbf_removed = true,
             b"VP8X" => {
-                if len != 10 {
+                if chunk.len != 10 {
                     return Err(Error::Malformed("VP8X size"));
                 }
                 let mut data = read_exact_array::<10, _>(input, offset + 8)?;
                 data[0] &= !(VP8X_FLAG_EXIF | VP8X_FLAG_XMP);
                 chunks.push(WebpChunk::Vp8x(data));
-                body_size = body_size.checked_add(18).ok_or(Error::Limit("RIFF size"))?;
+                body_size += 18;
             }
-            _ if is_allowed_webp_chunk(kind) => {
-                chunks.push(WebpChunk::Copy { offset, total });
-                body_size = body_size
-                    .checked_add(total)
-                    .ok_or(Error::Limit("RIFF size"))?;
+            _ if is_allowed_webp_chunk(chunk.kind) => {
+                chunks.push(WebpChunk::Copy {
+                    offset,
+                    total: chunk.total,
+                });
+                body_size += chunk.total;
             }
             _ => {}
         }
-        offset += total;
+        offset += chunk.total;
     }
 
-    if metadata.issues.iter().any(|issue| {
-        exif_ranges
-            .iter()
-            .any(|&(s, e)| (s..e).contains(&issue.offset))
-    }) {
+    if has_issue_in_ranges(&metadata, &exif_ranges) {
         return Err(Error::Malformed("unparseable WebP EXIF"));
     }
 
@@ -712,36 +657,19 @@ fn strip_webp<R: Read + Seek, W: Write>(
     Ok(report)
 }
 
-fn verify_webp_container<R: Read + Seek>(source: &mut R) -> Result<(), Error> {
-    let total_len = source.seek(SeekFrom::End(0))?;
-    let header = read_exact_array::<12, _>(source, 0)?;
-    if &header[0..4] != b"RIFF" || &header[8..12] != b"WEBP" {
-        return Err(Error::Malformed("WebP header"));
-    }
-    let riff_end = u64::from(le32(&header[4..8])) + 8;
+fn verify_webp_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Result<(), Error> {
+    let riff_end = u64::from(le32(&read_exact_array::<4, _>(source, 4)?)) + 8;
     if riff_end != total_len {
         return Err(Error::Malformed("WebP RIFF size mismatch"));
     }
     let mut offset = 12u64;
     while offset < riff_end {
-        if riff_end - offset < 8 {
-            return Err(Error::Malformed("WebP chunk header"));
-        }
-        let ch = read_exact_array::<8, _>(source, offset)?;
-        let kind = [ch[0], ch[1], ch[2], ch[3]];
-        let len = u64::from(le32(&ch[4..8]));
-        let total = 8u64
-            .checked_add(len)
-            .and_then(|v| v.checked_add(len & 1))
-            .ok_or(Error::Malformed("WebP chunk size"))?;
-        if total > riff_end - offset {
-            return Err(Error::Malformed("WebP chunk length"));
-        }
-        if !is_allowed_webp_chunk(kind) {
+        let chunk = read_webp_chunk_header(source, offset, riff_end)?;
+        if !is_allowed_webp_chunk(chunk.kind) {
             return Err(Error::Malformed("disallowed WebP chunk"));
         }
-        if &kind == b"VP8X" {
-            if len != 10 {
+        if &chunk.kind == b"VP8X" {
+            if chunk.len != 10 {
                 return Err(Error::Malformed("VP8X size"));
             }
             let flags = read_exact_array::<1, _>(source, offset + 8)?[0];
@@ -749,12 +677,28 @@ fn verify_webp_container<R: Read + Seek>(source: &mut R) -> Result<(), Error> {
                 return Err(Error::Malformed("remaining WebP VP8X metadata flag"));
             }
         }
-        offset += total;
+        offset += chunk.total;
     }
     Ok(())
 }
 
 // --- IO helpers ---
+
+fn has_issue_in_ranges(metadata: &Metadata, ranges: &[(u64, u64)]) -> bool {
+    metadata
+        .issues
+        .iter()
+        .any(|issue| ranges.iter().any(|&(s, e)| (s..e).contains(&issue.offset)))
+}
+
+fn has_prefix<const N: usize, R: Read + Seek>(
+    input: &mut R,
+    offset: u64,
+    payload_len: usize,
+    prefix: [u8; N],
+) -> Result<bool, Error> {
+    Ok(payload_len >= N && read_exact_array::<N, _>(input, offset)? == prefix)
+}
 
 fn read_exact_array<const N: usize, R: Read + Seek>(
     input: &mut R,
@@ -762,17 +706,6 @@ fn read_exact_array<const N: usize, R: Read + Seek>(
 ) -> Result<[u8; N], Error> {
     input.seek(SeekFrom::Start(offset))?;
     let mut bytes = [0u8; N];
-    input.read_exact(&mut bytes)?;
-    Ok(bytes)
-}
-
-fn read_exact_vec<R: Read + Seek>(
-    input: &mut R,
-    offset: u64,
-    len: usize,
-) -> Result<Vec<u8>, Error> {
-    input.seek(SeekFrom::Start(offset))?;
-    let mut bytes = vec![0u8; len];
     input.read_exact(&mut bytes)?;
     Ok(bytes)
 }
@@ -786,7 +719,7 @@ fn copy_range<R: Read + Seek, W: Write>(
 ) -> Result<(), Error> {
     input.seek(SeekFrom::Start(offset))?;
     while remaining > 0 {
-        let want = (remaining as usize).min(buf.len());
+        let want = remaining.min(buf.len() as u64) as usize;
         input.read_exact(&mut buf[..want])?;
         output.write_all(&buf[..want])?;
         remaining -= want as u64;

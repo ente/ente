@@ -34,6 +34,7 @@ import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/hidden_service.dart';
 import 'package:photos/services/machine_learning/face_ml/feedback/cluster_feedback.dart';
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
+import "package:photos/settings/local_settings.dart";
 import "package:photos/theme/colors.dart";
 import "package:photos/theme/ente_theme.dart";
 import 'package:photos/ui/actions/collection/collection_file_actions.dart';
@@ -630,22 +631,15 @@ class _FileSelectionActionsWidgetState
       await _openShareOptionsForSelectedFiles();
       return;
     }
-    final files = widget.selectedFiles.files.toList();
-    final shareContext = Navigator.of(context).context;
-    final originRect = shareButtonRect(context, shareButtonKey);
-    widget.selectedFiles.clearAll();
-    unawaited(
-      share(
-        shareContext,
-        files,
-        shareOriginRect: originRect,
-        mode: defaultMode,
-      ),
+    _dispatchSelectedFilesShare(
+      defaultMode,
+      shareContext: Navigator.of(context).context,
+      originRect: shareButtonRect(context, shareButtonKey),
     );
   }
 
   Future<void> _openShareOptionsForSelectedFiles() async {
-    if (!flagService.shareOptions || _openingShareOptions) return;
+    if (_openingShareOptions) return;
     _openingShareOptions = true;
     final originRect = shareButtonRect(context, shareButtonKey);
     final shareContext = Navigator.of(context).context;
@@ -660,19 +654,26 @@ class _FileSelectionActionsWidgetState
         await localSettings.setShareModeDefault(choice.mode);
       }
       if (!mounted || !shareContext.mounted) return;
-      final files = widget.selectedFiles.files.toList();
-      widget.selectedFiles.clearAll();
-      unawaited(
-        share(
-          shareContext,
-          files,
-          shareOriginRect: originRect,
-          mode: choice.mode,
-        ),
+      _dispatchSelectedFilesShare(
+        choice.mode,
+        shareContext: shareContext,
+        originRect: originRect,
       );
     } finally {
       _openingShareOptions = false;
     }
+  }
+
+  void _dispatchSelectedFilesShare(
+    ShareMode mode, {
+    required BuildContext shareContext,
+    required Rect originRect,
+  }) {
+    final files = widget.selectedFiles.files.toList();
+    widget.selectedFiles.clearAll();
+    unawaited(
+      share(shareContext, files, shareOriginRect: originRect, mode: mode),
+    );
   }
 
   Future<void> _moveFiles() async {

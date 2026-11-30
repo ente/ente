@@ -74,6 +74,9 @@ class _ShareOptionsSheetState extends State<ShareOptionsSheet> {
     }
   }
 
+  void _selectMode(ShareMode mode) =>
+      _select(ShareFileChoice(mode: mode, saveAsDefault: _saveAsDefault));
+
   void _toggleSaveAsDefault() {
     setState(() => _saveAsDefault = !_saveAsDefault);
   }
@@ -132,18 +135,8 @@ class _ShareOptionsSheetState extends State<ShareOptionsSheet> {
                         "Full resolution. Removes location, dates and camera details.",
                       ),
                       badge: _tagFor(ShareMode.withoutMetadata),
-                      leading: HugeIcon(
-                        icon: HugeIcons.strokeRoundedLocationOffline01,
-                        color: colors.textLight,
-                        size: IconSizes.small,
-                        strokeWidth: 1.6,
-                      ),
-                      onTap: () => _select(
-                        ShareFileChoice(
-                          mode: ShareMode.withoutMetadata,
-                          saveAsDefault: _saveAsDefault,
-                        ),
-                      ),
+                      icon: HugeIcons.strokeRoundedLocationOffline01,
+                      onTap: () => _selectMode(ShareMode.withoutMetadata),
                     ),
                     _ShareModeRow(
                       key: const ValueKey("share-mode-smaller"),
@@ -152,18 +145,8 @@ class _ShareOptionsSheetState extends State<ShareOptionsSheet> {
                         "2048 px JPEG photos and 720p videos. Metadata removed.",
                       ),
                       badge: _tagFor(ShareMode.smaller),
-                      leading: HugeIcon(
-                        icon: HugeIcons.strokeRoundedSquareArrowShrink01,
-                        color: colors.textLight,
-                        size: IconSizes.small,
-                        strokeWidth: 1.6,
-                      ),
-                      onTap: () => _select(
-                        ShareFileChoice(
-                          mode: ShareMode.smaller,
-                          saveAsDefault: _saveAsDefault,
-                        ),
-                      ),
+                      icon: HugeIcons.strokeRoundedSquareArrowShrink01,
+                      onTap: () => _selectMode(ShareMode.smaller),
                     ),
                     _ShareModeRow(
                       key: const ValueKey("share-mode-original"),
@@ -172,18 +155,8 @@ class _ShareOptionsSheetState extends State<ShareOptionsSheet> {
                         "Exactly as saved, including all metadata.",
                       ),
                       badge: _tagFor(ShareMode.original),
-                      leading: HugeIcon(
-                        icon: HugeIcons.strokeRoundedImage01,
-                        color: colors.textLight,
-                        size: IconSizes.small,
-                        strokeWidth: 1.6,
-                      ),
-                      onTap: () => _select(
-                        ShareFileChoice(
-                          mode: ShareMode.original,
-                          saveAsDefault: _saveAsDefault,
-                        ),
-                      ),
+                      icon: HugeIcons.strokeRoundedImage01,
+                      onTap: () => _selectMode(ShareMode.original),
                     ),
                   ],
                 ),
@@ -262,7 +235,7 @@ class _ShareModeRow extends StatelessWidget {
   const _ShareModeRow({
     required this.title,
     required this.subtitle,
-    required this.leading,
+    required this.icon,
     required this.onTap,
     this.badge,
     super.key,
@@ -271,7 +244,7 @@ class _ShareModeRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final String? badge;
-  final Widget leading;
+  final List<List<dynamic>> icon;
   final VoidCallback onTap;
 
   @override
@@ -292,7 +265,17 @@ class _ShareModeRow extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              SizedBox.square(dimension: 36, child: Center(child: leading)),
+              SizedBox.square(
+                dimension: 36,
+                child: Center(
+                  child: HugeIcon(
+                    icon: icon,
+                    color: colors.textLight,
+                    size: IconSizes.small,
+                    strokeWidth: 1.6,
+                  ),
+                ),
+              ),
               const SizedBox(width: Spacing.md),
               Expanded(
                 child: Column(

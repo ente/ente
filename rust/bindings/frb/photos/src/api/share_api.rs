@@ -1,6 +1,5 @@
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Cursor, Write};
-use std::path::Path;
 
 use ente_image::decode::decode_image_from_bytes_on_white;
 use ente_image::image_compression::compress_decoded_to_jpeg;
@@ -8,42 +7,33 @@ use ente_image::image_compression::compress_decoded_to_jpeg;
 const VP8X_FLAG_ANIMATION: u8 = 0x02;
 
 pub fn strip_image_metadata(input_path: String, output_path: String) -> Result<(), String> {
-    validate_distinct_paths(&input_path, &output_path)?;
-
-    let input_file =
-        File::open(&input_path).map_err(|e| format!("failed to open input image: {e}"))?;
-    let mut reader = BufReader::new(input_file);
-
-    let output_file =
-        File::create(&output_path).map_err(|e| format!("failed to create output image: {e}"))?;
-    let mut writer = BufWriter::new(output_file);
-
-    if let Err(e) = ente_exif::strip(&mut reader, &mut writer) {
-        drop(writer);
+    let mut reader = BufReader::new(
+        File::open(&input_path).map_err(|e| format!("failed to open input image: {e}"))?,
+    );
+    let result = strip_and_verify(&mut reader, &output_path);
+    if result.is_err() {
         let _ = fs::remove_file(&output_path);
-        return Err(format!("failed to strip metadata: {e}"));
+    }
+    result
+}
+
+fn strip_and_verify(reader: &mut BufReader<File>, output_path: &str) -> Result<(), String> {
+    {
+        let mut writer = BufWriter::new(
+            File::create(output_path).map_err(|e| format!("failed to create output image: {e}"))?,
+        );
+        ente_exif::strip(reader, &mut writer)
+            .map_err(|e| format!("failed to strip metadata: {e}"))?;
+        writer
+            .flush()
+            .map_err(|e| format!("failed to flush stripped image: {e}"))?;
     }
 
-    if let Err(e) = writer.flush() {
-        drop(writer);
-        let _ = fs::remove_file(&output_path);
-        return Err(format!("failed to flush stripped image: {e}"));
-    }
-    drop(writer);
-    drop(reader);
-
-    let verify_file = File::open(&output_path).map_err(|e| {
-        let _ = fs::remove_file(&output_path);
-        format!("failed to reopen output image: {e}")
-    })?;
-    let mut verify_reader = BufReader::new(verify_file);
-    if let Err(e) = ente_exif::verify_clean(&mut verify_reader) {
-        drop(verify_reader);
-        let _ = fs::remove_file(&output_path);
-        return Err(format!("stripped image failed verification: {e}"));
-    }
-
-    Ok(())
+    let mut verify_reader = BufReader::new(
+        File::open(output_path).map_err(|e| format!("failed to reopen output image: {e}"))?,
+    );
+    ente_exif::verify_clean(&mut verify_reader)
+        .map_err(|e| format!("stripped image failed verification: {e}"))
 }
 
 pub fn convert_to_jpeg(
@@ -52,14 +42,6 @@ pub fn convert_to_jpeg(
     max_long_edge: u32,
     quality: u8,
 ) -> Result<(), String> {
-    validate_distinct_paths(&input_path, &output_path)?;
-    if max_long_edge == 0 {
-        return Err("max_long_edge must be greater than zero".to_string());
-    }
-    if !(1..=100).contains(&quality) {
-        return Err("quality must be between 1 and 100".to_string());
-    }
-
     let bytes = fs::read(&input_path).map_err(|e| format!("failed to read input image: {e}"))?;
     reject_animated_gif_or_webp(&bytes)?;
 
@@ -71,43 +53,15 @@ pub fn convert_to_jpeg(
     ente_exif::verify_clean(&mut Cursor::new(&jpeg))
         .map_err(|e| format!("converted JPEG failed verification: {e}"))?;
 
-    if let Err(e) = fs::write(&output_path, &jpeg) {
-        let _ = fs::remove_file(&output_path);
-        return Err(format!("failed to write output JPEG: {e}"));
-    }
-
-    Ok(())
-}
-
-fn validate_distinct_paths(input_path: &str, output_path: &str) -> Result<(), String> {
-    if input_path.is_empty() || output_path.is_empty() {
-        return Err("input_path and output_path must be non-empty".to_string());
-    }
-    let input = Path::new(input_path);
-    let output = Path::new(output_path);
-    if input == output {
-        return Err("output_path must differ from input_path".to_string());
-    }
-    if let (Ok(cin), Ok(cout)) = (fs::canonicalize(input), fs::canonicalize(output))
-        && cin == cout
-    {
-        return Err("output_path must differ from input_path".to_string());
-    }
-    Ok(())
+    fs::write(&output_path, &jpeg).map_err(|e| format!("failed to write output JPEG: {e}"))
 }
 
 fn reject_animated_gif_or_webp(bytes: &[u8]) -> Result<(), String> {
-    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        if is_animated_gif(bytes)? {
-            return Err("animated GIF cannot be converted to JPEG".to_string());
-        }
-        return Ok(());
+    if (bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")) && is_animated_gif(bytes)? {
+        return Err("animated GIF cannot be converted to JPEG".to_string());
     }
-    if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        if is_animated_webp(bytes)? {
-            return Err("animated WebP cannot be converted to JPEG".to_string());
-        }
-        return Ok(());
+    if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") && is_animated_webp(bytes)? {
+        return Err("animated WebP cannot be converted to JPEG".to_string());
     }
     Ok(())
 }
@@ -116,16 +70,16 @@ fn is_animated_gif(bytes: &[u8]) -> Result<bool, String> {
     if bytes.len() < 13 {
         return Err("malformed GIF header".to_string());
     }
-    let packed = bytes[10];
-    let mut pos = 13usize;
-    if packed & 0x80 != 0 {
-        let gct_size = 3usize << ((packed & 0x07) + 1);
-        pos = pos
-            .checked_add(gct_size)
-            .ok_or_else(|| "GIF global color table overflow".to_string())?;
-        if pos > bytes.len() {
-            return Err("truncated GIF global color table".to_string());
+    let table_size = |packed: u8| {
+        if packed & 0x80 != 0 {
+            3usize << ((packed & 0x07) + 1)
+        } else {
+            0
         }
+    };
+    let mut pos = 13 + table_size(bytes[10]);
+    if pos > bytes.len() {
+        return Err("truncated GIF global color table".to_string());
     }
 
     let mut frames = 0u32;
@@ -139,18 +93,7 @@ fn is_animated_gif(bytes: &[u8]) -> Result<bool, String> {
                 if pos + 10 > bytes.len() {
                     return Err("truncated GIF image descriptor".to_string());
                 }
-                let local_packed = bytes[pos + 9];
-                pos += 10;
-                if local_packed & 0x80 != 0 {
-                    let lct_size = 3usize << ((local_packed & 0x07) + 1);
-                    pos = pos
-                        .checked_add(lct_size)
-                        .ok_or_else(|| "GIF local color table overflow".to_string())?;
-                }
-                // LZW minimum code size byte.
-                pos = pos
-                    .checked_add(1)
-                    .ok_or_else(|| "GIF image data overflow".to_string())?;
+                pos += 10 + table_size(bytes[pos + 9]) + 1;
                 if pos > bytes.len() {
                     return Err("truncated GIF image data".to_string());
                 }
@@ -163,15 +106,9 @@ fn is_animated_gif(bytes: &[u8]) -> Result<bool, String> {
                 pos = skip_gif_subblocks(bytes, pos + 2)?;
             }
             0x3b => return Ok(false),
-            0x00 => {
-                pos += 1;
-            }
+            0x00 => pos += 1,
             _ => return Err("malformed GIF block".to_string()),
         }
-    }
-
-    if frames == 0 {
-        return Err("GIF has no image frames".to_string());
     }
     Ok(false)
 }
@@ -185,9 +122,7 @@ fn skip_gif_subblocks(bytes: &[u8], mut pos: usize) -> Result<usize, String> {
         if len == 0 {
             return Ok(pos);
         }
-        pos = pos
-            .checked_add(usize::from(len))
-            .ok_or_else(|| "GIF subblock overflow".to_string())?;
+        pos += usize::from(len);
         if pos > bytes.len() {
             return Err("truncated GIF subblock payload".to_string());
         }
@@ -195,16 +130,11 @@ fn skip_gif_subblocks(bytes: &[u8], mut pos: usize) -> Result<usize, String> {
 }
 
 fn is_animated_webp(bytes: &[u8]) -> Result<bool, String> {
-    if bytes.len() < 12 {
-        return Err("malformed WebP header".to_string());
-    }
-    let riff_size = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
-    let end = riff_size
-        .checked_add(8)
-        .ok_or_else(|| "WebP RIFF size overflow".to_string())?;
-    if end < 12 || end > bytes.len() {
+    let end = u64::from(u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]])) + 8;
+    if end < 12 || end > bytes.len() as u64 {
         return Err("malformed WebP RIFF size".to_string());
     }
+    let end = end as usize;
 
     let mut pos = 12usize;
     while pos < end {
@@ -212,17 +142,14 @@ fn is_animated_webp(bytes: &[u8]) -> Result<bool, String> {
             return Err("truncated WebP chunk header".to_string());
         }
         let kind = &bytes[pos..pos + 4];
-        let chunk_len = u32::from_le_bytes([
+        let chunk_len = u64::from(u32::from_le_bytes([
             bytes[pos + 4],
             bytes[pos + 5],
             bytes[pos + 6],
             bytes[pos + 7],
-        ]) as usize;
-        let padded_total = 8usize
-            .checked_add(chunk_len)
-            .and_then(|v| v.checked_add(chunk_len & 1))
-            .ok_or_else(|| "WebP chunk length overflow".to_string())?;
-        if padded_total > end - pos {
+        ]));
+        let padded = 8 + chunk_len + (chunk_len & 1);
+        if padded > (end - pos) as u64 {
             return Err("truncated WebP chunk".to_string());
         }
         if kind == b"VP8X" {
@@ -235,9 +162,8 @@ fn is_animated_webp(bytes: &[u8]) -> Result<bool, String> {
         } else if matches!(kind, b"ANIM" | b"ANMF") {
             return Ok(true);
         }
-        pos += padded_total;
+        pos += padded as usize;
     }
-
     Ok(false)
 }
 

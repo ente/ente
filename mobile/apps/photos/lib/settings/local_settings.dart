@@ -781,12 +781,8 @@ class LocalSettings {
     }
   }
 
-  ShareMode? getShareModeDefault() {
-    if (!_prefs.containsKey(_kShareModeDefault)) {
-      return null;
-    }
-    return ShareMode._fromSerializedValue(_prefs.getString(_kShareModeDefault));
-  }
+  ShareMode? getShareModeDefault() =>
+      ShareMode._fromSerializedValue(_prefs.getString(_kShareModeDefault));
 
   Future<void> setShareModeDefault(ShareMode? mode) async {
     if (mode == null) {
