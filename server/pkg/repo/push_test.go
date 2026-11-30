@@ -180,12 +180,12 @@ func TestPushPlatformRegistrationMigration(t *testing.T) {
 	require.Equal(t, 2, count)
 }
 
-func TestEncryptedPushTokensRequireRolloutAndActiveSession(t *testing.T) {
+func TestEncryptedPushTokenEligibility(t *testing.T) {
 	testutil.WithServerRoot(t)
 	db := testutil.RequireTestDB(t)
 	testutil.ResetTables(t, db)
 	t.Cleanup(func() { testutil.ResetTables(t, db) })
-	const internalAndroidID int64 = 23 // Bucket 50, just outside the rollout.
+	const internalAndroidID int64 = 23
 	var userIDs []int64
 	for _, tc := range []struct {
 		userID                        int64
@@ -194,14 +194,12 @@ func TestEncryptedPushTokensRequireRolloutAndActiveSession(t *testing.T) {
 	}{
 		{internalAndroidID, "eligible", "android", "true", "active", ente.Photos},
 		{4, "ios", "ios", "true", "active", ente.Photos},
-		{3, "non-internal", "android", "false", "active", ente.Photos},
-		{147, "expanded rollout", "android", "", "active", ente.Photos}, // Bucket 49.
+		{3, "android false flag", "android", "false", "active", ente.Photos},
+		{81, "android missing flag", "android", "", "active", ente.Photos}, // Last bucket of the percentage rollout.
 		{5, "legacy", "android", "true", "missing", ente.Photos},
 		{1, "revoked", "android", "true", "revoked", ente.Photos},
 		{7, "wrong owner", "android", "true", "wrong owner", ente.Photos},
 		{12, "other app", "android", "true", "active", ente.Locker},
-		{8, "rollout missing flag", "android", "", "active", ente.Photos},
-		{15, "rollout false flag", "android", "false", "active", ente.Photos},
 	} {
 		userID := tc.userID
 		userIDs = append(userIDs, userID)
@@ -235,7 +233,7 @@ func TestEncryptedPushTokensRequireRolloutAndActiveSession(t *testing.T) {
 	for _, token := range tokens {
 		selected = append(selected, token.FCMToken)
 	}
-	require.ElementsMatch(t, []string{"eligible", "ios", "expanded rollout", "rollout missing flag", "rollout false flag"}, selected)
+	require.ElementsMatch(t, []string{"eligible", "ios", "android false flag", "android missing flag"}, selected)
 	for _, apnsToken := range []any{"", nil} {
 		_, err := db.Exec(`UPDATE push_tokens SET apns_token=$1 WHERE fcm_token='eligible'`, apnsToken)
 		require.NoError(t, err)
@@ -252,7 +250,8 @@ func TestEncryptedPushTokensRequireRolloutAndActiveSession(t *testing.T) {
 	require.NoError(t, err)
 	tokens, err = r.GetTokensForEncryptedPush(context.Background(), []int64{internalAndroidID})
 	require.NoError(t, err)
-	require.Empty(t, tokens)
+	require.Len(t, tokens, 1)
+	require.Equal(t, "eligible", tokens[0].FCMToken)
 
 	_, err = db.Exec(`UPDATE push_tokens SET platform='ios'`)
 	require.NoError(t, err)
