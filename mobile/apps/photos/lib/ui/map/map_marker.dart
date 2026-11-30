@@ -9,15 +9,18 @@ import "package:photos/ui/map/photo_map_marker.dart";
 
 Marker mapMarker(
   ImageMarker imageMarker,
-  ValueKey<int> key, {
+  Key key, {
   Size markerSize = MapView.defaultMarkerSize,
   bool useRoundedMarker = false,
-  VoidCallback? onTap,
+  bool focused = false,
+  ValueChanged<BuildContext>? onTap,
 }) {
   final markerChild = useRoundedMarker
       ? PhotoMapMarker(
           file: imageMarker.imageFile,
           count: imageMarker.imageCount,
+          focused: focused,
+          onTap: onTap,
         )
       : Stack(
           children: [
@@ -38,13 +41,8 @@ Marker mapMarker(
     key: key,
     width: size.width,
     height: size.height,
+    rotate: useRoundedMarker,
     point: LatLng(imageMarker.latitude, imageMarker.longitude),
-    child: onTap == null
-        ? markerChild
-        : GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: markerChild,
-          ),
+    child: markerChild,
   );
 }

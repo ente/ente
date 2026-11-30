@@ -103,6 +103,14 @@ class LocationService {
     String locale,
   ) async {
     if (query.isEmpty) return {};
+    return getFilesByCountry(allFiles, locale, query: query);
+  }
+
+  Future<Map<String, List<EnteFile>>> getFilesByCountry(
+    List<EnteFile> allFiles,
+    String locale, {
+    String query = "",
+  }) async {
     final index = await _loadIndex();
     if (index == null) return {};
     final names = _countryNames[locale] ??= await CountryNamesClient.get(

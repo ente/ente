@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
 use crate::{Coordinate, Error, Result};
@@ -11,6 +11,7 @@ pub struct MapPoint {
     pub item_index: u32,
     pub latitude: f64,
     pub longitude: f64,
+    pub preferred: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -104,6 +105,12 @@ pub struct MapMarkerGroup {
     pub west: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NearestMarkerGroup {
+    pub group: MapMarkerGroup,
+    pub distance_km: f64,
+}
+
 #[derive(Debug, PartialEq)]
 pub struct MapViewportResult {
     pub visible_item_indices: Vec<u32>,
@@ -133,8 +140,11 @@ impl MapClusterer {
         })
     }
 
-    pub fn cluster(&self, viewport: MapViewport) -> MapViewportResult {
+    pub fn cluster(&self, viewport: MapViewport, anchors: &[u32]) -> MapViewportResult {
+        let anchors: HashSet<u32> = anchors.iter().copied().collect();
         let mut visible_item_indices = Vec::new();
+        let mut anchor_points = Vec::new();
+        let mut buffered_anchor_points = Vec::new();
         let mut visible_points = Vec::new();
         let mut buffered_points = Vec::new();
         let world_size = WEB_MERCATOR_TILE_SIZE * 2.0_f64.powf(viewport.zoom);
@@ -171,16 +181,32 @@ impl MapClusterer {
                 x,
                 y,
             };
-            if is_visible {
-                visible_points.push(projected);
-            } else {
-                buffered_points.push(projected);
+            match (anchors.contains(&point.item_index), is_visible) {
+                (true, true) => &mut anchor_points,
+                (true, false) => &mut buffered_anchor_points,
+                (false, true) => &mut visible_points,
+                (false, false) => &mut buffered_points,
             }
+            .push(projected);
+        }
+
+        for points in [
+            &mut anchor_points,
+            &mut buffered_anchor_points,
+            &mut visible_points,
+            &mut buffered_points,
+        ] {
+            points.sort_by_key(|projected: &ProjectedPoint| !projected.point.preferred);
         }
 
         let mut groups_by_cell = HashMap::<(i64, i64), Vec<usize>>::new();
         let mut groups = Vec::new();
-        for point in visible_points.into_iter().chain(buffered_points) {
+        for point in anchor_points
+            .into_iter()
+            .chain(buffered_anchor_points)
+            .chain(visible_points)
+            .chain(buffered_points)
+        {
             self.add_to_group(point, &mut groups_by_cell, &mut groups);
         }
 
@@ -188,6 +214,24 @@ impl MapClusterer {
             visible_item_indices,
             marker_groups: groups.into_iter().map(ProjectedGroup::finish).collect(),
         }
+    }
+
+    pub fn nearest_group(&self, from: Coordinate, zoom: f64) -> Result<Option<NearestMarkerGroup>> {
+        let world_size = WEB_MERCATOR_TILE_SIZE * 2.0_f64.powf(zoom);
+        let world = MapViewport::new(
+            GeoBounds::new(0.0, 0.0, 0.0, 0.0)?,
+            zoom,
+            PixelBounds::new(0.0, 0.0, world_size, world_size)?,
+        )?;
+        Ok(self
+            .cluster(world, &[])
+            .marker_groups
+            .into_iter()
+            .map(|group| NearestMarkerGroup {
+                group,
+                distance_km: from.distance_km(Coordinate::new(group.latitude, group.longitude)),
+            })
+            .min_by(|a, b| a.distance_km.total_cmp(&b.distance_km)))
     }
 
     fn add_to_group(
@@ -313,6 +357,7 @@ fn longitude_is_visible(longitude: f64, west: f64, east: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{GeoBounds, MapClusterer, MapPoint, MapViewport, PixelBounds};
+    use crate::Coordinate;
 
     #[test]
     fn clusters_visible_points_across_the_antimeridian() {
@@ -331,7 +376,7 @@ mod tests {
             [0.0, 0.0, 2048.0, 1024.0],
         );
 
-        let result = clusterer.cluster(viewport);
+        let result = clusterer.cluster(viewport, &[]);
 
         assert_eq!(result.visible_item_indices, [1, 2]);
         assert_eq!(result.marker_groups[0].item_index, 1);
@@ -339,11 +384,120 @@ mod tests {
         assert!(result.marker_groups[0].west > result.marker_groups[0].east);
     }
 
+    #[test]
+    fn a_previous_marker_keeps_its_place_when_zooming_in() {
+        let clusterer = MapClusterer::new(
+            vec![point(1, 0.0, 0.0), point(2, 0.0, 10.0), point(3, 0.0, 16.0)],
+            10.0,
+        )
+        .unwrap();
+        let leaders = |zoom, anchors: &[u32]| {
+            let size = 256.0 * 2.0_f64.powf(zoom);
+            clusterer
+                .cluster(
+                    viewport([10.0, -10.0, 20.0, -20.0], zoom, [0.0, 0.0, size, size]),
+                    anchors,
+                )
+                .marker_groups
+                .iter()
+                .map(|group| group.item_index)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(leaders(0.0, &[]), [1, 3]);
+        assert_eq!(leaders(1.0, &[]), [1, 2]);
+        assert_eq!(leaders(1.0, &[1, 3]), [1, 3]);
+    }
+
+    #[test]
+    fn a_previous_marker_keeps_its_place_just_outside_the_view() {
+        let clusterer =
+            MapClusterer::new(vec![point(1, 0.0, 0.0), point(2, 0.0, 5.0)], 10.0).unwrap();
+        let leader = |anchors: &[u32]| {
+            clusterer
+                .cluster(
+                    viewport([10.0, -10.0, 20.0, 2.0], 0.0, [0.0, 0.0, 256.0, 256.0]),
+                    anchors,
+                )
+                .marker_groups[0]
+                .item_index
+        };
+
+        assert_eq!(leader(&[]), 2);
+        assert_eq!(leader(&[1]), 1);
+        assert_eq!(leader(&[1, 2]), 2);
+    }
+
+    #[test]
+    fn a_preferred_point_leads_its_group_without_reordering_visible_items() {
+        let clusterer = MapClusterer::new(
+            vec![
+                point(1, 0.0, 0.0),
+                MapPoint {
+                    preferred: true,
+                    ..point(2, 0.0, 1.0)
+                },
+                point(3, 0.0, 40.0),
+            ],
+            10.0,
+        )
+        .unwrap();
+
+        let result = clusterer.cluster(
+            viewport([10.0, -10.0, 60.0, -20.0], 0.0, [0.0, 0.0, 256.0, 256.0]),
+            &[],
+        );
+
+        assert_eq!(result.visible_item_indices, [1, 2, 3]);
+        assert_eq!(
+            result
+                .marker_groups
+                .iter()
+                .map(|group| (group.item_index, group.item_count))
+                .collect::<Vec<_>>(),
+            [(2, 2), (3, 1)]
+        );
+    }
+
+    #[test]
+    fn the_nearest_group_is_measured_from_the_point_that_leads_it() {
+        let clusterer = MapClusterer::new(
+            vec![
+                point(1, 0.0, 10.0),
+                point(2, 0.0, 9.0),
+                point(3, 0.0, -30.0),
+            ],
+            10.0,
+        )
+        .unwrap();
+
+        let nearest = clusterer
+            .nearest_group(Coordinate::new(0.0, 0.0), 0.0)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!((nearest.group.item_index, nearest.group.item_count), (1, 2));
+        assert!((nearest.distance_km - 1111.95).abs() < 0.01);
+        assert!(
+            clusterer
+                .nearest_group(Coordinate::new(0.0, 0.0), f64::NAN)
+                .is_err()
+        );
+        assert_eq!(
+            MapClusterer::new(Vec::new(), 10.0)
+                .unwrap()
+                .nearest_group(Coordinate::new(0.0, 0.0), 0.0)
+                .unwrap(),
+            None
+        );
+    }
+
     fn point(item_index: u32, latitude: f64, longitude: f64) -> MapPoint {
         MapPoint {
             item_index,
             latitude,
             longitude,
+            preferred: false,
         }
     }
 

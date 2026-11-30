@@ -32,6 +32,8 @@ class MapAttributionWidget extends StatefulWidget {
   final Duration popupInitialDisplayDuration;
 
   final double iconSize;
+
+  final Color? iconColor;
   const MapAttributionWidget({
     super.key,
     required this.attributions,
@@ -45,6 +47,7 @@ class MapAttributionWidget extends StatefulWidget {
     this.animationConfig = const FadeRAWA(),
     this.popupInitialDisplayDuration = Duration.zero,
     this.iconSize = 20,
+    this.iconColor,
   });
 
   @override
@@ -127,7 +130,7 @@ class MapAttributionWidgetState extends State<MapAttributionWidget> {
                     onTap: open,
                     icon: Icons.info_outlined,
                     iconButtonType: IconButtonType.primary,
-                    iconColor: strokeBaseLight,
+                    iconColor: widget.iconColor ?? strokeBaseLight,
                   ))(context, () {
                 setState(() => popupExpanded = true);
                 mapEventSubscription = MapController().mapEventStream.listen((
