@@ -10,7 +10,6 @@ import "package:flutter/material.dart";
 import "package:locker/models/info/info_item.dart";
 import "package:locker/services/collections/collections_service.dart";
 import "package:locker/services/configuration.dart";
-import "package:locker/services/feature_flag_service.dart";
 import "package:locker/services/files/download/file_downloader.dart"
     as file_downloader;
 import "package:locker/services/files/offline/offline_file_storage.dart";
@@ -400,7 +399,7 @@ class FileUtil {
       file,
       fallbackPath: localFile.path,
     ).toLowerCase();
-    final isPdf = extension == ".pdf" && FeatureFlagService.instance.pdfViewer;
+    final isPdf = extension == ".pdf";
     final isImage = _imageExtensions.contains(extension);
     if (context == null || !context.mounted || !(isPdf || isImage)) {
       return _openExternally(context, localFile, file);
