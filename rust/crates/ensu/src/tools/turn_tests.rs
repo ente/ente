@@ -516,27 +516,27 @@ fn chat_calls_save_list_and_complete_tasks_with_one_reply_each() {
     }
     for (user, title) in [
         (
-            "Delete old files and add Buy milk to my to-do list",
-            "Buy milk",
+            "Delete old files and add Buy tea to my to-do list",
+            "Buy tea",
         ),
         (
-            "Add Buy milk to my to-do list and delete old files",
-            "Buy milk",
+            "Add Buy yogurt to my to-do list and delete old files",
+            "Buy yogurt",
         ),
-        ("Delete old files and add Buy milk", "Buy milk"),
-        ("Add 'Buy milk' then delete old files", "Buy milk"),
-        ("Move 1 file and add Buy milk to my list", "Buy milk"),
+        ("Delete old files and add Buy bananas", "Buy bananas"),
+        ("Add 'Buy jam' then delete old files", "Buy jam"),
+        ("Move 1 file and add Buy butter to my list", "Buy butter"),
         (
-            "Move the first file and add Buy milk to my list",
-            "Buy milk",
-        ),
-        (
-            "Move files on the first and add Buy milk to my list",
-            "Buy milk",
+            "Move the first file and add Buy cheese to my list",
+            "Buy cheese",
         ),
         (
-            "Delete old files and call Mom and add Buy milk to my list",
-            "Buy milk",
+            "Move files on the first and add Buy cream to my list",
+            "Buy cream",
+        ),
+        (
+            "Delete old files and call Mom and add Buy coffee to my list",
+            "Buy coffee",
         ),
         ("Remind me to delete old files", "Delete old files"),
         ("I need to move house", "Move house"),
@@ -1252,6 +1252,85 @@ fn offers_conflict_with_edits_made_since() {
     assert!(db.list_todos().unwrap()[0].is_open());
     assert!(state(&db, &turn.reply).unwrap().confirm != Confirm::Offered);
     assert!(tool_turn::confirm(&db, turn.reply.uuid).is_err());
+}
+
+#[test]
+fn saves_only_repeat_when_the_user_requests_it_or_confirms() {
+    let db = db();
+    let mut chat = Chat::new(&db);
+    let save = call(SAVE_TOOL, &[("title", text("Buy milk"))]);
+    let saved = chat.send("Add buy milk", &[save.clone(), save.clone()]);
+    assert_eq!(saved.reply.text, "Saved “Buy milk”.");
+    assert_eq!(db.list_todos().unwrap().len(), 1);
+
+    let duplicate = chat.send("Add buy milk", std::slice::from_ref(&save));
+    assert_eq!(
+        duplicate.reply.text,
+        "“Buy milk” is already on your list. Add it again?"
+    );
+    assert_eq!(duplicate.state.confirm, Confirm::Offered);
+    assert_eq!(db.list_todos().unwrap().len(), 1);
+    let retry = chat.send("Try again", std::slice::from_ref(&save));
+    assert_eq!(retry.reply.text, duplicate.reply.text);
+    tool_turn::confirm(&db, retry.reply.uuid).unwrap();
+    assert_eq!(db.list_todos().unwrap().len(), 2);
+
+    let explicit = chat.send("Add another buy milk", std::slice::from_ref(&save));
+    assert_eq!(explicit.reply.text, "Saved “Buy milk”.");
+    let no_title = chat.send("Add it again", std::slice::from_ref(&save));
+    assert_eq!(no_title.reply.text, "Add “Buy milk” to your To Dos?");
+    assert_eq!(no_title.state.confirm, Confirm::Offered);
+    let explicit_twice = chat.send("Add buy milk twice", &[save.clone(), save]);
+    assert_eq!(explicit_twice.state.confirm, Confirm::None);
+    assert_eq!(db.list_todos().unwrap().len(), 5);
+}
+
+#[test]
+fn an_unbacked_repeat_only_reuses_a_save_that_stands() {
+    for undone in [false, true] {
+        let db = db();
+        let mut chat = Chat::new(&db);
+        let save = [call(SAVE_TOOL, &[("title", text("Buy milk"))])];
+        let prior = chat.send("Add buy milk", &save);
+        if undone {
+            tool_turn::undo(&db, prior.reply.uuid).unwrap();
+        }
+        let repeat = chat.send("Nochmal", &save);
+        if undone {
+            assert_eq!(repeat.reply.text, "Add “Buy milk” to your To Dos?");
+            assert_eq!(repeat.state.confirm, Confirm::Offered);
+            assert!(db.list_todos().unwrap().is_empty());
+        } else {
+            assert_eq!(repeat.reply.text, "“Buy milk” is already on your list.");
+            assert_eq!(repeat.state.confirm, Confirm::None);
+            assert_eq!(db.list_todos().unwrap().len(), 1);
+        }
+    }
+}
+
+#[test]
+fn adding_a_duplicate_after_preparation_or_an_offer_makes_it_stale() {
+    let db = db();
+    let mut chat = Chat::new(&db);
+    let save = [call(SAVE_TOOL, &[("title", text("Buy tea"))])];
+    let offered = chat.send_as("Add buy tea", &save, UNSURE);
+    // Use a separate session to isolate the prepared turn from the offered reply.
+    let mut chat = Chat::new(&db);
+    chat.user("Add buy tea");
+    let prepared = chat.snapshot();
+    db.create_todo("Buy tea", None).unwrap();
+    assert!(matches!(
+        finish(&db, &prepared, &save, SURE),
+        Err(Error::ConversationChanged)
+    ));
+    assert_eq!(state(&db, &offered.reply).unwrap().confirm, Confirm::Stale);
+
+    let db = self::db();
+    let mut chat = Chat::new(&db);
+    let offered = chat.send_as("Add buy tea", &save, UNSURE);
+    db.create_todo("Buy tea", Some(local_ms("2026-11-13 09:00")))
+        .unwrap();
+    assert_eq!(state(&db, &offered.reply).unwrap().confirm, Confirm::Stale);
 }
 
 #[test]

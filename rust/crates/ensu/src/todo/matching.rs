@@ -30,7 +30,7 @@ const IGNORED: &[&str] = &[
     "list",
 ];
 
-fn words(text: &str) -> Vec<String> {
+pub(super) fn words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -279,6 +279,21 @@ pub fn asks_again(text: &str) -> bool {
     let words = words(text);
     words.iter().all(|word| RETRY.contains(&word.as_str()))
         && words.iter().any(|word| word == "again" || word == "retry")
+}
+
+pub(super) fn asks_for_repeat(text: &str) -> bool {
+    if asks_again(text) {
+        return false;
+    }
+    let words = words(text);
+    words
+        .iter()
+        .any(|word| matches!(word.as_str(), "another" | "again" | "twice"))
+        || words.windows(2).any(|pair| pair == ["one", "more"])
+}
+
+pub(super) fn save_key(title: &str, due_at_ms: Option<i64>) -> (Vec<String>, Option<i64>) {
+    (words(title), due_at_ms)
 }
 
 pub(crate) fn is_ignored(word: &str) -> bool {

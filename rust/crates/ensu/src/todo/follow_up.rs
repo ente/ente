@@ -78,6 +78,8 @@ impl FollowUp {
             &PlanInput {
                 calls: &outcome.calls,
                 user_text: &tools.quote_source,
+                typed_text: &tools.quote_source,
+                standing_saves: &[],
                 shown: &[],
                 now_ms: self.now_ms,
                 zone,
@@ -134,6 +136,8 @@ impl FollowUp {
                 &PlanInput {
                     calls: &outcome.calls,
                     user_text: &self.user_text,
+                    typed_text: &self.user_text,
+                    standing_saves: &[],
                     shown: &[],
                     now_ms: at,
                     zone,

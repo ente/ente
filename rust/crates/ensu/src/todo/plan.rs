@@ -3,8 +3,8 @@ use uuid::Uuid;
 
 use super::intent::{Intent, PositionEvidence, Target};
 use super::{
-    COMPLETE_TOOL, LIST_LIMIT, LIST_TOOL, MAX_TITLE_CHARS, Todo, TodoChange, matching, refine,
-    timing, wording,
+    COMPLETE_TOOL, LIST_LIMIT, LIST_TOOL, MAX_TITLE_CHARS, SAVE_TOOL, Todo, TodoChange, matching,
+    refine, timing, wording,
 };
 use crate::llm::ToolCall;
 
@@ -19,6 +19,8 @@ pub enum SavedDeadline {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Saved { todo: Todo, deadline: SavedDeadline },
+    Duplicate { title: String },
+    AlreadySaved { title: String },
     Untitled,
     Listed { tasks: Vec<Todo>, total: usize },
     NothingListed,
@@ -83,6 +85,8 @@ impl From<Outcome> for Step {
 pub struct PlanInput<'a, Z> {
     pub calls: &'a [ToolCall],
     pub user_text: &'a str,
+    pub typed_text: &'a str,
+    pub standing_saves: &'a [ToolCall],
     pub shown: &'a [Uuid],
     pub now_ms: i64,
     pub zone: &'a Z,
@@ -96,10 +100,13 @@ pub fn plan(
 ) -> Result<Plan, String> {
     let mut unique: Vec<&ToolCall> = Vec::with_capacity(input.calls.len());
     let mut since_list = 0;
+    let repeat = matching::asks_for_repeat(input.typed_text);
     for call in input.calls {
         if call.name == LIST_TOOL {
             since_list = unique.len() + 1;
-        } else if call.name == COMPLETE_TOOL && unique[since_list..].contains(&call) {
+        } else if call.name == COMPLETE_TOOL && unique[since_list..].contains(&call)
+            || call.name == SAVE_TOOL && !repeat && unique.contains(&call)
+        {
             continue;
         }
         unique.push(call);
@@ -142,7 +149,7 @@ pub fn plan(
                 input,
                 &mut todos,
                 current,
-                (&references, initial_todo_count),
+                (&references, initial_todo_count, repeat),
                 new_id,
             );
             if !matches!(step.outcome, Outcome::Ambiguous { .. }) {
@@ -182,7 +189,7 @@ fn step(
     input: &PlanInput<'_, impl TimeZone>,
     todos: &mut Vec<Todo>,
     shown: &[Uuid],
-    (references, initial_todo_count): (&refine::References<'_>, usize),
+    (references, initial_todo_count, repeat): (&refine::References<'_>, usize, bool),
     new_id: &mut dyn FnMut() -> Uuid,
 ) -> Step {
     let PlanInput {
@@ -193,11 +200,7 @@ fn step(
     } = *input;
     match intent {
         Intent::Save { title, when } => {
-            let Some(title) = title
-                .as_deref()
-                .and_then(super::clean_title)
-                .map(|title| title.chars().take(MAX_TITLE_CHARS).collect::<String>())
-            else {
+            let Some(title) = save_title(title.as_deref()) else {
                 return Outcome::Untitled.into();
             };
             let (due, deadline) = match when {
@@ -215,16 +218,40 @@ fn step(
                     }
                 }
             };
+            let backed = matching::backs_title(&title, &[user_text]);
+            if !repeat && !backed && input.standing_saves.contains(&intent.to_call()) {
+                return Outcome::AlreadySaved { title }.into();
+            }
+            let key = matching::save_key(&title, due);
+            let duplicate = (!repeat)
+                .then(|| {
+                    todos.iter().rposition(|todo| {
+                        todo.is_open() && matching::save_key(&todo.title, todo.due_at_ms) == key
+                    })
+                })
+                .flatten();
+            if duplicate.is_some_and(|index| index >= initial_todo_count) {
+                return Outcome::AlreadySaved { title }.into();
+            }
             let todo = Todo::new(new_id(), title, due, now_ms);
             todos.push(todo.clone());
-            let unsure = !matching::backs_title(&todo.title, &[user_text]);
+            let outcome = if duplicate.is_some() {
+                Outcome::Duplicate {
+                    title: todo.title.clone(),
+                }
+            } else {
+                Outcome::Saved {
+                    todo: todo.clone(),
+                    deadline,
+                }
+            };
             Step {
                 change: Some(TodoChange {
                     before: None,
-                    after: Some(todo.clone()),
+                    after: Some(todo),
                 }),
-                outcome: Outcome::Saved { todo, deadline },
-                unsure,
+                outcome,
+                unsure: duplicate.is_some() || !backed,
             }
         }
         Intent::List { filter, query } => {
@@ -318,4 +345,9 @@ fn step(
             }
         }
     }
+}
+
+pub(super) fn save_title(raw: Option<&str>) -> Option<String> {
+    raw.and_then(super::clean_title)
+        .map(|title| title.chars().take(MAX_TITLE_CHARS).collect())
 }

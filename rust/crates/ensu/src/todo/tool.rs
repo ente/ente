@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::db::{Backend, BackendTx, ChatDb, Error, Result};
 use crate::llm::{ToolCall, ToolRequest};
-use crate::todo::{self, ListFilter, PlanInput, Todo, TodoChange};
+use crate::todo::{self, ListFilter, PlanInput, Todo, TodoChange, matching};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -61,9 +61,33 @@ pub(crate) fn apply<B: Backend, T: BackendTx>(
                 call.name == todo::COMPLETE_TOOL
                     && !matches!(outcome, todo::Outcome::Completed { .. })
             });
+    let live_todos = if lists || unresolved_completion || !prepared.changes.is_empty() {
+        db.todos(tx)?
+    } else {
+        Vec::new()
+    };
+    for after in prepared.changes.iter().filter_map(|change| {
+        change
+            .before
+            .is_none()
+            .then_some(change.after.as_ref())
+            .flatten()
+    }) {
+        let key = matching::save_key(&after.title, after.due_at_ms);
+        let has_key =
+            |todo: &Todo| todo.is_open() && matching::save_key(&todo.title, todo.due_at_ms) == key;
+        if live_todos
+            .iter()
+            .filter(|todo| has_key(todo))
+            .any(|todo| !captured.iter().any(|old| old.id == todo.id && has_key(old)))
+        {
+            return Err(Error::ConversationChanged);
+        }
+    }
     let plan = if lists || unresolved_completion {
-        let live = plan_for(db.todos(tx)?)?;
+        let live = plan_for(live_todos)?;
         if live.changes != prepared.changes
+            || live.unsure != prepared.unsure
             || unresolved_completion && live.outcomes != prepared.outcomes
         {
             return Err(Error::ConversationChanged);
@@ -71,7 +95,7 @@ pub(crate) fn apply<B: Backend, T: BackendTx>(
         live
     } else {
         if !prepared.changes.is_empty()
-            && todo::matching::unsupported_task_change(input.user_text, &db.todos(tx)?)
+            && matching::unsupported_task_change(input.user_text, &live_todos)
         {
             return Err(Error::ConversationChanged);
         }
@@ -181,6 +205,37 @@ fn standing<B: Backend, T: BackendTx>(
         .filter(|current| same_task(current, after)))
 }
 
+pub(crate) fn standing_saves<B: Backend, T: BackendTx>(
+    db: &ChatDb<B>,
+    tx: &T,
+    (calls, data, at_ms): (&[ToolCall], &TodoTurnData, i64),
+    zone: &impl chrono::TimeZone,
+) -> Result<Vec<ToolCall>> {
+    let mut saved = Vec::new();
+    for change in data.changes.iter().filter(|change| change.before.is_none()) {
+        if let Some(todo) = standing(db, tx, change)? {
+            saved.push(matching::save_key(&todo.title, todo.due_at_ms));
+        }
+    }
+    let now = todo::timing::local_time(at_ms, zone);
+    Ok(calls
+        .iter()
+        .filter(|call| {
+            if call.name != todo::SAVE_TOOL {
+                return false;
+            }
+            let Some(title) = super::plan::save_title(call.text("title")) else {
+                return false;
+            };
+            let due = call
+                .text("when")
+                .and_then(|when| todo::timing::parse_deadline(when, now?)?.millis(at_ms, zone));
+            saved.contains(&matching::save_key(&title, due))
+        })
+        .cloned()
+        .collect())
+}
+
 pub(crate) fn offer_stands<B: Backend, T: BackendTx>(
     db: &ChatDb<B>,
     tx: &T,
@@ -198,7 +253,7 @@ pub(crate) fn offer_stands<B: Backend, T: BackendTx>(
                     None => todos.insert(db.todos(tx)?),
                 };
                 !todos.iter().any(|todo| {
-                    todo.created_at_ms >= after.created_at_ms
+                    todo.created_at_ms > after.created_at_ms
                         && todo.title.eq_ignore_ascii_case(&after.title)
                 })
             }

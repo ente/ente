@@ -284,12 +284,34 @@ fn apply_tool_calls<B: Backend>(
                 TodoTurnData::default(),
             )
         } else {
+            let calls = tools.map_or(&[][..], |tools| &tools.calls);
+            let mut standing_saves = Vec::new();
+            if calls.iter().any(|call| call.name == crate::todo::SAVE_TOOL) {
+                for reply in snapshot
+                    .messages()
+                    .iter()
+                    .rev()
+                    .filter(|message| message.sender == Sender::Other)
+                {
+                    if let Some(prior) = db.turn::<_, TurnRecord>(tx, reply.uuid)? {
+                        standing_saves = tool::standing_saves(
+                            db,
+                            tx,
+                            (&prior.calls, &prior.todo, reply.created_at / 1000),
+                            zone,
+                        )?;
+                        break;
+                    }
+                }
+            }
             tool::apply(
                 db,
                 tx,
                 &crate::todo::PlanInput {
-                    calls: tools.map_or(&[], |tools| &tools.calls),
+                    calls,
                     user_text,
+                    typed_text: &request.text,
+                    standing_saves: &standing_saves,
                     shown: &shown,
                     now_ms: created_at / 1000,
                     zone,
