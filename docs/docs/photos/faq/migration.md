@@ -263,6 +263,8 @@ A [Family plan](/photos/features/account/family-plans) lets both partners share 
 
 Yes, you can start fresh.
 
+If you still have the Google Takeout files on your computer, follow the steps below only after verifying that you have a separate copy of everything in your Ente gallery and Trash.
+
 - Open home gallery view and press Ctrl + A to select everything, then delete all items.
 - After that, open Trash. It may take a little while for all deleted items to sync into Trash.
 - Once synced, empty Trash to permanently remove all items from your account.
