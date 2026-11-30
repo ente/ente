@@ -237,21 +237,13 @@ jobs:
             matrix:
                 include:
                     - runner: ubuntu-22.04
-                      appimage_arch: x86_64
-                      lib_triplet: x86_64-linux-gnu
-                      appimage_suffix: x86_64
-                      deb_suffix: x86_64
-                      rpm_suffix: x86_64
-                      checksum_arch: x86_64
+                      linux_arch: x86_64
+                      artifact_arch: x86_64
                       appimagetool_sha256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
                       runtime_sha256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
                     - runner: ubuntu-22.04-arm
-                      appimage_arch: aarch64
-                      lib_triplet: aarch64-linux-gnu
-                      appimage_suffix: arm64
-                      deb_suffix: arm64
-                      rpm_suffix: aarch64
-                      checksum_arch: arm64
+                      linux_arch: aarch64
+                      artifact_arch: arm64
                       appimagetool_sha256: f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
                       runtime_sha256: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
         environment:
@@ -263,12 +255,8 @@ jobs:
             RELEASE_TAG: ${{ needs.build-metadata.outputs.release_tag }}
             RELEASE_BODY: ${{ needs.build-metadata.outputs.release_body }}
             ARTIFACT_STEM: ${{ needs.build-metadata.outputs.artifact_stem }}
-            APPIMAGE_ARCH: ${{ matrix.appimage_arch }}
-            LIB_TRIPLET: ${{ matrix.lib_triplet }}
-            APPIMAGE_SUFFIX: ${{ matrix.appimage_suffix }}
-            DEB_SUFFIX: ${{ matrix.deb_suffix }}
-            RPM_SUFFIX: ${{ matrix.rpm_suffix }}
-            CHECKSUM_ARCH: ${{ matrix.checksum_arch }}
+            LINUX_ARCH: ${{ matrix.linux_arch }}
+            ARTIFACT_ARCH: ${{ matrix.artifact_arch }}
             APPIMAGETOOL_SHA256: ${{ matrix.appimagetool_sha256 }}
             RUNTIME_SHA256: ${{ matrix.runtime_sha256 }}
 
@@ -301,7 +289,7 @@ jobs:
               run: |
                   sudo apt-get update
                   sudo apt-get install -y libsecret-1-dev libsodium-dev libfuse2 ninja-build libgtk-3-dev dpkg-dev pkg-config rpm patchelf libsqlite3-dev locate libayatana-appindicator3-dev libffi-dev libtiff5 xz-utils libarchive-tools libcurl4-openssl-dev
-                  sudo updatedb --localpaths="/usr/lib/${LIB_TRIPLET} /lib/${LIB_TRIPLET}"
+                  sudo updatedb --localpaths="/usr/lib/${LINUX_ARCH}-linux-gnu /lib/${LINUX_ARCH}-linux-gnu"
 
             - name: Install verified fpm
               run: |
@@ -332,13 +320,13 @@ jobs:
                   cd "$tools_dir"
 
                   curl -fsSL --proto '=https' \
-                      "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${APPIMAGE_ARCH}.AppImage" \
+                      "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${LINUX_ARCH}.AppImage" \
                       --output appimagetool.AppImage
                   echo "${APPIMAGETOOL_SHA256}  appimagetool.AppImage" | sha256sum --check
                   curl -fsSL --proto '=https' \
-                      "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-${APPIMAGE_ARCH}" \
-                      --output "runtime-${APPIMAGE_ARCH}"
-                  echo "${RUNTIME_SHA256}  runtime-${APPIMAGE_ARCH}" | sha256sum --check
+                      "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-${LINUX_ARCH}" \
+                      --output "runtime-${LINUX_ARCH}"
+                  echo "${RUNTIME_SHA256}  runtime-${LINUX_ARCH}" | sha256sum --check
 
                   # Both Fastforge and post_process_appimage.sh must use the verified runtime and target ARCH.
                   cat > appimagetool <<'EOF'
@@ -346,10 +334,9 @@ jobs:
                   set -euo pipefail
                   tools_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
                   export APPIMAGE_EXTRACT_AND_RUN=1
-                  export ARCH="__APPIMAGE_ARCH__"
-                  exec "$tools_dir/appimagetool.AppImage" --runtime-file "$tools_dir/runtime-__APPIMAGE_ARCH__" "$@"
+                  export ARCH="${LINUX_ARCH:?}"
+                  exec "$tools_dir/appimagetool.AppImage" --runtime-file "$tools_dir/runtime-${LINUX_ARCH}" "$@"
                   EOF
-                  sed -i "s|__APPIMAGE_ARCH__|${APPIMAGE_ARCH}|g" appimagetool
                   chmod +x appimagetool.AppImage appimagetool
                   ./appimagetool --version
                   printf '%s\n' "$tools_dir" >> "${GITHUB_PATH:?}"
@@ -359,23 +346,23 @@ jobs:
                   flutter config --enable-linux-desktop
                   flutter build linux --release
                   ./linux/packaging/build_rpm.sh
-                  mv dist/*/*.rpm "artifacts/${ARTIFACT_STEM}-${RPM_SUFFIX}.rpm"
+                  mv dist/*/*.rpm "artifacts/${ARTIFACT_STEM}-${LINUX_ARCH}.rpm"
                   dart pub global activate --source git https://github.com/ente/fastforgefork --git-ref 3e94e0555db45d0f969307cfc1ca41a2c7c9d2a5 --git-path packages/fastforge
                   dart pub global run fastforge:main package --platform=linux --targets=appimage --skip-clean
                   appimage_path="$(find dist -name '*-*-linux.AppImage' -print -quit)"
                   ./linux/packaging/post_process_appimage.sh "$appimage_path"
-                  mv "$appimage_path" "artifacts/${ARTIFACT_STEM}-${APPIMAGE_SUFFIX}.AppImage"
+                  mv "$appimage_path" "artifacts/${ARTIFACT_STEM}-${ARTIFACT_ARCH}.AppImage"
                   dart pub global run fastforge:main package --platform=linux --targets=deb --skip-clean
-                  mv dist/**/*-*-linux.deb "artifacts/${ARTIFACT_STEM}-${DEB_SUFFIX}.deb"
+                  mv dist/**/*-*-linux.deb "artifacts/${ARTIFACT_STEM}-${ARTIFACT_ARCH}.deb"
 
             - name: Generate checksums
-              run: cd artifacts && sha256sum ente-auth-*.deb ente-auth-*.rpm ente-auth-*.AppImage > "SHA256SUMS-linux-${CHECKSUM_ARCH}"
+              run: cd artifacts && sha256sum ente-auth-*.deb ente-auth-*.rpm ente-auth-*.AppImage > "SHA256SUMS-linux-${ARTIFACT_ARCH}"
 
             - name: Upload checksum snippet
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: auth-SHA256SUMS-linux-${{ matrix.checksum_arch }}
-                  path: mobile/apps/auth/artifacts/SHA256SUMS-linux-${{ matrix.checksum_arch }}
+                  name: auth-SHA256SUMS-linux-${{ matrix.artifact_arch }}
+                  path: mobile/apps/auth/artifacts/SHA256SUMS-linux-${{ matrix.artifact_arch }}
 
             - name: Mint nightly token
               id: nightly_token
