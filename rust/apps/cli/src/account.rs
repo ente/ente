@@ -490,10 +490,12 @@ pub async fn email_mfa(
     };
     match security::set_email_mfa(&session, enabled).await {
         Err(ente_accounts::Error::SrpNotConfigured) => {
-            setup_srp(account, app, &session, options).await?;
-            security::set_email_mfa(&session, enabled).await
+            let setup = setup_srp(account, app, &session, options).await;
+            security::set_email_mfa(&session, enabled)
+                .await
+                .or_else(|error| setup.and(Err(error.into())))
         }
-        result => result,
+        result => result.map_err(Into::into),
     }?;
     output::action(
         options.json,

@@ -145,6 +145,9 @@ def set_up_srp(expect, send):
     expect(f"Disable email verification for {email} on {origin}?".encode())
     send(b"y")
     expect(b"Password:")
+    if sys.argv[6:] == ["race"]:
+        print("password", flush=True)
+        assert sys.stdin.readline().strip() == "raced"
     send(sys.argv[5].encode(), True)
     expect(b"Email verification is disabled.")
 
