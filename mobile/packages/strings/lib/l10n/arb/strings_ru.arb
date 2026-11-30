@@ -410,7 +410,7 @@
   "authToSetBackupPassword": "Авторизуйтесь для установки пароля резервной копии",
   "authToUpdateBackupPassword": "Авторизуйтесь для обновления пароля резервной копии",
   "authToViewPasskey": "Пожалуйста, авторизуйтесь для просмотра ключа доступа",
-  "authToViewPasskeyGeneric": "Пожалуйста, авторизуйтесь, чтобы просмотреть пароль",
+  "authToViewPasskeyGeneric": "Пожалуйста, авторизуйтесь, чтобы просмотреть ключ доступа",
   "authToViewSecrets": "Пожалуйста, авторизуйтесь для просмотра ваших секретов",
   "@authToViewSecrets": {
     "description": "Message prompting authentication to view secrets"
@@ -1787,7 +1787,7 @@
       "count": {}
     }
   },
-  "freeUpDeviceSpaceDesc": "Удалите резервные копии.",
+  "freeUpDeviceSpaceDesc": "Удалите с устройства файлы, для которых созданы резервные копии.",
   "freeUpDeviceSpaceDescICloud": "Файлы в общих альбомах iCloud нельзя удалить",
   "@freeUpDeviceSpaceDescICloud": {
     "description": "Here 'cleared' means 'deleted' from the device"
@@ -2163,9 +2163,9 @@
   "legacyKitAllSetDescription": "Вы можете в любое время настроить Legacy-набор или отозвать доступ.",
   "legacyKitAllSetTitle": "Ваш набор «Наследия» готов!",
   "legacyKitEmptyDescription": "Дайте возможность людям, которым вы доверяете, объединиться для восстановления вашего аккаунта",
-  "legacyKitMaxReached": "Вы можете создать до 5 комплектов для сохранения старых версий.",
+  "legacyKitMaxReached": "Вы можете создать до 5 наборов «Наследия».",
   "legacyKitRecoveryAttemptInProgress": "Попытка восстановления в процессе",
-  "legacyKitRecoveryAttemptMessage": "Было инициировано восстановление с использованием этого устаревшего комплекта, и они получат доступ к учетной записи по адресу {availableAt}.\n\nВы можете отклонить запрос на восстановление в любое время до этого момента.",
+  "legacyKitRecoveryAttemptMessage": "Было инициировано восстановление с использованием этого набора «Наследия», и они получат доступ к учетной записи {availableAt}.\n\nВы можете отклонить запрос на восстановление в любое время до этого момента.",
   "@legacyKitRecoveryAttemptMessage": {
     "placeholders": {
       "availableAt": {
@@ -2176,7 +2176,7 @@
   },
   "legacyKitRecoveryInProgress": "Восстановление в процессе",
   "legacyKitRecoveryWarning": "Выполняется попытка восстановить ваш аккаунт с помощью набора «Наследия»",
-  "legacyKits": "Наборы наследия",
+  "legacyKits": "Наборы «Наследия»",
   "legacyPageDesc": "Наследие позволяет доверенным контактам получить доступ к вашему аккаунту в ваше отсутствие.",
   "legacyPageDesc2": "Доверенные контакты могут начать восстановление аккаунта. Если не отменить это в течение 30 дней, то они смогут сбросить пароль и получить доступ.",
   "letsTryThatAgain": "Давай попробуем ещё раз",
@@ -3133,7 +3133,7 @@
   },
   "receiveRemindersOnBirthdays": "Напоминания о днях рождения",
   "recent": "Недавние",
-  "reclaimSpace": "Восстановить {sizeInMBorGB}",
+  "reclaimSpace": "Освободить {sizeInMBorGB}",
   "@reclaimSpace": {
     "description": "Heading that shows how much device storage can be reclaimed",
     "placeholders": {
@@ -3245,7 +3245,7 @@
   },
   "recoveryWaitTime": "Ожидание восстановления",
   "recoveryWaitTimeChangeWarning": "Изменение этого параметра приведет к отмене всех текущих попыток.",
-  "recoveryWaitTimeDescription": "Как скоро можно восстановить учетную запись после сканирования устаревшего комплекта?",
+  "recoveryWaitTimeDescription": "Как скоро можно восстановить учетную запись после сканирования набора «Наследия»?",
   "recoveryWarning": "Доверенный контакт пытается получить доступ к вашему аккаунту",
   "recoveryWarningBody": "{email} пытается восстановить ваш аккаунт.",
   "@recoveryWarningBody": {
@@ -4033,7 +4033,7 @@
     }
   },
   "singIn": "Войти",
-  "singleFileDeleteFromDevice": "Резервная копия не сохранена. Удалить с устройства?",
+  "singleFileDeleteFromDevice": "Резервная копия не сохранена. Удалить с устройства навсегда?",
   "@singleFileDeleteFromDevice": {
     "description": "Delete confirmation message for a single item that exists only on the device."
   },

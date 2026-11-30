@@ -402,7 +402,7 @@
   "authToViewTrashedFiles": "Çöp dosyalarınızı görüntülemek için lütfen kimlik doğrulaması yapın",
   "authToViewYourActiveSessions": "Aktif oturumlarınızı görüntülemek için lütfen kimliğinizi doğrulayın",
   "authToViewYourHiddenFiles": "Gizli dosyalarınızı görüntülemek için kimlik doğrulama yapınız",
-  "authToViewYourMemories": "Kodlarınızı görmek için lütfen kimlik doğrulaması yapın",
+  "authToViewYourMemories": "Anılarınızı görmek için lütfen kimlik doğrulaması yapın",
   "authToViewYourRecoveryKey": "Kurtarma anahtarınızı görmek için lütfen kimliğinizi doğrulayın",
   "autoAddPeople": "Kişileri otomatik ekle",
   "autoAddToAlbum": "Albüme otomatik ekle",
@@ -2189,7 +2189,7 @@
   "layoutMasonry": "Duvar",
   "layoutTrip": "Seyahat",
   "leave": "Ayrıl",
-  "leaveAlbum": "Albümü yeniden adlandır",
+  "leaveAlbum": "Albümden ayrıl",
   "leaveCollection": "Koleksiyondan ayrıl",
   "leaveCollectionSuccessfully": "Koleksiyondan başarıyla ayrıldınız",
   "leaveFamily": "Aile planından ayrıl",
@@ -2198,7 +2198,7 @@
     "description": "Button label for leaving family plan",
     "type": "text"
   },
-  "leaveSharedAlbum": "Paylaşılan albüm silinsin mi?",
+  "leaveSharedAlbum": "Paylaşılan albümden ayrılmak istiyor musunuz?",
   "left": "Sol",
   "leftCollectionsSuccessfully": "{count, plural, one{{count} koleksiyondan başarıyla ayrıldınız} other{{count} koleksiyondan başarıyla ayrıldınız}}",
   "@leftCollectionsSuccessfully": {
@@ -2210,8 +2210,8 @@
       }
     }
   },
-  "legacy": "Geleneksel",
-  "legacyAccounts": "Geleneksel hesaplar",
+  "legacy": "Miras",
+  "legacyAccounts": "Miras hesapları",
   "legacyCongratulationsMessage": "Miras'ınızı başarıyla ayarladınız.\nÖnemli bilgilerinizi kaydetmeye başlayın.",
   "legacyDesc": "Güvenilir kişiler, Miras kiti ve hesap kurtarma planlaması",
   "legacyEmptyStateDescription": "Siz yokken Miras, sevdiklerinizin Locker'daki bilgilerinize erişmesine yardımcı olur.",
@@ -2245,7 +2245,7 @@
   "legacyKitRecoveryInProgress": "Kurtarma devam ediyor",
   "legacyKitRecoveryWarning": "Birisi bir miras kiti kullanarak hesabınızı kurtarmaya çalışıyor",
   "legacyKits": "Miras kitleri",
-  "legacyPageDesc": "Geleneksel yol, güvendiğiniz kişilerin yokluğunuzda hesabınıza erişmesine olanak tanır.",
+  "legacyPageDesc": "Miras özelliği, güvendiğiniz kişilerin yokluğunuzda hesabınıza erişmesine olanak tanır.",
   "legacyPageDesc2": "Güvenilir kişiler hesap kurtarma işlemini başlatabilir ve 30 gün içinde engellenmezse şifrenizi sıfırlayabilir ve hesabınıza erişebilir.",
   "letsTryThatAgain": "Haydi tekrar deneyelim",
   "lightTheme": "Aydınlık",
@@ -5118,7 +5118,7 @@
   "@yesLogout": {
     "description": "Confirmation button for logout"
   },
-  "yesRemove": "Evet, sil",
+  "yesRemove": "Evet, kaldır",
   "yesRenew": "Evet, yenile",
   "yesResetPerson": "Evet, kişiyi sıfırla",
   "yesShowPeople": "Evet, kişileri göster",

@@ -1,4 +1,8 @@
 {
+  "bringMemoriesTogether": "Adunați-vă amintirile",
+  "createMyAccount": "Creați contul meu",
+  "localGalleryPermissionDesc": "Acordați permisiunea de a accesa și organiza fotografiile cu recunoaștere facială. Toată procesarea are loc pe dispozitivul dvs.",
+  "onboardingOrganizeDesc": "Organizați-vă fotografiile și videoclipurile. Toate amintirile într-un singur loc.",
   "about": "Despre",
   "acceptTrustInvite": "Acceptați invitația",
   "account": "Cont",

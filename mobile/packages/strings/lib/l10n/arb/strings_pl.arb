@@ -328,7 +328,7 @@
   "backupModeTapToWakeScreen": "Dotknij, aby wybudzić ekran",
   "backupOnlyNewPhotos": "Utwórz kopię zapasową tylko nowych zdjęć",
   "backupOnlyNewPhotosAllFoldersSelected": "Wszystkie foldery są obecnie wybrane do tworzenia kopii zapasowej.\n\nMożesz kontynuować lub zaktualizować wybrane foldery.",
-  "backupOnlyNewPhotosNoFoldersSelectedContinue": "Wszystkie foldery są obecnie wybrane do tworzenia kopii zapasowej.\n\nMożesz kontynuować lub zaktualizować wybrane foldery.",
+  "backupOnlyNewPhotosNoFoldersSelectedContinue": "Nie wybrano folderów do kopii zapasowej.\n\nMożesz kontynuować lub zaktualizować wybrane foldery.",
   "backupOnlyNewPhotosNoFoldersSelectedRequire": "Nie wybrano folderów do kopii zapasowej.\n\nWybierz foldery, aby kontynuować.",
   "backupOnlyNewPhotosWarningBody": "Wykonujesz kopię zapasową zdjęć z {formattedDate}. Zaktualizuj ustawienia, aby wykonać kopię zapasową wszystkich zdjęć.",
   "@backupOnlyNewPhotosWarningBody": {
@@ -455,7 +455,7 @@
   "clearSelection": "Wyczyść zaznaczenie",
   "clickToInstallOurBestVersionYet": "Kliknij, aby zainstalować naszą najlepszą wersję",
   "close": "Zamknij",
-  "closeBy": "Zamknij",
+  "closeBy": "Bliskie",
   "@closeBy": {
     "description": "Appears in the similar images page, to indicate that the images are close in terms of appearance"
   },
@@ -676,7 +676,7 @@
   "@deleteCollectionFromEverywhere": {
     "description": "Checkbox label asking whether to delete collection items everywhere"
   },
-  "deletedFromEnte": "Usuń z Ente",
+  "deletedFromEnte": "Usunięte z Ente",
   "deletedItemsStayHereForThirtyDays": "Usunięte elementy pozostaną tutaj przez 30 dni",
   "deleteDuplicates": "Usuń duplikaty",
   "deleteEmptyAlbums": "Usuń puste albumy",
@@ -1925,7 +1925,7 @@
       }
     }
   },
-  "passwordToEncryptExport": "Hasło do odszyfrowania eksportu",
+  "passwordToEncryptExport": "Hasło do zaszyfrowania eksportu",
   "passwordTooShort": "Hasło musi mieć co najmniej 8 znaków.",
   "passwordWarning": "Nie przechowujemy tego hasła, więc jeśli go zapomnisz, <underline>nie będziemy w stanie odszyfrować Twoich danych</underline>",
   "@passwordWarning": {
