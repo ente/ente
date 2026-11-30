@@ -292,6 +292,13 @@ class PersonService {
     return _cachedPersonsById?[id];
   }
 
+  Iterable<PersonEntity>? getCachedPersons() {
+    if (_cachedRemoteSyncTime != lastRemoteSyncTime()) {
+      return null;
+    }
+    return _cachedPersonsById?.values;
+  }
+
   Future<Map<String, PersonEntity>> getPersonsMap() async {
     final persons = await getPersons();
     return _cachedPersonsById ??

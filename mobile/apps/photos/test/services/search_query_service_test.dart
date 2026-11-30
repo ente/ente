@@ -1,14 +1,25 @@
 import "dart:async";
+import "dart:convert";
 
+import "package:computer/computer.dart";
+import "package:dio/dio.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:package_info_plus/package_info_plus.dart";
+import "package:photos/db/ml/base.dart";
+import "package:photos/gateways/entity/models/type.dart";
+import "package:photos/models/local_entity_data.dart";
 import "package:photos/models/search/album_search_result.dart";
 import "package:photos/models/search/device_album_search_result.dart";
 import "package:photos/models/search/generic_search_result.dart";
 import "package:photos/models/search/search_result.dart";
+import "package:photos/service_locator.dart";
+import "package:photos/services/entity_service.dart";
+import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import "package:photos/services/search_query_service.dart";
 import "package:photos/services/search_service.dart";
+import "package:shared_preferences/shared_preferences.dart";
 
 const _normalProviders = [
   #getHolidaySearchResults,
@@ -16,7 +27,7 @@ const _normalProviders = [
   #getCaptionAndNameResults,
   #getFileExtensionResults,
   #getLocationResults,
-  #getAllFace,
+  #getPeopleSearchResults,
   #getCollectionSearchResults,
   #getDeviceCollectionSearchResults,
   #getMonthSearchResults,
@@ -73,20 +84,9 @@ void main() {
     expect(stream.isBroadcast, isTrue);
     expect(source.providers, _normalProviders);
     for (final call in source.calls) {
-      if (call.memberName == #getAllFace) {
-        expect(call.positionalArguments, [null]);
-        expect(call.namedArguments, {
-          #minClusterSize: 10,
-          #fallbackMinClusterSize: null,
-          #showIgnoredOnly: false,
-          #includeEmptyPersons: false,
-          #coverHeroTagPrefix: "people_search",
-        });
-      } else {
-        expect(call.positionalArguments.last, "aLeX");
-        if (call.positionalArguments.length == 2) {
-          expect(call.positionalArguments.first, same(context));
-        }
+      expect(call.positionalArguments.last, "aLeX");
+      if (call.positionalArguments.length == 2) {
+        expect(call.positionalArguments.first, same(context));
       }
     }
     final batches = <List<SearchResult>>[];
@@ -100,11 +100,7 @@ void main() {
     ]);
     final alex = _Result("Alex");
     final alexander = _Result("Alexander");
-    source.generic[#getAllFace]!.single.complete([
-      alex,
-      _Result("Sam"),
-      alexander,
-    ]);
+    source.generic[#getPeopleSearchResults]!.single.complete([alex, alexander]);
     await Future<void>.delayed(Duration.zero);
     expect(batches.last, [alex, alexander]);
     source.generic[#getCaptionAndNameResults]!.single.completeError(
@@ -195,7 +191,56 @@ void main() {
     expect(batches.expand((batch) => batch), [result]);
     expect(canceledBatches, isEmpty);
   });
+
+  test("people search loads faces only when a person name matches", () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    ServiceLocator.instance.init(
+      prefs,
+      Dio(),
+      Dio(),
+      Dio(),
+      PackageInfo(appName: "", packageName: "", version: "", buildNumber: ""),
+    );
+    await Computer.shared().turnOn(workersCount: 1);
+    PersonService.init(_PersonEntities(["Bea", "İlker"]), _MLDataDB(), prefs);
+    final search = SearchService.instance;
+    for (final query in ["beach", "2023", "bear"]) {
+      expect(await search.getPeopleSearchResults(query), isEmpty);
+    }
+    // A name match goes on to load faces from the ML DB, which tests lack.
+    for (final query in ["b", "BEA", "İLK"]) {
+      await expectLater(
+        search.getPeopleSearchResults(query),
+        throwsA(isA<StateError>()),
+        reason: query,
+      );
+    }
+  });
 }
+
+class _PersonEntities extends Fake implements EntityService {
+  _PersonEntities(this.names);
+
+  final List<String> names;
+
+  @override
+  int lastSyncTime(EntityType type) => 1;
+
+  @override
+  Future<List<LocalEntityData>> getEntities(EntityType type) async => [
+    for (final name in names)
+      LocalEntityData(
+        id: name,
+        type: type,
+        data: jsonEncode({"name": name}),
+        ownerID: 1,
+        updatedAt: 1,
+      ),
+  ];
+}
+
+class _MLDataDB extends Fake implements IMLDataDB<int> {}
 
 class _Result extends Fake implements GenericSearchResult {
   _Result(this.value);

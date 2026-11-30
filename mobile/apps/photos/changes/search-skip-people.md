@@ -1,0 +1,1 @@
+- Searching large libraries is faster when the search doesn't match anyone's name. (@Wraient)
