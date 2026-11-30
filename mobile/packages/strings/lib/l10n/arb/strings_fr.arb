@@ -2573,8 +2573,8 @@
       "name": {}
     }
   },
-  "passkey": "Code d'accès",
-  "passkeyAuthTitle": "Vérification du code d'accès",
+  "passkey": "Clé d'accès",
+  "passkeyAuthTitle": "Vérification de la clé d'accès",
   "@passkeyAuthTitle": {
     "description": "Passkey authentication title"
   },

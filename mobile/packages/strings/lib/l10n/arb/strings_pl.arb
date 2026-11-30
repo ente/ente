@@ -446,7 +446,7 @@
   "cleanUncategorized": "Wyczyść Nieskategoryzowane",
   "cleanUncategorizedDescription": "Usuń wszystkie pliki z Nieskategoryzowanych, które są obecne w innych albumach",
   "cleanupComplete": "Czyszczenie zakończone",
-  "cleanupHiddenFiles": "Usuń ukryte pliki",
+  "cleanupHiddenFiles": "Uporządkuj ukryte pliki",
   "clearAllFilters": "Wyczyść wszystkie filtry",
   "clearBackupFolder": "Wyczyść folder kopii zapasowej",
   "clearBackupPassword": "Wyczyść hasło kopii zapasowej",
