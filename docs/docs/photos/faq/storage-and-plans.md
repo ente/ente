@@ -595,6 +595,8 @@ The date in the email is several months after your plan expires.
 
 This applies to Ente Photos and Ente Locker data. Ente Auth codes stored in the same account are not deleted when a Photos subscription expires.
 
+If you can't sign in to renew after your plan expired, email support@ente.com from your account's email address. Support can check your account and help you renew or export your data if it is still available.
+
 If you need more time or are having trouble paying, reply to a warning email if you received one, or contact [support@ente.com](mailto:support@ente.com) as soon as possible.
 
 If you are on a family plan, the family members' data and access are affected too.
