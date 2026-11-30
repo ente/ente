@@ -161,14 +161,16 @@ fn decode_bytes(
     {
         return oriented_output(rgb, source, target, orientation);
     }
-    let mut converter = IccConverter::new(profile.as_deref());
+    let downscaled_rgb = color == ColorSpace::RGB && target != source;
+    let mut row_converter = IccConverter::new(profile.as_deref().filter(|_| !downscaled_rgb));
+    let mut output_converter = IccConverter::new(profile.as_deref().filter(|_| downscaled_rgb));
     let mut output = Downsampler::new(source.clone(), target.clone())?;
     let mut session = decoder.scanline_output();
     let rows = stream_rows(
         &mut session,
         source.width as usize * color.num_components(),
         |y, rows| {
-            let rgb = rows_rgb(rows, source.width, color, &mut converter)?;
+            let rgb = rows_rgb(rows, source.width, color, &mut row_converter)?;
             for (row, y) in rgb.chunks_exact(source.width as usize * 3).zip(y..) {
                 output.push_row(row, y);
             }
@@ -179,7 +181,9 @@ fn decode_bytes(
         return Err(ended_early());
     }
     session.finish().map_err(jpeg_error)?;
-    oriented_output(output.finish(), source, target, orientation)
+    let mut pixels = output.finish();
+    output_converter.apply_to_rgb8(&mut pixels);
+    oriented_output(pixels, source, target, orientation)
 }
 
 fn decoder_options() -> DecoderOptions {
@@ -370,6 +374,13 @@ mod tests {
         }
     }
 
+    fn converted(mut rgb: Vec<u8>, profile: &[u8]) -> Vec<u8> {
+        let unconverted = rgb.clone();
+        IccConverter::new(Some(profile)).apply_to_rgb8(&mut rgb);
+        assert_ne!(rgb, unconverted);
+        rgb
+    }
+
     fn marker(bytes: &[u8], marker: u8) -> usize {
         bytes
             .windows(2)
@@ -543,10 +554,35 @@ mod tests {
                     .unwrap()
                     .rgb
             );
-            for max_side in [5, 6000] {
-                assert_matches_full_decoder(&bytes, max_side, &format!("{color:?}"));
-            }
+            assert_matches_full_decoder(&bytes, 6000, &format!("{color:?}"));
         }
+    }
+
+    #[test]
+    fn rgb_profiles_are_applied_after_downsampling() {
+        let pixels = rgb(21, 13);
+        let profile = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        let downsampled = |profile| {
+            let bytes = encode(&pixels, 21, 13, ExtendedColorType::Rgb8, profile, None);
+            decode_bounded(ImageInput::Bytes(&bytes), options(5))
+                .unwrap()
+                .image
+                .rgb
+        };
+        assert_eq!(
+            downsampled(Some(profile.clone())),
+            converted(downsampled(None), &profile)
+        );
+    }
+
+    #[test]
+    fn gray_profiles_are_applied_before_downsampling() {
+        let gray = rgb(21, 13).into_iter().step_by(3).collect::<Vec<_>>();
+        let profile = moxcms::ColorProfile::new_gray_with_gamma(1.8)
+            .encode()
+            .unwrap();
+        let bytes = encode(&gray, 21, 13, ExtendedColorType::L8, Some(profile), None);
+        assert_matches_full_decoder(&bytes, 5, "gray");
     }
 
     #[test]
@@ -1258,6 +1294,42 @@ mod tests {
             }
         );
         assert_ne!(decoded.image.rgb, unprofiled.image.rgb);
+    }
+
+    #[test]
+    fn downscaled_lookup_table_conversions_fit_the_estimate() {
+        let profile = eight_bit_lookup_table_profile(9, 0x5a);
+        let image = |profile| {
+            with_dimensions(
+                &encode(&rgb(16, 16), 16, 16, ExtendedColorType::Rgb8, profile, None),
+                600,
+                9000,
+            )
+        };
+        let bytes = image(Some(profile.clone()));
+        let source = Dimensions {
+            width: 600,
+            height: 9000,
+        };
+        let target = target_dimensions(&source, 4500);
+        let retained = METADATA_COPIES * first_scan(&bytes).unwrap().end as u64;
+        let estimate = required_bytes(retained, &source, &target);
+        let budget = MemoryBudget::new(estimate as usize);
+        let decoded = budget
+            .enter(|| {
+                decode_bounded(
+                    ImageInput::Bytes(&bytes),
+                    BoundedDecodeOptions {
+                        max_side: 4500,
+                        max_memory_bytes: estimate + HEADER_PARSING_BYTES,
+                    },
+                )
+            })
+            .unwrap();
+        assert!(!budget.is_exceeded());
+        let unprofiled = decode_bounded(ImageInput::Bytes(&image(None)), options(4500)).unwrap();
+        assert_eq!(decoded.image.dimensions, target);
+        assert_eq!(decoded.image.rgb, converted(unprofiled.image.rgb, &profile));
     }
 
     #[test]
