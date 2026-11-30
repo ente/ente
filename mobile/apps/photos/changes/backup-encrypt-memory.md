@@ -1,0 +1,1 @@
+- Backing up large videos now uses much less memory, and running out of storage stops the upload with an error instead of leaving it stuck. (@Wraient)
