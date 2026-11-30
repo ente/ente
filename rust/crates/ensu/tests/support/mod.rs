@@ -1,9 +1,10 @@
+use std::cell::Cell;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ente_ensu::conversation::{
-    ContextRunner, ConversationState, Effects, GroundingCache, GroundingCandidates, PrepareError,
-    Turn, TurnRequest,
+    ContextEffects, ContextRunner, ConversationState, Effects, GroundingCache, GroundingCandidates,
+    PrepareError, SummaryProgress, Turn, TurnHost, TurnRequest,
 };
 use ente_ensu::db::chat::ConversationSnapshot;
 use ente_ensu::db::{ChatDb, SqliteBackend};
@@ -85,8 +86,30 @@ pub fn system_prompt() -> String {
         .replace(&defaults.system_prompt_date_placeholder, "2026-11-12")
 }
 
+struct ModelHost<'a>(&'a Cell<bool>);
+
+impl TurnHost for ModelHost<'_> {
+    fn cancelled(&self) -> bool {
+        false
+    }
+
+    fn progress(&self, progress: SummaryProgress) {
+        if progress == SummaryProgress::Started {
+            self.0.set(true);
+        }
+    }
+}
+
+pub struct TurnOptions<'a> {
+    pub system: &'a str,
+    pub output: usize,
+    pub candidates: GroundingCandidates,
+    pub allow_summary: bool,
+}
+
 pub struct TurnRun {
     pub summary: GenerationSummary,
+    pub summarized: bool,
     pub reply: String,
     pub finished: Option<FinishedReply>,
     pub events: Vec<(Duration, GenerationEvent)>,
@@ -96,34 +119,35 @@ pub fn run_turn(
     db: &ChatDb<SqliteBackend>,
     context: &Context,
     cache: &Arc<GroundingCache>,
-    snapshot: &ConversationSnapshot,
-    system: &str,
-    output: usize,
+    snapshot: &mut ConversationSnapshot,
+    options: TurnOptions<'_>,
     tune: impl FnOnce(&mut ToolRequest),
 ) -> TurnRun {
-    let user = snapshot.messages().last().unwrap();
-    let mut turn = Turn::begin(
+    let user_text = snapshot.messages().last().unwrap().text.clone();
+    let draft = Turn::begin(
         db,
         snapshot,
         TurnRequest {
             session: snapshot.session_uuid(),
-            expected_user_text: user.text.clone(),
-            system: system.to_owned(),
-            current: user.text.clone(),
+            expected_user_text: user_text.clone(),
+            system: options.system.to_owned(),
+            current: user_text.clone(),
             history_query: None,
             context: context.context_size() as usize,
-            output: Some(output),
-            candidates: GroundingCandidates {
-                referenced: Vec::new(),
-                searched: Vec::new(),
-                max_utf8_bytes: 0,
-            },
+            output: Some(options.output),
+            candidates: options.candidates,
         },
         &zone(),
     )
-    .unwrap()
-    .prepare(Some(cache.clone()), &mut ModelEffects(context))
     .unwrap();
+    let summarized = Cell::new(false);
+    let mut turn = if options.allow_summary {
+        let mut effects = ContextEffects::new(context, db, snapshot, ModelHost(&summarized));
+        draft.prepare(Some(Arc::clone(cache)), &mut effects)
+    } else {
+        draft.prepare(Some(Arc::clone(cache)), &mut ModelEffects(context))
+    }
+    .unwrap_or_else(|error| panic!("preparation failed for {user_text:?}: {error}"));
     if let Some(tools) = turn.tools_mut() {
         tune(tools);
     }
@@ -144,13 +168,14 @@ pub fn run_turn(
     let mut runner = ContextRunner::begin(context, &mut sink);
     let summary = turn
         .generate(&mut runner, sampling, &mut sink, &zone())
-        .unwrap_or_else(|error| panic!("generation failed for {:?}: {error}", user.text));
+        .unwrap_or_else(|error| panic!("generation failed for {user_text:?}: {error}"));
     let finished = turn
         .finish(db, snapshot, false, &zone())
         .unwrap()
         .map(|finished| finished.reply);
     TurnRun {
         summary,
+        summarized: summarized.get(),
         reply,
         finished,
         events,

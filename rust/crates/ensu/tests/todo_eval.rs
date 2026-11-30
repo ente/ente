@@ -795,22 +795,27 @@ fn todo_tool_calls_meet_accuracy_targets() {
     let mut recorded = Vec::new();
     let mut guard_results = Vec::new();
     for case in &cases {
-        let conversation = ConversationCase::new(case);
+        let mut conversation = ConversationCase::new(case);
         let completion_context = conversation.completion_context();
         let before = conversation.db.list_todos().unwrap();
         let run = support::run_turn(
             &conversation.db,
             &context,
             &Arc::<GroundingCache>::default(),
-            &conversation.snapshot,
-            &system,
-            160,
+            &mut conversation.snapshot,
+            support::TurnOptions {
+                system: &system,
+                output: 160,
+                candidates: GroundingCandidates::new(vec![], vec![], 0).unwrap(),
+                allow_summary: false,
+            },
             |tools| {
                 if let Some(probability) = probability {
                     tools.min_call_probability = probability;
                 }
             },
         );
+        assert!(!run.summarized);
         elapsed_ms += run.events.last().unwrap().0.as_millis();
         prompt_tokens += i64::from(run.summary.prompt_tokens.unwrap_or_default());
         let outcome = run.summary.tools.unwrap_or_default();

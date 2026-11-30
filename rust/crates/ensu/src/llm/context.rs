@@ -33,6 +33,11 @@ pub struct Context {
 
 pub type ContextRef = Arc<Context>;
 
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct PromptCacheStats {
+    pub tokens: usize,
+}
+
 impl Context {
     fn spawn(
         initialize: impl FnOnce() -> Result<LocalContext, Error> + Send + 'static,
@@ -116,6 +121,14 @@ impl Context {
 
     pub fn supports_tools(&self) -> bool {
         self.supports_tools
+    }
+
+    pub fn prompt_cache_stats(&self) -> Result<PromptCacheStats, Error> {
+        self.worker.call(|context| {
+            Ok(PromptCacheStats {
+                tokens: lock(&context.state).cached_tokens.len(),
+            })
+        })
     }
 
     pub fn can_preserve_execution_state(&self) -> bool {
