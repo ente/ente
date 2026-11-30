@@ -40,23 +40,20 @@ class Daylight {
     final cosHourAngle = -tan(latitude * pi / 180) * tan(declination);
     final halfDay = acos(cosHourAngle.clamp(-1.0, 1.0)) * 180 / pi * 4;
     final noon = 720 - 4 * longitude - equationOfTime + utcOffset.inMinutes;
-    final localNoon = noon % _minutesPerDay;
-    return Daylight(localNoon - halfDay, localNoon + halfDay);
+    return Daylight(noon - halfDay, noon + halfDay);
   }
 
-  bool isUp(double minute) {
-    final time = minute % _minutesPerDay;
-    return time >= sunrise && time <= sunset;
-  }
+  bool isUp(double minute) =>
+      (minute - sunrise) % _minutesPerDay <= sunset - sunrise;
 
   double elevation(double minute) {
-    final time = minute % _minutesPerDay;
     final dayLength = max(sunset - sunrise, 1.0);
-    if (time >= sunrise && time <= sunset) {
-      return sin(pi * (time - sunrise) / dayLength);
+    if (isUp(minute)) {
+      final sinceSunrise = (minute - sunrise) % _minutesPerDay;
+      return sin(pi * sinceSunrise / dayLength);
     }
     final nightLength = max(_minutesPerDay - dayLength, 1.0);
-    final sinceSunset = (time - sunset) % _minutesPerDay;
+    final sinceSunset = (minute - sunset) % _minutesPerDay;
     return -0.42 * sin(pi * sinceSunset / nightLength);
   }
 }
