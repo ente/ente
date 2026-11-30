@@ -75,7 +75,7 @@ class _SecuritySettingsPageState extends State<SecuritySettingsPage> {
           context,
           context.strings.authToChangeEmailVerificationSetting,
         );
-    if (!hasAuthenticated) return;
+    if (!hasAuthenticated || !mounted) return;
     await _updateEmailMFA(!UserService.instance.hasEmailMFAEnabled());
   }
 

@@ -65,6 +65,23 @@ pub(crate) async fn post_srp_complete(
         .await?)
 }
 
+pub(crate) async fn session_validity(api: &Api) -> Result<SessionValidityResponse> {
+    http::retry(|| async {
+        api.get("/users/session-validity/v2")
+            .send()
+            .await?
+            .error_for_code()
+            .await?
+            .json()
+            .await
+    })
+    .await
+    .map_err(|error| match error.status_code() {
+        Some(401) => Error::SessionInvalid,
+        _ => error.into(),
+    })
+}
+
 pub struct AccountsClient {
     pub(crate) api: Api,
     config: AccountsClientConfig,
@@ -364,21 +381,7 @@ impl AccountsClient {
     }
 
     pub async fn get_session_validity(&self) -> Result<SessionValidityResponse> {
-        http::retry(|| async {
-            self.api
-                .get("/users/session-validity/v2")
-                .send()
-                .await?
-                .error_for_code()
-                .await?
-                .json()
-                .await
-        })
-        .await
-        .map_err(|error| match error.status_code() {
-            Some(401) => Error::SessionInvalid,
-            _ => error.into(),
-        })
+        session_validity(&self.api).await
     }
 
     pub async fn logout(&self) -> Result<()> {

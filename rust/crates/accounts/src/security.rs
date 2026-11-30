@@ -5,7 +5,7 @@ use ente_core::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Error, KeyAttributes, Result, auth, signup};
+use crate::{Error, KeyAttributes, Result, auth, client, signup};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct EmailMfaStatus {
@@ -72,6 +72,20 @@ pub async fn setup_srp(
     )?;
     auth::decrypt_keys_only(&kek, key_attributes)?;
     setup_srp_with_kek(&session.api, &kek).await
+}
+
+pub async fn disable_email_mfa_with_password(session: &Session, password: &str) -> Result<()> {
+    let setup = async {
+        let key_attributes = client::session_validity(&session.api)
+            .await?
+            .key_attributes
+            .ok_or(Error::MissingKeyAttributes)?;
+        setup_srp(session, password, &key_attributes).await
+    }
+    .await;
+    set_email_mfa(session, false)
+        .await
+        .or_else(|error| setup.and(Err(error)))
 }
 
 pub(crate) async fn setup_srp_with_kek(api: &Api, kek: &[u8]) -> Result<()> {
@@ -169,6 +183,65 @@ mod tests {
         ));
         details.assert_async().await;
         update.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn disabling_with_a_password_retries_after_any_setup_attempt() {
+        let generated =
+            auth::generate_keys_with_strength("password", auth::KeyDerivationStrength::Interactive)
+                .unwrap();
+        type Expected = fn(&Result<()>) -> bool;
+        let cases: [(&str, usize, usize, Expected); 3] = [
+            ("password", 1, 200, |result| result.is_ok()),
+            (
+                "password",
+                1,
+                409,
+                |result| matches!(result, Err(Error::Http(error)) if error.status_code() == Some(400)),
+            ),
+            ("wrong", 0, 409, |result| {
+                matches!(result, Err(Error::IncorrectPassword))
+            }),
+        ];
+        for (password, setups, retry_status, expected) in cases {
+            let mut server = Server::new_async().await;
+            let validity = server
+                .mock("GET", "/users/session-validity/v2")
+                .with_body(
+                    json!({"hasSetKeys": true, "keyAttributes": generated.key_attributes})
+                        .to_string(),
+                )
+                .create_async()
+                .await;
+            let setup = server
+                .mock("POST", "/users/srp/setup")
+                .with_body(
+                    json!({"setupID": Uuid::new_v4(), "srpB": ente_core::b64::encode(&[7; 512])})
+                        .to_string(),
+                )
+                .expect(setups)
+                .create_async()
+                .await;
+            let complete = server
+                .mock("POST", "/users/srp/complete")
+                .with_status(400)
+                .with_body(r#"{"code":"BAD_REQUEST","message":"SRP setup already complete"}"#)
+                .expect(setups)
+                .create_async()
+                .await;
+            let retry = server
+                .mock("PUT", "/users/email-mfa")
+                .match_body(Matcher::Json(json!({"isEnabled": false})))
+                .with_status(retry_status)
+                .expect(1)
+                .create_async()
+                .await;
+            let result = disable_email_mfa_with_password(&session(server.url()), password).await;
+            assert!(expected(&result), "{password} {retry_status}: {result:?}");
+            for mock in [validity, setup, complete, retry] {
+                mock.assert_async().await;
+            }
+        }
     }
 
     #[tokio::test]
