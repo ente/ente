@@ -5173,7 +5173,7 @@
   "@year": {
     "description": "Billing period suffix on the pricing page (/year)"
   },
-  "yearsApart": "{count, plural, other{{count} năm trước}}",
+  "yearsApart": "{count, plural, other{Cách nhau {count} năm}}",
   "@yearsApart": {
     "description": "How far apart in time two photos of the same scene were taken",
     "placeholders": {

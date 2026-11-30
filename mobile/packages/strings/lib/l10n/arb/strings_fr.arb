@@ -53,11 +53,11 @@
       }
     }
   },
-  "thenAndNow": "Et maintenant",
+  "thenAndNow": "Avant et maintenant",
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
-  "thenAndNowInPlace": "{place}et maintenant",
+  "thenAndNowInPlace": "{place}, avant et maintenant",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
     "placeholders": {
@@ -1337,7 +1337,7 @@
   "enableAutomaticBackups": "Sauvegardes automatiques",
   "enableBackupsIosInstruction": "Pour activer les sauvegardes sur iOS, choisissez un dossier dans Fichiers (par exemple \"Sur mon iPhone\").",
   "enableComment": "Commentaires et réactions",
-  "enableDownloadsToAllowJoining": "Activer les téléchargements pour permettre l'inscription.",
+  "enableDownloadsToAllowJoining": "Activer les téléchargements pour autoriser l'adhésion.",
   "enabled": "Activé",
   "enableMaps": "Activer la carte",
   "encrypted": "Chiffré",
@@ -2071,7 +2071,7 @@
   "librarySharingRetryFailedAlbums": "Réessayer les albums en échec",
   "librarySharingRole": "Rôle",
   "librarySharingRoles": "Rôles",
-  "librarySharingShareAlbums": "Albums partagés",
+  "librarySharingShareAlbums": "Partager des albums",
   "librarySharingShareWith": "Partager avec",
   "librarySharingSharingWith": "Partagé avec",
   "librarySharingStopSharing": "Arrêter le partage",
