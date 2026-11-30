@@ -86,7 +86,7 @@ const (
 
 	OTTWrongAttemptLimit = 20
 
-	OTTActiveCodeLimit = 5
+	OTTActiveCodeLimit = 3
 
 	TwoFactorValidityDurationInMicroSeconds = 10 * 60 * 1000000
 
