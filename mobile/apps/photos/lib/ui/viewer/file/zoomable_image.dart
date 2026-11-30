@@ -868,7 +868,7 @@ class _ZoomableImageState extends State<ZoomableImage> {
 
   bool _isHeic(File file) {
     final ext = file.path.toLowerCase().split('.').last;
-    return ext == 'heic' || ext == 'heif';
+    return const {'heic', 'heif', 'hif'}.contains(ext);
   }
 
   bool _isRawFile() {
