@@ -1299,22 +1299,23 @@ class SearchService {
     return files;
   }
 
-  Future<List<GenericSearchResult>> getPeopleSearchResults(String query) async {
-    final lowerQuery = query.toLowerCase();
-    bool matches(String name) => name.toLowerCase().contains(lowerQuery);
-    // Only named persons can match, so skip building every face result when
-    // no person name contains the query. Reading the cache synchronously
-    // lets name queries start loading faces before other providers run.
+  // Faces for People search, or none when no person name contains the query.
+  // Only named persons can match, so this skips building every face result
+  // for ordinary searches. Reading the cache synchronously lets name queries
+  // start loading faces before other providers run.
+  Future<List<GenericSearchResult>> getFacesIfNameMatches(String query) async {
     if (!isLocalGalleryMode) {
+      final lowerQuery = query.toLowerCase();
       final persons =
           PersonService.instance.getCachedPersons() ??
           (await PersonService.instance.getPersonsMap()).values;
-      if (!persons.any((person) => matches(person.data.name))) {
+      if (!persons.any(
+        (person) => person.data.name.toLowerCase().contains(lowerQuery),
+      )) {
         return [];
       }
     }
-    final results = await getAllFace(null, minClusterSize: 10);
-    return results.where((result) => matches(result.name())).toList();
+    return getAllFace(null, minClusterSize: 10);
   }
 
   Future<List<GenericSearchResult>> getAllFace(

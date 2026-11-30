@@ -27,7 +27,7 @@ const _normalProviders = [
   #getCaptionAndNameResults,
   #getFileExtensionResults,
   #getLocationResults,
-  #getPeopleSearchResults,
+  #getFacesIfNameMatches,
   #getCollectionSearchResults,
   #getDeviceCollectionSearchResults,
   #getMonthSearchResults,
@@ -100,7 +100,11 @@ void main() {
     ]);
     final alex = _Result("Alex");
     final alexander = _Result("Alexander");
-    source.generic[#getPeopleSearchResults]!.single.complete([alex, alexander]);
+    source.generic[#getFacesIfNameMatches]!.single.complete([
+      alex,
+      _Result("Sam"),
+      alexander,
+    ]);
     await Future<void>.delayed(Duration.zero);
     expect(batches.last, [alex, alexander]);
     source.generic[#getCaptionAndNameResults]!.single.completeError(
@@ -192,7 +196,7 @@ void main() {
     expect(canceledBatches, isEmpty);
   });
 
-  test("people search loads faces only when a person name matches", () async {
+  test("faces load only when a person name matches", () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     ServiceLocator.instance.init(
@@ -206,12 +210,12 @@ void main() {
     PersonService.init(_PersonEntities(["Bea", "İlker"]), _MLDataDB(), prefs);
     final search = SearchService.instance;
     for (final query in ["beach", "2023", "bear"]) {
-      expect(await search.getPeopleSearchResults(query), isEmpty);
+      expect(await search.getFacesIfNameMatches(query), isEmpty);
     }
     // A name match goes on to load faces from the ML DB, which tests lack.
     for (final query in ["b", "BEA", "İLK"]) {
       await expectLater(
-        search.getPeopleSearchResults(query),
+        search.getFacesIfNameMatches(query),
         throwsA(isA<StateError>()),
         reason: query,
       );

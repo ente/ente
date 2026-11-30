@@ -67,7 +67,16 @@ class SearchQueryService {
       _searchService.getCaptionAndNameResults(query),
       _searchService.getFileExtensionResults(query),
       _searchService.getLocationResults(context, query),
-      _searchService.getPeopleSearchResults(query),
+      _searchService
+          .getFacesIfNameMatches(query)
+          .then(
+            (results) => results
+                .where(
+                  (result) =>
+                      result.name().toLowerCase().contains(query.toLowerCase()),
+                )
+                .toList(),
+          ),
       _searchService.getCollectionSearchResults(query),
       deviceAlbumSearch?.call() ??
           _searchService.getDeviceCollectionSearchResults(query),
