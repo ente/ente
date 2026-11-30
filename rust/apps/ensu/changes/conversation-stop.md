@@ -1,3 +1,4 @@
 - Stop keeps the partial reply and prevents pending To Do actions from being applied.
 - Desktop Stop acts on the reply in the current window once generation starts.
 - When a follow-up To Do action fails to generate, the reply keeps the list and explains that the remaining actions could not be completed.
+- Editing a To Do keeps changes from an earlier action, such as marking it complete.

@@ -1,12 +1,13 @@
+import { tauriCommandError } from "@/services/tauri-error";
 import {
     createTodo,
     deleteTodo,
+    editTodo,
     formatDue,
     isOpen,
     listTodos,
     setTodoCompleted,
     todoChanges,
-    updateTodo,
     watchTodos,
     type Todo,
 } from "@/services/todos";
@@ -124,7 +125,17 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
         setSaving(true);
         const saved = await run(
             editor.todo
-                ? updateTodo(editor.todo, title, due)
+                ? editTodo(changes, editor.todo, {
+                      ...(title !== editor.todo.title && { title }),
+                      ...(due !== editor.todo.dueAtMs && { dueAtMs: due }),
+                  }).catch((error: unknown) => {
+                      if (
+                          tauriCommandError(error).name ===
+                          "refused.todo_changed"
+                      )
+                          closeEditor();
+                      throw error;
+                  })
                 : createTodo(title, due),
         );
         setSaving(false);
