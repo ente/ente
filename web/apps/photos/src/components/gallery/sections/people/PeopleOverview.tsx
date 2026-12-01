@@ -1,5 +1,6 @@
 import type { ContextMenuPosition } from "@/components/FileContextMenu";
 import { sortPeople, type PeopleSortBy } from "@/utils/people-sort";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import {
@@ -17,7 +18,7 @@ import { UnstyledButton } from "ente-new/photos/components/UnstyledButton";
 import { thumbnailGridPadding } from "ente-new/photos/components/utils/thumbnail-grid-layout";
 import type { Person } from "ente-new/photos/services/ml/people";
 import { t } from "i18next";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import AutoSizer from "react-virtualized-auto-sizer";
 import { VariableSizeList, type ListChildComponentProps } from "react-window";
 import { PeopleEmptyState } from "../..";
@@ -55,8 +56,82 @@ export const PeopleOverview = ({
     }, [allPeople, people, peopleSortBy]);
     const primaryPeople = people.length ? sortedPeople : extraPeople;
     const showMoreFacesButton = people.length > 0 && extraPeople.length > 0;
-    const expandedPeople =
-        showMoreFacesButton && showingAllPeople ? extraPeople : [];
+    const expandedPeople = useMemo(
+        () => (showMoreFacesButton && showingAllPeople ? extraPeople : []),
+        [showMoreFacesButton, showingAllPeople, extraPeople],
+    );
+
+    const orderedPeople = useMemo(
+        () => [...primaryPeople, ...expandedPeople],
+        [primaryPeople, expandedPeople],
+    );
+    const [selectedIDs, setSelectedIDs] = useState<Set<string>>(new Set());
+    const [selectionAnchorID, setSelectionAnchorID] = useState<string>();
+    const clearSelection = useCallback(() => {
+        setSelectedIDs(new Set());
+        setSelectionAnchorID(undefined);
+    }, []);
+
+    useEffect(() => {
+        const ids = new Set(allPeople.map(({ id }) => id));
+        setSelectedIDs((selected) =>
+            [...selected].every((id) => ids.has(id))
+                ? selected
+                : new Set([...selected].filter((id) => ids.has(id))),
+        );
+    }, [allPeople]);
+
+    useEffect(() => {
+        if (!selectedIDs.size) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key == "Escape") clearSelection();
+        };
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [selectedIDs.size, clearSelection]);
+
+    const handlePersonClick = useCallback(
+        (person: Person, e: React.MouseEvent) => {
+            const anchorIndex = selectionAnchorID
+                ? orderedPeople.findIndex(({ id }) => id == selectionAnchorID)
+                : -1;
+            if (e.shiftKey && anchorIndex != -1) {
+                const index = orderedPeople.findIndex(
+                    ({ id }) => id == person.id,
+                );
+                const [start, end] =
+                    index < anchorIndex
+                        ? [index, anchorIndex]
+                        : [anchorIndex, index];
+                setSelectedIDs(
+                    (selected) =>
+                        new Set([
+                            ...selected,
+                            ...orderedPeople
+                                .slice(start, end + 1)
+                                .map(({ id }) => id),
+                        ]),
+                );
+                return;
+            }
+            if (e.metaKey || e.ctrlKey || e.shiftKey || selectedIDs.size) {
+                setSelectedIDs((selected) => {
+                    const next = new Set(selected);
+                    if (next.has(person.id)) next.delete(person.id);
+                    else next.add(person.id);
+                    return next;
+                });
+                setSelectionAnchorID(person.id);
+                return;
+            }
+            onSelectPerson(person.id);
+        },
+        [orderedPeople, selectionAnchorID, selectedIDs.size, onSelectPerson],
+    );
+    const selectedPeople = useMemo(
+        () => orderedPeople.filter(({ id }) => selectedIDs.has(id)),
+        [orderedPeople, selectedIDs],
+    );
 
     const [contextMenu, setContextMenu] = useState<{
         open: boolean;
@@ -67,8 +142,12 @@ export const PeopleOverview = ({
         ? allPeople.find(({ id }) => id == contextMenu.personID)
         : undefined;
     const handlePersonContextMenu = useCallback(
-        (person: Person, position: ContextMenuPosition) =>
-            setContextMenu({ open: true, personID: person.id, position }),
+        (person: Person, position: ContextMenuPosition) => {
+            setSelectedIDs((selected) =>
+                selected.has(person.id) ? selected : new Set(),
+            );
+            setContextMenu({ open: true, personID: person.id, position });
+        },
         [],
     );
     const handleCloseContextMenu = useCallback(
@@ -123,11 +202,24 @@ export const PeopleOverview = ({
                     >
                         {isFirstLoad
                             ? t("initial_load_delay_warning")
-                            : t("people_count", {
-                                  count: primaryPeople.length,
-                              })}
+                            : selectedIDs.size
+                              ? t("selected_count", {
+                                    selected: selectedIDs.size,
+                                })
+                              : t("people_count", {
+                                    count: primaryPeople.length,
+                                })}
                     </Typography>
                 </Stack>
+                {selectedIDs.size > 0 && (
+                    <Button
+                        variant="text"
+                        onClick={clearSelection}
+                        sx={{ color: "text.muted", flexShrink: 0 }}
+                    >
+                        {t("deselect_all")}
+                    </Button>
+                )}
             </Stack>
             {isFirstLoad ? (
                 <PeopleLoadingGrid />
@@ -198,7 +290,8 @@ export const PeopleOverview = ({
                                     itemData={{
                                         items,
                                         columns,
-                                        onSelectPerson,
+                                        selectedIDs,
+                                        onPersonClick: handlePersonClick,
                                         onPersonContextMenu:
                                             handlePersonContextMenu,
                                         showingAllPeople,
@@ -223,6 +316,8 @@ export const PeopleOverview = ({
                 anchorPosition={contextMenu?.position}
                 onClose={handleCloseContextMenu}
                 people={people}
+                selectedPeople={selectedPeople}
+                onClearSelection={clearSelection}
             />
         </Stack>
     );
@@ -270,7 +365,8 @@ const PeopleRow = ({
 }: ListChildComponentProps<{
     items: PeopleListItem[];
     columns: number;
-    onSelectPerson: (id: string) => void;
+    selectedIDs: Set<string>;
+    onPersonClick: (person: Person, e: React.MouseEvent) => void;
     onPersonContextMenu: (
         person: Person,
         position: ContextMenuPosition,
@@ -370,7 +466,17 @@ const PeopleRow = ({
             {item.people.map((person) => (
                 <PersonButton
                     key={person.id}
-                    onClick={() => data.onSelectPerson(person.id)}
+                    aria-pressed={
+                        data.selectedIDs.size
+                            ? data.selectedIDs.has(person.id)
+                            : undefined
+                    }
+                    className={
+                        data.selectedIDs.has(person.id) ? "selected" : undefined
+                    }
+                    onClick={(e: React.MouseEvent) =>
+                        data.onPersonClick(person, e)
+                    }
                     onContextMenu={(e: React.MouseEvent) => {
                         e.preventDefault();
                         data.onPersonContextMenu(person, {
@@ -379,11 +485,26 @@ const PeopleRow = ({
                         });
                     }}
                 >
-                    <ItemCard
-                        TileComponent={Portrait}
-                        coverFile={person.displayFaceFile}
-                        coverFaceID={person.displayFaceID}
-                    />
+                    <Box sx={{ position: "relative" }}>
+                        <ItemCard
+                            TileComponent={Portrait}
+                            coverFile={person.displayFaceFile}
+                            coverFaceID={person.displayFaceID}
+                        />
+                        {data.selectedIDs.has(person.id) && (
+                            <CheckCircleIcon
+                                sx={{
+                                    position: "absolute",
+                                    right: 2,
+                                    bottom: 2,
+                                    fontSize: 26,
+                                    color: "accent.main",
+                                    bgcolor: "background.paper",
+                                    borderRadius: "50%",
+                                }}
+                            />
+                        )}
+                    </Box>
                     <Typography
                         component="span"
                         sx={{
@@ -427,6 +548,10 @@ const PersonButton = styled(UnstyledButton)({
     color: "inherit",
     borderRadius: 12,
     "&:hover": { opacity: 0.86 },
+    "&.selected .MuiBox-root > div": {
+        outline: "3px solid var(--mui-palette-accent-main)",
+        outlineOffset: 3,
+    },
 });
 
 const Portrait = styled("div")({

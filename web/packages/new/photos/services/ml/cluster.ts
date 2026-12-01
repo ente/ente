@@ -37,6 +37,7 @@ export type ClusterFacesReason =
     | "delete-cgroup"
     | "enable-ml"
     | "ignore-cluster"
+    | "ignore-people"
     | "live-upload-index"
     | "ml-sync"
     | "remote-pull"
