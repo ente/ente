@@ -550,7 +550,7 @@ const PersonButton = styled(UnstyledButton)({
     "&:hover": { opacity: 0.86 },
     "&.selected .MuiBox-root > div": {
         outline: "3px solid var(--mui-palette-accent-main)",
-        outlineOffset: 3,
+        outlineOffset: -3,
     },
 });
 
