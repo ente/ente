@@ -12,7 +12,7 @@ use ente_core::{
 use ente_photos::{
     db::{self as photos_db, Connection},
     discover::{self, DiscoverQuery},
-    ml_data::{self, FETCH_LIMIT},
+    ml_data::{self, FETCH_LIMIT, MlData, Outcome},
     ml_store::MlStore,
 };
 use rusqlite::{ErrorCode, ffi};
@@ -36,6 +36,7 @@ const BOOKKEEPING_SCHEMA: &str = "
 ";
 const INDEX_KEY_ID: u64 = 1;
 const INDEX_KEY_CONTEXT: &[u8; kdf::CONTEXT_BYTES] = b"mlvecdb1";
+const HELD_EMBEDDING_VALUES: usize = 1 << 20;
 const NOT_SYNCED: &str = "no local Discover data; run the command online first";
 const CANNOT_OPEN: &str =
     "cannot open the local Discover data; run the command online to download it again";
@@ -213,59 +214,59 @@ impl Cache {
             .chunks(FETCH_LIMIT)
             .chain(others.chunks(FETCH_LIMIT))
         {
-            let fetched = match ml_data::fetch(session, batch).await {
-                Ok(fetched) => fetched,
+            let files: Vec<(i64, &Key)> = batch
+                .iter()
+                .filter_map(|file_id| Some((*file_id, keys.get(file_id)?)))
+                .collect();
+            let outcomes = match ml_data::download(session, &files).await {
+                Ok(outcomes) => outcomes,
                 Err(error) => {
                     eprintln!("cannot download Discover data: {error:#}");
                     return Ok(());
                 }
             };
-            let answered: HashSet<i64> = fetched
-                .found
-                .iter()
-                .map(|sealed| sealed.file_id)
-                .chain(fetched.missing.iter().copied())
-                .chain(fetched.failed.iter().copied())
-                .collect();
-            let mut done: Vec<i64> = batch
-                .iter()
-                .copied()
-                .filter(|file_id| !answered.contains(file_id))
-                .chain(fetched.missing.iter().copied())
-                .collect();
             let mut opened = Vec::new();
-            for sealed in &fetched.found {
-                let Some(key) = keys.get(&sealed.file_id) else {
-                    continue;
-                };
-                match sealed.open(key) {
-                    Ok(data) => {
-                        done.push(sealed.file_id);
+            let mut settled = Vec::new();
+            let mut held_values = 0;
+            for (file_id, outcome) in outcomes {
+                match outcome {
+                    Outcome::Downloaded(data) => {
+                        held_values += embedding_values(&data);
                         opened.push(data);
+                        settled.push(file_id);
                     }
-                    Err(error) if scope.contains(&sealed.file_id) => {
-                        eprintln!(
-                            "file {}: cannot read Discover data: {error:#}",
-                            sealed.file_id
-                        );
+                    Outcome::Absent => settled.push(file_id),
+                    Outcome::Unavailable if scope.contains(&file_id) => {
+                        eprintln!("file {file_id}: the server could not return Discover data");
                     }
-                    Err(_) => {}
+                    Outcome::Unreadable(error) if scope.contains(&file_id) => {
+                        eprintln!("file {file_id}: cannot read Discover data: {error:#}");
+                    }
+                    Outcome::Unavailable | Outcome::Unreadable(_) => {}
+                }
+                if held_values >= HELD_EMBEDDING_VALUES {
+                    self.save(&mut opened, &mut settled)?;
+                    held_values = 0;
                 }
             }
-            for file_id in fetched.failed.iter().filter(|id| scope.contains(id)) {
-                eprintln!("file {file_id}: the server could not return Discover data");
-            }
-            let stored = self.store.put_ml_data(&opened);
-            self.checked(stored)?;
-            let recorded = self.bookkeeping.write(|tx| {
-                let mut delete = tx.prepare_cached("DELETE FROM pending WHERE id=?1")?;
-                for file_id in &done {
-                    delete.execute([file_id])?;
-                }
-                Ok(())
-            });
-            self.checked(recorded)?;
+            self.save(&mut opened, &mut settled)?;
         }
+        Ok(())
+    }
+
+    fn save(&mut self, opened: &mut Vec<MlData>, settled: &mut Vec<i64>) -> Result<()> {
+        let stored = self.store.put_ml_data(opened);
+        self.checked(stored)?;
+        let recorded = self.bookkeeping.write(|tx| {
+            let mut delete = tx.prepare_cached("DELETE FROM pending WHERE id=?1")?;
+            for file_id in settled.iter() {
+                delete.execute([file_id])?;
+            }
+            Ok(())
+        });
+        self.checked(recorded)?;
+        opened.clear();
+        settled.clear();
         Ok(())
     }
 
@@ -300,6 +301,16 @@ impl Cache {
             error.context(DAMAGED_DATA)
         })
     }
+}
+
+fn embedding_values(data: &MlData) -> usize {
+    data.clip.as_ref().map_or(0, |clip| clip.embedding.len())
+        + data
+            .faces
+            .iter()
+            .flatten()
+            .map(|face| face.embedding.len())
+            .sum::<usize>()
 }
 
 fn is_corrupt(error: &anyhow::Error) -> bool {

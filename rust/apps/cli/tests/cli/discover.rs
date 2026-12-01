@@ -60,8 +60,13 @@ pub(super) fn matching_nothing() -> Vec<f32> {
 }
 
 pub(super) fn encrypted_clip(key: &Key, embedding: &[f32]) -> Value {
-    let data =
-        json!({"clip": {"version": 1, "client": "ente-cli-discover-test", "embedding": embedding}});
+    encrypted_ml_data(
+        key,
+        &json!({"clip": {"version": 1, "client": "ente-cli-discover-test", "embedding": embedding}}),
+    )
+}
+
+fn encrypted_ml_data(key: &Key, data: &Value) -> Value {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(data.to_string().as_bytes()).unwrap();
     let encrypted = blob::encrypt(&encoder.finish().unwrap(), key).unwrap();
@@ -73,6 +78,29 @@ pub(super) fn encrypted_clip(key: &Key, embedding: &[f32]) -> Value {
 
 fn sealed(file_id: i64, key: &Key, embedding: &[f32]) -> Value {
     let mut sealed = encrypted_clip(key, embedding);
+    sealed["fileID"] = json!(file_id);
+    sealed
+}
+
+fn sealed_face(file_id: i64, key: &Key, embedding: &[f64]) -> Value {
+    let face = json!({
+        "faceID": format!("{file_id}_0_0_1_1"),
+        "embedding": embedding,
+        "score": 0.9,
+        "blur": 120.0,
+        "detection": {
+            "box": {"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.4},
+            "landmarks": [
+                {"x": 0.3, "y": 0.3},
+                {"x": 0.7, "y": 0.3},
+                {"x": 0.5, "y": 0.5},
+                {"x": 0.35, "y": 0.7},
+                {"x": 0.65, "y": 0.7},
+            ],
+        },
+    });
+    let data = json!({"face": {"version": 1, "client": "ente-cli-discover-test", "width": 4000, "height": 3000, "faces": [face]}});
+    let mut sealed = encrypted_ml_data(key, &data);
     sealed["fileID"] = json!(file_id);
     sealed
 }
@@ -752,4 +780,50 @@ fn revoked_consent_removes_discover_data_when_data_db_cannot_open() {
     assert!(error.contains("database version 99 is newer"), "{error}");
     assert!(!directory.exists());
     revoked.assert();
+}
+
+#[test]
+fn oversized_discover_data_is_stored_in_bounded_steps() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let album_key = Key::generate();
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "Trips", &album_key)]}).to_string())
+        .create();
+    let keys: Vec<Key> = (0..13).map(|_| Key::generate()).collect();
+    let files: Vec<Value> = keys
+        .iter()
+        .zip(1..)
+        .map(|(key, id)| library_file(id, &album_key, key))
+        .collect();
+    page(&mut server, 1, 0, json!(files), false).create();
+    page(&mut server, 1, 10, json!([]), false).create();
+    consent(&mut server, true, 2);
+    statuses(
+        &mut server,
+        0,
+        &(1..=13).map(|id| status(id, id, false)).collect::<Vec<_>>(),
+        1,
+    );
+    statuses(&mut server, 13, &[], 1);
+    let large = vec![0.0; 95_000];
+    let mut data: Vec<Value> = keys[..12]
+        .iter()
+        .zip(1..)
+        .map(|(key, id)| sealed_face(id, key, &large))
+        .collect();
+    data.push(sealed(13, &keys[12], &matching_only("Receipts")));
+    let download = fetch(
+        &mut server,
+        &(1..=13).collect::<Vec<_>>(),
+        json!({ "data": data }),
+    );
+    let receipts = json!([{"name": "Receipts", "fileCount": 1}]);
+
+    assert_eq!(home.json(&["photos", "discover", "list"]), receipts);
+    assert_eq!(home.json(&["photos", "discover", "list"]), receipts);
+    download.assert();
 }
