@@ -105,13 +105,18 @@ class AuthenticatorDB extends EnteBaseDatabase {
     for (final entity in authEntities) {
       batch.rawInsert(
         '''
-        INSERT OR REPLACE INTO $entityTable
-          (_generatedID, id, encryptedData, header, createdAt, updatedAt, shouldSync)
-        VALUES ((SELECT _generatedID FROM $entityTable WHERE id = ?),
-                ?, ?, ?, ?, ?, 0)
+        INSERT INTO $entityTable
+          (id, encryptedData, header, createdAt, updatedAt, shouldSync)
+        VALUES (?, ?, ?, ?, ?, 0)
+        ON CONFLICT(id) DO UPDATE SET
+          encryptedData = excluded.encryptedData,
+          header = excluded.header,
+          createdAt = excluded.createdAt,
+          updatedAt = excluded.updatedAt,
+          shouldSync = 0
+        WHERE $entityTable.shouldSync = 0
       ''',
         [
-          entity.id,
           entity.id,
           entity.encryptedData,
           entity.header,

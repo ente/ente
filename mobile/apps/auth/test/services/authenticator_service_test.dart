@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
+import 'package:ente_auth/services/authenticated_session.dart';
 import 'package:ente_auth/services/authenticator_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/src/rust/api/sync_api.dart';
@@ -21,44 +22,62 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  const paths = MethodChannel('plugins.flutter.io/path_provider');
+  late Directory root;
+  late AuthenticatorDB db;
+  late Configuration config;
+  late AuthenticatorService service;
+  late SharedPreferences prefs;
+
+  setUpAll(() async {
+    root = await Directory.systemTemp.createTemp('auth_sync_');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(paths, (_) async => root.path);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    PackageInfo.setMockInitialValues(
+      appName: 'Ente Auth',
+      packageName: 'io.ente.auth',
+      version: '1',
+      buildNumber: '1',
+      buildSignature: '',
+    );
+    registerCryptoApi(_Crypto());
+    databaseFactory = databaseFactoryFfi;
+    db = AuthenticatorDB.instance;
+    config = Configuration.instance;
+    await config.init([db]);
+    await Network.instance.init(config);
+    await PreferenceService.instance.init();
+    service = AuthenticatorService.instance;
+    await service.init();
+    prefs = await SharedPreferences.getInstance();
+  });
+
+  setUp(() async {
+    clearAuthenticatedSession();
+    await db.clearTable();
+    await prefs.clear();
+    await config.setUserID(1);
+    await config.setToken('token');
+    await config.setKeyAttributes(
+      KeyAttributes('', '', '', '', '', '', 0, 0, '', '', 'key', 'nonce'),
+    );
+    await config.setKey('a2V5');
+  });
+
+  tearDownAll(() async {
+    clearAuthenticatedSession();
+    await (await db.database).close();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(paths, null);
+    await root.delete(recursive: true);
+  });
+
   test(
     'a pending empty diff leaves the sync cursor cleared after logout',
     () async {
-      final root = await Directory.systemTemp.createTemp('auth_sync_');
-      const paths = MethodChannel('plugins.flutter.io/path_provider');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(paths, (_) async => root.path);
-      final db = AuthenticatorDB.instance;
-      addTearDown(() async {
-        await (await db.database).close();
-        messenger.setMockMethodCallHandler(paths, null);
-        await root.delete(recursive: true);
-      });
-      SharedPreferences.setMockInitialValues({'lastEntitySyncTime': 1});
-      FlutterSecureStorage.setMockInitialValues({});
-      PackageInfo.setMockInitialValues(
-        appName: 'Ente Auth',
-        packageName: 'io.ente.auth',
-        version: '1',
-        buildNumber: '1',
-        buildSignature: '',
-      );
-      registerCryptoApi(_Crypto());
-      final config = Configuration.instance;
-      await config.init([db]);
-      databaseFactory = databaseFactoryFfi;
-      await Network.instance.init(config);
-      await PreferenceService.instance.init();
-      await config.setUserID(1);
-      await config.setToken('token');
-      await config.setKeyAttributes(
-        KeyAttributes('', '', '', '', '', '', 0, 0, '', '', 'key', 'nonce'),
-      );
-      final service = AuthenticatorService.instance;
-      await service.init();
-      await config.setKey('a2V5');
-
+      await prefs.setInt('lastEntitySyncTime', 1);
       await db.insertOrReplace([
         const AuthEntity(
           id: 'removed',
@@ -68,7 +87,6 @@ void main() {
           updatedAt: 1,
         ),
       ]);
-      final prefs = await SharedPreferences.getInstance();
       final requestedCursors = <int>[];
       EnteAuthRust.initMock(
         api: _SyncApi((cursor) async {
@@ -96,6 +114,65 @@ void main() {
       expect(await service.onlineSync(), isTrue);
       expect(requestedCursors, [1, 2]);
       expect(prefs.getInt('lastEntitySyncTime'), isNull);
+    },
+  );
+
+  test(
+    'insertOrReplace preserves pending local edits while applying remote updates',
+    () async {
+      await db.insertOrReplace([
+        const AuthEntity(
+          id: 'edited',
+          encryptedData: 'remote-v1',
+          header: 'h1',
+          createdAt: 10,
+          updatedAt: 10,
+        ),
+        const AuthEntity(
+          id: 'unchanged',
+          encryptedData: 'remote-old',
+          header: 'h-old',
+          createdAt: 10,
+          updatedAt: 10,
+        ),
+      ]);
+      final initialRows = await db.getAll();
+      final editedRow = initialRows.firstWhere((row) => row.id == 'edited');
+      await db.updateEntry(editedRow.generatedID, 'local-edit', 'h-local');
+
+      await db.insertOrReplace([
+        const AuthEntity(
+          id: 'edited',
+          encryptedData: 'remote-v1',
+          header: 'h1',
+          createdAt: 10,
+          updatedAt: 10,
+        ),
+        const AuthEntity(
+          id: 'unchanged',
+          encryptedData: 'remote-new',
+          header: 'h-new',
+          createdAt: 10,
+          updatedAt: 12,
+        ),
+        const AuthEntity(
+          id: 'added',
+          encryptedData: 'second-page',
+          header: 'h-added',
+          createdAt: 15,
+          updatedAt: 15,
+        ),
+      ]);
+
+      final rows = {for (final row in await db.getAll()) row.id!: row};
+      expect(rows.keys, {'edited', 'unchanged', 'added'});
+      expect(rows['edited']!.encryptedData, 'local-edit');
+      expect(rows['edited']!.header, 'h-local');
+      expect(rows['edited']!.shouldSync, isTrue);
+      expect(rows['unchanged']!.encryptedData, 'remote-new');
+      expect(rows['unchanged']!.shouldSync, isFalse);
+      expect(rows['added']!.encryptedData, 'second-page');
+      expect(rows['added']!.shouldSync, isFalse);
     },
   );
 }
