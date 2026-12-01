@@ -1,15 +1,9 @@
-import 'dart:typed_data' show Float32List, Uint8List;
+import 'dart:typed_data' show Uint8List;
 
-import "package:ml_linalg/linalg.dart";
 import "package:photos/db/ml/clip_vector_db.dart";
 import "package:photos/db/ml/db.dart";
-import "package:photos/db/ml/usearch_clip_vector_db.dart";
 import "package:photos/models/ml/face/box.dart";
-import "package:photos/models/ml/vector.dart";
-import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering_service.dart";
-import "package:photos/services/machine_learning/ml_constants.dart";
 import "package:photos/services/machine_learning/ml_exceptions.dart";
-import "package:photos/services/machine_learning/semantic_search/query_result.dart";
 import "package:photos/src/rust/api/image_processing_api.dart"
     as rust_image_processing;
 import "package:photos/src/rust/api/ml_indexing_api.dart" as rust_ml;
@@ -21,12 +15,7 @@ const _rustLibLoadedCacheKey = "rustLibLoaded";
 enum IsolateOperation {
   generateFaceThumbnails,
   runClipText,
-  computeBulkSimilarities,
-  bulkVectorSearch,
   bulkVectorSearchWithKeys,
-  linearIncrementalClustering,
-  setIsolateCache,
-  clearIsolateCache,
   clearAllIsolateCache,
 }
 
@@ -40,7 +29,6 @@ Future<dynamic> isolateFunction(
   switch (function) {
     case IsolateOperation.bulkVectorSearchWithKeys:
       await _ensureRustLoaded();
-      MLDataDB.initialize(preferRust: args["rustMlDb"] as bool);
       final fileIDs = args["fileIDs"] as List<int>;
       final maxDistance = args["maxDistance"] as double;
       final exact = args["exact"] as bool;
@@ -55,17 +43,6 @@ Future<dynamic> isolateFunction(
       } finally {
         await MLDataDB.releaseVectorIndexes();
       }
-
-    case IsolateOperation.bulkVectorSearch:
-      await _ensureRustLoaded();
-      final clipFloat32 = args["clipFloat32"] as List<Float32List>;
-      final exact = args["exact"] as bool;
-
-      return UsearchClipVectorDB.instance.bulkSearchVectors(
-        clipFloat32,
-        BigInt.from(100),
-        exact: exact,
-      );
 
     case IsolateOperation.generateFaceThumbnails:
       final imagePath = args['imagePath'] as String;
@@ -113,60 +90,11 @@ Future<dynamic> isolateFunction(
       }
       return List<double>.from(result.embedding, growable: false);
 
-    case IsolateOperation.computeBulkSimilarities:
-      final imageEmbeddings = _getCachedImageEmbeddings();
-      final textEmbedding =
-          args["textQueryToEmbeddingMap"] as Map<String, List<double>>;
-      final minimumSimilarityMap =
-          args["minimumSimilarityMap"] as Map<String, double>;
-      final result = <String, List<QueryResult>>{};
-      for (final MapEntry<String, List<double>> entry
-          in textEmbedding.entries) {
-        final query = entry.key;
-        final textVector = Vector.fromList(entry.value);
-        final minimumSimilarity = minimumSimilarityMap[query]!;
-        final queryResults = <QueryResult>[];
-        for (final imageEmbedding in imageEmbeddings) {
-          final similarity = imageEmbedding.vector.dot(textVector);
-          if (similarity >= minimumSimilarity) {
-            queryResults.add(QueryResult(imageEmbedding.fileID, similarity));
-          }
-        }
-        queryResults.sort(
-          (first, second) => second.score.compareTo(first.score),
-        );
-        result[query] = queryResults;
-      }
-      return result;
-
-    case IsolateOperation.linearIncrementalClustering:
-      final ClusteringResult result = runLinearClustering(args);
-      return result;
-
-    case IsolateOperation.setIsolateCache:
-      final key = args['key'] as String;
-      final value = args['value'];
-      _isolateCache[key] = value;
-      return true;
-
-    case IsolateOperation.clearIsolateCache:
-      final key = args['key'] as String;
-      _isolateCache.remove(key);
-      return true;
-
     case IsolateOperation.clearAllIsolateCache:
       await _ensureRustDisposed();
       _isolateCache.clear();
       return true;
   }
-}
-
-List<EmbeddingVector> _getCachedImageEmbeddings() {
-  final cachedEmbeddings = _isolateCache[imageEmbeddingsKey];
-  if (cachedEmbeddings is! List<EmbeddingVector>) {
-    throw StateError("Image embeddings are not cached in MLComputer isolate");
-  }
-  return cachedEmbeddings;
 }
 
 Future<void> _ensureRustLoaded() async {

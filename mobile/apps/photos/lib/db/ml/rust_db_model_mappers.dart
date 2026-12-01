@@ -74,10 +74,6 @@ EmbeddingVector toEmbeddingVector(rust.EmbeddingVector vector) {
   return EmbeddingVector(fileID: vector.fileId, embedding: vector.embedding);
 }
 
-rust.ClusterSummary toClusterSummaryRow((Uint8List, int) summary) {
-  return rust.ClusterSummary(avg: summary.$1, count: summary.$2);
-}
-
 rust.FdStatus toFdStatusRow(FDStatus status) {
   return rust.FdStatus(
     fileId: status.fileID,

@@ -1,12 +1,10 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
 
 use ente_photos::discover;
 pub use ente_photos::discover::DiscoverQuery;
 use ente_photos::ml_db;
 pub use ente_photos::ml_db::{
-    ClipEmbedding, ClusterSummary, EmbeddingVector, FaceRow, FaceWithoutEmbedding, FdStatus,
-    PreviewInfo,
+    ClipEmbedding, EmbeddingVector, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo,
 };
 use ente_photos::ml_store;
 pub use ente_photos::ml_store::{
@@ -18,13 +16,6 @@ use flutter_rust_bridge::frb;
 use super::vecdb_api::{
     VecDbKeyMatches, VecDbMatch, VecDbStats, to_api_key_matches, to_api_matches, to_api_stats,
 };
-
-static BACKEND: OnceLock<bool> = OnceLock::new();
-
-#[frb(sync)]
-pub fn decide_ml_db_backend(prefer_rust: bool) -> bool {
-    *BACKEND.get_or_init(|| prefer_rust)
-}
 
 #[frb]
 pub enum MlDbError {
@@ -93,12 +84,6 @@ pub struct _ClipEmbedding {
 pub struct _EmbeddingVector {
     pub file_id: i64,
     pub embedding: Vec<f32>,
-}
-
-#[frb(mirror(ClusterSummary))]
-pub struct _ClusterSummary {
-    pub avg: Vec<u8>,
-    pub count: i64,
 }
 
 #[frb(mirror(MeanSuggestion))]
@@ -307,13 +292,6 @@ impl MlStore {
 
     pub fn delete_all_clip(&self) -> Result<(), MlDbError> {
         Ok(self.inner.delete_all_clip()?)
-    }
-
-    pub fn cluster_summary_update(
-        &self,
-        summary: HashMap<String, ClusterSummary>,
-    ) -> Result<(), MlDbError> {
-        Ok(self.inner.cluster_summary_update(&summary)?)
     }
 
     pub fn delete_cluster_summary(&self, cluster_id: String) -> Result<(), MlDbError> {
@@ -596,10 +574,6 @@ impl MlStore {
         Ok(self.inner.db().get_file_ids_to_faces_without_embedding()?)
     }
 
-    pub fn get_total_face_count(&self) -> Result<i64, MlDbError> {
-        Ok(self.inner.db().get_total_face_count()?)
-    }
-
     pub fn get_errored_face_count(&self) -> Result<i64, MlDbError> {
         Ok(self.inner.db().get_errored_face_count()?)
     }
@@ -634,16 +608,6 @@ impl MlStore {
 
     pub fn delete_face_index_for_files(&self, file_ids: Vec<i64>) -> Result<(), MlDbError> {
         Ok(self.inner.db().delete_face_index_for_files(&file_ids)?)
-    }
-
-    pub fn delete_unclustered_face_index_for_files(
-        &self,
-        file_ids: Vec<i64>,
-    ) -> Result<(), MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .delete_unclustered_face_index_for_files(&file_ids)?)
     }
 
     pub fn get_clustered_or_faceless_file_count(&self) -> Result<i64, MlDbError> {
@@ -975,16 +939,6 @@ impl MlStore {
             .inner
             .db()
             .get_clip_indexed_file_count(minimum_ml_version)?)
-    }
-
-    pub fn get_clip_vectorizable_file_count(
-        &self,
-        minimum_ml_version: i64,
-    ) -> Result<i64, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_clip_vectorizable_file_count(minimum_ml_version)?)
     }
 
     pub fn pet_indexed_file_ids(

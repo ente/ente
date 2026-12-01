@@ -140,17 +140,6 @@ abstract class SuperIsolate {
 
   bool postFunctionlockStop(IsolateOperation operation) => false;
 
-  Future<void> cacheData(String key, dynamic value) async {
-    await runInIsolate(IsolateOperation.setIsolateCache, {
-      'key': key,
-      'value': value,
-    });
-  }
-
-  Future<void> clearCachedData(String key) async {
-    await runInIsolate(IsolateOperation.clearIsolateCache, {'key': key});
-  }
-
   Future<void> clearAllCachedData() async {
     await runInIsolate(IsolateOperation.clearAllIsolateCache, {});
   }

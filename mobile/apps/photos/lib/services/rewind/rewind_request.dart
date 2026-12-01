@@ -2,7 +2,6 @@ import "package:collection/collection.dart";
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import "package:photos/core/configuration.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/db.dart";
 import "package:photos/db/social_db.dart";
 import "package:photos/models/collection/collection.dart";
 import "package:photos/models/file/file.dart";
@@ -20,9 +19,7 @@ import "package:photos/src/rust/api/rewind_api.dart" as rust;
 import "package:photos/utils/contact_string_util.dart";
 
 bool get rewindUsesMl =>
-    hasGrantedMLConsent &&
-    localSettings.isMLLocalIndexingEnabled &&
-    MLDataDB.isRustBackend;
+    hasGrantedMLConsent && localSettings.isMLLocalIndexingEnabled;
 
 const _screenshotName = "screenshot";
 const _reactionPageSize = 1000;
