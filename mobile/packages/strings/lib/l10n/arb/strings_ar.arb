@@ -2154,7 +2154,7 @@
       "name": {}
     }
   },
-  "youCannotDowngradeToThisPlan": "لا يمكنك الترقية إلى هذه الخطة.",
+  "youCannotDowngradeToThisPlan": "لا يمكنك التخفيض إلى هذه الخطة.",
   "youCannotShareWithYourself": "لا يمكنك المشاركة مع نفسك.",
   "youHaveSuccessfullyFreedUp": "لقد حررت {storageSaved} بنجاح!",
   "@youHaveSuccessfullyFreedUp": {

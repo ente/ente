@@ -2551,7 +2551,7 @@
   },
   "searchSettings": "搜尋設定",
   "secret": "金鑰",
-  "secretCanNotBeEmpty": "密碼不能留白",
+  "secretCanNotBeEmpty": "金鑰不能留白",
   "seeAllCollections": "查看所有集合",
   "seePublicAlbumLinksInApp": "在應用程式中查看公開相簿連結",
   "selectAlbumsToBackUpToEnte": "選擇要備份到 Ente 的相簿",

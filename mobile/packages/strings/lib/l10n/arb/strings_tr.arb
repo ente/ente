@@ -3379,7 +3379,7 @@
     }
   },
   "recoveryInitiated": "Kurtarma başlatıldı",
-  "recoveryInitiatedDesc": "Hesabınıza {days} gün sonra erişebilirsiniz. {email} adresine bir bildirim gönderilecektir.",
+  "recoveryInitiatedDesc": "Hesaba {days} gün sonra erişebilirsiniz. {email} adresine bir bildirim gönderilecektir.",
   "@recoveryInitiatedDesc": {
     "placeholders": {
       "days": {
@@ -4800,8 +4800,8 @@
   "uncategorizedItemsWillShowUpHere": "Kategorisiz öğeler burada görünecek",
   "uncategorizedUploadHint": "Bunu atlarsanız öğeler Kategorisiz'e gider",
   "undo": "Geri al",
-  "unhide": "Gizleme",
-  "unhideToAlbum": "Albümü gizleme",
+  "unhide": "Göster",
+  "unhideToAlbum": "Albümde göster",
   "unhiding": "Gösteriliyor...",
   "unhidingFilesToAlbum": "Albümdeki dosyalar gösteriliyor",
   "unimportant": "Önemsiz",

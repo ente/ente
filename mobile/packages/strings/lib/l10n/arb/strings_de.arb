@@ -1663,7 +1663,7 @@
       }
     }
   },
-  "failedToRefreshStripeSubscription": "Abo konnte nicht verlängert werden",
+  "failedToRefreshStripeSubscription": "Abo konnte nicht aktualisiert werden",
   "failedToRenew": "Erneuern fehlgeschlagen",
   "failedToSaveFilesOffline": "{count, plural, one{{count} Datei konnte nicht offline gespeichert werden} other{{count} Dateien konnten nicht offline gespeichert werden}}",
   "@failedToSaveFilesOffline": {

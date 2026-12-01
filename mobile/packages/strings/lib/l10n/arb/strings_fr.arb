@@ -2907,7 +2907,7 @@
     }
   },
   "recoveryInitiated": "Récupération initiée",
-  "recoveryInitiatedDesc": "Vous pourrez accéder au compte d'ici {days} jours. Une notification sera envoyée à {email}.",
+  "recoveryInitiatedDesc": "Vous pourrez accéder au compte après {days} jours. Une notification sera envoyée à {email}.",
   "@recoveryInitiatedDesc": {
     "placeholders": {
       "days": {
