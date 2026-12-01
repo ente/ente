@@ -35,7 +35,6 @@ class PipSession {
   static bool _isListening = false;
   static int _generation = 0;
 
-  // Register before starting so logout can cancel an in-flight start.
   static int willStart() {
     if (!_isListening) {
       _isListening = true;

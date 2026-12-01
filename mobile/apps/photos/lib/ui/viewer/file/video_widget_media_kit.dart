@@ -523,7 +523,6 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
     try {
       await player.pause();
       final playlist = await PipStream.playlistFor(widget.file, preview);
-      // Logging out disposes the viewer while the playlist loads.
       if (!mounted) return;
       final result = PipSession.isCancelled(start)
           ? PipStartResult.replaced

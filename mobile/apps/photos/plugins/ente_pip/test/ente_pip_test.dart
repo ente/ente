@@ -99,7 +99,6 @@ void main() {
   });
 
   test("a viewer reopened at the same path keeps its file", () async {
-    // iOS can give the reopened viewer the same temporary path.
     final video = tempVideo("same_path.mp4");
     EntePip.useFile(video.path);
     await startPip(video.path);

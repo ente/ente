@@ -102,8 +102,6 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
         }
     }
 
-    // MARK: - Starting
-
     private func start(arguments: Any?, result: @escaping FlutterResult) {
         guard let args = arguments as? [String: Any],
               let path = args["path"] as? String,
@@ -278,8 +276,6 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
         }
     }
 
-    // MARK: - Current video
-
     private func setCurrent(_ playback: Playback?) {
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
@@ -314,8 +310,6 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
         channel.invokeMethod("held", arguments: ["paths": Array(paths)])
     }
 
-    // MARK: - Player view
-
     // PiP requires a window-attached layer, kept behind Flutter until restore.
     private func preparePipController() -> AVPictureInPictureController? {
         if let pipController, playerView?.window != nil {
@@ -347,8 +341,6 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
             .flatMap { $0.windows }
         return windows.first { $0.isKeyWindow } ?? windows.first
     }
-
-    // MARK: - Hand-back
 
     private func beginHandBack() {
         guard let playerView, let superview = playerView.superview else { return }
@@ -530,7 +522,6 @@ private final class HLSStreamLoader: NSObject, AVAssetResourceLoaderDelegate {
         var rewritten = text
         var keys: [String: Data] = [:]
         let matches = Self.dataKeyURI.matches(in: text, range: NSRange(text.startIndex..., in: text))
-        // Replace from the end to keep earlier match ranges valid.
         for (index, match) in matches.enumerated().reversed() {
             guard let whole = Range(match.range, in: text),
                   let base64 = Range(match.range(at: 1), in: text),

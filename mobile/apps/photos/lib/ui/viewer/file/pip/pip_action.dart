@@ -24,7 +24,6 @@ class VideoPipController extends ValueNotifier<VideoPipState?> {
   }
 
   void clear(Object owner) {
-    // Teardown may arrive after the replacement publishes its action.
     if (!identical(_owner, owner)) return;
     _owner = null;
     value = null;

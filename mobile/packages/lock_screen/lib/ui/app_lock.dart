@@ -204,7 +204,6 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     }
   }
 
-  // Includes the time before the lock screen appears.
   bool get isHidingContent =>
       this._isLocked || (this._enabled && this._isInactive);
 
