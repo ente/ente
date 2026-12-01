@@ -17,7 +17,6 @@ import "package:photos/service_locator.dart";
 import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/services/machine_learning/ml_process_lock.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust;
-import "package:photos/utils/ml_util.dart";
 
 class RustMLDataDB implements IMLDataDB<int> {
   static final Logger _logger = Logger("MLDataDB");
@@ -155,12 +154,6 @@ class RustMLDataDB implements IMLDataDB<int> {
       (await store).faceIndexedFileIds(minimumMlVersion: minimumMlVersion);
 
   @override
-  Future<int> getFaceIndexedFileCount({
-    int minimumMlVersion = faceMlVersion,
-  }) async =>
-      (await store).getFaceIndexedFileCount(minimumMlVersion: minimumMlVersion);
-
-  @override
   Future<Map<String, int>> clusterIdToFaceCount() async =>
       (await store).clusterIdToFaceCount();
 
@@ -260,17 +253,6 @@ class RustMLDataDB implements IMLDataDB<int> {
       (await store).getPersonToClusterIds();
 
   @override
-  Future<Map<String, String>> getFaceIdToPersonIdForFaces(
-    Iterable<String> faceIDs,
-  ) async =>
-      (await store).getFaceIdToPersonIdForFaces(faceIds: faceIDs.toList());
-
-  @override
-  Future<Map<String, Set<String>>> getClusterIdToFaceIdsForPerson(
-    String personID,
-  ) async => (await store).getClusterIdToFaceIdsForPerson(personId: personID);
-
-  @override
   Future<Set<String>> getFaceIDsForPerson(String personID) async =>
       (await store).getFaceIdsForPerson(personId: personID);
 
@@ -310,10 +292,6 @@ class RustMLDataDB implements IMLDataDB<int> {
       (await store).removePerson(personId: personID);
 
   @override
-  Future<int> getErroredFaceCount() async =>
-      (await store).getErroredFaceCount();
-
-  @override
   Future<Set<int>> getErroredFileIDs() async {
     final db = await store;
     final fileIDs = await db.getErroredFileIds();
@@ -338,18 +316,6 @@ class RustMLDataDB implements IMLDataDB<int> {
   @override
   Future<void> deleteFaceIndexForFiles(List<int> fileIDs) async => (await store)
       .deleteFaceIndexForFiles(fileIds: Int64List.fromList(fileIDs));
-
-  @override
-  Future<int> getClusteredOrFacelessFileCount() async =>
-      (await store).getClusteredOrFacelessFileCount();
-
-  @override
-  Future<double> getClusteredToIndexableFilesRatio() async {
-    final int indexableFiles = await getIndexableFileCount();
-    final int clusteredFiles = await getClusteredOrFacelessFileCount();
-
-    return clusteredFiles / indexableFiles;
-  }
 
   @override
   Future<int> getUnclusteredFaceCount() async =>

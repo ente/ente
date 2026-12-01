@@ -517,13 +517,6 @@ impl MlStore {
         Ok(self.inner.db().face_indexed_file_ids(minimum_ml_version)?)
     }
 
-    pub fn get_face_indexed_file_count(&self, minimum_ml_version: i64) -> Result<i64, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_face_indexed_file_count(minimum_ml_version)?)
-    }
-
     pub fn get_cover_face_for_person(
         &self,
         recent_file_id: i64,
@@ -560,10 +553,6 @@ impl MlStore {
             .get_faces_for_file_ids(&file_ids, ml_version)?)
     }
 
-    pub fn get_errored_face_count(&self) -> Result<i64, MlDbError> {
-        Ok(self.inner.db().get_errored_face_count()?)
-    }
-
     pub fn get_errored_file_ids(&self) -> Result<Vec<i64>, MlDbError> {
         Ok(self
             .inner
@@ -594,10 +583,6 @@ impl MlStore {
 
     pub fn delete_face_index_for_files(&self, file_ids: Vec<i64>) -> Result<(), MlDbError> {
         Ok(self.inner.db().delete_face_index_for_files(&file_ids)?)
-    }
-
-    pub fn get_clustered_or_faceless_file_count(&self) -> Result<i64, MlDbError> {
-        Ok(self.inner.db().get_clustered_or_faceless_file_count()?)
     }
 
     pub fn get_unclustered_face_count(&self) -> Result<i64, MlDbError> {
@@ -771,26 +756,6 @@ impl MlStore {
 
     pub fn get_person_to_cluster_ids(&self) -> Result<HashMap<String, HashSet<String>>, MlDbError> {
         Ok(self.inner.db().get_person_to_cluster_ids()?)
-    }
-
-    pub fn get_face_id_to_person_id_for_faces(
-        &self,
-        face_ids: Vec<String>,
-    ) -> Result<HashMap<String, String>, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_face_id_to_person_id_for_faces(&face_ids)?)
-    }
-
-    pub fn get_cluster_id_to_face_ids_for_person(
-        &self,
-        person_id: String,
-    ) -> Result<HashMap<String, HashSet<String>>, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_cluster_id_to_face_ids_for_person(&person_id)?)
     }
 
     pub fn get_face_ids_for_person(&self, person_id: String) -> Result<HashSet<String>, MlDbError> {

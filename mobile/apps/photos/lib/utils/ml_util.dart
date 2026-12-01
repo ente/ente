@@ -735,10 +735,6 @@ bool _shouldDiscardRemoteEmbedding(FileDataEntity fileML) {
   return false;
 }
 
-Future<int> getIndexableFileCount() async {
-  return FilesDB.instance.remoteFileCount();
-}
-
 Future<String> getImagePathForML(EnteFile enteFile) async {
   String? imagePath;
 
