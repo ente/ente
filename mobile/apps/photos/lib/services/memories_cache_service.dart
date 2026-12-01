@@ -52,6 +52,11 @@ class MemoriesCacheService {
   static const _lastMemoriesCacheUpdateTimeKey = "lastMemoriesCacheUpdateTime";
   static const _showAnyMemoryKey = "memories.enabled";
   static const _shouldUpdateCacheKey = "memories.shouldUpdateCache";
+  static const _unwatchedSessionsKey = "memories.unwatchedSessions";
+  static const _unwatchedSessionsBeforeRefresh = 3;
+  static const _minCacheAgeBeforeUnwatchedRefresh = Duration(days: 1);
+  static const _minTimeAwayForNewSession = Duration(minutes: 30);
+  static const _minSessionDuration = Duration(seconds: 20);
   static const _tripMemoryCarryForwardLimit = kTripSurfaceSlots;
   static const _peopleMemoryTypesWithCurrentUser = {
     PeopleMemoryType.youAndThem,
@@ -76,6 +81,8 @@ class MemoriesCacheService {
 
   bool _isUpdatingMemories = false;
   bool get isUpdatingMemories => _isUpdatingMemories;
+
+  Timer? _sessionCountTimer;
 
   final _memoriesUpdateLock = Lock();
   final _memoriesGetLock = Lock();
@@ -196,6 +203,43 @@ class MemoriesCacheService {
             .microsecondsSinceEpoch;
   }
 
+  int get _unwatchedSessions => _prefs.getInt(_unwatchedSessionsKey) ?? 0;
+
+  void onAppOpened() {
+    _sessionCountTimer?.cancel();
+    final timeAway = AppLifecycleService.instance.foregroundedAt.difference(
+      DateTime.fromMicrosecondsSinceEpoch(
+        AppLifecycleService.instance.getLastAppOpenTime(),
+      ),
+    );
+    if (timeAway < _minTimeAwayForNewSession) {
+      return;
+    }
+    _sessionCountTimer = Timer(_minSessionDuration, () async {
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      await _prefs.setInt(_unwatchedSessionsKey, _unwatchedSessions + 1);
+      await updateCache();
+    });
+  }
+
+  void onMemoriesOpened() {
+    _sessionCountTimer?.cancel();
+    if (_prefs.containsKey(_unwatchedSessionsKey)) {
+      unawaited(_prefs.remove(_unwatchedSessionsKey));
+    }
+  }
+
+  bool _shouldRefreshUnwatchedMemories() {
+    final cacheAge = DateTime.now().difference(
+      DateTime.fromMicrosecondsSinceEpoch(lastMemoriesCacheUpdateTime),
+    );
+    return _unwatchedSessions >= _unwatchedSessionsBeforeRefresh &&
+        cacheAge >= _minCacheAgeBeforeUnwatchedRefresh &&
+        cacheAge < kMemoriesUpdateFrequency;
+  }
+
   bool _shouldInvalidateForDeletedFiles(EventType type) {
     if (type == EventType.deletedFromEverywhere || type == EventType.hide) {
       return true;
@@ -210,6 +254,7 @@ class MemoriesCacheService {
 
   Future markMemoryAsSeen(Memory memory, bool lastInList) async {
     memory.markSeen();
+    onMemoriesOpened();
     int? seenTimeKey;
     if (isLocalGalleryMode) {
       final localId = memory.file.localID;
@@ -967,8 +1012,12 @@ class MemoriesCacheService {
     return _memoriesUpdateLock.synchronized(() async {
       final forceInitialMemoriesRefresh =
           await _shouldForceInitialMemoriesRefresh();
+      final refreshUnwatched = _shouldRefreshUnwatchedMemories();
       final shouldUpdate =
-          _shouldUpdate || forced || forceInitialMemoriesRefresh;
+          _shouldUpdate ||
+          forced ||
+          forceInitialMemoriesRefresh ||
+          refreshUnwatched;
       if (!shouldUpdate) {
         _logger.info(
           "No update needed (shouldUpdate: $_shouldUpdate, forced: $forced, "
@@ -978,7 +1027,8 @@ class MemoriesCacheService {
       }
       _logger.info(
         "Updating memories cache (shouldUpdate: $_shouldUpdate, forced: "
-        "$forced, forceInitialMemoriesRefresh: $forceInitialMemoriesRefresh)",
+        "$forced, forceInitialMemoriesRefresh: $forceInitialMemoriesRefresh, "
+        "refreshUnwatched: $refreshUnwatched)",
       );
       _isUpdatingMemories = true;
       try {
@@ -988,7 +1038,10 @@ class MemoriesCacheService {
         w?.start();
         final oldCache = await _readCacheFromDisk();
         w?.log("gotten old cache");
-        final MemoriesCache newCache = _processOldCache(oldCache);
+        final MemoriesCache newCache = _processOldCache(
+          oldCache,
+          retireCurrentMemories: refreshUnwatched,
+        );
         w?.log("processed old cache");
         await _backfillInitialMemoriesNotification(newCache);
         final now = DateTime.now();
@@ -1261,6 +1314,7 @@ class MemoriesCacheService {
   Future<void> _cacheUpdated() async {
     _shouldUpdate = false;
     unawaited(_prefs.setBool(_shouldUpdateKey, false));
+    unawaited(_prefs.remove(_unwatchedSessionsKey));
     await _prefs.setInt(
       _lastCacheUpdateKey,
       DateTime.now().microsecondsSinceEpoch,
@@ -1295,7 +1349,10 @@ class MemoriesCacheService {
     });
   }
 
-  MemoriesCache _processOldCache(MemoriesCache? oldCache) {
+  MemoriesCache _processOldCache(
+    MemoriesCache? oldCache, {
+    bool retireCurrentMemories = false,
+  }) {
     final List<PeopleShownLog> peopleShownLogs = [];
     final List<ClipShownLog> clipShownLogs = [];
     final List<TripsShownLog> tripsShownLogs = [];
@@ -1354,6 +1411,20 @@ class MemoriesCacheService {
             clipShownLogs.add(ClipShownLog.fromOldCacheMemory(oldMemory));
           } else if (oldMemory.type == MemoryType.trips) {
             tripsShownLogs.add(TripsShownLog.fromOldCacheMemory(oldMemory));
+          }
+        } else if (retireCurrentMemories && oldMemory.shouldShowNow()) {
+          if (oldMemory.type == MemoryType.people) {
+            peopleShownLogs.add(
+              PeopleShownLog(
+                oldMemory.personID!,
+                oldMemory.peopleMemoryType!,
+                nowMicros,
+              ),
+            );
+          } else if (oldMemory.type == MemoryType.clip) {
+            clipShownLogs.add(
+              ClipShownLog(oldMemory.clipMemoryType!, nowMicros),
+            );
           }
         }
       }

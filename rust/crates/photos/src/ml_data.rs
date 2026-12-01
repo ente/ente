@@ -1,0 +1,843 @@
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
+
+use ente_core::crypto::{self, Header, Key, blob};
+use ente_core::{Session, b64, http};
+use flate2::read::MultiGzDecoder;
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+use serde_json::{Value, json};
+
+use crate::ml_db::{
+    CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceRow, try_file_id_from_face_id,
+};
+
+pub const FETCH_LIMIT: usize = 200;
+
+const DATA_TYPE: &str = "mldata";
+const DIFF_PAGE_SIZE: usize = 5000;
+const MAX_DATA_BYTES: usize = 4 * 1024 * 1024;
+const DEFAULT_BLUR: f64 = 10_000.0;
+const NO_FACE_DETECTION: &str =
+    r#"{"box":{"x":0.0,"y":0.0,"width":0.0,"height":0.0},"landmarks":[]}"#;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Http(#[from] http::Error),
+    #[error(transparent)]
+    Crypto(#[from] crypto::Error),
+    #[error(transparent)]
+    Base64(#[from] b64::DecodeError),
+    #[error("ML data could not be decompressed: {0}")]
+    Decompress(std::io::Error),
+    #[error("ML data is larger than {MAX_DATA_BYTES} bytes")]
+    TooLarge,
+    #[error("ML data is not valid: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("invalid ML data diff: {0}")]
+    InvalidDiff(&'static str),
+    #[error("ML data can be fetched for at most {FETCH_LIMIT} files at once, not {0}")]
+    TooManyFiles(usize),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub struct Page {
+    pub changes: Vec<Change>,
+    pub cursor: i64,
+    pub has_more: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub file_id: i64,
+    pub updated_at: i64,
+    pub deleted: bool,
+}
+
+#[derive(Default)]
+pub struct Fetched {
+    pub found: Vec<Sealed>,
+    pub missing: Vec<i64>,
+    pub failed: Vec<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sealed {
+    #[serde(rename = "fileID")]
+    pub file_id: i64,
+    encrypted_data: String,
+    decryption_header: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MlData {
+    pub file_id: i64,
+    pub faces: Option<Vec<FaceRow>>,
+    pub clip: Option<ClipEmbedding>,
+}
+
+pub async fn diff(session: &Session, since: i64) -> Result<Page> {
+    #[derive(Deserialize)]
+    struct Response {
+        diff: Option<Vec<Status>>,
+    }
+    let response: Response = http::retry(|| async {
+        session
+            .api
+            .post("/files/data/status-diff")
+            .json(&json!({ "lastUpdatedAt": since }))
+            .send()
+            .await?
+            .error_for_code()
+            .await?
+            .json()
+            .await
+    })
+    .await?;
+    page(response.diff.unwrap_or_default(), since)
+}
+
+pub async fn fetch(session: &Session, file_ids: &[i64]) -> Result<Fetched> {
+    #[derive(Deserialize)]
+    struct Response {
+        data: Option<Vec<Sealed>>,
+        #[serde(rename = "pendingIndexFileIDs")]
+        missing: Option<Vec<i64>>,
+        #[serde(rename = "errFileIDs")]
+        failed: Option<Vec<i64>>,
+    }
+    let mut seen = HashSet::new();
+    let file_ids: Vec<i64> = file_ids
+        .iter()
+        .copied()
+        .filter(|file_id| seen.insert(*file_id))
+        .collect();
+    if file_ids.len() > FETCH_LIMIT {
+        return Err(Error::TooManyFiles(file_ids.len()));
+    }
+    if file_ids.is_empty() {
+        return Ok(Fetched::default());
+    }
+    let response: Response = http::retry(|| async {
+        session
+            .api
+            .post("/files/data/fetch")
+            .json(&json!({ "fileIDs": file_ids, "type": DATA_TYPE }))
+            .send()
+            .await?
+            .error_for_code()
+            .await?
+            .json()
+            .await
+    })
+    .await?;
+    Ok(Fetched {
+        found: response.data.unwrap_or_default(),
+        missing: response.missing.unwrap_or_default(),
+        failed: response.failed.unwrap_or_default(),
+    })
+}
+
+impl Sealed {
+    pub fn open(&self, key: &Key) -> Result<MlData> {
+        let compressed = blob::decrypt(
+            &b64::decode(&self.encrypted_data)?,
+            &Header::try_from_slice(&b64::decode(&self.decryption_header)?)?,
+            key,
+        )?;
+        let mut json = Vec::new();
+        MultiGzDecoder::new(compressed.as_slice())
+            .take(MAX_DATA_BYTES as u64 + 1)
+            .read_to_end(&mut json)
+            .map_err(Error::Decompress)?;
+        if json.len() > MAX_DATA_BYTES {
+            return Err(Error::TooLarge);
+        }
+        MlData::from_json(self.file_id, &json)
+    }
+}
+
+impl MlData {
+    pub fn from_json(file_id: i64, json: &[u8]) -> Result<Self> {
+        let parts: HashMap<String, Box<RawValue>> = serde_json::from_slice(json)?;
+        let part =
+            |name: &str| -> Option<Value> { serde_json::from_str(parts.get(name)?.get()).ok() };
+        Ok(Self {
+            file_id,
+            faces: part("face").and_then(|face_index| face_rows(file_id, &face_index)),
+            clip: part("clip").and_then(|clip| clip_embedding(file_id, &clip)),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Status {
+    #[serde(rename = "fileID")]
+    file_id: i64,
+    #[serde(rename = "type")]
+    data_type: String,
+    is_deleted: bool,
+    updated_at: i64,
+}
+
+fn page(statuses: Vec<Status>, since: i64) -> Result<Page> {
+    if statuses.iter().any(|status| status.updated_at <= since) {
+        return Err(Error::InvalidDiff("status is not newer than the cursor"));
+    }
+    let has_more = statuses.len() >= DIFF_PAGE_SIZE;
+    let cursor = next_cursor(&statuses, since, has_more)?;
+    let changes = statuses
+        .into_iter()
+        .filter(|status| status.data_type == DATA_TYPE)
+        .map(|status| Change {
+            file_id: status.file_id,
+            updated_at: status.updated_at,
+            deleted: status.is_deleted,
+        })
+        .collect();
+    Ok(Page {
+        changes,
+        cursor,
+        has_more,
+    })
+}
+
+fn next_cursor(statuses: &[Status], since: i64, has_more: bool) -> Result<i64> {
+    let Some(newest) = statuses.iter().map(|status| status.updated_at).max() else {
+        return Ok(since);
+    };
+    if !has_more {
+        return Ok(newest);
+    }
+    if statuses.iter().all(|status| status.updated_at == newest) {
+        return Err(Error::InvalidDiff(
+            "a full page of statuses shares one timestamp",
+        ));
+    }
+    Ok(newest - 1)
+}
+
+struct RemoteFace {
+    face_id: String,
+    embedding: Vec<f64>,
+    score: f64,
+    blur: f64,
+    bounds: Bounds,
+    landmarks: Vec<Point>,
+}
+
+#[derive(Serialize)]
+struct Detection<'a> {
+    #[serde(rename = "box")]
+    bounds: Bounds,
+    landmarks: &'a [Point],
+}
+
+#[derive(Serialize)]
+struct Bounds {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+#[derive(Clone, Copy, Serialize)]
+struct Point {
+    x: f64,
+    y: f64,
+}
+
+fn face_rows(file_id: i64, face_index: &Value) -> Option<Vec<FaceRow>> {
+    let version = face_index.get("version")?.as_i64()?;
+    let width = face_index.get("width")?.as_i64()?;
+    let height = face_index.get("height")?.as_i64()?;
+    let remote_faces = face_index
+        .get("faces")?
+        .as_array()?
+        .iter()
+        .map(remote_face)
+        .collect::<Option<Vec<_>>>()?;
+    if version < FACE_ML_VERSION || has_placeholder_landmarks(&remote_faces) {
+        return None;
+    }
+    if remote_faces.is_empty() {
+        return Some(vec![no_face(file_id)]);
+    }
+    remote_faces
+        .into_iter()
+        .map(|face| face_row(file_id, face, width, height))
+        .collect()
+}
+
+fn remote_face(face: &Value) -> Option<RemoteFace> {
+    let detection = face.get("detection")?;
+    let bounds = detection.get("box")?;
+    Some(RemoteFace {
+        face_id: face.get("faceID")?.as_str()?.to_owned(),
+        embedding: numbers(face.get("embedding")?)?,
+        score: number(face, "score")?,
+        blur: number(face, "blur").unwrap_or(DEFAULT_BLUR),
+        bounds: Bounds {
+            x: number(bounds, "x").or_else(|| number(bounds, "xMin"))?,
+            y: number(bounds, "y").or_else(|| number(bounds, "yMin"))?,
+            width: number(bounds, "width")?,
+            height: number(bounds, "height")?,
+        },
+        landmarks: detection
+            .get("landmarks")?
+            .as_array()?
+            .iter()
+            .map(point)
+            .collect::<Option<_>>()?,
+    })
+}
+
+fn number(object: &Value, key: &str) -> Option<f64> {
+    object.get(key)?.as_f64()
+}
+
+fn numbers(values: &Value) -> Option<Vec<f64>> {
+    values.as_array()?.iter().map(Value::as_f64).collect()
+}
+
+fn point(value: &Value) -> Option<Point> {
+    Some(Point {
+        x: number(value, "x")?,
+        y: number(value, "y")?,
+    })
+}
+
+fn has_placeholder_landmarks(faces: &[RemoteFace]) -> bool {
+    !faces.is_empty()
+        && faces.iter().all(|face| {
+            !face.landmarks.is_empty() && face.landmarks.iter().all(|point| point.x == point.y)
+        })
+}
+
+fn no_face(file_id: i64) -> FaceRow {
+    FaceRow {
+        file_id,
+        face_id: format!("{file_id}_0_0_0_0"),
+        detection_json: NO_FACE_DETECTION.to_owned(),
+        embedding: Vec::new(),
+        score: 0.0,
+        blur: 0.0,
+        is_sideways: false,
+        image_height: 0,
+        image_width: 0,
+        ml_version: FACE_ML_VERSION,
+    }
+}
+
+fn face_row(file_id: i64, face: RemoteFace, width: i64, height: i64) -> Option<FaceRow> {
+    if try_file_id_from_face_id(&face.face_id) != Some(file_id) {
+        return None;
+    }
+    Some(FaceRow {
+        file_id,
+        is_sideways: is_sideways(&face.landmarks),
+        detection_json: serde_json::to_string(&Detection {
+            bounds: face.bounds,
+            landmarks: &face.landmarks,
+        })
+        .ok()?,
+        face_id: face.face_id,
+        embedding: face.embedding,
+        score: face.score,
+        blur: face.blur,
+        image_height: height,
+        image_width: width,
+        ml_version: FACE_ML_VERSION,
+    })
+}
+
+fn is_sideways(landmarks: &[Point]) -> bool {
+    let [left_eye, right_eye, nose, left_mouth, right_mouth, ..] = landmarks else {
+        return false;
+    };
+    let eye_distance_x = (right_eye.x - left_eye.x).abs();
+    let eye_distance_y = (right_eye.y - left_eye.y).abs();
+    let mouth_distance_y = (right_mouth.y - left_mouth.y).abs();
+    let upright = left_eye.y.max(right_eye.y) + 0.5 * eye_distance_y < nose.y
+        && nose.y + 0.5 * mouth_distance_y < left_mouth.y.min(right_mouth.y);
+    let nose_out_left = nose.x < left_eye.x.min(right_eye.x) - 0.5 * eye_distance_x
+        && nose.x < left_mouth.x.min(right_mouth.x);
+    let nose_out_right = nose.x > left_eye.x.max(right_eye.x) + 0.5 * eye_distance_x
+        && nose.x > left_mouth.x.max(right_mouth.x);
+    upright && (nose_out_left || nose_out_right)
+}
+
+fn clip_embedding(file_id: i64, clip: &Value) -> Option<ClipEmbedding> {
+    let version = clip.get("version")?.as_i64()?;
+    let embedding = numbers(clip.get("embedding")?)?;
+    (version >= CLIP_ML_VERSION).then_some(ClipEmbedding {
+        file_id,
+        embedding,
+        version,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use ente_core::crypto::SecretKey;
+    use ente_core::http::{ApiConfig, Auth};
+    use flate2::Compression;
+    use flate2::write::GzEncoder;
+    use mockito::{Matcher, Server};
+
+    use super::*;
+
+    const STRAIGHT: &str = r#"[{"x":0.3,"y":0.3},{"x":0.7,"y":0.3},{"x":0.5,"y":0.5},{"x":0.35,"y":0.7},{"x":0.65,"y":0.7}]"#;
+    const SIDEWAYS: &str = r#"[{"x":0.5,"y":0.3},{"x":0.6,"y":0.3},{"x":0.1,"y":0.5},{"x":0.45,"y":0.7},{"x":0.55,"y":0.7}]"#;
+
+    fn landmarks(points: &str) -> Value {
+        serde_json::from_str(points).unwrap()
+    }
+
+    fn face(face_id: &str, points: &str) -> Value {
+        json!({
+            "faceID": face_id,
+            "embedding": [0.5, -0.25],
+            "score": 0.9,
+            "blur": 120,
+            "detection": {
+                "box": {"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.4},
+                "landmarks": landmarks(points),
+            },
+        })
+    }
+
+    fn face_data(version: i64, faces: Vec<Value>) -> Value {
+        json!({"version": version, "client": "test", "width": 4000, "height": 3000, "faces": faces})
+    }
+
+    fn clip_data(version: i64) -> Value {
+        json!({"version": version, "client": "test", "embedding": [0.5, 0.25]})
+    }
+
+    fn decode(face: Value, clip: Value) -> MlData {
+        let json = json!({"face": face, "clip": clip}).to_string();
+        MlData::from_json(7, json.as_bytes()).unwrap()
+    }
+
+    fn gzip(plaintext: &[u8]) -> Vec<u8> {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(plaintext).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    fn sealed(file_id: i64, payload: &[u8], key: &Key) -> Sealed {
+        let encrypted = blob::encrypt(payload, key).unwrap();
+        Sealed {
+            file_id,
+            encrypted_data: b64::encode(&encrypted.encrypted_data),
+            decryption_header: b64::encode(encrypted.decryption_header.as_bytes()),
+        }
+    }
+
+    fn status(file_id: i64, data_type: &str, updated_at: i64, is_deleted: bool) -> Status {
+        Status {
+            file_id,
+            data_type: data_type.to_owned(),
+            is_deleted,
+            updated_at,
+        }
+    }
+
+    #[test]
+    fn reads_faces_and_clip_like_mobile() {
+        let sideways = json!({
+            "faceID": "7_b",
+            "embedding": [1],
+            "score": 1,
+            "detection": {
+                "box": {"xMin": 0.15, "yMin": 0.25, "width": 1, "height": 1},
+                "landmarks": landmarks(SIDEWAYS),
+            },
+        });
+        let data = decode(
+            face_data(1, vec![face("7_a", STRAIGHT), sideways]),
+            clip_data(1),
+        );
+        assert_eq!(data.file_id, 7);
+        assert_eq!(
+            data.faces.unwrap(),
+            [
+                FaceRow {
+                    file_id: 7,
+                    face_id: "7_a".to_owned(),
+                    detection_json: format!(
+                        r#"{{"box":{{"x":0.1,"y":0.2,"width":0.3,"height":0.4}},"landmarks":{STRAIGHT}}}"#
+                    ),
+                    embedding: vec![0.5, -0.25],
+                    score: 0.9,
+                    blur: 120.0,
+                    is_sideways: false,
+                    image_height: 3000,
+                    image_width: 4000,
+                    ml_version: FACE_ML_VERSION,
+                },
+                FaceRow {
+                    file_id: 7,
+                    face_id: "7_b".to_owned(),
+                    detection_json: format!(
+                        r#"{{"box":{{"x":0.15,"y":0.25,"width":1.0,"height":1.0}},"landmarks":{SIDEWAYS}}}"#
+                    ),
+                    embedding: vec![1.0],
+                    score: 1.0,
+                    blur: DEFAULT_BLUR,
+                    is_sideways: true,
+                    image_height: 3000,
+                    image_width: 4000,
+                    ml_version: FACE_ML_VERSION,
+                },
+            ]
+        );
+        assert_eq!(
+            data.clip,
+            Some(ClipEmbedding {
+                file_id: 7,
+                embedding: vec![0.5, 0.25],
+                version: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn a_file_without_faces_is_stored_as_faceless() {
+        let data = decode(face_data(2, Vec::new()), Value::Null);
+        assert_eq!(
+            data.faces,
+            Some(vec![FaceRow {
+                file_id: 7,
+                face_id: "7_0_0_0_0".to_owned(),
+                detection_json: NO_FACE_DETECTION.to_owned(),
+                embedding: Vec::new(),
+                score: 0.0,
+                blur: 0.0,
+                is_sideways: false,
+                image_height: 0,
+                image_width: 0,
+                ml_version: FACE_ML_VERSION,
+            }])
+        );
+        assert_eq!(data.clip, None);
+    }
+
+    #[test]
+    fn unusable_face_data_is_left_out_without_losing_clip() {
+        let placeholder = r#"[{"x":0.2,"y":0.2},{"x":0.4,"y":0.4}]"#;
+        let mut without_x = face("7_a", STRAIGHT);
+        without_x["detection"]["box"]
+            .as_object_mut()
+            .unwrap()
+            .remove("x");
+        let mut unscored = face("7_a", STRAIGHT);
+        unscored["score"] = json!("high");
+        let mut listed_box = face("7_a", STRAIGHT);
+        listed_box["detection"]["box"] = json!([0.1, 0.2, 0.3, 0.4]);
+        let mut listed_landmarks = face("7_a", STRAIGHT);
+        listed_landmarks["detection"]["landmarks"] = json!([[0.3, 0.3], [0.7, 0.3]]);
+        let mut fractional_version = face_data(1, vec![face("7_a", STRAIGHT)]);
+        fractional_version["version"] = json!(1.0);
+        let cases = [
+            ("array-shaped part", json!([1, 4000, 3000, []])),
+            (
+                "array-shaped face",
+                face_data(1, vec![json!(["7_a", [0.5], 0.9, 120])]),
+            ),
+            ("array-shaped box", face_data(1, vec![listed_box])),
+            (
+                "array-shaped landmarks",
+                face_data(1, vec![listed_landmarks]),
+            ),
+            ("score not a number", face_data(1, vec![unscored])),
+            ("fractional version", fractional_version),
+            ("older version", face_data(0, vec![face("7_a", STRAIGHT)])),
+            (
+                "placeholder landmarks",
+                face_data(1, vec![face("7_a", placeholder), face("7_b", placeholder)]),
+            ),
+            (
+                "another file's face",
+                face_data(1, vec![face("7_a", STRAIGHT), face("8_a", STRAIGHT)]),
+            ),
+            ("box without x", face_data(1, vec![without_x])),
+            (
+                "faces missing",
+                json!({"version": 1, "width": 1, "height": 1}),
+            ),
+            ("not an object", json!("faces")),
+        ];
+        for (name, face) in cases {
+            let data = decode(face, clip_data(1));
+            assert_eq!(data.faces, None, "{name}");
+            assert!(data.clip.is_some(), "{name}");
+        }
+
+        let mixed = decode(
+            face_data(1, vec![face("7_a", placeholder), face("7_b", STRAIGHT)]),
+            Value::Null,
+        );
+        assert_eq!(mixed.faces.map(|faces| faces.len()), Some(2));
+        let unmarked = decode(face_data(1, vec![face("7_a", "[]")]), Value::Null);
+        assert_eq!(unmarked.faces.map(|faces| faces.len()), Some(1));
+    }
+
+    #[test]
+    fn optional_numbers_fall_back_like_mobile() {
+        let mut lenient = face("7_a", STRAIGHT);
+        lenient["blur"] = json!("sharp");
+        lenient["detection"]["box"] = json!({"x": "left", "xMin": 0.15, "y": 0.2, "yMin": "top", "width": 0.3, "height": 0.4});
+        let faces = decode(face_data(1, vec![lenient]), Value::Null)
+            .faces
+            .unwrap();
+        assert_eq!(faces[0].blur, DEFAULT_BLUR);
+        assert_eq!(
+            faces[0].detection_json,
+            format!(
+                r#"{{"box":{{"x":0.15,"y":0.2,"width":0.3,"height":0.4}},"landmarks":{STRAIGHT}}}"#
+            )
+        );
+    }
+
+    #[test]
+    fn unusable_clip_data_is_left_out_without_losing_faces() {
+        for clip in [
+            clip_data(0),
+            json!({"version": 1, "embedding": "x"}),
+            json!({"version": 1, "embedding": [0.5, "x"]}),
+            json!({"embedding": [0.5]}),
+            json!([1, "test", [0.5, 0.25]]),
+        ] {
+            let data = decode(face_data(1, Vec::new()), clip.clone());
+            assert_eq!(data.clip, None, "{clip}");
+            assert!(data.faces.is_some(), "{clip}");
+        }
+        let json = json!({"face": face_data(1, Vec::new())}).to_string();
+        assert_eq!(MlData::from_json(7, json.as_bytes()).unwrap().clip, None);
+    }
+
+    #[test]
+    fn a_number_out_of_range_spoils_only_its_own_part() {
+        let face = face_data(1, Vec::new());
+        let clip = clip_data(1);
+        let spoiled_face = format!(r#"{{"face":{{"version":1e400,"faces":[]}},"clip":{clip}}}"#);
+        let data = MlData::from_json(7, spoiled_face.as_bytes()).unwrap();
+        assert_eq!(data.faces, None);
+        assert!(data.clip.is_some());
+
+        let spoiled_clip =
+            format!(r#"{{"face":{face},"clip":{{"version":1,"embedding":[1e400]}}}}"#);
+        let data = MlData::from_json(7, spoiled_clip.as_bytes()).unwrap();
+        assert!(data.faces.is_some());
+        assert_eq!(data.clip, None);
+
+        let spoiled_extra = format!(r#"{{"extra":-1e400,"face":{face},"clip":{clip}}}"#);
+        let data = MlData::from_json(7, spoiled_extra.as_bytes()).unwrap();
+        assert!(data.faces.is_some() && data.clip.is_some());
+    }
+
+    #[test]
+    fn ml_data_must_be_a_json_object() {
+        for json in ["[]", "\"face\"", "{", ""] {
+            assert!(
+                matches!(MlData::from_json(7, json.as_bytes()), Err(Error::Json(_))),
+                "{json}"
+            );
+        }
+        let empty = MlData::from_json(7, b"{}").unwrap();
+        assert_eq!((empty.faces, empty.clip), (None, None));
+    }
+
+    #[test]
+    fn sealed_data_opens_with_the_file_key_up_to_four_mebibytes() {
+        let key = Key::generate();
+        let json = json!({"face": face_data(1, Vec::new()), "clip": clip_data(1)}).to_string();
+        let expected = MlData::from_json(7, json.as_bytes()).unwrap();
+        assert_eq!(
+            sealed(7, &gzip(json.as_bytes()), &key).open(&key).unwrap(),
+            expected
+        );
+        let (head, tail) = json.split_at(json.len() / 2);
+        let members = [gzip(head.as_bytes()), gzip(tail.as_bytes())].concat();
+        assert_eq!(sealed(7, &members, &key).open(&key).unwrap(), expected);
+
+        assert!(matches!(
+            sealed(7, &gzip(json.as_bytes()), &key).open(&Key::generate()),
+            Err(Error::Crypto(_))
+        ));
+        assert!(matches!(
+            sealed(7, json.as_bytes(), &key).open(&key),
+            Err(Error::Decompress(_))
+        ));
+
+        let mut largest = b"{}".to_vec();
+        largest.resize(MAX_DATA_BYTES, b' ');
+        assert!(sealed(7, &gzip(&largest), &key).open(&key).is_ok());
+        largest.push(b' ');
+        assert!(matches!(
+            sealed(7, &gzip(&largest), &key).open(&key),
+            Err(Error::TooLarge)
+        ));
+        let padding = vec![b' '; MAX_DATA_BYTES - 1];
+        let overflowing_member = [gzip(b"{}"), gzip(&padding)].concat();
+        assert!(matches!(
+            sealed(7, &overflowing_member, &key).open(&key),
+            Err(Error::TooLarge)
+        ));
+    }
+
+    #[test]
+    fn sideways_needs_an_upright_face_with_the_nose_beyond_the_eyes() {
+        let points = |json: &str| -> Vec<Point> {
+            landmarks(json)
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|value| point(value).unwrap())
+                .collect()
+        };
+        assert!(is_sideways(&points(SIDEWAYS)));
+        assert!(!is_sideways(&points(STRAIGHT)));
+        let mirrored = r#"[{"x":0.4,"y":0.3},{"x":0.5,"y":0.3},{"x":0.9,"y":0.5},{"x":0.45,"y":0.7},{"x":0.55,"y":0.7}]"#;
+        assert!(is_sideways(&points(mirrored)));
+        let upside_down = r#"[{"x":0.5,"y":0.7},{"x":0.6,"y":0.7},{"x":0.1,"y":0.5},{"x":0.45,"y":0.3},{"x":0.55,"y":0.3}]"#;
+        assert!(!is_sideways(&points(upside_down)));
+        assert!(!is_sideways(&points(
+            r#"[{"x":0.5,"y":0.3},{"x":0.1,"y":0.5}]"#
+        )));
+    }
+
+    #[test]
+    fn diff_pages_keep_only_ml_data_and_advance_over_every_status() {
+        let empty = page(Vec::new(), 5).unwrap();
+        assert!(empty.changes.is_empty());
+        assert_eq!((empty.cursor, empty.has_more), (5, false));
+
+        let partial = page(
+            vec![
+                status(1, DATA_TYPE, 10, false),
+                status(2, "vid_preview", 12, false),
+                status(3, DATA_TYPE, 11, true),
+            ],
+            5,
+        )
+        .unwrap();
+        assert_eq!(
+            partial.changes,
+            [
+                Change {
+                    file_id: 1,
+                    updated_at: 10,
+                    deleted: false,
+                },
+                Change {
+                    file_id: 3,
+                    updated_at: 11,
+                    deleted: true,
+                },
+            ]
+        );
+        assert_eq!((partial.cursor, partial.has_more), (12, false));
+
+        let full: Vec<Status> = (0..DIFF_PAGE_SIZE as i64)
+            .map(|offset| status(offset, DATA_TYPE, 6 + offset, false))
+            .collect();
+        let full = page(full, 5).unwrap();
+        assert_eq!(full.changes.len(), DIFF_PAGE_SIZE);
+        assert_eq!(
+            (full.cursor, full.has_more),
+            (5 + DIFF_PAGE_SIZE as i64 - 1, true)
+        );
+
+        let tied = (0..DIFF_PAGE_SIZE as i64)
+            .map(|file_id| status(file_id, DATA_TYPE, 9, false))
+            .collect();
+        assert!(matches!(page(tied, 5), Err(Error::InvalidDiff(_))));
+        assert!(matches!(
+            page(vec![status(1, DATA_TYPE, 5, false)], 5),
+            Err(Error::InvalidDiff(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn fetch_asks_once_for_at_most_two_hundred_distinct_files() {
+        let mut server = Server::new_async().await;
+        let session = Session::new(
+            ApiConfig {
+                origin: server.url(),
+                client_package: Some("io.ente.photos".into()),
+                client_version: None,
+                user_agent: Some("ente-photos-tests".into()),
+                auth: Some(Auth::User("token".into())),
+            },
+            1,
+            Key::generate(),
+            Key::generate(),
+            SecretKey::generate(),
+        )
+        .unwrap();
+        let distinct: Vec<i64> = (1..=FETCH_LIMIT as i64).collect();
+        let full = server
+            .mock("POST", "/files/data/fetch")
+            .match_body(Matcher::Json(
+                json!({"fileIDs": distinct, "type": "mldata"}),
+            ))
+            .with_header("content-type", "application/json")
+            .with_body(
+                json!({
+                    "data": [{
+                        "fileID": 1,
+                        "type": "mldata",
+                        "encryptedData": "data",
+                        "decryptionHeader": "header",
+                        "updatedAt": 3,
+                    }],
+                    "pendingIndexFileIDs": [2],
+                    "errFileIDs": [3],
+                })
+                .to_string(),
+            )
+            .expect(1)
+            .create_async()
+            .await;
+        let nulls = server
+            .mock("POST", "/files/data/fetch")
+            .match_body(Matcher::Json(json!({"fileIDs": [5], "type": "mldata"})))
+            .with_header("content-type", "application/json")
+            .with_body(
+                json!({"data": null, "pendingIndexFileIDs": null, "errFileIDs": null}).to_string(),
+            )
+            .expect(1)
+            .create_async()
+            .await;
+
+        let repeated: Vec<i64> = distinct.iter().copied().chain([1, 200]).collect();
+        let fetched = fetch(&session, &repeated).await.unwrap();
+        let found: Vec<i64> = fetched.found.iter().map(|sealed| sealed.file_id).collect();
+        assert_eq!(found, [1]);
+        assert_eq!(fetched.missing, [2]);
+        assert_eq!(fetched.failed, [3]);
+
+        let empty = fetch(&session, &[5]).await.unwrap();
+        assert!(empty.found.is_empty() && empty.missing.is_empty() && empty.failed.is_empty());
+        let nothing = fetch(&session, &[]).await.unwrap();
+        assert!(
+            nothing.found.is_empty() && nothing.missing.is_empty() && nothing.failed.is_empty()
+        );
+        let too_many: Vec<i64> = (1..=FETCH_LIMIT as i64 + 1).collect();
+        assert!(matches!(
+            fetch(&session, &too_many).await,
+            Err(Error::TooManyFiles(201))
+        ));
+        full.assert_async().await;
+        nulls.assert_async().await;
+    }
+}
