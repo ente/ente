@@ -3,6 +3,7 @@ import { useWrapAsyncOperation } from "@/components/utils/use-wrap-async";
 import {
     Add01Icon,
     Cancel01Icon,
+    CancelCircleIcon,
     CheckListIcon,
     Edit02Icon,
     PinIcon,
@@ -19,6 +20,7 @@ import {
     deleteCGroup,
     ignoreCGroup,
     ignoreCluster,
+    ignorePeople,
     pinCGroup,
     renameCGroup,
     unpinCGroup,
@@ -34,6 +36,8 @@ interface PersonContextMenuProps {
     anchorPosition: ContextMenuPosition | undefined;
     onClose: () => void;
     people: Person[];
+    selectedPeople?: Person[];
+    onClearSelection?: () => void;
 }
 
 interface MenuAction {
@@ -49,6 +53,8 @@ export const PersonContextMenu: React.FC<PersonContextMenuProps> = ({
     anchorPosition,
     onClose,
     people,
+    selectedPeople = [],
+    onClearSelection,
 }) => {
     const { showMiniDialog } = useBaseContext();
 
@@ -71,7 +77,33 @@ export const PersonContextMenu: React.FC<PersonContextMenuProps> = ({
     if (!person) return null;
 
     const actions: MenuAction[] = [];
-    if (person.type == "cgroup") {
+    if (selectedPeople.length > 1) {
+        const count = selectedPeople.length;
+        actions.push(
+            {
+                label: t("ignore_people_count", { count }),
+                icon: UserBlock01Icon,
+                onClick: () =>
+                    showMiniDialog({
+                        title: t("ignore_people_confirm", { count }),
+                        message: t("ignore_people_confirm_message"),
+                        continue: {
+                            text: t("ignore"),
+                            color: "primary",
+                            action: async () => {
+                                await ignorePeople(selectedPeople);
+                                onClearSelection?.();
+                            },
+                        },
+                    }),
+            },
+            {
+                label: t("deselect_all"),
+                icon: CancelCircleIcon,
+                onClick: () => onClearSelection?.(),
+            },
+        );
+    } else if (person.type == "cgroup") {
         const cgroup = person.cgroup;
         actions.push(
             {
