@@ -704,8 +704,25 @@ const AdvancedSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
     );
 
     useEffect(() => {
-        void electron?.closeAction().then(setCloseAction);
-    }, [electron]);
+        if (!electron || !open) return;
+        const refreshCloseAction = () =>
+            void electron
+                .closeAction()
+                .then(setCloseAction)
+                .catch((e: unknown) =>
+                    log.error("Failed to read close action", e),
+                );
+        const refreshIfVisible = () => {
+            if (document.visibilityState == "visible") refreshCloseAction();
+        };
+        refreshCloseAction();
+        window.addEventListener("focus", refreshCloseAction);
+        document.addEventListener("visibilitychange", refreshIfVisible);
+        return () => {
+            window.removeEventListener("focus", refreshCloseAction);
+            document.removeEventListener("visibilitychange", refreshIfVisible);
+        };
+    }, [electron, open]);
 
     const updateCloseAction = (action: CloseAction) =>
         void electron
