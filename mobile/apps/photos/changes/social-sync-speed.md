@@ -1,0 +1,1 @@
+- Faster syncing of comments and reactions across many shared albums. (@Wraient)

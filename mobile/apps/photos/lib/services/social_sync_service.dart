@@ -1,3 +1,4 @@
+import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:logging/logging.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/event_bus.dart';
@@ -166,61 +167,66 @@ class SocialSyncService {
       bool hasNewComments = false;
       bool hasNewReactions = false;
 
-      for (final update in latestUpdates.updates) {
-        try {
-          final localCommentsSyncTime = await _db.getCommentsSyncTime(
-            update.collectionID,
-          );
-          final localReactionsSyncTime = await _db.getReactionsSyncTime(
-            update.collectionID,
-          );
+      final queue = SimpleTaskQueue(maxConcurrent: 4);
+      await Future.wait(
+        latestUpdates.updates.map(
+          (update) => queue.add(() async {
+            try {
+              final localCommentsSyncTime = await _db.getCommentsSyncTime(
+                update.collectionID,
+              );
+              final localReactionsSyncTime = await _db.getReactionsSyncTime(
+                update.collectionID,
+              );
 
-          final forceCommentsEqualSync = _shouldForceEqualSync(
-            _commentsEqualSeenCache,
-            _commentsEqualSyncedCache,
-            update.collectionID,
-            update.commentsUpdatedAt,
-            localCommentsSyncTime,
-          );
-          final forceReactionsEqualSync = _shouldForceEqualSync(
-            _reactionsEqualSeenCache,
-            _reactionsEqualSyncedCache,
-            update.collectionID,
-            update.reactionsUpdatedAt,
-            localReactionsSyncTime,
-          );
+              final forceCommentsEqualSync = _shouldForceEqualSync(
+                _commentsEqualSeenCache,
+                _commentsEqualSyncedCache,
+                update.collectionID,
+                update.commentsUpdatedAt,
+                localCommentsSyncTime,
+              );
+              final forceReactionsEqualSync = _shouldForceEqualSync(
+                _reactionsEqualSeenCache,
+                _reactionsEqualSyncedCache,
+                update.collectionID,
+                update.reactionsUpdatedAt,
+                localReactionsSyncTime,
+              );
 
-          final needsCommentsSync =
-              update.commentsUpdatedAt != null &&
-              (update.commentsUpdatedAt! > localCommentsSyncTime ||
-                  forceCommentsEqualSync);
-          final needsReactionsSync =
-              update.reactionsUpdatedAt != null &&
-              (update.reactionsUpdatedAt! > localReactionsSyncTime ||
-                  forceReactionsEqualSync);
+              final needsCommentsSync =
+                  update.commentsUpdatedAt != null &&
+                  (update.commentsUpdatedAt! > localCommentsSyncTime ||
+                      forceCommentsEqualSync);
+              final needsReactionsSync =
+                  update.reactionsUpdatedAt != null &&
+                  (update.reactionsUpdatedAt! > localReactionsSyncTime ||
+                      forceReactionsEqualSync);
 
-          if (needsCommentsSync || needsReactionsSync) {
-            await syncCollection(update.collectionID);
-            syncedCount++;
-            hasNewComments = hasNewComments || needsCommentsSync;
-            hasNewReactions = hasNewReactions || needsReactionsSync;
-          }
+              if (needsCommentsSync || needsReactionsSync) {
+                await syncCollection(update.collectionID);
+                syncedCount++;
+                hasNewComments = hasNewComments || needsCommentsSync;
+                hasNewReactions = hasNewReactions || needsReactionsSync;
+              }
 
-          if (update.anonProfilesUpdatedAt != null) {
-            final localAnonSyncTime = await _db.getAnonProfilesSyncTime(
-              update.collectionID,
-            );
-            if (update.anonProfilesUpdatedAt! > localAnonSyncTime) {
-              await syncAnonProfiles(update.collectionID);
+              if (update.anonProfilesUpdatedAt != null) {
+                final localAnonSyncTime = await _db.getAnonProfilesSyncTime(
+                  update.collectionID,
+                );
+                if (update.anonProfilesUpdatedAt! > localAnonSyncTime) {
+                  await syncAnonProfiles(update.collectionID);
+                }
+              }
+            } catch (e) {
+              _logger.warning(
+                'Failed to sync collection ${update.collectionID}, continuing',
+                e,
+              );
             }
-          }
-        } catch (e) {
-          _logger.warning(
-            'Failed to sync collection ${update.collectionID}, continuing',
-            e,
-          );
-        }
-      }
+          }),
+        ),
+      );
 
       _logger.info('Synced $syncedCount collections with new updates');
 
