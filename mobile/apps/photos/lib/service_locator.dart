@@ -6,7 +6,6 @@ import "package:package_info_plus/package_info_plus.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/core/network/endpoint_config.dart";
-import "package:photos/db/ml/db.dart";
 import "package:photos/events/ml_consent_changed_event.dart";
 import "package:photos/gateways/billing/billing_gateway.dart";
 import "package:photos/gateways/cast/cast_gateway.dart";
@@ -247,7 +246,7 @@ RustMemoriesComputer? _rustMemoriesComputer;
 RustMemoriesComputer get rustMemoriesComputer =>
     _rustMemoriesComputer ??= RustMemoriesComputer();
 MemoriesComputer get memoriesComputer {
-  if (flagService.rustMemories && MLDataDB.isRustBackend) {
+  if (flagService.rustMemories) {
     return rustMemoriesComputer;
   }
   return _dartMemoriesComputer ??= DartMemoriesComputer();

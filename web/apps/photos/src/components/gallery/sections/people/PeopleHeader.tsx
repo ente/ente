@@ -374,7 +374,7 @@ const ClusterPersonHeader: React.FC<ClusterPersonHeaderProps> = ({
 type AddPersonDialogProps = ModalVisibilityProps &
     Pick<PeopleHeaderProps, "people"> & { cluster: FaceCluster };
 
-const AddPersonDialog: React.FC<AddPersonDialogProps> = ({
+export const AddPersonDialog: React.FC<AddPersonDialogProps> = ({
     open,
     onClose,
     people,
@@ -685,7 +685,7 @@ const suggestionsDialogReducer: React.Reducer<
     }
 };
 
-const SuggestionsDialog: React.FC<SuggestionsDialogProps> = ({
+export const SuggestionsDialog: React.FC<SuggestionsDialogProps> = ({
     open,
     onClose,
     person,

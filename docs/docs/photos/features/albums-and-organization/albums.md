@@ -145,16 +145,16 @@ Learn more about [Map and location](/photos/features/search-and-discovery/map-an
 
 ## Sort albums
 
-Maintain order in your albums by arranging them by date or, on web and desktop, by filename.
+Maintain order in your albums by arranging photos by date (newest or oldest first) or by file name (A-Z or Z-A).
 
 ### On mobile
 
-![Sort album photos menu highlighted on Ente Photos mobile with newest first and oldest first](https://docs-assets.ente.com/screenshots/phone-album-sort-by-callout.png){width=320px}
-
 - Open the album
 - Tap the overflow menu (three dots) in the top right corner
-- Select **Sort by**
-- Choose **Newest first** or **Oldest first**
+- Select **Sort**
+- Choose **Newest first**, **Oldest first**, **A-Z** or **Z-A**
+
+![Sort photos sheet on Ente Photos mobile with Newest first, Oldest first, A-Z and Z-A options highlighted](https://docs-assets.ente.com/screenshots/phone-album-sort-by-v1371-callout.png){width=320px}
 
 ### On web / desktop
 

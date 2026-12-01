@@ -110,6 +110,13 @@ func (c *CollectionLinkController) CreateFile(ctx *gin.Context, file ente.File, 
 	file.OwnerID = collectionOwnerID
 	file.UpdationTime = time.Microseconds()
 	file.IsDeleted = false
+	file.ModerationStatus, file.AnonUserID = nil, nil
+	if collection.PublicURLs[0].RequireApproval {
+		anonUserID, _ := auth.GetPublicAnonUserID(ctx)
+		pending := ente.ModerationPending
+		file.ModerationStatus = &pending
+		file.AnonUserID = anonUserID
+	}
 	createdFile, err := c.FileController.Create(ctx, collectionOwnerID, file, ctx.Request.UserAgent(), app)
 	if err != nil {
 		return ente.File{}, stacktrace.Propagate(err, "")
@@ -160,6 +167,9 @@ func (c *CollectionLinkController) UpdateSharedUrl(ctx *gin.Context, req ente.Up
 	if req.EnableJoin != nil {
 		publicCollectionToken.EnableJoin = *req.EnableJoin
 	}
+	if req.RequireApproval != nil {
+		publicCollectionToken.RequireApproval = *req.RequireApproval
+	}
 	if req.MinRole != nil {
 		role := *req.MinRole
 		rolePtr := role
@@ -178,6 +188,7 @@ func (c *CollectionLinkController) UpdateSharedUrl(ctx *gin.Context, req ente.Up
 		EnableCollect:   publicCollectionToken.EnableCollect,
 		EnableComment:   publicCollectionToken.EnableComment,
 		EnableJoin:      publicCollectionToken.EnableJoin,
+		RequireApproval: publicCollectionToken.RequireApproval,
 		MinRole:         publicCollectionToken.MinRole,
 		PasswordEnabled: publicCollectionToken.PassHash != nil && *publicCollectionToken.PassHash != "",
 		Nonce:           publicCollectionToken.Nonce,
@@ -243,6 +254,7 @@ func (c *CollectionLinkController) GetPublicCollection(ctx *gin.Context, mustAll
 			MemLimit:        publicUrl.MemLimit,
 			OpsLimit:        publicUrl.OpsLimit,
 			EnableJoin:      publicUrl.EnableJoin,
+			RequireApproval: publicUrl.RequireApproval,
 		})
 	}
 	collection.PublicURLs = publicURLsWithLimitedInfo
@@ -253,6 +265,9 @@ func (c *CollectionLinkController) GetPublicCollection(ctx *gin.Context, mustAll
 		}
 		if !publicURLsWithLimitedInfo[0].EnableCollect {
 			return ente.Collection{}, stacktrace.Propagate(&ente.ErrPublicCollectDisabled, "")
+		}
+		if _, ok := auth.GetPublicAnonUserID(ctx); publicURLsWithLimitedInfo[0].RequireApproval && !ok {
+			return ente.Collection{}, stacktrace.Propagate(ente.ErrAuthenticationRequired, "moderated uploads need a guest identity")
 		}
 	}
 	return collection, nil

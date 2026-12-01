@@ -1,9 +1,12 @@
 import 'dart:io';
 
+import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:photos/app_mode.dart';
 import 'package:photos/core/configuration.dart';
+import 'package:photos/settings/local_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -81,5 +84,25 @@ void main() {
     expect(preferences.containsKey(Configuration.tokenKey), false);
     expect(config.getToken(), 'token');
     expect(secureValues[Configuration.tokenKey], 'token');
+  });
+
+  test('Local Gallery startup preserves its PIN lock', () async {
+    SharedPreferences.setMockInitialValues({
+      LockScreenSettings.keyAppLockSet: true,
+    });
+    const pinCredentials = {
+      LockScreenSettings.pin: 'pin-hash',
+      LockScreenSettings.saltKey: 'c2FsdA==',
+    };
+    FlutterSecureStorage.setMockInitialValues({
+      ...pinCredentials,
+      Configuration.keyKey: 'account-key',
+    });
+    final preferences = await SharedPreferences.getInstance();
+    await LocalSettings(preferences).setAppMode(AppMode.localGallery);
+
+    await Configuration.instance.init(preferences);
+
+    expect(await const FlutterSecureStorage().readAll(), pinCredentials);
   });
 }

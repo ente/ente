@@ -1,5 +1,3 @@
-import "dart:typed_data";
-
 import "package:photos/models/ml/clip.dart";
 import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
@@ -46,13 +44,11 @@ abstract class IMLDataDB<T> {
   Future<void> forceUpdateClusterIds(Map<String, String> faceIDToClusterID);
   Future<void> removeFaceIdToClusterId(Map<String, String> faceIDToClusterID);
   Future<void> removePerson(String personID);
-  Future<int> getTotalFaceCount();
   Future<int> getErroredFaceCount();
   Future<Set<T>> getErroredFileIDs();
   Future<void> pruneResolvedFaceErrorResults(List<T> fileIDs);
   Future<Set<T>> getFileIDsWithErrorResults(List<T> fileIDs);
   Future<void> deleteFaceIndexForFiles(List<T> fileIDs);
-  Future<void> deleteUnclusteredFaceIndexForFiles(List<T> fileIDs);
   Future<int> getClusteredOrFacelessFileCount();
   Future<double> getClusteredToIndexableFilesRatio();
   Future<int> getUnclusteredFaceCount();
@@ -82,7 +78,6 @@ abstract class IMLDataDB<T> {
   Future<Map<T, Set<String>>> getFileIdToClusterIDSetForCluster(
     Set<String> clusterIDs,
   );
-  Future<void> clusterSummaryUpdate(Map<String, (Uint8List, int)> summary);
   Future<void> deleteClusterSummary(String clusterID);
   Future<Map<String, String>> getClusterIDToPersonID();
   Future<void> dropClustersAndPersonTable({bool faces});
@@ -135,7 +130,6 @@ abstract class IMLDataDB<T> {
   Future<Map<int, PreviewInfo>> getFileIDsVidPreview();
   Future<Set<int>> getFileIDsWithFDData({DataType? type});
 
-  Future<int> getClipVectorizableFileCount({int minimumMlVersion});
   Future<Map<String, String>> getFaceIdToPersonIdForFaces(
     Iterable<String> faceIDs,
   );

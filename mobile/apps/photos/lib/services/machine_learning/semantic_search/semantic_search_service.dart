@@ -251,47 +251,7 @@ class SemanticSearchService {
     return results;
   }
 
-  // The persistent cache is only useful for queries repeated across app
-  // sessions. Use getMatchingFiles for user searches.
   Future<Map<String, List<int>>> getMatchingFileIDsForCommonQueries(
-    Map<String, double> queryToScore,
-  ) async {
-    if (MLDataDB.isRustBackend) {
-      return _getStoreMatchingFileIDsForCommonQueries(queryToScore);
-    }
-    final textEmbeddings = <String, List<double>>{};
-    final minimumSimilarityMap = <String, double>{};
-
-    for (final entry in queryToScore.entries) {
-      final query = entry.key;
-      final score = entry.value;
-      final textEmbedding = await textEmbeddingsCacheService.getEmbedding(
-        query,
-      );
-      textEmbeddings[query] = textEmbedding;
-      minimumSimilarityMap[query] = score;
-    }
-
-    final queryResults = await _getSimilarities(
-      textEmbeddings,
-      minimumSimilarityMap: minimumSimilarityMap,
-      maxResults: 0,
-    );
-
-    final result = <String, List<int>>{};
-    for (final entry in queryResults.entries) {
-      final query = entry.key;
-      final queryResult = entry.value;
-      final fileIDs = <int>[];
-      for (final result in queryResult) {
-        fileIDs.add(result.id);
-      }
-      result[query] = fileIDs;
-    }
-    return result;
-  }
-
-  Future<Map<String, List<int>>> _getStoreMatchingFileIDsForCommonQueries(
     Map<String, double> queryToScore,
   ) async {
     final mlDataDB = isLocalGalleryMode
@@ -339,19 +299,17 @@ class SemanticSearchService {
   Future<Map<String, List<QueryResult>>> _getSimilarities(
     Map<String, List<double>> textQueryToEmbeddingMap, {
     required Map<String, double> minimumSimilarityMap,
-    int? maxResults,
   }) async {
     if (await _canUseVectorDbForSearch()) {
       final startTime = DateTime.now();
       try {
-        final queryResults = await _computeApproxSimilaritiesWithVectorDb(
+        final queryResults = await _computeSimilaritiesWithVectorDb(
           textQueryToEmbeddingMap,
           minimumSimilarityMap,
-          maxResults: maxResults,
         );
         final endTime = DateTime.now();
         _logger.info(
-          "computingSimilarities (usearch approximate) took for ${textQueryToEmbeddingMap.length} queries " +
+          "computingSimilarities (vector index) took for ${textQueryToEmbeddingMap.length} queries " +
               (endTime.millisecondsSinceEpoch -
                       startTime.millisecondsSinceEpoch)
                   .toString() +
@@ -381,26 +339,19 @@ class SemanticSearchService {
     return queryResults;
   }
 
-  Future<Map<String, List<QueryResult>>> _computeApproxSimilaritiesWithVectorDb(
+  Future<Map<String, List<QueryResult>>> _computeSimilaritiesWithVectorDb(
     Map<String, List<double>> textQueryToEmbeddingMap,
-    Map<String, double> minimumSimilarityMap, {
-    int? maxResults,
-  }) async {
+    Map<String, double> minimumSimilarityMap,
+  ) async {
     final queryResults = <String, List<QueryResult>>{};
-    final bool shouldLimitResults = maxResults != null && maxResults > 0;
     for (final entry in textQueryToEmbeddingMap.entries) {
       final query = entry.key;
       final minimumSimilarity = minimumSimilarityMap[query]!;
       final textEmbedding = entry.value;
-      final results = await _vectorDB.searchSimilaritiesWithinThreshold(
+      queryResults[query] = await _vectorDB.searchSimilaritiesWithinThreshold(
         textEmbedding,
         minimumSimilarity,
       );
-      if (shouldLimitResults && results.length > maxResults) {
-        queryResults[query] = results.sublist(0, maxResults);
-      } else {
-        queryResults[query] = results;
-      }
     }
     return queryResults;
   }

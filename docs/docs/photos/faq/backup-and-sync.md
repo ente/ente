@@ -971,6 +971,8 @@ Toggle it under `Settings > Preferences > Advanced`.
 
 Toggle it under `Settings > Backup > Backup settings`.
 
+![Smart routing toggle highlighted in Backup settings on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-backup-smart-routing-callout.png){width=320px}
+
 Learn more about [why uploads might fail on desktop or web](/photos/faq/troubleshooting#faster-uploads).
 
 ### Why is my mobile app and desktop app not syncing? {#mobile-desktop-not-syncing}

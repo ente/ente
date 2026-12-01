@@ -1,3 +1,4 @@
+import type { ContextMenuPosition } from "@/components/FileContextMenu";
 import { sortPeople, type PeopleSortBy } from "@/utils/people-sort";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -16,11 +17,12 @@ import { UnstyledButton } from "ente-new/photos/components/UnstyledButton";
 import { thumbnailGridPadding } from "ente-new/photos/components/utils/thumbnail-grid-layout";
 import type { Person } from "ente-new/photos/services/ml/people";
 import { t } from "i18next";
-import { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import AutoSizer from "react-virtualized-auto-sizer";
 import { VariableSizeList, type ListChildComponentProps } from "react-window";
 import { PeopleEmptyState } from "../..";
 import { usePhotosNavigation } from "../../navigation/PhotosNavigationContext";
+import { PersonContextMenu } from "./PersonContextMenu";
 
 export const PeopleOverview = ({
     people,
@@ -55,6 +57,24 @@ export const PeopleOverview = ({
     const showMoreFacesButton = people.length > 0 && extraPeople.length > 0;
     const expandedPeople =
         showMoreFacesButton && showingAllPeople ? extraPeople : [];
+
+    const [contextMenu, setContextMenu] = useState<{
+        open: boolean;
+        personID: string;
+        position: ContextMenuPosition;
+    }>();
+    const contextMenuPerson = contextMenu
+        ? allPeople.find(({ id }) => id == contextMenu.personID)
+        : undefined;
+    const handlePersonContextMenu = useCallback(
+        (person: Person, position: ContextMenuPosition) =>
+            setContextMenu({ open: true, personID: person.id, position }),
+        [],
+    );
+    const handleCloseContextMenu = useCallback(
+        () => setContextMenu((value) => value && { ...value, open: false }),
+        [],
+    );
 
     return (
         <Stack
@@ -179,6 +199,8 @@ export const PeopleOverview = ({
                                         items,
                                         columns,
                                         onSelectPerson,
+                                        onPersonContextMenu:
+                                            handlePersonContextMenu,
                                         showingAllPeople,
                                         onToggleShowingAllPeople: () =>
                                             setShowingAllPeople(
@@ -195,6 +217,13 @@ export const PeopleOverview = ({
             ) : (
                 <PeopleEmptyState />
             )}
+            <PersonContextMenu
+                open={!!contextMenu?.open && !!contextMenuPerson}
+                person={contextMenuPerson}
+                anchorPosition={contextMenu?.position}
+                onClose={handleCloseContextMenu}
+                people={people}
+            />
         </Stack>
     );
 };
@@ -242,6 +271,10 @@ const PeopleRow = ({
     items: PeopleListItem[];
     columns: number;
     onSelectPerson: (id: string) => void;
+    onPersonContextMenu: (
+        person: Person,
+        position: ContextMenuPosition,
+    ) => void;
     showingAllPeople: boolean;
     onToggleShowingAllPeople: () => void;
 }>) => {
@@ -338,6 +371,13 @@ const PeopleRow = ({
                 <PersonButton
                     key={person.id}
                     onClick={() => data.onSelectPerson(person.id)}
+                    onContextMenu={(e: React.MouseEvent) => {
+                        e.preventDefault();
+                        data.onPersonContextMenu(person, {
+                            top: e.clientY,
+                            left: e.clientX,
+                        });
+                    }}
                 >
                     <ItemCard
                         TileComponent={Portrait}

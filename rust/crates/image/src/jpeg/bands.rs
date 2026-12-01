@@ -14,7 +14,7 @@ use zune_jpeg::{
 
 use super::{
     DECODER_BYTES, DECODER_BYTES_PER_COLUMN, END_OF_IMAGE, HEADER_PARSING_BYTES, METADATA_COPIES,
-    START_OF_IMAGE, ScanHeader, decoder_options, ended_early, jpeg_error, rows_rgb, stream_rows,
+    START_OF_IMAGE, ScanHeader, decode_rows, decoder_options, jpeg_error, rows_rgb,
 };
 use crate::{
     Dimensions, ImageResult, bounded::too_large, color_management::IccConverter,
@@ -118,7 +118,8 @@ fn decode_band(
     let skip = band.rows.start - layout.top(band.intervals.start);
     let kept = skip..skip + band.rows.len() as u32;
     let mut session = decoder.scanline_output();
-    let decoded = stream_rows(&mut session, decoded_row_bytes, |y, rows| {
+    let expected_rows = layout.top(band.intervals.end) - layout.top(band.intervals.start);
+    decode_rows(&mut session, decoded_row_bytes, expected_rows, |y, rows| {
         let count = (rows.len() / decoded_row_bytes) as u32;
         let first = y.max(kept.start);
         let last = (y + count).min(kept.end);
@@ -135,12 +136,7 @@ fn decode_band(
                 .copy_from_slice(&rgb);
         }
         Ok(())
-    })?;
-    if decoded != layout.top(band.intervals.end) - layout.top(band.intervals.start) {
-        return Err(ended_early());
-    }
-    session.finish().map_err(jpeg_error)?;
-    Ok(())
+    })
 }
 
 struct Band {
@@ -428,18 +424,15 @@ mod tests {
         let mut converter = IccConverter::new(profile);
         let mut rgb = Vec::new();
         let mut session = decoder.scanline_output();
-        let rows = stream_rows(
+        decode_rows(
             &mut session,
             usize::from(width) * color.num_components(),
+            height,
             |_, rows| {
                 rgb.extend_from_slice(&rows_rgb(rows, u32::from(width), color, &mut converter)?);
                 Ok(())
             },
         )?;
-        if rows != height {
-            return Err(ended_early());
-        }
-        session.finish().map_err(jpeg_error)?;
         Ok(rgb)
     }
 

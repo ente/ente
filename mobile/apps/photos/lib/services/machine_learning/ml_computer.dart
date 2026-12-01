@@ -1,17 +1,10 @@
 import 'dart:async';
-import "dart:typed_data" show Float32List;
 
-import "package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart"
-    show Uint64List;
 import "package:logging/logging.dart";
 import "package:photos/core/errors.dart";
-import "package:photos/db/ml/db.dart";
-import "package:photos/models/ml/vector.dart";
 import "package:photos/service_locator.dart" show isLocalGalleryMode;
-import "package:photos/services/machine_learning/ml_constants.dart";
 import "package:photos/services/machine_learning/ml_exceptions.dart";
 import "package:photos/services/machine_learning/ml_model_download_service.dart";
-import "package:photos/services/machine_learning/semantic_search/query_result.dart";
 import "package:photos/services/machine_learning/webgpu_execution_policy.dart";
 import "package:photos/src/rust/api/ml_indexing_api.dart" as rust_ml;
 import "package:photos/utils/isolate/isolate_operations.dart";
@@ -36,35 +29,16 @@ class MLComputer extends SuperIsolate {
   static final MLComputer instance = MLComputer._privateConstructor();
   factory MLComputer() => instance;
 
-  Future<(List<Uint64List>, List<Float32List>)> bulkVectorSearch(
-    List<Float32List> clipFloat32,
-    bool exact,
-  ) async {
-    try {
-      final result = await runInIsolate(IsolateOperation.bulkVectorSearch, {
-        "clipFloat32": clipFloat32,
-        "exact": exact,
-      });
-      return result;
-    } catch (e, s) {
-      _logger.severe("Could not run bulk vector search in MLComputer", e, s);
-      rethrow;
-    }
-  }
-
   Future<Map<int, List<(int, double)>>> bulkVectorSearchWithKeys(
     List<int> fileIDs, {
     required double maxDistance,
     required bool exact,
   }) async {
     try {
-      final result =
-          await runInIsolate(IsolateOperation.bulkVectorSearchWithKeys, {
-            "fileIDs": fileIDs,
-            "maxDistance": maxDistance,
-            "exact": exact,
-            "rustMlDb": MLDataDB.isRustBackend,
-          });
+      final result = await runInIsolate(
+        IsolateOperation.bulkVectorSearchWithKeys,
+        {"fileIDs": fileIDs, "maxDistance": maxDistance, "exact": exact},
+      );
       return result;
     } catch (e, s) {
       _logger.severe("Could not run bulk vector search in MLComputer", e, s);
@@ -127,62 +101,6 @@ class MLComputer extends SuperIsolate {
     } catch (e, s) {
       _clipTextWarmupFuture = null;
       _logger.warning("Clip text warmup failed in MLComputer", e, s);
-      rethrow;
-    }
-  }
-
-  Future<Map<String, List<QueryResult>>> computeBulkSimilarities(
-    Map<String, List<double>> textQueryToEmbeddingMap,
-    Map<String, double> minimumSimilarityMap,
-  ) async {
-    try {
-      final queryToResults =
-          await runInIsolate(IsolateOperation.computeBulkSimilarities, {
-                "textQueryToEmbeddingMap": textQueryToEmbeddingMap,
-                "minimumSimilarityMap": minimumSimilarityMap,
-              })
-              as Map<String, List<QueryResult>>;
-      return queryToResults;
-    } catch (e, s) {
-      _logger.severe(
-        "Could not bulk compare embeddings inside MLComputer isolate",
-        e,
-        s,
-      );
-      rethrow;
-    }
-  }
-
-  Future<void> cacheImageEmbeddings(List<EmbeddingVector> embeddings) async {
-    try {
-      await runInIsolate(IsolateOperation.setIsolateCache, {
-            'key': imageEmbeddingsKey,
-            'value': embeddings,
-          })
-          as bool;
-      _logger.info(
-        'Cached ${embeddings.length} image embeddings inside MLComputer',
-      );
-      return;
-    } catch (e, s) {
-      _logger.severe("Could not cache image embeddings in MLComputer", e, s);
-      rethrow;
-    }
-  }
-
-  Future<void> clearImageEmbeddingsCache() async {
-    try {
-      await runInIsolate(IsolateOperation.clearIsolateCache, {
-            'key': imageEmbeddingsKey,
-          })
-          as bool;
-      return;
-    } catch (e, s) {
-      _logger.severe(
-        "Could not clear image embeddings cache in MLComputer",
-        e,
-        s,
-      );
       rethrow;
     }
   }
