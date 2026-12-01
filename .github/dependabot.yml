@@ -21,9 +21,6 @@ updates:
       # Remove after migrating Space away from the baseUrl compiler option.
       - dependency-name: "typescript"
         versions: [">=7.0.0"]
-      # Remove after adapting existing code to the new lint rules.
-      - dependency-name: "typescript-eslint"
-        versions: [">=8.70.1"]
       # Remove after adapting test callbacks to the new setImmediate types.
       - dependency-name: "@types/node"
         versions: [">=26.6.2"]
