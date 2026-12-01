@@ -48,19 +48,51 @@ int compareByCaptureTime(
   return ascending ? result : -result;
 }
 
+const _captureTimeChunkSize = 2500;
+
 List<EnteFile> sortedByCaptureTime(
   List<EnteFile> files, {
   required bool ascending,
 }) {
-  final direction = ascending ? 1 : -1;
-  final captureTimes = Int64List(files.length);
-  final modificationTimes = Int64List(files.length);
-  for (var i = 0; i < files.length; i++) {
-    captureTimes[i] = direction * files[i].localCaptureTime;
-    modificationTimes[i] = direction * (files[i].modificationTime ?? 0);
+  final keys = _CaptureTimeSortKeys(files, ascending: ascending)
+    ..read(0, files.length);
+  return keys.sortedFiles();
+}
+
+Future<List<EnteFile>> sortedByCaptureTimeInChunks(
+  List<EnteFile> files, {
+  required bool ascending,
+}) async {
+  final keys = _CaptureTimeSortKeys(files, ascending: ascending);
+  for (var start = 0; start < files.length; start += _captureTimeChunkSize) {
+    if (start > 0) await Future<void>.delayed(Duration.zero);
+    keys.read(start, math.min(start + _captureTimeChunkSize, files.length));
   }
-  final order = _stableOrder(captureTimes, modificationTimes);
-  return [for (final index in order) files[index]];
+  return keys.sortedFiles();
+}
+
+class _CaptureTimeSortKeys {
+  _CaptureTimeSortKeys(this.files, {required bool ascending})
+    : _direction = ascending ? 1 : -1,
+      _captureTimes = Int64List(files.length),
+      _modificationTimes = Int64List(files.length);
+
+  final List<EnteFile> files;
+  final int _direction;
+  final Int64List _captureTimes;
+  final Int64List _modificationTimes;
+
+  void read(int start, int end) {
+    for (var i = start; i < end; i++) {
+      _captureTimes[i] = _direction * files[i].localCaptureTime;
+      _modificationTimes[i] = _direction * (files[i].modificationTime ?? 0);
+    }
+  }
+
+  List<EnteFile> sortedFiles() {
+    final order = _stableOrder(_captureTimes, _modificationTimes);
+    return [for (final index in order) files[index]];
+  }
 }
 
 Int32List _stableOrder(Int64List primary, Int64List secondary) {

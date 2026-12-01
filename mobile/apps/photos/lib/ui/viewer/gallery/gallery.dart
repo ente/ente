@@ -917,10 +917,12 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
       if (sortOrder.isFilename) {
         sortFilesByName(result.files, sortOrder);
       } else if (_groupType.timeGrouping()) {
-        result = FileLoadResult(
-          _sortedGalleryFiles(result.files),
-          result.hasMore,
+        final sortedFiles = await sortedByCaptureTimeInChunks(
+          result.files,
+          ascending: sortOrder.ascending,
         );
+        if (sortOrder != _sortOrder) return await _loadFiles();
+        result = FileLoadResult(sortedFiles, result.hasMore);
       }
 
       if (!result.hasMore) {
