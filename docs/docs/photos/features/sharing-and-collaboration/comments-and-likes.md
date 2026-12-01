@@ -46,7 +46,7 @@ You can like any photo or video in a shared album:
 2. Click the heart icon in the viewer
 3. Your like is added instantly
 
-![Heart like control highlighted in the photo viewer on Ente Photos web](https://docs-assets.ente.com/screenshots/web-comments-like-callout.png){width=720px}
+![Like button highlighted in the bottom-right corner of the photo viewer on Ente Photos web](https://docs-assets.ente.com/screenshots/web-comments-like-callout.png){width=720px}
 
 The heart icon fills in to show you've liked. Tap or click it again to remove your like.
 
@@ -57,7 +57,7 @@ To see who has liked a photo:
 - On mobile, long pressing the heart icon shows the likes and on web, right clicking does
 - You'll see names for Ente users and display names for anonymous likers from public links
 
-![Who liked panel listing Alex with ginger contact face and You for an outdoor shared photo on Ente Photos web](https://docs-assets.ente.com/screenshots/web-comments-who-liked.png){width=720px}
+![Likes panel listing You and alex@example.org for a shared picnic photo on Ente Photos web](https://docs-assets.ente.com/screenshots/web-comments-who-liked.png){width=720px}
 
 ## Commenting on photos and videos
 
@@ -78,7 +78,7 @@ To see who has liked a photo:
 3. The comments sidebar opens on the right
 4. Type your comment and press Enter or click send
 
-![Multi-party comments on a shared outdoor photo: Ente Photos mobile left with Alex ginger contact face and human comments, web right](https://docs-assets.ente.com/screenshots/duo-comments-panel.png){width=900px}
+![Comments on shared photos: Ente Photos mobile on the left, and the comments panel next to a picnic photo on Ente Photos web on the right](https://docs-assets.ente.com/screenshots/duo-comments-panel.png){width=900px}
 
 Your comment appears immediately for all album participants.
 
@@ -163,9 +163,9 @@ The display name is stored encrypted and associated with their browsing session 
 
 Album owners can control whether comments and likes are allowed on public links:
 
-1. Open album settings
-2. Go to "Manage public link"
-3. Toggle "Enable comments and likes"
+1. Open the album and open its share settings (the share icon)
+2. Open **Manage link** (on mobile, **Link settings**)
+3. Toggle **Comments and reactions** (on mobile, **Comment and react**)
 
 When disabled, comments and likes and their buttons are hidden from public link viewers.
 
@@ -200,6 +200,10 @@ The Feed feature provides a centralized view of all social activity across your 
 - Open the **Feed** tab
 - Scroll through recent social activity
 
+**On web/desktop:**
+
+- Click **Feed** in the navigation rail
+
 Feed is available on public albums.
 
 The feed updates in real-time as people interact with your shared content, making it easy to stay engaged with collaborative albums without checking each one individually.
@@ -226,6 +230,7 @@ To maintain performance and prevent abuse:
 
 - Full support for comments and likes
 - Can add, view, reply, like, and delete
+- Feed feature available
 
 ## Privacy and encryption
 

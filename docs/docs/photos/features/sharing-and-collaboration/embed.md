@@ -17,13 +17,13 @@ Embedding works per album, not per file. To embed one video/image, put it in its
 
 The simplest way to get the embed code is directly from Ente, whether you're on web or mobile:
 
-**On web:**
+**On web/desktop:**
 
-1. Open the album in [photos.ente.com](https://photos.ente.com)
-2. Open the album's sharing settings
-3. Create a public link (if you haven't already)
-4. Open the link settings ("Manage link")
-5. Click the "Copy embed HTML" button
+1. Open the album in the desktop app or [photos.ente.com](https://photos.ente.com)
+2. Click the share icon
+3. Click **Create public link** (if you haven't already)
+4. Click **Manage link**
+5. Click **Copy embed HTML**
 
 ![Copy embed HTML highlighted in the manage link panel on Ente Photos web](https://docs-assets.ente.com/screenshots/web-embed-copy-html-callout.png){width=720px}
 
