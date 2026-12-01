@@ -84,7 +84,7 @@ Create custom location labels to organize and find photos by place. Location tag
 
 Location tags work entirely on your device and are end-to-end encrypted.
 
-![Map view with location pins for photos on Ente Photos web](https://docs-assets.ente.com/screenshots/web-map-view.png){width=720px}
+![Your map on Ente Photos web with the Places list, the photo panel, and a photo pin on the map](https://docs-assets.ente.com/screenshots/web-map-view.png){width=720px}
 
 **Learn more:** [Map and location features](/photos/features/search-and-discovery/map-and-location)
 

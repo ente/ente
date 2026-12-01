@@ -36,9 +36,9 @@ Open `Settings` and use the toggle switch to turn the map feature on or off.
 
 **On desktop:**
 
-Open `Settings > Preferences > Advanced > Map` and toggle the map settings on or off.
+Open `Settings > Preferences` and turn **Map** on or off.
 
-![Map settings enabled on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-map-settings.png){width=720px}
+![Map toggle highlighted in Settings > Preferences on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-map-settings.png){width=720px}
 
 ### View photos on the map
 
@@ -48,14 +48,15 @@ Open `Settings > Preferences > Advanced > Map` and toggle the map settings on or
 2. Tap the globe icon (Your map) in the location section
 3. Explore your photos on the map
 
-**On web/desktop**
+**On web/desktop:**
 
-1. Click the globe icon in the top right of the header
-2. Browse your photos on the map
+1. Click **Map** in the navigation rail
+2. Select **Your map** to see all your photos, or a place such as **Paris** to jump to it
+3. Click a pin to see its photos in the side panel
 
-![Map view with location pins for photos on Ente Photos web](https://docs-assets.ente.com/screenshots/web-map-view.png){width=720px}
+![Your map on Ente Photos web with the Places list, the photo panel, and a photo pin on the map](https://docs-assets.ente.com/screenshots/web-map-view.png){width=720px}
 
-![Map view zoomed into a city cluster with photo list on Ente Photos web](https://docs-assets.ente.com/screenshots/web-map-view-cluster.png){width=720px}
+![Paris selected in Places on Ente Photos web with the map zoomed into the Paris pin](https://docs-assets.ente.com/screenshots/web-map-view-cluster.png){width=720px}
 
 **View a specific album on the map:**
 
@@ -116,9 +117,19 @@ Location tags are custom labels you create to organize photos by location. Unlik
 3. Select **Add Location**
 4. Enter the location name and define a radius
 
-![Photo info sidebar showing location map pin on Ente Photos web](https://docs-assets.ente.com/screenshots/web-info-location-add.png){width=720px}
+![Locations list with Add new and saved places on Ente Photos mobile](https://docs-assets.ente.com/screenshots/web-info-location-add.png){width=320px}
 
-![Add location dialog with map and search on Ente Photos web](https://docs-assets.ente.com/screenshots/web-add-location-exif.png){width=720px}
+![Add location screen with a name, radius slider, and the matching photos on Ente Photos mobile](https://docs-assets.ente.com/screenshots/web-add-location-exif.png){width=320px}
+
+Location tags are created on mobile. On web and desktop you can search with your existing location tags, and add or edit a photo's own location:
+
+1. Open the photo and click the info button, or select several photos and click **Edit location** in the selection bar
+2. In **Location**, click the edit (pencil) button, or **Add** if the photo has no location
+3. Search for a place or enter the latitude and longitude, then click **Save location**
+
+![Details panel on Ente Photos web showing the photo's location on a map with the edit button](https://docs-assets.ente.com/screenshots/web-photo-location-details.png){width=720px}
+
+![Edit location dialog on Ente Photos web with a place search result, map, and latitude and longitude fields](https://docs-assets.ente.com/screenshots/web-edit-location-dialog.png){width=720px}
 
 **From the search tab:**
 
