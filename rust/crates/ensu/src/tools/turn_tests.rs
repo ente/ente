@@ -184,7 +184,7 @@ fn naming_a_shown_task_requires_words_other_than_its_time() {
     ] {
         let db = db();
         for title in titles {
-            db.create_todo(*title, None).unwrap();
+            db.create_todo(title, None).unwrap();
         }
         let before = db.list_todos().unwrap();
         let mut chat = Chat::new(&db);
