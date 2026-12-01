@@ -106,11 +106,11 @@ Open `Settings > Free up space > Remove duplicates`, review the duplicates found
 
 **On desktop:**
 
-Open `Settings > Free up space > Deduplicate files`, review the duplicates found, and confirm to remove them.
+Open `Settings > Free up space > Duplicates`, review the duplicates found, and click **Delete** to remove them. Each group shows the albums the copies are in; deselect any group you want to keep.
 
 <div align="center">
 
-![Deduplicate files review on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-deduplicate-files.png){width=720px}
+![Duplicates review on Ente Photos desktop with copies grouped by album and the Delete 2 items button](https://docs-assets.ente.com/screenshots/desktop-deduplicate-files.png){width=720px}
 
 </div>
 
@@ -150,7 +150,7 @@ Open `Settings > Free up space > Similar images`, review each group of similar p
 
 **On desktop:**
 
-The "Similar images" feature is currently only available on mobile. Desktop only supports exact duplicate detection via `Settings > Free up space > Deduplicate files`.
+The "Similar images" feature is currently only available on mobile. Desktop only supports exact duplicate detection via `Settings > Free up space > Duplicates`.
 
 ### Album-linked similarity management
 
@@ -196,9 +196,9 @@ Open `Settings > Free up space > Large files` to see your largest files sorted b
 
 Open `Settings > Free up space > Large files` to see your largest files sorted by size.
 
-![Large files option highlighted under Free up space on Ente Photos web](https://docs-assets.ente.com/screenshots/web-free-up-large-files-callout.png){width=720px}
+![Large files highlighted under Free up space in Settings on Ente Photos web](https://docs-assets.ente.com/screenshots/web-free-up-large-files-callout.png){width=720px}
 
-![Large files browser with All Photos and Videos filters on Ente Photos web](https://docs-assets.ente.com/screenshots/web-large-files.png){width=720px}
+![Large files view on Ente Photos web with file sizes, the All, Photos, and Videos filters, and the Select all and Delete buttons](https://docs-assets.ente.com/screenshots/web-large-files.png){width=720px}
 
 From here you can:
 

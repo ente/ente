@@ -450,8 +450,8 @@ Use this method if you want to restore a large library, or if you prefer working
 **Step 1 — Export from Ente**
 
 1. Sign in to the Ente desktop app.
-2. Open the sidebar and choose **Export data**.
-3. Pick a destination folder and click **Start**.
+2. Open `Settings > Export data` and enter your password if asked.
+3. Click **Change Folder** to pick a destination folder, then click **Start export**.
 
 When the export finishes, each Live Photo appears as two files in the export folder — an image file (`.heic` or `.jpg`) and a paired video (`.mov`) — both sharing the same base filename (e.g. `IMG_1234.heic` and `IMG_1234.mov`).
 
@@ -718,7 +718,7 @@ This creates a one-way background sync from your computer to Ente, automating yo
 ### How do I set up watch folders? {#set-up-watch-folders}
 
 1. Open the Ente desktop app
-2. Click "Watch folders" in the sidebar
+2. Open `Settings > Watch folders`
 3. Click "Add folder" and select the folder you want to watch (or drag and drop it)
 4. If the folder has nested subfolders, choose between:
     - **Single album**: All files go into one Ente album
@@ -735,7 +735,7 @@ Yes! You can add as many watch folders as you need. Each folder can be configure
 - Each can have its own single/separate album setting
 - All watched folders sync simultaneously in the background
 
-To manage your watch folders, click "Watch folders" in the sidebar to see the list of all folders being watched.
+To manage your watch folders, open `Settings > Watch folders` to see the list of all folders being watched.
 
 ### What happens if I delete a file from my watched folder? {#delete-from-watched-folder}
 
@@ -762,7 +762,7 @@ If the move created separate copies, use the [duplicate-removal tool](#deduplica
 Yes, but stop watching the folder first. Watch folders keep Ente in sync with your computer, so if you delete a file while its folder is being watched, Ente removes it from the album and moves it to [Uncategorized](/photos/faq/albums-and-organization#uncategorized).
 
 1. Wait for all uploads to finish.
-2. Click **Watch folders** in the sidebar, then click **Stop watching** next to the folder and confirm with **Yes, stop**. Your uploaded photos stay in Ente.
+2. Open `Settings > Watch folders`, then click **Stop watching** next to the folder and confirm with **Yes, stop**. Your uploaded photos stay in Ente.
 3. Delete or reorganise the files on your computer.
 4. To keep syncing new photos, add an empty folder (or the same folder once it's cleared).
 
@@ -788,7 +788,7 @@ Do not rename the folder back. That repeats the same process. You can keep the n
 
 To restore the photos to albums:
 
-1. Open the desktop app and click **Watch folders** in the sidebar.
+1. Open the desktop app and open `Settings > Watch folders`.
 2. Click the **Stop watching** button next to the main watched folder, then **Yes, stop**. This does not delete any photos from Ente.
 3. Click **Add folder** and select the same main folder again.
 4. Choose the same option you used before, for example **Separate albums**.
@@ -834,7 +834,7 @@ While the app may work with network drives in some cases, we've found that netwo
 
 ### How do I stop watching a folder? {#stop-watching-folder}
 
-1. Click "Watch folders" in the sidebar
+1. Open `Settings > Watch folders`
 2. Find the folder you want to stop watching
 3. Click the **Stop watching** button next to that folder entry
 4. Confirm with **Yes, stop**
@@ -953,7 +953,7 @@ The sync happens automatically in the background when devices are connected to t
 
 ### What is "Smart routing"? {#what-is-faster-uploads}
 
-"Smart routing" (previously called "Faster uploads") routes your uploads through Cloudflare's network (`uploader.ente.com`) instead of sending them directly to Ente's storage backend.
+**Smart routing** (called "Faster uploads" in older versions) routes your uploads through Cloudflare's network (`uploader.ente.com`) instead of sending them directly to Ente's storage backend.
 
 Normally, your encrypted files are uploaded straight to the object storage server. With this option enabled, they go to the nearest Cloudflare edge node first, and Cloudflare's backbone network handles the final leg to storage. For most users - especially those geographically far from Ente's storage origin - this results in noticeably faster upload speeds, because the public internet leg of the journey is shorter.
 

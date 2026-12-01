@@ -37,10 +37,10 @@ The **Device** view shows folders from your phone and does not offer this Ente-a
 
 ### On web / desktop
 
-![New album dialog on Ente Photos web with album name field and Create button](https://docs-assets.ente.com/screenshots/web-album-create-dialog.png){width=720px}
+![New album dialog over the Albums view on Ente Photos web with the album name field and Create button](https://docs-assets.ente.com/screenshots/web-album-create-dialog.png){width=720px}
 
-- Click the All Albums button (down arrow) in the top right corner
-- Click the **New album** button
+- Click **Albums** in the navigation rail on the left
+- Click the **+** button next to the **Albums** heading, or the **New album** tile
 - Enter a name for your album
 - Click **Create** or press Enter
 
@@ -71,7 +71,7 @@ Renaming an Ente album does not rename the corresponding folder on your phone. I
 
 ### On web / desktop
 
-![Album overflow menu on Ente Photos web showing edit details sort by pin archive and share](https://docs-assets.ente.com/screenshots/web-album-overflow-menu.png){width=720px}
+![Album overflow menu on Ente Photos web showing Edit details, Sort by, Map, Pin album, Archive album, and Hide album](https://docs-assets.ente.com/screenshots/web-album-overflow-menu.png){width=720px}
 
 - Open the album
 - Click the overflow menu (three dots) in the top right corner
@@ -111,14 +111,14 @@ Select any photo you want to use as the cover for your album.
 
 ### On web / desktop
 
-![Select album cover photo dialog on Ente Photos web](https://docs-assets.ente.com/screenshots/web-album-cover-picker.png){width=720px}
+![Choose cover dialog on Ente Photos web with the current cover selected and the Set as cover button](https://docs-assets.ente.com/screenshots/web-album-cover-picker.png){width=720px}
 
-- Click the album you want to change
+- Open the album you want to change
 - Click the overflow menu (three dots) in the top right corner
 - Click **Edit details**
 - Click the green pencil icon on the bottom right of the photo
-- Select the image you want to use as the album cover
-- Click **Confirm**
+- Select the photo you want to use as the album cover
+- Click **Set as cover**
 
 ## View album photos on a map
 
@@ -139,7 +139,7 @@ Explore your album's memories based on their location.
 
 For **Favorites**, click the globe button in the album header instead.
 
-![Map view with location pins for photos on Ente Photos web](https://docs-assets.ente.com/screenshots/web-map-view.png){width=720px}
+![Album map on Ente Photos web with the album's photos in a side panel and a photo pin on the map](https://docs-assets.ente.com/screenshots/web-album-map.png){width=720px}
 
 Learn more about [Map and location](/photos/features/search-and-discovery/map-and-location) features.
 
@@ -158,12 +158,12 @@ Maintain order in your albums by arranging photos by date (newest or oldest firs
 
 ### On web / desktop
 
-![Sort album photos menu highlighted on Ente Photos web with newest first and oldest first](https://docs-assets.ente.com/screenshots/web-album-sort-by-callout.png){width=720px}
+![Sort by menu highlighted on Ente Photos web with Newest first, Oldest first, Filename (A–Z), and Filename (Z–A)](https://docs-assets.ente.com/screenshots/web-album-sort-by-callout.png){width=720px}
 
 - Open the album
 - Click the overflow menu (three dots) in the top right corner
 - Click **Sort by**
-- Select **Newest first** or **Oldest first**
+- Select **Newest first**, **Oldest first**, **Filename (A–Z)**, or **Filename (Z–A)**
 
 ## Pin albums
 
@@ -181,6 +181,10 @@ Keep your favorite albums at the top by pinning them for quick access.
 
 ![Pin album option highlighted in the Ente Photos web album overflow menu](https://docs-assets.ente.com/screenshots/web-album-overflow-pin-callout.png){width=720px}
 
+- Open the album
+- Click the overflow menu (three dots) in the top right corner
+- Click **Pin album** or **Unpin album**
+
 ## Remove a photo from an album on mobile
 
 You can remove a photo from an album, quick link, or Favorites without deleting it from Ente:
@@ -193,14 +197,16 @@ If you remove the photo from its last album, it moves to [Uncategorized](/photos
 
 ## Find albums on web and desktop
 
-![All Albums panel on Ente Photos web with search and filters for links shared received and empty](https://docs-assets.ente.com/screenshots/web-all-albums.png){width=720px}
+![Albums view on Ente Photos web with the album search field, the Ente group, and album covers](https://docs-assets.ente.com/screenshots/web-all-albums.png){width=720px}
 
-Open **All Albums** to search your album names or filter the list. The available filters include:
+Click **Albums** in the navigation rail to see all your albums. Use **Search in Albums** to find albums by name, or pick a group in the list on the left:
 
-- **Links** for albums created by quick links
+- **Ente** for albums you own
 - **Shared** for albums you shared with others
 - **Received** for albums shared with you
 - **Empty** for albums you own that aren't shared or archived and contain no photos or videos
+
+**Shared**, **Received**, and **Empty** appear only when you have albums of that kind. Albums created by quick links are in the **Links** view in the navigation rail.
 
 ## Empty albums
 
@@ -233,17 +239,17 @@ Bulk-deleting empty Ente albums does not turn off backup for their device folder
 
 **On web / desktop:**
 
-1. Open **All Albums**
-2. Select the **Empty** filter
+1. Click **Albums** in the navigation rail
+2. Select the **Empty** group
 3. Make sure the album search field is empty
-4. Click **Delete empty albums** at the bottom of the dialog
+4. Click the **Delete empty albums** button (trash icon) at the top right
 5. Confirm the deletion
 
-The **Empty** filter appears when you have at least 3 eligible empty albums. Only empty albums that you own and that are not shared or archived are deleted.
+The **Empty** group appears when you have at least 3 eligible empty albums. Only empty albums that you own and that are not shared or archived are deleted.
 
 ## Uploading nested folders from desktop {#preserving-folder-structure}
 
-![Ente Photos desktop import dialog choosing one album or separate albums for nested folders](https://docs-assets.ente.com/screenshots/desktop-import-albums-choice.png){width=720px}
+![Multiple folders detected dialog on Ente Photos desktop with the A single album and Separate albums options](https://docs-assets.ente.com/screenshots/desktop-import-albums-choice.png){width=720px}
 
 When you upload photos and videos from your computer using the desktop app - whether by dragging and dropping a folder or zip file, or by setting up [watch folders](/photos/features/backup-and-sync/watch-folders) - you can choose how to handle nested folder structures.
 

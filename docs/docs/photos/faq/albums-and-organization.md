@@ -414,7 +414,7 @@ Open `Settings > Backup > Free up space > Remove duplicates`, review the duplica
 
 **On desktop:**
 
-Open `Settings > Deduplicate files`, review the duplicates found, and confirm to remove them.
+Open `Settings > Free up space > Duplicates`, review the duplicates found, and confirm to remove them.
 
 This keeps one copy of each unique file and creates symlinks in all albums, freeing up storage while maintaining your album structure.
 
@@ -534,10 +534,9 @@ To restore photos deleted from your device on Android 11 and newer, select **Dev
 
 **On web/desktop:**
 
-- Open the sidebar menu
-- Click on "Trash"
+- Click **Albums** in the navigation rail and select **Trash**
 - Select the items to restore
-- Click the "Restore" button
+- Click the **Restore** button (clock icon) in the selection bar
 
 Restored photos will be moved to an album of choice.
 
