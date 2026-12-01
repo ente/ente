@@ -39,10 +39,10 @@ export const removePublicCollectionByKey = (collectionKey: string) => {
 
 const LocalString = z.string().nullish().transform(nullToUndefined);
 
-type LocalSavedPublicCollectionFilesEntry = {
+interface LocalSavedPublicCollectionFilesEntry {
     collectionUID: string;
     files: EnteFile[];
-};
+}
 
 export const savedPublicCollectionFiles = (accessToken: string): EnteFile[] => {
     const entry = pcfEntries().find((e) => e.collectionUID == accessToken);
@@ -51,9 +51,8 @@ export const savedPublicCollectionFiles = (accessToken: string): EnteFile[] => {
 
 const pcfEntries = () => {
     // Skip validation because parsing large file arrays is slow and we write these entries.
-    const entries = inMemoryStorage.getItem(
-        "public-collection-files",
-    ) as LocalSavedPublicCollectionFilesEntry[] | null;
+    const entries = inMemoryStorage.getItem("public-collection-files") as
+        LocalSavedPublicCollectionFilesEntry[] | null;
     return entries ?? [];
 };
 
