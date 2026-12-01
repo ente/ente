@@ -35,6 +35,22 @@ void main() {
         ),
         (
           const FileSystemException(
+            "Write failed",
+            "/a",
+            OSError("Disc quota exceeded", 69),
+          ),
+          69,
+        ),
+        (
+          const FileSystemException(
+            "Write failed",
+            "/a",
+            OSError("Disk quota exceeded", 122),
+          ),
+          122,
+        ),
+        (
+          const FileSystemException(
             "Open failed",
             "/x, errno = 28)",
             OSError("No such file", 2),

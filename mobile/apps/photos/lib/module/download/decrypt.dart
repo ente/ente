@@ -213,6 +213,15 @@ Future<File?> downloadAndDecrypt(
       );
     } catch (error, stackTrace) {
       fakeProgress?.stop();
+      if (isDeviceStorageFullError(error)) {
+        final partialDecrypted = File(decryptedFilePath);
+        if (await partialDecrypted.exists()) {
+          try {
+            await partialDecrypted.delete();
+          } catch (_) {}
+        }
+        rethrow;
+      }
       final metadata = await _fileMetadataForLogging(file, encryptedFilePath);
       _logger.severe(
         'Critical: $logPrefix failed to decrypt, ${metadata.log}',

@@ -238,11 +238,7 @@ Future<FileEncryptResult> chachaEncryptFileWithVerification(
           );
         }
       } catch (e) {
-        await inputFile.close();
-        await pendingWrite;
-        await outFile.close();
-        await destinationFile.delete();
-        if (e.toString().startsWith(kBitFlipErrorTag)) {
+        if (e.toString().contains(kBitFlipErrorTag)) {
           rethrow;
         }
         throw Exception(
@@ -354,6 +350,13 @@ Future<void> chachaDecryptFile(Map<String, dynamic> args) async {
   logger.info("Decrypting file of size " + sourceFileLength.toString());
 
   final inputFile = sourceFile.openSync(mode: FileMode.read);
+  final RandomAccessFile outFile;
+  try {
+    outFile = destinationFile.openSync(mode: FileMode.writeOnly);
+  } catch (_) {
+    inputFile.closeSync();
+    rethrow;
+  }
   int chunckIndex = 0;
   try {
     final pullState = Sodium.cryptoSecretstreamXchacha20poly1305InitPull(
@@ -376,10 +379,11 @@ Future<void> chachaDecryptFile(Map<String, dynamic> args) async {
         buffer,
         null,
       );
-      await destinationFile.writeAsBytes(pullResult.m, mode: FileMode.append);
+      await outFile.writeFrom(pullResult.m);
       tag = pullResult.tag;
     }
-    inputFile.closeSync();
+    await inputFile.close();
+    await outFile.close();
 
     logger.info(
       "ChaCha20 Decryption time: " +
@@ -387,6 +391,20 @@ Future<void> chachaDecryptFile(Map<String, dynamic> args) async {
               .toString(),
     );
   } catch (e) {
+    try {
+      await inputFile.close();
+    } catch (_) {}
+    try {
+      await outFile.close();
+    } catch (_) {}
+    if (await destinationFile.exists()) {
+      try {
+        await destinationFile.delete();
+      } catch (_) {}
+    }
+    if (e is FileSystemException) {
+      rethrow;
+    }
     throw Exception(
       "at chunk $chunckIndex for $sourceFileLength bytes with err $e",
     );
@@ -661,6 +679,7 @@ class CryptoUtil {
     args["key"] = key;
     return _computer
         .compute(chachaDecryptFile, param: args, taskName: "decryptFile")
+        .unwrapExceptionInComputer()
         .catchError((e) {
           if (e.toString().contains(kStreamPullError)) {
             throw StreamPullErr("decryptFile", e);

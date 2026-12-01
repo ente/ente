@@ -37,7 +37,7 @@ extension FutureErrorHandling<T> on Future<T> {
       final osError = RegExp(r'\(OS Error: .*, errno = (\d+)\)$');
       final code = int.tryParse(osError.firstMatch(msg)?.group(1) ?? '');
       if (msg.startsWith('FileSystemException') &&
-          (code == 28 || code == 112)) {
+          (code == 28 || code == 69 || code == 112 || code == 122)) {
         throw FileSystemException(msg, null, OSError(msg, code!));
       }
       throw e;
