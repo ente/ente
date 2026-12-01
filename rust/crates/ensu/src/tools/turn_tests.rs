@@ -412,6 +412,38 @@ fn a_completion_asks_when_another_task_fits_as_well() {
 }
 
 #[test]
+fn a_title_number_must_be_said_separately_from_a_time_or_date() {
+    for user in ["I called the client at 3:30", "I called the client on 3/12"] {
+        let db = db();
+        db.create_todo("Call client", None).unwrap();
+        db.create_todo("Call client 3", None).unwrap();
+        let before = db.list_todos().unwrap();
+        let result = Chat::new(&db).send(
+            user,
+            &[call(COMPLETE_TOOL, &[("task", text("Call client 3"))])],
+        );
+        assert!(
+            result
+                .reply
+                .text
+                .starts_with("Which one should I mark as done?\n"),
+            "{user}: {}",
+            result.reply.text
+        );
+        for title in ["Call client", "Call client 3"] {
+            assert!(
+                result
+                    .reply
+                    .text
+                    .contains(&format!(". {title} — no due date"))
+            );
+        }
+        assert_eq!(result.state.confirm, Confirm::None);
+        assert_eq!(db.list_todos().unwrap(), before);
+    }
+}
+
+#[test]
 fn named_completion_keeps_time_words_in_task_titles() {
     enum Reply {
         Applied,

@@ -169,12 +169,14 @@ fn completion_score<'a>(
     said_without_time: &[&'a str],
 ) -> (u8, Vec<&'a str>) {
     let title_words = content_words(title);
-    let level =
-        if !title_words.is_empty() && title_words.iter().all(|word| matches_word(word, said)) {
-            2
-        } else {
-            u8::from(super::refine::names_task(title, text))
-        };
+    let level = if !title_words.is_empty()
+        && title_words.iter().all(|word| matches_word(word, said))
+        && super::refine::says_task_numbers(title, text)
+    {
+        2
+    } else {
+        u8::from(super::refine::names_task(title, text))
+    };
     let hits = said_without_time
         .iter()
         .copied()

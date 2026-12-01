@@ -386,10 +386,14 @@ fn points_at_item(text: &str, items: &[&str], bare: bool) -> bool {
 }
 
 pub(super) fn names_task(task: &str, user_text: &str) -> bool {
-    let said = plain_words(user_text);
     mentions_task(task, user_text, &|word| {
         ordinal(word).is_some() || word == "last" || word.parse::<usize>().is_ok()
-    }) && plain_words(task)
+    }) && says_task_numbers(task, user_text)
+}
+
+pub(super) fn says_task_numbers(task: &str, user_text: &str) -> bool {
+    let said = plain_words(user_text);
+    plain_words(task)
         .iter()
         .all(|word| word.parse::<usize>().is_err() || said.contains(word))
 }
