@@ -3,9 +3,15 @@ import { CircularProgress, Stack, Typography } from "@mui/material";
 import type { ModalVisibilityProps } from "ente-base/components/utils/modal";
 import { thumbnailGridPadding } from "ente-new/photos/components/utils/thumbnail-grid-layout";
 import { t } from "i18next";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { NavigationSlide } from "./NavigationSlide";
+import { GalleryCornerControlsContext } from "./PhotosNavigationContext";
 import { useNavigationContentMotion } from "./use-navigation-content-motion";
+
+const gallerySectionTopPadding = {
+    xs: `${thumbnailGridPadding}px`,
+    md: "24px",
+};
 
 export interface GallerySectionPresentation {
     collapsed: boolean;
@@ -31,6 +37,7 @@ export const GallerySectionLayout = ({
 }) => {
     const { collapsed, mobile, reduceMotion, isFirstLoad, isOffline } =
         presentation;
+    const cornerControls = useContext(GalleryCornerControlsContext);
     const panelOpen = !!navigation && !collapsed;
     const contentRef = useNavigationContentMotion(
         `${mobile}-${panelOpen}`,
@@ -65,9 +72,7 @@ export const GallerySectionLayout = ({
                         flex: 1,
                         minWidth: 0,
                         minHeight: 0,
-                        pt: fullBleed
-                            ? 0
-                            : { xs: `${thumbnailGridPadding}px`, md: "36px" },
+                        pt: fullBleed ? 0 : gallerySectionTopPadding,
                         ...(!fullBleed && {
                             '&:has(> [role="toolbar"])': { pt: { md: "20px" } },
                         }),
@@ -81,7 +86,11 @@ export const GallerySectionLayout = ({
                         }),
                     })}
                 >
-                    {children}
+                    <GalleryCornerControlsContext
+                        value={fullBleed ? null : cornerControls}
+                    >
+                        {children}
+                    </GalleryCornerControlsContext>
                 </Stack>
                 {isFirstLoad && showFirstLoadStatus && (
                     <GalleryStatusMessage

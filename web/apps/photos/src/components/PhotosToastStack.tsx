@@ -16,15 +16,29 @@ const ToastStackContainer = createContext<(() => HTMLDivElement | null) | null>(
 export const PhotosToastStack = ({
     children,
     notificationProps,
+    hasFloatingUpload,
 }: PropsWithChildren<{
     notificationProps: ComponentProps<typeof Notification>;
+    hasFloatingUpload: boolean;
 }>) => {
     const stackRef = useRef<HTMLDivElement>(null);
     const container = useCallback(() => stackRef.current, []);
 
     return (
         <ToastStackContainer value={container}>
-            <ToastStack ref={stackRef}>
+            <ToastStack
+                ref={stackRef}
+                sx={
+                    hasFloatingUpload
+                        ? {
+                              bottom: {
+                                  xs: "calc(80px + env(safe-area-inset-bottom, 0px))",
+                                  sm: "92px",
+                              },
+                          }
+                        : undefined
+                }
+            >
                 <Notification {...notificationProps} sx={{ order: 1 }} />
             </ToastStack>
             {children}

@@ -36,6 +36,10 @@ export const PhotosNavigationContext = createContext<
     PhotosNavigationActions | undefined
 >(undefined);
 
+export const GalleryCornerControlsContext = createContext<HTMLElement | null>(
+    null,
+);
+
 export const usePhotosNavigation = (): PhotosNavigationActions => {
     const actions = useContext(PhotosNavigationContext);
     if (!actions) {

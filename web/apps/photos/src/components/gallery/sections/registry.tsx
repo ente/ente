@@ -6,6 +6,8 @@ import {
     User02Icon,
 } from "@hugeicons/core-free-icons";
 import type { HugeiconsIcon } from "@hugeicons/react";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
+import PlaceRoundedIcon from "@mui/icons-material/PlaceRounded";
 import { PseudoCollectionID } from "ente-new/photos/services/collection-summary";
 import { isMLSupported } from "ente-new/photos/services/ml";
 import { t } from "i18next";
@@ -49,6 +51,7 @@ export interface GallerySectionDefinition {
     rail?: {
         label: () => string;
         icon: ComponentProps<typeof HugeiconsIcon>["icon"];
+        selectedIcon?: ComponentType;
         available?: () => boolean;
         select?: (entry: SectionEntry) => void;
         selected?: (
@@ -180,7 +183,13 @@ export const gallerySections = {
         resolve: resolveLinksDestination,
         hasNavigation: true,
         enter: linksEntry,
-        rail: { label: () => t("links"), icon: Link04Icon },
+        rail: {
+            label: () => t("links"),
+            icon: Link04Icon,
+            selectedIcon: () => (
+                <LinkRoundedIcon sx={{ transform: "rotate(-45deg)" }} />
+            ),
+        },
     },
     places: {
         View: PlacesSection,
@@ -189,6 +198,7 @@ export const gallerySections = {
         rail: {
             label: () => t("map"),
             icon: Location01Icon,
+            selectedIcon: PlaceRoundedIcon,
             select: placesSelection,
             selected: placesSelected,
         },
