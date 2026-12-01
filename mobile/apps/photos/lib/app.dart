@@ -86,6 +86,9 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
     }
     WidgetsBinding.instance.addObserver(this);
     setupSubscription();
+    if (!_isPickerLaunch) {
+      memoriesCacheService.onAppOpened();
+    }
   }
 
   void setupSubscription() {
@@ -277,6 +280,7 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
       if (_wasPaused) {
         _wasPaused = false;
         unawaited(_reloadCachesUpdatedInBackground(lastAppOpenTime));
+        memoriesCacheService.onAppOpened();
       }
       SyncService.instance.sync();
       unawaited(BackgroundTasks.configure().catchError((Object _) {}));
