@@ -1202,7 +1202,7 @@ func convertRowsToFileId(rows *sql.Rows) ([]int64, error) {
 		}
 		fileIDs = append(fileIDs, fileID)
 	}
-	return fileIDs, nil
+	return fileIDs, rows.Err()
 }
 
 func (repo *CollectionRepository) TrashV3(ctx context.Context, collectionID int64) error {

@@ -112,10 +112,7 @@ func (c *CollectionLinkController) CreateFile(ctx *gin.Context, file ente.File, 
 	file.IsDeleted = false
 	file.ModerationStatus, file.AnonUserID = nil, nil
 	if collection.PublicURLs[0].RequireApproval {
-		anonUserID, ok := auth.GetPublicAnonUserID(ctx)
-		if !ok {
-			return ente.File{}, stacktrace.Propagate(ente.ErrAuthenticationRequired, "moderated uploads need a guest identity")
-		}
+		anonUserID, _ := auth.GetPublicAnonUserID(ctx)
 		pending := ente.ModerationPending
 		file.ModerationStatus = &pending
 		file.AnonUserID = anonUserID
@@ -268,6 +265,9 @@ func (c *CollectionLinkController) GetPublicCollection(ctx *gin.Context, mustAll
 		}
 		if !publicURLsWithLimitedInfo[0].EnableCollect {
 			return ente.Collection{}, stacktrace.Propagate(&ente.ErrPublicCollectDisabled, "")
+		}
+		if _, ok := auth.GetPublicAnonUserID(ctx); publicURLsWithLimitedInfo[0].RequireApproval && !ok {
+			return ente.Collection{}, stacktrace.Propagate(ente.ErrAuthenticationRequired, "moderated uploads need a guest identity")
 		}
 	}
 	return collection, nil

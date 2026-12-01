@@ -131,3 +131,23 @@ func TestVerifyAllFileIDsExistsInCollectionRejectsPendingRemove(t *testing.T) {
 		t.Fatalf("active membership in another collection rejected: %v", err)
 	}
 }
+
+func TestApprovePendingFilesKeepsAlbumVersionAhead(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	album := insertObjectTestCollection(t, db, owner)
+	pending := insertCollectionMembershipTestFiles(t, db, owner, 1)[0]
+	linkObjectTestFileToCollection(t, db, album, pending, owner)
+	_, err := db.Exec(`UPDATE collection_files SET moderation_status = 'PENDING' WHERE file_id = $1`, pending)
+	require.NoError(t, err)
+	var ahead int64
+	require.NoError(t, db.QueryRow(`UPDATE collections SET updation_time = $1 WHERE collection_id = $2 RETURNING updation_time`,
+		int64(1)<<60, album).Scan(&ahead))
+
+	require.NoError(t, collections.ApprovePendingFiles(t.Context(), album, []int64{pending}))
+
+	var albumVersion, fileVersion int64
+	require.NoError(t, db.QueryRow(`SELECT updation_time FROM collections WHERE collection_id = $1`, album).Scan(&albumVersion))
+	require.NoError(t, db.QueryRow(`SELECT updation_time FROM collection_files WHERE collection_id = $1 AND file_id = $2`, album, pending).Scan(&fileVersion))
+	require.Equal(t, ahead+1, albumVersion)
+	require.Equal(t, albumVersion, fileVersion)
+}

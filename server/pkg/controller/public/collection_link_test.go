@@ -44,7 +44,7 @@ func TestHandleAccountDeletionDeletesMemoryShares(t *testing.T) {
 	require.False(t, remainingShare.IsDeleted)
 }
 
-func TestCreateFileNeedsGuestIdentityWhenApprovalIsOn(t *testing.T) {
+func TestUploadsNeedGuestIdentityWhenApprovalIsOn(t *testing.T) {
 	testutil.WithServerRoot(t)
 	db := testutil.RequireTestDB(t)
 	testutil.ResetTables(t, db)
@@ -62,6 +62,14 @@ func TestCreateFileNeedsGuestIdentityWhenApprovalIsOn(t *testing.T) {
 	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 	ctx.Request = httptest.NewRequest("POST", "/public-collection/file", nil)
 	ctx.Set(auth.PublicAccessKey, ente.PublicAccessContext{CollectionID: collection.ID})
-	_, err = (&CollectionLinkController{CollectionRepo: collectionRepo}).CreateFile(ctx, ente.File{CollectionID: collection.ID}, ente.Photos)
+	controller := &CollectionLinkController{CollectionRepo: collectionRepo}
+	_, err = controller.CreateFile(ctx, ente.File{CollectionID: collection.ID}, ente.Photos)
 	require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
+	_, err = controller.GetPublicCollection(ctx, true)
+	require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
+	_, err = controller.GetPublicCollection(ctx, false)
+	require.NoError(t, err)
+	auth.SetPublicAnonUserID(ctx, "guest")
+	_, err = controller.GetPublicCollection(ctx, true)
+	require.NoError(t, err)
 }

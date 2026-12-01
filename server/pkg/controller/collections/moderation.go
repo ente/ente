@@ -27,7 +27,7 @@ func (c *CollectionController) RejectPendingFiles(ctx *gin.Context, req ente.Pen
 func (c *CollectionController) RemovePendingFile(ctx *gin.Context, fileID int64) error {
 	guestID, ok := auth.GetPublicAnonUserID(ctx)
 	if !ok {
-		return stacktrace.Propagate(ente.ErrPermissionDenied, "")
+		return stacktrace.Propagate(ente.ErrAuthenticationRequired, "")
 	}
 	collection, err := c.CollectionRepo.Get(auth.MustGetPublicAccessContext(ctx).CollectionID)
 	if err != nil {

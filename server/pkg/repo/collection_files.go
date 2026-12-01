@@ -205,14 +205,40 @@ func (repo *CollectionRepository) GetPendingFileIDs(ctx context.Context, collect
 }
 
 func (repo *CollectionRepository) ApprovePendingFiles(ctx context.Context, collectionID int64, fileIDs []int64) error {
-	_, err := repo.DB.ExecContext(ctx, `WITH approved AS (
-			UPDATE collection_files SET moderation_status = $1, updation_time = $2, created_at = $2
-			WHERE collection_id = $3 AND file_id = ANY ($4) AND NOT is_deleted AND moderation_status = $5
-			RETURNING file_id
-		)
-		UPDATE collections SET updation_time = $2 WHERE collection_id = $3 AND EXISTS (SELECT 1 FROM approved)`,
-		ente.ModerationApproved, time.Microseconds(), collectionID, pq.Array(fileIDs), ente.ModerationPending)
-	return stacktrace.Propagate(err, "")
+	tx, err := repo.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	defer tx.Rollback()
+	now := time.Microseconds()
+	rows, err := tx.QueryContext(ctx, `UPDATE collection_files SET moderation_status = $1, updation_time = $2, created_at = $2
+		WHERE collection_id = $3 AND file_id = ANY ($4) AND NOT is_deleted AND moderation_status = $5
+		RETURNING file_id`,
+		ente.ModerationApproved, now, collectionID, pq.Array(fileIDs), ente.ModerationPending)
+	if err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	approved, err := convertRowsToFileId(rows)
+	if err != nil || len(approved) == 0 {
+		return stacktrace.Propagate(err, "")
+	}
+	var committedTime int64
+	err = tx.QueryRowContext(ctx, `UPDATE collections
+		SET updation_time = GREATEST(updation_time + 1, $1)
+		WHERE collection_id = $2 AND is_deleted = FALSE
+		RETURNING updation_time`, now, collectionID).Scan(&committedTime)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ente.ErrCollectionDeleted
+	}
+	if err == nil && committedTime != now {
+		_, err = tx.ExecContext(ctx, `UPDATE collection_files SET updation_time = $1
+			WHERE collection_id = $2 AND file_id = ANY ($3)`,
+			committedTime, collectionID, pq.Array(approved))
+	}
+	if err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	return stacktrace.Propagate(tx.Commit(), "")
 }
 
 func (repo *CollectionRepository) GetCollectionsFilesCount(collectionID int64) (int64, error) {

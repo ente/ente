@@ -79,7 +79,7 @@ func TestModeratePendingFiles(t *testing.T) {
 		}
 		return ctx
 	}
-	require.ErrorIs(t, controller.RemovePendingFile(guestContext(""), removed), ente.ErrPermissionDenied)
+	require.ErrorIs(t, controller.RemovePendingFile(guestContext(""), removed), ente.ErrAuthenticationRequired)
 	require.ErrorIs(t, controller.RemovePendingFile(guestContext("guest"), otherGuests), ente.ErrNotFound)
 	status, isDeleted, _ = state(otherGuests)
 	require.Equal(t, ente.ModerationPending, *status)
