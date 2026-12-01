@@ -108,7 +108,9 @@ const main = () => {
     app.on("activate", () => mainWindow?.show());
 
     app.on("before-quit", () => {
-        if (mainWindow) saveWindowBounds(mainWindow);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            saveWindowBounds(mainWindow);
+        }
         allowWindowClose();
     });
 
@@ -348,8 +350,9 @@ const handleLinuxWindowClose = async (window: BrowserWindow) => {
 const applyCloseAction = (window: BrowserWindow, action: SavedCloseAction) => {
     if (action == "quit") {
         log.info("Quitting on window close");
-        // before-quit saves window bounds and allows the window to close.
-        app.quit();
+        // Quitting inside the close handler that called preventDefault makes
+        // Electron cancel the quit and quit again after the window is gone.
+        setImmediate(() => app.quit());
     } else {
         window.hide();
     }
