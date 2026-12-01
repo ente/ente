@@ -3,6 +3,7 @@ import "package:ente_ui/components/date_time_picker.dart";
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import "package:photos/models/file/file.dart";
+import "package:photos/models/metadata/capture_time.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/components/models/button_type.dart";
@@ -56,8 +57,8 @@ class _EditDateSheetState extends State<EditDateSheet> {
     } else if (widget.enteFiles.length > 1) {
       showSingleOrShiftChoice = true;
     }
-    final firstFileTime = DateTime.fromMicrosecondsSinceEpoch(
-      widget.enteFiles.first.creationTime!,
+    final firstFileTime = localFieldsFromWallClock(
+      widget.enteFiles.first.localCaptureTime,
     );
     startDate = firstFileTime;
     endDate = firstFileTime;
@@ -65,7 +66,7 @@ class _EditDateSheetState extends State<EditDateSheet> {
       if (file.creationTime == null) {
         continue;
       }
-      final fileTime = DateTime.fromMicrosecondsSinceEpoch(file.creationTime!);
+      final fileTime = localFieldsFromWallClock(file.localCaptureTime);
       if (fileTime.isBefore(startDate)) {
         startDate = fileTime;
       }
@@ -206,28 +207,19 @@ Future<DateTime> _editDates(
   DateTime newDate,
   DateTime? firstDateForShift,
 ) async {
-  if (firstDateForShift != null) {
-    final firstDateDiff = newDate.difference(firstDateForShift);
-    final filesToNewDates = <EnteFile, int>{};
-    for (final file in enteFiles) {
-      if (file.creationTime == null) {
-        continue;
-      }
-      final fileTime = DateTime.fromMicrosecondsSinceEpoch(file.creationTime!);
-      final newTime = fileTime.add(firstDateDiff);
-      filesToNewDates[file] = newTime.microsecondsSinceEpoch;
-    }
-    await editTime(context, filesToNewDates);
-  } else {
-    final filesToNewDates = <EnteFile, int>{};
-    for (final file in enteFiles) {
-      if (file.creationTime == null) {
-        continue;
-      }
-      filesToNewDates[file] = newDate.microsecondsSinceEpoch;
-    }
-    await editTime(context, filesToNewDates);
-  }
+  final newCaptureTime = wallClockFromLocalFields(
+    newDate,
+  ).microsecondsSinceEpoch;
+  final shift = firstDateForShift == null
+      ? null
+      : newCaptureTime -
+            wallClockFromLocalFields(firstDateForShift).microsecondsSinceEpoch;
+  final filesToCaptureTimes = <EnteFile, int>{
+    for (final file in enteFiles)
+      if (file.creationTime != null)
+        file: shift == null ? newCaptureTime : file.localCaptureTime + shift,
+  };
+  await editTime(context, filesToCaptureTimes);
   return newDate;
 }
 

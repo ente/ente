@@ -5,7 +5,6 @@ import "package:photos/ui/viewer/gallery/component/group/type.dart";
 void main() {
   group("week group range", () {
     test("includes Monday through the final microsecond of Sunday", () {
-      final monday = DateTime(2026, 8, 17);
       final nextMonday = DateTime(2026, 8, 24);
       final sundayFinalMicrosecond = nextMonday.subtract(
         const Duration(microseconds: 1),
@@ -16,8 +15,8 @@ void main() {
       );
 
       expect(range, (
-        monday.microsecondsSinceEpoch,
-        sundayFinalMicrosecond.microsecondsSinceEpoch,
+        DateTime.utc(2026, 8, 17).microsecondsSinceEpoch,
+        DateTime.utc(2026, 8, 24).microsecondsSinceEpoch - 1,
       ));
     });
   });

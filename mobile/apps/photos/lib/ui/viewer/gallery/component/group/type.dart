@@ -3,6 +3,7 @@ import "package:ente_strings/ente_strings.dart";
 import "package:flutter/widgets.dart";
 import "package:intl/intl.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/metadata/capture_time.dart";
 
 enum GroupType { day, week, month, size, year, none }
 
@@ -53,61 +54,40 @@ extension GroupTypeExtension on GroupType {
   bool showScrollbarDivisions() => timeGrouping();
 
   String getTitle(BuildContext context, EnteFile file) {
+    final date = file.localCaptureDateTime;
     if (this == GroupType.day) {
-      return _getDayTitle(context, file.creationTime!);
+      return _getDayTitle(context, date);
     } else if (this == GroupType.week) {
-      return _getWeekTitle(context, file.creationTime!);
+      return _getWeekTitle(context, date);
     } else if (this == GroupType.year) {
-      return _getYearTitle(context, file.creationTime!);
+      return _getYearTitle(context, date);
     } else if (this == GroupType.month) {
-      return _getMonthTitle(context, file.creationTime!);
+      return _getMonthTitle(context, date);
     } else {
       throw UnimplementedError("getTitle not implemented for $this");
     }
   }
 
   (int, int) getGroupRange(EnteFile file) {
-    switch (this) {
-      case GroupType.day:
-        final date = DateTime.fromMicrosecondsSinceEpoch(file.creationTime!);
-        final startOfDay = DateTime(date.year, date.month, date.day);
-        final endOfDay = DateTime(date.year, date.month, date.day + 1);
-        return (
-          startOfDay.microsecondsSinceEpoch,
-          endOfDay.microsecondsSinceEpoch - 1,
-        );
-      case GroupType.week:
-        final date = DateTime.fromMicrosecondsSinceEpoch(file.creationTime!);
-        final startOfWeek = startOfISOWeek(date);
-        final endOfWeek = startOfNextISOWeek(date);
-        return (
-          startOfWeek.microsecondsSinceEpoch,
-          endOfWeek.microsecondsSinceEpoch - 1,
-        );
-      case GroupType.month:
-        final date = DateTime.fromMicrosecondsSinceEpoch(file.creationTime!);
-        final startOfMonth = DateTime(date.year, date.month);
-        final endOfMonth = DateTime(date.year, date.month + 1);
-        return (
-          startOfMonth.microsecondsSinceEpoch,
-          endOfMonth.microsecondsSinceEpoch - 1,
-        );
-      case GroupType.year:
-        final date = DateTime.fromMicrosecondsSinceEpoch(file.creationTime!);
-        final startOfYear = DateTime(date.year);
-        final endOfYear = DateTime(date.year + 1);
-        return (
-          startOfYear.microsecondsSinceEpoch,
-          endOfYear.microsecondsSinceEpoch - 1,
-        );
-      default:
-        throw UnimplementedError("not implemented for $this");
-    }
+    final date = file.localCaptureDateTime;
+    final (DateTime start, DateTime end) = switch (this) {
+      GroupType.day => (
+        DateTime.utc(date.year, date.month, date.day),
+        DateTime.utc(date.year, date.month, date.day + 1),
+      ),
+      GroupType.week => (startOfISOWeek(date), startOfNextISOWeek(date)),
+      GroupType.month => (
+        DateTime.utc(date.year, date.month),
+        DateTime.utc(date.year, date.month + 1),
+      ),
+      GroupType.year => (DateTime.utc(date.year), DateTime.utc(date.year + 1)),
+      _ => throw UnimplementedError("not implemented for $this"),
+    };
+    return (start.microsecondsSinceEpoch, end.microsecondsSinceEpoch - 1);
   }
 
-  String _getDayTitle(BuildContext context, int timestamp) {
-    final date = DateTime.fromMicrosecondsSinceEpoch(timestamp);
-    final now = DateTime.now();
+  String _getDayTitle(BuildContext context, DateTime date) {
+    final now = wallClockNow();
     if (date.year == now.year && date.month == now.month) {
       if (date.day == now.day) {
         return context.strings.dayToday;
@@ -115,7 +95,7 @@ extension GroupTypeExtension on GroupType {
         return context.strings.dayYesterday;
       }
     }
-    if (date.year != DateTime.now().year) {
+    if (date.year != now.year) {
       return DateFormat.yMMMEd(
         Localizations.localeOf(context).languageCode,
       ).format(date);
@@ -126,9 +106,8 @@ extension GroupTypeExtension on GroupType {
     }
   }
 
-  String _getWeekTitle(BuildContext context, int timestamp) {
-    final date = DateTime.fromMicrosecondsSinceEpoch(timestamp);
-    final now = DateTime.now();
+  String _getWeekTitle(BuildContext context, DateTime date) {
+    final now = wallClockNow();
 
     final startOfWeek = startOfISOWeek(date);
     final nowStartOfWeek = startOfISOWeek(now);
@@ -138,13 +117,13 @@ extension GroupTypeExtension on GroupType {
     }
 
     final lastWeekStart = startOfISOWeek(
-      DateTime(now.year, now.month, now.day - 7),
+      DateTime.utc(now.year, now.month, now.day - 7),
     );
     if (startOfWeek == lastWeekStart) {
       return context.strings.lastWeek;
     }
 
-    final endOfWeek = DateTime(
+    final endOfWeek = DateTime.utc(
       startOfWeek.year,
       startOfWeek.month,
       startOfWeek.day + 6,
@@ -152,9 +131,8 @@ extension GroupTypeExtension on GroupType {
     return "${DateFormat.MMMd(Localizations.localeOf(context).languageCode).format(startOfWeek)} - ${DateFormat.MMMd(Localizations.localeOf(context).languageCode).format(endOfWeek)}, ${endOfWeek.year}";
   }
 
-  String _getMonthTitle(BuildContext context, int timestamp) {
-    final date = DateTime.fromMicrosecondsSinceEpoch(timestamp);
-    final now = DateTime.now();
+  String _getMonthTitle(BuildContext context, DateTime date) {
+    final now = wallClockNow();
 
     if (date.year == now.year && date.month == now.month) {
       return context.strings.thisMonth;
@@ -165,9 +143,8 @@ extension GroupTypeExtension on GroupType {
     ).format(date);
   }
 
-  String _getYearTitle(BuildContext context, int timestamp) {
-    final date = DateTime.fromMicrosecondsSinceEpoch(timestamp);
-    final now = DateTime.now();
+  String _getYearTitle(BuildContext context, DateTime date) {
+    final now = wallClockNow();
 
     if (date.year == now.year) {
       return context.strings.thisYear;

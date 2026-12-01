@@ -310,9 +310,7 @@ void main() {
         logs.where(
           (record) =>
               record.level == Level.SEVERE &&
-              record.message.contains(
-                "Failed to decode public metadata dimensions",
-              ),
+              record.message.contains("Failed to decode public metadata"),
         ),
         hasLength(1),
       );

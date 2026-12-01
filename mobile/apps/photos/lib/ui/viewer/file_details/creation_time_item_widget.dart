@@ -24,7 +24,7 @@ class _CreationTimeItemState extends State<CreationTimeItem> {
   @override
   Widget build(BuildContext context) {
     final colors = context.componentColors;
-    final dateTime = _dateTimeForDisplay(widget.file);
+    final dateTime = widget.file.localCaptureDateTime;
     final canEdit =
         (widget.file.ownerID == null ||
             widget.file.ownerID == widget.currentUserID) &&
@@ -63,29 +63,11 @@ class _CreationTimeItemState extends State<CreationTimeItem> {
       file,
     ], showHeader: false);
     if (newDate != null) {
-      widget.file.creationTime = newDate.microsecondsSinceEpoch;
+      final editedTime = widget.file.pubMagicMetadata?.editedTime;
+      if (editedTime != null) {
+        widget.file.creationTime = editedTime;
+      }
       setState(() {});
     }
-  }
-
-  DateTime _dateTimeForDisplay(EnteFile file) {
-    final editedTime = file.pubMagicMetadata?.editedTime;
-    if (editedTime != null && editedTime != 0) {
-      return DateTime.fromMicrosecondsSinceEpoch(
-        editedTime,
-        isUtc: true,
-      ).toLocal();
-    }
-
-    final dateTime = file.pubMagicMetadata?.dateTime;
-    if (dateTime != null && dateTime.isNotEmpty) {
-      final parsedDateTime = DateTime.tryParse(dateTime);
-      if (parsedDateTime != null) return parsedDateTime;
-    }
-
-    return DateTime.fromMicrosecondsSinceEpoch(
-      file.creationTime!,
-      isUtc: true,
-    ).toLocal();
   }
 }

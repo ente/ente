@@ -6,6 +6,7 @@ import 'package:photo_manager/photo_manager.dart';
 import 'package:photos/core/constants.dart';
 import 'package:photos/models/file/file_type.dart';
 import 'package:photos/models/location/location.dart';
+import "package:photos/models/metadata/capture_time.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/module/download/file_url.dart";
 
@@ -18,7 +19,14 @@ class EnteFile {
   String? localID;
   String? title;
   String? deviceFolder;
-  int? creationTime;
+  int? _creationTime;
+  int? get creationTime => _creationTime;
+
+  set creationTime(int? value) {
+    _creationTime = value;
+    _localCaptureTime = null;
+  }
+
   int? modificationTime;
   int? updationTime;
   int? addedTime;
@@ -60,27 +68,34 @@ class EnteFile {
     if (_pubMmdEncodedJson == value) return;
     _pubMmdEncodedJson = value;
     _pubMmd = null;
-    _dimensionsDecoded = false;
+    _galleryMetadataDecoded = false;
+    _localCaptureTime = null;
   }
 
   int pubMmdVersion = 0;
   PubMagicMetadata? _pubMmd;
   int _width = 0;
   int _height = 0;
-  bool _dimensionsDecoded = false;
+  String? _captureDateTime;
+  int? _editedTime;
+  bool _galleryMetadataDecoded = false;
+  int? _localCaptureTime;
 
   PubMagicMetadata? get pubMagicMetadata =>
       _pubMmd ??= PubMagicMetadata.fromEncodedJson(pubMmdEncodedJson ?? '{}');
 
   set pubMagicMetadata(PubMagicMetadata? val) {
     _pubMmd = val;
+    _localCaptureTime = null;
     if (val == null) {
-      _dimensionsDecoded = false;
+      _galleryMetadataDecoded = false;
       return;
     }
     _width = val.w ?? 0;
     _height = val.h ?? 0;
-    _dimensionsDecoded = true;
+    _captureDateTime = val.dateTime;
+    _editedTime = val.editedTime;
+    _galleryMetadataDecoded = true;
   }
 
   // in Version 1, live photo hash is stored as zip's hash.
@@ -210,25 +225,42 @@ class EnteFile {
   }
 
   int get height {
-    _decodeDimensions();
+    _decodeGalleryMetadata();
     return _height;
   }
 
   int get width {
-    _decodeDimensions();
+    _decodeGalleryMetadata();
     return _width;
   }
 
-  void _decodeDimensions() {
-    if (_dimensionsDecoded) return;
+  int get localCaptureTime {
+    return _localCaptureTime ??= _resolveLocalCaptureTime();
+  }
+
+  DateTime get localCaptureDateTime => wallClockDateTime(localCaptureTime);
+
+  int _resolveLocalCaptureTime() {
+    _decodeGalleryMetadata();
+    return resolveLocalCaptureTime(
+      dateTime: _captureDateTime,
+      editedTime: _editedTime,
+      creationTime: creationTime ?? 0,
+    );
+  }
+
+  void _decodeGalleryMetadata() {
+    if (_galleryMetadataDecoded) return;
     if (_pubMmd != null) {
       _width = _pubMmd!.w ?? 0;
       _height = _pubMmd!.h ?? 0;
+      _captureDateTime = _pubMmd!.dateTime;
+      _editedTime = _pubMmd!.editedTime;
     } else {
-      // Gallery layout only needs these two fields. Decode them without
-      // materializing and retaining PubMagicMetadata for every gallery file.
       _width = 0;
       _height = 0;
+      _captureDateTime = null;
+      _editedTime = null;
       try {
         final metadata = jsonDecode(pubMmdEncodedJson ?? '{}');
         if (metadata is Map<String, dynamic>) {
@@ -237,16 +269,22 @@ class EnteFile {
           _height =
               PubMagicMetadata.safeParseInt(metadata[heightKey], heightKey) ??
               0;
+          final dateTime = metadata[dateTimeKey];
+          _captureDateTime = dateTime is String ? dateTime : null;
+          _editedTime = PubMagicMetadata.safeParseInt(
+            metadata[editTimeKey],
+            editTimeKey,
+          );
         }
       } on FormatException catch (error, stackTrace) {
         _logger.severe(
-          "Failed to decode public metadata dimensions for file $tag",
+          "Failed to decode public metadata for file $tag",
           error,
           stackTrace,
         );
       }
     }
-    _dimensionsDecoded = true;
+    _galleryMetadataDecoded = true;
   }
 
   bool get hasDimensions {

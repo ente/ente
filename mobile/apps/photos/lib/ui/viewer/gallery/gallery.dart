@@ -316,7 +316,11 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
     if (widget.initialFiles != null &&
         !_sortOrderAsc &&
         !_sortOrder.isFilename) {
-      _onFilesLoaded(widget.initialFiles!);
+      _onFilesLoaded(
+        _groupType.timeGrouping()
+            ? _sortedGalleryFiles(widget.initialFiles!)
+            : widget.initialFiles!,
+      );
     }
 
     _loadFiles(limit: kInitialLoadLimit).then((result) async {
@@ -738,10 +742,7 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
         final updateFile = genIDToUploadedFiles[file.generatedID!];
         if (updateFile != null &&
             updateFile.localID == file.localID &&
-            areFromSameDay(
-              updateFile.creationTime ?? 0,
-              file.creationTime ?? 0,
-            )) {
+            _areFromSameCaptureDay(updateFile, file)) {
           final file = _allGalleryFiles[i];
           if (widget.selectedFiles != null) {
             widget.selectedFiles!.mutateFile(file, () {
@@ -788,11 +789,7 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
         continue;
       }
       final updateFile = genIDToUploadedFiles[file.generatedID!];
-      if (updateFile != null &&
-          areFromSameDay(
-            updateFile.creationTime ?? 0,
-            file.creationTime ?? 0,
-          )) {
+      if (updateFile != null && _areFromSameCaptureDay(updateFile, file)) {
         genIDToUploadedFiles.remove(file.generatedID!);
       } else {
         newAllGalleryFiles.add(file);
@@ -868,14 +865,20 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
     return merged;
   }
 
+  bool _areFromSameCaptureDay(EnteFile first, EnteFile second) {
+    final firstDate = first.localCaptureDateTime;
+    final secondDate = second.localCaptureDateTime;
+    return firstDate.year == secondDate.year &&
+        firstDate.month == secondDate.month &&
+        firstDate.day == secondDate.day;
+  }
+
+  List<EnteFile> _sortedGalleryFiles(List<EnteFile> files) {
+    return sortedByCaptureTime(files, ascending: _sortOrderAsc);
+  }
+
   int _compareGalleryFiles(EnteFile first, EnteFile second) {
-    var result = (first.creationTime ?? 0).compareTo(second.creationTime ?? 0);
-    if (result == 0) {
-      result = (first.modificationTime ?? 0).compareTo(
-        second.modificationTime ?? 0,
-      );
-    }
-    return _sortOrderAsc ? result : -result;
+    return compareByCaptureTime(first, second, ascending: _sortOrderAsc);
   }
 
   void _updateSwipeHelper() {
@@ -894,7 +897,7 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
     try {
       final sortOrder = _sortOrder;
       final startTime = DateTime.now().microsecondsSinceEpoch;
-      final result = await widget.asyncLoader(
+      var result = await widget.asyncLoader(
         galleryLoadStartTime,
         galleryLoadEndTime,
         limit: sortOrder.isFilename ? null : limit,
@@ -913,6 +916,11 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
 
       if (sortOrder.isFilename) {
         sortFilesByName(result.files, sortOrder);
+      } else if (_groupType.timeGrouping()) {
+        result = FileLoadResult(
+          _sortedGalleryFiles(result.files),
+          result.hasMore,
+        );
       }
 
       if (!result.hasMore) {

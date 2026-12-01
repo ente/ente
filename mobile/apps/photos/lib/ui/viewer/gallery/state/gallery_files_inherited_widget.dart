@@ -27,8 +27,8 @@ class GalleryFilesState extends InheritedWidget {
     int? oldest;
     int? newest;
     for (final file in _galleryFiles ?? const <EnteFile>[]) {
-      final time = file.creationTime;
-      if (time == null || time == 0) continue;
+      if (file.creationTime == null || file.creationTime == 0) continue;
+      final time = file.localCaptureTime;
       if (oldest == null || time < oldest) oldest = time;
       if (newest == null || time > newest) newest = time;
     }
