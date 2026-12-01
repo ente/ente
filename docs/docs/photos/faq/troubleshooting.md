@@ -605,7 +605,7 @@ You can also try opening photos.ente.com in an incognito or private window to ru
 
 After the upload finishes, click **Review items**, open **Failed**, and review the filenames and error status. Click **Retry failed uploads** to try those files again. Skipped items are not retryable failures; review the reason shown beside each filename to understand why it was skipped.
 
-![Failed upload details with the retry button](../migration/from-local-hard-disk/failed-upload-review.webp)
+![Upload details on Ente Photos desktop with failed files and the Retry failed uploads button](../migration/from-local-hard-disk/failed-upload-review.png)
 
 **On mobile:** Open `Settings > Backup` to see the backup status and any errors.
 

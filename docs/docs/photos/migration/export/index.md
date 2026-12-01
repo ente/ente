@@ -9,27 +9,25 @@ Please follow the following simple steps to keep a local copy of the photos and 
 
 1. Sign in to [our desktop app](https://ente.com/download/desktop), if you haven't done so already.
 
-    ![Ente - Sign in to export data](sign-in.png)
+2. Open `Settings > Export data`, and enter your password if asked.
 
-2. Open the side bar, and select the option to **Export Data**.
-
-    ![Ente - Export data](export-1.png)
+    ![Export data highlighted in Settings on Ente Photos desktop](export-1.png)
 
     ![Export data in Settings on Ente Photos desktop with the export folder, Change Folder, Continuous export, and Start export](https://docs-assets.ente.com/screenshots/desktop-export-data.png){width=720px}
 
-3. Choose the destination folder by clicking on three dots icon.
+3. Click **Change Folder** to choose the destination folder.
 
 <div align="center">
 
-![Ente - Select destination folder and start](export-2.png){width=400px}
+![Change Folder highlighted in Export data on Ente Photos desktop](export-2.png){width=720px}
 
 </div>
 
-4. Select the folder and then click on **Start**
+4. Click **Start export**. A progress bar shows how many items have been exported, and you can click **Stop** at any time.
 
 <div align="center">
 
-![Ente - Export in progress](export-3.png){width=400px}
+![Export in progress on Ente Photos desktop with items synced and the Stop button](export-3.png){width=720px}
 
 ![Start export highlighted in Export data on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-export-data-start-callout.png){width=720px}
 
@@ -39,23 +37,23 @@ Please follow the following simple steps to keep a local copy of the photos and 
 
 <div align="center">
 
-![Ente - Rexport](export-4.png){width=400px}
+![Finished export on Ente Photos desktop with the last export time, no pending items, and Resync](export-4.png){width=720px}
 
 </div>
 
-6. In case your download gets interrupted, Ente will resume from where it left off. Simply select **Export Data** again and click on **Resync**.
+6. In case your download gets interrupted, Ente will resume from where it left off. Open **Export data** again and click **Resync**.
 
 <div align="center">
 
-![Ente - Rexport](export-5.png){width=400px}
+![Resync highlighted in Export data on Ente Photos desktop](export-5.png){width=720px}
 
 </div>
 
-### Sync continuously
+### Export continuously
 
-You can switch on the toggle to **Sync continuously** to eliminate manual exports each time new photos are added to Ente. This feature automatically detects new files and runs exports accordingly. It also ensures that exported data reflects the latest album states with new files, moves, and deletions.
+You can turn on **Continuous export** to eliminate manual exports each time new photos are added to Ente. This feature automatically detects new files and runs exports accordingly. It also ensures that exported data reflects the latest album states with new files, moves, and deletions.
 
-![Ente - Continuous sync](continuous-sync.webp)
+![Continuous export turned on in Export data on Ente Photos desktop](continuous-sync.png){width=720px}
 
 ---
 
