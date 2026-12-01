@@ -89,15 +89,12 @@ const peopleEntry: NonNullable<GallerySectionDefinition["enter"]> = (actions) =>
 const peopleSelection: NonNullable<
     NonNullable<GallerySectionDefinition["rail"]>["select"]
 > = ({ navigation, mobile, open, closeDrawer, togglePanel, openPanel }) => {
-    if (!mobile) {
+    if (!navigation.overlay && navigation.destination.section === "people") {
+        togglePanel();
+    } else if (!mobile) {
         closeDrawer();
         open();
-    } else if (
-        !navigation.overlay &&
-        navigation.destination.section === "people"
-    )
-        togglePanel();
-    else if (open()) openPanel();
+    } else if (open()) openPanel();
 };
 const linksEntry: NonNullable<GallerySectionDefinition["enter"]> = (actions) =>
     actions.changeMode("links");
@@ -109,9 +106,14 @@ const placesEntry: NonNullable<GallerySectionDefinition["enter"]> = (
 };
 const placesSelection: NonNullable<
     NonNullable<GallerySectionDefinition["rail"]>["select"]
-> = ({ open, openPanel }) => {
-    open();
-    openPanel();
+> = ({ navigation, mobile, open, openPanel, togglePanel }) => {
+    if (
+        !mobile &&
+        !navigation.overlay &&
+        navigation.destination.section === "places"
+    )
+        togglePanel();
+    else if (open()) openPanel();
 };
 const placesSelected: NonNullable<
     NonNullable<GallerySectionDefinition["rail"]>["selected"]

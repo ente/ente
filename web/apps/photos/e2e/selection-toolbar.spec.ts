@@ -139,7 +139,7 @@ test("keeps album selection actions reachable across toolbar widths", async ({
 
     await page.setViewportSize({ width: 1000, height: 900 });
     await expect(selectionMenu).toBeVisible();
-    await page.getByRole("button", { name: "Hide navigation panel" }).click();
+    await page.getByRole("button", { name: "Albums", exact: true }).click();
     await expect(
         toolbar.getByRole("button", { name: "Favorite" }),
     ).toBeVisible();
