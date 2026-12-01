@@ -414,7 +414,7 @@ Open `Settings > Backup > Free up space > Remove duplicates`, review the duplica
 
 **On desktop:**
 
-Open `Settings > Deduplicate files`, review the duplicates found, and confirm to remove them.
+Open `Settings > Free up space > Duplicates`, review the duplicates found, and confirm to remove them.
 
 This keeps one copy of each unique file and creates symlinks in all albums, freeing up storage while maintaining your album structure.
 
