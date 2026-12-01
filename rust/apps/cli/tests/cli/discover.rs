@@ -958,6 +958,8 @@ fn missing_discover_data_counts_only_files_the_list_could_show() {
         "photos",
         "file",
         "list",
+        "--album",
+        "Trips",
         "--discover",
         "screenshots",
         "--json",

@@ -444,6 +444,26 @@ impl<'a> Replica<'a> {
         limit: Option<i64>,
         read: impl FnOnce(&mut dyn Iterator<Item = SqliteResult<Entry>>) -> Result<T>,
     ) -> Result<T> {
+        self.select_files(album, selector, None, limit, read)
+    }
+
+    pub fn files_with_ids<T>(
+        &self,
+        album: Option<i64>,
+        ids: &HashSet<i64>,
+        read: impl FnOnce(&mut dyn Iterator<Item = SqliteResult<Entry>>) -> Result<T>,
+    ) -> Result<T> {
+        self.select_files(album, None, Some(ids), None, read)
+    }
+
+    fn select_files<T>(
+        &self,
+        album: Option<i64>,
+        selector: Option<&str>,
+        ids: Option<&HashSet<i64>>,
+        limit: Option<i64>,
+        read: impl FnOnce(&mut dyn Iterator<Item = SqliteResult<Entry>>) -> Result<T>,
+    ) -> Result<T> {
         let mut sql = "SELECT record,(SELECT json_group_array(collection_id ORDER BY collection_id) FROM photos_files m WHERE m.id=f.id".to_owned();
         let mut parameters = Vec::new();
         if let Some(album) = album {
@@ -459,6 +479,10 @@ impl<'a> Replica<'a> {
         if let Some(selector) = selector {
             sql.push_str(" AND (id=? OR name=?)");
             parameters.extend([canonical_id(selector), Value::Text(selector.into())]);
+        }
+        if let Some(ids) = ids {
+            sql.push_str(" AND id IN (SELECT value FROM json_each(?))");
+            parameters.push(Value::Text(serde_json::to_string(ids)?));
         }
         sql.push_str(" ORDER BY id");
         if let Some(limit) = limit {
