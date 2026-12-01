@@ -166,9 +166,10 @@ fn decode_bytes(
     let mut output_converter = IccConverter::new(profile.as_deref().filter(|_| downscaled_rgb));
     let mut output = Downsampler::new(source.clone(), target.clone())?;
     let mut session = decoder.scanline_output();
-    let rows = stream_rows(
+    decode_rows(
         &mut session,
         source.width as usize * color.num_components(),
+        source.height,
         |y, rows| {
             let rgb = rows_rgb(rows, source.width, color, &mut row_converter)?;
             for (row, y) in rgb.chunks_exact(source.width as usize * 3).zip(y..) {
@@ -177,10 +178,6 @@ fn decode_bytes(
             Ok(())
         },
     )?;
-    if rows != source.height {
-        return Err(ended_early());
-    }
-    session.finish().map_err(jpeg_error)?;
     let mut pixels = output.finish();
     output_converter.apply_to_rgb8(&mut pixels);
     oriented_output(pixels, source, target, orientation)
@@ -193,11 +190,12 @@ fn decoder_options() -> DecoderOptions {
         .set_max_height(usize::from(u16::MAX))
 }
 
-fn stream_rows(
+fn decode_rows(
     session: &mut ScanlineDecodeSession<'_, ZCursor<&[u8]>>,
     row_bytes: usize,
+    expected_rows: u32,
     mut sink: impl FnMut(u32, &mut [u8]) -> ImageResult<()>,
-) -> ImageResult<u32> {
+) -> ImageResult<()> {
     let mut rows_buffer = vec![0; row_bytes * MAX_STRIPE_ROWS];
     let mut y = 0;
     loop {
@@ -209,10 +207,16 @@ fn stream_rows(
                 sink(y, &mut rows_buffer[..rows * row_bytes])?;
                 y += rows as u32;
             }
-            ScanlineReadStatus::Complete => return Ok(y),
+            ScanlineReadStatus::Complete => break,
             _ => return Err(ended_early()),
         }
     }
+    drop(rows_buffer);
+    if y != expected_rows {
+        return Err(ended_early());
+    }
+    session.finish().map_err(jpeg_error)?;
+    Ok(())
 }
 
 fn ended_early() -> ImageError {
