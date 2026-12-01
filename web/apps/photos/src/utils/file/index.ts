@@ -8,7 +8,7 @@ import type { AddSaveGroup } from "ente-gallery/components/utils/save-groups";
 import type { EnteFile } from "ente-media/file";
 import {
     fileCreationPhotoDate,
-    fileCreationPhotoDateValue,
+    fileCreationTime,
     fileFileName,
     ItemVisibility,
 } from "ente-media/file-metadata";
@@ -52,8 +52,11 @@ export function getSelectedFiles(
 export const fileTimelineDateString = (file: EnteFile) => {
     const date = fileCreationPhotoDate(file);
     if (!Number.isFinite(date.getTime())) {
-        const value = JSON.stringify(String(fileCreationPhotoDateValue(file)));
-        log.error(`Invalid file creation date for file ${file.id}: ${value}`);
+        const value =
+            file.pubMagicMetadata?.data.dateTime ?? fileCreationTime(file);
+        log.error(
+            `Invalid file creation date for file ${file.id}: ${JSON.stringify(String(value))}`,
+        );
     }
     return isSameDay(date, new Date())
         ? t("today")
