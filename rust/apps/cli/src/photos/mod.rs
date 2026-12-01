@@ -256,6 +256,14 @@ async fn file(
     options: &Options,
 ) -> Result<()> {
     let (album_id, mut incomplete) = sync_files(album, session, replica, options).await?;
+    let person_files = match &command {
+        FileCommand::List { query, .. } => query
+            .person
+            .as_deref()
+            .map(|selector| people::file_ids(replica.db, selector))
+            .transpose()?,
+        _ => None,
+    };
     let discovered = match (&command, cache) {
         (
             FileCommand::List {
@@ -269,17 +277,13 @@ async fn file(
             Some(cache),
         ) => {
             let scope = replica.file_ids(album_id)?;
-            incomplete |= cache.download(replica, &scope, session, options).await?;
-            Some(discover::Selection::new(cache, category)?)
+            cache.download(replica, &scope, session, options).await?;
+            let candidates = scope
+                .into_iter()
+                .filter(|id| person_files.as_ref().is_none_or(|ids| ids.contains(id)))
+                .collect();
+            Some(discover::Selection::new(cache, category, &candidates)?)
         }
-        _ => None,
-    };
-    let person_files = match &command {
-        FileCommand::List { query, .. } => query
-            .person
-            .as_deref()
-            .map(|selector| people::file_ids(replica.db, selector))
-            .transpose()?,
         _ => None,
     };
     let placed = match &command {
@@ -308,6 +312,13 @@ async fn file(
         let file = entry.file.with_context(|| format!("file {}", entry.id))?;
         Ok::<_, anyhow::Error>((file, entry.album_ids))
     };
+    let selected = |query: &FileQuery, file: &File| {
+        matches(query, file) && placed.as_ref().is_none_or(|ids| ids.contains(&file.id))
+    };
+    if let (FileCommand::List { query, .. }, Some(selection)) = (&command, &discovered) {
+        let missing = selection.missing(replica, album_id, |file| selected(query, file))?;
+        incomplete |= ml::report_missing(missing, options);
+    }
     match command {
         FileCommand::List { query, list } => replica.files(album_id, None, None, |rows| {
             let files = rows.filter_map(|row| {
@@ -325,8 +336,7 @@ async fn file(
                     return None;
                 }
                 let listed = entry.file.and_then(|file| {
-                    if !matches(&query, &file)
-                        || placed.as_ref().is_some_and(|ids| !ids.contains(&file.id))
+                    if !selected(&query, &file)
                         || discovered
                             .as_ref()
                             .is_some_and(|selection| !selection.includes(&file))
@@ -431,7 +441,9 @@ async fn discover(
 ) -> Result<()> {
     let (album_id, mut incomplete) = sync_files(album, session, replica, options).await?;
     let scope = replica.file_ids(album_id)?;
-    incomplete |= cache.download(replica, &scope, session, options).await?;
+    cache.download(replica, &scope, session, options).await?;
+    let missing = cache.pending()?.intersection(&scope).count();
+    incomplete |= ml::report_missing(missing, options);
     let DiscoverCommand::List(list) = command;
     discover::list(cache, replica, album_id, incomplete, &list, options.json)
 }

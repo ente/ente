@@ -884,3 +884,107 @@ fn large_discover_data_is_fetched_a_few_files_at_a_time() {
         download.assert();
     }
 }
+
+#[test]
+fn missing_discover_data_counts_only_files_the_list_could_show() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let album_key = Key::generate();
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "Trips", &album_key)]}).to_string())
+        .create();
+    let keys: Vec<Key> = (0..3).map(|_| Key::generate()).collect();
+    let file = |id: i64, file_type: i64, created_micros: i64| {
+        let metadata = json!({"title": format!("File {id}"), "fileType": file_type, "creationTime": created_micros});
+        remote_file_with_key(
+            id,
+            &album_key,
+            &keys[usize::try_from(id - 1).unwrap()],
+            b"original",
+            &metadata,
+            &json!({}),
+        )
+        .0
+    };
+    page(
+        &mut server,
+        1,
+        0,
+        json!([
+            file(1, 0, 1_700_000_000_000_000),
+            file(2, 1, 1_700_000_000_000_000),
+            file(3, 0, 1_600_000_000_000_000)
+        ]),
+        false,
+    )
+    .create();
+    page(&mut server, 1, 10, json!([]), false).create();
+    consent(&mut server, true, 2);
+    let first_statuses = statuses(
+        &mut server,
+        0,
+        &[
+            status(1, 1, false),
+            status(2, 2, false),
+            status(3, 3, false),
+        ],
+        1,
+    );
+    let caught_up = statuses(&mut server, 3, &[], 1);
+    let first_fetch = fetch(
+        &mut server,
+        &[1, 2, 3],
+        json!({"data": [sealed(1, &keys[0], &matching_only("Screenshots"))], "errFileIDs": [2, 3]}),
+    );
+    let retry = fetch(
+        &mut server,
+        &[2, 3],
+        json!({"data": [], "errFileIDs": [2, 3]}),
+    );
+    let ids = |output: &Output| -> Vec<String> {
+        serde_json::from_slice::<Value>(&output.stdout)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| file["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    let output = home.run(&[
+        "photos",
+        "file",
+        "list",
+        "--discover",
+        "screenshots",
+        "--json",
+    ]);
+    let error = failure(&output);
+    assert_eq!(ids(&output), ["1"]);
+    assert!(
+        error.contains("Discover data for some selected files could not be downloaded (1)"),
+        "{error}"
+    );
+    assert!(error.contains("file results are incomplete"), "{error}");
+
+    let output = success(home.run(&[
+        "photos",
+        "file",
+        "list",
+        "--discover",
+        "screenshots",
+        "--since",
+        "2021-01-01",
+        "--json",
+    ]));
+    assert_eq!(ids(&output), ["1"]);
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!error.contains("could not be downloaded"), "{error}");
+    first_statuses.assert();
+    caught_up.assert();
+    first_fetch.assert();
+    retry.assert();
+}

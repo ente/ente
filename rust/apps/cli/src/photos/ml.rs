@@ -129,28 +129,12 @@ impl Cache {
         scope: &HashSet<i64>,
         session: &Session,
         options: &Options,
-    ) -> Result<bool> {
+    ) -> Result<()> {
         if !options.offline {
             let keys = replica.file_keys(&self.pending()?)?;
             self.fetch(&keys, scope, session).await?;
         }
-        let missing = self
-            .pending()?
-            .iter()
-            .filter(|file_id| scope.contains(file_id))
-            .count();
-        if missing > 0 {
-            if options.offline {
-                eprintln!(
-                    "Discover data for some selected files has not been downloaded ({missing}); run the command online to download it"
-                );
-            } else {
-                eprintln!(
-                    "Discover data for some selected files could not be downloaded ({missing})"
-                );
-            }
-        }
-        Ok(missing > 0)
+        Ok(())
     }
 
     async fn pull(&mut self, session: &Session) -> Result<()> {
@@ -319,6 +303,19 @@ impl Cache {
             error.context(DAMAGED_DATA)
         })
     }
+}
+
+pub fn report_missing(missing: usize, options: &Options) -> bool {
+    if missing > 0 {
+        if options.offline {
+            eprintln!(
+                "Discover data for some selected files has not been downloaded ({missing}); run the command online to download it"
+            );
+        } else {
+            eprintln!("Discover data for some selected files could not be downloaded ({missing})");
+        }
+    }
+    missing > 0
 }
 
 fn embedding_values(data: &MlData) -> usize {

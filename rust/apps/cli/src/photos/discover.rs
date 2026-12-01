@@ -23,7 +23,11 @@ pub struct Selection {
 }
 
 impl Selection {
-    pub fn new(cache: &Cache, category: &'static Category) -> Result<Self> {
+    pub fn new(
+        cache: &Cache,
+        category: &'static Category,
+        candidates: &HashSet<i64>,
+    ) -> Result<Self> {
         Ok(Self {
             category,
             matched: cache
@@ -31,7 +35,7 @@ impl Selection {
                 .into_iter()
                 .flatten()
                 .collect(),
-            unresolved: cache.pending()?,
+            unresolved: cache.pending()?.intersection(candidates).copied().collect(),
         })
     }
 
@@ -41,6 +45,32 @@ impl Selection {
 
     pub fn includes(&self, file: &File) -> bool {
         self.matched.contains(&file.id) && self.category.includes(file.kind)
+    }
+
+    pub fn missing(
+        &self,
+        replica: &Replica<'_>,
+        album: Option<i64>,
+        selected: impl Fn(&File) -> bool,
+    ) -> Result<usize> {
+        if self.unresolved.is_empty() {
+            return Ok(0);
+        }
+        replica.files(album, None, None, |rows| {
+            let mut missing = 0;
+            for row in rows {
+                let entry = row?;
+                if !self.unresolved.contains(&entry.id) {
+                    continue;
+                }
+                let needed = match &entry.file {
+                    Ok(file) => selected(file) && self.category.includes(file.kind),
+                    Err(_) => true,
+                };
+                missing += usize::from(needed);
+            }
+            Ok(missing)
+        })
     }
 }
 
