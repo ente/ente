@@ -154,7 +154,7 @@ This usually indicates a network connectivity issue:
 2. Try switching networks (WiFi to mobile data or vice versa)
 3. If using VPN, try disabling it temporarily
 4. Check if your firewall is blocking Ente's servers
-5. On desktop/web, try disabling "Faster uploads" in `Settings > Preferences > Advanced`
+5. On desktop/web, try turning off **Smart routing** in `Settings > Preferences > Advanced`
 
 ### Why are uploads failing on desktop or web? {#faster-uploads}
 
@@ -162,7 +162,7 @@ We use a Cloudflare proxy to speed up uploads ([blog post](https://ente.com/blog
 
 **Solution:**
 
-Open `Settings > Preferences > Advanced` (desktop/web), disable the "Faster uploads" option, and try uploading again.
+Open `Settings > Preferences > Advanced` (desktop/web), turn off **Smart routing** (called "Faster uploads" in older versions), and try uploading again.
 
 If uploads still fail after disabling this option, check your network connectivity and firewall settings.
 
@@ -372,7 +372,7 @@ After updating, fully quit and reopen Ente, then re-enable ML. You should see mo
 If watch folders aren't uploading new files automatically:
 
 1. **Check the watch folders list:**
-    - Click "Watch folders" in the sidebar
+    - Open `Settings > Watch folders`
     - Verify the correct folders are being watched
 
 2. **Check upload status:**

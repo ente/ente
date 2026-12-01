@@ -128,7 +128,7 @@ If you received a "New login to your Ente account" email, see [Why did I get a "
 ### How do I log out of Ente Photos? {#logout}
 
 - **Mobile:** Open Settings, scroll to the bottom and tap **Logout**, then confirm.
-- **Web/Desktop:** Open the sidebar, scroll to the bottom and click **Logout**, then confirm.
+- **Web/Desktop:** Open **Settings**, scroll to the bottom of the list and click **Logout**, then confirm.
 
 Logging out does not delete your account or your backed-up photos. You can log in again at any time with your email and password.
 

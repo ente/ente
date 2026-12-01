@@ -534,10 +534,9 @@ To restore photos deleted from your device on Android 11 and newer, select **Dev
 
 **On web/desktop:**
 
-- Open the sidebar menu
-- Click on "Trash"
+- Click **Albums** in the navigation rail and select **Trash**
 - Select the items to restore
-- Click the "Restore" button
+- Click the **Restore** button (clock icon) in the selection bar
 
 Restored photos will be moved to an album of choice.
 
