@@ -1,6 +1,5 @@
 import {
     LocalCollections,
-    LocalEnteFiles,
     LocalTimestamp,
     transformFilesIfNeeded,
 } from "ente-gallery/services/files-db";
@@ -40,14 +39,10 @@ export const removePublicCollectionByKey = (collectionKey: string) => {
 
 const LocalString = z.string().nullish().transform(nullToUndefined);
 
-const LocalSavedPublicCollectionFilesEntry = z.object({
-    collectionUID: z.string(),
-    files: LocalEnteFiles,
-});
-
-type LocalSavedPublicCollectionFilesEntry = z.infer<
-    typeof LocalSavedPublicCollectionFilesEntry
->;
+type LocalSavedPublicCollectionFilesEntry = {
+    collectionUID: string;
+    files: EnteFile[];
+};
 
 export const savedPublicCollectionFiles = (accessToken: string): EnteFile[] => {
     const entry = pcfEntries().find((e) => e.collectionUID == accessToken);
@@ -55,13 +50,10 @@ export const savedPublicCollectionFiles = (accessToken: string): EnteFile[] => {
 };
 
 const pcfEntries = () => {
-    type ES = LocalSavedPublicCollectionFilesEntry[];
-
-    // Deliberately cast instead of parsing with the Zod schema: parsing very
-    // large file arrays is slow, and we ourselves wrote these entries.
+    // Skip validation because parsing large file arrays is slow and we write these entries.
     const entries = inMemoryStorage.getItem(
         "public-collection-files",
-    ) as ES | null;
+    ) as LocalSavedPublicCollectionFilesEntry[] | null;
     return entries ?? [];
 };
 
