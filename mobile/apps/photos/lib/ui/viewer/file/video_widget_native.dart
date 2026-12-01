@@ -96,7 +96,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
 
   String? _temporaryCopy;
   bool _isPipSupported = false;
-  Duration? _pipResumePosition;
+  PipRestore? _pipResume;
   bool _isCompletelyVisible = false;
   final _showControls = ValueNotifier(true);
   final _isSeeking = ValueNotifier(false);
@@ -122,7 +122,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
       'initState for ${widget.file.generatedID} with tag ${widget.file.tag} and name ${widget.file.displayName}',
     );
     super.initState();
-    _pipResumePosition = PipSession.takeResumePosition(widget.file);
+    _pipResume = PipSession.resumeFor(widget.file)?.restore;
     widget.playbackSpeed.addListener(_onPlaybackSpeedChanged);
     _seekController = VideoSeekController(
       seek: (target) async {
@@ -600,34 +600,42 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     final path = _filePath;
     if (controller == null || path == null) return;
 
+    final wasPlaying = controller.playbackStatus == PlaybackStatus.playing;
     PipSession.willStart();
+    final speed = widget.playbackSpeed.value;
     // Called before any await, so dispose() can't delete the file meanwhile.
     final start = EntePip.start(
       path: path,
       position: controller.playbackPosition,
       muted: widget.isAudioMutedOverride ?? localSettings.isMuted(),
-      speed: widget.playbackSpeed.value,
+      speed: speed,
       loop: localSettings.shouldLoopVideo(),
     );
-    try {
-      await controller.pause();
-    } catch (e) {
+    final pause = controller.pause().catchError((Object e) {
       _logger.info("Could not pause before picture in picture: $e");
-    }
+    });
     try {
-      switch (await start) {
+      final result = await start;
+      await pause;
+      switch (result) {
         case PipStartResult.started:
-          PipSession.started(widget.file, path);
+          PipSession.started(
+            widget.file,
+            path,
+            isPreview: widget.selectedPreview,
+            speed: speed,
+          );
         case PipStartResult.closed:
-          if (mounted) await _syncPlayback();
+          if (mounted && wasPlaying) await _syncPlayback();
         case PipStartResult.replaced:
           break;
       }
     } catch (e, s) {
       _logger.warning("Could not start picture in picture", e, s);
+      await pause;
       if (!mounted) return;
       showShortToast(context, context.strings.couldNotStartPictureInPicture);
-      await _syncPlayback();
+      if (wasPlaying) await _syncPlayback();
     }
   }
 
@@ -636,12 +644,14 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     if (!mounted || controller == null) return false;
     return PipSession.handOver(
       context,
+      restore,
       isShowingVideo: restore.path == _filePath && widget.isActive,
-      seek: () => controller.seekTo(restore.position),
+      seek: controller.seekTo,
       play: () {
         _showControls.value = true;
         return _syncPlayback();
       },
+      pause: controller.pause,
     );
   }
 
@@ -789,14 +799,26 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     }
     await _applyVolume();
     await _controller?.setPlaybackSpeed(widget.playbackSpeed.value);
-    final pipPosition = _pipResumePosition;
-    _pipResumePosition = null;
-    if (pipPosition != null) await _controller?.seekTo(pipPosition);
-    await _syncPlayback();
-    if (pipPosition != null) unawaited(EntePip.finishRestore());
+    final pipResume = _pipResume;
+    if (pipResume == null) await _syncPlayback();
     final durationInSeconds = durationToSeconds(duration) ?? 10;
     widget.onFinalFileLoad?.call(memoryDuration: durationInSeconds);
     _isPlaybackReady.value = true;
+    if (pipResume != null) await _resumeFromPip(pipResume);
+  }
+
+  // The controls only reflect seeks and pauses that happen after they are built.
+  Future<void> _resumeFromPip(PipRestore resume) async {
+    await WidgetsBinding.instance.endOfFrame;
+    _pipResume = null;
+    try {
+      await _controller?.seekTo(resume.position);
+      await (resume.isPlaying ? _syncPlayback() : _controller?.pause());
+    } catch (e) {
+      _logger.info("Could not continue from picture in picture: $e");
+    }
+    PipSession.resumed(resume);
+    unawaited(EntePip.finishRestore());
   }
 
   void _onPlaybackEnded() async {
@@ -823,7 +845,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   Future<void> _syncPlayback() async {
     final controller = _controller;
     if (controller == null) return;
-    if (widget.isActive) {
+    if (widget.isActive && _pipResume == null) {
       await controller.play();
     } else {
       await controller.pause();

@@ -328,6 +328,7 @@ class FileAppBarState extends State<FileAppBar> {
     }
 
     final List<EntePopupMenuOption<int>> items = [];
+    var hasPipOption = false;
     final bool restrictFileActions =
         widget.mode == DetailPageMode.minimalistic || widget.file.isTrash;
 
@@ -448,6 +449,7 @@ class FileAppBarState extends State<FileAppBar> {
 
       final pipState = widget.pipController?.value;
       if (pipState != null) {
+        hasPipOption = true;
         items.add(
           _fileMenuOption(
             context.strings.pictureInPicture,
@@ -508,7 +510,9 @@ class FileAppBarState extends State<FileAppBar> {
       _actions.add(
         EntePopupMenuButton<int>(
           optionsBuilder: () {
-            widget.pipController?.value?.onMenuOpened?.call();
+            if (hasPipOption) {
+              widget.pipController?.value?.onMenuOpened?.call();
+            }
             return items;
           },
           onSelected: (selected) async {

@@ -22,6 +22,7 @@ import "package:photos/states/detail_page_state.dart";
 import "package:photos/theme/colors.dart";
 import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/viewer/file/pip/pip_action.dart";
+import "package:photos/ui/viewer/file/pip/pip_session.dart";
 import "package:photos/ui/viewer/file/video_stream_change.dart";
 import "package:photos/ui/viewer/file/video_widget_media_kit.dart";
 import "package:photos/ui/viewer/file/video_widget_native.dart";
@@ -89,6 +90,13 @@ class _VideoWidgetState extends State<VideoWidget> {
   @override
   void initState() {
     super.initState();
+    final pipResume = PipSession.resumeFor(widget.file);
+    if (pipResume != null) {
+      selectPreviewForPlay = pipResume.isPreview;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _playbackSpeed.value = pipResume.speed;
+      });
+    }
     widget.activeItemIndexListenable?.addListener(_onActiveItemChanged);
     _refreshProcessingState();
     if (widget.streamChangeController != null) {

@@ -91,7 +91,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
   final _transformationController = TransformationController();
   bool _isZooming = false;
   bool _isPipSupported = false;
-  Duration? _pipResumePosition;
+  PipRestore? _pipResume;
 
   @override
   void initState() {
@@ -99,7 +99,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
       'initState for ${widget.file.generatedID} with tag ${widget.file.tag} and name ${widget.file.displayName}',
     );
     super.initState();
-    _pipResumePosition = PipSession.takeResumePosition(widget.file);
+    _pipResume = PipSession.resumeFor(widget.file)?.restore;
     WidgetsBinding.instance.addObserver(this);
     if (widget.selectedPreview) {
       loadPreview();
@@ -466,14 +466,16 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
         _loadedSource = url;
         _publishPipState();
         final stream = _progressive?.url == url ? _progressive : null;
-        player.open(Media(url), play: _isAppInFG && widget.isActive).catchError(
-          (Object error, StackTrace stack) {
-            if (stream == null) {
-              Error.throwWithStackTrace(error, stack);
-            }
-            stream.playbackFailed();
-          },
-        );
+        final play = _isAppInFG && widget.isActive && _pipResume == null;
+        player.open(Media(url), play: play).catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          if (stream == null) {
+            Error.throwWithStackTrace(error, stack);
+          }
+          stream.playbackFailed();
+        });
       });
       int duration = controller!.player.state.duration.inSeconds;
       if (duration == 0) {
@@ -515,25 +517,31 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
     final preview = widget.preview;
     if (path == null || preview == null) return;
     final position = player.state.position;
-    PipSession.willStart();
+    final wasPlaying = player.state.playing;
+    final speed = widget.playbackSpeed.value;
+    final start = PipSession.willStart();
     try {
       await player.pause();
       final playlist = await PipStream.playlistFor(widget.file, preview);
       // Logging out disposes the viewer while the playlist loads.
       if (!mounted) return;
-      final result = await EntePip.start(
-        path: path,
-        position: position,
-        muted: widget.isAudioMutedOverride ?? localSettings.isMuted(),
-        speed: widget.playbackSpeed.value,
-        loop: localSettings.shouldLoopVideo(),
-        hlsPlaylist: playlist,
-      );
+      final result = PipSession.isCancelled(start)
+          ? PipStartResult.replaced
+          : await EntePip.start(
+              path: path,
+              position: position,
+              muted: widget.isAudioMutedOverride ?? localSettings.isMuted(),
+              speed: speed,
+              loop: localSettings.shouldLoopVideo(),
+              hlsPlaylist: playlist,
+            );
       switch (result) {
         case PipStartResult.started:
-          PipSession.started(widget.file, path);
+          PipSession.started(widget.file, path, isPreview: true, speed: speed);
         case PipStartResult.closed:
-          if (mounted && widget.isActive) unawaited(player.play());
+          if (mounted && wasPlaying && widget.isActive) {
+            unawaited(player.play());
+          }
         case PipStartResult.replaced:
           break;
       }
@@ -541,7 +549,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
       _logger.warning("Could not start picture in picture", e, s);
       if (!mounted) return;
       showShortToast(context, context.strings.couldNotStartPictureInPicture);
-      if (widget.isActive) unawaited(player.play());
+      if (wasPlaying && widget.isActive) unawaited(player.play());
     }
   }
 
@@ -549,28 +557,34 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
     if (!mounted) return false;
     return PipSession.handOver(
       context,
+      restore,
       isShowingVideo: restore.path == _playingPreviewPath && widget.isActive,
-      seek: () => player.seek(restore.position),
+      seek: player.seek,
       play: player.play,
+      pause: player.pause,
     );
   }
 
   Future<void> _resumeFromPipIfNeeded() async {
-    final position = _pipResumePosition;
-    _pipResumePosition = null;
-    if (position == null) return;
+    final resume = _pipResume;
+    if (resume == null) return;
     try {
       // media_kit ignores seeks until the stream's duration is known.
       if (player.state.duration == Duration.zero) {
-        await player.stream.duration
-            .firstWhere((duration) => duration > Duration.zero)
-            .timeout(const Duration(seconds: 5));
+        await player.stream.duration.firstWhere(
+          (duration) => duration > Duration.zero,
+        );
       }
-      await player.seek(position);
+      await player.seek(resume.position);
+      PipSession.resumed(resume);
+      if (resume.isPlaying && _isAppInFG && widget.isActive) {
+        await player.play();
+      }
     } catch (e) {
       _logger.info("Could not continue from picture in picture: $e");
     } finally {
-      await EntePip.finishRestore();
+      _pipResume = null;
+      unawaited(EntePip.finishRestore());
     }
   }
 

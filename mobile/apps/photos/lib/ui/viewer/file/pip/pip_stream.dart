@@ -4,11 +4,14 @@ import "package:photos/models/file/file.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/utils/hls_playlist.dart";
 
+typedef _Playlist = ({String source, String stream});
+
 class PipStream {
   PipStream._();
 
   static const _maxPreparedAge = Duration(minutes: 5);
-  static ({String tag, DateTime createdAt, Future<String> playlist})? _prepared;
+  static ({String tag, DateTime createdAt, Future<_Playlist> playlist})?
+  _prepared;
 
   static void prepare(EnteFile file, File localPlaylist) {
     if (_preparedFor(file) != null) return;
@@ -24,13 +27,19 @@ class PipStream {
         .ignore();
   }
 
-  static Future<String> playlistFor(EnteFile file, File localPlaylist) {
+  static Future<String> playlistFor(EnteFile file, File localPlaylist) async {
     final prepared = _preparedFor(file);
     _prepared = null;
-    return prepared ?? _build(file, localPlaylist);
+    if (prepared != null) {
+      final playlist = await prepared;
+      if (playlist.source == await localPlaylist.readAsString()) {
+        return playlist.stream;
+      }
+    }
+    return (await _build(file, localPlaylist)).stream;
   }
 
-  static Future<String>? _preparedFor(EnteFile file) {
+  static Future<_Playlist>? _preparedFor(EnteFile file) {
     final prepared = _prepared;
     if (prepared == null ||
         prepared.tag != file.tag ||
@@ -40,11 +49,11 @@ class PipStream {
     return prepared.playlist;
   }
 
-  static Future<String> _build(EnteFile file, File localPlaylist) async {
-    final playlist = await localPlaylist.readAsString();
+  static Future<_Playlist> _build(EnteFile file, File localPlaylist) async {
+    final source = await localPlaylist.readAsString();
     // AVPlayer needs HTTPS segments even when the preview is cached.
     final segmentUrl = await _previewUrl(file);
-    return reconstructHlsPlaylist(playlist, segmentUrl);
+    return (source: source, stream: reconstructHlsPlaylist(source, segmentUrl));
   }
 
   static Future<String> _previewUrl(EnteFile file) {
