@@ -81,6 +81,7 @@ import {
     pinCGroup,
     renameCGroup,
     suggestionsAndChoicesForPerson,
+    unignoreCGroup,
     unpinCGroup,
 } from "ente-new/photos/services/ml";
 import type { FaceCluster } from "ente-new/photos/services/ml/cluster";
@@ -277,7 +278,9 @@ const IgnoredPersonHeader: React.FC<IgnoredPersonHeaderProps> = ({
 }) => {
     const cgroup = person.cgroup;
 
-    const handleUndoIgnore = useWrapAsyncOperation(() => deleteCGroup(cgroup));
+    const handleUndoIgnore = useWrapAsyncOperation(() =>
+        unignoreCGroup(cgroup),
+    );
 
     return (
         <>
