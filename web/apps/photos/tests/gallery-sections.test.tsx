@@ -122,6 +122,20 @@ describe("rail entry behavior", () => {
         expect(controls.togglePanel).not.toHaveBeenCalled();
         expect(sectionDefinition("people").rail?.available?.()).toBe(false);
     });
+    test.each(["people", "places"] as const)(
+        "reselecting %s on desktop toggles its panel without reopening the section",
+        (section) => {
+            const controls = entry();
+            controls.navigation = navigationReducer(initialNavigationState, {
+                type: "openSection",
+                section,
+            });
+            selectRailSection(sectionDefinition(section), section, controls);
+            expect(controls.togglePanel).toHaveBeenCalledOnce();
+            expect(controls.open).not.toHaveBeenCalled();
+            expect(controls.openPanel).not.toHaveBeenCalled();
+        },
+    );
     test("map entry opens the mobile panel immediately", () => {
         const controls = { ...entry(), mobile: true };
         selectRailSection(sectionDefinition("places"), "places", controls);
