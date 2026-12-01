@@ -1,3 +1,4 @@
+import { isValidAnonName } from "@/public-album/social/api/public-reaction";
 import CloseIcon from "@mui/icons-material/Close";
 import {
     Box,
@@ -73,6 +74,10 @@ const UploaderNameInputForm: React.FC<Omit<UploaderNameInputProps, "open">> = ({
 
             if (!value) {
                 setValueFieldError(t("required"));
+                return;
+            }
+            if (!isValidAnonName(value)) {
+                setValueFieldError(t("name_too_long"));
                 return;
             }
             try {

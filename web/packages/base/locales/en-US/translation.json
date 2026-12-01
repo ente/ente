@@ -911,6 +911,7 @@
     "today": "Today",
     "yesterday": "Yesterday",
     "enter_name": "Enter name",
+    "name_too_long": "Name is too long",
     "moderated_album": "Moderated album",
     "pending_uploads_count_one": "{{count}} of your photos is awaiting approval",
     "pending_uploads_count_other": "{{count}} of your photos are awaiting approval",

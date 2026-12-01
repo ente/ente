@@ -181,10 +181,14 @@ export default function PublicAlbumPage() {
     );
     const displayFiles = useMemo(
         () =>
-            pendingFiles.length && publicFiles
-                ? [...pendingFiles, ...publicFiles]
+            pendingFiles.length
+                ? syncedFiles?.filter(
+                      (file) =>
+                          file.moderationStatus !== "PENDING" ||
+                          file.anonUserID === anonUserID,
+                  )
                 : publicFiles,
-        [pendingFiles, publicFiles],
+        [syncedFiles, anonUserID, pendingFiles.length, publicFiles],
     );
     const pendingFileIDs = useMemo(
         () => new Set(pendingFiles.map((file) => file.id)),
@@ -238,11 +242,10 @@ export default function PublicAlbumPage() {
     }, []);
 
     const handleFeedItemClick = (info: PublicFeedItemClickInfo) => {
-        if (!publicFiles) return;
+        if (!displayFiles) return;
 
-        const publicIndex = publicFiles.findIndex((f) => f.id === info.fileID);
-        if (publicIndex === -1) return;
-        const fileIndex = pendingFiles.length + publicIndex;
+        const fileIndex = displayFiles.findIndex((f) => f.id === info.fileID);
+        if (fileIndex === -1) return;
 
         publicFeedVisibilityProps.onClose();
 
@@ -875,8 +878,7 @@ export default function PublicAlbumPage() {
                 <LazyTripLayout
                     files={publicFiles}
                     moderated={
-                        !!publicCollection?.publicURLs[0]?.requireApproval ||
-                        pendingFiles.length > 0
+                        !!publicCollection?.publicURLs[0]?.requireApproval
                     }
                     collection={publicCollection}
                     onAddPhotos={onAddPhotos}
@@ -1382,8 +1384,7 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
                         coverFile={coverFile}
                         title={publicCollection.name}
                         moderated={
-                            !!publicCollection.publicURLs[0]?.requireApproval ||
-                            pendingCount > 0
+                            !!publicCollection.publicURLs[0]?.requireApproval
                         }
                         description={albumDescription}
                         fileCount={publicFiles.length}
@@ -1416,8 +1417,7 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
                                 name={publicCollection.name}
                                 nameEndIcon={
                                     publicCollection.publicURLs[0]
-                                        ?.requireApproval ||
-                                    pendingCount > 0 ? (
+                                        ?.requireApproval ? (
                                         <ModeratedAlbumShield />
                                     ) : undefined
                                 }

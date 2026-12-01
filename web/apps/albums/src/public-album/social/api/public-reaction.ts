@@ -62,6 +62,9 @@ export const clearAnonIdentity = (collectionID: number): void => {
     localStorage.removeItem(getStorageKey(collectionID));
 };
 
+export const isValidAnonName = (name: string) =>
+    new TextEncoder().encode(name).length <= 50;
+
 export const createAnonIdentity = async (
     credentials: PublicAlbumsCredentials,
     collectionID: number,

@@ -36,6 +36,13 @@ export const removePendingFile = async (
         },
     );
     ensureOk(res);
+    const saved = await savedPublicCollectionFileState(credentials.accessToken);
+    await savePublicCollectionFiles(
+        credentials.accessToken,
+        saved.files.filter((file) => file.id != fileID),
+        saved.sinceTime,
+        saved.anonUserID,
+    );
 };
 
 export const pullCollection = async (

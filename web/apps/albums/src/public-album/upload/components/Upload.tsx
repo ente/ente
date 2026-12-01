@@ -4,7 +4,10 @@ import {
     savedPublicCollectionUploaderName,
     savePublicCollectionUploaderName,
 } from "@/public-album/data/storage/public-albums-fdb";
-import { getStoredAnonIdentity } from "@/public-album/social/api/public-reaction";
+import {
+    getStoredAnonIdentity,
+    isValidAnonName,
+} from "@/public-album/social/api/public-reaction";
 import { UploaderNameInput } from "@/public-album/upload/components/UploaderNameInput";
 import {
     uploadPathPrefix,
@@ -265,7 +268,7 @@ export const Upload: React.FC<UploadProps> = ({
                     (await savedPublicCollectionUploaderName(
                         publicAlbumsCredentials.accessToken,
                     ));
-                if (name) {
+                if (name && isValidAnonName(name)) {
                     await uploadFilesToExistingCollection(
                         uploadCollection,
                         name,
