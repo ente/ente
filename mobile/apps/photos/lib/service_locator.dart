@@ -35,7 +35,6 @@ import "package:photos/services/location_service.dart";
 import "package:photos/services/machine_learning/compute_controller.dart";
 import "package:photos/services/machine_learning/ml_decryption_record_store.dart";
 import "package:photos/services/magic_cache_service.dart";
-import "package:photos/services/memories/dart_memories_computer.dart";
 import "package:photos/services/memories/memories_computer.dart";
 import "package:photos/services/memories/rust_memories_computer.dart";
 import "package:photos/services/memories/smart_memories_service.dart";
@@ -46,7 +45,6 @@ import "package:photos/services/rituals/rituals_service.dart";
 import "package:photos/services/smart_albums_service.dart";
 import "package:photos/services/storage_bonus_service.dart";
 import "package:photos/services/sync/trash_sync_service.dart";
-import "package:photos/services/text_embeddings_cache_service.dart";
 import "package:photos/services/update_service.dart";
 import "package:photos/services/wake_lock_service.dart";
 import "package:photos/settings/backup_settings.dart";
@@ -241,22 +239,10 @@ SmartMemoriesService get smartMemoriesService {
   return _smartMemoriesService!;
 }
 
-DartMemoriesComputer? _dartMemoriesComputer;
 RustMemoriesComputer? _rustMemoriesComputer;
 RustMemoriesComputer get rustMemoriesComputer =>
     _rustMemoriesComputer ??= RustMemoriesComputer();
-MemoriesComputer get memoriesComputer {
-  if (flagService.rustMemories) {
-    return rustMemoriesComputer;
-  }
-  return _dartMemoriesComputer ??= DartMemoriesComputer();
-}
-
-TextEmbeddingsCacheService? _textEmbeddingsCacheService;
-TextEmbeddingsCacheService get textEmbeddingsCacheService {
-  _textEmbeddingsCacheService ??= TextEmbeddingsCacheService.instance;
-  return _textEmbeddingsCacheService!;
-}
+MemoriesComputer get memoriesComputer => rustMemoriesComputer;
 
 BillingService? _billingService;
 BillingService get billingService {

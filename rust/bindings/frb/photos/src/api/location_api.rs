@@ -72,11 +72,6 @@ pub fn indices_within_radius_km(
         .collect()
 }
 
-#[frb(sync)]
-pub fn distance_km(from: LocationCoordinate, to: LocationCoordinate) -> f64 {
-    core::Coordinate::from(from).distance_km(to.into())
-}
-
 pub async fn open_location_index(asset_root: String) -> Result<LocationIndex, LocationError> {
     Ok(LocationIndex(
         ente_photos::location::LocationIndex::open(asset_root).await?,

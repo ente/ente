@@ -3,9 +3,7 @@ use std::collections::{HashMap, HashSet};
 use ente_photos::discover;
 pub use ente_photos::discover::DiscoverQuery;
 use ente_photos::ml_db;
-pub use ente_photos::ml_db::{
-    ClipEmbedding, EmbeddingVector, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo,
-};
+pub use ente_photos::ml_db::{ClipEmbedding, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo};
 use ente_photos::ml_store;
 pub use ente_photos::ml_store::{
     ClipQuery, ClipSimilarity, FaceDistance, FillOutcome, FillState, Index, MeanSuggestion,
@@ -78,12 +76,6 @@ pub struct _ClipEmbedding {
     pub file_id: i64,
     pub embedding: Vec<f64>,
     pub version: i64,
-}
-
-#[frb(mirror(EmbeddingVector))]
-pub struct _EmbeddingVector {
-    pub file_id: i64,
-    pub embedding: Vec<f32>,
 }
 
 #[frb(mirror(MeanSuggestion))]
@@ -568,12 +560,6 @@ impl MlStore {
             .get_faces_for_file_ids(&file_ids, ml_version)?)
     }
 
-    pub fn get_file_ids_to_faces_without_embedding(
-        &self,
-    ) -> Result<HashMap<i64, Vec<FaceWithoutEmbedding>>, MlDbError> {
-        Ok(self.inner.db().get_file_ids_to_faces_without_embedding()?)
-    }
-
     pub fn get_errored_face_count(&self) -> Result<i64, MlDbError> {
         Ok(self.inner.db().get_errored_face_count()?)
     }
@@ -675,12 +661,6 @@ impl MlStore {
 
     pub fn get_cluster_id_for_face_id(&self, face_id: String) -> Result<Option<String>, MlDbError> {
         Ok(self.inner.db().get_cluster_id_for_face_id(&face_id)?)
-    }
-
-    pub fn get_all_cluster_id_to_face_ids(
-        &self,
-    ) -> Result<HashMap<String, Vec<String>>, MlDbError> {
-        Ok(self.inner.db().get_all_cluster_id_to_face_ids()?)
     }
 
     pub fn get_face_ids_for_cluster(&self, cluster_id: String) -> Result<Vec<String>, MlDbError> {
@@ -915,10 +895,6 @@ impl MlStore {
         Ok(self.inner.db().get_file_ids_of_person_id(&person_id)?)
     }
 
-    pub fn get_all_clip_vectors(&self) -> Result<Vec<EmbeddingVector>, MlDbError> {
-        Ok(self.inner.db().get_all_clip_vectors()?)
-    }
-
     pub fn clip_indexed_file_with_version(&self) -> Result<HashMap<i64, i64>, MlDbError> {
         Ok(self.inner.db().clip_indexed_file_with_version()?)
     }
@@ -946,24 +922,6 @@ impl MlStore {
         minimum_ml_version: i64,
     ) -> Result<HashMap<i64, i64>, MlDbError> {
         Ok(self.inner.db().pet_indexed_file_ids(minimum_ml_version)?)
-    }
-
-    pub fn put_repeated_text_embedding_cache(
-        &self,
-        query: String,
-        embedding: Vec<f64>,
-    ) -> Result<(), MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .put_repeated_text_embedding_cache(&query, &embedding)?)
-    }
-
-    pub fn get_repeated_text_embedding_cache(
-        &self,
-        query: String,
-    ) -> Result<Option<Vec<f32>>, MlDbError> {
-        Ok(self.inner.db().get_repeated_text_embedding_cache(&query)?)
     }
 
     pub fn put_face_id_cached_for_person_or_cluster(

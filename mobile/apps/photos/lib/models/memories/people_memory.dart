@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:ente_strings/ente_strings.dart";
 import "package:photos/models/memories/memory.dart";
 import "package:photos/models/memories/smart_memory.dart";
@@ -43,31 +41,6 @@ enum PeopleActivity {
   background,
   sports,
   roadtrip,
-}
-
-String activityQuery(PeopleActivity activity) {
-  switch (activity) {
-    case PeopleActivity.admiring:
-      return "Photo of two people admiring or looking at each other in a loving but non-intimate and non-physical way";
-    case PeopleActivity.embracing:
-      return "Photo of people hugging or embracing each other lovingly, without inappropriately kissing or other intimate actions";
-    case PeopleActivity.party:
-      return "Photo of people celebrating together";
-    case PeopleActivity.hiking:
-      return "Photo of people hiking or walking together in nature";
-    case PeopleActivity.feast:
-      return "Photo of people having a big feast together";
-    case PeopleActivity.selfies:
-      return "Happy and nostalgic selfie with people, clearly taken from the front camera of a phone";
-    case PeopleActivity.posing:
-      return "Photo of people posing together in a funny manner for the camera";
-    case PeopleActivity.background:
-      return "Photo of people with an absolutely stunning or interesting background";
-    case PeopleActivity.sports:
-      return "Photo of people joyfully playing sports together";
-    case PeopleActivity.roadtrip:
-      return "Photo of people on a road trip together";
-  }
 }
 
 String activityTitle(
@@ -117,8 +90,6 @@ class PeopleMemory extends SmartMemory {
     this.personName, {
     String? title,
     super.id,
-    super.firstCreationTime,
-    super.lastCreationTime,
     this.activity,
     this.isUnnamedCluster = false,
     this.isBirthday,
@@ -130,29 +101,6 @@ class PeopleMemory extends SmartMemory {
          firstDateToShow,
          lastDateToShow,
        );
-
-  PeopleMemory copyWith({
-    int? firstDateToShow,
-    int? lastDateToShow,
-    bool? isUnnamedCluster,
-    bool? isBirthday,
-    int? newAge,
-  }) {
-    return PeopleMemory(
-      memories,
-      firstDateToShow ?? this.firstDateToShow,
-      lastDateToShow ?? this.lastDateToShow,
-      peopleMemoryType,
-      personID,
-      personName,
-      firstCreationTime: firstCreationTime,
-      lastCreationTime: lastCreationTime,
-      activity: activity,
-      isUnnamedCluster: isUnnamedCluster ?? this.isUnnamedCluster,
-      isBirthday: isBirthday ?? this.isBirthday,
-      newAge: newAge ?? this.newAge,
-    );
-  }
 
   @override
   String createTitle(StringsLocalizations locals, String languageCode) {
@@ -191,68 +139,5 @@ class PeopleMemory extends SmartMemory {
       case PeopleMemoryType.lastTimeYouSawThem:
         return locals.throwbackWithThem(name: personName!);
     }
-  }
-}
-
-typedef PeopleSelectionBuilder =
-    Future<List<Memory>> Function(List<Memory> memories);
-
-class PeopleMemoryCandidate {
-  PeopleMemoryCandidate({
-    required this.personID,
-    required this.personName,
-    required this.type,
-    required this.rawMemories,
-    required this.firstDateToShow,
-    required this.lastDateToShow,
-    this.activity,
-    this.isUnnamedCluster = false,
-    this.lastCreationTime,
-    this.selectionBuilder,
-    this.requiresSelection = true,
-  }) : assert(!requiresSelection || selectionBuilder != null);
-
-  final String personID;
-  final String? personName;
-  final PeopleMemoryType type;
-  final PeopleActivity? activity;
-  final bool isUnnamedCluster;
-  final List<Memory> rawMemories;
-  final int firstDateToShow;
-  final int lastDateToShow;
-  final int? lastCreationTime;
-  final bool requiresSelection;
-  final PeopleSelectionBuilder? selectionBuilder;
-
-  PeopleMemory? _resolvedMemory;
-  Future<PeopleMemory?>? _pendingBuild;
-
-  Future<PeopleMemory?> realize() {
-    if (_resolvedMemory != null) return Future.value(_resolvedMemory);
-    _pendingBuild ??= _build();
-    return _pendingBuild!;
-  }
-
-  Future<PeopleMemory?> _build() async {
-    List<Memory> memories = rawMemories;
-    if (requiresSelection) {
-      final builder = selectionBuilder;
-      if (builder == null) return null;
-      final selection = await builder(rawMemories);
-      if (selection.isEmpty) return null;
-      memories = selection;
-    }
-    _resolvedMemory = PeopleMemory(
-      memories,
-      firstDateToShow,
-      lastDateToShow,
-      type,
-      personID,
-      personName,
-      lastCreationTime: lastCreationTime,
-      activity: activity,
-      isUnnamedCluster: isUnnamedCluster,
-    );
-    return _resolvedMemory;
   }
 }

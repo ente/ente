@@ -1,7 +1,6 @@
 import "package:photos/models/ml/clip.dart";
 import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
-import "package:photos/models/ml/vector.dart";
 import "package:photos/services/filedata/model/file_data.dart";
 
 abstract class IMLDataDB<T> {
@@ -25,13 +24,10 @@ abstract class IMLDataDB<T> {
   });
   Future<List<FaceWithoutEmbedding>?> getFacesForGivenFileID(T fileUploadID);
   Future<List<Face>> getFacesForFileIDs(List<T> fileIDs, {int mlVersion});
-  Future<Map<int, List<FaceWithoutEmbedding>>>
-  getFileIDsToFacesWithoutEmbedding();
   Future<Map<String, Iterable<String>>> getClusterToFaceIDs(
     Set<String> clusterIDs,
   );
   Future<String?> getClusterIDForFaceID(String faceID);
-  Future<Map<String, Iterable<String>>> getAllClusterIdToFaceIDs();
   Future<Iterable<String>> getFaceIDsForCluster(String clusterID);
   Future<Map<String, Map<String, Set<String>>>> getPersonToClusterIdToFaceIds();
   Future<Map<String, Set<String>>> getPersonToClusterIDs();
@@ -89,13 +85,11 @@ abstract class IMLDataDB<T> {
     List<String>? exceptClusters,
   });
 
-  Future<List<EmbeddingVector>> getAllClipVectors();
   Future<Map<int, int>> clipIndexedFileWithVersion();
   Future<List<ClipEmbedding>> getClipEmbeddingsForFileIDs(
     List<T> fileIDs, {
     int mlVersion,
   });
-  Future<int> getClipIndexedFileCount({int minimumMlVersion});
   Future<void> putClip(List<ClipEmbedding> embeddings);
   Future<void> deleteClipEmbeddings(List<T> fileIDs);
   Future<void> deleteClipIndexes();
@@ -116,14 +110,9 @@ abstract class IMLDataDB<T> {
     int limit,
   });
   Future<String?> getFaceIdUsedForPersonOrCluster(String personOrClusterId);
-  Future<List<double>?> getRepeatedTextEmbeddingCache(String query);
   Future<void> putFaceIdCachedForPersonOrCluster(
     String personOrClusterId,
     String faceID,
-  );
-  Future<void> putRepeatedTextEmbeddingCache(
-    String query,
-    List<double> embedding,
   );
   Future<void> removeFaceIdCachedForPersonOrCluster(String personOrClusterID);
   Future<void> putFDStatus(List<FDStatus> fdStatusList);
