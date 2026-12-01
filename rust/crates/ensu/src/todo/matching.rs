@@ -220,6 +220,7 @@ pub(super) fn completion_rivals(
 pub(super) fn names_shown_task(
     picked: &Todo,
     todos: &[Todo],
+    initial_todo_count: usize,
     shown: &[uuid::Uuid],
     text: &str,
 ) -> bool {
@@ -238,6 +239,11 @@ pub(super) fn names_shown_task(
         .flat_map(|todo| content_words(&todo.title))
         .collect();
     said.iter().any(|word| !matches_word(word, &other_titles))
+        && !todos[..initial_todo_count]
+            .iter()
+            .filter(|todo| todo.is_open() && !shown.contains(&todo.id))
+            .flat_map(|todo| content_words(&todo.title))
+            .any(|word| said.iter().any(|said| same_word(said, &word)))
 }
 
 pub(crate) fn mentions_task(title: &str, text: &str, skip: &dyn Fn(&str) -> bool) -> bool {

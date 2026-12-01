@@ -219,6 +219,61 @@ fn naming_a_shown_task_requires_words_other_than_its_time() {
 }
 
 #[test]
+fn a_trusted_list_does_not_hide_tasks_added_after_it() {
+    const BANK_TASKS: [&str; 2] = ["Call bank about loan", "Buy milk"];
+    for (listed, added, user, rival) in [
+        (BANK_TASKS, Some("Email bank"), "Bank done", true),
+        (BANK_TASKS, None, "Bank done", false),
+        (BANK_TASKS, Some("Buy stamps"), "Bank done", false),
+        (
+            ["Pay gas bill", "Pay phone bill"],
+            Some("Buy gas canister"),
+            "the gas one",
+            true,
+        ),
+    ] {
+        let db = db();
+        let [picked, other] = listed;
+        let selected = db.create_todo(picked, None).unwrap();
+        db.create_todo(other, None).unwrap();
+        let mut chat = Chat::new(&db);
+        chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
+        if let Some(title) = added {
+            let saved = chat.send(
+                &format!("Add {}", title.to_lowercase()),
+                &[call(SAVE_TOOL, &[("title", text(title))])],
+            );
+            assert_eq!(saved.reply.text, format!("Saved “{title}”."));
+        }
+        let before = db.list_todos().unwrap();
+        let result = chat.send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
+        assert_eq!(result.state.confirm, Confirm::None);
+        if rival {
+            assert!(
+                result
+                    .reply
+                    .text
+                    .starts_with("Which one should I mark as done?\n"),
+                "{user}: {}",
+                result.reply.text
+            );
+            for title in [picked, added.unwrap()] {
+                assert!(
+                    result
+                        .reply
+                        .text
+                        .contains(&format!(". {title} — no due date"))
+                );
+            }
+            assert_eq!(db.list_todos().unwrap(), before);
+        } else {
+            assert_eq!(result.reply.text, format!("Marked “{picked}” as done."));
+            assert!(!db.get_todo(selected.id).unwrap().unwrap().is_open());
+        }
+    }
+}
+
+#[test]
 fn a_save_neither_restarts_nor_copies_a_weak_list_reference() {
     for (save_after_minutes, expected) in
         [(29, "Mark “Call Mom” as done?"), (31, "There's no task 1")]
