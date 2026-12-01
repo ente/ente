@@ -3,17 +3,17 @@ import "dart:developer";
 
 import 'package:collection/collection.dart';
 
-class _QueueItem<T> {
+class _QueueItem<T, R> {
   final T id;
-  final Future<Object?> Function() task;
-  final Completer<Object?> completer;
+  final Future<R> Function() task;
+  final Completer<R> completer;
   int lastUpdated;
   int counter;
 
   _QueueItem(this.id, this.task)
     : lastUpdated = DateTime.now().millisecondsSinceEpoch,
       counter = 1,
-      completer = Completer<Object?>();
+      completer = Completer<R>();
 
   void updateTimestamp() {
     lastUpdated = DateTime.now().millisecondsSinceEpoch;
@@ -25,7 +25,7 @@ class _QueueItem<T> {
         timeout.inMilliseconds;
   }
 
-  Future<Object?> get future => completer.future;
+  Future<R> get future => completer.future;
 }
 
 class TaskQueueTimeoutException implements Exception {
@@ -57,50 +57,51 @@ class TaskQueueCancelledException implements Exception {
   String toString() => 'Task $taskId was cancelled';
 }
 
-class TaskQueue<T> {
+class TaskQueue<T, R> {
   final int maxConcurrentTasks;
 
   final Duration taskTimeout;
 
   final int maxQueueSize;
 
-  final _taskMap = <T, _QueueItem>{};
+  final _taskMap = <T, _QueueItem<T, R>>{};
 
-  final HeapPriorityQueue<_QueueItem> _priorityQueue;
+  final HeapPriorityQueue<_QueueItem<T, R>> _priorityQueue;
 
-  final _runningTasks = <T>{};
+  final _runningTasks = <T, _QueueItem<T, R>>{};
 
   // Most recently updated tasks run first.
   TaskQueue({
     this.maxConcurrentTasks = 1,
     this.taskTimeout = const Duration(minutes: 5),
     this.maxQueueSize = 100,
-  }) : _priorityQueue = HeapPriorityQueue<_QueueItem>(
+  }) : _priorityQueue = HeapPriorityQueue<_QueueItem<T, R>>(
          (a, b) => b.lastUpdated.compareTo(a.lastUpdated),
        );
 
-  Future<void> addTask(T id, Future<void> Function() task) =>
-      runTask<void>(id, task);
+  Future<R> runTask(T id, Future<R> Function() task) {
+    final runningItem = _runningTasks[id];
+    if (runningItem != null) {
+      return runningItem.future;
+    }
 
-  Future<R> runTask<R>(T id, Future<R> Function() task) {
-    if (_taskMap.containsKey(id)) {
-      final item = _taskMap[id]!;
+    final existingItem = _taskMap[id];
+    if (existingItem != null) {
+      _priorityQueue.remove(existingItem);
+      existingItem.updateTimestamp();
+      _priorityQueue.add(existingItem);
 
-      _priorityQueue.remove(item);
-      item.updateTimestamp();
-      _priorityQueue.add(item);
-
-      return item.future.then((value) => value as R);
+      return existingItem.future;
     } else {
       _enforceQueueSizeLimit();
 
-      final queueItem = _QueueItem<T>(id, () async => await task());
+      final queueItem = _QueueItem<T, R>(id, task);
       _taskMap[id] = queueItem;
       _priorityQueue.add(queueItem);
 
       _processQueue();
 
-      return queueItem.future.then((value) => value as R);
+      return queueItem.future;
     }
   }
 
@@ -109,7 +110,7 @@ class TaskQueue<T> {
       return;
     }
 
-    final tempQueue = PriorityQueue<_QueueItem>(
+    final tempQueue = PriorityQueue<_QueueItem<T, R>>(
       (a, b) => a.lastUpdated.compareTo(b.lastUpdated),
     );
 
@@ -133,7 +134,7 @@ class TaskQueue<T> {
   }
 
   bool removeTask(T id) {
-    if (_runningTasks.contains(id)) {
+    if (_runningTasks.containsKey(id)) {
       return false;
     }
 
@@ -171,7 +172,7 @@ class TaskQueue<T> {
 
     _taskMap.remove(taskId);
 
-    _runningTasks.add(taskId);
+    _runningTasks[taskId] = queueItem;
 
     try {
       final result = await queueItem.task();
@@ -226,4 +227,8 @@ class TaskQueue<T> {
     }
     _taskMap.clear();
   }
+}
+
+extension VoidTaskQueueExtension<T> on TaskQueue<T, void> {
+  Future<void> addTask(T id, Future<void> Function() task) => runTask(id, task);
 }

@@ -133,10 +133,12 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
     }
   }
 
-  static final TaskQueue<String> smallLocalThumbnailQueue = _initSmallQueue();
-  static final TaskQueue<String> largeLocalThumbnailQueue = _initLargeQueue();
+  static final TaskQueue<String, Uint8List?> smallLocalThumbnailQueue =
+      _initSmallQueue();
+  static final TaskQueue<String, Uint8List?> largeLocalThumbnailQueue =
+      _initLargeQueue();
 
-  static TaskQueue<String> _initSmallQueue() {
+  static TaskQueue<String, Uint8List?> _initSmallQueue() {
     final maxConcurrent = flagService.internalUser ? 45 : 15;
     const timeoutSeconds = 60;
     const maxSize = 200;
@@ -146,14 +148,14 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       "MaxConcurrent: $maxConcurrent, Timeout: ${timeoutSeconds}s, MaxSize: $maxSize",
     );
 
-    return TaskQueue<String>(
+    return TaskQueue<String, Uint8List?>(
       maxConcurrentTasks: maxConcurrent,
       taskTimeout: const Duration(seconds: timeoutSeconds),
       maxQueueSize: maxSize,
     );
   }
 
-  static TaskQueue<String> _initLargeQueue() {
+  static TaskQueue<String, Uint8List?> _initLargeQueue() {
     final maxConcurrent = flagService.internalUser ? 15 : 5;
     const timeoutSeconds = 60;
     const maxSize = 200;
@@ -163,7 +165,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       "MaxConcurrent: $maxConcurrent, Timeout: ${timeoutSeconds}s, MaxSize: $maxSize",
     );
 
-    return TaskQueue<String>(
+    return TaskQueue<String, Uint8List?>(
       maxConcurrentTasks: maxConcurrent,
       taskTimeout: const Duration(seconds: timeoutSeconds),
       maxQueueSize: maxSize,
@@ -469,7 +471,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       return null;
     }
 
-    late TaskQueue<String> relevantTaskQueue;
+    late TaskQueue<String, Uint8List?> relevantTaskQueue;
     if (widget.thumbnailSize == thumbnailLargeSize) {
       relevantTaskQueue = largeLocalThumbnailQueue;
       _localThumbnailQueueTaskId = [localID, "-large"].join();
@@ -483,7 +485,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       );
     }
 
-    return relevantTaskQueue.runTask<Uint8List?>(
+    return relevantTaskQueue.runTask(
       _localThumbnailQueueTaskId!,
       () => getThumbnailFromLocal(widget.file, size: widget.thumbnailSize),
     );
