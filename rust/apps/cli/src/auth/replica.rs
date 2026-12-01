@@ -83,12 +83,9 @@ pub async fn refresh(db: &mut Db, session: &Session) -> Result<()> {
         return Ok(());
     }
     loop {
-        let page = ente_auth::diff(session, cursor).await?;
-        let complete = !page.has_more;
-        let next = page
-            .entities
-            .last()
-            .map_or(cursor, |entity| entity.updated_at.saturating_sub(1).max(0));
+        let page = ente_auth::diff(session, cursor)
+            .await
+            .context("cannot finish syncing Auth codes")?;
         db.write(|tx| {
             let mut upsert = tx.prepare_cached(
                 "INSERT INTO auth_entities(id, updated_at, encrypted_data, header) VALUES(?1, ?2, ?3, ?4)
@@ -106,18 +103,14 @@ pub async fn refresh(db: &mut Db, session: &Session) -> Result<()> {
             }
             tx.execute(
                 "UPDATE auth_sync SET cursor=?1, complete=?2 WHERE id=1",
-                params![next, complete],
+                params![page.next_cursor, !page.has_more],
             )?;
             Ok(())
         })?;
-        if complete {
+        if !page.has_more {
             return Ok(());
         }
-        ensure!(
-            next > cursor,
-            "cannot finish syncing Auth codes: the server's next page did not advance"
-        );
-        cursor = next;
+        cursor = page.next_cursor;
     }
 }
 

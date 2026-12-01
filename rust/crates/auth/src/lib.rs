@@ -36,6 +36,8 @@ pub enum Error {
     InvalidBackup,
     #[error("unsupported Auth export version")]
     UnsupportedVersion,
+    #[error("invalid Auth diff: {0}")]
+    InvalidDiff(&'static str),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -107,14 +109,32 @@ pub async fn diff(session: &Session, since: i64) -> Result<DiffPage> {
             .await
     })
     .await?;
+    page(response.diff, since, PAGE_SIZE, response.timestamp)
+}
+
+fn page(
+    entities: Vec<Entity>,
+    since: i64,
+    limit: usize,
+    server_time: Option<i64>,
+) -> Result<DiffPage> {
+    if entities.iter().any(|entity| entity.updated_at <= since) {
+        return Err(Error::InvalidDiff("entity is not newer than the cursor"));
+    }
+    let has_more = entities.len() >= limit;
+    let next_cursor = match entities.iter().map(|entity| entity.updated_at).max() {
+        None => since,
+        Some(newest) if !has_more => newest,
+        Some(newest) if entities.iter().all(|entity| entity.updated_at == newest) => {
+            return Err(Error::InvalidDiff("a full page shares one timestamp"));
+        }
+        Some(newest) => newest - 1,
+    };
     Ok(DiffPage {
-        next_cursor: response
-            .diff
-            .last()
-            .map_or(since, |entity| entity.updated_at),
-        has_more: response.diff.len() == PAGE_SIZE,
-        entities: response.diff,
-        server_time: response.timestamp,
+        entities,
+        next_cursor,
+        has_more,
+        server_time,
     })
 }
 
@@ -179,4 +199,50 @@ pub fn open_key(wrapped: &WrappedKey, master_key: &Key) -> Result<Key> {
         master_key,
     )?);
     Ok(Key::try_from_slice(&plaintext)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tombstones(stamps: &[i64]) -> Vec<Entity> {
+        stamps
+            .iter()
+            .map(|&updated_at| Entity {
+                id: Uuid::nil(),
+                created_at: 0,
+                updated_at,
+                is_deleted: true,
+                encrypted_data: None,
+                header: None,
+            })
+            .collect()
+    }
+
+    fn cursor(stamps: &[i64], since: i64) -> (i64, bool) {
+        let page = page(tombstones(stamps), since, 4, None).unwrap();
+        (page.next_cursor, page.has_more)
+    }
+
+    #[test]
+    fn a_short_page_moves_the_cursor_to_its_newest_row() {
+        assert_eq!(cursor(&[12, 30, 20], 10), (30, false));
+        assert_eq!(cursor(&[], 42), (42, false));
+    }
+
+    #[test]
+    fn a_full_page_rereads_its_newest_timestamp() {
+        assert_eq!(cursor(&[1, 2, 3, 4], 0), (3, true));
+        assert_eq!(cursor(&[1, 2, 3, 1000], 0), (999, true));
+    }
+
+    #[test]
+    fn rows_at_or_before_the_cursor_or_a_tied_full_page_are_invalid() {
+        for (stamps, since) in [(&[10][..], 10), (&[11, 9], 10), (&[7, 7, 7, 7], 0)] {
+            assert!(matches!(
+                page(tombstones(stamps), since, 4, None),
+                Err(Error::InvalidDiff(_))
+            ));
+        }
+    }
 }
