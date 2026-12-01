@@ -1473,6 +1473,7 @@
   "@enterAppLockPin": {
     "description": "Enter App lock PIN prompt for lock screen"
   },
+  "enterASecretKey": "Enter a secret key",
   "enterAValidEmailAddress": "Enter a valid email address",
   "enterCode": "Enter code",
   "enterCodeDescription": "Enter the code provided by your friend to claim free storage for both of you",
@@ -2205,7 +2206,7 @@
   "invalidQRCode": "Invalid QR code",
   "invalidRecoveryKey": "The recovery key you entered is not valid. Please make sure it contains 24 words, and check the spelling of each.\n\nIf you entered an older recovery code, make sure it is 64 characters long, and check each of them.",
   "invalidReferralCode": "Invalid code",
-  "invalidSetupKey": "Invalid setup key",
+  "invalidSecretKey": "Invalid secret key",
   "invite": "Invite",
   "inviteLimitReached": "You've added 5 invites. Remove one to add another",
   "inviteMembers": "Invite members",

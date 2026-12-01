@@ -548,7 +548,7 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
 
     setState(() {
       _secretError = _secretController.text.trim().isEmpty
-          ? context.strings.importEnterSetupKey
+          ? context.strings.enterASecretKey
           : null;
       _showIdentityError = _isIdentityBlank;
     });
@@ -611,7 +611,7 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       try {
         getOTP(newCode);
       } catch (_) {
-        setState(() => _secretError = context.strings.invalidSetupKey);
+        setState(() => _secretError = context.strings.invalidSecretKey);
         return;
       }
 
