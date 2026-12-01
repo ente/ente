@@ -2260,19 +2260,6 @@ class FilesDB with SqlDbBase {
     return (total: row['total'] as int, unread: row['unread'] as int);
   }
 
-  Future<int> remoteFileCount() async {
-    final db = await instance.sqliteAsyncDB;
-    final results = await db.getAll('''
-      SELECT DISTINCT $columnUploadedFileID FROM $filesTable
-      WHERE  $columnUploadedFileID IS NOT NULL AND $columnUploadedFileID IS NOT -1
-    ''');
-    final ids = <int>{};
-    for (final result in results) {
-      ids.add(result[columnUploadedFileID] as int);
-    }
-    return ids.length;
-  }
-
   Future<List<EnteFile>> getHiddenFilesWithLocalCopy(
     Set<int> hiddenCollectionIds,
     int ownerID,

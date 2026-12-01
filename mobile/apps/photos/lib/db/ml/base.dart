@@ -7,7 +7,6 @@ abstract class IMLDataDB<T> {
   Future<void> bulkInsertFaces(List<Face> faces);
   Future<void> updateFaceIdToClusterId(Map<String, String> faceIDToClusterID);
   Future<Map<int, int>> faceIndexedFileIds({int minimumMlVersion});
-  Future<int> getFaceIndexedFileCount({int minimumMlVersion});
   Future<Map<String, int>> clusterIdToFaceCount();
   Future<Set<String>> getBadFaceSingletonClusterIDs();
   Future<Set<String>> getClustersWithThreeOrMoreNotPersonFeedback();
@@ -31,22 +30,16 @@ abstract class IMLDataDB<T> {
   Future<Iterable<String>> getFaceIDsForCluster(String clusterID);
   Future<Map<String, Map<String, Set<String>>>> getPersonToClusterIdToFaceIds();
   Future<Map<String, Set<String>>> getPersonToClusterIDs();
-  Future<Map<String, Set<String>>> getClusterIdToFaceIdsForPerson(
-    String personID,
-  );
   Future<Set<String>> getFaceIDsForPerson(String personID);
   Future<Map<String, String?>> getFaceIdsToClusterIds(Iterable<String> faceIds);
   Future<Map<T, Set<String>>> getFileIdToClusterIds();
   Future<void> forceUpdateClusterIds(Map<String, String> faceIDToClusterID);
   Future<void> removeFaceIdToClusterId(Map<String, String> faceIDToClusterID);
   Future<void> removePerson(String personID);
-  Future<int> getErroredFaceCount();
   Future<Set<T>> getErroredFileIDs();
   Future<void> pruneResolvedFaceErrorResults(List<T> fileIDs);
   Future<Set<T>> getFileIDsWithErrorResults(List<T> fileIDs);
   Future<void> deleteFaceIndexForFiles(List<T> fileIDs);
-  Future<int> getClusteredOrFacelessFileCount();
-  Future<double> getClusteredToIndexableFilesRatio();
   Future<int> getUnclusteredFaceCount();
   Future<void> assignClusterToPerson({
     required String personID,
@@ -118,8 +111,4 @@ abstract class IMLDataDB<T> {
   Future<void> putFDStatus(List<FDStatus> fdStatusList);
   Future<Map<int, PreviewInfo>> getFileIDsVidPreview();
   Future<Set<int>> getFileIDsWithFDData({DataType? type});
-
-  Future<Map<String, String>> getFaceIdToPersonIdForFaces(
-    Iterable<String> faceIDs,
-  );
 }
