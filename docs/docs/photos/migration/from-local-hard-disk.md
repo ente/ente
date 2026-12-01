@@ -110,7 +110,7 @@ Instead of a one-time upload, you can use [watch folders](/photos/features/backu
 
 ## Troubleshooting
 
-**Upload is slow**: Try disabling "Faster uploads" in `Settings > Preferences > Advanced` if you're having issues
+**Upload is slow**: Try turning off **Smart routing** in `Settings > Preferences > Advanced` if you're having issues
 
 **Large videos causing problems**: See the [large uploads troubleshooting guide](/photos/faq/troubleshooting#large-uploads)
 

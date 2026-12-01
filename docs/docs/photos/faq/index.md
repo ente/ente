@@ -457,6 +457,7 @@ Jump to a category:
 - [How can I update my payment method?](/photos/faq/storage-and-plans#update-payment)
 - [Why did I get an "Ente account on hold" email?](/photos/faq/storage-and-plans#account-on-hold)
 - [How can I cancel my subscription?](/photos/faq/storage-and-plans#cancel-subscription)
+- [I cancelled my plan or it expired. How do I go back to the free plan?](/photos/faq/storage-and-plans#return-to-free-plan)
 
 ## Troubleshooting
 

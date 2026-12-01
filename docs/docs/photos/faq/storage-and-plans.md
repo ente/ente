@@ -134,7 +134,7 @@ No. We keep a single price globally because our infrastructure and payment costs
 
 ### Is there a forever-free plan? {#free-plan}
 
-Yes, we offer 10 GB of storage for free, forever.
+Yes, we offer 10 GB of storage for free, forever. The 10 GB is your total storage, not a monthly allowance, so it doesn't reset each month. Everything you back up counts toward it, including items in Trash.
 
 ### Does Ente offer a lifetime plan? {#lifetime-plan}
 
@@ -804,6 +804,14 @@ If you want to switch from Apple to direct billing, follow the [payment-provider
 Cancelling renewal does not delete your Ente account. Your paid plan continues until its expiry date. See [What happens when my subscription expires?](#subscription-expires) for what happens next. If you want to keep your photos, export them promptly and before any deletion date in a warning email.
 
 If support helps move your account back to the free plan, the [inactive free-account policy](#inactive-free-account) applies if the account is not used for 12 consecutive months. We will notify you, any family plan members, and any Legacy trusted contacts multiple times before any account deletion.
+
+### I cancelled my plan or it expired. How do I go back to the free plan? {#return-to-free-plan}
+
+When a paid plan is cancelled and runs out, or expires, your account doesn't move to the free plan by itself. Until it does, new backups stay blocked, even if you use less than 10 GB.
+
+To go back to the free plan, email support@ente.com from your account's email address and ask to be moved to the free plan. Support will switch your account. You can then back up again within the free 10 GB, or subscribe again at any time.
+
+If you use more than 10 GB, delete files you no longer need and empty Trash, or ask support about your options. Before removing anything, keep a verified export of the files you want to keep.
 
 ## Storage
 

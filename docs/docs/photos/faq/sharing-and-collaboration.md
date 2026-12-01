@@ -430,6 +430,8 @@ For a quick link on mobile, open **Albums**, tap the down-arrow, choose **Links*
 
 See [Edit link settings](/photos/features/sharing-and-collaboration/public-links#edit-link-settings) for the other link types and platforms.
 
+This setting is only for public links. People you add to an album with their Ente account can always view and download its photos, whatever their role. To share without the download option, send a public link with downloads turned off instead of adding people to the album.
+
 ### Can I set limits on public links? {#link-limits}
 
 Yes! Public links (including collect links) support these controls:

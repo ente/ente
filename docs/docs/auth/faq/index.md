@@ -310,6 +310,14 @@ Yes, you can download Ente Auth on multiple devices and sync the codes with end-
 
 To move your codes to a new phone, install Ente Auth on it and sign in with the same Ente account. Your backed-up codes sync to the new phone, so you don't need to scan each QR code again. Keep the old phone until you've checked that the codes work. If you used Ente Auth without backups, first see [How do I start backing up my codes after using Ente Auth without backups?](#enable-backup-later). To move codes to a different Ente account, see [Can I merge two Ente accounts or move my Auth codes to another account?](#merge-accounts).
 
+### My phone broke/I got a new phone. How do I get my codes back? {#auth-new-phone}
+
+If your codes were backed up to your Ente account, you don't need the old phone. Install Ente Auth on the new phone, tap **Log in**, and enter your Ente email and password. Your codes sync to the new phone. If Ente Auth is still signed in on another device, such as a computer or tablet, your codes are there too.
+
+If you don't remember your password, see [I forgot my Ente Auth password](#auth-forgot-password).
+
+If you used Ente Auth with **Use without backups**, your codes were stored only on the old phone, so Ente can't restore them. Import an encrypted export if you made one, or use each website's backup codes or account recovery to set up two-factor authentication again.
+
 ### Do you support exporting to Google Authenticator format? {#export-google-authenticator}
 
 Yes, you can export your codes as HTML QR codes and then scan them in Google Authenticator to import them.

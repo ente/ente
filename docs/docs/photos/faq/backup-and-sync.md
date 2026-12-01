@@ -400,6 +400,8 @@ Live Photos behave differently depending on how you share them:
 - **Using "Download"**: Downloads the complete Live Photo (image + video)
 - **Using "Share" button to save/download**: Only saves the still image
 
+To keep a Live Photo's motion when you save it to Apple Photos on your iPhone, use **Download** in Ente. Saving it from the share sheet saves only the still image.
+
 ### Why do my Live Photos show up as a separate photo and video? {#live-photo-not-paired}
 
 When you upload from a computer, Ente uses the photo and video's file names and dates to pair them as one Live Photo. Both parts must be uploaded to the same Ente album. When folder paths are available, they must also match. Ente can recognise some filename suffixes and Google Takeout metadata. Downloads from other services, such as a Google Photos shared album, may rename one of the parts or leave out the video. If Ente cannot pair the files, they appear as a separate photo and video. To keep Live Photos intact, back them up from your iPhone with the Ente app.
@@ -965,7 +967,7 @@ A few things to note:
 
 **On desktop/web:**
 
-Toggle it under `Settings > Preferences > Advanced`.
+This setting is now called **Smart routing**. Toggle it under `Settings > Preferences > Advanced`.
 
 **On mobile:**
 

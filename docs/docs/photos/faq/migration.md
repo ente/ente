@@ -91,7 +91,7 @@ This usually occurs due to a network connectivity issue:
 - Try switching networks (WiFi to mobile data or vice versa)
 - If using VPN, try disabling it temporarily
 - Check if your firewall is blocking Ente's servers
-- On desktop/web, try disabling "Faster uploads" in Settings > Preferences > Advanced
+- On desktop/web, try turning off **Smart routing** in Settings > Preferences > Advanced
 
 For more check: [Troubleshooting](https://ente.com/help/photos/faq/troubleshooting#desktop-app-issues)
 
