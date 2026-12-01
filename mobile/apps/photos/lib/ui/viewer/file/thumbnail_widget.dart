@@ -469,8 +469,6 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       return null;
     }
 
-    final completer = Completer<Uint8List?>();
-
     late TaskQueue<String> relevantTaskQueue;
     if (widget.thumbnailSize == thumbnailLargeSize) {
       relevantTaskQueue = largeLocalThumbnailQueue;
@@ -485,20 +483,10 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       );
     }
 
-    await relevantTaskQueue.addTask(_localThumbnailQueueTaskId!, () async {
-      late final Uint8List? thumbnailBytes;
-      try {
-        thumbnailBytes = await getThumbnailFromLocal(
-          widget.file,
-          size: widget.thumbnailSize,
-        );
-        completer.complete(thumbnailBytes);
-      } catch (e) {
-        completer.completeError(e);
-      }
-    });
-
-    return completer.future;
+    return relevantTaskQueue.runTask<Uint8List?>(
+      _localThumbnailQueueTaskId!,
+      () => getThumbnailFromLocal(widget.file, size: widget.thumbnailSize),
+    );
   }
 
   void _loadNetworkImage() {

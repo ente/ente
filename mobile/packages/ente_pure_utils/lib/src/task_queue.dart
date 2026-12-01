@@ -5,15 +5,15 @@ import 'package:collection/collection.dart';
 
 class _QueueItem<T> {
   final T id;
-  final Future<void> Function() task;
-  final Completer<void> completer;
+  final Future<Object?> Function() task;
+  final Completer<Object?> completer;
   int lastUpdated;
   int counter;
 
   _QueueItem(this.id, this.task)
     : lastUpdated = DateTime.now().millisecondsSinceEpoch,
       counter = 1,
-      completer = Completer<void>();
+      completer = Completer<Object?>();
 
   void updateTimestamp() {
     lastUpdated = DateTime.now().millisecondsSinceEpoch;
@@ -25,7 +25,7 @@ class _QueueItem<T> {
         timeout.inMilliseconds;
   }
 
-  Future<void> get future => completer.future;
+  Future<Object?> get future => completer.future;
 }
 
 class TaskQueueTimeoutException implements Exception {
@@ -79,7 +79,10 @@ class TaskQueue<T> {
          (a, b) => b.lastUpdated.compareTo(a.lastUpdated),
        );
 
-  Future<void> addTask(T id, Future<void> Function() task) {
+  Future<void> addTask(T id, Future<void> Function() task) =>
+      runTask<void>(id, task);
+
+  Future<R> runTask<R>(T id, Future<R> Function() task) {
     if (_taskMap.containsKey(id)) {
       final item = _taskMap[id]!;
 
@@ -87,17 +90,17 @@ class TaskQueue<T> {
       item.updateTimestamp();
       _priorityQueue.add(item);
 
-      return item.future;
+      return item.future.then((value) => value as R);
     } else {
       _enforceQueueSizeLimit();
 
-      final queueItem = _QueueItem(id, task);
+      final queueItem = _QueueItem<T>(id, () async => await task());
       _taskMap[id] = queueItem;
       _priorityQueue.add(queueItem);
 
       _processQueue();
 
-      return queueItem.future;
+      return queueItem.future.then((value) => value as R);
     }
   }
 
@@ -171,9 +174,9 @@ class TaskQueue<T> {
     _runningTasks.add(taskId);
 
     try {
-      await queueItem.task();
+      final result = await queueItem.task();
       if (!queueItem.completer.isCompleted) {
-        queueItem.completer.complete();
+        queueItem.completer.complete(result);
       }
     } catch (e) {
       if (!queueItem.completer.isCompleted) {
