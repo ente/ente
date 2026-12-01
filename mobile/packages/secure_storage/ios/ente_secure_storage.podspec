@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
-  s.name = 'ente_configuration'
+  s.name = 'ente_secure_storage'
   s.version = '0.0.1'
-  s.summary = 'Shared configuration for Ente apps'
+  s.summary = 'Checked iOS Keychain reads for Flutter secure storage'
   s.homepage = 'https://ente.com'
   s.license = 'AGPL-3.0'
   s.author = { 'Ente' => 'support@ente.com' }

@@ -1,0 +1,69 @@
+{
+  "pin": {
+    "secret": "0451",
+    "authMethod": "pin",
+    "config": {
+      "v": 1,
+      "method": "pin",
+      "hash": "YAuP8jWUQE1oNr+Qf9M94k/tDUcxKMx13UHLRD4IYLU=",
+      "salt": "SEsFuMzSngD5yPOoqKssOQ==",
+      "memLimit": 67108864,
+      "opsLimit": 4,
+      "autoLockMs": 5000
+    }
+  },
+  "password": {
+    "secret": "café 🔐",
+    "authMethod": "password",
+    "config": {
+      "v": 1,
+      "method": "password",
+      "hash": "eAGciUYrs0HIjmhb6pYWMKD6/dixxx+V8LdfCUZEDeM=",
+      "salt": "tUcD/o3qrToeW8BY6coKeA==",
+      "memLimit": 67108864,
+      "opsLimit": 4,
+      "autoLockMs": 5000
+    }
+  },
+  "switchToPin": {
+    "secret": "0451",
+    "authMethod": "pin",
+    "config": {
+      "v": 1,
+      "method": "password",
+      "hash": "wugnuW0LZ2xLGx6GwGltYabPnAMabqF8UGsgukkytfk=",
+      "legacyPinHash": "DCCLyusgYfpnR/H9tv3v52d0tW+vMTB1hUOkSL+HW6Y=",
+      "salt": "AAECAwQFBgcICQoLDA0ODw==",
+      "memLimit": 67108864,
+      "opsLimit": 4,
+      "autoLockMs": 5000
+    }
+  },
+  "switchToPassword": {
+    "secret": "café 🔐",
+    "authMethod": "password",
+    "config": {
+      "v": 1,
+      "method": "password",
+      "hash": "CzmWkWsGHVe94tI/oTryvrkV2srjAqB00Q8potvaLE0=",
+      "legacyPinHash": "D7rsEnEypmh4jX1PdlDFZacOeK/CyfmIBAIWT6yZzMs=",
+      "salt": "AAECAwQFBgcICQoLDA0ODw==",
+      "memLimit": 67108864,
+      "opsLimit": 4,
+      "autoLockMs": 5000
+    }
+  },
+  "photos": {
+    "secret": "café 🔐",
+    "authMethod": null,
+    "config": {
+      "v": 1,
+      "method": "password",
+      "hash": "v9X3f8Yj9kHI92gxQ5wzHu9uHWphQCliqrI/uUBsQr8=",
+      "salt": "AAECAwQFBgcICQoLDA0ODw==",
+      "memLimit": 67108864,
+      "opsLimit": 4,
+      "autoLockMs": 5000
+    }
+  }
+}

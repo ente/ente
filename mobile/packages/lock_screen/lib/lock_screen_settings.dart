@@ -1,13 +1,12 @@
 import "dart:async";
 import "dart:convert";
-import "dart:math";
 
-import "package:ente_configuration/secure_storage.dart";
-import "package:ente_crypto_api/ente_crypto_api.dart";
+import "package:ente_frb/lock.dart" as policy;
 import "package:ente_lock_screen/boot_clock.dart";
 import "package:ente_lock_screen/lock_screen_host.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_screen_cover/ente_screen_cover.dart";
+import "package:ente_secure_storage/secure_storage.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_secure_storage/flutter_secure_storage.dart";
@@ -16,10 +15,6 @@ import "package:logging/logging.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 enum LockMethod { device, pin, password }
-
-Duration cooldownAfter(int failedAttempts) => failedAttempts < 5
-    ? Duration.zero
-    : Duration(seconds: 30 << (failedAttempts - 5));
 
 class LockScreenSettings extends ChangeNotifier {
   LockScreenSettings._privateConstructor();
@@ -83,7 +78,6 @@ class LockScreenSettings extends ChangeNotifier {
   bool _loaded = false;
   Future<void>? _pending;
   bool _hasOptedForOfflineMode = false;
-  bool _useLegacyHashFallback = false;
   bool _hideAppContentDefault = false;
   String _appLogoAsset = 'assets/svg/app-logo.svg';
   double? _appLogoHeight;
@@ -91,14 +85,12 @@ class LockScreenSettings extends ChangeNotifier {
   Future<void> init(
     LockScreenHost config, {
     bool hasOptedForOfflineMode = false,
-    bool useLegacyHashFallback = false,
     bool hideAppContentDefault = false,
     String appLogoAsset = 'assets/svg/app-logo.svg',
     double? appLogoHeight,
   }) async {
     _host = config;
     _hasOptedForOfflineMode = hasOptedForOfflineMode;
-    _useLegacyHashFallback = useLegacyHashFallback;
     _hideAppContentDefault = hideAppContentDefault;
     _appLogoAsset = appLogoAsset;
     _appLogoHeight = appLogoHeight;
@@ -154,8 +146,8 @@ class LockScreenSettings extends ChangeNotifier {
         : _LockState.fromJson(jsonDecode(state));
     final until = _state.cooldownUntil;
     if (until != null) {
-      final latest =
-          now() + cooldownAfter(_state.failedAttempts).inMilliseconds;
+      final nowMs = now();
+      final latest = nowMs + _attemptStatus(nowMs).remainingMs;
       if (until > latest) {
         await _setState(
           _LockState(
@@ -178,11 +170,17 @@ class LockScreenSettings extends ChangeNotifier {
     final failedAttempts = hash == null
         ? 0
         : _preferences.getInt("ls_invalid_attempts") ?? 0;
-    final cooldownLeft = min(
-      (_preferences.getInt("ls_last_invalid_attempt_time") ?? 0) -
-          DateTime.now().millisecondsSinceEpoch,
-      cooldownAfter(failedAttempts).inMilliseconds,
-    );
+    final legacyDeadline = _preferences.getInt("ls_last_invalid_attempt_time");
+    final cooldownLeft = legacyDeadline == null
+        ? 0
+        : _host.lockPolicy
+              .attempts(
+                failedAttempts: failedAttempts,
+                cooldownUntil: legacyDeadline,
+                nowMs: DateTime.now().millisecondsSinceEpoch,
+                loggedIn: _host.isLoggedIn(),
+              )
+              .remainingMs;
     final config = _LockConfig(
       method: password != null
           ? LockMethod.password
@@ -362,72 +360,59 @@ class LockScreenSettings extends ChangeNotifier {
     await _setConfig(config);
   }
 
-  Future<void> _setSecret(LockMethod method, String secret) {
-    final salt = CryptoUtil.getSaltToDeriveKey();
-    final memLimit = CryptoUtil.pwhashMemLimitInteractive;
-    final opsLimit = CryptoUtil.pwhashOpsLimitSensitive;
-    return _replaceLock(
+  Future<void> _setSecret(LockMethod method, String secret) async {
+    final verifier = await _host.lockPolicy.createSecret(secret: secret);
+    await _replaceLock(
       _LockConfig(
         method: method,
-        hash: _hash(secret, salt, memLimit, opsLimit),
-        salt: base64Encode(salt),
-        memLimit: memLimit,
-        opsLimit: opsLimit,
+        hash: verifier.hash,
+        salt: verifier.salt,
+        memLimit: verifier.memLimit,
+        opsLimit: verifier.opsLimit,
         autoLockMs: _config.autoLockMs,
       ),
     );
   }
 
-  static String _hash(
-    String secret,
-    Uint8List salt,
-    int memLimit,
-    int opsLimit,
-  ) => base64Encode(
-    CryptoUtil.cryptoPwHash(utf8.encode(secret), salt, memLimit, opsLimit),
+  policy.AttemptStatus _attemptStatus(int nowMs) => _host.lockPolicy.attempts(
+    failedAttempts: _state.failedAttempts,
+    cooldownUntil: _state.cooldownUntil,
+    nowMs: nowMs,
+    loggedIn: _host.isLoggedIn(),
   );
+
+  policy.AttemptStatus get attemptStatus => _attemptStatus(now());
 
   int getInvalidAttemptCount() => _state.failedAttempts;
 
-  // The try is counted before the slow hash runs, so closing the app during
-  // the check does not undo it.
-  Future<bool> verifySecret(String secret) =>
-      _withLoadedLock(() => _verifySecret(secret));
+  bool get canAttempt => attemptStatus.reservation != null;
 
-  bool get canAttempt => !shouldLogOut && cooldownRemaining() == Duration.zero;
+  Duration cooldownRemaining() =>
+      Duration(milliseconds: attemptStatus.remainingMs);
 
-  bool get shouldLogOut => _state.failedAttempts >= 10 && _host.isLoggedIn();
-
-  Future<bool> _verifySecret(String secret) async {
-    if (!canAttempt) return false;
-    final failedAttempts = _state.failedAttempts + 1;
+  Future<bool> verifySecret(String secret) => _withLoadedLock(() async {
+    final attempt = attemptStatus.reservation;
+    if (attempt == null) return false;
+    // Persist the attempt before hashing so closing the app still counts it.
     await _setState(
       _LockState(
-        failedAttempts: failedAttempts,
-        cooldownUntil: failedAttempts < 5
-            ? null
-            : now() + cooldownAfter(failedAttempts).inMilliseconds,
+        failedAttempts: attempt.failedAttempts,
+        cooldownUntil: attempt.cooldownUntil,
       ),
     );
     final config = _config;
-    final salt = config.salt;
-    if (config.hash == null || salt == null) return false;
-    final saltBytes = base64Decode(salt);
-    final hash = _hash(secret, saltBytes, config.memLimit!, config.opsLimit!);
-    var method = config.methodForHash(hash);
-    // Photos may still have hashes made with legacy Interactive ops.
-    if (method == null && _useLegacyHashFallback) {
-      method = config.methodForHash(
-        _hash(
-          secret,
-          saltBytes,
-          config.memLimit!,
-          CryptoUtil.pwhashOpsLimitInteractive,
-        ),
-      );
-    }
-    if (method == null) return false;
-    if (hash != config.hash || config.legacyPinHash != null) {
+    if (config.hash == null || config.salt == null) return false;
+    final verified = await _host.lockPolicy.verifySecret(
+      config: config.encoded,
+      secret: secret,
+    );
+    if (verified == null) return false;
+    final hash = verified.replacementHash;
+    if (hash != null) {
+      final method = switch (verified.method) {
+        policy.SecretMethod.pin => LockMethod.pin,
+        policy.SecretMethod.password => LockMethod.password,
+      };
       // The verified secret remains usable if saving the upgrade fails.
       try {
         await _setConfig(config.withVerifiedSecret(method, hash));
@@ -435,13 +420,7 @@ class LockScreenSettings extends ChangeNotifier {
     }
     await _setState(const _LockState());
     return true;
-  }
-
-  Duration cooldownRemaining() {
-    final until = _state.cooldownUntil;
-    if (until == null) return Duration.zero;
-    return Duration(milliseconds: max(0, until - now()));
-  }
+  });
 
   String get appLogoAsset => _appLogoAsset;
 
@@ -463,18 +442,23 @@ class _LockConfig {
     this.autoLockMs = defaultAutoLockMs,
   });
 
-  factory _LockConfig.fromJson(Map<String, dynamic> json) => _LockConfig(
-    method: switch (json["method"]) {
-      final String name => LockMethod.values.byName(name),
-      _ => null,
-    },
-    hash: json["hash"] as String?,
-    legacyPinHash: json["legacyPinHash"] as String?,
-    salt: json["salt"] as String?,
-    memLimit: json["memLimit"] as int?,
-    opsLimit: json["opsLimit"] as int?,
-    autoLockMs: json["autoLockMs"] as int,
-  );
+  factory _LockConfig.fromJson(Map<String, dynamic> json) {
+    if (json["v"] != 1) {
+      throw const FormatException("Unsupported app lock version");
+    }
+    return _LockConfig(
+      method: switch (json["method"]) {
+        final String name => LockMethod.values.byName(name),
+        _ => null,
+      },
+      hash: json["hash"] as String?,
+      legacyPinHash: json["legacyPinHash"] as String?,
+      salt: json["salt"] as String?,
+      memLimit: json["memLimit"] as int?,
+      opsLimit: json["opsLimit"] as int?,
+      autoLockMs: json["autoLockMs"] as int,
+    );
+  }
 
   static const defaultAutoLockMs = 5000;
 
@@ -497,12 +481,6 @@ class _LockConfig {
     "opsLimit": ?opsLimit,
     "autoLockMs": autoLockMs,
   });
-
-  LockMethod? methodForHash(String candidate) {
-    if (candidate == hash) return method;
-    if (candidate == legacyPinHash) return LockMethod.pin;
-    return null;
-  }
 
   _LockConfig withAutoLock(int autoLockMs) => _LockConfig(
     method: method,

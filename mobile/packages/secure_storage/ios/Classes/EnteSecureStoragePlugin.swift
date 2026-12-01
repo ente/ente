@@ -1,14 +1,14 @@
 import Flutter
 
-public final class ConfigurationPlugin: NSObject, FlutterPlugin {
+public final class EnteSecureStoragePlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     let messenger = registrar.messenger()
     let channel = FlutterMethodChannel(
-      name: "io.ente.configuration/keychain", binaryMessenger: messenger,
+      name: "io.ente.secure_storage/keychain", binaryMessenger: messenger,
       codec: FlutterStandardMethodCodec.sharedInstance(),
       taskQueue: messenger.makeBackgroundTaskQueue?()
     )
-    registrar.addMethodCallDelegate(ConfigurationPlugin(), channel: channel)
+    registrar.addMethodCallDelegate(EnteSecureStoragePlugin(), channel: channel)
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

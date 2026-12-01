@@ -27,10 +27,17 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../helpers/rust.dart';
+
 void main() {
+  group('home keyboard', _tests, skip: rustTestSkipReason);
+}
+
+void _tests() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    await initializeTestRust();
     final root = await Directory.systemTemp.createTemp('auth_keyboard_');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

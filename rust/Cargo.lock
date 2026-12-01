@@ -2732,6 +2732,7 @@ dependencies = [
  "ente-contacts",
  "ente-core",
  "ente-legacy",
+ "ente-lock",
  "ente-locker",
  "flutter_rust_bridge",
  "hex",
@@ -2826,6 +2827,16 @@ dependencies = [
  "shapefile",
  "thiserror 2.0.21",
  "zip",
+]
+
+[[package]]
+name = "ente-lock"
+version = "0.0.0"
+dependencies = [
+ "ente-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

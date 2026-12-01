@@ -9,6 +9,7 @@ import 'package:ente_auth/src/rust/third_party/ente_frb_lib/account_deletion.dar
     as account_deletion;
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/active_sessions.dart'
     as active_sessions;
+import 'package:ente_auth/src/rust/third_party/ente_frb_lib/lock.dart' as lock;
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/recovery.dart'
     as recovery;
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/security.dart'
@@ -29,6 +30,10 @@ class Configuration extends BaseConfiguration
   Configuration._privateConstructor();
 
   static final Configuration instance = Configuration._privateConstructor();
+
+  @override
+  late final LockPolicy lockPolicy = lock.lockPolicy(legacyPhotos: false);
+
   @override
   EnteAppIdentity get appIdentity => const EnteAppIdentity(
     app: "auth",

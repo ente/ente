@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
+import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_configuration/base_configuration.dart';
+import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -140,6 +142,9 @@ void main() {
     secureValues.addAll({
       BaseConfiguration.tokenKey: 'token',
       BaseConfiguration.keyKey: 'a2V5',
+      Configuration.autoBackupPasswordKey: 'backup-password',
+      'ls_pin': 'pin-hash',
+      'ls_salt': 'c2FsdA==',
     });
     failingCalls.addAll([
       'read:${BaseConfiguration.tokenKey}',
@@ -147,8 +152,14 @@ void main() {
     ]);
 
     await config.init([]);
+    final lock = LockScreenSettings.instance;
+    await lock.init(config);
+    await LocalBackupService.instance.init();
 
     expect(config.isLoggedIn(), true);
+    expect(await lock.shouldShowLockScreen(), isTrue);
+    expect(lock.lockMethod, LockMethod.pin);
+    expect(await config.getBackupPassword(), 'backup-password');
 
     failingCalls.clear();
     await config.init([]);

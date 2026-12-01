@@ -204,11 +204,10 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
+    if (state != AppLifecycleState.resumed) {
       _cooldownTimer?.cancel();
       if (!_prompting) _promptOnResume = true;
-    } else if (state == AppLifecycleState.resumed) {
+    } else {
       final prompt = _promptOnResume && !_skipNextResume;
       _promptOnResume = false;
       _skipNextResume = false;
@@ -224,10 +223,8 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
   }
 
   double _getFractionOfTimeElapsed() {
-    final int totalLockedTime = cooldownAfter(
-      _settings.getInvalidAttemptCount(),
-    ).inSeconds;
     if (remainingTimeInSeconds == 0) return 1;
+    final totalLockedTime = _settings.attemptStatus.cooldownMs ~/ 1000;
 
     return 1 - remainingTimeInSeconds / totalLockedTime;
   }
@@ -248,7 +245,8 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
 
   Future<bool> _applyAttemptPolicy() async {
     _cooldownTimer?.cancel();
-    if (_settings.shouldLogOut) {
+    final status = _settings.attemptStatus;
+    if (status.logout) {
       final appLock = AppLock.of(context)!;
       final lockRoute = ModalRoute.of(context)!;
       final dialog = createProgressDialog(context, context.strings.loggingOut);
@@ -261,12 +259,13 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
       if (mounted) await appLock.didLogOut(lockRoute);
       return false;
     }
-    final remaining = _settings.cooldownRemaining();
+    final remaining = Duration(milliseconds: status.remainingMs);
     final seconds = (remaining.inMilliseconds + 999) ~/ 1000;
     if (remainingTimeInSeconds != seconds) {
       setState(() => remainingTimeInSeconds = seconds);
     }
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
       _promptOnResume = true;
       return false;
     }

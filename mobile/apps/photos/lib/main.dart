@@ -509,7 +509,6 @@ Future<void> _init(
     registerCryptoApi(const PhotosCryptoApiAdapter());
     await LockScreenSettings.instance.init(
       Configuration.instance,
-      useLegacyHashFallback: true,
       hasOptedForOfflineMode: isLocalGalleryMode,
       appLogoAsset: 'assets/ente-branding.svg',
       appLogoHeight: 18,

@@ -15,8 +15,6 @@ PODS:
     - Flutter
   - ente_cast (0.0.1):
     - Flutter
-  - ente_configuration (0.0.1):
-    - Flutter
   - ente_mail (0.0.1):
     - Flutter
   - ente_notification_uniffi (0.1.0)
@@ -31,6 +29,8 @@ PODS:
   - ente_screen_brightness (0.0.1):
     - Flutter
   - ente_screen_cover (0.0.1):
+    - Flutter
+  - ente_secure_storage (0.0.1):
     - Flutter
   - ente_vision (0.0.1):
     - Flutter
@@ -249,7 +249,6 @@ DEPENDENCIES:
   - device_info_plus (from `.symlinks/plugins/device_info_plus/ios`)
   - ente_background_manager (from `.symlinks/plugins/ente_background_manager/ios`)
   - ente_cast (from `.symlinks/plugins/ente_cast/ios`)
-  - ente_configuration (from `.symlinks/plugins/ente_configuration/ios`)
   - ente_mail (from `.symlinks/plugins/ente_mail/ios`)
   - ente_notification_uniffi (from `NotificationServiceExtension`)
   - ente_panorama_viewer (from `.symlinks/plugins/ente_panorama_viewer/ios`)
@@ -258,6 +257,7 @@ DEPENDENCIES:
   - ente_qr (from `.symlinks/plugins/ente_qr/ios`)
   - ente_screen_brightness (from `.symlinks/plugins/ente_screen_brightness/ios`)
   - ente_screen_cover (from `.symlinks/plugins/ente_screen_cover/ios`)
+  - ente_secure_storage (from `.symlinks/plugins/ente_secure_storage/ios`)
   - ente_vision (from `.symlinks/plugins/ente_vision/ios`)
   - EnteOnnxRuntime (from `../../../../apple/packages/EnteOnnxRuntime/EnteOnnxRuntime.podspec`)
   - file_saver (from `.symlinks/plugins/file_saver/ios`)
@@ -337,8 +337,6 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/ente_background_manager/ios"
   ente_cast:
     :path: ".symlinks/plugins/ente_cast/ios"
-  ente_configuration:
-    :path: ".symlinks/plugins/ente_configuration/ios"
   ente_mail:
     :path: ".symlinks/plugins/ente_mail/ios"
   ente_notification_uniffi:
@@ -355,6 +353,8 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/ente_screen_brightness/ios"
   ente_screen_cover:
     :path: ".symlinks/plugins/ente_screen_cover/ios"
+  ente_secure_storage:
+    :path: ".symlinks/plugins/ente_secure_storage/ios"
   ente_vision:
     :path: ".symlinks/plugins/ente_vision/ios"
   EnteOnnxRuntime:
@@ -449,7 +449,6 @@ SPEC CHECKSUMS:
   device_info_plus: 21fcca2080fbcd348be798aa36c3e5ed849eefbe
   ente_background_manager: f10e3bd64ccd32a3232f0fbacabdd5545af8d81e
   ente_cast: a25feb3127397e5fc6aff03a12120916707757d4
-  ente_configuration: edde15f011d34a2b44a7224f5b9e763ac6e15632
   ente_mail: f0569c7ea17e8324ef28f36a93c49fa1f3de724f
   ente_notification_uniffi: 51004b2f6928f8fa748c870298e3788b046ae59e
   ente_panorama_viewer: 16357cfb314c3f3f6abc0374ce17bfe371e528c2
@@ -458,6 +457,7 @@ SPEC CHECKSUMS:
   ente_qr: 86beaf5d2644705db9b565b32dd8b82c05fb36af
   ente_screen_brightness: 7dd13c361508ee6098a2578908ebf35e9f567e28
   ente_screen_cover: 6792566774f1c83939f9c1d03ed0a1f1ded45ae4
+  ente_secure_storage: f130d898a5a6b2e13286b58aa0d583a4ad679ba8
   ente_vision: 260965fb4a3bda0c0cb72c5f15eb8748fef7c897
   EnteOnnxRuntime: e8cd50b12fc3dc8ecd2102dfdf52c8ca9352e296
   file_saver: 6cdbcddd690cb02b0c1a0c225b37cd805c2bf8b6

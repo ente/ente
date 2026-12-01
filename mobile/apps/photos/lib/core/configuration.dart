@@ -4,7 +4,6 @@ import "dart:io";
 import 'package:backup_exclusion/backup_exclusion.dart';
 import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_base/models/accounts.dart' show accountsKeyAttributes;
-import 'package:ente_configuration/secure_storage.dart';
 import 'package:ente_contacts/contacts.dart';
 import "package:ente_crypto/ente_crypto.dart";
 import 'package:ente_lock_screen/lock_screen_host.dart';
@@ -60,6 +59,7 @@ import 'package:photos/src/rust/third_party/ente_frb_lib/account_deletion.dart'
     as account_deletion;
 import 'package:photos/src/rust/third_party/ente_frb_lib/active_sessions.dart'
     as active_sessions;
+import 'package:photos/src/rust/third_party/ente_frb_lib/lock.dart' as lock;
 import 'package:photos/src/rust/third_party/ente_frb_lib/security.dart'
     as security;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,6 +69,9 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
   Configuration._privateConstructor();
 
   static final Configuration instance = Configuration._privateConstructor();
+
+  @override
+  late final LockPolicy lockPolicy = lock.lockPolicy(legacyPhotos: true);
 
   static const emailKey = "email";
   static const keyAttributesKey = "key_attributes";
@@ -84,7 +87,6 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
   static final _logger = Logger("Configuration");
 
   String? _cachedToken;
-  bool _isTokenUnavailable = false;
   late String _documentsDirectory;
   String? _key;
   late SharedPreferences _preferences;
@@ -98,7 +100,6 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
   String? _volatilePassword;
 
   Future<void> init(SharedPreferences preferences) async {
-    _isTokenUnavailable = false;
     try {
       _preferences = preferences;
       _secureStorage = const FlutterSecureStorage(
@@ -130,7 +131,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
       if (_cachedToken != null) {
         try {
           final storedToken = _preferences.containsKey(hasSecureTokenKey)
-              ? await _secureStorage.readChecked(key: tokenKey)
+              ? await _secureStorage.read(key: tokenKey)
               : null;
           if (storedToken == _cachedToken) {
             await _preferences.remove(tokenKey);
@@ -141,12 +142,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
           _logger.warning("Failed to move token to secure storage", e, s);
         }
       } else if (_preferences.containsKey(hasSecureTokenKey)) {
-        try {
-          _cachedToken = await _secureStorage.readChecked(key: tokenKey);
-        } on PlatformException {
-          _isTokenUnavailable = true;
-          rethrow;
-        }
+        _cachedToken = await _secureStorage.read(key: tokenKey);
         if (_cachedToken == null) {
           _logger.warning("No token found in secure storage");
           await logout(autoLogout: true);
@@ -163,7 +159,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
         _logger.info(
           "(for debugging) Token found, loading secure storage data",
         );
-        _key = await _secureStorage.readChecked(key: keyKey);
+        _key = await _secureStorage.read(key: keyKey);
         _logger.info(
           "(for debugging) Key loaded from secure storage, is null: ${_key == null}",
         );
@@ -262,7 +258,6 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     await _clearTempFolderOnLogout();
 
     _cachedToken = null;
-    _isTokenUnavailable = false;
     await _preferences.clear();
     await _secureStorage.deleteAll();
     _key = null;
@@ -405,14 +400,13 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
 
   @override
   bool isLoggedIn() {
-    return getToken() != null || _isTokenUnavailable;
+    return getToken() != null;
   }
 
   Future<void> setToken(String token) async {
     await _storeTokenSecurely(token);
     await _preferences.remove(tokenKey);
     _cachedToken = token;
-    _isTokenUnavailable = false;
     await localSettings.setAppMode(AppMode.enteGallery);
     Bus.instance.fire(AppModeChangedEvent());
     Bus.instance.fire(SignedInEvent());
@@ -420,7 +414,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
 
   Future<void> _storeTokenSecurely(String token) async {
     await _secureStorage.write(key: tokenKey, value: token);
-    if (await _secureStorage.readChecked(key: tokenKey) != token) {
+    if (await _secureStorage.read(key: tokenKey) != token) {
       throw StateError("Token was not saved to secure storage");
     }
     await _preferences.setBool(hasSecureTokenKey, true);
@@ -568,7 +562,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
   }
 
   bool hasConfiguredAccount() {
-    return getToken() != null && _key != null;
+    return isLoggedIn() && _key != null;
   }
 
   void setVolatilePassword(String volatilePassword) {

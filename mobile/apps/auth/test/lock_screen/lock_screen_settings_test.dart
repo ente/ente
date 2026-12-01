@@ -1,8 +1,7 @@
 import 'dart:collection';
 import 'dart:convert';
-import 'dart:typed_data';
 
-import 'package:ente_crypto_api/ente_crypto_api.dart';
+import 'package:ente_auth/src/rust/third_party/ente_frb_lib/lock.dart' as lock;
 import 'package:ente_lock_screen/boot_clock.dart';
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
@@ -10,18 +9,26 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/rust.dart';
+
 void main() {
+  group(
+    'app lock storage with the native policy',
+    _tests,
+    skip: rustTestSkipReason,
+  );
+}
+
+void _tests() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  final crypto = _FakeCrypto();
   final settings = LockScreenSettings.instance;
   const storage = FlutterSecureStorage();
   var now = 1000000;
 
-  setUpAll(() => registerCryptoApi(crypto));
+  setUpAll(initializeTestRust);
 
   setUp(() {
-    crypto.failHash = false;
     now = 1000000;
     settings.clock = () => now;
   });
@@ -36,29 +43,16 @@ void main() {
   }) async {
     FlutterSecureStorage.setMockInitialValues(Map.of(secure));
     SharedPreferences.setMockInitialValues(preferences);
-    await settings.init(
-      _Host(loggedIn),
-      useLegacyHashFallback: useLegacyHashFallback,
-    );
+    await settings.init(_Host(loggedIn, legacyPhotos: useLegacyHashFallback));
     await settings.shouldShowLockScreen();
   }
 
   Future<Map<String, dynamic>> stored(String key) async =>
       jsonDecode((await storage.read(key: key))!) as Map<String, dynamic>;
 
-  String legacyHash(String secret, int opsLimit, {String? salt}) =>
-      base64Encode(
-        crypto.cryptoPwHash(
-          utf8.encode(secret),
-          base64Decode(salt ?? _salt),
-          crypto.pwhashMemLimitInteractive,
-          opsLimit,
-        ),
-      );
-
   test('moves a PIN lock into one keychain item', () async {
     await load(
-      secure: {'ls_salt': _salt, 'ls_pin': legacyHash('1234', 4)},
+      secure: {'ls_salt': _salt, 'ls_pin': _pinHash},
       preferences: {
         'ls_auto_lock_time': 15000,
         'ls_invalid_attempts': 5,
@@ -81,9 +75,9 @@ void main() {
     expect(await stored(LockScreenSettings.configKey), {
       'v': 1,
       'method': 'pin',
-      'hash': legacyHash('1234', 4),
+      'hash': _pinHash,
       'salt': _salt,
-      'memLimit': crypto.pwhashMemLimitInteractive,
+      'memLimit': 64 << 20,
       'opsLimit': 4,
       'autoLockMs': 15000,
     });
@@ -97,7 +91,7 @@ void main() {
     test(
       'preserves an incomplete migration and retries after $missing returns',
       () async {
-        final legacy = {'ls_salt': _salt, 'ls_pin': legacyHash('1234', 4)};
+        final legacy = {'ls_salt': _salt, 'ls_pin': _pinHash};
         final incomplete = Map.of(legacy)..remove(missing);
         await expectLater(load(secure: incomplete), throwsStateError);
         expect(await storage.readAll(), incomplete);
@@ -110,15 +104,13 @@ void main() {
   }
 
   test('keeps the legacy PIN until the new configuration is stored', () async {
-    final values = _FaultyStore({
-      'ls_salt': _salt,
-      'ls_pin': legacyHash('1234', 4),
-    })..dropWrite = LockScreenSettings.configKey;
+    final values = _FaultyStore({'ls_salt': _salt, 'ls_pin': _pinHash})
+      ..dropWrite = LockScreenSettings.configKey;
     FlutterSecureStorage.setMockInitialValues(values);
     SharedPreferences.setMockInitialValues({'ls_invalid_attempts': 2});
     await settings.init(_Host(true));
     await expectLater(settings.shouldShowLockScreen(), throwsStateError);
-    expect(values['ls_pin'], legacyHash('1234', 4));
+    expect(values['ls_pin'], _pinHash);
     expect(values['ls_salt'], _salt);
     expect(values.containsKey(LockScreenSettings.configKey), isFalse);
 
@@ -131,10 +123,8 @@ void main() {
   });
 
   test('retries interrupted legacy cleanup after restart', () async {
-    final values = _FaultyStore({
-      'ls_salt': _salt,
-      'ls_pin': legacyHash('1234', 4),
-    })..failDelete = 'ls_pin';
+    final values = _FaultyStore({'ls_salt': _salt, 'ls_pin': _pinHash})
+      ..failDelete = 'ls_pin';
     FlutterSecureStorage.setMockInitialValues(values);
     SharedPreferences.setMockInitialValues({'ls_invalid_attempts': 2});
     await settings.init(_Host(true));
@@ -169,28 +159,21 @@ void main() {
         const pin = '1234';
         const password = 'my password';
         final switchedToPin = method == LockMethod.pin;
-        final oldSalt = base64Encode(List.filled(16, 3));
         final secret = switchedToPin ? pin : password;
         final staleSecret = switchedToPin ? password : pin;
         await load(
           secure: {
             'ls_salt': _salt,
-            'ls_pin': legacyHash(
-              pin,
-              opsLimit,
-              salt: switchedToPin ? _salt : oldSalt,
-            ),
-            'ls_password': legacyHash(
-              password,
-              opsLimit,
-              salt: switchedToPin ? oldSalt : _salt,
-            ),
+            'ls_pin': switchedToPin
+                ? (opsLimit == 2 ? _legacyPinHash : _pinHash)
+                : _stalePinHash,
+            'ls_password': switchedToPin ? _stalePasswordHash : _passwordHash,
           },
           preferences: {'ls_invalid_attempts': 2},
           useLegacyHashFallback: opsLimit == 2,
         );
         await settings.setAutoLockTime(const Duration(seconds: 15));
-        await settings.init(_Host(true), useLegacyHashFallback: opsLimit == 2);
+        await settings.init(_Host(true, legacyPhotos: opsLimit == 2));
 
         expect(await settings.verifySecret(staleSecret), isFalse);
         expect(settings.getInvalidAttemptCount(), 3);
@@ -203,9 +186,9 @@ void main() {
         expect(await stored(LockScreenSettings.configKey), {
           'v': 1,
           'method': method.name,
-          'hash': legacyHash(secret, 4),
+          'hash': switchedToPin ? _pinHash : _passwordHash,
           'salt': _salt,
-          'memLimit': crypto.pwhashMemLimitInteractive,
+          'memLimit': 64 << 20,
           'opsLimit': 4,
           'autoLockMs': 15000,
         });
@@ -225,7 +208,7 @@ void main() {
 
   test('clears the lock when signed out', () async {
     await load(
-      secure: {'ls_salt': _salt, 'ls_pin': legacyHash('1234', 4)},
+      secure: {'ls_salt': _salt, 'ls_pin': _pinHash},
       preferences: {'ls_auto_lock_time': 15000},
       loggedIn: false,
     );
@@ -239,12 +222,27 @@ void main() {
     );
   });
 
-  test('counts a try before checking it', () async {
-    await load();
-    await settings.setPin('1234');
+  test(
+    'loads the lock again when a supported record becomes available',
+    () async {
+      final config = {'v': 2, 'method': 'device', 'autoLockMs': 5000};
+      await expectLater(
+        load(secure: {LockScreenSettings.configKey: jsonEncode(config)}),
+        throwsFormatException,
+      );
+      config['v'] = 1;
+      await storage.write(
+        key: LockScreenSettings.configKey,
+        value: jsonEncode(config),
+      );
+      expect(await settings.shouldShowLockScreen(), isTrue);
+      expect(settings.lockMethod, LockMethod.device);
+    },
+  );
 
-    crypto.failHash = true;
-    await expectLater(settings.verifySecret('0000'), throwsStateError);
+  test('counts a try before checking it', () async {
+    await load(secure: {'ls_salt': _salt, 'ls_pin': 'invalid-base64'});
+    await expectLater(settings.verifySecret('0000'), throwsA(isA<String>()));
 
     expect((await stored(LockScreenSettings.stateKey))['failedAttempts'], 1);
   });
@@ -330,23 +328,31 @@ void main() {
 
   test('upgrades a legacy Photos hash', () async {
     await load(
-      secure: {'ls_salt': _salt, 'ls_password': legacyHash('secret', 2)},
+      secure: {'ls_salt': _salt, 'ls_password': _legacyPasswordHash},
       useLegacyHashFallback: true,
     );
 
     expect(settings.lockMethod, LockMethod.password);
-    expect(await settings.verifySecret('secret'), isTrue);
-    expect(
-      (await stored(LockScreenSettings.configKey))['hash'],
-      legacyHash('secret', 4),
-    );
+    expect(await settings.verifySecret('my password'), isTrue);
+    expect((await stored(LockScreenSettings.configKey))['hash'], _passwordHash);
   });
 }
 
-final _salt = base64Encode(List.filled(16, 7));
+// libsodium Argon2id vectors. The stale credentials used a different salt.
+const _salt = "BwcHBwcHBwcHBwcHBwcHBw==";
+const _pinHash = 'qDYlvbzm0XuhPsae4hj0yk+l66xy6Hc5Mek9bUMMc6A=';
+const _stalePinHash = 'EOiobgbtDWPdEPuCDNA6kYRZEThDt4BSQIbbOxAydrM=';
+const _legacyPinHash = 'zU+Bt98PvTdJMjY3Yc3KzVR2vAURGyzwwsqjCopl/n4=';
+const _passwordHash = 'caRSNirz5k8cu3t48uM99CB2EoNYpRNox1cKrJWY4qU=';
+const _stalePasswordHash = 'VbFjhwfUrhEEna8KpUfL9D0V0JqYvmYworGzG1vzeVg=';
+const _legacyPasswordHash = 'U42H2QCEicToNWWnE/olRnHMouTPeuqFf0tfkQElvcA=';
 
 class _Host implements LockScreenHost {
-  _Host(this.loggedIn);
+  _Host(this.loggedIn, {bool legacyPhotos = false})
+    : lockPolicy = lock.lockPolicy(legacyPhotos: legacyPhotos);
+
+  @override
+  final LockPolicy lockPolicy;
 
   final bool loggedIn;
 
@@ -355,38 +361,6 @@ class _Host implements LockScreenHost {
 
   @override
   Future<void> logout() async {}
-}
-
-class _FakeCrypto implements CryptoApi {
-  bool failHash = false;
-
-  @override
-  Uint8List getSaltToDeriveKey() => base64Decode(_salt);
-
-  @override
-  Uint8List cryptoPwHash(
-    Uint8List password,
-    Uint8List salt,
-    int memLimit,
-    int opsLimit,
-  ) {
-    if (failHash) throw StateError('closed during the check');
-    return utf8.encode(
-      '$memLimit/$opsLimit/${base64Encode(salt)}/${utf8.decode(password)}',
-    );
-  }
-
-  @override
-  int get pwhashMemLimitInteractive => 64 << 20;
-
-  @override
-  int get pwhashOpsLimitInteractive => 2;
-
-  @override
-  int get pwhashOpsLimitSensitive => 4;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FaultyStore extends MapView<String, String> {

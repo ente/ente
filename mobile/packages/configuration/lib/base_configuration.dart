@@ -4,7 +4,6 @@ import 'package:ente_base/models/database.dart';
 import 'package:ente_base/models/key_attributes.dart';
 import 'package:ente_configuration/app_identity.dart';
 import 'package:ente_configuration/constants.dart';
-import 'package:ente_configuration/secure_storage.dart';
 import 'package:ente_crypto_api/ente_crypto_api.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_events/models/endpoint_updated_event.dart';
@@ -151,7 +150,7 @@ abstract class BaseConfiguration {
 
   Future<void> _storeTokenSecurely(String token) async {
     await _secureStorage.write(key: tokenKey, value: token);
-    if (await _secureStorage.readChecked(key: tokenKey) != token) {
+    if (await _secureStorage.read(key: tokenKey) != token) {
       throw StateError("Token was not saved to secure storage");
     }
     await _preferences.setBool(hasSecureTokenKey, true);
@@ -253,7 +252,7 @@ abstract class BaseConfiguration {
       if (_cachedToken != null) {
         try {
           final storedToken = _preferences.containsKey(hasSecureTokenKey)
-              ? await _secureStorage.readChecked(key: tokenKey)
+              ? await _secureStorage.read(key: tokenKey)
               : null;
           if (storedToken == _cachedToken) {
             await _preferences.remove(tokenKey);
@@ -265,7 +264,7 @@ abstract class BaseConfiguration {
         }
       } else if (_preferences.containsKey(hasSecureTokenKey)) {
         try {
-          _cachedToken = await _secureStorage.readChecked(key: tokenKey);
+          _cachedToken = await _secureStorage.read(key: tokenKey);
         } on PlatformException {
           _isTokenUnavailable = true;
           rethrow;
@@ -279,7 +278,7 @@ abstract class BaseConfiguration {
         await resetSecureStorage();
         return;
       }
-      _key = await _secureStorage.readChecked(key: keyKey);
+      _key = await _secureStorage.read(key: keyKey);
       if (_key == null) {
         _logger.warning("No key found in secure storage");
         await logout(autoLogout: true);

@@ -1,19 +1,28 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_lock_screen/boot_clock.dart';
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_lock_screen/ui/app_lock.dart';
 import 'package:ente_lock_screen/ui/app_lock_gate.dart';
 import 'package:ente_lock_screen/ui/lock_screen.dart';
+import 'package:ente_lock_screen/ui/lock_screen_pin.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/rust.dart';
+
 void main() {
+  group('app lock presentation', _tests, skip: rustTestSkipReason);
+}
+
+void _tests() {
+  setUpAll(initializeTestRust);
   TestWidgetsFlutterBinding.ensureInitialized();
   final settings = LockScreenSettings.instance;
   late _Account account;
@@ -59,6 +68,25 @@ void main() {
     supportedLocales: const [Locale('en')],
     localizationsDelegates: StringsLocalizations.localizationsDelegates,
     localeListResolutionCallback: null,
+  );
+
+  testWidgets(
+    'prompts and allows another tap before the first lifecycle event',
+    (tester) async {
+      await tester.runAsync(() => load(attempts: 0));
+      tester.binding.resetInternalState();
+      expect(tester.binding.lifecycleState, isNull);
+      await tester.pumpWidget(
+        app(locked: true, content: (_) => const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreenPin), findsOneWidget);
+      Navigator.of(tester.element(find.byType(LockScreenPin))).pop(false);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tap to unlock'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreenPin), findsOneWidget);
+    },
   );
 
   for (final coldLaunch in [true, false]) {
@@ -144,6 +172,8 @@ void main() {
 
 class _Account implements LockScreenHost {
   bool loggedIn = true;
+  @override
+  LockPolicy get lockPolicy => Configuration.instance.lockPolicy;
   @override
   bool isLoggedIn() => loggedIn;
   @override
