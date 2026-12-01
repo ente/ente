@@ -58,14 +58,11 @@ export const PeopleOverview = ({
     const expandedPeople =
         showMoreFacesButton && showingAllPeople ? extraPeople : [];
 
-    // The person stays set after the menu closes so that dialogs opened from
-    // the menu keep their target.
     const [contextMenu, setContextMenu] = useState<{
         open: boolean;
         personID: string;
         position: ContextMenuPosition;
     }>();
-    // Look the person up afresh so the menu reflects changes (e.g. pinning).
     const contextMenuPerson = contextMenu
         ? allPeople.find(({ id }) => id == contextMenu.personID)
         : undefined;

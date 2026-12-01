@@ -29,18 +29,10 @@ import React from "react";
 import { AddPersonDialog, SuggestionsDialog } from "./PeopleHeader";
 
 interface PersonContextMenuProps {
-    /** `true` while the menu itself is shown. */
     open: boolean;
-    /**
-     * The person the menu was opened for.
-     *
-     * This stays set after the menu closes so that dialogs opened from the
-     * menu keep their person.
-     */
     person: Person | undefined;
     anchorPosition: ContextMenuPosition | undefined;
     onClose: () => void;
-    /** People offered as merge targets when naming an unnamed person. */
     people: Person[];
 }
 
@@ -51,10 +43,6 @@ interface MenuAction {
     onClick: () => void;
 }
 
-/**
- * The right-click menu for a person tile in the people overview, offering the
- * same actions as the person header's overflow menu.
- */
 export const PersonContextMenu: React.FC<PersonContextMenuProps> = ({
     open,
     person,
