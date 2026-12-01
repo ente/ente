@@ -314,9 +314,11 @@ To move your codes to a new phone, install Ente Auth on it and sign in with the 
 
 If your codes were backed up to your Ente account, you don't need the old phone. Install Ente Auth on the new phone, tap **Log in**, and enter your Ente email and password. Your codes sync to the new phone. If Ente Auth is still signed in on another device, such as a computer or tablet, your codes are there too.
 
+If Ente asks for a two-factor code that was only on the broken phone, use your Ente recovery key to get past that step. See [Enteception](/auth/faq/enteception/).
+
 If you don't remember your password, see [I forgot my Ente Auth password](#auth-forgot-password).
 
-If you used Ente Auth with **Use without backups**, your codes were stored only on the old phone, so Ente can't restore them. Import an encrypted export if you made one, or use each website's backup codes or account recovery to set up two-factor authentication again.
+If you used Ente Auth with **Use without backups**, your codes were not synced to Ente. If you saved a local backup or encrypted export outside the old phone and know its password, [import it using Ente encrypted](/auth/troubleshooting/offline-codes-unavailable#you-have-a-local-backup-or-encrypted-export). Without a usable backup, use each website's backup codes or account recovery to set up two-factor authentication again.
 
 ### Do you support exporting to Google Authenticator format? {#export-google-authenticator}
 
