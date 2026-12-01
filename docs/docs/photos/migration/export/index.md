@@ -15,7 +15,7 @@ Please follow the following simple steps to keep a local copy of the photos and 
 
     ![Ente - Export data](export-1.png)
 
-    ![Ente Photos desktop Export data dialog with a destination folder chosen and the Start button ready](https://docs-assets.ente.com/screenshots/desktop-export-data.png){width=720px}
+    ![Export data in Settings on Ente Photos desktop with the export folder, Change Folder, Continuous export, and Start export](https://docs-assets.ente.com/screenshots/desktop-export-data.png){width=720px}
 
 3. Choose the destination folder by clicking on three dots icon.
 
@@ -31,7 +31,7 @@ Please follow the following simple steps to keep a local copy of the photos and 
 
 ![Ente - Export in progress](export-3.png){width=400px}
 
-![Ente Photos desktop Export data dialog highlighting the Start button](https://docs-assets.ente.com/screenshots/desktop-export-data-start-callout.png){width=720px}
+![Start export highlighted in Export data on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-export-data-start-callout.png){width=720px}
 
 </div>
 
