@@ -5,7 +5,7 @@ description: User guide for Ente Photos
 
 # Ente Photos
 
-![Screenshots of Ente Photos](https://docs-assets.ente.com/screenshots/readme-photos.png)
+![Screenshots of Ente Photos](./ente-photos-devices.webp)
 
 Ente Photos is an end-to-end encrypted alternative to Google Photos and Apple Photos. You can use it to safely and securely store your photos on the cloud.
 While security and privacy form the bedrock of Ente Photos, it is not at the cost of usability. The user interface is simple, and we are continuously working to make it even simpler.
