@@ -51,28 +51,44 @@ void main() {
 
   test("a city on a border is listed under each country it has photos in", () {
     final files = [for (var i = 0; i < 4; i++) EnteFile()..generatedID = i];
-    final places = MapPlaces.group(
-      files,
-      {
-        "France": files.sublist(0, 2),
-        "Switzerland": [files[2]],
-      },
-      {
-        const City(city: "Geneva", country: "Switzerland", lat: 46, lng: 6):
-            files,
-      },
-    );
+    final cities = {
+      const City(city: "Geneva", country: "Switzerland", lat: 46, lng: 6):
+          files,
+    };
+    final places = MapPlaces.group(files, {
+      "FR": (name: "France", files: files.sublist(0, 2)),
+      "CH": (name: "Switzerland", files: [files[2]]),
+    }, cities);
     final [france, switzerland] = places.all.places;
     expect(france.places.single.files, files.sublist(0, 2));
     expect(switzerland.places.single.files, [files[2]]);
     expect(places.around([files[2]]).city, switzerland.places.single);
     expect(places.around([files[3]]), (country: null, city: null));
+    expect(places.around([files[2], files[3]]), (
+      country: switzerland,
+      city: null,
+    ));
+
+    final refreshed = MapPlaces.group(files, {
+      "FR": (name: "Frankreich", files: [files[1]]),
+      "CH": (name: "Schweiz", files: [files[0], files[2]]),
+    }, cities);
+    final french = refreshed.all.places.last;
+    expect(french.name, "Frankreich");
+    expect(refreshed.restoreSelection((country: france, city: null)), (
+      country: french,
+      city: null,
+    ));
+    expect(
+      refreshed.restoreSelection((country: france, city: france.places.single)),
+      (country: french, city: french.places.single),
+    );
   });
 
   test("places name the country and city that hold every photo", () {
     final files = [for (var i = 0; i < 4; i++) EnteFile()..generatedID = i];
     final india = MapPlace("India", files.sublist(0, 3));
-    final kochi = MapPlace("Kochi", files.sublist(0, 2), india);
+    final kochi = MapPlace("Kochi", files.sublist(0, 2), country: india);
     final japan = MapPlace("Japan", [files[3]]);
     final places = MapPlaces(
       MapPlace("", files),

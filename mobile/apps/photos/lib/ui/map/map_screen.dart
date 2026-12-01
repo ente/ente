@@ -83,6 +83,7 @@ class _MapScreenState extends State<MapScreen>
   MapCamera? _visibleCamera;
   double _galleryMapHeight = 0;
   int _loadID = 0;
+  int _placesLoadID = 0;
   bool isLoading = true;
   bool hasLocationData = true;
   double maxZoom = 18.0;
@@ -90,7 +91,8 @@ class _MapScreenState extends State<MapScreen>
   LatLng? center;
   final Logger _logger = Logger("_MapScreenState");
   MapClusterer? _mapClusterer;
-  (LatLng, String?, double)? _nearest;
+  (LatLng, EnteFile, double)? _nearest;
+  Locale? _locale;
   MapPlaces? _mapPlaces;
   MapScope _scope = (country: null, city: null);
   MapScope? _target;
@@ -140,7 +142,7 @@ class _MapScreenState extends State<MapScreen>
       event,
     ) {
       if (event.type == LocTagEventType.dataSetLoaded) {
-        unawaited(_loadPlaces(_loadID));
+        unawaited(_loadPlaces());
       }
     });
     unawaited(initialize());
@@ -159,6 +161,15 @@ class _MapScreenState extends State<MapScreen>
     mapController.dispose();
     _mapClusterer?.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context);
+    if (locale == _locale) return;
+    _locale = locale;
+    unawaited(_loadPlaces());
   }
 
   Future<void> initialize() async {
@@ -209,15 +220,14 @@ class _MapScreenState extends State<MapScreen>
       for (final point in mapPoints.all) files[point.imageIndex],
     ];
     _resetVisibleScope();
+    unawaited(_loadPlaces());
     if (clusterer == null) {
       showShortToast(context, context.strings.noImagesWithLocation);
+      if (_selectedFiles.files.isNotEmpty) _selectedFiles.retainFiles({});
       visibleImages.value = [];
       setState(() {
         hasLocationData = false;
         isLoading = false;
-        _mapPlaces = null;
-        _target = null;
-        _scope = (country: null, city: null);
       });
       return;
     }
@@ -238,8 +248,6 @@ class _MapScreenState extends State<MapScreen>
     setState(() {
       hasLocationData = true;
     });
-    unawaited(_loadPlaces(loadID));
-
     final scope = _scopeID;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && scope == _scopeID) {
@@ -248,23 +256,22 @@ class _MapScreenState extends State<MapScreen>
     });
   }
 
-  Future<void> _loadPlaces(int loadID) async {
-    MapPlaces? places;
+  Future<void> _loadPlaces() async {
+    final request = ++_placesLoadID;
+    final locale = _locale;
+    if (_locatedFiles.isEmpty || locale == null) return;
+    final MapPlaces places;
     try {
-      places = await MapPlaces.load(
-        _locatedFiles,
-        Localizations.localeOf(context).toLanguageTag(),
-      );
+      places = await MapPlaces.load(_locatedFiles, locale.toLanguageTag());
     } catch (e, s) {
       _logger.warning("Unable to load map places", e, s);
+      return;
     }
-    if (!mounted || loadID != _loadID) return;
+    if (!mounted || request != _placesLoadID) return;
     setState(() {
       _mapPlaces = places;
-      _target = null;
-      _scope =
-          places?.around(visibleImages.value ?? const []) ??
-          (country: null, city: null);
+      _target = places.restoreSelection(_target);
+      _scope = places.around(visibleImages.value ?? const []);
     });
   }
 
@@ -274,6 +281,9 @@ class _MapScreenState extends State<MapScreen>
     ++_viewportRequestID;
     _viewportDebouncer.cancelDebounceTimer();
     _returnedPhoto = null;
+    _mapPlaces = null;
+    _target = null;
+    _scope = (country: null, city: null);
     _visibleCamera = null;
     _previousVisibleIndexes = null;
     _previousMarkerGroups = null;
@@ -323,7 +333,7 @@ class _MapScreenState extends State<MapScreen>
             ? null
             : (
                 LatLng(group.latitude, group.longitude),
-                _mapPlaces?.cityName(allImages[group.imageIndex]),
+                allImages[group.imageIndex],
                 nearest!.distanceKm,
               ),
       );
@@ -427,9 +437,10 @@ class _MapScreenState extends State<MapScreen>
         city: country == null ? null : place,
       ),
     );
+    final camera = mapController.camera;
     final (center, zoom) = (place ?? places.all).fit(
-      _galleryCamera(mapController.camera),
-      minZoom,
+      _galleryCamera(camera),
+      max(minZoom, camera.crs.zoom(camera.size.longestSide + 1)),
       _cityZoom,
     );
     unawaited(_flyTo(center, zoom));
@@ -541,7 +552,7 @@ class _MapScreenState extends State<MapScreen>
             if (!mounted ||
                 last == file ||
                 !MapPhotoPoints.hasValidLocation(last) ||
-                (scope != _scopeID && !allImages.contains(last))) {
+                !allImages.contains(last)) {
               return;
             }
             final point = LatLng(

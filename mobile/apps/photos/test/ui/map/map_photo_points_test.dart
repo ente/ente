@@ -10,17 +10,20 @@ import "package:photos/ui/map/image_marker.dart";
 import "package:photos/ui/map/map_photo_points.dart";
 
 void main() {
-  test("a viewport across the date line keeps west east of east", () {
+  test("a date-line viewport preserves its edges and screen dimensions", () {
     for (final rotation in [0.0, 37.0]) {
       final camera = MapCamera(
         crs: const Epsg3857(),
         center: const LatLng(12, 179.95),
-        zoom: 5,
+        zoom: 11,
         rotation: rotation,
         nonRotatedSize: const Size(400, 270),
       );
       final viewport = photoMapViewport(camera);
       expect(viewport.west, greaterThan(viewport.east));
+      expect(viewport.width, 800);
+      expect(viewport.height, 540);
+      expect(viewport.rotation, camera.rotationRad);
     }
   });
 

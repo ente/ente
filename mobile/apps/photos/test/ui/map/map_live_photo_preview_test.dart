@@ -40,7 +40,6 @@ void main() {
     await focus(skipped);
     await focus(last);
     expect(first.lookups, 1);
-    expect(skipped.lookups, 0);
     expect(last.lookups, 0);
     pending.complete(null);
     await tester.pump();

@@ -45,13 +45,19 @@ MapViewport photoMapViewport(MapCamera camera) {
   final longitudeWidth = bounds.longitudeWidth;
   final west = bounds.longitudeCenter - longitudeWidth / 2;
   final east = bounds.longitudeCenter + longitudeWidth / 2;
-  double wrap(double longitude) => (longitude + 180) % 360 - 180;
+  double wrap(double longitude) => camera.crs.replicatesWorldLongitude
+      ? (longitude + 180) % 360 - 180
+      : longitude.clamp(-180.0, 180.0);
   return MapViewport(
     north: bounds.north,
     south: bounds.south,
     east: longitudeWidth >= 360 ? 180 : wrap(east),
     west: longitudeWidth >= 360 ? -180 : wrap(west),
     zoom: zoom,
+    width: camera.nonRotatedSize.width * scale,
+    height: camera.nonRotatedSize.height * scale,
+    rotation: camera.rotationRad,
+    singleWorld: !camera.crs.replicatesWorldLongitude,
     markerMinX: pixels.left * scale,
     markerMaxX: pixels.right * scale,
     markerMinY: pixels.top * scale,

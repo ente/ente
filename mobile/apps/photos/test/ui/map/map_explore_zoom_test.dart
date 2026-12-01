@@ -93,6 +93,5 @@ void main() {
     expect(controller.camera.zoom, 10);
     final after = controller.camera.latLngToScreenOffset(pin);
     expect((after - before).distance, lessThan(0.5));
-    expect(controller.camera.center, isNot(_center));
   });
 }

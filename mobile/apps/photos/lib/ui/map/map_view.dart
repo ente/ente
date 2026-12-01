@@ -40,6 +40,13 @@ Future<bool> _launchCoordinates(double latitude, double longitude) async {
   return launchUrl(uri, mode: mode);
 }
 
+class _ExploreMapCrs extends Epsg3857 {
+  const _ExploreMapCrs();
+
+  @override
+  bool get replicatesWorldLongitude => false;
+}
+
 class MapView extends StatefulWidget {
   final List<ImageMarker> imageMarkers;
   final void Function(MapCamera camera) updateViewport;
@@ -107,8 +114,7 @@ class _MapViewState extends State<MapView> {
         oldWidget.showControls != widget.showControls ||
         oldWidget.compact != widget.compact ||
         oldWidget.returnedPhoto != widget.returnedPhoto ||
-        (oldWidget.onMarkerTap == null) != (widget.onMarkerTap == null) ||
-        oldWidget.maxZoom != widget.maxZoom) {
+        (oldWidget.onMarkerTap == null) != (widget.onMarkerTap == null)) {
       _refreshMarkers();
     }
   }
@@ -135,9 +141,13 @@ class _MapViewState extends State<MapView> {
   }
 
   void _onMapEvent(MapEvent event) {
-    if (event is MapEventNonRotatedSizeChange &&
-        widget.controller.move(event.camera.center, event.camera.zoom)) {
-      return;
+    if (event is MapEventNonRotatedSizeChange) {
+      final camera = event.camera;
+      final span = camera.size.longestSide;
+      final zoom = span >= camera.crs.scale(camera.zoom)
+          ? camera.crs.zoom(span + 1)
+          : camera.zoom;
+      if (widget.controller.move(camera.center, zoom)) return;
     }
     if (event is MapEventNonRotatedSizeChange || event is MapEventRotate) {
       _onMove(
@@ -154,6 +164,7 @@ class _MapViewState extends State<MapView> {
     final map = FlutterMap(
       mapController: widget.controller,
       options: MapOptions(
+        crs: widget.showControls ? const _ExploreMapCrs() : const Epsg3857(),
         onTap: widget.onTap != null
             ? (_, _) {
                 widget.onTap!.call();

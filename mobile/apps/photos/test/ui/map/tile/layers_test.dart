@@ -102,11 +102,9 @@ void main() {
     await tester.pump();
 
     expect(errors[0], isA<ClientException>());
-
-    await tester.pump(const Duration(seconds: 15));
   });
 
-  test("a cached one-pixel tile is fetched again", () async {
+  test("cache skips a one-pixel PNG and returns other entries", () async {
     final cache = MapTileCache(_Cache());
     expect(await cache.getTile("empty"), isNull);
     expect((await cache.getTile("filled"))?.bytes, hasLength(40));

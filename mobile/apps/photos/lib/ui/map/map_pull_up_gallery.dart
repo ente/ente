@@ -57,14 +57,17 @@ class MapPullUpGallery extends StatefulWidget {
 }
 
 class _MapPullUpGalleryState extends State<MapPullUpGallery> {
-  late List<double> _snapSizes = [widget.snapExtent, widget.openExtent];
+  late List<double> _snapSizes = {
+    widget.snapExtent,
+    widget.openExtent,
+  }.toList();
 
   @override
   void didUpdateWidget(MapPullUpGallery oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.snapExtent != oldWidget.snapExtent ||
         widget.openExtent != oldWidget.openExtent) {
-      _snapSizes = [widget.snapExtent, widget.openExtent];
+      _snapSizes = {widget.snapExtent, widget.openExtent}.toList();
     }
   }
 
@@ -234,17 +237,8 @@ class _MapPullUpGalleryState extends State<MapPullUpGallery> {
                             ),
                             child: Gallery(
                               key: ValueKey(images),
-                              asyncLoader:
-                                  (
-                                    creationStartTime,
-                                    creationEndTime, {
-                                    limit,
-                                    asc,
-                                  }) async {
-                                    FileLoadResult result;
-                                    result = FileLoadResult(images, false);
-                                    return result;
-                                  },
+                              asyncLoader: (_, _, {limit, asc}) async =>
+                                  FileLoadResult(images, false),
                               reloadEvent: Bus.instance
                                   .on<LocalPhotosUpdatedEvent>(),
                               removalEventTypes: const {

@@ -27,6 +27,10 @@ pub struct MapViewport {
     pub east: f64,
     pub west: f64,
     pub zoom: f64,
+    pub width: f64,
+    pub height: f64,
+    pub rotation: f64,
+    pub single_world: bool,
     pub marker_min_x: f64,
     pub marker_min_y: f64,
     pub marker_max_x: f64,
@@ -46,7 +50,9 @@ impl TryFrom<MapViewport> for core::MapViewport {
                 viewport.marker_max_x,
                 viewport.marker_max_y,
             )?,
-        )?)
+        )?
+        .with_rotation(viewport.width, viewport.height, viewport.rotation)?
+        .with_single_world(viewport.single_world))
     }
 }
 

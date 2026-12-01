@@ -10,15 +10,16 @@ import "package:intl/intl.dart" show NumberFormat;
 import "package:latlong2/latlong.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/service_locator.dart";
-import "package:photos/services/location_service.dart" show City;
+import "package:photos/services/location_service.dart" show City, CountryFiles;
 import "package:photos/src/rust/api/location_api.dart"
     show LocationCityGroup, LocationCoordinate;
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 
 class MapPlace {
-  MapPlace(this.name, this.files, [this.country]);
+  MapPlace(this.name, this.files, {this.country, this.id});
 
   final String name;
+  final Object? id;
   final List<EnteFile> files;
 
   final MapPlace? country;
@@ -103,7 +104,7 @@ class MapPlaces {
 
   factory MapPlaces.group(
     List<EnteFile> files,
-    Map<String, List<EnteFile>> countries,
+    Map<String, CountryFiles> countries,
     Map<City, List<EnteFile>> cities,
   ) {
     int byCount(MapPlace a, MapPlace b) {
@@ -113,7 +114,7 @@ class MapPlaces {
 
     final all = MapPlace("", files);
     for (final MapEntry(:key, :value) in countries.entries) {
-      all.places.add(MapPlace(key, value));
+      all.places.add(MapPlace(value.name, value.files, id: key));
     }
     all.places.sort(byCount);
     final countryOf = Map<EnteFile, MapPlace>.identity();
@@ -131,11 +132,10 @@ class MapPlaces {
         if (country != null) (byCountry[country] ??= []).add(file);
       }
       for (final MapEntry(key: country, value: located) in byCountry.entries) {
-        final city = MapPlace(key.city, located, country);
+        final id = (key.city, key.country, key.lat, key.lng);
+        final city = MapPlace(key.city, located, country: country, id: id);
         country.places.add(city);
-        (cityPlaces[(key.city, key.country, key.lat, key.lng)] ??= []).add(
-          city,
-        );
+        (cityPlaces[id] ??= []).add(city);
         for (final file in located) {
           cityOf[file] = city;
         }
@@ -165,10 +165,21 @@ class MapPlaces {
         );
     return [
       for (final country in all.places)
-        if (countries.containsKey(country.name)) country,
+        if (countries.containsKey(country.id)) country,
       for (final LocationCityGroup(:city) in cities ?? const [])
         ...?_cities[(city.name, city.country, city.latitude, city.longitude)],
     ]..sort((a, b) => b.files.length.compareTo(a.files.length));
+  }
+
+  MapScope? restoreSelection(MapScope? scope) {
+    final previous = scope?.country;
+    if (previous == null) return scope;
+    final country = all.places.where((p) => p.id == previous.id).firstOrNull;
+    if (country == null) return null;
+    final city = _cities[scope?.city?.id]
+        ?.where((place) => place.country == country)
+        .firstOrNull;
+    return (country: country, city: city);
   }
 
   MapScope around(Iterable<EnteFile> files) {
@@ -228,7 +239,7 @@ class MapPlaceRow extends StatelessWidget {
   final MapPlaces? places;
   final MapScope scope;
 
-  final (LatLng, String?, double)? nearest;
+  final (LatLng, EnteFile, double)? nearest;
 
   final List<EnteFile>? photos;
   final MapSheet? open;
@@ -272,7 +283,7 @@ class MapPlaceRow extends StatelessWidget {
       if (nearest != null) {
         final distance =
             "${number.format(math.max(1, nearest.$3.round()))} ${strings.kiloMeterUnit}";
-        final place = nearest.$2;
+        final place = places?.cityName(nearest.$2);
         subtitle = place == null
             ? strings.nearestPhotosAway(distance: distance)
             : strings.nearestMapPlace(place: place, distance: distance);

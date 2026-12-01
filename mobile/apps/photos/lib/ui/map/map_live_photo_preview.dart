@@ -3,8 +3,9 @@ import "dart:io";
 
 import "package:ente_components/theme/motion.dart";
 import "package:flutter/material.dart";
+import "package:flutter_cache_manager/flutter_cache_manager.dart";
 import "package:logging/logging.dart";
-import "package:path_provider/path_provider.dart";
+import "package:photos/core/configuration.dart";
 import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/module/download/file.dart";
@@ -22,9 +23,13 @@ class MapLivePhotoPreview extends StatefulWidget {
 
 class _MapLivePhotoPreviewState extends State<MapLivePhotoPreview>
     with WidgetsBindingObserver {
-  static final _mediaLoad = Lock();
+  static final _logger = Logger("MapLivePhotoPreview");
+  static final _motionLoad = Lock();
+  static final _liveLoad = Lock();
+  static int _clips = 0;
   Timer? _dwell;
   VideoPlayerController? _player;
+  File? _clip;
   int _generation = 0;
   bool _showVideo = false;
 
@@ -45,35 +50,45 @@ class _MapLivePhotoPreviewState extends State<MapLivePhotoPreview>
 
   Future<void> _load(int generation) async {
     try {
-      final video = await _mediaLoad.synchronized<File?>(() async {
-        if (generation != _generation) return null;
-        final file = widget.file;
-        if (file.isMotionPhoto) {
-          if (file.isRemoteOnlyFile
-              ? !await isFileCached(file)
-              : !Platform.isAndroid) {
-            return null;
+      final file = widget.file;
+      final motion = file.isMotionPhoto;
+      File? video;
+      if (motion || !file.isRemoteOnlyFile) {
+        final lock = motion ? _motionLoad : _liveLoad;
+        video = await lock.synchronized<File?>(() async {
+          if (generation != _generation) return null;
+          if (!motion) {
+            final asset = await file.getAsset;
+            if (asset == null || generation != _generation) return null;
+            return getFile(file, liveVideo: true);
           }
-          final image = await getFile(file);
+          if (!file.isRemoteOnlyFile && !Platform.isAndroid) return null;
+          final image = file.isRemoteOnlyFile
+              ? (await DefaultCacheManager().getFileFromCache(
+                  file.downloadUrl,
+                ))?.file
+              : await getFile(file);
           if (image == null || generation != _generation) return null;
           final path = await extractMotionVideoFile(
             filePath: image.path,
-            destinationDirectory: (await getTemporaryDirectory()).path,
-            fileName: "map_motion_photo.mp4",
+            destinationDirectory: Configuration.instance.getTempDirectory(),
+            fileName: "map_motion_photo_${_clips++}.mp4",
           );
-          return path == null ? null : File(path);
-        }
-        if (!file.isRemoteOnlyFile) {
-          final asset = await file.getAsset;
-          if (generation != _generation) return null;
-          if (asset != null) {
-            final local = await getFile(file, liveVideo: true);
-            if (local != null || generation != _generation) return local;
+          if (path == null) return null;
+          final clip = File(path);
+          if (generation != _generation) {
+            await _release(null, clip);
+            return null;
           }
-        }
-        if (!file.isUploaded) return null;
-        return getFileFromServer(file, liveVideo: true);
-      });
+          return _clip = clip;
+        });
+      }
+      if (!motion &&
+          generation == _generation &&
+          file.isUploaded &&
+          (video == null || !await video.exists())) {
+        video = await getFileFromServer(file, liveVideo: true);
+      }
       if (video == null || generation != _generation) return;
       final player = VideoPlayerController.file(
         video,
@@ -91,9 +106,7 @@ class _MapLivePhotoPreviewState extends State<MapLivePhotoPreview>
       if (generation == _generation) setState(() => _showVideo = true);
     } catch (error, stack) {
       if (generation != _generation) return;
-      Logger(
-        "MapLivePhotoPreview",
-      ).fine("Motion preview unavailable", error, stack);
+      _logger.fine("Motion preview unavailable", error, stack);
       _stop();
     }
   }
@@ -110,10 +123,27 @@ class _MapLivePhotoPreviewState extends State<MapLivePhotoPreview>
     _generation++;
     _dwell?.cancel();
     final player = _player;
+    final clip = _clip;
     _player = null;
+    _clip = null;
     _showVideo = false;
     player?.removeListener(_onPlayback);
-    if (player != null) unawaited(player.dispose());
+    unawaited(_release(player, clip));
+  }
+
+  static Future<void> _release(
+    VideoPlayerController? player,
+    File? clip,
+  ) async {
+    try {
+      try {
+        await player?.dispose();
+      } finally {
+        await clip?.delete();
+      }
+    } catch (error, stack) {
+      _logger.fine("Could not release motion preview", error, stack);
+    }
   }
 
   @override
