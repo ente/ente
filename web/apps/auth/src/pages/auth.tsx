@@ -2,17 +2,20 @@ import { masterKeyFromSession } from "@/services/account-keys";
 import { generateOTPs, type Code } from "@/services/code";
 import { getAuthCodesAndTimeOffset } from "@/services/remote";
 import { prettyFormatCode } from "@/utils/format";
+import DeleteIcon from "@mui/icons-material/Delete";
 import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import {
     Box,
     Button,
     ButtonBase,
+    Chip,
     Snackbar,
     Stack,
     TextField,
     Typography,
     useTheme,
+    type ChipProps,
 } from "@mui/material";
 import { useColorScheme } from "@mui/material/styles";
 import { sessionExpiredDialogAttributes } from "ente-accounts/components/utils/dialog";
@@ -40,6 +43,7 @@ const Page: React.FC = () => {
     const [timeOffset, setTimeOffset] = useState(0);
     const [hasFetched, setHasFetched] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
+    const [filter, setFilter] = useState<Filter>("all");
 
     useEffect(() => {
         const fetchCodes = async () => {
@@ -55,6 +59,7 @@ const Page: React.FC = () => {
                     await getAuthCodesAndTimeOffset(masterKey);
                 setCodes(codes);
                 setTimeOffset(timeOffset ?? 0);
+                if (codes.length && codes.every(isTrashed)) setFilter("trash");
             } catch (e) {
                 log.error("Failed to fetch codes", e);
                 if (isHTTP401Error(e))
@@ -65,8 +70,30 @@ const Page: React.FC = () => {
         void fetchCodes();
     }, [router, logout, showMiniDialog]);
 
+    const activeCodes = codes.filter((code) => !isTrashed(code));
+    const hasTrash = activeCodes.length < codes.length;
+    const tags = [
+        ...new Set(activeCodes.flatMap((code) => code.codeDisplay?.tags ?? [])),
+    ]
+        .filter((tag) => tag)
+        .sort((a, b) =>
+            a.localeCompare(b, undefined, {
+                numeric: true,
+                sensitivity: "base",
+            }),
+        );
+
+    const filterCodes =
+        filter == "all"
+            ? activeCodes
+            : filter == "trash"
+              ? codes.filter(isTrashed)
+              : activeCodes.filter((code) =>
+                    code.codeDisplay?.tags?.includes(filter.tag),
+                );
+
     const lcSearch = searchTerm.toLowerCase();
-    const filteredCodes = codes.filter(
+    const filteredCodes = filterCodes.filter(
         (code) =>
             code.issuer.toLowerCase().includes(lcSearch) ||
             code.account?.toLowerCase().includes(lcSearch) ||
@@ -89,9 +116,7 @@ const Page: React.FC = () => {
                     mt: 1,
                 }}
             >
-                {filteredCodes.length == 0 && searchTerm.length == 0 ? (
-                    <></>
-                ) : (
+                {codes.length > 0 && (
                     <TextField
                         id="search"
                         name="search"
@@ -101,6 +126,13 @@ const Page: React.FC = () => {
                         sx={{ minWidth: "min(340px, 80svw)" }}
                         value={searchTerm}
                         autoFocus
+                    />
+                )}
+
+                {(tags.length > 0 || hasTrash) && (
+                    <FilterChips
+                        {...{ tags, hasTrash, filter }}
+                        onSelectFilter={setFilter}
                     />
                 )}
 
@@ -139,6 +171,87 @@ const Page: React.FC = () => {
 };
 
 export default Page;
+
+type Filter = "all" | "trash" | { tag: string };
+
+const isTrashed = (code: Code) => !!code.codeDisplay?.trashed;
+
+interface FilterChipsProps {
+    tags: string[];
+    hasTrash: boolean;
+    filter: Filter;
+    onSelectFilter: (filter: Filter) => void;
+}
+
+const FilterChips: React.FC<FilterChipsProps> = ({
+    tags,
+    hasTrash,
+    filter,
+    onSelectFilter,
+}) => (
+    <Stack
+        direction="row"
+        sx={{
+            flexWrap: "wrap",
+            justifyContent: "center",
+            gap: 1,
+            mt: 2,
+            px: 2,
+        }}
+    >
+        <FilterChip
+            label={t("all")}
+            selected={filter == "all"}
+            onClick={() => onSelectFilter("all")}
+        />
+        {tags.map((tag) => {
+            const selected = typeof filter == "object" && filter.tag == tag;
+            return (
+                <FilterChip
+                    key={tag}
+                    label={tag}
+                    selected={selected}
+                    onClick={() => onSelectFilter(selected ? "all" : { tag })}
+                />
+            );
+        })}
+        {hasTrash && (
+            <FilterChip
+                label={t("section_trash")}
+                icon={<DeleteIcon />}
+                selected={filter == "trash"}
+                onClick={() =>
+                    onSelectFilter(filter == "trash" ? "all" : "trash")
+                }
+            />
+        )}
+    </Stack>
+);
+
+type FilterChipProps = Pick<ChipProps, "label" | "icon" | "onClick"> & {
+    selected: boolean;
+};
+
+const FilterChip: React.FC<FilterChipProps> = ({ selected, ...rest }) => (
+    <Chip
+        {...rest}
+        aria-pressed={selected}
+        sx={{
+            maxWidth: 200,
+            "& .MuiChip-icon": { color: "inherit", fontSize: 16 },
+            ...(selected
+                ? {
+                      bgcolor: "accent.main",
+                      color: "accent.contrastText",
+                      "&:hover": { bgcolor: "accent.dark" },
+                  }
+                : {
+                      bgcolor: "fill.faint",
+                      "&:hover": { bgcolor: "fill.faintHover" },
+                  }),
+        }}
+    />
+);
 
 const AuthNavbar: React.FC = () => {
     const { logout } = useBaseContext();

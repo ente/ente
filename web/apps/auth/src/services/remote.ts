@@ -40,7 +40,6 @@ export const getAuthCodesAndTimeOffset = async (
             }
         })
         .filter((f) => f !== undefined)
-        .filter((f) => !f.codeDisplay?.trashed)
         .sort((a, b) => {
             if (a.codeDisplay?.pinned && !b.codeDisplay?.pinned) return -1;
             if (!a.codeDisplay?.pinned && b.codeDisplay?.pinned) return 1;
