@@ -1,6 +1,6 @@
 use crate::llm::{ChatMessage, ChatRequest, ToolOutcome};
 
-use super::{COMPLETE_TOOL, LIST_TOOL, PlanInput, SAVE_TOOL, Todo};
+use super::{COMPLETE_TOOL, LIST_TOOL, Plan, PlanInput, SAVE_TOOL, Todo};
 
 pub(super) fn remaining_actions(text: &str, todos: &[Todo]) -> (bool, bool) {
     let mut actions = (false, false);
@@ -74,23 +74,7 @@ impl FollowUp {
         if remaining == 0 {
             return None;
         }
-        let plan = super::plan(
-            &PlanInput {
-                calls: &outcome.calls,
-                user_text: &tools.quote_source,
-                typed_text: &tools.quote_source,
-                standing_saves: &[],
-                shown: &[],
-                shown_sure: false,
-                shown_at_ms: None,
-                now_ms: self.now_ms,
-                zone,
-                call_probability: outcome.call_probability,
-            },
-            self.todos.clone(),
-            &mut uuid::Uuid::nil,
-        )
-        .ok()?;
+        let plan = self.plan(outcome, &tools.quote_source, self.now_ms, zone)?;
         if !plan.changes.is_empty() {
             return None;
         }
@@ -134,24 +118,7 @@ impl FollowUp {
             return true;
         }
         let lists = |at| {
-            super::plan(
-                &PlanInput {
-                    calls: &outcome.calls,
-                    user_text: &self.user_text,
-                    typed_text: &self.user_text,
-                    standing_saves: &[],
-                    shown: &[],
-                    shown_sure: false,
-                    shown_at_ms: None,
-                    now_ms: at,
-                    zone,
-                    call_probability: outcome.call_probability,
-                },
-                self.todos.clone(),
-                &mut uuid::Uuid::nil,
-            )
-            .ok()
-            .map(|plan| {
+            self.plan(outcome, &self.user_text, at, zone).map(|plan| {
                 plan.outcomes
                     .into_iter()
                     .filter_map(|outcome| match outcome {
@@ -166,5 +133,31 @@ impl FollowUp {
         };
         let before = lists(self.now_ms);
         before.is_some() && before == lists(now_ms)
+    }
+
+    fn plan(
+        &self,
+        outcome: &ToolOutcome,
+        user_text: &str,
+        now_ms: i64,
+        zone: &impl chrono::TimeZone,
+    ) -> Option<Plan> {
+        super::plan(
+            &PlanInput {
+                calls: &outcome.calls,
+                user_text,
+                typed_text: user_text,
+                standing_saves: &[],
+                shown: &[],
+                shown_sure: false,
+                shown_at_ms: None,
+                now_ms,
+                zone,
+                call_probability: outcome.call_probability,
+            },
+            self.todos.clone(),
+            &mut uuid::Uuid::nil,
+        )
+        .ok()
     }
 }

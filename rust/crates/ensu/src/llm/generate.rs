@@ -1009,11 +1009,15 @@ pub(super) fn generate_pass(
                 let mut logits_index: i32 = 0;
                 while token_offset < prompt_tokens.len() {
                     check_cancelled(&cancel_flag)?;
-                    let divergence = prompt_cache.pending_divergence();
+                    let checkpoints = [
+                        (turn_start, Mark::TurnStart),
+                        (turn_end, Mark::TurnEnd),
+                        (prompt_cache.pending_divergence(), Mark::Divergence),
+                    ];
                     let stop = next_prompt_stop(
                         token_offset,
                         prompt_tokens.len(),
-                        [turn_start, turn_end, divergence],
+                        checkpoints.map(|(position, _)| position),
                     );
                     let decoded = ctx.run(
                         allow_gpu,
@@ -1049,11 +1053,7 @@ pub(super) fn generate_pass(
                     prompt_cache.sync(ctx.epoch());
                     prompt_cache.extend(chunk);
                     let available = ctx.available_memory();
-                    for (position, mark) in [
-                        (turn_start, Mark::TurnStart),
-                        (turn_end, Mark::TurnEnd),
-                        (divergence, Mark::Divergence),
-                    ] {
+                    for (position, mark) in checkpoints {
                         if position == Some(end) {
                             prompt_cache.capture(ctx.get()?, mark, available);
                         }

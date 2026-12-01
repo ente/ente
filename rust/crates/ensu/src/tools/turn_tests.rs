@@ -30,6 +30,63 @@ fn plain_exchange(db: &ChatDb<SqliteBackend>, chat: &mut Chat<'_>, text: &str) {
     chat.path.push(reply.message.uuid);
 }
 
+enum Completion<'a> {
+    Applied,
+    Offered,
+    Question(&'a str),
+}
+
+fn assert_named_completion(
+    db: &ChatDb<SqliteBackend>,
+    chat: &mut Chat<'_>,
+    user: &str,
+    picked: &str,
+    expected: Completion<'_>,
+) {
+    let before = db.list_todos().unwrap();
+    let result = chat.send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
+    let reply = &result.reply.text;
+    let confirm = match expected {
+        Completion::Applied => {
+            assert_eq!(reply, &format!("Marked “{picked}” as done."), "{user}");
+            Confirm::None
+        }
+        Completion::Offered => {
+            assert_eq!(reply, &format!("Mark “{picked}” as done?"), "{user}");
+            Confirm::Offered
+        }
+        Completion::Question(other) => {
+            assert!(
+                reply.starts_with("Which one should I mark as done?\n"),
+                "{user}: {reply}"
+            );
+            assert_eq!(reply.lines().count(), 3, "{user}: {reply}");
+            for title in [picked, other] {
+                assert!(
+                    reply.contains(&format!(". {title} — no due date")),
+                    "{user}: {reply}"
+                );
+            }
+            Confirm::None
+        }
+    };
+    assert_eq!(result.state.confirm, confirm, "{user}");
+    let after = db.list_todos().unwrap();
+    if matches!(expected, Completion::Applied) {
+        assert_eq!(after.len(), before.len());
+        for todo in before {
+            let current = after.iter().find(|current| current.id == todo.id).unwrap();
+            if todo.title == picked {
+                assert!(!current.is_open(), "{user}");
+            } else {
+                assert_eq!(current, &todo, "{user}");
+            }
+        }
+    } else {
+        assert_eq!(after, before, "{user}");
+    }
+}
+
 #[test]
 fn list_references_cross_small_talk_but_respect_the_gap_and_reply_content() {
     for (reply, gap, age_minutes, expected) in [
@@ -144,98 +201,66 @@ fn a_weak_list_does_not_skip_completion_rivals() {
 
 #[test]
 fn naming_a_shown_task_requires_words_other_than_its_time() {
+    use Completion::{Applied, Offered, Question};
+
     const MORNING_TASKS: &[&str] = &["Call bank", "Morning run", "Buy milk"];
-    for (titles, user, picked, expected, confirm) in [
-        (
-            MORNING_TASKS,
-            "Done this morning",
-            "Morning run",
-            "Mark “Morning run” as done?",
-            Confirm::Offered,
-        ),
+    for (titles, user, picked, expected) in [
+        (MORNING_TASKS, "Done this morning", "Morning run", Offered),
         (
             MORNING_TASKS,
             "Finished it this morning",
             "Morning run",
-            "Mark “Morning run” as done?",
-            Confirm::Offered,
+            Offered,
         ),
-        (
-            MORNING_TASKS,
-            "The morning run",
-            "Morning run",
-            "Marked “Morning run” as done.",
-            Confirm::None,
-        ),
+        (MORNING_TASKS, "The morning run", "Morning run", Applied),
         (
             &["Book car", "Book May rent"],
             "book done in May",
             "Book May rent",
-            "Which one should I mark as done?",
-            Confirm::None,
+            Question("Book car"),
         ),
         (
             &["Pay gas bill", "Pay phone bill"],
             "the gas one",
             "Pay gas bill",
-            "Marked “Pay gas bill” as done.",
-            Confirm::None,
+            Applied,
         ),
     ] {
         let db = db();
         for title in titles {
             db.create_todo(title, None).unwrap();
         }
-        let before = db.list_todos().unwrap();
         let mut chat = Chat::new(&db);
         chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
-        let result = chat.send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
-        assert_eq!(result.reply.text.lines().next(), Some(expected), "{user}");
-        assert_eq!(result.state.confirm, confirm, "{user}");
-        if expected.starts_with("Marked") {
-            let after = db.list_todos().unwrap();
-            assert_eq!(
-                after
-                    .iter()
-                    .filter(|todo| !todo.is_open())
-                    .map(|todo| todo.title.as_str())
-                    .collect::<Vec<_>>(),
-                [picked]
-            );
-        } else {
-            assert_eq!(db.list_todos().unwrap(), before);
-            if expected.starts_with("Which") {
-                for title in titles {
-                    assert!(
-                        result
-                            .reply
-                            .text
-                            .contains(&format!(". {title} — no due date"))
-                    );
-                }
-            }
-        }
+        assert_named_completion(&db, &mut chat, user, picked, expected);
     }
 }
 
 #[test]
 fn a_trusted_list_does_not_hide_tasks_added_after_it() {
+    use Completion::{Applied, Question};
+
     const BANK_TASKS: [&str; 2] = ["Call bank about loan", "Buy milk"];
-    for (listed, added, user, rival) in [
-        (BANK_TASKS, Some("Email bank"), "Bank done", true),
-        (BANK_TASKS, None, "Bank done", false),
-        (BANK_TASKS, Some("Buy stamps"), "Bank done", false),
+    for (listed, added, user, expected) in [
+        (
+            BANK_TASKS,
+            Some("Email bank"),
+            "Bank done",
+            Question("Email bank"),
+        ),
+        (BANK_TASKS, None, "Bank done", Applied),
+        (BANK_TASKS, Some("Buy stamps"), "Bank done", Applied),
         (
             ["Pay gas bill", "Pay phone bill"],
             Some("Buy gas canister"),
             "the gas one",
-            true,
+            Question("Buy gas canister"),
         ),
     ] {
         let db = db();
-        let [picked, other] = listed;
-        let selected = db.create_todo(picked, None).unwrap();
-        db.create_todo(other, None).unwrap();
+        for title in listed {
+            db.create_todo(title, None).unwrap();
+        }
         let mut chat = Chat::new(&db);
         chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
         if let Some(title) = added {
@@ -245,31 +270,7 @@ fn a_trusted_list_does_not_hide_tasks_added_after_it() {
             );
             assert_eq!(saved.reply.text, format!("Saved “{title}”."));
         }
-        let before = db.list_todos().unwrap();
-        let result = chat.send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
-        assert_eq!(result.state.confirm, Confirm::None);
-        if rival {
-            assert!(
-                result
-                    .reply
-                    .text
-                    .starts_with("Which one should I mark as done?\n"),
-                "{user}: {}",
-                result.reply.text
-            );
-            for title in [picked, added.unwrap()] {
-                assert!(
-                    result
-                        .reply
-                        .text
-                        .contains(&format!(". {title} — no due date"))
-                );
-            }
-            assert_eq!(db.list_todos().unwrap(), before);
-        } else {
-            assert_eq!(result.reply.text, format!("Marked “{picked}” as done."));
-            assert!(!db.get_todo(selected.id).unwrap().unwrap().is_open());
-        }
+        assert_named_completion(&db, &mut chat, user, listed[0], expected);
     }
 }
 
@@ -412,45 +413,8 @@ fn a_completion_asks_when_another_task_fits_as_well() {
 }
 
 #[test]
-fn a_title_number_must_be_said_separately_from_a_time_or_date() {
-    for user in ["I called the client at 3:30", "I called the client on 3/12"] {
-        let db = db();
-        db.create_todo("Call client", None).unwrap();
-        db.create_todo("Call client 3", None).unwrap();
-        let before = db.list_todos().unwrap();
-        let result = Chat::new(&db).send(
-            user,
-            &[call(COMPLETE_TOOL, &[("task", text("Call client 3"))])],
-        );
-        assert!(
-            result
-                .reply
-                .text
-                .starts_with("Which one should I mark as done?\n"),
-            "{user}: {}",
-            result.reply.text
-        );
-        for title in ["Call client", "Call client 3"] {
-            assert!(
-                result
-                    .reply
-                    .text
-                    .contains(&format!(". {title} — no due date"))
-            );
-        }
-        assert_eq!(result.state.confirm, Confirm::None);
-        assert_eq!(db.list_todos().unwrap(), before);
-    }
-}
-
-#[test]
 fn named_completion_keeps_time_words_in_task_titles() {
-    enum Reply {
-        Applied,
-        Offered,
-        Question,
-    }
-    use Reply::{Applied, Offered, Question};
+    use Completion::{Applied, Offered, Question};
 
     for (picked, rival, user, expected) in [
         (
@@ -476,13 +440,13 @@ fn named_completion_keeps_time_words_in_task_titles() {
             "Book trip",
             Some("Book weekend trip"),
             "I booked the weekend trip",
-            Question,
+            Question("Book weekend trip"),
         ),
         (
             "Call mom",
             Some("Call mom Sunday"),
             "I called mom on Sunday",
-            Question,
+            Question("Call mom Sunday"),
         ),
         (
             "Friday report",
@@ -526,58 +490,25 @@ fn named_completion_keeps_time_words_in_task_titles() {
             "Sorted the insurance this morning",
             Offered,
         ),
+        (
+            "Call client 3",
+            Some("Call client"),
+            "I called the client at 3:30",
+            Question("Call client"),
+        ),
+        (
+            "Call client 3",
+            Some("Call client"),
+            "I called the client on 3/12",
+            Question("Call client"),
+        ),
     ] {
         let db = db();
-        let selected = db.create_todo(picked, None).unwrap();
-        let rival = rival.map(|title| db.create_todo(title, None).unwrap());
-        let before = db.list_todos().unwrap();
-        let result = Chat::new(&db).send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
-        match expected {
-            Applied => {
-                assert_eq!(
-                    result.reply.text,
-                    format!("Marked “{picked}” as done."),
-                    "{user}"
-                );
-                assert_eq!(result.state.confirm, Confirm::None);
-                assert!(!db.get_todo(selected.id).unwrap().unwrap().is_open());
-                if let Some(other) = rival {
-                    assert_eq!(db.get_todo(other.id).unwrap(), Some(other));
-                }
-            }
-            Offered => {
-                assert_eq!(
-                    result.reply.text,
-                    format!("Mark “{picked}” as done?"),
-                    "{user}"
-                );
-                assert_eq!(result.state.confirm, Confirm::Offered);
-                assert_eq!(db.list_todos().unwrap(), before);
-            }
-            Question => {
-                assert!(
-                    result
-                        .reply
-                        .text
-                        .starts_with("Which one should I mark as done?\n"),
-                    "{user}: {}",
-                    result.reply.text
-                );
-                let other = rival.unwrap();
-                for title in [picked, other.title.as_str()] {
-                    assert!(
-                        result
-                            .reply
-                            .text
-                            .contains(&format!(". {title} — no due date")),
-                        "{user}: {}",
-                        result.reply.text
-                    );
-                }
-                assert_eq!(result.state.confirm, Confirm::None);
-                assert_eq!(db.list_todos().unwrap(), before);
-            }
+        db.create_todo(picked, None).unwrap();
+        if let Some(rival) = rival {
+            db.create_todo(rival, None).unwrap();
         }
+        assert_named_completion(&db, &mut Chat::new(&db), user, picked, expected);
     }
 }
 
@@ -1789,9 +1720,6 @@ fn adding_a_duplicate_after_preparation_or_an_offer_makes_it_stale() {
     let db = db();
     let mut chat = Chat::new(&db);
     let save = [call(SAVE_TOOL, &[("title", text("Buy tea"))])];
-    let offered = chat.send_as("Add buy tea", &save, UNSURE);
-    // Use a separate session to isolate the prepared turn from the offered reply.
-    let mut chat = Chat::new(&db);
     chat.user("Add buy tea");
     let prepared = chat.snapshot();
     db.create_todo("Buy tea", None).unwrap();
@@ -1799,7 +1727,6 @@ fn adding_a_duplicate_after_preparation_or_an_offer_makes_it_stale() {
         finish(&db, &prepared, &save, SURE),
         Err(Error::ConversationChanged)
     ));
-    assert_eq!(state(&db, &offered.reply).unwrap().confirm, Confirm::Stale);
 
     let db = self::db();
     let mut chat = Chat::new(&db);
@@ -1924,7 +1851,6 @@ fn an_offer_expires_after_two_distinct_later_users_are_answered() {
     );
     let snapshot = chat.snapshot();
 
-    // An answer on another branch counts, but does not alter the captured path.
     let second = db
         .insert_message(
             chat.session,

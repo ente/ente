@@ -81,7 +81,6 @@ impl Specials {
 
     fn remove_markers<'a>(&self, text: &'a str) -> Cow<'a, str> {
         let mut output = Cow::Borrowed(text);
-        // A deletion can join the surrounding text into another marker.
         while let Some((at, len)) = output.char_indices().find_map(|(at, first)| {
             self.matching_token(&output[at..], first)
                 .map(|token| (at, token.len()))

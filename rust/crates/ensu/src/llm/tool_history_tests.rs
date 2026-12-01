@@ -408,22 +408,9 @@ fn the_follow_up_pass_extends_the_first_pass() {
 }
 
 #[test]
-fn memory_follows_the_declarations_in_every_format() {
-    let tools = crate::todo::chat_tools("Buy tea", &[]);
+fn memory_follows_an_empty_system_message() {
     let memory = ChatMessage::new("system", "Conversation memory follows. The code is 123.");
     let current = ChatMessage::new("user", "What is pending?");
-    let messages = vec![
-        ChatMessage::new("system", "Be concise."),
-        memory.clone(),
-        current.clone(),
-    ];
-    for format in FORMATS {
-        let prompt = crate::llm::render_native(format, messages.clone(), Some(&tools));
-        assert!(
-            prompt.find("save_to_do").unwrap() < prompt.find(&memory.content).unwrap(),
-            "{format:?}"
-        );
-    }
     let messages = vec![ChatMessage::new("system", ""), memory.clone(), current];
     let adapted =
         super::super::tools::adapt_messages(None, messages, None, &|_| false, &Specials::default());

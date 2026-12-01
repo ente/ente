@@ -116,7 +116,6 @@ impl Context {
     }
 
     pub fn supports_partial_prompt_reuse(&self) -> bool {
-        // The supported native templates mark turn boundaries for hybrid checkpoints.
         self.rewindable || self.supports_tools
     }
 

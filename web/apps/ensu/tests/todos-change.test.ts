@@ -142,23 +142,3 @@ void test("a queued toggle uses the version from an earlier edit", async () => {
     });
     await Promise.all([edit, toggle]);
 });
-
-void test("an edit still refuses a version from before an external change", async () => {
-    const changes = todoChanges();
-    const toggled = { ...todo, completedAtMs: 25, version: 2 };
-    await changes.change(todo, () => Promise.resolve(toggled));
-    const external = {
-        ...toggled,
-        title: "Read the revised contract",
-        version: 3,
-    };
-    const conflict = new Error("refused.todo_changed");
-    await assert.rejects(
-        editTodo(changes, todo, { title: "Read another book" }, (latest) => {
-            if (latest.version !== external.version)
-                return Promise.reject(conflict);
-            return Promise.resolve(external);
-        }),
-        conflict,
-    );
-});

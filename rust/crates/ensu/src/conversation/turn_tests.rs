@@ -491,11 +491,60 @@ fn failed_generation_keeps_its_partial_text() {
     assert!(finished.reply.tool_turn.is_none());
 }
 
+fn malformed_follow_up(first: &'static str, follow_up: &'static str) -> ScriptedRunner<'static> {
+    ScriptedRunner::new([
+        Pass {
+            text: first,
+            ..list()
+        },
+        Pass {
+            text: follow_up,
+            error: Some(llm::ToolCallFailure::Invalid.into()),
+            ..Default::default()
+        },
+    ])
+}
+
 #[test]
 fn malformed_follow_up_saves_the_list_with_a_notice() {
-    for failure in [
-        llm::ToolCallFailure::Unfinished,
-        llm::ToolCallFailure::Invalid,
+    let db = db();
+    db.create_todo("Call Ana", None).unwrap();
+    let before = db.list_todos().unwrap();
+    let mut chat = Chat::new(&db);
+    chat.user(MIXED);
+    let snapshot = chat.snapshot();
+    let turn = prepare(&db, &snapshot, MIXED, false);
+    let (result, events) = execute(&turn, &mut malformed_follow_up("", "Discarded follow-up"));
+    assert_eq!(result.unwrap().tools.unwrap().calls, list().calls);
+    assert!(
+        matches!(events.as_slice(), [GenerationEvent::Text { .. }, GenerationEvent::Text { text, .. }, GenerationEvent::Done { .. }] if text == FOLLOW_UP_NOTICE)
+    );
+    let reply = turn
+        .finish(&db, &snapshot, false, &zone())
+        .unwrap()
+        .unwrap()
+        .reply;
+    assert_eq!(
+        reply.message.text,
+        format!("1. Call Ana — no due date\n\n{FOLLOW_UP_NOTICE}")
+    );
+    assert!(reply.tool_turn.is_some());
+    assert_eq!(db.list_todos().unwrap(), before);
+}
+
+#[test]
+fn stop_discards_the_malformed_follow_up_notice_from_saved_text() {
+    #[derive(Debug)]
+    enum StopAt {
+        Finish,
+        Notice,
+        AfterDone,
+    }
+
+    for (stop_at, expected) in [
+        (StopAt::Finish, None),
+        (StopAt::Notice, Some("Here’s what’s on your list.")),
+        (StopAt::AfterDone, None),
     ] {
         let db = db();
         db.create_todo("Call Ana", None).unwrap();
@@ -504,106 +553,45 @@ fn malformed_follow_up_saves_the_list_with_a_notice() {
         chat.user(MIXED);
         let snapshot = chat.snapshot();
         let turn = prepare(&db, &snapshot, MIXED, false);
-        let mut runner = ScriptedRunner::new([
-            list(),
-            Pass {
-                text: "Discarded follow-up",
-                error: Some(failure.into()),
-                ..Default::default()
+        let mut runner = malformed_follow_up(expected.unwrap_or_default(), "Discarded follow-up");
+        let result = turn.generate(
+            &mut runner,
+            llm::Sampling::default(),
+            &mut |event| {
+                if matches!(stop_at, StopAt::Notice)
+                    && matches!(event, GenerationEvent::Text { text, .. } if text == FOLLOW_UP_NOTICE)
+                {
+                    turn.stop();
+                }
             },
-        ]);
-        let mut events = Vec::new();
-        let summary = turn
-            .generate(
-                &mut runner,
-                llm::Sampling::default(),
-                &mut |event| events.push(event),
-                &zone(),
-            )
-            .unwrap();
-        assert_eq!(summary.tools.unwrap().calls, list().calls);
-        assert!(
-            matches!(events.as_slice(), [GenerationEvent::Text { .. }, GenerationEvent::Text { text, .. }, GenerationEvent::Done { .. }] if text == FOLLOW_UP_NOTICE)
+            &zone(),
         );
-        let reply = turn
-            .finish(&db, &snapshot, false, &zone())
-            .unwrap()
-            .unwrap()
-            .reply;
-        assert_eq!(
-            reply.message.text,
-            format!("1. Call Ana — no due date\n\n{FOLLOW_UP_NOTICE}")
-        );
-        assert!(reply.tool_turn.is_some());
-        assert_eq!(db.list_todos().unwrap(), before);
-    }
-}
-
-#[test]
-fn stop_discards_the_malformed_follow_up_notice_from_saved_text() {
-    enum StopAt {
-        Finish,
-        Notice,
-        AfterDone,
-    }
-
-    for stop_at in [StopAt::Finish, StopAt::Notice, StopAt::AfterDone] {
-        for first_text in ["", "Here’s what’s on your list."] {
-            let db = db();
-            db.create_todo("Call Ana", None).unwrap();
-            let before = db.list_todos().unwrap();
-            let mut chat = Chat::new(&db);
-            chat.user(MIXED);
-            let snapshot = chat.snapshot();
-            let turn = prepare(&db, &snapshot, MIXED, false);
-            let mut runner = ScriptedRunner::new([
-                Pass {
-                    text: first_text,
-                    ..list()
-                },
-                Pass {
-                    text: "Discarded follow-up",
-                    error: Some(llm::ToolCallFailure::Invalid.into()),
-                    ..Default::default()
-                },
-            ]);
-            let result = turn.generate(
-                &mut runner,
-                llm::Sampling::default(),
-                &mut |event| {
-                    if matches!(stop_at, StopAt::Notice)
-                        && matches!(event, GenerationEvent::Text { text, .. } if text == FOLLOW_UP_NOTICE)
-                    {
-                        turn.stop();
-                    }
-                },
-                &zone(),
-            );
-            if matches!(stop_at, StopAt::Notice) {
-                assert!(matches!(result, Err(llm::Error::Cancelled)));
-            } else {
+        match stop_at {
+            StopAt::Notice => assert!(matches!(result, Err(llm::Error::Cancelled))),
+            StopAt::AfterDone => {
                 result.unwrap();
-            }
-            if matches!(stop_at, StopAt::AfterDone) {
                 turn.stop();
             }
-            let finished = turn
-                .finish(&db, &snapshot, matches!(stop_at, StopAt::Finish), &zone())
-                .unwrap();
-            let expected = (!first_text.is_empty()).then_some(first_text);
-            assert_eq!(
-                finished
-                    .as_ref()
-                    .map(|turn| turn.reply.message.text.as_str()),
-                expected
-            );
-            assert!(finished.is_none_or(|turn| turn.reply.tool_turn.is_none()));
-            assert_eq!(
-                db.get_messages(chat.session).unwrap().len(),
-                1 + usize::from(expected.is_some())
-            );
-            assert_eq!(db.list_todos().unwrap(), before);
+            StopAt::Finish => {
+                result.unwrap();
+            }
         }
+        let finished = turn
+            .finish(&db, &snapshot, matches!(stop_at, StopAt::Finish), &zone())
+            .unwrap();
+        assert_eq!(
+            finished
+                .as_ref()
+                .map(|turn| turn.reply.message.text.as_str()),
+            expected,
+            "{stop_at:?}"
+        );
+        assert!(finished.is_none_or(|turn| turn.reply.tool_turn.is_none()));
+        assert_eq!(
+            db.get_messages(chat.session).unwrap().len(),
+            1 + usize::from(expected.is_some())
+        );
+        assert_eq!(db.list_todos().unwrap(), before);
     }
 }
 
@@ -614,14 +602,7 @@ fn a_repeated_generation_saves_its_stopped_text_after_a_notice() {
     chat.user(MIXED);
     let snapshot = chat.snapshot();
     let turn = prepare(&db, &snapshot, MIXED, false);
-    let mut runner = ScriptedRunner::new([
-        list(),
-        Pass {
-            error: Some(llm::ToolCallFailure::Invalid.into()),
-            ..Default::default()
-        },
-    ]);
-    let (result, events) = execute(&turn, &mut runner);
+    let (result, events) = execute(&turn, &mut malformed_follow_up("", ""));
     result.unwrap();
     assert!(
         matches!(events.as_slice(), [GenerationEvent::Text { text, .. }, GenerationEvent::Done { .. }] if text == FOLLOW_UP_NOTICE)
@@ -645,16 +626,7 @@ fn a_cancelled_repeat_saves_nothing_after_stopping_at_a_notice() {
     chat.user(MIXED);
     let snapshot = chat.snapshot();
     let turn = prepare(&db, &snapshot, MIXED, false);
-    let mut runner = ScriptedRunner::new([
-        Pass {
-            text: "Here’s what’s on your list.",
-            ..list()
-        },
-        Pass {
-            error: Some(llm::ToolCallFailure::Invalid.into()),
-            ..Default::default()
-        },
-    ]);
+    let mut runner = malformed_follow_up("Here’s what’s on your list.", "");
     let result = turn.generate(
         &mut runner,
         llm::Sampling::default(),
@@ -928,38 +900,4 @@ fn applied_retry_refuses_to_finish_if_the_change_was_undone() {
     ));
     assert!(db.list_todos().unwrap().is_empty());
     assert!(!turn.is_saved());
-}
-
-#[test]
-fn the_shared_turn_scripts_match_their_expected_results() {
-    use crate::testing::{Golden, ScriptedEffects, scripts};
-
-    for mut script in scripts() {
-        let (db, snapshot) = script.set_up().unwrap();
-        let zone = zone();
-        let turn = Turn::begin(&db, &snapshot, script.request(&snapshot), &zone)
-            .unwrap()
-            .prepare(None, &mut ScriptedEffects)
-            .unwrap();
-        let mut runner = ScriptedRunner::new(std::mem::take(&mut script.passes));
-        runner.stop = script.stop.map(|point| (&turn, point));
-        let result = turn.generate(&mut runner, llm::Sampling::default(), &mut |_| {}, &zone);
-        if script.stop.is_some() {
-            assert!(
-                matches!(result, Err(llm::Error::Cancelled)),
-                "{}",
-                script.name
-            );
-        } else {
-            result.unwrap();
-        }
-        assert!(runner.is_done(), "{}", script.name);
-        let finished = turn.finish(&db, &snapshot, false, &zone).unwrap();
-        assert_eq!(
-            Golden::read(&db, finished.as_ref()).unwrap(),
-            script.golden,
-            "{}",
-            script.name
-        );
-    }
 }

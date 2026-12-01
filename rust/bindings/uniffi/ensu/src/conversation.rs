@@ -87,7 +87,7 @@ pub struct ConversationPreparation {
     context: llm::ContextRef,
     grounding: Arc<core::GroundingCache>,
     work: Mutex<Work>,
-    turn: OnceLock<Arc<core::Turn>>,
+    turn: OnceLock<core::Turn>,
     cancelled: AtomicBool,
     summary_job: AtomicI64,
 }
@@ -125,7 +125,7 @@ impl ConversationPreparation {
     fn check(&self, work: &Work) -> Result<(), ConversationError> {
         self.check_cancelled()?;
         if let Work::Ready(snapshot) = work
-            && (self.turn.get().is_none_or(|turn| turn.is_saved())
+            && (self.turn.get().is_none_or(core::Turn::is_saved)
                 || !self
                     .db
                     .conversation_snapshot_matches(snapshot)
@@ -140,7 +140,7 @@ impl ConversationPreparation {
         &self,
         mut input: ConversationRequest,
         callback: &dyn ConversationProgressCallback,
-    ) -> Result<(db::chat::ConversationSnapshot, Arc<core::Turn>), ConversationError> {
+    ) -> Result<(db::chat::ConversationSnapshot, core::Turn), ConversationError> {
         self.check_cancelled()?;
         let session = Uuid::parse_str(&input.session_uuid).map_err(error)?;
         let path = input
@@ -291,7 +291,6 @@ impl ConversationPreparation {
     fn prepared_turn(&self) -> Result<&core::Turn, ConversationError> {
         self.turn
             .get()
-            .map(Arc::as_ref)
             .ok_or_else(|| error("Conversation preparation is not complete"))
     }
 }
@@ -303,12 +302,11 @@ fn prepare_work<'a, E: core::Effects>(
     grounding: &Arc<core::GroundingCache>,
     zone: &impl core::TimeZone,
     effects: impl FnOnce(&'a mut db::chat::ConversationSnapshot) -> E,
-) -> Result<Arc<core::Turn>, ConversationError> {
+) -> Result<core::Turn, ConversationError> {
     let draft = core::Turn::begin(db, snapshot, request, zone).map_err(error)?;
-    Ok(Arc::new(draft.prepare(
-        Some(grounding.clone()),
-        &mut effects(snapshot),
-    )?))
+    draft
+        .prepare(Some(grounding.clone()), &mut effects(snapshot))
+        .map_err(Into::into)
 }
 
 fn generate_work(
@@ -407,7 +405,7 @@ mod tests {
             })
             .unwrap();
             let mut runner = ScriptedRunner::new(std::mem::take(&mut script.passes));
-            runner.stop = script.stop.map(|point| (turn.as_ref(), point));
+            runner.stop = script.stop.map(|point| (&turn, point));
             let result = generate_work(
                 &turn,
                 &mut runner,

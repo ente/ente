@@ -29,26 +29,20 @@ pub struct State {
 
 #[derive(Default)]
 struct Slots {
-    by_window: HashMap<String, Slot>,
+    by_window: HashMap<String, Arc<Slot>>,
 }
 
 struct Slot {
     token: String,
-    snapshot: Arc<ConversationSnapshot>,
+    snapshot: ConversationSnapshot,
     db: Arc<Database>,
     turn: Arc<Turn>,
     model_epoch: u64,
     cancel_epoch: u64,
 }
 
-struct Answer {
-    snapshot: Arc<ConversationSnapshot>,
-    turn: Arc<Turn>,
-    db: Arc<Database>,
-}
-
 impl Slots {
-    fn get(&self, window: &str, token: &str) -> Option<&Slot> {
+    fn get(&self, window: &str, token: &str) -> Option<&Arc<Slot>> {
         self.by_window
             .get(window)
             .filter(|slot| slot.token == token)
@@ -58,7 +52,7 @@ impl Slots {
         if self.by_window.len() >= 8 && !self.by_window.contains_key(window) {
             return Err(error("Too many active chat windows"));
         }
-        self.by_window.insert(window.to_owned(), slot);
+        self.by_window.insert(window.to_owned(), Arc::new(slot));
         Ok(())
     }
 
@@ -90,16 +84,12 @@ impl Slots {
         window: &str,
         token: &str,
         active: Result<Arc<Database>, ApiError>,
-    ) -> Result<Answer, ApiError> {
+    ) -> Result<Arc<Slot>, ApiError> {
         let slot = self
             .get(window, token)
             .ok_or_else(|| error("Conversation preparation has expired; retry the reply"))?;
         slot.check_database(&active?)?;
-        Ok(Answer {
-            snapshot: slot.snapshot.clone(),
-            turn: slot.turn.clone(),
-            db: slot.db.clone(),
-        })
+        Ok(slot.clone())
     }
 
     fn complete<T>(
@@ -345,7 +335,7 @@ pub async fn conversation_prepare(
             },
             Slot {
                 token,
-                snapshot: Arc::new(snapshot),
+                snapshot,
                 db,
                 turn,
                 model_epoch,
@@ -376,13 +366,12 @@ fn prepare_work<'a, E: Effects>(
 }
 
 fn finish_work(
-    answer: Answer,
+    slot: &Slot,
     stopped: bool,
     zone: &impl TimeZone,
 ) -> Result<Option<FinishedTurn>, ApiError> {
-    answer
-        .turn
-        .finish(&answer.db, &answer.snapshot, stopped, zone)
+    slot.turn
+        .finish(&slot.db, &slot.snapshot, stopped, zone)
         .map_err(ApiError::from)
 }
 
@@ -407,7 +396,7 @@ pub async fn conversation_finish(
         .slots()?
         .answer(window.label(), &preparation_token, db_state.database())?;
     let finished =
-        async_runtime::spawn_blocking(move || finish_work(answer, stopped, &LocalTimeZone))
+        async_runtime::spawn_blocking(move || finish_work(&answer, stopped, &LocalTimeZone))
             .await
             .map_err(|_| error("Conversation finish failed"))?;
     state
@@ -422,7 +411,6 @@ mod tests {
     use ente_ensu::testing::{Golden, Script, ScriptedEffects, ScriptedRunner, scripts, zone};
 
     use super::*;
-    use crate::commands::llm::generate_work;
 
     fn prepared_slot(script: &Script) -> Slot {
         let (db, mut snapshot) = script.set_up().unwrap();
@@ -438,7 +426,7 @@ mod tests {
         .unwrap();
         Slot {
             token: "current".into(),
-            snapshot: Arc::new(snapshot),
+            snapshot,
             db: Arc::new(db),
             turn,
             model_epoch: 1,
@@ -452,8 +440,7 @@ mod tests {
     ) -> Result<llm::GenerationSummary, llm::Error> {
         let mut runner = ScriptedRunner::new(std::mem::take(&mut script.passes));
         runner.stop = script.stop.map(|point| (slot.turn.as_ref(), point));
-        let result = generate_work(
-            &slot.turn,
+        let result = slot.turn.generate(
             &mut runner,
             llm::Sampling::default(),
             &mut |_| {},
@@ -485,7 +472,7 @@ mod tests {
                 .complete(
                     "chat",
                     "current",
-                    finish_work(answer, false, &zone().unwrap()),
+                    finish_work(&answer, false, &zone().unwrap()),
                 )
                 .unwrap();
             assert_eq!(
@@ -509,7 +496,7 @@ mod tests {
         slots.insert("chat", slot).unwrap();
         let answer = slots.answer("chat", "current", Ok(db.clone())).unwrap();
         db.delete_session(session).unwrap();
-        let result = finish_work(answer, false, &zone().unwrap());
+        let result = finish_work(&answer, false, &zone().unwrap());
         assert!(slots.complete("chat", "current", result).is_err());
         assert!(slots.get("chat", "current").is_some());
     }

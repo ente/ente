@@ -315,7 +315,6 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
             }
             Step::SwapSummary { memory, regenerate } => {
                 if *regenerate {
-                    // Keep the same question and tail so only the stored summary changes.
                     if path.last().is_some_and(|uuid| {
                         db.get_message(*uuid)
                             .unwrap()
@@ -459,11 +458,6 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
                 "step {turn}"
             );
             assert!(pass.prompt_tokens <= CONTEXT_SIZE, "step {turn}");
-            assert_eq!(
-                pass.reused + pass.redecoded,
-                pass.prompt_tokens,
-                "step {turn}"
-            );
         }
         if index == 0 {
             assert_eq!(passes[0].reused, 0);

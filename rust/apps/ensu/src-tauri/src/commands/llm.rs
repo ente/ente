@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use ente_assets::{Asset, AssetStore, download};
 use ente_ensu::{
-    conversation::{self, LocalTimeZone, PassRunner, TimeZone, Turn},
+    conversation::{self, LocalTimeZone},
     llm,
 };
 use serde::Serialize;
@@ -678,19 +678,9 @@ pub async fn conversation_generate(
             let _ = window.emit("conversation-event", payload);
         });
         let mut runner = conversation::ContextRunner::begin(&context, &mut sink);
-        generate_work(&turn, &mut runner, sampling, &mut sink, &LocalTimeZone)
+        turn.generate(&mut runner, sampling, &mut sink, &LocalTimeZone)
     })
     .await
-}
-
-pub(super) fn generate_work(
-    turn: &Turn,
-    runner: &mut dyn PassRunner,
-    sampling: llm::Sampling,
-    sink: &mut dyn llm::EventSink,
-    zone: &impl TimeZone,
-) -> Result<llm::GenerationSummary, llm::Error> {
-    turn.generate(runner, sampling, sink, zone)
 }
 
 async fn run_generation(

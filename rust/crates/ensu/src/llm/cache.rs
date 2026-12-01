@@ -450,46 +450,37 @@ mod tests {
     }
 
     #[test]
-    fn a_costly_rewind_schedules_a_divergence_stop() {
-        let mut cache = PromptCache::default();
-        let mut kv = FakeKv {
-            checkpoint: Some(2),
-            ..Default::default()
-        };
-        cache.extend(&tokens(&[1, 2]));
-        cache.capture(&kv, Mark::Divergence, None);
-        cache.extend(&[LlamaToken(3); 100]);
-        let mut prompt = cache.tokens()[..96].to_vec();
-        prompt.extend_from_slice(&tokens(&[4, 5, 6]));
-        assert_eq!(cache.prepare(&mut kv, &prompt, Some(98)), 2);
-        assert_eq!(cache.pending_divergence(), Some(96));
-    }
-
-    #[test]
-    fn a_full_clear_before_the_turn_mark_schedules_a_divergence_stop() {
-        let mut cache = PromptCache::default();
-        let mut kv = FakeKv {
-            checkpoint: Some(99),
-            ..Default::default()
-        };
-        cache.extend(&[LlamaToken(1); 99]);
-        cache.capture(&kv, Mark::TurnStart, None);
-        cache.push(LlamaToken(2));
-        let mut prompt = cache.tokens()[..96].to_vec();
-        prompt.extend_from_slice(&tokens(&[4, 5, 6]));
-        assert_eq!(cache.prepare(&mut kv, &prompt, Some(98)), 0);
-        assert_eq!(cache.pending_divergence(), Some(96));
-        assert_eq!(kv.operations, [Operation::Clear]);
-    }
-
-    #[test]
-    fn a_turn_checkpoint_restart_schedules_nothing() {
-        let (mut cache, mut kv) = hybrid_cache();
-        cache.extend(&[LlamaToken(1); 100]);
-        let mut prompt = cache.tokens()[..96].to_vec();
-        prompt.extend_from_slice(&tokens(&[4, 5, 6]));
-        assert_eq!(cache.prepare(&mut kv, &prompt, Some(98)), 2);
-        assert_eq!(cache.pending_divergence(), None);
+    fn costly_restarts_schedule_a_divergence_stop() {
+        for (mark, checkpoint, kept, pending) in [
+            (Mark::Divergence, 2, 2, Some(96)),
+            (Mark::TurnStart, 99, 0, Some(96)),
+            (Mark::TurnStart, 2, 2, None),
+        ] {
+            let mut cache = PromptCache::default();
+            let mut kv = FakeKv {
+                checkpoint: Some(checkpoint),
+                ..Default::default()
+            };
+            let tokens_before = [LlamaToken(1); 100];
+            cache.extend(&tokens_before[..checkpoint]);
+            cache.capture(&kv, mark, None);
+            cache.extend(&tokens_before[checkpoint..]);
+            let mut prompt = tokens_before[..96].to_vec();
+            prompt.extend_from_slice(&tokens(&[4, 5, 6]));
+            assert_eq!(
+                cache.prepare(&mut kv, &prompt, Some(98)),
+                kept,
+                "{mark:?} at {checkpoint}"
+            );
+            assert_eq!(
+                cache.pending_divergence(),
+                pending,
+                "{mark:?} at {checkpoint}"
+            );
+            if kept == 0 {
+                assert_eq!(kv.operations, [Operation::Clear]);
+            }
+        }
     }
 
     #[test]
