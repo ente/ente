@@ -184,7 +184,7 @@ fn failing_statuses(server: &mut Server, since: i64) -> Mock {
 }
 
 fn status(file_id: i64, updated_at: i64, deleted: bool) -> Value {
-    json!({"fileID": file_id, "type": "mldata", "isDeleted": deleted, "updatedAt": updated_at})
+    json!({"fileID": file_id, "type": "mldata", "isDeleted": deleted, "updatedAt": updated_at, "size": 1_000})
 }
 
 fn removals(updated_at: RangeInclusive<i64>) -> Vec<Value> {
@@ -826,4 +826,61 @@ fn oversized_discover_data_is_stored_in_bounded_steps() {
     assert_eq!(home.json(&["photos", "discover", "list"]), receipts);
     assert_eq!(home.json(&["photos", "discover", "list"]), receipts);
     download.assert();
+}
+
+#[test]
+fn large_discover_data_is_fetched_a_few_files_at_a_time() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let album_key = Key::generate();
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "Trips", &album_key)]}).to_string())
+        .create();
+    let keys: Vec<Key> = (0..4).map(|_| Key::generate()).collect();
+    let files: Vec<Value> = keys
+        .iter()
+        .zip(1..)
+        .map(|(key, id)| library_file(id, &album_key, key))
+        .collect();
+    page(&mut server, 1, 0, json!(files), false).create();
+    page(&mut server, 1, 10, json!([]), false).create();
+    consent(&mut server, true, 1);
+    let rows: Vec<Value> = [10 << 20, 10 << 20, 6 << 20, 1_000]
+        .into_iter()
+        .zip(1..)
+        .map(|(size, id)| {
+            let mut row = status(id, id, false);
+            row["size"] = json!(size);
+            row
+        })
+        .collect();
+    statuses(&mut server, 0, &rows, 1);
+    let receipts = matching_only("Receipts");
+    let data: Vec<Value> = keys
+        .iter()
+        .zip(1..)
+        .map(|(key, id)| sealed(id, key, &receipts))
+        .collect();
+    let file_ids: Vec<i64> = (1..=4).collect();
+    let downloads: Vec<Mock> = [0..1, 1..3, 3..4]
+        .into_iter()
+        .map(|batch| {
+            fetch(
+                &mut server,
+                &file_ids[batch.clone()],
+                json!({ "data": &data[batch] }),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        home.json(&["photos", "discover", "list"]),
+        json!([{"name": "Receipts", "fileCount": 4}])
+    );
+    for download in downloads {
+        download.assert();
+    }
 }

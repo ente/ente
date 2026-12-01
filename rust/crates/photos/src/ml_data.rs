@@ -20,6 +20,7 @@ pub const FETCH_LIMIT: usize = 200;
 
 const DATA_TYPE: &str = "mldata";
 const DIFF_PAGE_SIZE: usize = 5000;
+const FETCH_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_DATA_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PART_VALUES: usize = 100_000;
 const DEFAULT_BLUR: f64 = 10_000.0;
@@ -59,6 +60,7 @@ pub struct Change {
     pub file_id: i64,
     pub updated_at: i64,
     pub deleted: bool,
+    pub size: u64,
 }
 
 #[derive(Default)]
@@ -144,6 +146,25 @@ pub async fn fetch(session: &Session, file_ids: &[i64]) -> Result<Fetched> {
         missing: response.missing.unwrap_or_default(),
         failed: response.failed.unwrap_or_default(),
     })
+}
+
+pub fn batches(files: &[(i64, u64)]) -> Vec<&[(i64, u64)]> {
+    let mut batches = Vec::new();
+    let mut start = 0;
+    let mut bytes: u64 = 0;
+    for (index, (_, size)) in files.iter().enumerate() {
+        let full = index - start == FETCH_LIMIT || bytes.saturating_add(*size) > FETCH_BYTES;
+        if index > start && full {
+            batches.push(&files[start..index]);
+            start = index;
+            bytes = 0;
+        }
+        bytes = bytes.saturating_add(*size);
+    }
+    if start < files.len() {
+        batches.push(&files[start..]);
+    }
+    batches
 }
 
 #[derive(Debug)]
@@ -326,6 +347,7 @@ struct Status {
     data_type: String,
     is_deleted: bool,
     updated_at: i64,
+    size: u64,
 }
 
 fn page(statuses: Vec<Status>, since: i64) -> Result<Page> {
@@ -341,6 +363,7 @@ fn page(statuses: Vec<Status>, since: i64) -> Result<Page> {
             file_id: status.file_id,
             updated_at: status.updated_at,
             deleted: status.is_deleted,
+            size: status.size,
         })
         .collect();
     Ok(Page {
@@ -597,6 +620,7 @@ mod tests {
             data_type: data_type.to_owned(),
             is_deleted,
             updated_at,
+            size: file_id.unsigned_abs() * 10,
         }
     }
 
@@ -893,6 +917,37 @@ mod tests {
     }
 
     #[test]
+    fn batches_stay_within_the_file_limit_and_the_byte_budget() {
+        let ids = |files: &[(i64, u64)]| -> Vec<Vec<i64>> {
+            batches(files)
+                .iter()
+                .map(|batch| batch.iter().map(|(file_id, _)| *file_id).collect())
+                .collect()
+        };
+        assert!(batches(&[]).is_empty());
+
+        let small: Vec<(i64, u64)> = (0..450).map(|file_id| (file_id, 10)).collect();
+        let lengths: Vec<usize> = batches(&small).iter().map(|batch| batch.len()).collect();
+        assert_eq!(lengths, [FETCH_LIMIT, FETCH_LIMIT, 50]);
+
+        let quarter = FETCH_BYTES / 4;
+        let large = [
+            (1, quarter),
+            (2, quarter),
+            (3, quarter),
+            (4, quarter),
+            (5, 1),
+            (6, FETCH_BYTES * 2),
+            (7, u64::MAX),
+            (8, 1),
+        ];
+        assert_eq!(
+            ids(&large),
+            [vec![1, 2, 3, 4], vec![5], vec![6], vec![7], vec![8]]
+        );
+    }
+
+    #[test]
     fn diff_pages_keep_only_ml_data_and_advance_over_every_status() {
         let empty = page(Vec::new(), 5).unwrap();
         assert!(empty.changes.is_empty());
@@ -914,11 +969,13 @@ mod tests {
                     file_id: 1,
                     updated_at: 10,
                     deleted: false,
+                    size: 10,
                 },
                 Change {
                     file_id: 3,
                     updated_at: 11,
                     deleted: true,
+                    size: 30,
                 },
             ]
         );

@@ -32,7 +32,7 @@ const BOOKKEEPING: &str = "sync.db";
 const DAMAGED: &str = "damaged";
 const BOOKKEEPING_SCHEMA: &str = "
     CREATE TABLE sync (id INTEGER PRIMARY KEY CHECK(id=1), cursor INTEGER NOT NULL);
-    CREATE TABLE pending (id INTEGER PRIMARY KEY);
+    CREATE TABLE pending (id INTEGER PRIMARY KEY, size INTEGER NOT NULL);
 ";
 const INDEX_KEY_ID: u64 = 1;
 const INDEX_KEY_CONTEXT: &[u8; kdf::CONTEXT_BYTES] = b"mlvecdb1";
@@ -171,13 +171,15 @@ impl Cache {
                 self.checked(removed)?;
             }
             let recorded = self.bookkeeping.write(|tx| {
-                let mut queue = tx.prepare_cached("INSERT OR IGNORE INTO pending VALUES(?1)")?;
+                let mut queue = tx.prepare_cached(
+                    "INSERT INTO pending VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET size=excluded.size",
+                )?;
                 let mut forget = tx.prepare_cached("DELETE FROM pending WHERE id=?1")?;
                 for change in &page.changes {
                     if change.deleted {
                         forget.execute([change.file_id])?;
                     } else {
-                        queue.execute([change.file_id])?;
+                        queue.execute([change.file_id, change.size.cast_signed()])?;
                     }
                 }
                 if synced_before.is_some() || !page.has_more {
@@ -202,21 +204,25 @@ impl Cache {
         scope: &HashSet<i64>,
         session: &Session,
     ) -> Result<()> {
-        let mut file_ids: Vec<i64> = keys.keys().copied().collect();
-        file_ids.sort_unstable();
-        if file_ids.len() > FETCH_LIMIT {
-            eprintln!("Downloading Discover data for {} files.", file_ids.len());
-        }
-        let (selected, others): (Vec<i64>, Vec<i64>) = file_ids
+        let mut pending: Vec<(i64, u64)> = self
+            .pending_sizes()?
             .into_iter()
-            .partition(|file_id| scope.contains(file_id));
-        for batch in selected
-            .chunks(FETCH_LIMIT)
-            .chain(others.chunks(FETCH_LIMIT))
+            .filter(|(file_id, _)| keys.contains_key(file_id))
+            .collect();
+        pending.sort_unstable();
+        if pending.len() > FETCH_LIMIT {
+            eprintln!("Downloading Discover data for {} files.", pending.len());
+        }
+        let (selected, others): (Vec<_>, Vec<_>) = pending
+            .into_iter()
+            .partition(|(file_id, _)| scope.contains(file_id));
+        for batch in ml_data::batches(&selected)
+            .into_iter()
+            .chain(ml_data::batches(&others))
         {
             let files: Vec<(i64, &Key)> = batch
                 .iter()
-                .filter_map(|file_id| Some((*file_id, keys.get(file_id)?)))
+                .filter_map(|(file_id, _)| Some((*file_id, keys.get(file_id)?)))
                 .collect();
             let outcomes = match ml_data::download(session, &files).await {
                 Ok(outcomes) => outcomes,
@@ -284,6 +290,18 @@ impl Cache {
             let mut statement = db.prepare("SELECT id FROM pending")?;
             Ok(statement
                 .query_map([], |row| row.get(0))?
+                .collect::<SqliteResult<_>>()?)
+        });
+        self.checked(pending)
+    }
+
+    fn pending_sizes(&self) -> Result<HashMap<i64, u64>> {
+        let pending: core_db::Result<HashMap<i64, u64>> = self.bookkeeping.read(|db| {
+            let mut statement = db.prepare("SELECT id, size FROM pending")?;
+            Ok(statement
+                .query_map([], |row| {
+                    Ok((row.get(0)?, row.get::<_, i64>(1)?.cast_unsigned()))
+                })?
                 .collect::<SqliteResult<_>>()?)
         });
         self.checked(pending)
