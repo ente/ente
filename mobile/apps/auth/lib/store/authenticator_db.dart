@@ -103,27 +103,22 @@ class AuthenticatorDB extends EnteBaseDatabase {
     final db = await database;
     final batch = db.batch();
     for (final entity in authEntities) {
-      batch.rawInsert(
-        '''
-        INSERT INTO $entityTable
-          (id, encryptedData, header, createdAt, updatedAt, shouldSync)
-        VALUES (?, ?, ?, ?, ?, 0)
-        ON CONFLICT(id) DO UPDATE SET
-          encryptedData = excluded.encryptedData,
-          header = excluded.header,
-          createdAt = excluded.createdAt,
-          updatedAt = excluded.updatedAt,
-          shouldSync = 0
-        WHERE $entityTable.shouldSync = 0
-      ''',
-        [
-          entity.id,
-          entity.encryptedData,
-          entity.header,
-          entity.createdAt,
-          entity.updatedAt,
-        ],
+      final row = {
+        'encryptedData': entity.encryptedData,
+        'header': entity.header,
+        'createdAt': entity.createdAt,
+        'updatedAt': entity.updatedAt,
+      };
+      batch.update(
+        entityTable,
+        row,
+        where: 'id = ? AND shouldSync = 0',
+        whereArgs: [entity.id],
       );
+      batch.insert(entityTable, {
+        'id': entity.id,
+        ...row,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
     }
     await batch.commit(noResult: true);
   }
