@@ -40,6 +40,7 @@ Future<void> openMemoryLanePage(
 }) async {
   if (!context.mounted || (!isCluster && person == null)) return;
 
+  memoriesCacheService.onMemoriesOpened();
   await routeToPage(
     context,
     MemoryLanePageV2(personId: personId, isCluster: isCluster, person: person),
