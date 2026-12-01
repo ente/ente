@@ -1,11 +1,8 @@
 use std::{cmp::Reverse, collections::BTreeSet};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use ente_core::Session;
-use ente_photos::{
-    ml_consent,
-    people::{self, Person},
-};
+use ente_photos::people::{self, Person};
 use serde_json::{Map, Value};
 
 use crate::{
@@ -27,6 +24,15 @@ struct Entry {
     person: Result<Person>,
 }
 
+pub fn forget(db: &mut Db) -> Result<()> {
+    db.write(|tx| {
+        tx.execute("DELETE FROM photos_people", [])?;
+        tx.execute("DELETE FROM photos_people_sync", [])?;
+        Ok(())
+    })?;
+    Ok(())
+}
+
 pub async fn sync(db: &mut Db, session: &Session, options: &Options) -> Result<()> {
     if options.offline {
         ensure!(
@@ -34,16 +40,6 @@ pub async fn sync(db: &mut Db, session: &Session, options: &Options) -> Result<(
             "no local people data; run the command online first"
         );
         return Ok(());
-    }
-    if !ml_consent::granted(session).await? {
-        db.write(|tx| {
-            tx.execute("DELETE FROM photos_people", [])?;
-            tx.execute("DELETE FROM photos_people_sync", [])?;
-            Ok(())
-        })?;
-        bail!(
-            "machine learning is off for this account; turn it on in the Ente Photos app under Settings > Machine learning to see people"
-        );
     }
     let synced_before = cursor(db)?;
     let mut since = synced_before.unwrap_or(0);

@@ -1,8 +1,12 @@
 use std::{io::IsTerminal, num::NonZeroUsize, path::PathBuf};
 
-use clap::{Arg, ArgAction, Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{
+    Arg, ArgAction, Args, CommandFactory, Parser, Subcommand, ValueEnum,
+    builder::{PossibleValuesParser, TypedValueParser},
+};
 use clap_complete::Shell;
 use ente_location::Coordinate;
+use ente_photos::discover::{CATEGORIES, Category};
 use serde::{Deserialize, Serialize};
 
 #[derive(Parser)]
@@ -476,6 +480,18 @@ Each member has email, status, admin, usedBytes and storageLimitBytes (null with
         #[command(subcommand)]
         command: PlaceCommand,
     },
+    #[command(about = "Browse your files by what they show")]
+    Discover {
+        #[arg(
+            long,
+            global = true,
+            value_name = "ALBUM",
+            help = "Limit to an album ID or exact name"
+        )]
+        album: Option<String>,
+        #[command(subcommand)]
+        command: DiscoverCommand,
+    },
 }
 
 #[derive(Args)]
@@ -769,6 +785,17 @@ pub struct FileQuery {
     pub person: Option<String>,
     #[arg(
         long,
+        value_name = "CATEGORY",
+        ignore_case = true,
+        hide_possible_values = true,
+        value_parser = PossibleValuesParser::new(CATEGORIES.iter().map(|category| category.title))
+            .try_map(discover_category),
+        help = "Include files in a Discover category, such as Screenshots",
+        long_help = "Include files in a Discover category, such as Screenshots, Receipts or \"QR Codes\", ignoring case. `discover list` shows the categories that have files. Covers your own files only. Requires machine learning to be on for your account; see `discover list --help`."
+    )]
+    pub discover: Option<&'static Category>,
+    #[arg(
+        long,
         value_name = "LAT,LON",
         requires = "radius",
         allow_hyphen_values = true,
@@ -837,7 +864,7 @@ pub enum PlaceCommand {
 const PERSON_HELP: &str = "Refreshes people and file metadata first; --offline reads previously synced data.
 Lists the people saved in Ente Photos with the most files first, including hidden and ignored people.
 Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people synced to this device are removed.
+when it is off, the people and Discover data synced to this device are removed.
 A person's files are the photos and videos you assigned to them in Ente Photos, including files in hidden albums.
 People with none of their files in the selected albums are left out.
 With --json, returns an array. Fields: id, name (strings); hidden (boolean); fileCount (integer).
@@ -851,6 +878,34 @@ pub enum PersonCommand {
     #[command(about = "List people and how many files each one is in")]
     #[command(after_long_help = PERSON_HELP)]
     List(ListArgs),
+}
+
+const DISCOVER_HELP: &str = "Refreshes Discover data and file metadata first; --offline reads previously synced data.
+Lists the Discover categories that have files, with the most files first, as the Discover section of the Ente Photos app groups them.
+Uses the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
+Covers your own files, including files in hidden albums; files others share with you are not included.
+Some categories leave out videos, as in the app.
+Requires machine learning to be on for your account in the Ente Photos app;
+when it is off, the people and Discover data synced to this device are removed.
+Files whose Discover data could not be downloaded make the list incomplete; later runs try them again.
+With --json, returns an array. Fields: name (string); fileCount (integer).
+
+Examples:
+  ente photos discover list
+  ente photos file list --discover screenshots";
+
+#[derive(Subcommand)]
+pub enum DiscoverCommand {
+    #[command(about = "List Discover categories and how many files each one has")]
+    #[command(after_long_help = DISCOVER_HELP)]
+    List(ListArgs),
+}
+
+fn discover_category(name: String) -> Result<&'static Category, String> {
+    CATEGORIES
+        .iter()
+        .find(|category| category.title.eq_ignore_ascii_case(&name))
+        .ok_or_else(|| format!("unknown Discover category {name:?}"))
 }
 
 #[derive(Clone, Copy, ValueEnum)]

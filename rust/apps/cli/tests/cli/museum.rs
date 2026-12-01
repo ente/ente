@@ -1562,3 +1562,6 @@ mod duplicates;
 
 #[path = "people_museum.rs"]
 mod people;
+
+#[path = "discover_museum.rs"]
+mod discover;

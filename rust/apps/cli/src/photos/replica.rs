@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result};
 use ente_core::{
@@ -16,6 +16,8 @@ use crate::core_db::{
     self, Db, OptionalExtension, Row, SqliteError, SqliteResult, params, params_from_iter,
     types::{Type, Value},
 };
+
+const FILE_KEY_LOOKUP_BATCH: usize = 500;
 
 pub const SCHEMA: &str = "
     CREATE TABLE photos_sync (id INTEGER PRIMARY KEY CHECK(id=1), cursor INTEGER NOT NULL);
@@ -487,6 +489,31 @@ impl<'a> Replica<'a> {
                 .query_map([album], |row| row.get(0))?
                 .collect::<SqliteResult<_>>()?)
         })
+    }
+
+    pub fn file_keys(&self, ids: &HashSet<i64>) -> Result<HashMap<i64, Key>> {
+        let ids: Vec<i64> = ids.iter().copied().collect();
+        let rows: Vec<(i64, String)> = self.db.read(|db| {
+            let mut rows = Vec::new();
+            for chunk in ids.chunks(FILE_KEY_LOOKUP_BATCH) {
+                let mut statement = db.prepare(&format!(
+                    "SELECT DISTINCT id,json_extract(record,'$.key') FROM photos_files
+                     WHERE id IN ({}) AND json_extract(record,'$.key') IS NOT NULL",
+                    vec!["?"; chunk.len()].join(",")
+                ))?;
+                rows.extend(
+                    statement
+                        .query_map(params_from_iter(chunk), |row| {
+                            Ok((row.get(0)?, row.get(1)?))
+                        })?
+                        .collect::<SqliteResult<Vec<_>>>()?,
+                );
+            }
+            Ok(rows)
+        })?;
+        rows.into_iter()
+            .map(|(id, key)| Ok((id, Key::try_from_slice(&b64::decode(&key)?)?)))
+            .collect()
     }
 
     pub fn files_synced_to(&self, id: i64) -> core_db::Result<Option<i64>> {

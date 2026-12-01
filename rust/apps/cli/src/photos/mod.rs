@@ -1,22 +1,27 @@
+mod discover;
 mod duplicates;
 mod export;
+pub mod ml;
 pub mod people;
 mod places;
 pub mod replica;
 
 use std::{cmp::Ordering, io::Seek, path::Path};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use ente_core::Session;
 use ente_location::Coordinate;
-use ente_photos::files::{self, File, Kind};
+use ente_photos::{
+    files::{self, File, Kind},
+    ml_consent,
+};
 use serde_json::json;
 
 use crate::{
     api,
     args::{
-        AlbumCommand, App, FileCommand, FileQuery, FileSort, FileType, Options, PersonCommand,
-        PhotosCommand, PlaceCommand,
+        AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType, Options,
+        PersonCommand, PhotosCommand, PlaceCommand,
     },
     core_db::SqliteResult,
     db, home,
@@ -46,10 +51,35 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
     );
     let (account, home) = home::open_account(selected, !options.offline)?;
     let session = api::session(&account, App::Photos)?;
+    let people_needed = needs_people(&command);
+    let ml_needed = needs_ml(&command);
+    if !options.offline && (people_needed || ml_needed) && !ml_consent::granted(&session).await? {
+        let removed = ml::remove(&home.path);
+        let forgotten =
+            db::open(&home.path, &account.db_key, true).and_then(|mut db| people::forget(&mut db));
+        for cleaned in [removed, forgotten] {
+            if let Err(error) = cleaned {
+                eprintln!("{error:#}");
+            }
+        }
+        bail!(
+            "machine learning is off for this account; turn it on in the Ente Photos app under Settings > Machine learning to {}",
+            if ml_needed {
+                "use Discover"
+            } else {
+                "see people"
+            }
+        );
+    }
     let mut db = db::open(&home.path, &account.db_key, !options.offline)?;
-    if needs_people(&command) {
+    if people_needed {
         people::sync(&mut db, &session, options).await?;
     }
+    let mut cache = if ml_needed {
+        Some(ml::sync(&home.path, &account.db_key, &session, options).await?)
+    } else {
+        None
+    };
     let mut replica = Replica::new(&mut db, session.user_id);
     if !options.offline {
         replica.sync_collections(&session).await?;
@@ -67,7 +97,15 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
             duplicates::run(command, &session, &mut replica, options).await
         }
         PhotosCommand::File { album, command } => {
-            file(command, album.as_deref(), &session, &mut replica, options).await
+            file(
+                command,
+                album.as_deref(),
+                cache.as_mut(),
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
         }
         PhotosCommand::Person { album, command } => {
             person(command, album.as_deref(), &session, &mut replica, options).await
@@ -75,6 +113,31 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Place { album, command } => {
             place(command, album.as_deref(), &session, &mut replica, options).await
         }
+        PhotosCommand::Discover { album, command } => {
+            let Some(cache) = cache.as_mut() else {
+                unreachable!()
+            };
+            discover(
+                command,
+                album.as_deref(),
+                cache,
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
+        }
+    }
+}
+
+fn needs_ml(command: &PhotosCommand) -> bool {
+    match command {
+        PhotosCommand::Discover { .. } => true,
+        PhotosCommand::File {
+            command: FileCommand::List { query, .. },
+            ..
+        } => query.discover.is_some(),
+        _ => false,
     }
 }
 
@@ -187,11 +250,30 @@ async fn sync_files(
 async fn file(
     command: FileCommand,
     album: Option<&str>,
+    cache: Option<&mut ml::Cache>,
     session: &Session,
     replica: &mut Replica<'_>,
     options: &Options,
 ) -> Result<()> {
     let (album_id, mut incomplete) = sync_files(album, session, replica, options).await?;
+    let discovered = match (&command, cache) {
+        (
+            FileCommand::List {
+                query:
+                    FileQuery {
+                        discover: Some(category),
+                        ..
+                    },
+                ..
+            },
+            Some(cache),
+        ) => {
+            let scope = replica.file_ids(album_id)?;
+            incomplete |= cache.download(replica, &scope, session, options).await?;
+            Some(discover::Selection::new(cache, category)?)
+        }
+        _ => None,
+    };
     let person_files = match &command {
         FileCommand::List { query, .. } => query
             .person
@@ -236,12 +318,18 @@ async fn file(
                 if person_files
                     .as_ref()
                     .is_some_and(|ids| !ids.contains(&entry.id))
+                    || discovered
+                        .as_ref()
+                        .is_some_and(|selection| !selection.may_include(entry.id))
                 {
                     return None;
                 }
                 let listed = entry.file.and_then(|file| {
                     if !matches(&query, &file)
                         || placed.as_ref().is_some_and(|ids| !ids.contains(&file.id))
+                        || discovered
+                            .as_ref()
+                            .is_some_and(|selection| !selection.includes(&file))
                     {
                         return Ok(None);
                     }
@@ -331,6 +419,21 @@ async fn person(
     let (album_id, incomplete) = sync_files(album, session, replica, options).await?;
     let PersonCommand::List(list) = command;
     people::list(replica, album_id, incomplete, &list, options.json)
+}
+
+async fn discover(
+    command: DiscoverCommand,
+    album: Option<&str>,
+    cache: &mut ml::Cache,
+    session: &Session,
+    replica: &mut Replica<'_>,
+    options: &Options,
+) -> Result<()> {
+    let (album_id, mut incomplete) = sync_files(album, session, replica, options).await?;
+    let scope = replica.file_ids(album_id)?;
+    incomplete |= cache.download(replica, &scope, session, options).await?;
+    let DiscoverCommand::List(list) = command;
+    discover::list(cache, replica, album_id, incomplete, &list, options.json)
 }
 
 async fn place(
