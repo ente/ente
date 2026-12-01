@@ -29,6 +29,8 @@ void main() {
     });
   });
 
+  const pinHash = 'qDYlvbzm0XuhPsae4hj0yk+l66xy6Hc5Mek9bUMMc6A=';
+  const salt = 'BwcHBwcHBwcHBwcHBwcHBw==';
   final library = Platform.environment['ENTE_PHOTOS_FRB_LIBRARY'] ?? '';
   group(
     'lock persistence',
@@ -49,8 +51,8 @@ void main() {
             final values = {
               for (final key in accountKeys) key: 'previous account',
               if (method == LockMethod.pin) ...{
-                'ls_pin': 'pin-hash',
-                'ls_salt': 'c2FsdA==',
+                'ls_pin': pinHash,
+                'ls_salt': salt,
               },
             };
             FlutterSecureStorage.setMockInitialValues(values);
@@ -85,8 +87,8 @@ void main() {
             LockScreenSettings.configKey: jsonEncode({
               'v': 1,
               'method': 'pin',
-              'hash': 'qDYlvbzm0XuhPsae4hj0yk+l66xy6Hc5Mek9bUMMc6A=',
-              'salt': 'BwcHBwcHBwcHBwcHBwcHBw==',
+              'hash': pinHash,
+              'salt': salt,
               'memLimit': 64 << 20,
               'opsLimit': 4,
               'autoLockMs': 5000,

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/lock.dart';
 import '../helpers/rust.dart';
 
 void main() {
@@ -146,8 +147,8 @@ void main() {
       BaseConfiguration.tokenKey: 'token',
       BaseConfiguration.keyKey: 'a2V5',
       Configuration.autoBackupPasswordKey: 'backup-password',
-      'ls_pin': 'pin-hash',
-      'ls_salt': 'c2FsdA==',
+      'ls_pin': testPinHash,
+      'ls_salt': testLockSalt,
     });
     failingCalls.addAll([
       'read:${BaseConfiguration.tokenKey}',

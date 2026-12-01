@@ -16,10 +16,6 @@ import "package:shared_preferences/shared_preferences.dart";
 
 export "package:ente_frb/lock.dart" show LockMethod;
 
-class IncompleteLegacyLock extends StateError {
-  IncompleteLegacyLock() : super("Incomplete legacy app lock");
-}
-
 class LockScreenSettings extends ChangeNotifier {
   LockScreenSettings._privateConstructor();
 
@@ -101,7 +97,6 @@ class LockScreenSettings extends ChangeNotifier {
   }
 
   Future<void> _load() async {
-    await _waitForForeground();
     // Keychain entries survive uninstall, so clear them after a reinstall.
     final pendingCleanup = _preferences.getBool(_pendingLogoutCleanup) ?? false;
     if (pendingCleanup || _host.lockScreenData == null) {
@@ -138,7 +133,11 @@ class LockScreenSettings extends ChangeNotifier {
   }
 
   Future<void> _loadStoredLock(String config) async {
-    _config = _host.lockPolicy.readConfig(encoded: config);
+    try {
+      _config = _host.lockPolicy.readConfig(encoded: config);
+    } on String catch (message) {
+      throw FormatException(message);
+    }
     final state = await _storage.readChecked(key: stateKey);
     _state = state == null ? _noAttempts : _decodeAttempts(state);
     final until = _state.cooldownUntil;
@@ -173,7 +172,9 @@ class LockScreenSettings extends ChangeNotifier {
       wallNowMs: DateTime.now().millisecondsSinceEpoch,
       bootNowMs: now(),
     );
-    if (migration == null) throw IncompleteLegacyLock();
+    if (migration == null) {
+      throw const FormatException("Invalid legacy app lock");
+    }
     // A stored config makes these records authoritative on the next load.
     await _setState(migration.attempts);
     await _setConfig(migration.config);
@@ -182,18 +183,6 @@ class LockScreenSettings extends ChangeNotifier {
   bool get _isForeground =>
       defaultTargetPlatform != TargetPlatform.iOS ||
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-
-  Future<void> _waitForForeground() async {
-    while (!_isForeground) {
-      final resumed = Completer<void>();
-      final listener = AppLifecycleListener(onResume: resumed.complete);
-      try {
-        await resumed.future;
-      } finally {
-        listener.dispose();
-      }
-    }
-  }
 
   Future<void> _setConfig(policy.LockRecord config) async {
     await _write(configKey, config.encode());
@@ -308,7 +297,18 @@ class LockScreenSettings extends ChangeNotifier {
         return operation();
       });
 
-  Future<bool> shouldShowLockScreen() => _withLoadedLock(getIsAppLockSet);
+  Future<bool> shouldShowLockScreen() async {
+    while (!_loaded && !_isForeground) {
+      final resumed = Completer<void>();
+      final listener = AppLifecycleListener(onResume: resumed.complete);
+      try {
+        await resumed.future;
+      } finally {
+        listener.dispose();
+      }
+    }
+    return _withLoadedLock(getIsAppLockSet);
+  }
 
   policy.LockMethod? get lockMethod => _config?.method();
 
@@ -415,9 +415,14 @@ class LockScreenSettings extends ChangeNotifier {
 }
 
 policy.Attempt _decodeAttempts(String encoded) {
-  final json = jsonDecode(encoded) as Map<String, dynamic>;
-  return policy.Attempt(
-    failedAttempts: json["failedAttempts"] as int,
-    cooldownUntil: json["cooldownUntil"] as int?,
-  );
+  final json = jsonDecode(encoded);
+  if (json case {
+    "v": 1,
+    "failedAttempts": final int attempts,
+  } when attempts >= 0) {
+    if (json["cooldownUntil"] case final int? until) {
+      return policy.Attempt(failedAttempts: attempts, cooldownUntil: until);
+    }
+  }
+  throw const FormatException("Invalid app lock attempt state");
 }

@@ -27,6 +27,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../helpers/lock.dart';
 import '../../helpers/rust.dart';
 
 void main() {
@@ -96,6 +97,7 @@ void _tests() {
               'v': 1,
               'method': usePin ? 'pin' : 'password',
               'autoLockMs': 5000,
+              ...testLockVerifier,
             }),
           );
           await LockScreenSettings.instance.init(Configuration.instance);

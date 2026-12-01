@@ -56,7 +56,7 @@ class AppLock extends StatefulWidget {
 enum _LockPhase {
   loading,
   loadFailed,
-  incomplete,
+  invalidRecord,
   loggingOut,
   lockedOnLaunch,
   unlocked,
@@ -104,7 +104,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
   }
 
   Future<void> _retry({Future<void> Function()? logout}) async {
-    if (_phase != _LockPhase.incomplete && _phase != _LockPhase.loadFailed) {
+    if (_phase != _LockPhase.invalidRecord && _phase != _LockPhase.loadFailed) {
       return;
     }
     if (logout == null) {
@@ -132,8 +132,8 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
       Logger('AppLock').warning('Could not load the app lock', error, stack);
       if (!mounted) return;
       setState(
-        () => _phase = error is IncompleteLegacyLock
-            ? _LockPhase.incomplete
+        () => _phase = error is FormatException
+            ? _LockPhase.invalidRecord
             : _LockPhase.loadFailed,
       );
     }
@@ -319,7 +319,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
             ? const SizedBox.shrink()
             : const Scaffold(body: Center(child: CircularProgressIndicator()));
       case _LockPhase.loadFailed:
-      case _LockPhase.incomplete:
+      case _LockPhase.invalidRecord:
       case _LockPhase.loggingOut:
         final logout = _phase == _LockPhase.loadFailed
             ? null

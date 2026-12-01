@@ -38,11 +38,18 @@ impl LegacyLock {
             }
             (None, Some(pin)) => (SecretMethod::Pin, pin),
             (None, None) => {
-                return (self.device_lock || !self.marked_locked)
-                    .then(|| (config, Attempt::default()));
+                if self.marked_locked && !self.device_lock {
+                    if self.salt.is_some() {
+                        return None;
+                    }
+                    // The old device-lock switch removed the secret before setting its flag.
+                    config.method = Some(LockMethod::Device);
+                }
+                return Some((config, Attempt::default()));
             }
         };
         config.set_verifier(method, hash, self.salt?);
+        Verifier::try_from(&config).ok()?;
         Some((
             config,
             self.attempts.into_boot_clock(wall_now_ms, boot_now_ms),
@@ -104,11 +111,12 @@ impl Config {
 
     pub fn decode(encoded: &str) -> Result<Self, Error> {
         let config: Self = serde_json::from_str(encoded).map_err(|_| Error::InvalidRecord)?;
-        if config.v != 1
-            || (matches!(config.method, None | Some(LockMethod::Device))
-                && (config.hash.is_some()
-                    || config.legacy_pin_hash.is_some()
-                    || config.salt.is_some()))
+        if config.v != 1 {
+            return Err(Error::InvalidRecord);
+        }
+        if matches!(config.method, Some(LockMethod::Pin | LockMethod::Password)) {
+            Verifier::try_from(&config)?;
+        } else if config.hash.is_some() || config.legacy_pin_hash.is_some() || config.salt.is_some()
         {
             return Err(Error::InvalidRecord);
         }

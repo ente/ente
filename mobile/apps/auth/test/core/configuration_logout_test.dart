@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/lock.dart';
 import '../helpers/rust.dart';
 
 void main() {
@@ -37,8 +38,8 @@ void _tests() {
     });
     FlutterSecureStorage.setMockInitialValues({
       Configuration.offlineAuthSecretKey: 'offline-key',
-      'ls_pin': 'pin-hash',
-      'ls_salt': 'c2FsdA==',
+      'ls_pin': testPinHash,
+      'ls_salt': testLockSalt,
     });
     final config = Configuration.instance;
     final lock = LockScreenSettings.instance;

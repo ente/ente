@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:ente_auth/core/configuration.dart';
@@ -17,6 +18,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/lock.dart';
 import '../helpers/rust.dart';
 
 void main() {
@@ -47,10 +49,7 @@ void _tests() {
       LockScreenSettings.configKey: jsonEncode({
         'v': 1,
         'method': method.name,
-        'hash': 'qDYlvbzm0XuhPsae4hj0yk+l66xy6Hc5Mek9bUMMc6A=',
-        'salt': 'BwcHBwcHBwcHBwcHBwcHBw==',
-        'memLimit': 67108864,
-        'opsLimit': 4,
+        ...testLockVerifier,
         'autoLockMs': 5000,
       }),
       LockScreenSettings.stateKey: jsonEncode({
@@ -198,6 +197,35 @@ void _tests() {
     );
   }
 
+  testWidgets(
+    'a marker-only offline lock requires successful device authentication',
+    (tester) async {
+      account.offline = true;
+      account.loggedIn = false;
+      const channel = MethodChannel('plugins.flutter.io/local_auth');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var authenticated = false;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'authenticate' ? authenticated : true,
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      SharedPreferences.setMockInitialValues({'ls_is_app_lock_set': true});
+      FlutterSecureStorage.setMockInitialValues({});
+      await tester.runAsync(() => settings.init(account));
+      await tester.pumpWidget(app(content: (_) => const Text('Offline codes')));
+      await tester.pumpAndSettle();
+      expect(settings.lockMethod, LockMethod.device);
+      expect(find.text('Offline codes'), findsNothing);
+      expect(find.text('Tap to unlock'), findsOneWidget);
+
+      authenticated = true;
+      await tester.tap(find.text('Tap to unlock'));
+      await tester.pumpAndSettle();
+      expect(find.text('Offline codes'), findsOneWidget);
+    },
+  );
+
   testWidgets('a cooldown started during a prompt still resumes', (
     tester,
   ) async {
@@ -309,6 +337,68 @@ void _tests() {
     );
   }
 
+  testWidgets(
+    'a background logout clears the lock before the launch load resumes',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        final records = {
+          LockScreenSettings.configKey:
+              '{"v":1,"method":"device","autoLockMs":5000}',
+        };
+        FlutterSecureStorage.setMockInitialValues(records);
+        await tester.runAsync(() => settings.init(account));
+        await tester.pumpWidget(app(content: (_) => const Text('Signed out')));
+
+        var loggedOut = false;
+        unawaited(account.logout().then((_) => loggedOut = true));
+        await tester.pump();
+        expect(loggedOut, isTrue);
+        expect(records, isEmpty);
+        expect(find.text('Signed out'), findsNothing);
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Signed out'), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
+  for (final (description, records, canLogOut) in [
+    (
+      'unsupported lock version',
+      {LockScreenSettings.configKey: '{"v":2,"autoLockMs":5000}'},
+      true,
+    ),
+    (
+      'malformed attempt state',
+      {
+        LockScreenSettings.configKey: '{"v":1,"autoLockMs":5000}',
+        LockScreenSettings.stateKey: '{"v":1,"failedAttempts":"unknown"}',
+      },
+      true,
+    ),
+    ('unavailable storage', _UnavailableStorage(), false),
+  ]) {
+    testWidgets('recovery actions for $description', (tester) async {
+      SharedPreferences.setMockInitialValues({'ls_is_app_lock_set': true});
+      FlutterSecureStorage.setMockInitialValues(records);
+      await tester.runAsync(() => settings.init(account));
+      await tester.pumpWidget(
+        app(content: (_) => const Text('Account content')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Account content'), findsNothing);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Logout'), canLogOut ? findsOneWidget : findsNothing);
+    });
+  }
+
   testWidgets('recovery logout can be retried after a connection failure', (
     tester,
   ) async {
@@ -392,7 +482,7 @@ void _tests() {
   ) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     account.offline = true;
-    FlutterSecureStorage.setMockInitialValues({'ls_pin': 'hash'});
+    FlutterSecureStorage.setMockInitialValues({'ls_pin': testPinHash});
     await tester.runAsync(() => settings.init(account));
     await tester.pumpWidget(
       app(
@@ -412,8 +502,8 @@ void _tests() {
     expect(find.text('Logout'), findsNothing);
     expect(tester.binding.sendFramesToEngine, isTrue);
     FlutterSecureStorage.setMockInitialValues({
-      'ls_pin': 'hash',
-      'ls_salt': 'salt',
+      'ls_pin': testPinHash,
+      'ls_salt': testLockSalt,
     });
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
@@ -439,5 +529,15 @@ class _Account implements LockScreenHost {
   Future<void> logout() async {
     loggedIn = false;
     await LockScreenSettings.instance.clearAfterLogout();
+  }
+}
+
+class _UnavailableStorage extends MapView<String, String> {
+  _UnavailableStorage() : super({});
+
+  @override
+  String? operator [](Object? key) {
+    if (key == 'ls_pin') throw PlatformException(code: 'unavailable');
+    return super[key];
   }
 }

@@ -71,6 +71,10 @@ fn rejects_invalid_or_non_secret_records_before_derivation() {
     let config = &fixtures().unwrap()["pin"].config;
     for (field, value) in [
         ("v", 2.into()),
+        ("hash", Value::Null),
+        ("salt", Value::Null),
+        ("memLimit", Value::Null),
+        ("opsLimit", Value::Null),
         ("memLimit", (1 << 30).into()),
         ("opsLimit", 1.into()),
         ("salt", "AA==".into()),
@@ -81,9 +85,6 @@ fn rejects_invalid_or_non_secret_records_before_derivation() {
     ] {
         let mut invalid = config.clone();
         invalid[field] = value;
-        assert!(
-            Verifier::from_config(&invalid.to_string()).is_err(),
-            "{field}"
-        );
+        assert!(Config::decode(&invalid.to_string()).is_err(), "{field}");
     }
 }

@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/lock.dart';
 import '../helpers/rust.dart';
 
 void main() {
@@ -52,7 +53,7 @@ void _tests() {
 
   test('moves a PIN lock into one keychain item', () async {
     await load(
-      secure: {'ls_salt': _salt, 'ls_pin': _pinHash},
+      secure: {'ls_salt': testLockSalt, 'ls_pin': testPinHash},
       preferences: {
         'ls_auto_lock_time': 15000,
         'ls_invalid_attempts': 5,
@@ -75,8 +76,8 @@ void _tests() {
     expect(await stored(LockScreenSettings.configKey), {
       'v': 1,
       'method': 'pin',
-      'hash': _pinHash,
-      'salt': _salt,
+      'hash': testPinHash,
+      'salt': testLockSalt,
       'memLimit': 64 << 20,
       'opsLimit': 4,
       'autoLockMs': 15000,
@@ -91,11 +92,11 @@ void _tests() {
     test(
       'preserves an incomplete migration and retries after $missing returns',
       () async {
-        final legacy = {'ls_salt': _salt, 'ls_pin': _pinHash};
+        final legacy = {'ls_salt': testLockSalt, 'ls_pin': testPinHash};
         final incomplete = Map.of(legacy)..remove(missing);
         await expectLater(
           load(secure: incomplete, preferences: {'ls_is_app_lock_set': true}),
-          throwsA(isA<IncompleteLegacyLock>()),
+          throwsFormatException,
         );
         expect(await storage.readAll(), incomplete);
 
@@ -111,7 +112,7 @@ void _tests() {
       'a salt without a verifier preserves device lock = $deviceLock',
       () async {
         await load(
-          secure: {'ls_salt': _salt},
+          secure: {'ls_salt': testLockSalt},
           preferences: {
             'should_show_lock_screen': deviceLock,
             'ls_invalid_attempts': 10,
@@ -127,14 +128,16 @@ void _tests() {
   }
 
   test('keeps the legacy PIN until the new configuration is stored', () async {
-    final values = _FaultyStore({'ls_salt': _salt, 'ls_pin': _pinHash})
-      ..dropWrite = LockScreenSettings.configKey;
+    final values = _FaultyStore({
+      'ls_salt': testLockSalt,
+      'ls_pin': testPinHash,
+    })..dropWrite = LockScreenSettings.configKey;
     FlutterSecureStorage.setMockInitialValues(values);
     SharedPreferences.setMockInitialValues({'ls_invalid_attempts': 2});
     await settings.init(_Host(true));
     await expectLater(settings.shouldShowLockScreen(), throwsStateError);
-    expect(values['ls_pin'], _pinHash);
-    expect(values['ls_salt'], _salt);
+    expect(values['ls_pin'], testPinHash);
+    expect(values['ls_salt'], testLockSalt);
     expect(values.containsKey(LockScreenSettings.configKey), isFalse);
 
     values.dropWrite = null;
@@ -146,8 +149,10 @@ void _tests() {
   });
 
   test('retries interrupted legacy cleanup after restart', () async {
-    final values = _FaultyStore({'ls_salt': _salt, 'ls_pin': _pinHash})
-      ..failDelete = 'ls_pin';
+    final values = _FaultyStore({
+      'ls_salt': testLockSalt,
+      'ls_pin': testPinHash,
+    })..failDelete = 'ls_pin';
     FlutterSecureStorage.setMockInitialValues(values);
     SharedPreferences.setMockInitialValues({'ls_invalid_attempts': 2});
     await settings.init(_Host(true));
@@ -186,9 +191,9 @@ void _tests() {
         final staleSecret = switchedToPin ? password : pin;
         await load(
           secure: {
-            'ls_salt': _salt,
+            'ls_salt': testLockSalt,
             'ls_pin': switchedToPin
-                ? (opsLimit == 2 ? _legacyPinHash : _pinHash)
+                ? (opsLimit == 2 ? _legacyPinHash : testPinHash)
                 : _stalePinHash,
             'ls_password': switchedToPin ? _stalePasswordHash : _passwordHash,
           },
@@ -209,8 +214,8 @@ void _tests() {
         expect(await stored(LockScreenSettings.configKey), {
           'v': 1,
           'method': method.name,
-          'hash': switchedToPin ? _pinHash : _passwordHash,
-          'salt': _salt,
+          'hash': switchedToPin ? testPinHash : _passwordHash,
+          'salt': testLockSalt,
           'memLimit': 64 << 20,
           'opsLimit': 4,
           'autoLockMs': 15000,
@@ -231,7 +236,7 @@ void _tests() {
 
   test('clears the lock when signed out', () async {
     await load(
-      secure: {'ls_salt': _salt, 'ls_pin': _pinHash},
+      secure: {'ls_salt': testLockSalt, 'ls_pin': testPinHash},
       preferences: {'ls_auto_lock_time': 15000},
       loggedIn: false,
     );
@@ -251,7 +256,7 @@ void _tests() {
       final config = {'v': 2, 'method': 'device', 'autoLockMs': 5000};
       await expectLater(
         load(secure: {LockScreenSettings.configKey: jsonEncode(config)}),
-        throwsA('Invalid or unsupported app lock verifier'),
+        throwsFormatException,
       );
       config['v'] = 1;
       await storage.write(
@@ -263,12 +268,26 @@ void _tests() {
     },
   );
 
-  test('counts a try before checking it', () async {
-    await load(secure: {'ls_salt': _salt, 'ls_pin': 'invalid-base64'});
-    await expectLater(settings.verifySecret('0000'), throwsA(isA<String>()));
-
-    expect((await stored(LockScreenSettings.stateKey))['failedAttempts'], 1);
-  });
+  for (final legacy in [true, false]) {
+    test(
+      'invalid verifier preserves records and attempts, legacy = $legacy',
+      () async {
+        const state = '{"v":1,"failedAttempts":9}';
+        final records = {
+          if (legacy) ...{
+            'ls_salt': testLockSalt,
+            'ls_pin': 'invalid-base64',
+          } else
+            LockScreenSettings.configKey:
+                '{"v":1,"autoLockMs":5000,"method":"pin"}',
+          LockScreenSettings.stateKey: state,
+        };
+        await expectLater(load(secure: records), throwsFormatException);
+        await expectLater(settings.verifySecret('1234'), throwsFormatException);
+        expect(await storage.readAll(), records);
+      },
+    );
+  }
 
   test('the fifth wrong try starts a cooldown on the boot clock', () async {
     await load();
@@ -341,7 +360,7 @@ void _tests() {
       'the final attempt unlocks only after a durable reset, lost delete = $loseDeletion',
       () async {
         await load(
-          secure: {'ls_salt': _salt, 'ls_pin': _pinHash},
+          secure: {'ls_salt': testLockSalt, 'ls_pin': testPinHash},
           preferences: {'ls_invalid_attempts': 9},
         );
         final values = _FaultyStore(await storage.readAll());
@@ -376,7 +395,7 @@ void _tests() {
 
   test('upgrades a legacy Photos hash', () async {
     await load(
-      secure: {'ls_salt': _salt, 'ls_password': _legacyPasswordHash},
+      secure: {'ls_salt': testLockSalt, 'ls_password': _legacyPasswordHash},
       useLegacyHashFallback: true,
     );
 
@@ -387,8 +406,6 @@ void _tests() {
 }
 
 // libsodium Argon2id vectors. The stale credentials used a different salt.
-const _salt = "BwcHBwcHBwcHBwcHBwcHBw==";
-const _pinHash = 'qDYlvbzm0XuhPsae4hj0yk+l66xy6Hc5Mek9bUMMc6A=';
 const _stalePinHash = 'EOiobgbtDWPdEPuCDNA6kYRZEThDt4BSQIbbOxAydrM=';
 const _legacyPinHash = 'zU+Bt98PvTdJMjY3Yc3KzVR2vAURGyzwwsqjCopl/n4=';
 const _passwordHash = 'caRSNirz5k8cu3t48uM99CB2EoNYpRNox1cKrJWY4qU=';
