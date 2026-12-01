@@ -149,16 +149,15 @@ fn decode_bytes(
         .and_then(|exif| Orientation::from_exif_chunk(exif))
         .unwrap_or(Orientation::NoTransforms);
     let profile = decoder.icc_profile();
-    if source == target
-        && let Some(rgb) = bands::decode(
-            bytes,
-            scan,
-            &source,
-            color,
-            profile.as_deref(),
-            options.max_memory_bytes - required,
-        )
-    {
+    if let Some(rgb) = bands::decode(
+        bytes,
+        scan,
+        &source,
+        &target,
+        color,
+        profile.as_deref(),
+        options.max_memory_bytes - required,
+    ) {
         return oriented_output(rgb, source, target, orientation);
     }
     let downscaled_rgb = color == ColorSpace::RGB && target != source;
