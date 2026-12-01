@@ -33,7 +33,6 @@ import "package:photos/services/app_navigation_service.dart";
 import "package:photos/services/language_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
-import "package:photos/services/memories/photo_selector.dart";
 import "package:photos/services/notification_service.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/services/sync/local_sync_service.dart";
@@ -378,9 +377,7 @@ class MemoriesCacheService {
     }
 
     final deletedUploadedIDs = deletedFiles
-        .map(
-          (file) => PhotoSelector.memoryFileId(file, isLocalGalleryMode: false),
-        )
+        .map((file) => file.uploadedFileID)
         .whereType<int>()
         .toSet();
     if (deletedUploadedIDs.isEmpty) {
@@ -412,10 +409,7 @@ class MemoriesCacheService {
         return localIntId != null && deletedMemoryFileIds.contains(localIntId);
       }
 
-      final uploadedFileId = PhotoSelector.memoryFileIdFromMemory(
-        mem,
-        isLocalGalleryMode: false,
-      );
+      final uploadedFileId = mem.file.uploadedFileID;
       return uploadedFileId != null &&
           deletedMemoryFileIds.contains(uploadedFileId);
     });

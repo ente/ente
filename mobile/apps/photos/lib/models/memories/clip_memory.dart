@@ -156,107 +156,6 @@ ClipMemoryType clipMemoryTypeFromString(String type) {
   }
 }
 
-String clipQuery(ClipMemoryType clipMemoryType) {
-  switch (clipMemoryType) {
-    case ClipMemoryType.sunrise:
-      return "Photo of an absolutely stunning sunrise or sunset";
-    case ClipMemoryType.mountains:
-      return "Photo of a beautiful mountain range";
-    case ClipMemoryType.greenery:
-      return "Photo of lush greenery";
-    case ClipMemoryType.beach:
-      return "Photo of a beautiful beach";
-    case ClipMemoryType.city:
-      return "Beautiful photo showing a metropolitan city";
-    case ClipMemoryType.moon:
-      return "Photo of a beautiful moon";
-    case ClipMemoryType.onTheRoad:
-      return "Photo of a nostalgic road trip";
-    case ClipMemoryType.food:
-      return "Photo of delicious looking food";
-    case ClipMemoryType.pets:
-      return "Photo of cute pets";
-    case ClipMemoryType.festivities:
-      return "Photo capturing a joyful celebration or festival";
-    case ClipMemoryType.snowAdventures:
-      return "Photo of a cozy winter adventure in the snow";
-    case ClipMemoryType.waterfalls:
-      return "Photo of a majestic waterfall cascading through nature";
-    case ClipMemoryType.wildlife:
-      return "Photo of a magnificent wild animal in its natural habitat";
-    case ClipMemoryType.flowers:
-      return "Photo of vibrant blooming flowers in a garden";
-    case ClipMemoryType.nightLights:
-      return "Photo of dazzling city lights glowing at night";
-    case ClipMemoryType.architecture:
-      return "Photo showcasing striking architectural design or landmark";
-    case ClipMemoryType.autumnColors:
-      return "Photo of trees glowing with vibrant autumn colors";
-    case ClipMemoryType.desertDreams:
-      return "Photo of sweeping desert dunes under golden light";
-    case ClipMemoryType.stargazing:
-      return "Photo of a brilliant night sky filled with stars or the Milky Way";
-    case ClipMemoryType.lakeside:
-      return "Photo of a serene lake reflecting the surrounding landscape";
-    case ClipMemoryType.rainyDays:
-      return "Photo capturing the cozy mood of a rainy day";
-    case ClipMemoryType.sportsAction:
-      return "Photo of thrilling sports action frozen in motion";
-    case ClipMemoryType.streetArt:
-      return "Photo showcasing vibrant street art or graffiti murals";
-    case ClipMemoryType.familyMoments:
-      return "Photo capturing heartwarming moments with family";
-    case ClipMemoryType.fireworks:
-      return "Photo of dazzling fireworks bursting in the sky";
-    case ClipMemoryType.historicSites:
-      return "Photo of an awe-inspiring historical monument or landmark";
-    case ClipMemoryType.tropicalParadise:
-      return "Photo of a dreamy tropical paradise with turquoise water and palm trees";
-    case ClipMemoryType.forestTrails:
-      return "Photo of a peaceful forest trail bathed in soft light";
-    case ClipMemoryType.citySunsets:
-      return "Photo of a vibrant sunset casting colors over a city skyline";
-    case ClipMemoryType.colorfulMarkets:
-      return "Photo of a bustling market overflowing with colorful stalls";
-    case ClipMemoryType.cozyCafes:
-      return "Photo of a cozy cafe scene with warm ambience";
-    case ClipMemoryType.vintageVibes:
-      return "Photo with a charming vintage aesthetic or retro details";
-    case ClipMemoryType.aerialViews:
-      return "Photo captured from above showing sweeping aerial views";
-    case ClipMemoryType.artisticPortraits:
-      return "Photo of an expressive artistic portrait";
-    case ClipMemoryType.streetFood:
-      return "Photo of mouthwatering street food being prepared or served";
-    case ClipMemoryType.riverCruises:
-      return "Photo of a scenic river cruise or boat drifting along the water";
-    case ClipMemoryType.playfulKids:
-      return "Photo capturing joyful kids playing and laughing";
-    case ClipMemoryType.coastalCliffs:
-      return "Photo of dramatic coastal cliffs meeting the sea";
-    case ClipMemoryType.candidLaughter:
-      return "Photo capturing candid laughter, joy, and shared smiles";
-    case ClipMemoryType.groupSelfies:
-      return "Photo of friends or family gathered for a fun group selfie";
-    case ClipMemoryType.birthdayJoy:
-      return "Photo of a birthday celebration with cake, candles, and happy faces";
-    case ClipMemoryType.weddingMoments:
-      return "Photo capturing a wedding moment full of love, celebration, and togetherness";
-    case ClipMemoryType.goldenHourPortraits:
-      return "Photo of a beautiful portrait taken in warm golden hour light";
-    case ClipMemoryType.concertNights:
-      return "Photo of a live concert, music performance, or crowd under stage lights";
-    case ClipMemoryType.poolDays:
-      return "Photo of a fun summer day at the pool with splashes and sunshine";
-    case ClipMemoryType.picnicDays:
-      return "Photo of a relaxed picnic outdoors with food, blankets, and loved ones";
-    case ClipMemoryType.campingMoments:
-      return "Photo of a camping trip with tents, campfires, or cozy outdoor moments";
-    case ClipMemoryType.babySmiles:
-      return "Photo capturing a baby smiling, laughing, or sharing a tender family moment";
-  }
-}
-
 String clipTitle(StringsLocalizations locals, ClipMemoryType clipMemoryType) {
   switch (clipMemoryType) {
     case ClipMemoryType.sunrise:
@@ -367,8 +266,6 @@ class ClipMemory extends SmartMemory {
     int lastDateToShow,
     this.clipMemoryType, {
     super.id,
-    super.firstCreationTime,
-    super.lastCreationTime,
   }) : super(memories, MemoryType.clip, '', firstDateToShow, lastDateToShow);
 
   @override

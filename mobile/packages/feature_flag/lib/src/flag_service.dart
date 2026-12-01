@@ -85,8 +85,6 @@ class FlagService {
 
   bool get usearchForSuggestions => true;
 
-  bool get rustMemories => true;
-
   bool get newMemories => internalUser;
 
   bool get rewind => true;

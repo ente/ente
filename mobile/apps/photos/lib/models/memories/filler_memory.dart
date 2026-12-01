@@ -10,8 +10,6 @@ class FillerMemory extends SmartMemory {
     int firstDateToShow,
     int lastDateToShow, {
     super.id,
-    super.firstCreationTime,
-    super.lastCreationTime,
   }) : super(
          memories,
          MemoryType.filler,

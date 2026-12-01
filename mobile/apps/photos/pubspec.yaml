@@ -145,7 +145,6 @@ dependencies:
   media_kit_libs_video: 1.0.7
   media_kit_video: 2.0.0
   mesh_gradient: 1.3.8
-  ml_linalg: 13.12.6
   modal_bottom_sheet: 3.0.0
   motionphoto:
     git:

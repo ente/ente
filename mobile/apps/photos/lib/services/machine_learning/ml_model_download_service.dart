@@ -42,16 +42,6 @@ class MLModelDownloadService {
         (onlyIndexingModels || _areNonIndexingModelsDownloaded);
   }
 
-  Future<bool> canLoadClipTextModel() async {
-    if (await rust_ml.isClipTextDownloaded(
-      assetsDir: await getAssetsDirectory(),
-      includeVocab: true,
-    )) {
-      return true;
-    }
-    return isLocalGalleryMode || await canUseHighBandwidth();
-  }
-
   void invalidateModelDownloadCache({bool includeNonIndexingModels = false}) {
     _areIndexingModelsDownloaded = false;
     if (includeNonIndexingModels) {
