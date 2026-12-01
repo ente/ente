@@ -337,7 +337,13 @@ const handleLinuxWindowClose = async (window: BrowserWindow) => {
 
         const { action, remember } = await showNoTrayCloseDialog(window);
         if (action == "cancel") return;
-        if (remember) setSavedCloseAction(action);
+        if (remember) {
+            try {
+                setSavedCloseAction(action);
+            } catch (e) {
+                log.error("Failed to save close action", e);
+            }
+        }
         applyCloseAction(window, action);
     } catch (e) {
         log.error("Failed to handle window close", e);
