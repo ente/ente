@@ -227,6 +227,7 @@ pub(super) fn names_shown_task(
         return false;
     }
     let said = content_words(text);
+    let said = without_time_words(&said);
     let title = content_words(&picked.title);
     if !said.iter().all(|word| matches_word(word, &title)) {
         return false;

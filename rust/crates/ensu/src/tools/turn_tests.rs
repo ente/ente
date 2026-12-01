@@ -143,6 +143,82 @@ fn a_weak_list_does_not_skip_completion_rivals() {
 }
 
 #[test]
+fn naming_a_shown_task_requires_words_other_than_its_time() {
+    const MORNING_TASKS: &[&str] = &["Call bank", "Morning run", "Buy milk"];
+    for (titles, user, picked, expected, confirm) in [
+        (
+            MORNING_TASKS,
+            "Done this morning",
+            "Morning run",
+            "Mark “Morning run” as done?",
+            Confirm::Offered,
+        ),
+        (
+            MORNING_TASKS,
+            "Finished it this morning",
+            "Morning run",
+            "Mark “Morning run” as done?",
+            Confirm::Offered,
+        ),
+        (
+            MORNING_TASKS,
+            "The morning run",
+            "Morning run",
+            "Marked “Morning run” as done.",
+            Confirm::None,
+        ),
+        (
+            &["Book car", "Book May rent"],
+            "book done in May",
+            "Book May rent",
+            "Which one should I mark as done?",
+            Confirm::None,
+        ),
+        (
+            &["Pay gas bill", "Pay phone bill"],
+            "the gas one",
+            "Pay gas bill",
+            "Marked “Pay gas bill” as done.",
+            Confirm::None,
+        ),
+    ] {
+        let db = db();
+        for title in titles {
+            db.create_todo(*title, None).unwrap();
+        }
+        let before = db.list_todos().unwrap();
+        let mut chat = Chat::new(&db);
+        chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
+        let result = chat.send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
+        assert_eq!(result.reply.text.lines().next(), Some(expected), "{user}");
+        assert_eq!(result.state.confirm, confirm, "{user}");
+        if expected.starts_with("Marked") {
+            let after = db.list_todos().unwrap();
+            assert_eq!(
+                after
+                    .iter()
+                    .filter(|todo| !todo.is_open())
+                    .map(|todo| todo.title.as_str())
+                    .collect::<Vec<_>>(),
+                [picked]
+            );
+        } else {
+            assert_eq!(db.list_todos().unwrap(), before);
+            if expected.starts_with("Which") {
+                for title in titles {
+                    assert!(
+                        result
+                            .reply
+                            .text
+                            .contains(&format!(". {title} — no due date"))
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn a_save_neither_restarts_nor_copies_a_weak_list_reference() {
     for (save_after_minutes, expected) in
         [(29, "Mark “Call Mom” as done?"), (31, "There's no task 1")]
