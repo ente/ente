@@ -64,9 +64,7 @@ class SemanticSearchService {
   }
 
   Future<void> _scheduleWarmup({required bool delayTextModelLoad}) async {
-    if (flagService.usearchForSearch) {
-      unawaited(_prepareVectorDbForSearch());
-    }
+    unawaited(_prepareVectorDbForSearch());
 
     if (_textModelIsLoaded) {
       return;
@@ -77,11 +75,9 @@ class SemanticSearchService {
 
   Future<void> _prepareVectorDbForSearchInternal() async {
     try {
-      if (!flagService.usearchForSearch) return;
       if (!flagService.hasGrantedMLConsent) return;
       if (!await _vectorDB.isReady()) {
         await Future.delayed(_vectorDbMigrationDelay);
-        if (!flagService.usearchForSearch) return;
         if (!flagService.hasGrantedMLConsent) return;
         await _mlDataDB.checkMigrateFillClipVectorDB();
       }
@@ -357,7 +353,6 @@ class SemanticSearchService {
   }
 
   Future<bool> _canUseVectorDbForSearch() async {
-    if (!flagService.usearchForSearch) return false;
     if (!flagService.hasGrantedMLConsent) return false;
     if (await _vectorDB.isReady()) return true;
     // Keep interactive search responsive: prepare/migrate in the background and

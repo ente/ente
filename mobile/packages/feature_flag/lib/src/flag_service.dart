@@ -81,10 +81,6 @@ class FlagService {
 
   bool get enableVectorDb => hasGrantedMLConsent;
 
-  bool get usearchForSearch => true;
-
-  bool get usearchForSuggestions => true;
-
   bool get newMemories => internalUser;
 
   bool get rewind => true;
