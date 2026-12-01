@@ -129,12 +129,11 @@ export const fileFileName = (file: EnteFile) =>
 export const fileCreationTime = (file: EnteFile) =>
     file.pubMagicMetadata?.data.editedTime ?? file.metadata.creationTime;
 
+export const fileCreationPhotoDateValue = (file: EnteFile) =>
+    file.pubMagicMetadata?.data.dateTime ?? fileCreationTime(file);
+
 export const fileCreationPhotoDate = (file: EnteFile) =>
-    createPhotoDate(
-        file.pubMagicMetadata?.data.dateTime ??
-            file.pubMagicMetadata?.data.editedTime ??
-            file.metadata.creationTime,
-    );
+    createPhotoDate(fileCreationPhotoDateValue(file));
 
 // The result is a comparable photo-local value in milliseconds, not an
 // absolute UTC timestamp.

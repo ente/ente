@@ -3,10 +3,12 @@ import type { FileOp } from "@/components/SelectedFileOptions";
 import { downloadAndSaveFiles } from "@/services/save";
 import { isSameDay } from "ente-base/date";
 import { formattedDate } from "ente-base/i18n-date";
+import log from "ente-base/log";
 import type { AddSaveGroup } from "ente-gallery/components/utils/save-groups";
 import type { EnteFile } from "ente-media/file";
 import {
     fileCreationPhotoDate,
+    fileCreationPhotoDateValue,
     fileFileName,
     ItemVisibility,
 } from "ente-media/file-metadata";
@@ -49,6 +51,10 @@ export function getSelectedFiles(
 
 export const fileTimelineDateString = (file: EnteFile) => {
     const date = fileCreationPhotoDate(file);
+    if (!Number.isFinite(date.getTime())) {
+        const value = JSON.stringify(String(fileCreationPhotoDateValue(file)));
+        log.error(`Invalid file creation date for file ${file.id}: ${value}`);
+    }
     return isSameDay(date, new Date())
         ? t("today")
         : isSameDay(date, new Date(Date.now() - 24 * 60 * 60 * 1000))
