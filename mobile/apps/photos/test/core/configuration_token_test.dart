@@ -1,3 +1,5 @@
+import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ente_lock_screen/lock_screen_settings.dart';
@@ -66,6 +68,44 @@ void main() {
     );
   }
 
+  test(
+    'a failed token read preserves the lock through account recovery',
+    () async {
+      final values = _TokenStore({
+        Configuration.tokenKey: 'token',
+        Configuration.keyKey: 'a2V5',
+        LockScreenSettings.configKey: jsonEncode({
+          'v': 1,
+          'method': 'pin',
+          'hash': 'qDYlvbzm0XuhPsae4hj0yk+l66xy6Hc5Mek9bUMMc6A=',
+          'salt': 'BwcHBwcHBwcHBwcHBwcHBw==',
+          'memLimit': 64 << 20,
+          'opsLimit': 4,
+          'autoLockMs': 5000,
+        }),
+        LockScreenSettings.stateKey: jsonEncode({'v': 1, 'failedAttempts': 3}),
+      });
+      FlutterSecureStorage.setMockInitialValues(values);
+      SharedPreferences.setMockInitialValues({
+        Configuration.hasSecureTokenKey: true,
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final config = Configuration.instance;
+      final lock = LockScreenSettings.instance;
+      await config.init(preferences);
+      expect(config.getToken(), isNull);
+      await lock.init(config);
+      expect(await lock.shouldShowLockScreen(), isTrue);
+      values.unavailable = false;
+      await config.init(preferences);
+      await lock.init(config);
+      expect(config.getToken(), 'token');
+      expect(await lock.shouldShowLockScreen(), isTrue);
+      expect(lock.lockMethod, LockMethod.pin);
+      expect(lock.getInvalidAttemptCount(), 3);
+    },
+  );
+
   test('moves a plaintext token into secure storage', () async {
     SharedPreferences.setMockInitialValues({Configuration.tokenKey: 'token'});
     final secureValues = {
@@ -87,4 +127,17 @@ void main() {
     expect(config.getToken(), 'token');
     expect(secureValues[Configuration.tokenKey], 'token');
   });
+}
+
+class _TokenStore extends MapView<String, String> {
+  _TokenStore(super.map);
+  bool unavailable = true;
+
+  @override
+  String? operator [](Object? key) {
+    if (unavailable && key == Configuration.tokenKey) {
+      throw PlatformException(code: 'unavailable');
+    }
+    return super[key];
+  }
 }

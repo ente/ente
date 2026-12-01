@@ -169,6 +169,10 @@ Future<void> _runInForeground(
     runApp(
       AppLockGate(
         locale: locale,
+        onLogout:
+            Configuration.instance.hasConfiguredAccount() && !isLocalGalleryMode
+            ? Configuration.instance.logoutThisDevice
+            : null,
         builder: (enabled) => AppLock(
           builder: (args) => EnteApp(
             locale,

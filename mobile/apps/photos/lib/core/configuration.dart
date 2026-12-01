@@ -406,6 +406,10 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
   }
 
   @override
+  bool get hasAccountOnDevice =>
+      isLoggedIn() || _preferences.containsKey(hasSecureTokenKey);
+
+  @override
   bool isLoggedIn() {
     return getToken() != null;
   }

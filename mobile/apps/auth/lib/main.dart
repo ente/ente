@@ -158,6 +158,11 @@ Future<void> _runInForeground() async {
     runApp(
       AppLockGate(
         locale: locale,
+        onLogout:
+            configuration.hasConfiguredAccount() &&
+                !configuration.hasOptedForOfflineMode()
+            ? configuration.logoutThisDevice
+            : null,
         builder: (enabled) => AppLock(
           builder: (args) =>
               App(locale: locale, savedThemeMode: savedThemeMode),

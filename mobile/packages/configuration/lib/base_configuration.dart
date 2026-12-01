@@ -136,6 +136,9 @@ abstract class BaseConfiguration {
     return _cachedToken;
   }
 
+  bool get hasAccountOnDevice =>
+      isLoggedIn() || _preferences.containsKey(hasSecureTokenKey);
+
   bool isLoggedIn() {
     return getToken() != null || _isTokenUnavailable;
   }

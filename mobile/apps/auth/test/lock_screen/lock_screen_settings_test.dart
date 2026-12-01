@@ -93,12 +93,33 @@ void _tests() {
       () async {
         final legacy = {'ls_salt': _salt, 'ls_pin': _pinHash};
         final incomplete = Map.of(legacy)..remove(missing);
-        await expectLater(load(secure: incomplete), throwsStateError);
+        await expectLater(
+          load(secure: incomplete, preferences: {'ls_is_app_lock_set': true}),
+          throwsA(isA<IncompleteLegacyLock>()),
+        );
         expect(await storage.readAll(), incomplete);
 
         FlutterSecureStorage.setMockInitialValues(legacy);
         expect(await settings.shouldShowLockScreen(), isTrue);
         expect(await settings.verifySecret('1234'), isTrue);
+      },
+    );
+  }
+
+  for (final deviceLock in [false, true]) {
+    test(
+      'a salt without a verifier preserves device lock = $deviceLock',
+      () async {
+        await load(
+          secure: {'ls_salt': _salt},
+          preferences: {'should_show_lock_screen': deviceLock},
+        );
+        expect(settings.lockMethod, deviceLock ? LockMethod.device : null);
+        expect(
+          (await stored(LockScreenSettings.configKey)).containsKey('salt'),
+          isFalse,
+        );
+        expect(await storage.read(key: 'ls_salt'), isNull);
       },
     );
   }
@@ -313,6 +334,33 @@ void _tests() {
     },
   );
 
+  for (final failDelete in [false, true]) {
+    test(
+      'a verified final attempt survives a lost reset write, delete fails = $failDelete',
+      () async {
+        await load(
+          secure: {'ls_salt': _salt, 'ls_pin': _pinHash},
+          preferences: {'ls_invalid_attempts': 9},
+        );
+        final values = _FaultyStore(await storage.readAll())
+          ..dropReset = true
+          ..failDelete = failDelete ? LockScreenSettings.stateKey : null;
+        FlutterSecureStorage.setMockInitialValues(values);
+        expect(await settings.verifySecret('1234'), isTrue);
+        expect(settings.attemptStatus.logout, isFalse);
+        expect(settings.getInvalidAttemptCount(), 0);
+        if (failDelete) {
+          values.dropReset = false;
+          values.failDelete = null;
+          expect(await settings.verifySecret('0000'), isFalse);
+        }
+        await settings.init(_Host(true));
+        expect(await settings.shouldShowLockScreen(), isTrue);
+        expect(settings.getInvalidAttemptCount(), failDelete ? 1 : 0);
+      },
+    );
+  }
+
   test('changing the lock method clears the attempts', () async {
     await load();
     await settings.setPin('1234');
@@ -357,6 +405,9 @@ class _Host implements LockScreenHost {
   final bool loggedIn;
 
   @override
+  bool get hasAccountOnDevice => isLoggedIn();
+
+  @override
   bool isLoggedIn() => loggedIn;
 
   @override
@@ -367,6 +418,7 @@ class _FaultyStore extends MapView<String, String> {
   _FaultyStore(super.map);
   String? dropWrite;
   String? failDelete;
+  bool dropReset = false;
 
   @override
   String? remove(Object? key) {
@@ -376,6 +428,11 @@ class _FaultyStore extends MapView<String, String> {
 
   @override
   void operator []=(String key, String value) {
+    if (dropReset &&
+        key == LockScreenSettings.stateKey &&
+        jsonDecode(value)['failedAttempts'] == 0) {
+      return;
+    }
     if (key != dropWrite) super[key] = value;
   }
 }

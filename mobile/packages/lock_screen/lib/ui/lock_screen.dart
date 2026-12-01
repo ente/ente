@@ -33,14 +33,16 @@ class LockScreen extends StatefulWidget {
   State<LockScreen> createState() => _LockScreenState();
 }
 
+enum _ResumePrompt { none, pending, suppressed }
+
 class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
   final _logger = Logger("LockScreen");
   final _settings = LockScreenSettings.instance;
   bool _prompting = false;
-  bool _promptOnResume = false;
-  bool _skipNextResume = false;
+  _ResumePrompt _resumePrompt = _ResumePrompt.none;
   Timer? _cooldownTimer;
   int remainingTimeInSeconds = 0;
+  int _cooldownMs = 0;
   bool get isTimerRunning => remainingTimeInSeconds > 0;
 
   @override
@@ -206,11 +208,12 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       _cooldownTimer?.cancel();
-      if (!_prompting) _promptOnResume = true;
+      if (!_prompting && _resumePrompt != _ResumePrompt.suppressed) {
+        _resumePrompt = _ResumePrompt.pending;
+      }
     } else {
-      final prompt = _promptOnResume && !_skipNextResume;
-      _promptOnResume = false;
-      _skipNextResume = false;
+      final prompt = _resumePrompt == _ResumePrompt.pending;
+      _resumePrompt = _ResumePrompt.none;
       if (prompt) unawaited(_showLockScreen());
     }
   }
@@ -223,10 +226,8 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
   }
 
   double _getFractionOfTimeElapsed() {
-    if (remainingTimeInSeconds == 0) return 1;
-    final totalLockedTime = _settings.attemptStatus.cooldownMs ~/ 1000;
-
-    return 1 - remainingTimeInSeconds / totalLockedTime;
+    if (_cooldownMs == 0) return 1;
+    return (1 - remainingTimeInSeconds * 1000 / _cooldownMs).clamp(0.0, 1.0);
   }
 
   String _formatTime(int seconds) {
@@ -243,7 +244,7 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> _applyAttemptPolicy() async {
+  Future<bool> _applyAttemptPolicy({required bool promptWhenResumed}) async {
     _cooldownTimer?.cancel();
     final status = _settings.attemptStatus;
     if (status.logout) {
@@ -261,12 +262,17 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
     }
     final remaining = Duration(milliseconds: status.remainingMs);
     final seconds = (remaining.inMilliseconds + 999) ~/ 1000;
-    if (remainingTimeInSeconds != seconds) {
-      setState(() => remainingTimeInSeconds = seconds);
+    if (remainingTimeInSeconds != seconds || _cooldownMs != status.cooldownMs) {
+      setState(() {
+        remainingTimeInSeconds = seconds;
+        _cooldownMs = status.cooldownMs;
+      });
     }
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
-      _promptOnResume = true;
+      _resumePrompt = promptWhenResumed || seconds > 0
+          ? _ResumePrompt.pending
+          : _ResumePrompt.suppressed;
       return false;
     }
     if (seconds == 0) return true;
@@ -281,7 +287,9 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
     if (_prompting) return;
     _prompting = true;
     try {
-      if (!await _applyAttemptPolicy() || !mounted) return;
+      if (!await _applyAttemptPolicy(promptWhenResumed: true) || !mounted) {
+        return;
+      }
       final result = await requestAuthentication(
         context,
         widget.authReasonBuilder?.call(context) ??
@@ -293,7 +301,7 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
       if (result) {
         AppLock.of(context)?.didUnlock();
       } else {
-        await _applyAttemptPolicy();
+        await _applyAttemptPolicy(promptWhenResumed: false);
       }
     } on WindowsLocalAuthenticationException catch (e, s) {
       _logger.warning("Windows local authentication failed", e, s);
@@ -307,7 +315,7 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
           context,
           e,
           onOpenGuide: () {
-            _skipNextResume = true;
+            _resumePrompt = _ResumePrompt.suppressed;
           },
         );
       }

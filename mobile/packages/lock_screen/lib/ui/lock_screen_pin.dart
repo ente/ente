@@ -9,6 +9,7 @@ import "package:ente_lock_screen/ui/lock_screen_pin_input.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
+import "package:logging/logging.dart";
 
 class LockScreenPin extends StatefulWidget {
   const LockScreenPin({super.key, this.verify = false});
@@ -71,6 +72,14 @@ class _LockScreenPinState extends State<LockScreenPin> {
       _submitting = true;
       try {
         await _verifyPin(inputtedPin);
+      } catch (error, stack) {
+        Logger("AppLock").warning("Could not verify the PIN", error, stack);
+        if (mounted) {
+          _pinController.clear();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.strings.somethingWentWrong)),
+          );
+        }
       } finally {
         _submitting = false;
       }

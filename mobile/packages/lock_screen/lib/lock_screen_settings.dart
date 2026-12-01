@@ -14,6 +14,10 @@ import "package:local_auth/local_auth.dart";
 import "package:logging/logging.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
+class IncompleteLegacyLock extends StateError {
+  IncompleteLegacyLock() : super("Incomplete legacy app lock");
+}
+
 enum LockMethod { device, pin, password }
 
 class LockScreenSettings extends ChangeNotifier {
@@ -105,7 +109,8 @@ class LockScreenSettings extends ChangeNotifier {
     await _waitForForeground();
     // Keychain entries survive uninstall, so clear them after a reinstall.
     final pendingCleanup = _preferences.getBool(_pendingLogoutCleanup) ?? false;
-    if (pendingCleanup || (!_host.isLoggedIn() && !_hasOptedForOfflineMode)) {
+    if (pendingCleanup ||
+        (!_host.hasAccountOnDevice && !_hasOptedForOfflineMode)) {
       await _clear();
       for (final key in _legacyPreferenceKeys) {
         await _removePreference(key);
@@ -164,8 +169,11 @@ class LockScreenSettings extends ChangeNotifier {
     final pin = await _legacyStorage.readChecked(key: "ls_pin");
     final password = await _legacyStorage.readChecked(key: "ls_password");
     final hash = password ?? pin;
-    if ((salt == null) != (hash == null)) {
-      throw StateError("Incomplete legacy app lock");
+    final deviceLock = _preferences.getBool("should_show_lock_screen") == true;
+    final markedLocked = _preferences.getBool("ls_is_app_lock_set") == true;
+    if ((hash != null && salt == null) ||
+        (hash == null && markedLocked && !deviceLock)) {
+      throw IncompleteLegacyLock();
     }
     final failedAttempts = hash == null
         ? 0
@@ -186,12 +194,12 @@ class LockScreenSettings extends ChangeNotifier {
           ? LockMethod.password
           : pin != null
           ? LockMethod.pin
-          : _preferences.getBool("should_show_lock_screen") == true
+          : deviceLock
           ? LockMethod.device
           : null,
       hash: hash,
       legacyPinHash: password == null ? null : pin,
-      salt: salt,
+      salt: hash == null ? null : salt,
       memLimit: hash == null ? null : _legacyMemLimit,
       opsLimit: hash == null ? null : _legacyOpsLimit,
       autoLockMs:
@@ -407,6 +415,7 @@ class LockScreenSettings extends ChangeNotifier {
       secret: secret,
     );
     if (verified == null) return false;
+    await _clearVerifiedAttempt();
     final hash = verified.replacementHash;
     if (hash != null) {
       final method = switch (verified.method) {
@@ -418,9 +427,25 @@ class LockScreenSettings extends ChangeNotifier {
         await _setConfig(config.withVerifiedSecret(method, hash));
       } catch (_) {}
     }
-    await _setState(const _LockState());
     return true;
   });
+
+  Future<void> _clearVerifiedAttempt() async {
+    const reset = _LockState();
+    try {
+      await _setState(reset);
+    } catch (error, stack) {
+      // A missing state record also means zero attempts at the next launch.
+      final logger = Logger("LockScreenSettings");
+      logger.warning("Could not save the verified attempt reset", error, stack);
+      try {
+        await _storage.deleteChecked(key: stateKey);
+      } catch (error, stack) {
+        logger.warning("Could not remove the reserved attempt", error, stack);
+      }
+      _state = reset;
+    }
+  }
 
   String get appLogoAsset => _appLogoAsset;
 

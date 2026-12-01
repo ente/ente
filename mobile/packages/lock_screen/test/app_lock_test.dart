@@ -285,6 +285,9 @@ Future<Color?> _paintedColor(WidgetTester tester) => tester.runAsync(() async {
 
 class _OfflineHost extends Fake implements LockScreenHost {
   @override
+  bool get hasAccountOnDevice => isLoggedIn();
+
+  @override
   bool isLoggedIn() => false;
 
   @override

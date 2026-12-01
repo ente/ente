@@ -8,9 +8,12 @@ import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_lock_screen/ui/app_lock.dart';
 import 'package:ente_lock_screen/ui/app_lock_gate.dart';
 import 'package:ente_lock_screen/ui/lock_screen.dart';
+import 'package:ente_lock_screen/ui/lock_screen_password.dart';
 import 'package:ente_lock_screen/ui/lock_screen_pin.dart';
 import 'package:ente_strings/ente_strings.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -36,13 +39,17 @@ void _tests() {
   });
   tearDown(() => settings.clock = bootClockMillis);
 
-  Future<void> load({required int attempts, int? deadline}) async {
+  Future<void> load({
+    required int attempts,
+    int? deadline,
+    LockMethod method = LockMethod.pin,
+  }) async {
     FlutterSecureStorage.setMockInitialValues({
       LockScreenSettings.configKey: jsonEncode({
         'v': 1,
-        'method': 'pin',
-        'hash': 'AA==',
-        'salt': 'AAAAAAAAAAAAAAAAAAAAAA==',
+        'method': method.name,
+        'hash': 'qDYlvbzm0XuhPsae4hj0yk+l66xy6Hc5Mek9bUMMc6A=',
+        'salt': 'BwcHBwcHBwcHBwcHBwcHBw==',
         'memLimit': 67108864,
         'opsLimit': 4,
         'autoLockMs': 5000,
@@ -88,6 +95,125 @@ void _tests() {
       expect(find.byType(LockScreenPin), findsOneWidget);
     },
   );
+
+  for (final method in [LockMethod.pin, LockMethod.password]) {
+    testWidgets(
+      'a failed ${method.name} storage write keeps the input usable',
+      (tester) async {
+        await tester.runAsync(() => load(attempts: 0, method: method));
+        FlutterSecureStorage.setMockInitialValues(
+          Map<String, String>.unmodifiable({}),
+        );
+        await tester.pumpWidget(
+          app(locked: true, content: (_) => const SizedBox()),
+        );
+        await tester.pumpAndSettle();
+        final input = find.byType(EditableText);
+        await tester.enterText(
+          input,
+          method == LockMethod.pin ? '1234' : 'password',
+        );
+        if (method == LockMethod.password) {
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('Something went wrong'), findsOneWidget);
+        expect(tester.widget<EditableText>(input).controller.text, isEmpty);
+        expect(
+          find.byType(
+            method == LockMethod.pin ? LockScreenPin : LockScreenPassword,
+          ),
+          findsOneWidget,
+        );
+        expect(settings.getInvalidAttemptCount(), 0);
+      },
+    );
+  }
+
+  for (final cancelWhileInactive in [true, false]) {
+    testWidgets(
+      'device lock cancel stays dismissed, cancel before resume = $cancelWhileInactive',
+      (tester) async {
+        const channel = MethodChannel('plugins.flutter.io/local_auth');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        var prompts = 0;
+        final cancelled = Completer<bool>();
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method != 'authenticate') return true;
+          prompts++;
+          return prompts == 1 ? cancelled.future : false;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        FlutterSecureStorage.setMockInitialValues({});
+        SharedPreferences.setMockInitialValues({
+          'should_show_lock_screen': true,
+        });
+        await tester.runAsync(() async {
+          await settings.init(account);
+          await settings.shouldShowLockScreen();
+        });
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpWidget(
+          app(locked: true, content: (_) => const SizedBox()),
+        );
+        await tester.pumpAndSettle();
+        expect(prompts, 1);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        if (!cancelWhileInactive) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        }
+        cancelled.complete(false);
+        await tester.pump();
+        if (cancelWhileInactive) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(prompts, 1);
+        await tester.tap(find.text('Tap to unlock'));
+        await tester.pumpAndSettle();
+        expect(prompts, 2);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(prompts, 3);
+      },
+    );
+  }
+
+  testWidgets('a cooldown started during a prompt still resumes', (
+    tester,
+  ) async {
+    await tester.runAsync(() => load(attempts: 4));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      app(locked: true, content: (_) => const SizedBox()),
+    );
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(() => settings.verifySecret('0000')), isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    Navigator.of(tester.element(find.byType(LockScreenPin))).pop(false);
+    await tester.pumpAndSettle();
+    now = 28000;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.text('2s'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  });
 
   for (final coldLaunch in [true, false]) {
     testWidgets(
@@ -146,6 +272,74 @@ void _tests() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  for (final disposeWhileLoading in [false, true]) {
+    testWidgets(
+      'the initial gate releases a deferred frame, disposed = $disposeWhileLoading',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        try {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          FlutterSecureStorage.setMockInitialValues({});
+          await tester.runAsync(() => settings.init(account));
+          tester.binding.resetFirstFrameSent();
+          await tester.pumpWidget(
+            AppLockGate(builder: (_) => const SizedBox(key: Key('ready'))),
+          );
+          expect(tester.binding.sendFramesToEngine, isFalse);
+          if (disposeWhileLoading) await tester.pumpWidget(const SizedBox());
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pumpAndSettle();
+          expect(tester.binding.sendFramesToEngine, isTrue);
+          expect(
+            find.byKey(const Key('ready')),
+            disposeWhileLoading ? findsNothing : findsOneWidget,
+          );
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
+  }
+
+  testWidgets('a signed-in user can cancel or confirm recovery logout', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({'ls_password': 'hash'});
+    await tester.runAsync(() => settings.init(account));
+    await tester.pumpWidget(
+      AppLockGate(
+        onLogout: (_) async {
+          await account.logout();
+          await settings.clearAfterLogout();
+        },
+        builder: (enabled) =>
+            Text('Lock $enabled', textDirection: TextDirection.ltr),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Logout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(account.loggedIn, isTrue);
+    expect(find.text('Lock false'), findsNothing);
+    await tester.tap(find.text('Logout'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Logout'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(account.loggedIn, isFalse);
+    expect(find.text('Lock false'), findsOneWidget);
+  });
+
   testWidgets('startup keeps content hidden until a retry reads the lock', (
     tester,
   ) async {
@@ -160,11 +354,13 @@ void _tests() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('App lock:'), findsNothing);
+    expect(find.text('Logout'), findsNothing);
+    expect(tester.binding.sendFramesToEngine, isTrue);
     FlutterSecureStorage.setMockInitialValues({
       'ls_pin': 'hash',
       'ls_salt': 'salt',
     });
-    await tester.tap(find.byType(TextButton));
+    await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('App lock: true'), findsOneWidget);
   });
@@ -174,6 +370,9 @@ class _Account implements LockScreenHost {
   bool loggedIn = true;
   @override
   LockPolicy get lockPolicy => Configuration.instance.lockPolicy;
+  @override
+  bool get hasAccountOnDevice => isLoggedIn();
+
   @override
   bool isLoggedIn() => loggedIn;
   @override

@@ -6,6 +6,7 @@ import "package:ente_lock_screen/ui/lock_screen_submit_fab.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
+import "package:logging/logging.dart";
 
 class LockScreenPassword extends StatefulWidget {
   const LockScreenPassword({super.key, this.verify = false});
@@ -117,18 +118,33 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
   }
 
   Future<void> _verifyPassword(String inputtedPassword) async {
-    if (await _lockscreenSetting.verifySecret(inputtedPassword)) {
+    final bool verified;
+    try {
+      verified = await _lockscreenSetting.verifySecret(inputtedPassword);
+    } catch (error, stack) {
+      Logger("AppLock").warning("Could not verify the password", error, stack);
       if (mounted) {
-        Navigator.of(context).pop(true);
+        _passwordController.clear();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.strings.somethingWentWrong)),
+        );
       }
       return;
     }
-    if (!_lockscreenSetting.canAttempt && mounted) {
-      Navigator.of(context).pop(false);
+    if (!mounted) return;
+    if (verified) {
+      Navigator.of(context).pop(true);
+      return;
     }
-
+    if (!_lockscreenSetting.canAttempt) {
+      Navigator.of(context).pop(false);
+      return;
+    }
+    _passwordController.clear();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.strings.incorrectPasswordTitle)),
+    );
     await HapticFeedback.vibrate();
-    throw Exception("Incorrect password");
   }
 
   Future<void> _confirmPassword() async {
