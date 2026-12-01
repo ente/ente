@@ -17,6 +17,7 @@ import = [
     "dep:sha2",
     "dep:subtle",
 ]
+museum = []
 
 [dependencies]
 aes = { version = "0.9.4", optional = true }
@@ -38,6 +39,9 @@ url.workspace = true
 urlencoding.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 zeroize.workspace = true
+
+[dev-dependencies]
+ente-test-support.workspace = true
 
 [lints]
 workspace = true
