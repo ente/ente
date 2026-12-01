@@ -1,0 +1,1 @@
+- Fixed local photo thumbnails occasionally staying blank when requested simultaneously.
