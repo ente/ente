@@ -36,7 +36,6 @@ extension DeviceFiles on FilesDB {
     await _writeMappingInChunks(mappingsToRemove, _deleteBatch);
   }
 
-  // Sorted by local ID so each batch touches a narrow index range.
   Future<void> _writeMappingInChunks(
     Map<String, Set<String>> pathIDToLocalIDs,
     Future<void> Function(List<List<Object?>> parameterSets) writeBatch,
