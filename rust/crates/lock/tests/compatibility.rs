@@ -1,4 +1,4 @@
-use ente_lock::{SecretMethod, Verifier};
+use ente_lock::{Config, SecretMethod, Verifier};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -20,7 +20,14 @@ fn fixtures() -> serde_json::Result<BTreeMap<String, Fixture>> {
 fn reads_dart_lock_records() {
     let fixtures = fixtures().unwrap();
     for (name, fixture) in &fixtures {
-        let verifier = Verifier::from_config(&fixture.config.to_string()).unwrap();
+        let parsed = Config::decode(&fixture.config.to_string()).unwrap();
+        let encoded = parsed.encode().unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&encoded).unwrap(),
+            fixture.config,
+            "{name}"
+        );
+        let verifier = Verifier::from_config(&encoded).unwrap();
         assert_eq!(
             verifier
                 .verify(&fixture.secret, false)

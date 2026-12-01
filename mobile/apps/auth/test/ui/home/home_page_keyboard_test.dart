@@ -80,10 +80,7 @@ void _tests() {
     await AuthenticatorService.instance.init();
     await CodeStore.instance.init();
     await CodeDisplayStore.instance.init();
-    await LockScreenSettings.instance.init(
-      Configuration.instance,
-      hasOptedForOfflineMode: true,
-    );
+    await LockScreenSettings.instance.init(Configuration.instance);
     await OfflineAuthenticatorDB.instance.getAll();
   });
 
@@ -101,10 +98,7 @@ void _tests() {
               'autoLockMs': 5000,
             }),
           );
-          await LockScreenSettings.instance.init(
-            Configuration.instance,
-            hasOptedForOfflineMode: true,
-          );
+          await LockScreenSettings.instance.init(Configuration.instance);
           await _pumpHome(tester);
           final homeSearch = tester.widget<TextField>(
             find.descendant(

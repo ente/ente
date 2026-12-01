@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/rust.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -135,6 +137,7 @@ void main() {
   });
 
   test('keeps the session while secure storage is unavailable', () async {
+    await initializeTestRust();
     SharedPreferences.setMockInitialValues({
       BaseConfiguration.hasSecureTokenKey: true,
       BaseConfiguration.userIDKey: 1,
@@ -157,6 +160,7 @@ void main() {
     await LocalBackupService.instance.init();
 
     expect(config.isLoggedIn(), true);
+    expect(lock.recoveryLogout, isNull);
     expect(await lock.shouldShowLockScreen(), isTrue);
     expect(lock.lockMethod, LockMethod.pin);
     expect(await config.getBackupPassword(), 'backup-password');
@@ -165,5 +169,5 @@ void main() {
     await config.init([]);
 
     expect(config.getToken(), 'token');
-  });
+  }, skip: rustTestSkipReason);
 }

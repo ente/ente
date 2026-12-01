@@ -9,7 +9,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/rust.dart';
+
 void main() {
+  group('configuration logout', _tests, skip: rustTestSkipReason);
+}
+
+void _tests() {
+  setUpAll(initializeTestRust);
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() async {
@@ -42,7 +49,7 @@ void main() {
     }
 
     await config.init([]);
-    await lock.init(config, hasOptedForOfflineMode: true);
+    await lock.init(config);
     expect(config.isLoggedIn(), false);
     await expectPinLockPreserved();
 
@@ -52,10 +59,7 @@ void main() {
     await expectPinLockPreserved();
 
     await config.init([]);
-    await lock.init(
-      config,
-      hasOptedForOfflineMode: config.hasOptedForOfflineMode(),
-    );
+    await lock.init(config);
     expect(config.hasConfiguredAccount(), true);
     await expectPinLockPreserved();
 

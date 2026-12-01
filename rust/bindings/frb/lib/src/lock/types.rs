@@ -1,4 +1,4 @@
-pub use ente_lock::{Attempt, AttemptStatus, SecretHash, SecretMethod, VerifiedSecret};
+pub use ente_lock::{Attempt, AttemptStatus, LockMethod, SecretMethod};
 use flutter_rust_bridge::frb;
 
 #[frb(opaque)]
@@ -22,19 +22,119 @@ impl LockPolicy {
         .status(now_ms, logged_in)
     }
 
-    pub fn create_secret(&self, secret: String) -> Result<SecretHash, String> {
-        ente_lock::create_secret(&secret).map_err(|e| e.to_string())
+    #[frb(sync)]
+    pub fn read_config(&self, encoded: String) -> Result<LockRecord, String> {
+        ente_lock::Config::decode(&encoded)
+            .map(LockRecord)
+            .map_err(|e| e.to_string())
+    }
+
+    #[frb(sync)]
+    pub fn migrate(
+        &self,
+        legacy: LegacyLock,
+        wall_now_ms: i64,
+        boot_now_ms: i64,
+    ) -> Option<Migration> {
+        legacy
+            .migrate(wall_now_ms, boot_now_ms)
+            .map(|(config, attempts)| Migration {
+                config: LockRecord(config),
+                attempts,
+            })
+    }
+
+    #[frb(sync)]
+    pub fn without_secret(&self, device_lock: bool, auto_lock_ms: Option<i64>) -> LockRecord {
+        LockRecord(ente_lock::Config::without_secret(device_lock, auto_lock_ms))
+    }
+
+    pub fn create_secret(
+        &self,
+        method: SecretMethod,
+        secret: String,
+        auto_lock_ms: i64,
+    ) -> Result<LockRecord, String> {
+        ente_lock::Config::with_secret(method, &secret, auto_lock_ms)
+            .map(LockRecord)
+            .map_err(|e| e.to_string())
     }
 
     pub fn verify_secret(
         &self,
-        config: String,
+        config: &LockRecord,
         secret: String,
-    ) -> Result<Option<VerifiedSecret>, String> {
-        ente_lock::Verifier::from_config(&config)
-            .and_then(|verifier| verifier.verify(&secret, self.legacy_photos))
+    ) -> Result<Option<Verification>, String> {
+        config
+            .0
+            .verify(&secret, self.legacy_photos)
+            .map(|result| {
+                result.map(|v| Verification {
+                    replacement: v.replacement.map(LockRecord),
+                })
+            })
             .map_err(|e| e.to_string())
     }
+}
+
+#[frb(opaque)]
+pub struct LockRecord(ente_lock::Config);
+
+impl LockRecord {
+    #[frb(sync)]
+    pub fn encode(&self) -> Result<String, String> {
+        self.0.encode().map_err(|e| e.to_string())
+    }
+
+    #[frb(sync)]
+    pub fn method(&self) -> Option<LockMethod> {
+        self.0.method()
+    }
+
+    #[frb(sync)]
+    pub fn has_legacy_pin(&self) -> bool {
+        self.0.has_legacy_pin()
+    }
+
+    #[frb(sync)]
+    pub fn auto_lock_ms(&self) -> i64 {
+        self.0.auto_lock_ms()
+    }
+
+    #[frb(sync)]
+    pub fn with_auto_lock(&self, auto_lock_ms: i64) -> LockRecord {
+        LockRecord(self.0.with_auto_lock(auto_lock_ms))
+    }
+}
+
+#[frb(non_opaque)]
+pub struct Migration {
+    pub config: LockRecord,
+    pub attempts: Attempt,
+}
+
+pub struct Verification {
+    pub replacement: Option<LockRecord>,
+}
+
+pub use ente_lock::LegacyLock;
+
+#[frb(mirror(LegacyLock))]
+pub struct _LegacyLock {
+    pub salt: Option<String>,
+    pub pin_hash: Option<String>,
+    pub password_hash: Option<String>,
+    pub device_lock: bool,
+    pub marked_locked: bool,
+    pub auto_lock_ms: Option<i64>,
+    pub attempts: Attempt,
+}
+
+#[frb(mirror(LockMethod))]
+pub enum _LockMethod {
+    Device,
+    Pin,
+    Password,
 }
 
 #[frb(mirror(Attempt))]
@@ -51,22 +151,8 @@ pub struct _AttemptStatus {
     pub reservation: Option<Attempt>,
 }
 
-#[frb(mirror(SecretHash))]
-pub struct _SecretHash {
-    pub salt: String,
-    pub hash: String,
-    pub mem_limit: u32,
-    pub ops_limit: u32,
-}
-
 #[frb(mirror(SecretMethod))]
 pub enum _SecretMethod {
     Pin,
     Password,
-}
-
-#[frb(mirror(VerifiedSecret))]
-pub struct _VerifiedSecret {
-    pub method: SecretMethod,
-    pub replacement_hash: Option<String>,
 }

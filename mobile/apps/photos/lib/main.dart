@@ -9,7 +9,6 @@ import 'package:ente_crypto/ente_crypto.dart';
 import "package:ente_crypto_api/ente_crypto_api.dart" show registerCryptoApi;
 import "package:ente_lock_screen/lock_screen_settings.dart";
 import "package:ente_lock_screen/ui/app_lock.dart";
-import 'package:ente_lock_screen/ui/app_lock_gate.dart';
 import "package:ente_lock_screen/ui/lock_screen.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -167,39 +166,32 @@ Future<void> _runInForeground(
     );
     final Locale? locale = await getLocale(noFallback: true);
     runApp(
-      AppLockGate(
-        locale: locale,
-        onLogout:
-            Configuration.instance.hasConfiguredAccount() && !isLocalGalleryMode
-            ? Configuration.instance.logoutThisDevice
-            : null,
-        builder: (enabled) => AppLock(
-          builder: (args) => EnteApp(
-            locale,
-            savedThemeMode,
-            initialMediaExtensionAction: initialMediaExtensionAction,
-          ),
-          lockScreen: LockScreen(
-            Configuration.instance,
-            authReasonBuilder: (context) =>
-                context.strings.authToViewYourMemories,
-            onLogout: (context) => UserService.instance.logout(context),
-          ),
-          enabled: enabled || localSettings.isOnGuestView(),
-          onUnlock: () {
-            unawaited(localSettings.setOnGuestView(false));
-            Bus.instance.fire(GuestViewEvent(false, false));
-          },
-          locale: locale,
-          supportedLocales: appSupportedLocales,
-          localizationsDelegates: const [
-            ...StringsLocalizations.localizationsDelegates,
-          ],
-          localeListResolutionCallback: localResolutionCallBack,
-          lightTheme: lightThemeData,
-          darkTheme: darkThemeData,
-          savedThemeMode: _themeMode(savedThemeMode),
+      AppLock(
+        builder: (args) => EnteApp(
+          locale,
+          savedThemeMode,
+          initialMediaExtensionAction: initialMediaExtensionAction,
         ),
+        lockScreen: LockScreen(
+          Configuration.instance,
+          authReasonBuilder: (context) =>
+              context.strings.authToViewYourMemories,
+          onLogout: (context) => UserService.instance.logout(context),
+        ),
+        forceLockOnLaunch: localSettings.isOnGuestView,
+        onUnlock: () {
+          unawaited(localSettings.setOnGuestView(false));
+          Bus.instance.fire(GuestViewEvent(false, false));
+        },
+        locale: locale,
+        supportedLocales: appSupportedLocales,
+        localizationsDelegates: const [
+          ...StringsLocalizations.localizationsDelegates,
+        ],
+        localeListResolutionCallback: localResolutionCallBack,
+        lightTheme: lightThemeData,
+        darkTheme: darkThemeData,
+        savedThemeMode: _themeMode(savedThemeMode),
       ),
     );
     if (isPickerStartup) {
@@ -513,7 +505,6 @@ Future<void> _init(
     registerCryptoApi(const PhotosCryptoApiAdapter());
     await LockScreenSettings.instance.init(
       Configuration.instance,
-      hasOptedForOfflineMode: isLocalGalleryMode,
       appLogoAsset: 'assets/ente-branding.svg',
       appLogoHeight: 18,
     );

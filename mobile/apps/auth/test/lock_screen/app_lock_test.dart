@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_lock_screen/boot_clock.dart';
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
@@ -10,15 +11,15 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/rust.dart';
+
 void main() {
   group('lifecycle content visibility', () {
+    setUpAll(initializeTestRust);
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
-      await LockScreenSettings.instance.init(
-        _OfflineHost(),
-        hasOptedForOfflineMode: true,
-      );
+      await LockScreenSettings.instance.init(_OfflineHost());
       await LockScreenSettings.instance.shouldShowLockScreen();
     });
 
@@ -161,7 +162,7 @@ void main() {
 
       expect(find.text('Unlock'), findsOneWidget);
     });
-  });
+  }, skip: rustTestSkipReason);
 
   testWidgets('updates theme mode after startup', (tester) async {
     await tester.pumpWidget(
@@ -285,7 +286,10 @@ Future<Color?> _paintedColor(WidgetTester tester) => tester.runAsync(() async {
 
 class _OfflineHost extends Fake implements LockScreenHost {
   @override
-  bool get hasAccountOnDevice => isLoggedIn();
+  LockScreenData get lockScreenData => const LockScreenData();
+
+  @override
+  LockPolicy get lockPolicy => Configuration.instance.lockPolicy;
 
   @override
   bool isLoggedIn() => false;

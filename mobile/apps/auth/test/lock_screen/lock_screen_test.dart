@@ -6,7 +6,6 @@ import 'package:ente_lock_screen/boot_clock.dart';
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_lock_screen/ui/app_lock.dart';
-import 'package:ente_lock_screen/ui/app_lock_gate.dart';
 import 'package:ente_lock_screen/ui/lock_screen.dart';
 import 'package:ente_lock_screen/ui/lock_screen_password.dart';
 import 'package:ente_lock_screen/ui/lock_screen_pin.dart';
@@ -65,12 +64,17 @@ void _tests() {
   }
 
   AppLock app({
-    required bool locked,
+    bool? locked,
+    bool Function()? forceLockOnLaunch,
+    Widget? lockScreen,
+    ThemeData? theme,
     required Widget Function(Object?) content,
   }) => AppLock(
     builder: content,
     enabled: locked,
-    lockScreen: LockScreen(account),
+    lockScreen: lockScreen ?? LockScreen(account),
+    lightTheme: theme,
+    forceLockOnLaunch: forceLockOnLaunch,
     savedThemeMode: ThemeMode.light,
     supportedLocales: const [Locale('en')],
     localizationsDelegates: StringsLocalizations.localizationsDelegates,
@@ -285,7 +289,7 @@ void _tests() {
           await tester.runAsync(() => settings.init(account));
           tester.binding.resetFirstFrameSent();
           await tester.pumpWidget(
-            AppLockGate(builder: (_) => const SizedBox(key: Key('ready'))),
+            app(content: (_) => const SizedBox(key: Key('ready'))),
           );
           expect(tester.binding.sendFramesToEngine, isFalse);
           if (disposeWhileLoading) await tester.pumpWidget(const SizedBox());
@@ -310,23 +314,14 @@ void _tests() {
   ) async {
     FlutterSecureStorage.setMockInitialValues({'ls_password': 'hash'});
     await tester.runAsync(() => settings.init(account));
-    await tester.pumpWidget(
-      AppLockGate(
-        onLogout: (_) async {
-          await account.logout();
-          await settings.clearAfterLogout();
-        },
-        builder: (enabled) =>
-            Text('Lock $enabled', textDirection: TextDirection.ltr),
-      ),
-    );
+    await tester.pumpWidget(app(content: (_) => const Text('Signed out')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Logout'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(account.loggedIn, isTrue);
-    expect(find.text('Lock false'), findsNothing);
+    expect(find.text('Signed out'), findsNothing);
     await tester.tap(find.text('Logout'));
     await tester.pumpAndSettle();
     await tester.tap(
@@ -337,23 +332,48 @@ void _tests() {
     );
     await tester.pumpAndSettle();
     expect(account.loggedIn, isFalse);
-    expect(find.text('Lock false'), findsOneWidget);
+    expect(find.text('Signed out'), findsOneWidget);
+  });
+
+  testWidgets('guest view locks after reading an otherwise disabled lock', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.runAsync(() => settings.init(account));
+    await tester.pumpWidget(
+      app(
+        forceLockOnLaunch: () => true,
+        content: (_) => const Text('Guest content'),
+        lockScreen: const Text('Locked'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Locked'), findsOneWidget);
+    expect(find.text('Guest content'), findsNothing);
   });
 
   testWidgets('startup keeps content hidden until a retry reads the lock', (
     tester,
   ) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    account.offline = true;
     FlutterSecureStorage.setMockInitialValues({'ls_pin': 'hash'});
     await tester.runAsync(() => settings.init(account));
     await tester.pumpWidget(
-      AppLockGate(
-        builder: (enabled) =>
-            Text('App lock: $enabled', textDirection: TextDirection.ltr),
+      app(
+        theme: ThemeData.light().copyWith(
+          scaffoldBackgroundColor: Colors.amber,
+        ),
+        content: (_) => const Text('Account content'),
+        lockScreen: const Text('Locked'),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('App lock:'), findsNothing);
+    expect(find.text('Account content'), findsNothing);
+    expect(
+      Theme.of(tester.element(find.text('Retry'))).scaffoldBackgroundColor,
+      Colors.amber,
+    );
     expect(find.text('Logout'), findsNothing);
     expect(tester.binding.sendFramesToEngine, isTrue);
     FlutterSecureStorage.setMockInitialValues({
@@ -362,21 +382,26 @@ void _tests() {
     });
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
-    expect(find.text('App lock: true'), findsOneWidget);
+    expect(find.text('Locked'), findsOneWidget);
   });
 }
 
 class _Account implements LockScreenHost {
   bool loggedIn = true;
+  bool offline = false;
   @override
   LockPolicy get lockPolicy => Configuration.instance.lockPolicy;
   @override
-  bool get hasAccountOnDevice => isLoggedIn();
+  LockScreenData? get lockScreenData {
+    if (offline) return const LockScreenData();
+    return loggedIn ? LockScreenData(logoutThisDevice: (_) => logout()) : null;
+  }
 
   @override
   bool isLoggedIn() => loggedIn;
   @override
   Future<void> logout() async {
     loggedIn = false;
+    await LockScreenSettings.instance.clearAfterLogout();
   }
 }

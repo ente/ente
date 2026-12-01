@@ -1,5 +1,7 @@
 mod attempts;
+mod config;
 pub use attempts::{Attempt, AttemptStatus};
+pub use config::{Config, LegacyLock, LockMethod, VerifiedConfig};
 
 use ente_core::{
     b64,
@@ -27,18 +29,6 @@ pub enum Error {
     Derivation(#[from] ente_core::crypto::Error),
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct StoredVerifier {
-    v: u8,
-    method: SecretMethod,
-    salt: String,
-    hash: String,
-    legacy_pin_hash: Option<String>,
-    mem_limit: u64,
-    ops_limit: u32,
-}
-
 pub struct Verifier {
     method: SecretMethod,
     salt: Salt,
@@ -46,14 +36,18 @@ pub struct Verifier {
     legacy_pin_hash: Option<Key>,
 }
 
-impl Verifier {
-    pub fn from_config(config: &str) -> Result<Self, Error> {
-        let record: StoredVerifier =
-            serde_json::from_str(config).map_err(|_| Error::InvalidRecord)?;
-        if record.v != 1
-            || record.mem_limit != V1_PARAMS.mem_limit
-            || record.ops_limit != V1_PARAMS.ops_limit
-            || (record.legacy_pin_hash.is_some() && record.method != SecretMethod::Password)
+impl TryFrom<&Config> for Verifier {
+    type Error = Error;
+
+    fn try_from(record: &Config) -> Result<Self, Error> {
+        let method = match record.method() {
+            Some(LockMethod::Pin) => SecretMethod::Pin,
+            Some(LockMethod::Password) => SecretMethod::Password,
+            _ => return Err(Error::InvalidRecord),
+        };
+        if record.mem_limit != Some(V1_PARAMS.mem_limit)
+            || record.ops_limit != Some(V1_PARAMS.ops_limit)
+            || (record.has_legacy_pin() && method != SecretMethod::Password)
         {
             return Err(Error::InvalidRecord);
         }
@@ -61,17 +55,24 @@ impl Verifier {
             let bytes = b64::decode(encoded).map_err(|_| Error::InvalidRecord)?;
             Key::try_from_slice(&bytes).map_err(|_| Error::InvalidRecord)
         };
-        let salt = b64::decode(&record.salt).map_err(|_| Error::InvalidRecord)?;
+        let salt = b64::decode(record.salt.as_deref().ok_or(Error::InvalidRecord)?)
+            .map_err(|_| Error::InvalidRecord)?;
         Ok(Self {
-            method: record.method,
+            method,
             salt: Salt::try_from_slice(&salt).map_err(|_| Error::InvalidRecord)?,
-            hash: decode_hash(&record.hash)?,
+            hash: decode_hash(record.hash.as_deref().ok_or(Error::InvalidRecord)?)?,
             legacy_pin_hash: record
                 .legacy_pin_hash
                 .as_deref()
                 .map(decode_hash)
                 .transpose()?,
         })
+    }
+}
+
+impl Verifier {
+    pub fn from_config(config: &str) -> Result<Self, Error> {
+        Self::try_from(&Config::decode(config)?)
     }
 
     pub fn verify(

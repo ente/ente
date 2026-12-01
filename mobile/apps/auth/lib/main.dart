@@ -34,7 +34,6 @@ import 'package:ente_crypto_api/ente_crypto_api.dart';
 import 'package:ente_crypto_dart_adapter/ente_crypto_dart_adapter.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_lock_screen/ui/app_lock.dart';
-import 'package:ente_lock_screen/ui/app_lock_gate.dart';
 import 'package:ente_lock_screen/ui/lock_screen.dart';
 import 'package:ente_logging/logging.dart';
 import 'package:ente_network/network.dart';
@@ -156,30 +155,20 @@ Future<void> _runInForeground() async {
     final Locale? locale = await getLocale(noFallback: true);
     unawaited(UpdateService.instance.showUpdateNotification());
     runApp(
-      AppLockGate(
+      AppLock(
+        builder: (args) => App(locale: locale, savedThemeMode: savedThemeMode),
+        debugShowCheckedModeBanner: false,
+        lockScreen: LockScreen(configuration),
+        onLockStateChanged: WatchService.appLockChanged,
         locale: locale,
-        onLogout:
-            configuration.hasConfiguredAccount() &&
-                !configuration.hasOptedForOfflineMode()
-            ? configuration.logoutThisDevice
-            : null,
-        builder: (enabled) => AppLock(
-          builder: (args) =>
-              App(locale: locale, savedThemeMode: savedThemeMode),
-          debugShowCheckedModeBanner: false,
-          lockScreen: LockScreen(configuration),
-          onLockStateChanged: WatchService.appLockChanged,
-          enabled: enabled,
-          locale: locale,
-          lightTheme: lightThemeData,
-          darkTheme: darkThemeData,
-          savedThemeMode: savedThemeMode,
-          localeListResolutionCallback: localResolutionCallBack,
-          localizationsDelegates: const [
-            ...StringsLocalizations.localizationsDelegates,
-          ],
-          supportedLocales: appSupportedLocales,
-        ),
+        lightTheme: lightThemeData,
+        darkTheme: darkThemeData,
+        savedThemeMode: savedThemeMode,
+        localeListResolutionCallback: localResolutionCallBack,
+        localizationsDelegates: const [
+          ...StringsLocalizations.localizationsDelegates,
+        ],
+        supportedLocales: appSupportedLocales,
       ),
     );
   });
@@ -236,7 +225,6 @@ Future<void> _init() async {
   await IconUtils.instance.init();
   await LockScreenSettings.instance.init(
     Configuration.instance,
-    hasOptedForOfflineMode: Configuration.instance.hasOptedForOfflineMode(),
     hideAppContentDefault: true,
   );
   if (shouldAllowAuthScreenCapture) {

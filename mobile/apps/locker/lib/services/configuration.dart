@@ -27,6 +27,14 @@ class Configuration extends BaseConfiguration
   static final Configuration instance = Configuration._privateConstructor();
 
   @override
+  LockScreenData? get lockScreenData {
+    if (hasConfiguredAccount()) {
+      return LockScreenData(logoutThisDevice: logoutThisDevice);
+    }
+    return hasAccountOnDevice ? const LockScreenData() : null;
+  }
+
+  @override
   late final LockPolicy lockPolicy = lock.lockPolicy(legacyPhotos: false);
 
   final _logger = Logger('Configuration');

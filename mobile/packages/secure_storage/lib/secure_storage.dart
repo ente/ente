@@ -16,8 +16,8 @@ extension CheckedSecureStorage on FlutterSecureStorage {
 
   Future<void> deleteChecked({required String key}) async {
     await delete(key: key);
-    if (Platform.isIOS && await readChecked(key: key) != null) {
-      throw StateError('Keychain delete failed: $key');
+    if (await readChecked(key: key) != null) {
+      throw StateError('Secure storage delete failed: $key');
     }
   }
 }

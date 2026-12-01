@@ -12,7 +12,6 @@ import 'package:ente_install_source/ente_install_source.dart';
 import "package:ente_legacy/services/legacy_kit_share_file_service.dart";
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_lock_screen/ui/app_lock.dart';
-import 'package:ente_lock_screen/ui/app_lock_gate.dart';
 import 'package:ente_lock_screen/ui/lock_screen.dart';
 import 'package:ente_logging/logging.dart';
 import 'package:ente_network/network.dart';
@@ -85,32 +84,25 @@ Future<void> _runInForeground() async {
     }
     final Locale? locale = await getLocale(noFallback: true);
     runApp(
-      AppLockGate(
+      AppLock(
+        builder: (args) =>
+            App(locale: locale, savedThemeMode: adaptiveThemeMode),
+        lockScreen: LockScreen(Configuration.instance),
         locale: locale,
-        onLogout: Configuration.instance.hasConfiguredAccount()
-            ? Configuration.instance.logoutThisDevice
-            : null,
-        builder: (enabled) => AppLock(
-          builder: (args) =>
-              App(locale: locale, savedThemeMode: adaptiveThemeMode),
-          lockScreen: LockScreen(Configuration.instance),
-          enabled: enabled,
-          locale: locale,
-          lightTheme: components.ComponentTheme.themeForApp(
-            components.ComponentApp.locker,
-            brightness: Brightness.light,
-          ),
-          darkTheme: components.ComponentTheme.themeForApp(
-            components.ComponentApp.locker,
-            brightness: Brightness.dark,
-          ),
-          savedThemeMode: savedThemeMode,
-          supportedLocales: appSupportedLocales,
-          localizationsDelegates: const [
-            ...StringsLocalizations.localizationsDelegates,
-          ],
-          localeListResolutionCallback: localResolutionCallBack,
+        lightTheme: components.ComponentTheme.themeForApp(
+          components.ComponentApp.locker,
+          brightness: Brightness.light,
         ),
+        darkTheme: components.ComponentTheme.themeForApp(
+          components.ComponentApp.locker,
+          brightness: Brightness.dark,
+        ),
+        savedThemeMode: savedThemeMode,
+        supportedLocales: appSupportedLocales,
+        localizationsDelegates: const [
+          ...StringsLocalizations.localizationsDelegates,
+        ],
+        localeListResolutionCallback: localResolutionCallBack,
       ),
     );
   });

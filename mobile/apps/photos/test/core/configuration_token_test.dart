@@ -4,11 +4,13 @@ import 'dart:io';
 
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/app_mode.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/settings/local_settings.dart';
+import 'package:photos/src/rust/frb_generated.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -27,83 +29,99 @@ void main() {
     });
   });
 
-  for (final method in [LockMethod.device, LockMethod.pin]) {
-    test(
-      'local gallery keeps its migrated ${method.name} lock across two launches',
-      () async {
-        const accountKeys = [
-          Configuration.tokenKey,
-          Configuration.keyKey,
-          Configuration.secretKeyKey,
-        ];
-        final values = {
-          for (final key in accountKeys) key: 'previous account',
-          if (method == LockMethod.pin) ...{
-            'ls_pin': 'pin-hash',
-            'ls_salt': 'c2FsdA==',
+  final library = Platform.environment['ENTE_PHOTOS_FRB_LIBRARY'] ?? '';
+  group(
+    'lock persistence',
+    () {
+      setUpAll(
+        () =>
+            EntePhotosRust.init(externalLibrary: ExternalLibrary.open(library)),
+      );
+      for (final method in [LockMethod.device, LockMethod.pin]) {
+        test(
+          'local gallery keeps its migrated ${method.name} lock across two launches',
+          () async {
+            const accountKeys = [
+              Configuration.tokenKey,
+              Configuration.keyKey,
+              Configuration.secretKeyKey,
+            ];
+            final values = {
+              for (final key in accountKeys) key: 'previous account',
+              if (method == LockMethod.pin) ...{
+                'ls_pin': 'pin-hash',
+                'ls_salt': 'c2FsdA==',
+              },
+            };
+            FlutterSecureStorage.setMockInitialValues(values);
+            SharedPreferences.setMockInitialValues({
+              'should_show_lock_screen': true,
+            });
+            final preferences = await SharedPreferences.getInstance();
+            final lock = LockScreenSettings.instance;
+            final config = Configuration.instance;
+            await LocalSettings(preferences).setAppMode(AppMode.localGallery);
+            for (var launch = 0; launch < 2; launch++) {
+              await config.init(preferences);
+              await lock.init(config);
+              expect(await lock.shouldShowLockScreen(), isTrue);
+              expect(lock.lockMethod, method);
+              expect(values.keys.where(accountKeys.contains), isEmpty);
+              expect(
+                preferences.containsKey('should_show_lock_screen'),
+                isFalse,
+              );
+            }
           },
-        };
-        FlutterSecureStorage.setMockInitialValues(values);
-        SharedPreferences.setMockInitialValues({
-          'should_show_lock_screen': true,
-        });
-        final preferences = await SharedPreferences.getInstance();
-        final lock = LockScreenSettings.instance;
-        final config = Configuration.instance;
-        await LocalSettings(preferences).setAppMode(AppMode.localGallery);
-        for (var launch = 0; launch < 2; launch++) {
-          await config.init(preferences);
-          await lock.init(
-            config,
-            hasOptedForOfflineMode: LocalSettings(
-              preferences,
-            ).isLocalGalleryMode,
-          );
-          expect(await lock.shouldShowLockScreen(), isTrue);
-          expect(lock.lockMethod, method);
-          expect(values.keys.where(accountKeys.contains), isEmpty);
-          expect(preferences.containsKey('should_show_lock_screen'), isFalse);
-        }
-      },
-    );
-  }
+        );
+      }
 
-  test(
-    'a failed token read preserves the lock through account recovery',
-    () async {
-      final values = _TokenStore({
-        Configuration.tokenKey: 'token',
-        Configuration.keyKey: 'a2V5',
-        LockScreenSettings.configKey: jsonEncode({
-          'v': 1,
-          'method': 'pin',
-          'hash': 'qDYlvbzm0XuhPsae4hj0yk+l66xy6Hc5Mek9bUMMc6A=',
-          'salt': 'BwcHBwcHBwcHBwcHBwcHBw==',
-          'memLimit': 64 << 20,
-          'opsLimit': 4,
-          'autoLockMs': 5000,
-        }),
-        LockScreenSettings.stateKey: jsonEncode({'v': 1, 'failedAttempts': 3}),
-      });
-      FlutterSecureStorage.setMockInitialValues(values);
-      SharedPreferences.setMockInitialValues({
-        Configuration.hasSecureTokenKey: true,
-      });
-      final preferences = await SharedPreferences.getInstance();
-      final config = Configuration.instance;
-      final lock = LockScreenSettings.instance;
-      await config.init(preferences);
-      expect(config.getToken(), isNull);
-      await lock.init(config);
-      expect(await lock.shouldShowLockScreen(), isTrue);
-      values.unavailable = false;
-      await config.init(preferences);
-      await lock.init(config);
-      expect(config.getToken(), 'token');
-      expect(await lock.shouldShowLockScreen(), isTrue);
-      expect(lock.lockMethod, LockMethod.pin);
-      expect(lock.getInvalidAttemptCount(), 3);
+      test(
+        'a failed token read preserves the lock through account recovery',
+        () async {
+          final values = _TokenStore({
+            Configuration.tokenKey: 'token',
+            Configuration.keyKey: 'a2V5',
+            LockScreenSettings.configKey: jsonEncode({
+              'v': 1,
+              'method': 'pin',
+              'hash': 'qDYlvbzm0XuhPsae4hj0yk+l66xy6Hc5Mek9bUMMc6A=',
+              'salt': 'BwcHBwcHBwcHBwcHBwcHBw==',
+              'memLimit': 64 << 20,
+              'opsLimit': 4,
+              'autoLockMs': 5000,
+            }),
+            LockScreenSettings.stateKey: jsonEncode({
+              'v': 1,
+              'failedAttempts': 3,
+            }),
+          });
+          FlutterSecureStorage.setMockInitialValues(values);
+          SharedPreferences.setMockInitialValues({
+            Configuration.hasSecureTokenKey: true,
+          });
+          final preferences = await SharedPreferences.getInstance();
+          final config = Configuration.instance;
+          final lock = LockScreenSettings.instance;
+          await config.init(preferences);
+          expect(config.getToken(), isNull);
+          await lock.init(config);
+          expect(lock.recoveryLogout, isNull);
+          expect(await lock.shouldShowLockScreen(), isTrue);
+          values.unavailable = false;
+          await config.init(preferences);
+          await lock.init(config);
+          expect(config.getToken(), 'token');
+          expect(lock.recoveryLogout, isNotNull);
+          expect(await lock.shouldShowLockScreen(), isTrue);
+          expect(lock.lockMethod, LockMethod.pin);
+          expect(lock.getInvalidAttemptCount(), 3);
+        },
+      );
     },
+    skip: library.isEmpty
+        ? 'Set ENTE_PHOTOS_FRB_LIBRARY to run against Rust'
+        : false,
   );
 
   test('moves a plaintext token into secure storage', () async {

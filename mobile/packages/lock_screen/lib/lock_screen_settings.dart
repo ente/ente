@@ -14,11 +14,11 @@ import "package:local_auth/local_auth.dart";
 import "package:logging/logging.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
+export "package:ente_frb/lock.dart" show LockMethod;
+
 class IncompleteLegacyLock extends StateError {
   IncompleteLegacyLock() : super("Incomplete legacy app lock");
 }
-
-enum LockMethod { device, pin, password }
 
 class LockScreenSettings extends ChangeNotifier {
   LockScreenSettings._privateConstructor();
@@ -55,9 +55,6 @@ class LockScreenSettings extends ChangeNotifier {
     ),
   );
   static const _legacyStorage = FlutterSecureStorage();
-  // libsodium's interactive memory limit and sensitive ops limit.
-  static const _legacyMemLimit = 64 << 20;
-  static const _legacyOpsLimit = 4;
 
   final List<Duration> autoLockDurations = const [
     Duration(milliseconds: 650),
@@ -77,24 +74,22 @@ class LockScreenSettings extends ChangeNotifier {
 
   late LockScreenHost _host;
   late SharedPreferences _preferences;
-  late _LockConfig _config;
-  late _LockState _state;
+  late policy.LockRecord? _config;
+  static const _noAttempts = policy.Attempt(failedAttempts: 0);
+  late policy.Attempt _state;
   bool _loaded = false;
   Future<void>? _pending;
-  bool _hasOptedForOfflineMode = false;
   bool _hideAppContentDefault = false;
   String _appLogoAsset = 'assets/svg/app-logo.svg';
   double? _appLogoHeight;
 
   Future<void> init(
     LockScreenHost config, {
-    bool hasOptedForOfflineMode = false,
     bool hideAppContentDefault = false,
     String appLogoAsset = 'assets/svg/app-logo.svg',
     double? appLogoHeight,
   }) async {
     _host = config;
-    _hasOptedForOfflineMode = hasOptedForOfflineMode;
     _hideAppContentDefault = hideAppContentDefault;
     _appLogoAsset = appLogoAsset;
     _appLogoHeight = appLogoHeight;
@@ -109,8 +104,7 @@ class LockScreenSettings extends ChangeNotifier {
     await _waitForForeground();
     // Keychain entries survive uninstall, so clear them after a reinstall.
     final pendingCleanup = _preferences.getBool(_pendingLogoutCleanup) ?? false;
-    if (pendingCleanup ||
-        (!_host.hasAccountOnDevice && !_hasOptedForOfflineMode)) {
+    if (pendingCleanup || _host.lockScreenData == null) {
       await _clear();
       for (final key in _legacyPreferenceKeys) {
         await _removePreference(key);
@@ -144,18 +138,16 @@ class LockScreenSettings extends ChangeNotifier {
   }
 
   Future<void> _loadStoredLock(String config) async {
-    _config = _LockConfig.fromJson(jsonDecode(config));
+    _config = _host.lockPolicy.readConfig(encoded: config);
     final state = await _storage.readChecked(key: stateKey);
-    _state = state == null
-        ? const _LockState()
-        : _LockState.fromJson(jsonDecode(state));
+    _state = state == null ? _noAttempts : _decodeAttempts(state);
     final until = _state.cooldownUntil;
     if (until != null) {
       final nowMs = now();
       final latest = nowMs + _attemptStatus(nowMs).remainingMs;
       if (until > latest) {
         await _setState(
-          _LockState(
+          policy.Attempt(
             failedAttempts: _state.failedAttempts,
             cooldownUntil: latest,
           ),
@@ -165,54 +157,26 @@ class LockScreenSettings extends ChangeNotifier {
   }
 
   Future<void> _migrate() async {
-    final salt = await _legacyStorage.readChecked(key: "ls_salt");
-    final pin = await _legacyStorage.readChecked(key: "ls_pin");
-    final password = await _legacyStorage.readChecked(key: "ls_password");
-    final hash = password ?? pin;
-    final deviceLock = _preferences.getBool("should_show_lock_screen") == true;
-    final markedLocked = _preferences.getBool("ls_is_app_lock_set") == true;
-    if ((hash != null && salt == null) ||
-        (hash == null && markedLocked && !deviceLock)) {
-      throw IncompleteLegacyLock();
-    }
-    final failedAttempts = hash == null
-        ? 0
-        : _preferences.getInt("ls_invalid_attempts") ?? 0;
-    final legacyDeadline = _preferences.getInt("ls_last_invalid_attempt_time");
-    final cooldownLeft = legacyDeadline == null
-        ? 0
-        : _host.lockPolicy
-              .attempts(
-                failedAttempts: failedAttempts,
-                cooldownUntil: legacyDeadline,
-                nowMs: DateTime.now().millisecondsSinceEpoch,
-                loggedIn: _host.isLoggedIn(),
-              )
-              .remainingMs;
-    final config = _LockConfig(
-      method: password != null
-          ? LockMethod.password
-          : pin != null
-          ? LockMethod.pin
-          : deviceLock
-          ? LockMethod.device
-          : null,
-      hash: hash,
-      legacyPinHash: password == null ? null : pin,
-      salt: hash == null ? null : salt,
-      memLimit: hash == null ? null : _legacyMemLimit,
-      opsLimit: hash == null ? null : _legacyOpsLimit,
-      autoLockMs:
-          _preferences.getInt("ls_auto_lock_time") ??
-          _LockConfig.defaultAutoLockMs,
+    final migration = _host.lockPolicy.migrate(
+      legacy: policy.LegacyLock(
+        salt: await _legacyStorage.readChecked(key: "ls_salt"),
+        pinHash: await _legacyStorage.readChecked(key: "ls_pin"),
+        passwordHash: await _legacyStorage.readChecked(key: "ls_password"),
+        deviceLock: _preferences.getBool("should_show_lock_screen") == true,
+        markedLocked: _preferences.getBool("ls_is_app_lock_set") == true,
+        autoLockMs: _preferences.getInt("ls_auto_lock_time"),
+        attempts: policy.Attempt(
+          failedAttempts: _preferences.getInt("ls_invalid_attempts") ?? 0,
+          cooldownUntil: _preferences.getInt("ls_last_invalid_attempt_time"),
+        ),
+      ),
+      wallNowMs: DateTime.now().millisecondsSinceEpoch,
+      bootNowMs: now(),
     );
-    final state = _LockState(
-      failedAttempts: failedAttempts,
-      cooldownUntil: cooldownLeft > 0 ? now() + cooldownLeft : null,
-    );
+    if (migration == null) throw IncompleteLegacyLock();
     // A stored config makes these records authoritative on the next load.
-    await _setState(state);
-    await _setConfig(config);
+    await _setState(migration.attempts);
+    await _setConfig(migration.config);
   }
 
   bool get _isForeground =>
@@ -231,19 +195,30 @@ class LockScreenSettings extends ChangeNotifier {
     }
   }
 
-  Future<void> _setConfig(_LockConfig config) async {
-    await _write(configKey, config.encoded);
+  Future<void> _setConfig(policy.LockRecord config) async {
+    await _write(configKey, config.encode());
     _updateConfig(config);
   }
 
-  void _updateConfig(_LockConfig config) {
-    final methodChanged = _loaded && _config.method != config.method;
+  void _updateConfig(policy.LockRecord? config) {
+    final methodChanged = _loaded && lockMethod != config?.method();
     _config = config;
     if (methodChanged) notifyListeners();
   }
 
-  Future<void> _setState(_LockState state) async {
-    await _write(stateKey, state.encoded);
+  Future<void> _setState(policy.Attempt state) async {
+    if (state == _noAttempts) {
+      await _storage.deleteChecked(key: stateKey);
+    } else {
+      await _write(
+        stateKey,
+        jsonEncode({
+          "v": 1,
+          "failedAttempts": state.failedAttempts,
+          "cooldownUntil": ?state.cooldownUntil,
+        }),
+      );
+    }
     _state = state;
   }
 
@@ -291,8 +266,8 @@ class LockScreenSettings extends ChangeNotifier {
   }
 
   void _resetLock() {
-    _state = const _LockState();
-    _updateConfig(const _LockConfig());
+    _state = _noAttempts;
+    _updateConfig(null);
   }
 
   Future<void> setOfflineModeWarningStatus(bool value) async {
@@ -335,52 +310,58 @@ class LockScreenSettings extends ChangeNotifier {
 
   Future<bool> shouldShowLockScreen() => _withLoadedLock(getIsAppLockSet);
 
-  LockMethod? get lockMethod => _config.method;
+  policy.LockMethod? get lockMethod => _config?.method();
 
-  bool get hasLegacyPinCandidate => _config.legacyPinHash != null;
+  bool get hasLegacyPinCandidate => _config?.hasLegacyPin() ?? false;
 
-  bool getIsAppLockSet() => _config.method != null;
+  bool getIsAppLockSet() => lockMethod != null;
+
+  Future<void> Function(BuildContext)? get recoveryLogout =>
+      _host.lockScreenData?.logoutThisDevice;
+
+  policy.LockRecord get _currentConfig =>
+      _config ??= _host.lockPolicy.withoutSecret(deviceLock: false);
 
   Future<void> setAutoLockTime(Duration duration) => _withLoadedLock(
-    () => _setConfig(_config.withAutoLock(duration.inMilliseconds)),
-  );
-
-  int getAutoLockTime() => _config.autoLockMs;
-
-  Future<void> setPin(String pin) =>
-      _withLoadedLock(() => _setSecret(LockMethod.pin, pin));
-
-  Future<void> setPassword(String password) =>
-      _withLoadedLock(() => _setSecret(LockMethod.password, password));
-
-  Future<void> useDeviceLock() => _withLoadedLock(
-    () => _replaceLock(
-      _LockConfig(method: LockMethod.device, autoLockMs: _config.autoLockMs),
+    () => _setConfig(
+      _currentConfig.withAutoLock(autoLockMs: duration.inMilliseconds),
     ),
   );
 
-  Future<void> removeLock() => _withLoadedLock(
-    () => _replaceLock(_LockConfig(autoLockMs: _config.autoLockMs)),
+  int getAutoLockTime() => _currentConfig.autoLockMs();
+
+  Future<void> setPin(String pin) => _setSecret(policy.SecretMethod.pin, pin);
+
+  Future<void> setPassword(String password) =>
+      _setSecret(policy.SecretMethod.password, password);
+
+  Future<void> useDeviceLock() => _setDeviceLock(true);
+
+  Future<void> removeLock() => _setDeviceLock(false);
+
+  Future<void> _setDeviceLock(bool enabled) => _withLoadedLock(
+    () => _replaceLock(
+      _host.lockPolicy.withoutSecret(
+        deviceLock: enabled,
+        autoLockMs: getAutoLockTime(),
+      ),
+    ),
   );
 
-  Future<void> _replaceLock(_LockConfig config) async {
-    await _setState(const _LockState());
+  Future<void> _replaceLock(policy.LockRecord config) async {
+    await _setState(_noAttempts);
     await _setConfig(config);
   }
 
-  Future<void> _setSecret(LockMethod method, String secret) async {
-    final verifier = await _host.lockPolicy.createSecret(secret: secret);
-    await _replaceLock(
-      _LockConfig(
-        method: method,
-        hash: verifier.hash,
-        salt: verifier.salt,
-        memLimit: verifier.memLimit,
-        opsLimit: verifier.opsLimit,
-        autoLockMs: _config.autoLockMs,
-      ),
-    );
-  }
+  Future<void> _setSecret(policy.SecretMethod method, String secret) =>
+      _withLoadedLock(() async {
+        final config = await _host.lockPolicy.createSecret(
+          method: method,
+          secret: secret,
+          autoLockMs: getAutoLockTime(),
+        );
+        await _replaceLock(config);
+      });
 
   policy.AttemptStatus _attemptStatus(int nowMs) => _host.lockPolicy.attempts(
     failedAttempts: _state.failedAttempts,
@@ -402,50 +383,27 @@ class LockScreenSettings extends ChangeNotifier {
     final attempt = attemptStatus.reservation;
     if (attempt == null) return false;
     // Persist the attempt before hashing so closing the app still counts it.
-    await _setState(
-      _LockState(
-        failedAttempts: attempt.failedAttempts,
-        cooldownUntil: attempt.cooldownUntil,
-      ),
-    );
+    await _setState(attempt);
     final config = _config;
-    if (config.hash == null || config.salt == null) return false;
+    if (config == null) return false;
     final verified = await _host.lockPolicy.verifySecret(
-      config: config.encoded,
+      config: config,
       secret: secret,
     );
     if (verified == null) return false;
-    await _clearVerifiedAttempt();
-    final hash = verified.replacementHash;
-    if (hash != null) {
-      final method = switch (verified.method) {
-        policy.SecretMethod.pin => LockMethod.pin,
-        policy.SecretMethod.password => LockMethod.password,
-      };
-      // The verified secret remains usable if saving the upgrade fails.
+    await _setState(_noAttempts);
+    final replacement = verified.replacement;
+    if (replacement != null) {
       try {
-        await _setConfig(config.withVerifiedSecret(method, hash));
-      } catch (_) {}
+        await _setConfig(replacement);
+      } catch (error, stack) {
+        Logger(
+          "LockScreenSettings",
+        ).warning("Could not upgrade the verified lock", error, stack);
+      }
     }
     return true;
   });
-
-  Future<void> _clearVerifiedAttempt() async {
-    const reset = _LockState();
-    try {
-      await _setState(reset);
-    } catch (error, stack) {
-      // A missing state record also means zero attempts at the next launch.
-      final logger = Logger("LockScreenSettings");
-      logger.warning("Could not save the verified attempt reset", error, stack);
-      try {
-        await _storage.deleteChecked(key: stateKey);
-      } catch (error, stack) {
-        logger.warning("Could not remove the reserved attempt", error, stack);
-      }
-      _state = reset;
-    }
-  }
 
   String get appLogoAsset => _appLogoAsset;
 
@@ -456,93 +414,10 @@ class LockScreenSettings extends ChangeNotifier {
   }
 }
 
-class _LockConfig {
-  const _LockConfig({
-    this.method,
-    this.hash,
-    this.legacyPinHash,
-    this.salt,
-    this.memLimit,
-    this.opsLimit,
-    this.autoLockMs = defaultAutoLockMs,
-  });
-
-  factory _LockConfig.fromJson(Map<String, dynamic> json) {
-    if (json["v"] != 1) {
-      throw const FormatException("Unsupported app lock version");
-    }
-    return _LockConfig(
-      method: switch (json["method"]) {
-        final String name => LockMethod.values.byName(name),
-        _ => null,
-      },
-      hash: json["hash"] as String?,
-      legacyPinHash: json["legacyPinHash"] as String?,
-      salt: json["salt"] as String?,
-      memLimit: json["memLimit"] as int?,
-      opsLimit: json["opsLimit"] as int?,
-      autoLockMs: json["autoLockMs"] as int,
-    );
-  }
-
-  static const defaultAutoLockMs = 5000;
-
-  final LockMethod? method;
-  final String? hash;
-  // An interrupted legacy method change can leave both hashes for one salt.
-  final String? legacyPinHash;
-  final String? salt;
-  final int? memLimit;
-  final int? opsLimit;
-  final int autoLockMs;
-
-  String get encoded => jsonEncode({
-    "v": 1,
-    "method": ?method?.name,
-    "hash": ?hash,
-    "legacyPinHash": ?legacyPinHash,
-    "salt": ?salt,
-    "memLimit": ?memLimit,
-    "opsLimit": ?opsLimit,
-    "autoLockMs": autoLockMs,
-  });
-
-  _LockConfig withAutoLock(int autoLockMs) => _LockConfig(
-    method: method,
-    hash: hash,
-    legacyPinHash: legacyPinHash,
-    salt: salt,
-    memLimit: memLimit,
-    opsLimit: opsLimit,
-    autoLockMs: autoLockMs,
-  );
-
-  _LockConfig withVerifiedSecret(LockMethod method, String hash) => _LockConfig(
-    method: method,
-    hash: hash,
-    salt: salt,
-    memLimit: memLimit,
-    opsLimit: opsLimit,
-    autoLockMs: autoLockMs,
-  );
-}
-
-class _LockState {
-  const _LockState({this.failedAttempts = 0, this.cooldownUntil});
-
-  factory _LockState.fromJson(Map<String, dynamic> json) => _LockState(
+policy.Attempt _decodeAttempts(String encoded) {
+  final json = jsonDecode(encoded) as Map<String, dynamic>;
+  return policy.Attempt(
     failedAttempts: json["failedAttempts"] as int,
     cooldownUntil: json["cooldownUntil"] as int?,
   );
-
-  final int failedAttempts;
-
-  // Boot clock milliseconds.
-  final int? cooldownUntil;
-
-  String get encoded => jsonEncode({
-    "v": 1,
-    "failedAttempts": failedAttempts,
-    "cooldownUntil": ?cooldownUntil,
-  });
 }
