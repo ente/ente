@@ -26,14 +26,13 @@ final LRUMap<String, Uint8List?> _faceCropThumbnailCache = LRUMap(100);
 
 final LRUMap<String, String> _personOrClusterIdToCachedFaceID = LRUMap(2000);
 
-TaskQueue<String, Map<String, Uint8List>?> _queueFullFileFaceGenerations =
-    TaskQueue<String, Map<String, Uint8List>?>(
-      maxConcurrentTasks: 5,
-      taskTimeout: const Duration(minutes: 1),
-      maxQueueSize: 100,
-    );
-TaskQueue<String, Map<String, Uint8List>?> _queueThumbnailFaceGenerations =
-    TaskQueue<String, Map<String, Uint8List>?>(
+TaskQueue<String, void> _queueFullFileFaceGenerations = TaskQueue<String, void>(
+  maxConcurrentTasks: 5,
+  taskTimeout: const Duration(minutes: 1),
+  maxQueueSize: 100,
+);
+TaskQueue<String, void> _queueThumbnailFaceGenerations =
+    TaskQueue<String, void>(
       maxConcurrentTasks: 5,
       taskTimeout: const Duration(minutes: 1),
       maxQueueSize: 100,
@@ -337,7 +336,7 @@ Future<Map<String, Uint8List>?> _getFaceCropsUsingHeapPriorityQueue(
   Map<String, FaceBox> faceBoxeMap, {
   bool useFullFile = true,
 }) async {
-  late final TaskQueue<String, Map<String, Uint8List>?> relevantTaskQueue;
+  late final TaskQueue<String, void> relevantTaskQueue;
   late final String taskId;
   if (useFullFile) {
     relevantTaskQueue = _queueFullFileFaceGenerations;
@@ -347,10 +346,15 @@ Future<Map<String, Uint8List>?> _getFaceCropsUsingHeapPriorityQueue(
     taskId = await _faceCropTaskId(file, useFullFile: false);
   }
 
-  return relevantTaskQueue.runTask(
-    taskId,
-    () => _getFaceCrops(file, faceBoxeMap, useFullFile: useFullFile),
-  );
+  Map<String, Uint8List>? faceCrops;
+  await relevantTaskQueue.addTask(taskId, () async {
+    faceCrops = await _getFaceCrops(
+      file,
+      faceBoxeMap,
+      useFullFile: useFullFile,
+    );
+  });
+  return faceCrops;
 }
 
 Future<String> _faceCropTaskId(

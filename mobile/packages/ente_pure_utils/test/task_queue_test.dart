@@ -9,8 +9,6 @@ void main() {
     () async {
       final queue = TaskQueue<String, String>(maxConcurrentTasks: 1);
       final blocker = Completer<String>();
-
-      // Saturate the 1 concurrent slot so subsequent tasks stay queued in _taskMap.
       final holdingFuture = queue.runTask("blocker", () => blocker.future);
 
       var executions = 0;
@@ -96,8 +94,6 @@ void main() {
     });
     final second = queue.runTask("err-1", () async => 42);
 
-    // Attach expectation listeners before completing blocker so neither future
-    // produces an unhandled async error.
     final firstCheck = expectLater(first, throwsA(isA<StateError>()));
     final secondCheck = expectLater(second, throwsA(isA<StateError>()));
 
