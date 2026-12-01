@@ -13,12 +13,20 @@ import {
     useMediaQuery,
     useTheme,
 } from "@mui/material";
+import { useBaseContext } from "ente-base/context";
 import { ItemCard } from "ente-new/photos/components/Tiles";
 import { UnstyledButton } from "ente-new/photos/components/UnstyledButton";
 import { thumbnailGridPadding } from "ente-new/photos/components/utils/thumbnail-grid-layout";
+import { ignorePeople } from "ente-new/photos/services/ml";
 import type { Person } from "ente-new/photos/services/ml/people";
 import { t } from "i18next";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 import AutoSizer from "react-virtualized-auto-sizer";
 import { VariableSizeList, type ListChildComponentProps } from "react-window";
 import { PeopleEmptyState } from "../..";
@@ -90,8 +98,53 @@ export const PeopleOverview = ({
         return () => document.removeEventListener("keydown", handleKeyDown);
     }, [selectedIDs.size, clearSelection]);
 
+    const longPress = useRef<{
+        timer?: ReturnType<typeof setTimeout>;
+        x: number;
+        y: number;
+        fired: boolean;
+        pointerType: string;
+    }>({ x: 0, y: 0, fired: false, pointerType: "mouse" });
+    const cancelLongPress = useCallback(() => {
+        clearTimeout(longPress.current.timer);
+        longPress.current.timer = undefined;
+    }, []);
+    const handlePersonPointerDown = useCallback(
+        (person: Person, e: React.PointerEvent) => {
+            cancelLongPress();
+            longPress.current = {
+                x: e.clientX,
+                y: e.clientY,
+                fired: false,
+                pointerType: e.pointerType,
+            };
+            if (e.button != 0) return;
+            longPress.current.timer = setTimeout(() => {
+                longPress.current.fired = true;
+                longPress.current.timer = undefined;
+                setSelectedIDs((selected) => new Set(selected).add(person.id));
+                setSelectionAnchorID(person.id);
+                if ("vibrate" in navigator) navigator.vibrate(20);
+            }, 500);
+        },
+        [cancelLongPress],
+    );
+    useEffect(() => cancelLongPress, [cancelLongPress]);
+    const handlePersonPointerMove = useCallback(
+        (e: React.PointerEvent) => {
+            const { x, y, timer } = longPress.current;
+            if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 10)
+                cancelLongPress();
+        },
+        [cancelLongPress],
+    );
+
     const handlePersonClick = useCallback(
         (person: Person, e: React.MouseEvent) => {
+            if (longPress.current.fired) {
+                longPress.current.fired = false;
+                return;
+            }
             const anchorIndex = selectionAnchorID
                 ? orderedPeople.findIndex(({ id }) => id == selectionAnchorID)
                 : -1;
@@ -143,13 +196,33 @@ export const PeopleOverview = ({
         : undefined;
     const handlePersonContextMenu = useCallback(
         (person: Person, position: ContextMenuPosition) => {
+            if (longPress.current.pointerType == "touch") return;
+            cancelLongPress();
             setSelectedIDs((selected) =>
                 selected.has(person.id) ? selected : new Set(),
             );
             setContextMenu({ open: true, personID: person.id, position });
         },
-        [],
+        [cancelLongPress],
     );
+
+    const { showMiniDialog } = useBaseContext();
+    const confirmIgnoreSelected = () => {
+        const toIgnore = selectedPeople;
+        const count = toIgnore.length;
+        showMiniDialog({
+            title: t("ignore_people_confirm", { count }),
+            message: t("ignore_people_confirm_message"),
+            continue: {
+                text: t("ignore"),
+                color: "primary",
+                action: async () => {
+                    await ignorePeople(toIgnore);
+                    clearSelection();
+                },
+            },
+        });
+    };
     const handleCloseContextMenu = useCallback(
         () => setContextMenu((value) => value && { ...value, open: false }),
         [],
@@ -212,13 +285,24 @@ export const PeopleOverview = ({
                     </Typography>
                 </Stack>
                 {selectedIDs.size > 0 && (
-                    <Button
-                        variant="text"
-                        onClick={clearSelection}
-                        sx={{ color: "text.muted", flexShrink: 0 }}
-                    >
-                        {t("deselect_all")}
-                    </Button>
+                    <Stack direction="row" sx={{ gap: 1, flexShrink: 0 }}>
+                        <Button
+                            variant="text"
+                            onClick={clearSelection}
+                            sx={{ color: "text.muted" }}
+                        >
+                            {t("deselect_all")}
+                        </Button>
+                        <Button
+                            variant="contained"
+                            color="primary"
+                            onClick={confirmIgnoreSelected}
+                        >
+                            {t("ignore_people_count", {
+                                count: selectedIDs.size,
+                            })}
+                        </Button>
+                    </Stack>
                 )}
             </Stack>
             {isFirstLoad ? (
@@ -292,6 +376,11 @@ export const PeopleOverview = ({
                                         columns,
                                         selectedIDs,
                                         onPersonClick: handlePersonClick,
+                                        onPersonPointerDown:
+                                            handlePersonPointerDown,
+                                        onPersonPointerMove:
+                                            handlePersonPointerMove,
+                                        onPersonPointerEnd: cancelLongPress,
                                         onPersonContextMenu:
                                             handlePersonContextMenu,
                                         showingAllPeople,
@@ -367,6 +456,9 @@ const PeopleRow = ({
     columns: number;
     selectedIDs: Set<string>;
     onPersonClick: (person: Person, e: React.MouseEvent) => void;
+    onPersonPointerDown: (person: Person, e: React.PointerEvent) => void;
+    onPersonPointerMove: (e: React.PointerEvent) => void;
+    onPersonPointerEnd: () => void;
     onPersonContextMenu: (
         person: Person,
         position: ContextMenuPosition,
@@ -477,6 +569,13 @@ const PeopleRow = ({
                     onClick={(e: React.MouseEvent) =>
                         data.onPersonClick(person, e)
                     }
+                    onPointerDown={(e: React.PointerEvent) =>
+                        data.onPersonPointerDown(person, e)
+                    }
+                    onPointerMove={data.onPersonPointerMove}
+                    onPointerUp={data.onPersonPointerEnd}
+                    onPointerLeave={data.onPersonPointerEnd}
+                    onPointerCancel={data.onPersonPointerEnd}
                     onContextMenu={(e: React.MouseEvent) => {
                         e.preventDefault();
                         data.onPersonContextMenu(person, {
@@ -547,6 +646,9 @@ const PersonButton = styled(UnstyledButton)({
     gap: 8,
     color: "inherit",
     borderRadius: 12,
+    userSelect: "none",
+    WebkitUserSelect: "none",
+    WebkitTouchCallout: "none",
     "&:hover": { opacity: 0.86 },
     "&.selected .MuiBox-root > div": {
         outline: "3px solid var(--mui-palette-accent-main)",
