@@ -57,6 +57,7 @@ enum _LockPhase {
   loading,
   loadFailed,
   incomplete,
+  loggingOut,
   lockedOnLaunch,
   unlocked,
   covered,
@@ -102,17 +103,26 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     widget.onLockStateChanged?.call(enabled);
   }
 
-  void _retry({Future<void> Function()? logout}) {
+  Future<void> _retry({Future<void> Function()? logout}) async {
     if (_phase != _LockPhase.incomplete && _phase != _LockPhase.loadFailed) {
       return;
     }
-    setState(() => _phase = _LockPhase.loading);
-    unawaited(_load(logout: logout));
+    if (logout == null) {
+      setState(() => _phase = _LockPhase.loading);
+    } else {
+      setState(() => _phase = _LockPhase.loggingOut);
+      try {
+        await logout();
+      } catch (error, stack) {
+        Logger('AppLock').warning('Recovery logout failed', error, stack);
+      }
+      if (!mounted) return;
+    }
+    await _load();
   }
 
-  Future<void> _load({Future<void> Function()? logout}) async {
+  Future<void> _load() async {
     try {
-      if (logout != null) await logout();
       final enabled = await LockScreenSettings.instance.shouldShowLockScreen();
       if (!mounted) return;
       setState(
@@ -310,10 +320,12 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
             : const Scaffold(body: Center(child: CircularProgressIndicator()));
       case _LockPhase.loadFailed:
       case _LockPhase.incomplete:
-        final logout = _phase == _LockPhase.incomplete
-            ? LockScreenSettings.instance.recoveryLogout
-            : null;
+      case _LockPhase.loggingOut:
+        final logout = _phase == _LockPhase.loadFailed
+            ? null
+            : LockScreenSettings.instance.recoveryLogout;
         return LockLoadError(
+          enabled: _phase != _LockPhase.loggingOut,
           onRetry: _retry,
           onLogout: logout == null
               ? null

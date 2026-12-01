@@ -2,8 +2,14 @@ import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
 
 class LockLoadError extends StatelessWidget {
-  const LockLoadError({super.key, required this.onRetry, this.onLogout});
+  const LockLoadError({
+    super.key,
+    required this.enabled,
+    required this.onRetry,
+    this.onLogout,
+  });
 
+  final bool enabled;
   final VoidCallback onRetry;
   final void Function(BuildContext)? onLogout;
 
@@ -34,10 +40,13 @@ class LockLoadError extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(context.strings.somethingWentWrong),
-          TextButton(onPressed: onRetry, child: Text(context.strings.retry)),
+          TextButton(
+            onPressed: enabled ? onRetry : null,
+            child: Text(context.strings.retry),
+          ),
           if (onLogout != null)
             TextButton(
-              onPressed: () => _confirmLogout(context),
+              onPressed: enabled ? () => _confirmLogout(context) : null,
               child: Text(context.strings.logout),
             ),
         ],

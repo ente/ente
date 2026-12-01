@@ -309,27 +309,62 @@ void _tests() {
     );
   }
 
-  testWidgets('a signed-in user can cancel or confirm recovery logout', (
+  testWidgets('recovery logout can be retried after a connection failure', (
     tester,
   ) async {
+    final request = Completer<void>();
+    account.logoutThisDevice = (context) async {
+      if (request.isCompleted) return account.logout();
+      await request.future;
+      Timer(const Duration(milliseconds: 150), () {
+        if (context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Connection failed')));
+        }
+      });
+      throw StateError('Connection failed');
+    };
     FlutterSecureStorage.setMockInitialValues({'ls_password': 'hash'});
     await tester.runAsync(() => settings.init(account));
     await tester.pumpWidget(app(content: (_) => const Text('Signed out')));
     await tester.pumpAndSettle();
+
+    Future<void> confirmLogout() async {
+      await tester.tap(find.widgetWithText(TextButton, 'Logout'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Logout'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
     await tester.tap(find.text('Logout'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(account.loggedIn, isTrue);
-    expect(find.text('Signed out'), findsNothing);
-    await tester.tap(find.text('Logout'));
+
+    await confirmLogout();
+    for (final label in ['Retry', 'Logout']) {
+      final button = tester.widget<TextButton>(
+        find.widgetWithText(TextButton, label),
+      );
+      expect(button.onPressed, isNull);
+    }
+    request.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text('Logout'),
-      ),
-    );
+    expect(find.text('Connection failed'), findsOneWidget);
+    expect(find.text('Signed out'), findsNothing);
+    expect(account.loggedIn, isTrue);
+
+    await confirmLogout();
     await tester.pumpAndSettle();
     expect(account.loggedIn, isFalse);
     expect(find.text('Signed out'), findsOneWidget);
@@ -389,12 +424,13 @@ void _tests() {
 class _Account implements LockScreenHost {
   bool loggedIn = true;
   bool offline = false;
+  late Future<void> Function(BuildContext) logoutThisDevice = (_) => logout();
   @override
   LockPolicy get lockPolicy => Configuration.instance.lockPolicy;
   @override
   LockScreenData? get lockScreenData {
     if (offline) return const LockScreenData();
-    return loggedIn ? LockScreenData(logoutThisDevice: (_) => logout()) : null;
+    return loggedIn ? LockScreenData(logoutThisDevice: logoutThisDevice) : null;
   }
 
   @override
