@@ -367,10 +367,9 @@ const ChatSidebarView = memo(
                                                 sx={{
                                                     color: "text.muted",
                                                     fontFamily: "inherit",
-                                                    display: "-webkit-box",
-                                                    WebkitLineClamp: 1,
-                                                    WebkitBoxOrient: "vertical",
+                                                    whiteSpace: "nowrap",
                                                     overflow: "hidden",
+                                                    textOverflow: "ellipsis",
                                                 }}
                                             >
                                                 {session.lastMessagePreview ??
