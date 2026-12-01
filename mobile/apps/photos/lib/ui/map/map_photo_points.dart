@@ -3,10 +3,10 @@ import "dart:ui" show Offset;
 
 import "package:flutter_map/flutter_map.dart";
 import "package:latlong2/latlong.dart";
-import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/location/location.dart";
 import "package:photos/src/rust/api/map_cluster_api.dart";
+import "package:photos/ui/map/image_marker.dart";
 import "package:photos/ui/map/photo_map_marker.dart";
 
 class MapPhotoPoints {
@@ -15,10 +15,8 @@ class MapPhotoPoints {
   static bool hasValidLocation(EnteFile file) {
     final location = file.location;
     return Location.isValidLocation(location) &&
-        Location.isValidRange(
-          latitude: location!.latitude!,
-          longitude: location.longitude!,
-        );
+        location!.latitude!.abs() <= 90 &&
+        location.longitude!.abs() <= 180;
   }
 
   bool add(EnteFile file, int index) {
@@ -29,7 +27,7 @@ class MapPhotoPoints {
         imageIndex: index,
         latitude: location.latitude!,
         longitude: location.longitude!,
-        preferred: file.isLiveOrMotionPhoto,
+        preferred: file.hasMapPreview,
       ),
     );
     return true;

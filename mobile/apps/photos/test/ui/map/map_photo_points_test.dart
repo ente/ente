@@ -8,35 +8,28 @@ import "package:photos/models/location/location.dart";
 import "package:photos/src/rust/api/map_cluster_api.dart";
 import "package:photos/ui/map/image_marker.dart";
 import "package:photos/ui/map/map_photo_points.dart";
+import "package:photos/ui/map/map_view.dart";
 
 void main() {
   test("a date-line viewport preserves its edges and screen dimensions", () {
     for (final rotation in [0.0, 37.0]) {
-      final camera = MapCamera(
-        crs: const Epsg3857(),
-        center: const LatLng(12, 179.95),
-        zoom: 11,
-        rotation: rotation,
-        nonRotatedSize: const Size(400, 270),
-      );
+      final camera = MapView.worldConstraint.constrain(
+        MapCamera(
+          crs: MapView.exploreCrs,
+          center: const LatLng(12, 179.95),
+          zoom: 11,
+          rotation: rotation,
+          nonRotatedSize: const Size(400, 270),
+        ),
+      )!;
       final viewport = photoMapViewport(camera);
-      expect(viewport.west, greaterThan(viewport.east));
+      expect(viewport.singleWorld, isTrue);
+      expect(viewport.west, inExclusiveRange(179.0, 180.0));
+      expect(viewport.east, closeTo(180, 0.001));
       expect(viewport.width, 800);
       expect(viewport.height, 540);
       expect(viewport.rotation, camera.rotationRad);
     }
-  });
-
-  test("a viewport containing a whole world includes both date line edges", () {
-    final camera = MapCamera(
-      crs: const Epsg3857(),
-      center: const LatLng(0, 170),
-      zoom: 1,
-      rotation: 0,
-      nonRotatedSize: const Size(600, 400),
-    );
-    final viewport = photoMapViewport(camera);
-    expect((viewport.west, viewport.east), (-180, 180));
   });
 
   test("cluster taps across the antimeridian stay on the pin's side", () {
@@ -118,8 +111,29 @@ void main() {
       12,
     );
     points.add(file()..fileType = FileType.livePhoto, 7);
+    final malformed = file()
+      ..pubMmdEncodedJson = '{"w":100'
+      ..title = "photo.jpg";
+    points.add(malformed, 8);
+    expect(malformed.mapDisplayName, "photo.jpg");
+    expect(
+      points.add(
+        file()..location = const Location(latitude: 0, longitude: 0),
+        9,
+      ),
+      isFalse,
+    );
+    for (final sign in [-1.0, 1.0]) {
+      expect(
+        MapPhotoPoints.hasValidLocation(
+          file()
+            ..location = Location(latitude: sign * 90, longitude: sign * 180),
+        ),
+        isTrue,
+      );
+    }
 
-    expect(points.all.map((point) => point.imageIndex), [4, 7]);
-    expect(points.all.map((point) => point.preferred), [false, true]);
+    expect(points.all.map((point) => point.imageIndex), [4, 7, 8]);
+    expect(points.all.map((point) => point.preferred), [false, true, false]);
   });
 }

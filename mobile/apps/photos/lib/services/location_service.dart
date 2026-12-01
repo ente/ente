@@ -125,7 +125,7 @@ class LocationService {
     final files = allFiles.where((file) => file.hasLocation).toList();
     final groups = await index.groupCountries(
       coordinates: _coordinates(files),
-      region: names.region,
+      region: names.names.containsKey(names.region) ? names.region : null,
     );
     return {
       for (final group in groups)

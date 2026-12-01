@@ -82,6 +82,14 @@ void main() {
     }
     expect(gestures, 4);
     expect(controller.camera.center, _center);
+
+    await tester.binding.setSurfaceSize(const Size(1920, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    controller.move(_center, 3.5);
+    await tester.pumpAndSettle();
+    await tester.tap(minus);
+    await tester.pumpAndSettle();
+    expect(controller.camera.zoom, controller.camera.crs.zoom(1921));
   });
 
   testWidgets("zooming keeps the focused pin in place", (tester) async {

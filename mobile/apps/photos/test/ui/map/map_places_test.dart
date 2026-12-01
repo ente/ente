@@ -57,11 +57,13 @@ void main() {
     };
     final places = MapPlaces.group(files, {
       "FR": (name: "France", files: files.sublist(0, 2)),
-      "CH": (name: "Switzerland", files: [files[2]]),
+      "CH": (name: "Switzerland", files: [files[1], files[2]]),
     }, cities);
     final [france, switzerland] = places.all.places;
     expect(france.places.single.files, files.sublist(0, 2));
-    expect(switzerland.places.single.files, [files[2]]);
+    expect(switzerland.places.single.files, [files[1], files[2]]);
+    expect(places.around([files[1]]), (country: null, city: null));
+    expect(places.around(files.take(2)).city, france.places.single);
     expect(places.around([files[2]]).city, switzerland.places.single);
     expect(places.around([files[3]]), (country: null, city: null));
     expect(places.around([files[2], files[3]]), (
@@ -87,14 +89,19 @@ void main() {
 
   test("places name the country and city that hold every photo", () {
     final files = [for (var i = 0; i < 4; i++) EnteFile()..generatedID = i];
-    final india = MapPlace("India", files.sublist(0, 3));
-    final kochi = MapPlace("Kochi", files.sublist(0, 2), country: india);
-    final japan = MapPlace("Japan", [files[3]]);
-    final places = MapPlaces(
-      MapPlace("", files),
-      {files[0]: india, files[1]: india, files[2]: india, files[3]: japan},
-      {files[0]: kochi, files[1]: kochi},
+    final places = MapPlaces.group(
+      files,
+      {
+        "IN": (name: "India", files: files.sublist(0, 3)),
+        "JP": (name: "Japan", files: [files[3]]),
+      },
+      {
+        const City(city: "Kochi", country: "India", lat: 10, lng: 76): files
+            .sublist(0, 2),
+      },
     );
+    final india = places.all.places.first;
+    final kochi = india.places.single;
     expect(places.around(files.take(2)), (country: india, city: kochi));
     expect(places.around(files.take(3)), (country: india, city: null));
     expect(places.around(files), (country: null, city: null));

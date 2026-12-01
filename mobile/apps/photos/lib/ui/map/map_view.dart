@@ -65,6 +65,10 @@ class MapView extends StatefulWidget {
   final VoidCallback? onMapGesture;
   final Size markerSize;
   final MapAttributionOptions mapAttributionOptions;
+  static const Epsg3857 exploreCrs = _ExploreMapCrs();
+  static final worldConstraint = CameraConstraint.contain(
+    bounds: LatLngBounds(const LatLng(-90, -180), const LatLng(90, 180)),
+  );
   static const defaultMarkerSize = Size(75, 75);
 
   const MapView({
@@ -143,10 +147,7 @@ class _MapViewState extends State<MapView> {
   void _onMapEvent(MapEvent event) {
     if (event is MapEventNonRotatedSizeChange) {
       final camera = event.camera;
-      final span = camera.size.longestSide;
-      final zoom = span >= camera.crs.scale(camera.zoom)
-          ? camera.crs.zoom(span + 1)
-          : camera.zoom;
+      final zoom = exploreMapMinZoom(camera, camera.zoom);
       if (widget.controller.move(camera.center, zoom)) return;
     }
     if (event is MapEventNonRotatedSizeChange || event is MapEventRotate) {
@@ -164,7 +165,7 @@ class _MapViewState extends State<MapView> {
     final map = FlutterMap(
       mapController: widget.controller,
       options: MapOptions(
-        crs: widget.showControls ? const _ExploreMapCrs() : const Epsg3857(),
+        crs: widget.showControls ? MapView.exploreCrs : const Epsg3857(),
         onTap: widget.onTap != null
             ? (_, _) {
                 widget.onTap!.call();
@@ -181,9 +182,7 @@ class _MapViewState extends State<MapView> {
           enableMultiFingerGestureRace: true,
         ),
         initialZoom: widget.initialZoom,
-        cameraConstraint: CameraConstraint.contain(
-          bounds: LatLngBounds(const LatLng(-90, -180), const LatLng(90, 180)),
-        ),
+        cameraConstraint: MapView.worldConstraint,
         onMapReady: () => _updateFocus(widget.controller.camera),
         onPositionChanged: _onMove,
         onMapEvent: widget.showControls ? _onMapEvent : null,

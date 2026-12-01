@@ -34,15 +34,22 @@ Marker mapMarker(
               MapGalleryTileBadge(size: imageMarker.imageCount),
           ],
         );
-  final size = useRoundedMarker ? PhotoMapMarker.markerSize : markerSize;
-
+  const pin = PhotoMapMarker.markerSize;
+  final diameter = 2 * Offset(pin.width / 2, pin.height).distance;
   return Marker(
-    alignment: Alignment.topCenter,
+    alignment: useRoundedMarker ? Alignment.center : Alignment.topCenter,
     key: key,
-    width: size.width,
-    height: size.height,
+    width: useRoundedMarker ? diameter : markerSize.width,
+    height: useRoundedMarker ? diameter : markerSize.height,
     rotate: useRoundedMarker,
     point: LatLng(imageMarker.latitude, imageMarker.longitude),
-    child: markerChild,
+    child: useRoundedMarker
+        ? Column(
+            children: [
+              Expanded(child: markerChild),
+              const Spacer(),
+            ],
+          )
+        : markerChild,
   );
 }

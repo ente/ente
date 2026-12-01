@@ -11,8 +11,6 @@ import "package:latlong2/latlong.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/location_service.dart" show City, CountryFiles;
-import "package:photos/src/rust/api/location_api.dart"
-    show LocationCityGroup, LocationCoordinate;
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 
 class MapPlace {
@@ -53,14 +51,12 @@ class MapPlace {
     final size = camera.nonRotatedSize;
     final cosine = math.cos(camera.rotationRad).abs();
     final sine = math.sin(camera.rotationRad).abs();
-    final scale =
-        0.55 *
-        math.min(
-          size.width / (width * cosine + height * sine),
-          size.height / (width * sine + height * cosine),
-        );
-    final zoom = math.log(scale) / math.ln2;
-    if (zoom < minZoom && places.isNotEmpty) {
+    final scale = math.min(
+      size.width / (width * cosine + height * sine),
+      size.height / (width * sine + height * cosine),
+    );
+    final zoom = math.log(0.55 * scale) / math.ln2;
+    if (scale < math.pow(2, minZoom) && places.isNotEmpty) {
       return (places.first.fit(camera, minZoom, maxZoom).$1, minZoom);
     }
     if (divided && eastern > 0 && eastern < files.length) {
@@ -82,18 +78,15 @@ class MapPlace {
 
 typedef MapScope = ({MapPlace? country, MapPlace? city});
 
+typedef _CityID = (String, String, double, double);
+
 class MapPlaces {
-  const MapPlaces(
-    this.all,
-    this._countryOf,
-    this._cityOf, [
-    this._cities = const {},
-  ]);
+  const MapPlaces._(this.all, this._countriesOf, this._cityOf, this._cities);
 
   final MapPlace all;
-  final Map<EnteFile, MapPlace> _countryOf;
-  final Map<EnteFile, MapPlace> _cityOf;
-  final Map<(String, String, double, double), List<MapPlace>> _cities;
+  final Map<EnteFile, List<MapPlace>> _countriesOf;
+  final Map<EnteFile, _CityID> _cityOf;
+  final Map<_CityID, List<MapPlace>> _cities;
 
   static Future<MapPlaces> load(List<EnteFile> files, String locale) async =>
       MapPlaces.group(
@@ -117,37 +110,40 @@ class MapPlaces {
       all.places.add(MapPlace(value.name, value.files, id: key));
     }
     all.places.sort(byCount);
-    final countryOf = Map<EnteFile, MapPlace>.identity();
+    final countriesOf = Map<EnteFile, List<MapPlace>>.identity();
     for (final country in all.places) {
+      final only = [country];
       for (final file in country.files) {
-        countryOf[file] = country;
+        final previous = countriesOf[file];
+        countriesOf[file] = previous == null ? only : [...previous, country];
       }
     }
-    final cityOf = Map<EnteFile, MapPlace>.identity();
-    final cityPlaces = <(String, String, double, double), List<MapPlace>>{};
+    final cityOf = Map<EnteFile, _CityID>.identity();
+    final cityPlaces = <_CityID, List<MapPlace>>{};
     for (final MapEntry(:key, :value) in cities.entries) {
+      final id = (key.city, key.country, key.lat, key.lng);
       final byCountry = <MapPlace, List<EnteFile>>{};
       for (final file in value) {
-        final country = countryOf[file];
-        if (country != null) (byCountry[country] ??= []).add(file);
+        final memberships = countriesOf[file];
+        if (memberships == null) continue;
+        cityOf[file] = id;
+        for (final country in memberships) {
+          (byCountry[country] ??= []).add(file);
+        }
       }
       for (final MapEntry(key: country, value: located) in byCountry.entries) {
-        final id = (key.city, key.country, key.lat, key.lng);
         final city = MapPlace(key.city, located, country: country, id: id);
         country.places.add(city);
         (cityPlaces[id] ??= []).add(city);
-        for (final file in located) {
-          cityOf[file] = city;
-        }
       }
     }
     for (final country in all.places) {
       country.places.sort(byCount);
     }
-    return MapPlaces(all, countryOf, cityOf, cityPlaces);
+    return MapPlaces._(all, countriesOf, cityOf, cityPlaces);
   }
 
-  String? cityName(EnteFile file) => _cityOf[file]?.name;
+  String? cityName(EnteFile file) => _cityOf[file]?.$1;
 
   Future<List<MapPlace>> search(String query, String locale) async {
     final countries = await locationService.getFilesByCountry(
@@ -155,19 +151,14 @@ class MapPlaces {
       locale,
       query: query,
     );
-    final cities = await (await locationService.getLocationIndex())
-        ?.groupCities(
-          coordinates: [
-            for (final (_, _, latitude, longitude) in _cities.keys)
-              LocationCoordinate(latitude: latitude, longitude: longitude),
-          ],
-          query: query,
-        );
+    final cities = await locationService.getFilesInCity([
+      for (final places in _cities.values) places.first.files.first,
+    ], query);
     return [
       for (final country in all.places)
         if (countries.containsKey(country.id)) country,
-      for (final LocationCityGroup(:city) in cities ?? const [])
-        ...?_cities[(city.name, city.country, city.latitude, city.longitude)],
+      for (final city in cities.keys)
+        ...?_cities[(city.city, city.country, city.lat, city.lng)],
     ]..sort((a, b) => b.files.length.compareTo(a.files.length));
   }
 
@@ -183,12 +174,19 @@ class MapPlaces {
   }
 
   MapScope around(Iterable<EnteFile> files) {
-    MapPlace? country, city;
+    List<MapPlace>? countries;
+    _CityID? city;
     var first = true;
     for (final file in files) {
-      final here = _countryOf[file];
-      if (here != null && here != (country ??= here)) {
-        return (country: null, city: null);
+      final here = _countriesOf[file];
+      if (here != null) {
+        if (countries == null) {
+          countries = here;
+        } else if (!identical(countries, here) &&
+            !countries.every(here.contains)) {
+          countries = countries.where(here.contains).toList();
+          if (countries.isEmpty) return (country: null, city: null);
+        }
       }
       final place = _cityOf[file];
       if (first) {
@@ -198,7 +196,13 @@ class MapPlaces {
         city = null;
       }
     }
-    return (country: country, city: city?.country == country ? city : null);
+    final country = countries?.singleOrNull;
+    return (
+      country: country,
+      city: _cities[city]
+          ?.where((place) => place.country == country)
+          .firstOrNull,
+    );
   }
 }
 
@@ -244,7 +248,7 @@ class MapPlaceRow extends StatelessWidget {
   final List<EnteFile>? photos;
   final MapSheet? open;
   final ValueChanged<MapSheet> onToggle;
-  final ValueChanged<LatLng> onNearest;
+  final VoidCallback onNearest;
 
   static double _rowHeight(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
@@ -281,8 +285,8 @@ class MapPlaceRow extends StatelessWidget {
     if (empty) {
       title = strings.noPhotosFoundHere;
       if (nearest != null) {
-        final distance =
-            "${number.format(math.max(1, nearest.$3.round()))} ${strings.kiloMeterUnit}";
+        final km = nearest.$3 < 1 ? nearest.$3 : nearest.$3.round();
+        final distance = "${number.format(km)} ${strings.kiloMeterUnit}";
         final place = places?.cityName(nearest.$2);
         subtitle = place == null
             ? strings.nearestPhotosAway(distance: distance)
@@ -449,7 +453,7 @@ class MapPlaceRow extends StatelessWidget {
                 button: true,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => onNearest(nearest.$1),
+                  onTap: onNearest,
                   child: Center(
                     widthFactor: 1,
                     child: Container(
@@ -525,7 +529,9 @@ class _MapPlacesListState extends State<MapPlacesList> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _buildPicker);
+
+  Widget _buildPicker(BuildContext context, BoxConstraints constraints) {
     final strings = context.strings;
     final colors = context.componentColors;
     final safe = MediaQuery.paddingOf(context);
@@ -533,6 +539,15 @@ class _MapPlacesListState extends State<MapPlacesList> {
       Localizations.localeOf(context).toLanguageTag(),
     );
     final results = _results;
+    final rows =
+        results ??
+        [
+          widget.places.all,
+          for (final country in widget.places.all.places) ...[
+            country,
+            if (_expanded.contains(country)) ...country.places,
+          ],
+        ];
     final here = widget.scope.city ?? widget.scope.country;
     Widget count(MapPlace place) => Text(
       number.format(place.files.length),
@@ -541,11 +556,24 @@ class _MapPlacesListState extends State<MapPlacesList> {
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
-    Widget row(MapPlace place, {bool nested = false, String? subtitle}) {
+    Widget row(MapPlace place) {
+      if (place == widget.places.all) {
+        return MenuComponent(
+          title: strings.yourMap,
+          titleBold: true,
+          leading: const HugeIcon(
+            icon: HugeIcons.strokeRoundedGlobe02,
+            size: IconSizes.small,
+          ),
+          trailing: count(place),
+          onTap: () => widget.onPlace(null),
+        );
+      }
+      final nested = results == null && place.country != null;
       final open = _expanded.contains(place);
       final item = MenuComponent(
         title: place.name,
-        subtitle: subtitle,
+        subtitle: results == null ? null : place.country?.name,
         titleBold: !nested,
         titleMaxLines: 1,
         leading: _Cover(place.files.first, size: 36),
@@ -564,6 +592,7 @@ class _MapPlacesListState extends State<MapPlacesList> {
               Semantics(
                 button: true,
                 expanded: open,
+                label: place.name,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => setState(
@@ -597,89 +626,66 @@ class _MapPlacesListState extends State<MapPlacesList> {
 
     return Column(
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            safe.left + Spacing.lg,
-            Spacing.xs,
-            safe.right + Spacing.lg,
-            Spacing.md,
-          ),
-          child: TextInputComponent(
-            hintText: strings.search,
-            prefix: const HugeIcon(
-              icon: HugeIcons.strokeRoundedSearch01,
-              size: IconSizes.small,
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                safe.left + Spacing.lg,
+                Spacing.xs,
+                safe.right + Spacing.lg,
+                Spacing.md,
+              ),
+              child: TextInputComponent(
+                hintText: strings.search,
+                prefix: const HugeIcon(
+                  icon: HugeIcons.strokeRoundedSearch01,
+                  size: IconSizes.small,
+                ),
+                isClearable: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.search,
+                onChanged: _search,
+              ),
             ),
-            isClearable: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: TextInputAction.search,
-            onChanged: _search,
           ),
         ),
         Expanded(
-          child: _AboveKeyboard(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                safe.left + Spacing.lg,
-                0,
-                safe.right + Spacing.lg,
-                safe.bottom + Spacing.lg,
-              ),
-              children: [
-                if (results != null && results.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(Spacing.xl),
-                    child: Text(
-                      strings.noResultsFound,
-                      textAlign: TextAlign.center,
-                      style: TextStyles.body.copyWith(color: colors.textLight),
-                    ),
-                  )
-                else
-                  MenuGroupComponent(
-                    showDividers: true,
-                    items: results != null
-                        ? [
-                            for (final place in results)
-                              row(place, subtitle: place.country?.name),
-                          ]
-                        : [
-                            MenuComponent(
-                              title: strings.yourMap,
-                              titleBold: true,
-                              leading: const HugeIcon(
-                                icon: HugeIcons.strokeRoundedGlobe02,
-                                size: IconSizes.small,
-                              ),
-                              trailing: count(widget.places.all),
-                              onTap: () => widget.onPlace(null),
-                            ),
-                            for (final country in widget.places.all.places) ...[
-                              row(country),
-                              if (_expanded.contains(country))
-                                for (final city in country.places)
-                                  row(city, nested: true),
-                            ],
-                          ],
-                  ),
-              ],
+          child: ListView.separated(
+            padding: EdgeInsets.fromLTRB(
+              safe.left + Spacing.lg,
+              0,
+              safe.right + Spacing.lg,
+              safe.bottom + Spacing.lg,
             ),
+            itemCount: rows.isEmpty ? 1 : rows.length,
+            separatorBuilder: (_, _) => ColoredBox(
+              color: colors.fillLight,
+              child: const DividerComponent(),
+            ),
+            itemBuilder: (context, index) {
+              if (rows.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.all(Spacing.xl),
+                  child: Text(
+                    strings.noResultsFound,
+                    textAlign: TextAlign.center,
+                    style: TextStyles.body.copyWith(color: colors.textLight),
+                  ),
+                );
+              }
+              return MenuGroupComponent(
+                borderRadius: MenuGroupComponent.itemBorderRadius(
+                  index: index,
+                  itemCount: rows.length,
+                ),
+                items: [row(rows[index])],
+              );
+            },
           ),
         ),
       ],
     );
   }
-}
-
-class _AboveKeyboard extends StatelessWidget {
-  const _AboveKeyboard({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: child,
-  );
 }

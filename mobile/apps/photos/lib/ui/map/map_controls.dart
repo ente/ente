@@ -46,6 +46,9 @@ class MapTopControls extends StatelessWidget {
   }
 }
 
+double exploreMapMinZoom(MapCamera camera, double minimum) =>
+    math.max(minimum, camera.crs.zoom(camera.size.longestSide + 1));
+
 class MapExploreZoom extends StatefulWidget {
   const MapExploreZoom({
     required this.controller,
@@ -70,8 +73,11 @@ class _MapExploreZoomState extends State<MapExploreZoom> {
   static const _restWidth = 24.0;
   static const _openWidth = 32.0;
 
+  double get _minZoom =>
+      exploreMapMinZoom(widget.controller.camera, widget.minZoom);
+
   late final _levels = widget.controller.mapEventStream
-      .map((event) => event.camera.zoom)
+      .map((event) => (event.camera.zoom, _minZoom))
       .distinct();
   bool _open = false;
   double _track = 0;
@@ -83,7 +89,7 @@ class _MapExploreZoomState extends State<MapExploreZoom> {
 
   void _moveTo(double level) {
     final camera = widget.controller.camera;
-    final zoom = level.clamp(widget.minZoom, widget.maxZoom);
+    final zoom = level.clamp(_minZoom, widget.maxZoom);
     final focus = widget.focus?.call();
     widget.controller.move(
       focus == null
@@ -100,9 +106,10 @@ class _MapExploreZoomState extends State<MapExploreZoom> {
   }
 
   void _drag(DragUpdateDetails details) {
-    final range = widget.maxZoom - widget.minZoom;
+    final minZoom = _minZoom;
+    final range = widget.maxZoom - minZoom;
     final level = (_dragLevel - details.primaryDelta! / _track * range).clamp(
-      widget.minZoom,
+      minZoom,
       widget.maxZoom,
     );
     if (level.floor() != _dragLevel.floor()) HapticFeedback.selectionClick();
@@ -155,14 +162,12 @@ class _MapExploreZoomState extends State<MapExploreZoom> {
         if (bounds.maxHeight < rest) return const SizedBox.shrink();
         final open = math.min(short ? 128.0 : 184.0, bounds.maxHeight);
         _track = open - 2 * _openWidth;
-        return StreamBuilder<double>(
+        return StreamBuilder<(double, double)>(
           stream: _levels,
-          initialData: widget.controller.camera.zoom,
+          initialData: (widget.controller.camera.zoom, _minZoom),
           builder: (context, snapshot) {
-            final level = snapshot.requireData.clamp(
-              widget.minZoom,
-              widget.maxZoom,
-            );
+            final (zoom, minZoom) = snapshot.requireData;
+            final level = zoom.clamp(minZoom, widget.maxZoom);
             return TweenAnimationBuilder<Size?>(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
@@ -203,8 +208,8 @@ class _MapExploreZoomState extends State<MapExploreZoom> {
                               size: Size.infinite,
                               painter: _ZoomRuler(
                                 level:
-                                    (level - widget.minZoom) /
-                                    (widget.maxZoom - widget.minZoom),
+                                    (level - minZoom) /
+                                    (widget.maxZoom - minZoom),
                                 openness: openness,
                                 intervals: (_track / Spacing.sm).round(),
                                 tick: colors.textLight,
@@ -219,7 +224,7 @@ class _MapExploreZoomState extends State<MapExploreZoom> {
                           ),
                           _stepButton(
                             zoomIn: false,
-                            enabled: level > widget.minZoom,
+                            enabled: level > minZoom,
                             openness: openness,
                           ),
                         ],

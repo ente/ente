@@ -23,8 +23,8 @@ import "package:photos/models/file/file_type.dart";
 import "package:photos/models/gallery_type.dart";
 import "package:photos/models/metadata/file_magic.dart" show editTimeKey;
 import "package:photos/models/selected_files.dart";
-import "package:photos/module/download/thumbnail.dart";
 import "package:photos/services/filter/db_filters.dart";
+import "package:photos/services/search_service.dart";
 import "package:photos/src/rust/api/location_api.dart" show LocationCoordinate;
 import "package:photos/src/rust/api/map_cluster_api.dart";
 import "package:photos/theme/ente_theme.dart";
@@ -135,6 +135,7 @@ class _MapScreenState extends State<MapScreen>
       event,
     ) {
       if (event.message == "FileMetadataChange-$editTimeKey") {
+        SearchService.instance.invalidateFileCaches();
         unawaited(initialize());
       }
     });
@@ -251,7 +252,7 @@ class _MapScreenState extends State<MapScreen>
     final scope = _scopeID;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && scope == _scopeID) {
-        _sendViewportRequest(mapController.camera);
+        _sendViewportRequest(mapController.camera, _invalidateViewport());
       }
     });
   }
@@ -292,17 +293,23 @@ class _MapScreenState extends State<MapScreen>
     visibleImages.value = null;
   }
 
+  int _invalidateViewport() {
+    if (_nearest != null) setState(() => _nearest = null);
+    return ++_viewportRequestID;
+  }
+
   void _updateViewport(MapCamera camera) {
     if (_clusterFlight.isAnimating) return;
+    final requestID = _invalidateViewport();
     _viewportDebouncer.run(() async {
-      _sendViewportRequest(camera);
+      _sendViewportRequest(camera, requestID);
     });
   }
 
-  void _sendViewportRequest(MapCamera camera) {
+  void _sendViewportRequest(MapCamera camera, int requestID) {
     final clusterer = _mapClusterer;
     if (clusterer == null) return;
-    unawaited(_clusterViewport(clusterer, camera, ++_viewportRequestID));
+    unawaited(_clusterViewport(clusterer, camera, requestID));
   }
 
   Future<void> _clusterViewport(
@@ -390,7 +397,6 @@ class _MapScreenState extends State<MapScreen>
           markers.add(marker);
         }
       }
-      covers.forEach(preloadThumbnail);
     }
     setState(() {
       if (found) _nearest = null;
@@ -418,10 +424,27 @@ class _MapScreenState extends State<MapScreen>
     await _flyTo(target.center, target.zoom);
   }
 
-  void _goToNearest(LatLng point) {
+  void _goToNearest() {
+    final nearest = _nearest;
+    if (nearest == null) return;
     HapticFeedback.lightImpact();
     _onMapGesture();
-    unawaited(_flyTo(point, max(mapController.camera.zoom, _placeZoom)));
+    final camera = mapController.camera;
+    final zoom = max(camera.zoom, _placeZoom);
+    final point = nearest.$1;
+    final target = MapView.worldConstraint.constrain(
+      camera.withPosition(center: point, zoom: zoom),
+    );
+    final view = target == null ? null : _galleryCamera(target);
+    if (view != null &&
+        view.visibleBounds.contains(point) &&
+        (Offset.zero & view.nonRotatedSize).contains(
+          view.latLngToScreenOffset(point),
+        )) {
+      unawaited(_flyTo(point, zoom));
+    } else {
+      unawaited(_openPhoto(null, nearest.$2));
+    }
   }
 
   void _showPlace(MapPlace? place) {
@@ -440,7 +463,7 @@ class _MapScreenState extends State<MapScreen>
     final camera = mapController.camera;
     final (center, zoom) = (place ?? places.all).fit(
       _galleryCamera(camera),
-      max(minZoom, camera.crs.zoom(camera.size.longestSide + 1)),
+      exploreMapMinZoom(camera, minZoom),
       _cityZoom,
     );
     unawaited(_flyTo(center, zoom));
@@ -449,7 +472,10 @@ class _MapScreenState extends State<MapScreen>
   Future<void> _flyTo(LatLng center, double zoom) async {
     final start = mapController.camera;
     _viewportDebouncer.cancelDebounceTimer();
-    _sendViewportRequest(start.withPosition(center: center, zoom: zoom));
+    _sendViewportRequest(
+      start.withPosition(center: center, zoom: zoom),
+      _invalidateViewport(),
+    );
     const rho = 1.42;
     double cosh(double x) => (exp(x) + exp(-x)) / 2;
     double sinh(double x) => (exp(x) - exp(-x)) / 2;
@@ -507,10 +533,10 @@ class _MapScreenState extends State<MapScreen>
     }
     if (!mounted) return;
     _viewportDebouncer.cancelDebounceTimer();
-    _sendViewportRequest(mapController.camera);
+    _sendViewportRequest(mapController.camera, _invalidateViewport());
   }
 
-  Future<void> _openPhoto(BuildContext pinContext, EnteFile file) async {
+  Future<void> _openPhoto(BuildContext? pinContext, EnteFile file) async {
     final clusterer = _mapClusterer;
     if (_openingPhoto || clusterer == null || _selectedFiles.files.isNotEmpty) {
       return;
@@ -570,7 +596,9 @@ class _MapScreenState extends State<MapScreen>
           GalleryPhotoPageRoute<void>(
             page: page,
             tag: prefix + file.tag,
-            sourceImage: pinContext.mounted ? imageFromHero(pinContext) : null,
+            sourceImage: pinContext != null && pinContext.mounted
+                ? imageFromHero(pinContext)
+                : null,
             disableAnimations: MediaQuery.disableAnimationsOf(context),
           ),
         );
@@ -746,12 +774,6 @@ class _MapScreenState extends State<MapScreen>
     setState(() => _galleryEntry = history);
   }
 
-  void _openGallery() {
-    if (!_sheetController.isAttached) return;
-    _collapsingSheet = false;
-    _moveSheet(_placesOpen ? _placesExtent : _openExtent);
-  }
-
   void _toggleSheet(MapSheet sheet) {
     final places = sheet == MapSheet.places;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -759,8 +781,11 @@ class _MapScreenState extends State<MapScreen>
       _galleryEntry!.remove();
       return;
     }
+    if (places && _selectedFiles.files.isNotEmpty) _selectedFiles.clearAll();
     if (_placesOpen != places) setState(() => _placesOpen = places);
-    _openGallery();
+    if (!_sheetController.isAttached) return;
+    _collapsingSheet = false;
+    _moveSheet(places ? _placesExtent : _openExtent);
   }
 
   void _closeGallery() {
@@ -780,7 +805,6 @@ class _MapScreenState extends State<MapScreen>
   }
 
   void _moveSheet(double extent) {
-    if (!_sheetController.isAttached) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       _sheetController.jumpTo(extent);
     } else {
@@ -804,7 +828,7 @@ class _MapScreenState extends State<MapScreen>
       color: colorScheme.backgroundColour,
       child: Scaffold(
         backgroundColor: colorScheme.backgroundColour,
-        resizeToAvoidBottomInset: false,
+        resizeToAvoidBottomInset: _placesOpen,
         body: LayoutBuilder(
           builder: (context, bounds) {
             final barHeight = MapPlaceRow.heightOf(context);
@@ -899,7 +923,7 @@ class _MapScreenState extends State<MapScreen>
                       builder: (context, images, _) => MapPlaceRow(
                         places: places,
                         scope: _target ?? _scope,
-                        nearest: _nearest,
+                        nearest: _clusterFlight.isAnimating ? null : _nearest,
                         photos: images,
                         open: !galleryOpen
                             ? null

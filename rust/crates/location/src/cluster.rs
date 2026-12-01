@@ -290,7 +290,6 @@ impl MapClusterer {
             view.bounds = GeoBounds::new(90.0, -90.0, east, west)?;
             view.markers.min_x = -world_size / 2.0;
             view.markers.max_x = world_size / 2.0;
-            // At either map edge photos across the date line are buffered behind the visible covers.
             let groups = cache.date_line[usize::from(western)].get_or_insert_with(|| {
                 self.cluster(view, &[])
                     .marker_groups
@@ -301,7 +300,6 @@ impl MapClusterer {
             });
             let id = nearest.group.item_index;
             nearest.group = *groups.entry(id).or_insert_with(|| {
-                // Keep the selected cover when visible-photo priority would replace it.
                 self.cluster(view, &[id])
                     .marker_groups
                     .into_iter()
