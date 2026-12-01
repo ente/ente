@@ -17,13 +17,13 @@ private enum WatchStyle {
   static let track = Color(white: 62 / 255)
 }
 
+private enum Route: Hashable { case search, tags }
+
 private struct WatchHome: View {
   @ObservedObject var companion: WatchCompanion
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.isLuminanceReduced) private var dimmed
   @AppStorage(WatchCompanion.selectedTagKey) private var selectedTag: String?
-  @AppStorage("hideCodes") private var hideCodes = false
-  @State private var searchText = ""
 
   private var visible: Bool { scenePhase == .active && !dimmed }
 
@@ -32,21 +32,8 @@ private struct WatchHome: View {
   }
 
   private var filteredEntries: [Entry] {
-    let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-    return companion.entries.filter { entry in
-      let matchesTag = selectedTag == nil || entry.tags.contains(selectedTag!)
-      let matchesSearch =
-        query.isEmpty
-        || entry.issuer.localizedCaseInsensitiveContains(query)
-        || entry.account.localizedCaseInsensitiveContains(query)
-        || entry.tags.contains { $0.localizedCaseInsensitiveContains(query) }
-      return matchesTag && matchesSearch
-    }
-  }
-
-  private var sharedPeriod: Int? {
-    let periods = Set(filteredEntries.map(\.period))
-    return hideCodes || periods.count != 1 ? nil : periods.first
+    guard let selectedTag else { return companion.entries }
+    return companion.entries.filter { $0.tags.contains(selectedTag) }
   }
 
   var body: some View {
@@ -71,27 +58,7 @@ private struct WatchHome: View {
           } else if companion.entries.isEmpty {
             Text("No accounts yet. Add one in Ente Auth on your iPhone.")
           }
-          if !availableTags.isEmpty {
-            TagFilterBar(tags: availableTags, selectedTag: $selectedTag)
-              .listRowInsets(EdgeInsets())
-              .listRowBackground(Color.clear)
-          }
-          ForEach(filteredEntries) { entry in
-            if hideCodes {
-              EntryRowLink(entry: entry, code: nil, remaining: nil, showsBar: false)
-            } else {
-              TimelineView(
-                .periodic(
-                  from: Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970)), by: 1)
-              ) { timeline in
-                let seconds = Int(floor(timeline.date.timeIntervalSince1970))
-                let remaining = entry.period - seconds % entry.period
-                let code = try? entry.code(at: timeline.date)
-                EntryRowLink(
-                  entry: entry, code: code, remaining: remaining, showsBar: sharedPeriod == nil)
-              }
-            }
-          }
+          ForEach(filteredEntries) { EntryRow(entry: $0) }
           if companion.status.enrollment != nil || companion.issue == .syncFailed {
             NavigationLink {
               if visible { WatchManagement(companion: companion) } else { hiddenCodes }
@@ -101,21 +68,33 @@ private struct WatchHome: View {
           }
         }
       }
-      .padding(.horizontal, sharedPeriod == nil ? 0 : 5)
-      .containerBackground(for: .navigation) {
-        if visible, let period = sharedPeriod {
-          TimelineView(
-            .periodic(from: Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970)), by: 1)
-          ) { timeline in
-            let remaining = period - Int(floor(timeline.date.timeIntervalSince1970)) % period
-            Countdown(
-              shape: ScreenEdge(), progress: Double(remaining) / Double(period),
-              tint: remaining <= 5 ? WatchStyle.warning : WatchStyle.accent)
+      .navigationTitle(visible ? selectedTag ?? "Ente Auth" : "Ente Auth")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        if !companion.entries.isEmpty {
+          ToolbarItem(placement: .topBarLeading) {
+            NavigationLink(value: Route.search) {
+              Label("Search", systemImage: "magnifyingglass")
+            }
+          }
+        }
+        if !availableTags.isEmpty {
+          ToolbarItem(placement: .topBarTrailing) {
+            NavigationLink(value: Route.tags) {
+              Label("Tags", systemImage: "tag")
+            }
+            .tint(selectedTag == nil ? nil : WatchStyle.accent)
           }
         }
       }
-      .searchable(text: visible ? $searchText : .constant(""))
-      .navigationTitle("Ente Auth")
+      .navigationDestination(for: Route.self) { route in
+        switch route {
+        case .search:
+          if visible { EntrySearch(entries: companion.entries) } else { hiddenCodes }
+        case .tags:
+          TagPicker(tags: availableTags, selectedTag: $selectedTag)
+        }
+      }
       .navigationDestination(for: String.self) { id in
         if visible, let entry = companion.entries.first(where: { $0.id == id }) {
           CodeDetail(entry: entry)
@@ -147,44 +126,76 @@ private struct WatchHome: View {
   }
 }
 
-private struct TagFilterBar: View {
-  let tags: [String]
-  @Binding var selectedTag: String?
+private struct EntrySearch: View {
+  let entries: [Entry]
+  @State private var query = ""
 
-  var body: some View {
-    ScrollViewReader { proxy in
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 4) {
-          tagButton(title: "All", isSelected: selectedTag == nil) { selectedTag = nil }
-            .id(String?.none)
-          ForEach(tags, id: \.self) { tag in
-            tagButton(title: tag, isSelected: selectedTag == tag) {
-              selectedTag = selectedTag == tag ? nil : tag
-            }
-            .id(String?.some(tag))
-          }
-        }
-        .padding(.vertical, 2)
-      }
-      .onChange(of: selectedTag) { _, tag in
-        withAnimation { proxy.scrollTo(tag, anchor: .center) }
-      }
+  private var results: [Entry] {
+    let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { return [] }
+    return entries.filter { entry in
+      entry.issuer.localizedCaseInsensitiveContains(query)
+        || entry.account.localizedCaseInsensitiveContains(query)
+        || entry.tags.contains { $0.localizedCaseInsensitiveContains(query) }
     }
   }
 
-  private func tagButton(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View
-  {
-    Button(action: action) {
-      Text(title)
-        .font(.footnote.weight(.medium))
-        .lineLimit(1)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
-        .background(isSelected ? WatchStyle.accent : Color.white.opacity(0.18), in: Capsule())
-        .contentShape(Capsule())
+  var body: some View {
+    List {
+      TextField("Search", text: $query)
+      ForEach(results) { EntryRow(entry: $0) }
     }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(isSelected ? .isSelected : [])
+    .navigationTitle("Search")
+  }
+}
+
+private struct TagPicker: View {
+  let tags: [String]
+  @Binding var selectedTag: String?
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    List {
+      option("All", tag: nil)
+      ForEach(tags, id: \.self) { option($0, tag: $0) }
+    }
+    .navigationTitle("Tags")
+  }
+
+  private func option(_ title: String, tag: String?) -> some View {
+    Button {
+      selectedTag = tag
+      dismiss()
+    } label: {
+      HStack {
+        Text(title).lineLimit(1)
+        Spacer()
+        if selectedTag == tag {
+          Image(systemName: "checkmark").foregroundStyle(WatchStyle.accent)
+        }
+      }
+    }
+    .accessibilityAddTraits(selectedTag == tag ? .isSelected : [])
+  }
+}
+
+private struct EntryRow: View {
+  let entry: Entry
+  @AppStorage("hideCodes") private var hideCodes = false
+
+  var body: some View {
+    if hideCodes {
+      EntryRowLink(entry: entry, code: nil, remaining: nil)
+    } else {
+      TimelineView(
+        .periodic(from: Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970)), by: 1)
+      ) { timeline in
+        let seconds = Int(floor(timeline.date.timeIntervalSince1970))
+        let remaining = entry.period - seconds % entry.period
+        let code = try? entry.code(at: timeline.date)
+        EntryRowLink(entry: entry, code: code, remaining: remaining)
+      }
+    }
   }
 }
 
@@ -192,7 +203,6 @@ private struct EntryRowLink: View {
   let entry: Entry
   let code: String?
   let remaining: Int?
-  let showsBar: Bool
 
   var body: some View {
     NavigationLink(value: entry.id) {
@@ -217,14 +227,12 @@ private struct EntryRowLink: View {
             .foregroundStyle(isWarning ? WatchStyle.warning : .primary)
             .environment(\.layoutDirection, .leftToRight)
             .privacySensitive()
-          if showsBar {
-            Countdown(
-              shape: BarLine(), progress: Double(remaining) / Double(entry.period),
-              tint: isWarning ? WatchStyle.warning : WatchStyle.accent
-            )
-            .frame(height: 4)
-            .padding(.vertical, 4)
-          }
+          Countdown(
+            shape: BarLine(), progress: Double(remaining) / Double(entry.period),
+            tint: isWarning ? WatchStyle.warning : WatchStyle.accent
+          )
+          .frame(height: 4)
+          .padding(.vertical, 4)
         }
       }
     }
