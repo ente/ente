@@ -316,6 +316,28 @@ func (repo *ObjectRepository) GetObjectUploadBucket(ctx context.Context, objectK
 	return bucket.String, nil
 }
 
+func (repo *ObjectRepository) GetCollectionObjectUploadBucket(ctx context.Context, objectKey string, userID int64, collectionID int64, anonUserID *string) (string, error) {
+	var bucket sql.NullString
+	err := repo.DB.QueryRowContext(ctx, `SELECT ok.datacenters[1] FROM object_keys ok
+		JOIN files f ON f.file_id = ok.file_id
+		JOIN collection_files cf ON cf.file_id = ok.file_id
+		WHERE ok.object_key = $1
+			AND f.owner_id = $2
+			AND ok.is_deleted = false
+			AND cf.collection_id = $3
+			AND cf.is_deleted = false
+			AND cf.action IS DISTINCT FROM $4
+			AND (cf.moderation_status IS DISTINCT FROM $5 OR cf.anon_user_id = $6)`,
+		objectKey, userID, collectionID, ente.ActionRemove, ente.ModerationPending, anonUserID).Scan(&bucket)
+	if err != nil {
+		return "", stacktrace.Propagate(err, "")
+	}
+	if !bucket.Valid || bucket.String == "" {
+		return "", ente.NewBadRequestWithMessage("object upload bucket not found")
+	}
+	return bucket.String, nil
+}
+
 func (repo *ObjectRepository) RemoveDataCenterFromObject(objectKey string, datacenter string) error {
 	_, err := repo.DB.Exec(`UPDATE object_keys SET datacenters = array_remove(datacenters, $1) WHERE object_key = $2`,
 		datacenter, objectKey)

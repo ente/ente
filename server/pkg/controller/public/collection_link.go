@@ -117,7 +117,7 @@ func (c *CollectionLinkController) CreateFile(ctx *gin.Context, file ente.File, 
 		file.ModerationStatus = &pending
 		file.AnonUserID = anonUserID
 	}
-	createdFile, err := c.FileController.Create(ctx, collectionOwnerID, file, ctx.Request.UserAgent(), app)
+	createdFile, err := c.FileController.CreatePublicCollectionFile(ctx, collectionOwnerID, file, ctx.Request.UserAgent(), app)
 	if err != nil {
 		return ente.File{}, stacktrace.Propagate(err, "")
 	}

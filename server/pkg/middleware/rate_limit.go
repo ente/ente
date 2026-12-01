@@ -232,7 +232,7 @@ func globalRateLimitKey(reqPath string) string {
 }
 
 func (r *RateLimitMiddleware) getRateLimitKey(c *gin.Context, reqPath string) (string, rateLimitScope) {
-	if !isPublicCollectionUploadURLPath(reqPath) {
+	if !isPublicCollectionUploadPath(reqPath) {
 		return fmt.Sprintf("%s-%s", network.GetClientIP(c), reqPath), rateLimitScopeIP
 	}
 	value, ok := c.Get(auth.PublicAccessKey)
@@ -248,9 +248,10 @@ func (r *RateLimitMiddleware) getRateLimitKey(c *gin.Context, reqPath string) (s
 	return fmt.Sprintf("collection:%d-%s", accessContext.CollectionID, reqPath), rateLimitScopeCollection
 }
 
-func isPublicCollectionUploadURLPath(reqPath string) bool {
+func isPublicCollectionUploadPath(reqPath string) bool {
 	return reqPath == "/public-collection/upload-url" ||
-		reqPath == "/public-collection/multipart-upload-url"
+		reqPath == "/public-collection/multipart-upload-url" ||
+		reqPath == "/public-collection/file"
 }
 
 func isAuthenticatedUploadURLPath(reqPath string) bool {
@@ -326,7 +327,7 @@ func (r *RateLimitMiddleware) getLimiter(reqPath string, reqMethod string) *limi
 	if reqPath == "/files/data/multipart-preview-upload-url" {
 		return r.limit10ReqPerMin
 	}
-	if isPublicCollectionUploadURLPath(reqPath) {
+	if isPublicCollectionUploadPath(reqPath) {
 		return r.limit250ReqPerMin
 	}
 	if reqPath == "/collections/share/bulk" ||
