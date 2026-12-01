@@ -23,10 +23,7 @@ export const fetchPublicAlbumsUploadURLWithMetadata = async (
     credentials: PublicAlbumsCredentials,
 ) => {
     const headers = new Headers(
-        authenticatedPublicAlbumsRequestHeaders({
-            ...credentials,
-            anonUserToken: undefined,
-        }),
+        authenticatedPublicAlbumsRequestHeaders(credentials),
     );
     headers.set("Content-Type", "application/json");
     const res = await fetch(
@@ -50,10 +47,7 @@ export const fetchPublicAlbumsMultipartUploadURLsWithMetadata = async (
     credentials: PublicAlbumsCredentials,
 ) => {
     const headers = new Headers(
-        authenticatedPublicAlbumsRequestHeaders({
-            ...credentials,
-            anonUserToken: undefined,
-        }),
+        authenticatedPublicAlbumsRequestHeaders(credentials),
     );
     headers.set("Content-Type", "application/json");
     const res = await fetch(
