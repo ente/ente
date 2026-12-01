@@ -479,6 +479,37 @@ export const pinCGroup = async (cgroup: CGroup) =>
 export const unpinCGroup = async (cgroup: CGroup) =>
     setCGroupPinned(cgroup, false);
 
+const setCGroupHidden = async (cgroup: CGroup, isHidden: boolean) => {
+    await updateOrCreateUserEntities(
+        "cgroup",
+        [{ ...cgroup, data: { ...cgroup.data, isHidden } }],
+        await ensureMasterKeyFromSession(),
+    );
+    return mlSync("set-cgroup-hidden");
+};
+
+/**
+ * Ignore a named person, keeping their name and assigned faces so that the
+ * ignore can later be undone with {@link unignoreCGroup}.
+ */
+export const ignoreCGroup = async (cgroup: CGroup) =>
+    setCGroupHidden(cgroup, true);
+
+/**
+ * Undo an ignore.
+ *
+ * A named person is shown again by clearing the hidden flag. A cgroup without a
+ * usable name only exists to record the ignore (see {@link ignoreCluster}), so
+ * it is deleted instead.
+ */
+export const unignoreCGroup = async (cgroup: CGroup) => {
+    const name = cgroup.data.name?.trim();
+    if (name && name != "(hidden)" && name != "(ignored)") {
+        return setCGroupHidden(cgroup, false);
+    }
+    return deleteCGroup(cgroup);
+};
+
 export interface ManualPersonAssignmentResult {
     addedFileIDs: number[];
     alreadyAssignedFileIDs: number[];

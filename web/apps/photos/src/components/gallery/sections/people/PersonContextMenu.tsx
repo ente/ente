@@ -17,6 +17,7 @@ import { useModalVisibility } from "ente-base/components/utils/modal";
 import { useBaseContext } from "ente-base/context";
 import {
     deleteCGroup,
+    ignoreCGroup,
     ignoreCluster,
     pinCGroup,
     renameCGroup,
@@ -84,6 +85,20 @@ export const PersonContextMenu: React.FC<PersonContextMenuProps> = ({
                 icon: person.isPinned ? PinOffIcon : PinIcon,
                 onClick: () =>
                     void (person.isPinned ? handleUnpin : handlePin)(),
+            },
+            {
+                label: t("ignore"),
+                icon: UserBlock01Icon,
+                onClick: () =>
+                    showMiniDialog({
+                        title: t("ignore_person_confirm"),
+                        message: t("ignore_person_confirm_message"),
+                        continue: {
+                            text: t("ignore"),
+                            color: "primary",
+                            action: () => ignoreCGroup(cgroup),
+                        },
+                    }),
             },
             {
                 label: t("reset"),
