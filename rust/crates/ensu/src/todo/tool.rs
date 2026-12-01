@@ -70,21 +70,18 @@ pub(crate) fn apply<B: Backend, T: BackendTx>(
     } else {
         Vec::new()
     };
-    for after in prepared.changes.iter().filter_map(|change| {
-        change
-            .before
-            .is_none()
-            .then_some(change.after.as_ref())
-            .flatten()
-    }) {
+    for after in prepared
+        .changes
+        .iter()
+        .filter(|change| change.before.is_none())
+        .filter_map(|change| change.after.as_ref())
+    {
         let key = matching::save_key(&after.title, after.due_at_ms);
         let has_key =
             |todo: &Todo| todo.is_open() && matching::save_key(&todo.title, todo.due_at_ms) == key;
-        if live_todos
-            .iter()
-            .filter(|todo| has_key(todo))
-            .any(|todo| !captured.iter().any(|old| old.id == todo.id && has_key(old)))
-        {
+        if live_todos.iter().any(|todo| {
+            has_key(todo) && !captured.iter().any(|old| old.id == todo.id && has_key(old))
+        }) {
             return Err(Error::ConversationChanged);
         }
     }

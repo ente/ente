@@ -343,18 +343,6 @@ mod tests {
     }
 
     #[test]
-    fn a_valid_checkpoint_is_restored_then_trimmed() {
-        let (mut cache, mut kv) = hybrid_cache();
-        assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 2, 3, 9]), None), 2);
-        assert_eq!(
-            kv.operations,
-            [Operation::Restore(2), Operation::RemoveFrom(2)]
-        );
-        assert_eq!(cache.tokens(), tokens(&[1, 2]));
-        assert_eq!(cache.checkpoint_count(), 1);
-    }
-
-    #[test]
     fn a_checkpoint_beyond_the_common_prefix_is_never_used() {
         let (mut cache, mut kv) = hybrid_cache();
         assert_eq!(cache.prepare(&mut kv, &tokens(&[1, 9, 2]), None), 0);
@@ -447,6 +435,8 @@ mod tests {
             kv.operations,
             [Operation::Restore(3), Operation::RemoveFrom(3)]
         );
+        assert_eq!(cache.tokens(), tokens(&[1, 2, 3]));
+        assert_eq!(cache.checkpoint_count(), 3);
     }
 
     #[test]

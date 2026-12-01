@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use llama_cpp_2::model::{LlamaChatMessage, LlamaChatTemplate, LlamaModel};
 
 use super::tools::{Format, Specials, ToolRequest};
@@ -16,16 +18,10 @@ const QWEN_SHA256: [u8; 32] = [
     0x77, 0xf4, 0x3b, 0xe7, 0x54, 0xa9, 0x4e, 0x27, 0x25, 0xa5, 0x8c, 0x4e, 0x16, 0xd2, 0xed, 0x67,
 ];
 
-#[derive(Default)]
-pub(super) struct TextMarks {
-    pub(super) turn_start: Option<usize>,
-    pub(super) turn_end: Option<usize>,
-}
-
 pub(super) struct Prompt {
     pub(super) text: String,
     pub(super) native_format: Option<Format>,
-    pub(super) marks: TextMarks,
+    pub(super) last_user_turn: Option<Range<usize>>,
 }
 
 pub(super) fn supports_tools(model: &LlamaModel) -> bool {
@@ -76,7 +72,7 @@ pub(super) fn build_prompt(
             return Ok(Prompt {
                 text,
                 native_format: None,
-                marks: TextMarks::default(),
+                last_user_turn: None,
             });
         }
     }
@@ -100,7 +96,7 @@ pub(super) fn build_prompt(
         String::from_utf8(vocab.token_to_piece(token, true, None))
             .map_err(|err| Error::InvalidInput(format_error("Invalid special token", err)))
     };
-    let (text, marks) = render(
+    let (text, last_user_turn) = render(
         &source,
         &special_token(vocab.bos())?,
         &special_token(vocab.eos())?,
@@ -110,7 +106,7 @@ pub(super) fn build_prompt(
     Ok(Prompt {
         text,
         native_format: format,
-        marks,
+        last_user_turn,
     })
 }
 
@@ -157,7 +153,7 @@ fn render(
     eos: &str,
     messages: &[ChatMessage],
     add_assistant: bool,
-) -> Result<(String, TextMarks), Error> {
+) -> Result<(String, Option<Range<usize>>), Error> {
     if [source, bos, eos].iter().any(|value| value.contains('\0')) {
         return Err(Error::InvalidInput(
             "Invalid template input: embedded NUL".to_owned(),
@@ -166,20 +162,19 @@ fn render(
     match Template::identify(source)? {
         Template::ChatMl => {
             let mut prompt = String::new();
-            let mut marks = TextMarks::default();
+            let mut last_user_turn = None;
             for message in messages {
-                if role(message) == "user" {
-                    marks.turn_start = Some(prompt.len());
-                }
-                chatml_turn(&mut prompt, role(message), &message.content);
-                if role(message) == "user" {
-                    marks.turn_end = Some(prompt.len());
+                let speaker = role(message);
+                let start = prompt.len();
+                chatml_turn(&mut prompt, speaker, &message.content);
+                if speaker == "user" {
+                    last_user_turn = Some(start..prompt.len());
                 }
             }
             if add_assistant {
                 prompt.push_str("<|im_start|>assistant\n");
             }
-            Ok((prompt, marks))
+            Ok((prompt, last_user_turn))
         }
         Template::Native(Format::Lfm) => Ok(render_lfm(bos, messages, add_assistant)),
         Template::Native(Format::Gemma) => Ok(render_gemma(bos, messages, add_assistant)),
@@ -214,9 +209,13 @@ fn template_error(message: &str) -> Error {
     }
 }
 
-fn render_lfm(bos: &str, mut messages: &[ChatMessage], add_assistant: bool) -> (String, TextMarks) {
+fn render_lfm(
+    bos: &str,
+    mut messages: &[ChatMessage],
+    add_assistant: bool,
+) -> (String, Option<Range<usize>>) {
     let mut prompt = bos.to_owned();
-    let mut marks = TextMarks::default();
+    let mut last_user_turn = None;
     if let Some(first) = messages.first()
         && role(first) == "system"
     {
@@ -229,7 +228,8 @@ fn render_lfm(bos: &str, mut messages: &[ChatMessage], add_assistant: bool) -> (
         .iter()
         .rposition(|message| role(message) == "assistant");
     for (index, message) in messages.iter().enumerate() {
-        let content = if role(message) == "assistant" && Some(index) != last_assistant {
+        let speaker = role(message);
+        let content = if speaker == "assistant" && Some(index) != last_assistant {
             message
                 .content
                 .rsplit_once("</think>")
@@ -237,27 +237,25 @@ fn render_lfm(bos: &str, mut messages: &[ChatMessage], add_assistant: bool) -> (
         } else {
             &message.content
         };
-        if role(message) == "user" {
-            marks.turn_start = Some(prompt.len());
-        }
-        chatml_turn(&mut prompt, role(message), content);
-        if role(message) == "user" {
-            marks.turn_end = Some(prompt.len());
+        let start = prompt.len();
+        chatml_turn(&mut prompt, speaker, content);
+        if speaker == "user" {
+            last_user_turn = Some(start..prompt.len());
         }
     }
     if add_assistant {
         prompt.push_str("<|im_start|>assistant\n");
     }
-    (prompt, marks)
+    (prompt, last_user_turn)
 }
 
 fn render_gemma(
     bos: &str,
     mut messages: &[ChatMessage],
     add_assistant: bool,
-) -> (String, TextMarks) {
+) -> (String, Option<Range<usize>>) {
     let mut prompt = bos.to_owned();
-    let mut marks = TextMarks::default();
+    let mut last_user_turn = None;
     if let Some(first) = messages.first()
         && role(first) == "system"
     {
@@ -279,9 +277,7 @@ fn render_gemma(
             }
             continue;
         }
-        if current_role == "user" {
-            marks.turn_start = Some(prompt.len());
-        }
+        let start = prompt.len();
         let rendered_role = if current_role == "assistant" {
             "model"
         } else {
@@ -310,20 +306,20 @@ fn render_gemma(
             prompt.push_str("<turn|>\n");
         }
         if current_role == "user" {
-            marks.turn_end = Some(prompt.len());
+            last_user_turn = Some(start..prompt.len());
         }
         previous_role = Some(current_role);
     }
     if add_assistant && messages.last().is_none_or(|last| role(last) != "tool") {
         prompt.push_str("<|turn>model\n");
     }
-    (prompt, marks)
+    (prompt, last_user_turn)
 }
 
 fn render_qwen(
     messages: &[ChatMessage],
     add_assistant: bool,
-) -> Result<(String, TextMarks), Error> {
+) -> Result<(String, Option<Range<usize>>), Error> {
     if messages.is_empty() {
         return Err(template_error("No messages provided."));
     }
@@ -337,12 +333,10 @@ fn render_qwen(
         })
         .ok_or_else(|| template_error("No user query found in messages."))?;
     let mut prompt = String::new();
-    let mut marks = TextMarks::default();
+    let mut last_user_turn = None;
     for (index, message) in messages.iter().enumerate() {
         let content = trim(&message.content);
-        if index == last_query {
-            marks.turn_start = Some(prompt.len());
-        }
+        let start = prompt.len();
         match role(message) {
             "system" if index == 0 => chatml_turn(&mut prompt, "system", content),
             "system" => return Err(template_error("System message must be at the beginning.")),
@@ -388,13 +382,13 @@ fn render_qwen(
             _ => return Err(template_error("Unexpected message role.")),
         }
         if index == last_query {
-            marks.turn_end = Some(prompt.len());
+            last_user_turn = Some(start..prompt.len());
         }
     }
     if add_assistant {
         prompt.push_str("<|im_start|>assistant\n<think>\n\n</think>\n\n");
     }
-    Ok((prompt, marks))
+    Ok((prompt, last_user_turn))
 }
 
 #[cfg(test)]
@@ -438,9 +432,9 @@ mod tests {
                 "<|im_end|>\n",
             ),
         ];
-        for ((text, marks), header, close) in alternatives {
+        for ((text, last_user_turn), header, close) in alternatives {
             assert_eq!(
-                &text[marks.turn_start.unwrap()..marks.turn_end.unwrap()],
+                &text[last_user_turn.unwrap()],
                 format!("{header}Current question{close}")
             );
         }
@@ -448,9 +442,9 @@ mod tests {
             ChatMessage::new("user", "Current question"),
             ChatMessage::new("user", "<tool_response>Wrapped response</tool_response>"),
         ];
-        let (text, marks) = render_qwen(&wrapped, true).unwrap();
+        let (text, last_user_turn) = render_qwen(&wrapped, true).unwrap();
         assert_eq!(
-            &text[marks.turn_start.unwrap()..marks.turn_end.unwrap()],
+            &text[last_user_turn.unwrap()],
             "<|im_start|>user\nCurrent question<|im_end|>\n"
         );
     }

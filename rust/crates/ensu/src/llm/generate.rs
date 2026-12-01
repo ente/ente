@@ -921,7 +921,7 @@ pub(super) fn generate_pass(
                 tool_request.as_ref(),
                 context.specials.get_or_init(|| vocab::specials(ctx.model)),
             )?;
-            let marks = built.marks;
+            let last_user_turn = built.last_user_turn;
             let prompt = built.text;
             let mut banned = Vec::new();
             if let Some(format) = built.native_format
@@ -988,12 +988,11 @@ pub(super) fn generate_pass(
                     return Err(Error::InvalidInput("Context batch size is 0".to_string()));
                 }
 
-                let locate = |mark: Option<usize>| {
-                    mark.filter(|_| ctx.can_checkpoint_partially())
-                        .and_then(|at| token_mark(ctx.model, &prompt, &prompt_tokens, at))
-                };
-                let turn_start = locate(marks.turn_start);
-                let turn_end = locate(marks.turn_end);
+                let locate = |at| token_mark(ctx.model, &prompt, &prompt_tokens, at);
+                let (turn_start, turn_end) = last_user_turn
+                    .filter(|_| ctx.can_checkpoint_partially())
+                    .map(|turn| (locate(turn.start), locate(turn.end)))
+                    .unwrap_or_default();
                 let keep = prompt_cache.prepare(ctx.get_mut()?, &prompt_tokens, turn_start);
                 prompt_cache.release_on_low_memory(ctx.available_memory());
                 let allow_gpu = !cfg!(target_os = "ios")

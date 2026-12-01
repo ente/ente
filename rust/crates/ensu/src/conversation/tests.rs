@@ -367,28 +367,32 @@ fn fits_without_inference_and_reuses_saved_memory_after_restore() {
     assert!(prompt_tokens <= 1280);
     assert_eq!(messages.last().unwrap().content, "What is pending?");
     assert!(messages[1].content.contains("Keep data offline"));
-    let mut expanded = Preparation::new(
-        Uuid::from_u128(100),
-        history.clone(),
-        "System".into(),
-        "What is pending?".into(),
-        8192,
-        1024,
-        state.clone(),
-    )
-    .unwrap();
-    let PreparationResult {
-        messages,
-        prompt_tokens,
-        ..
-    } = expanded.run(&mut fresh).unwrap();
-    assert_eq!(messages[0].content, "System");
-    assert!(messages[1].content.contains("Keep data offline"));
-    assert_eq!(messages.len(), history.len() - expanded.covered() + 3);
-    assert_eq!(prompt_tokens, fresh.measure(&messages, None).unwrap());
-    assert_eq!(expanded.state(), state.as_ref());
-    assert_eq!(fresh.calls, 0);
-    assert!(fresh.checkpoints.is_empty());
+    for history in [history.as_slice(), &history[..prep.covered()]] {
+        let mut expanded = Preparation::new(
+            Uuid::from_u128(100),
+            history.to_vec(),
+            "System".into(),
+            "What is pending?".into(),
+            8192,
+            1024,
+            state.clone(),
+        )
+        .unwrap();
+        let PreparationResult {
+            messages,
+            prompt_tokens,
+            ..
+        } = expanded.run(&mut fresh).unwrap();
+        assert_eq!(messages[0].content, "System");
+        assert_eq!(messages[1].role, "system");
+        assert!(messages[1].content.contains("Keep data offline"));
+        assert_eq!(expanded.covered(), prep.covered());
+        assert_eq!(messages.len(), history.len() - expanded.covered() + 3);
+        assert_eq!(prompt_tokens, fresh.measure(&messages, None).unwrap());
+        assert_eq!(expanded.state(), state.as_ref());
+        assert_eq!(fresh.calls, 0);
+        assert!(fresh.checkpoints.is_empty());
+    }
 }
 
 #[test]
@@ -914,38 +918,4 @@ fn tool_turns_render_as_calls_and_tools_are_withdrawn_when_they_cannot_fit() {
         assert_eq!(prepared.tools.is_none(), no_tools);
         assert_eq!(messages.last().unwrap().content, asked);
     }
-}
-
-#[test]
-fn a_stored_summary_is_rendered_even_when_the_full_history_fits() {
-    let history = vec![
-        message(1, Sender::SelfUser, "The reservation code is 123."),
-        message(2, Sender::Other, "Noted."),
-    ];
-    let state = ConversationState::new(
-        history[0].session_uuid,
-        &history,
-        "The reservation code is 123.".into(),
-    )
-    .unwrap();
-    let mut preparation = Preparation::new(
-        history[0].session_uuid,
-        history,
-        "System".into(),
-        "What is the code?".into(),
-        4096,
-        128,
-        Some(state),
-    )
-    .unwrap();
-    let mut effects = Fake::default();
-    let result = preparation.run(&mut effects).unwrap();
-    assert_eq!(result.messages.len(), 3);
-    assert_eq!(result.messages[1].role, "system");
-    assert!(
-        result.messages[1]
-            .content
-            .contains("The reservation code is 123.")
-    );
-    assert_eq!(effects.calls, 0);
 }
