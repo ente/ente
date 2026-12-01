@@ -217,15 +217,11 @@ Future<File?> downloadAndDecrypt(
     } catch (error, stackTrace) {
       fakeProgress?.stop();
       if (isDeviceStorageFullError(error)) {
-        final pathsToDelete = [
-          decryptedFilePath,
-          if (!usedResumableDownload) encryptedFilePath,
-        ];
-        for (final path in pathsToDelete) {
-          final partialFile = File(path);
-          if (await partialFile.exists()) {
+        if (!usedResumableDownload) {
+          final encryptedArtifact = File(encryptedFilePath);
+          if (await encryptedArtifact.exists()) {
             try {
-              await partialFile.delete();
+              await encryptedArtifact.delete();
             } catch (_) {}
           }
         }
