@@ -561,7 +561,6 @@
   "blockLegacyKitRecoveryMessage": "Block the current recovery attempt\nNote that they can start a new recovery attempt",
   "blog": "Blog",
   "blurred": "Blurred",
-  "bothIssuerAndAccountCanNotBeEmpty": "Both issuer and account can not be empty",
   "bringYourFamilyAlong": "Bring your family along",
   "browseHelpPages": "Browse help pages",
   "brushColor": "Brush color",
@@ -1465,6 +1464,7 @@
   },
   "enterAlbumName": "Enter album name",
   "enterAnEmailAddress": "Enter an email address",
+  "enterAnIssuerOrAccount": "Enter an issuer or account",
   "enterAppLockPassword": "Enter app lock password",
   "@enterAppLockPassword": {
     "description": "Enter App lock password prompt for lock screen"
@@ -2205,6 +2205,7 @@
   "invalidQRCode": "Invalid QR code",
   "invalidRecoveryKey": "The recovery key you entered is not valid. Please make sure it contains 24 words, and check the spelling of each.\n\nIf you entered an older recovery code, make sure it is 64 characters long, and check each of them.",
   "invalidReferralCode": "Invalid code",
+  "invalidSetupKey": "Invalid setup key",
   "invite": "Invite",
   "inviteLimitReached": "You've added 5 invites. Remove one to add another",
   "inviteMembers": "Invite members",
@@ -4082,7 +4083,6 @@
     }
   },
   "secret": "Secret",
-  "secretCanNotBeEmpty": "Secret can not be empty",
   "security": "Security",
   "securityDesc": "Encryption, recovery keys, app lock, and account protection",
   "seeAll": "See all",
