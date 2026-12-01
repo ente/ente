@@ -57,6 +57,37 @@ func (repo *CollectionRepository) GetCollectionFileState(ctx context.Context, co
 	return CollectionFileActive, nil
 }
 
+type PublicCollectionFileAccess struct {
+	IsPending  bool
+	AnonUserID *string
+}
+
+func (repo *CollectionRepository) GetPublicCollectionFileAccess(ctx context.Context, collectionID, fileID int64, anonUserID *string) (PublicCollectionFileAccess, error) {
+	var isPending bool
+	var rowAnonUserID sql.NullString
+	err := repo.DB.QueryRowContext(ctx, `SELECT moderation_status IS NOT DISTINCT FROM $4, anon_user_id
+		FROM collection_files
+		WHERE collection_id = $1
+			AND file_id = $2
+			AND is_deleted = FALSE
+			AND action IS DISTINCT FROM $3
+			AND (moderation_status IS DISTINCT FROM $4 OR anon_user_id = $5)`,
+		collectionID, fileID, ente.ActionRemove, ente.ModerationPending, anonUserID).Scan(&isPending, &rowAnonUserID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return PublicCollectionFileAccess{}, stacktrace.Propagate(ente.ErrPermissionDenied, "")
+	}
+	if err != nil {
+		return PublicCollectionFileAccess{}, stacktrace.Propagate(err, "")
+	}
+	var result PublicCollectionFileAccess
+	result.IsPending = isPending
+	if isPending && rowAnonUserID.Valid {
+		id := rowAnonUserID.String
+		result.AnonUserID = &id
+	}
+	return result, nil
+}
+
 func (repo *CollectionRepository) DoAllFilesExistInGivenCollections(fileIDs []int64, cIDs []int64) error {
 	rows, err := repo.DB.Query(`
         SELECT DISTINCT file_id 

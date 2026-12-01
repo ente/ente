@@ -151,3 +151,71 @@ func TestApprovePendingFilesKeepsAlbumVersionAhead(t *testing.T) {
 	require.Equal(t, ahead+1, albumVersion)
 	require.Equal(t, albumVersion, fileVersion)
 }
+
+func TestGetPublicCollectionFileAccess(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	ctx := t.Context()
+	album := insertObjectTestCollection(t, db, owner)
+	otherAlbum := insertObjectTestCollection(t, db, owner)
+	files := insertCollectionMembershipTestFiles(t, db, owner, 5)
+	activeFile, approvedFile, pendingFile, pendingNullGuestFile, deletedFile := files[0], files[1], files[2], files[3], files[4]
+	for _, fileID := range files {
+		linkObjectTestFileToCollection(t, db, album, fileID, owner)
+	}
+
+	_, err := db.Exec(`UPDATE collection_files SET moderation_status = $1, anon_user_id = $2 WHERE collection_id = $3 AND file_id = $4`,
+		ente.ModerationApproved, "guest-1", album, approvedFile)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collection_files SET moderation_status = $1, anon_user_id = $2 WHERE collection_id = $3 AND file_id = $4`,
+		ente.ModerationPending, "guest-1", album, pendingFile)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collection_files SET moderation_status = $1, anon_user_id = NULL WHERE collection_id = $2 AND file_id = $3`,
+		ente.ModerationPending, album, pendingNullGuestFile)
+	require.NoError(t, err)
+
+	guest1 := "guest-1"
+	guest2 := "guest-2"
+
+	for _, fileID := range []int64{activeFile, approvedFile} {
+		for _, candidate := range []*string{nil, &guest1} {
+			access, err := collections.GetPublicCollectionFileAccess(ctx, album, fileID, candidate)
+			require.NoError(t, err)
+			require.False(t, access.IsPending)
+			require.Nil(t, access.AnonUserID)
+		}
+	}
+
+	access, err := collections.GetPublicCollectionFileAccess(ctx, album, pendingFile, &guest1)
+	require.NoError(t, err)
+	require.True(t, access.IsPending)
+	require.NotNil(t, access.AnonUserID)
+	require.Equal(t, guest1, *access.AnonUserID)
+
+	for _, candidate := range []*string{nil, &guest2} {
+		_, err := collections.GetPublicCollectionFileAccess(ctx, album, pendingFile, candidate)
+		require.ErrorIs(t, err, ente.ErrPermissionDenied)
+	}
+
+	for _, candidate := range []*string{nil, &guest1} {
+		_, err := collections.GetPublicCollectionFileAccess(ctx, album, pendingNullGuestFile, candidate)
+		require.ErrorIs(t, err, ente.ErrPermissionDenied)
+	}
+
+	_, err = db.Exec(`UPDATE collection_files SET action = $1 WHERE collection_id = $2 AND file_id = $3`, ente.ActionRemove, album, pendingFile)
+	require.NoError(t, err)
+	_, err = collections.GetPublicCollectionFileAccess(ctx, album, pendingFile, &guest1)
+	require.ErrorIs(t, err, ente.ErrPermissionDenied)
+
+	for _, status := range []string{ente.ModerationRejected, ente.ModerationRemoved} {
+		_, err = db.Exec(`UPDATE collection_files SET is_deleted = TRUE, moderation_status = $1, anon_user_id = $2 WHERE collection_id = $3 AND file_id = $4`,
+			status, guest1, album, deletedFile)
+		require.NoError(t, err)
+		_, err = collections.GetPublicCollectionFileAccess(ctx, album, deletedFile, &guest1)
+		require.ErrorIs(t, err, ente.ErrPermissionDenied)
+	}
+
+	_, err = collections.GetPublicCollectionFileAccess(ctx, album, files[len(files)-1]+999, &guest1)
+	require.ErrorIs(t, err, ente.ErrPermissionDenied)
+	_, err = collections.GetPublicCollectionFileAccess(ctx, otherAlbum, activeFile, &guest1)
+	require.ErrorIs(t, err, ente.ErrPermissionDenied)
+}
