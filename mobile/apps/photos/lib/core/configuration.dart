@@ -51,6 +51,7 @@ import 'package:photos/services/photos_contacts_service.dart';
 import 'package:photos/services/search_service.dart';
 import 'package:photos/services/sync/sync_service.dart';
 import 'package:photos/services/video_preview_service.dart';
+import 'package:photos/settings/local_settings.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/account_deletion.dart'
     as account_deletion;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -136,7 +137,15 @@ class Configuration implements LockScreenHost, AccountDeletionHost {
           await logout(autoLogout: true);
         }
       }
-      if (_cachedToken == null) {
+      if (_cachedToken == null &&
+          LocalSettings(preferences).isLocalGalleryMode) {
+        await _secureStorage.delete(key: tokenKey);
+        await setKey(null);
+        await setSecretKey(null);
+        if (Platform.isAndroid) {
+          await NotificationKeyService.setNotificationPrivateKey(null);
+        }
+      } else if (_cachedToken == null) {
         _logger.info(
           "(for debugging) Token not found, deleting all secure storage data",
         );
