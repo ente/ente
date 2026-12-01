@@ -1659,6 +1659,10 @@
       "title": "magento2"
     },
     {
+      "title": "Mail-in-a-Box",
+      "slug": "mailinabox"
+    },
+    {
       "title": "MailCow",
       "slug": "mailcow",
       "altNames": [

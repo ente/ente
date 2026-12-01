@@ -25,34 +25,46 @@ void main() {
     });
   });
 
-  test(
-    'local gallery keeps its migrated device lock across two launches',
-    () async {
-      const accountKeys = [
-        Configuration.tokenKey,
-        Configuration.keyKey,
-        Configuration.secretKeyKey,
-      ];
-      final values = {for (final key in accountKeys) key: 'previous account'};
-      FlutterSecureStorage.setMockInitialValues(values);
-      SharedPreferences.setMockInitialValues({'should_show_lock_screen': true});
-      final preferences = await SharedPreferences.getInstance();
-      final lock = LockScreenSettings.instance;
-      final config = Configuration.instance;
-      await LocalSettings(preferences).setAppMode(AppMode.localGallery);
-      for (var launch = 0; launch < 2; launch++) {
-        await config.init(preferences);
-        await lock.init(
-          config,
-          hasOptedForOfflineMode: LocalSettings(preferences).isLocalGalleryMode,
-        );
-        expect(await lock.shouldShowLockScreen(), isTrue);
-        expect(lock.lockMethod, LockMethod.device);
-        expect(values.keys.where(accountKeys.contains), isEmpty);
-        expect(preferences.containsKey('should_show_lock_screen'), isFalse);
-      }
-    },
-  );
+  for (final method in [LockMethod.device, LockMethod.pin]) {
+    test(
+      'local gallery keeps its migrated ${method.name} lock across two launches',
+      () async {
+        const accountKeys = [
+          Configuration.tokenKey,
+          Configuration.keyKey,
+          Configuration.secretKeyKey,
+        ];
+        final values = {
+          for (final key in accountKeys) key: 'previous account',
+          if (method == LockMethod.pin) ...{
+            'ls_pin': 'pin-hash',
+            'ls_salt': 'c2FsdA==',
+          },
+        };
+        FlutterSecureStorage.setMockInitialValues(values);
+        SharedPreferences.setMockInitialValues({
+          'should_show_lock_screen': true,
+        });
+        final preferences = await SharedPreferences.getInstance();
+        final lock = LockScreenSettings.instance;
+        final config = Configuration.instance;
+        await LocalSettings(preferences).setAppMode(AppMode.localGallery);
+        for (var launch = 0; launch < 2; launch++) {
+          await config.init(preferences);
+          await lock.init(
+            config,
+            hasOptedForOfflineMode: LocalSettings(
+              preferences,
+            ).isLocalGalleryMode,
+          );
+          expect(await lock.shouldShowLockScreen(), isTrue);
+          expect(lock.lockMethod, method);
+          expect(values.keys.where(accountKeys.contains), isEmpty);
+          expect(preferences.containsKey('should_show_lock_screen'), isFalse);
+        }
+      },
+    );
+  }
 
   test('moves a plaintext token into secure storage', () async {
     SharedPreferences.setMockInitialValues({Configuration.tokenKey: 'token'});

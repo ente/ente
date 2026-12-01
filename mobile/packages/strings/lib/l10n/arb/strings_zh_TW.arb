@@ -1,8 +1,8 @@
 {
-  "bringMemoriesTogether": "匯聚你的美好回憶",
+  "bringMemoriesTogether": "匯聚您的美好回憶",
   "createMyAccount": "建立我的帳號",
-  "localGalleryPermissionDesc": "授予存取照片的權限，並透過人臉辨識進行整理。所有處理均在你的裝置上完成。",
-  "onboardingOrganizeDesc": "整理你的照片和影片。所有回憶，盡在一處。",
+  "localGalleryPermissionDesc": "授予存取照片的權限，並透過人臉辨識進行整理。所有處理均在您的裝置上完成。",
+  "onboardingOrganizeDesc": "整理您的照片和影片。所有回憶，盡在一處。",
   "about": "關於",
   "acceptTrustInvite": "接受邀請",
   "account": "帳號",
@@ -161,7 +161,7 @@
   "albumsOnDevicePermissionCta": "開啟權限",
   "albumsOnEnteEmptyCta": "選擇要備份的相簿",
   "albumsOnEnteEmptyTitle": "備份您的回憶",
-  "albumsReceivedEmptyTitle": "檢視收到的分享回憶與您分享",
+  "albumsReceivedEmptyTitle": "與您分享的回憶",
   "albumsSharedEmptyTitle": "分享您的回憶",
   "albumsWidgetDesc": "選擇您想在主畫面上看到的相簿。",
   "albumTitle": "相簿標題",
@@ -1146,7 +1146,6 @@
     "description": "FAQ link label"
   },
   "faqs": "常見問題",
-  "fasterUploads": "更快的上傳",
   "favorite": "加入最愛",
   "feastingWithThem": "與 {name} 聚餐",
   "@feastingWithThem": {

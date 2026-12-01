@@ -69,6 +69,22 @@ if [[ -d "$appdir/usr/lib" ]]; then
     fi
 fi
 
+host_arch="$(uname -m)"
+case "$host_arch" in
+    x86_64)
+        appimage_arch="x86_64"
+        multiarch_dir="x86_64-linux-gnu"
+        ;;
+    aarch64|arm64)
+        appimage_arch="aarch64"
+        multiarch_dir="aarch64-linux-gnu"
+        ;;
+    *)
+        echo "Unsupported architecture: $host_arch" >&2
+        exit 1
+        ;;
+esac
+
 cat >"$appdir/AppRun" <<'APPRUN'
 #!/usr/bin/env bash
 set -e
@@ -77,7 +93,7 @@ APPDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export APPDIR
 cd "$APPDIR"
 
-HOST_LIBRARY_PATH="/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:/lib64:/usr/lib64:/lib:/usr/lib"
+HOST_LIBRARY_PATH="/lib/__MULTIARCH_DIR__:/usr/lib/__MULTIARCH_DIR__:/lib64:/usr/lib64:/lib:/usr/lib"
 BUNDLED_LIBRARY_PATH="$APPDIR/usr/lib"
 
 if [[ -n "${LD_LIBRARY_PATH:-}" ]]; then
@@ -88,10 +104,11 @@ fi
 
 exec "$APPDIR/enteauth" "$@"
 APPRUN
+sed -i "s|__MULTIARCH_DIR__|${multiarch_dir}|g" "$appdir/AppRun"
 chmod +x "$appdir/AppRun"
 
 output="$workdir/${appimage_name%.AppImage}.processed.AppImage"
-ARCH=x86_64 appimagetool "$appdir" "$output" >/dev/null
+ARCH="$appimage_arch" appimagetool "$appdir" "$output" >/dev/null
 mv "$output" "$appimage_path"
 chmod +x "$appimage_path"
 

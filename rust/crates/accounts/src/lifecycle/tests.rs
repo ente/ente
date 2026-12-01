@@ -192,79 +192,72 @@ async fn configure_passkey_recovery_accepts_raw_recovery_key() {
 }
 
 #[tokio::test]
-async fn two_factor_recovery_preserves_secret_encoding() {
+async fn two_factor_recovery_sends_session_bound_proof() {
     let keys =
         auth::generate_keys_with_strength("pw", auth::KeyDerivationStrength::Interactive).unwrap();
     let recovery_key_hex = keys.private_key_attributes.recovery_key.into_string();
     let recovery_key =
         crypto::Key::try_from_slice(&hex::decode(&recovery_key_hex).unwrap()).unwrap();
     let mut server = Server::new_async().await;
-    for strict in [false, true] {
-        let origin = if strict {
-            server.url().replace("127.0.0.1", "localhost")
-        } else {
-            server.url()
+    let client = make_client(server.url());
+
+    for (factor, secret, proof) in [
+        (
+            TwoFactorType::Totp,
+            TOTP_SECRET,
+            "CBPrRdwiN5FRHBSQfTRIaEAN8Psf46H3iA3IugLVPqw=",
+        ),
+        (
+            TwoFactorType::Passkey,
+            PASSKEY_SECRET,
+            "f+nF2g7+BGieMdZ8uJLndOcDP5GX2ffGgLk5DhHqKFI=",
+        ),
+    ] {
+        let encrypted = secretbox::encrypt(&b64::decode(secret).unwrap(), &recovery_key);
+        let remove = server
+            .mock("POST", "/users/two-factor/remove")
+            .match_body(Matcher::Json(serde_json::json!({
+                "sessionID": "recovery-session",
+                "proof": proof,
+                "twoFactorType": factor,
+            })))
+            .with_status(200)
+            .with_body(
+                serde_json::json!({
+                    "id": 1,
+                    "keyAttributes": keys.key_attributes,
+                    "encryptedToken": "encrypted-token",
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+
+        let envelope = TwoFactorRecoveryResponse {
+            encrypted_secret: b64::encode(&encrypted.encrypted_data),
+            secret_decryption_nonce: b64::encode(encrypted.nonce.as_bytes()),
         };
-        let client = make_client(origin);
-
-        for (factor, secret, proof) in [
-            (
-                TwoFactorType::Totp,
-                TOTP_SECRET,
-                "CBPrRdwiN5FRHBSQfTRIaEAN8Psf46H3iA3IugLVPqw=",
-            ),
-            (
-                TwoFactorType::Passkey,
-                PASSKEY_SECRET,
-                "f+nF2g7+BGieMdZ8uJLndOcDP5GX2ffGgLk5DhHqKFI=",
-            ),
-        ] {
-            let encrypted = secretbox::encrypt(&b64::decode(secret).unwrap(), &recovery_key);
-            let remove = server
-                .mock("POST", "/users/two-factor/remove")
-                .match_body(Matcher::Json(serde_json::json!({
-                    "sessionID": "recovery-session",
-                    if strict { "proof" } else { "secret" }: if strict { proof } else { secret },
-                    "twoFactorType": factor,
-                })))
-                .with_status(200)
-                .with_body(
-                    serde_json::json!({
-                        "id": 1,
-                        "keyAttributes": keys.key_attributes,
-                        "encryptedToken": "encrypted-token",
-                    })
-                    .to_string(),
-                )
-                .create_async()
-                .await;
-
-            let envelope = TwoFactorRecoveryResponse {
-                encrypted_secret: b64::encode(&encrypted.encrypted_data),
-                secret_decryption_nonce: b64::encode(encrypted.nonce.as_bytes()),
-            };
-            assert!(matches!(
-                recover_two_factor(
-                    &client,
-                    factor,
-                    "recovery-session",
-                    &envelope,
-                    &hex::encode(crypto::Key::generate().as_bytes()),
-                )
-                .await,
-                Err(Error::IncorrectRecoveryKey)
-            ));
+        assert!(matches!(
             recover_two_factor(
                 &client,
                 factor,
                 "recovery-session",
                 &envelope,
-                &recovery_key_hex,
+                &hex::encode(crypto::Key::generate().as_bytes()),
             )
-            .await
-            .unwrap();
-            remove.assert_async().await;
-        }
+            .await,
+            Err(Error::IncorrectRecoveryKey)
+        ));
+        recover_two_factor(
+            &client,
+            factor,
+            "recovery-session",
+            &envelope,
+            &recovery_key_hex,
+        )
+        .await
+        .unwrap();
+        remove.assert_async().await;
     }
 }
 

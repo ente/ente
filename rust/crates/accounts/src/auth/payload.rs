@@ -1,29 +1,19 @@
-use ente_core::{b64, crypto::hash::hmac_sha256, http::Api};
+use ente_core::{b64, crypto::hash::hmac_sha256};
 
 use crate::{Error, Result, models::TwoFactorType};
 
-pub(crate) fn enforce_auth_payloads(api: &Api) -> bool {
-    matches!(
-        api.origin_host().as_deref(),
-        Some("api.ente.com" | "api.ente.in" | "localhost")
-    )
-}
-
-pub(crate) fn validate_auth_token(api: &Api, token: &[u8]) -> Result<()> {
-    if enforce_auth_payloads(api)
-        && (token.len() != b"auth-token".len() + 32 || !token.starts_with(b"auth-token"))
-    {
+pub(crate) fn validate_auth_token(token: &[u8]) -> Result<()> {
+    if token.len() != b"auth-token".len() + 32 || !token.starts_with(b"auth-token") {
         return Err(Error::Protocol("Invalid login token".into()));
     }
     Ok(())
 }
 
-pub(crate) fn deletion_challenge<'a>(api: &Api, plaintext: &'a str) -> Result<&'a str> {
-    match plaintext.strip_prefix("delete-jwt") {
-        Some(challenge) if !challenge.is_empty() => Ok(challenge),
-        None if !enforce_auth_payloads(api) => Ok(plaintext),
-        _ => Err(Error::Protocol("Invalid deletion challenge".into())),
-    }
+pub(crate) fn deletion_challenge(plaintext: &str) -> Result<&str> {
+    plaintext
+        .strip_prefix("delete-jwt")
+        .filter(|challenge| !challenge.is_empty())
+        .ok_or_else(|| Error::Protocol("Invalid deletion challenge".into()))
 }
 
 pub(crate) fn recovery_proof(
@@ -44,29 +34,38 @@ pub(crate) fn recovery_proof(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::make_client;
 
     #[test]
-    fn enforcement_uses_the_configured_hostname() {
-        for (origin, expected) in [
-            ("https://api.ente.com", true),
-            ("https://api.ente.in:443/prefix", true),
-            ("http://localhost:8080", true),
-            ("https://API.ENTE.COM", true),
-            ("https://self-hosted.example", false),
-            ("http://127.0.0.1:8080", false),
-            ("http://[::1]:8080", false),
-            ("https://api.ente.com.example", false),
-            ("https://api.ente.com@example.org", false),
-            ("https://example.org/api.ente.com", false),
+    fn validate_auth_token_requires_prefix_and_32_byte_secret() {
+        assert!(validate_auth_token(&[b"auth-token".as_slice(), &[1; 32]].concat()).is_ok());
+        for token in [
+            vec![1; 32],
+            [b"auth-token".as_slice(), &[1; 31]].concat(),
+            [b"auth-token".as_slice(), &[1; 33]].concat(),
+            b"delete-jwtheader.payload.signature".to_vec(),
         ] {
-            let client = make_client(origin.into());
-            assert_eq!(enforce_auth_payloads(&client.api), expected, "{origin}");
-            assert_eq!(
-                deletion_challenge(&client.api, "delete-jwtjwt").unwrap(),
-                "jwt"
-            );
-            assert_eq!(deletion_challenge(&client.api, "jwt").is_err(), expected);
+            assert!(validate_auth_token(&token).is_err());
         }
+    }
+
+    #[test]
+    fn deletion_challenge_requires_non_empty_prefix() {
+        assert_eq!(deletion_challenge("delete-jwtjwt").unwrap(), "jwt");
+        for plaintext in [
+            "jwt",
+            "delete-jwt",
+            &format!("auth-token{}", "a".repeat(32)),
+        ] {
+            assert!(deletion_challenge(plaintext).is_err());
+        }
+    }
+
+    #[test]
+    fn recovery_proof_binds_factor_and_session() {
+        let totp = recovery_proof("SECRET", TwoFactorType::Totp, "session-1").unwrap();
+        let passkey = recovery_proof("SECRET", TwoFactorType::Passkey, "session-1").unwrap();
+        let other_session = recovery_proof("SECRET", TwoFactorType::Totp, "session-2").unwrap();
+        assert_ne!(totp, passkey);
+        assert_ne!(totp, other_session);
     }
 }

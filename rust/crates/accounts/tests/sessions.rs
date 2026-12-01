@@ -1,7 +1,7 @@
 #![cfg(test)]
 #![cfg(feature = "museum")]
 
-use ente_accounts::{AccountsClient, AccountsClientConfig, Error, sessions};
+use ente_accounts::{AccountsClient, AccountsClientConfig, Error, login, sessions};
 use ente_core::{
     Session, b64,
     crypto::{Key, SecretKey},
@@ -42,7 +42,7 @@ fn sessions() -> TestResult {
         let (response, kek) = client
             .login_with_srp(&account.password, &attributes)
             .await?;
-        let token = b64::encode_url_safe(&client.unlock(&response, &kek)?.secrets.token);
+        let token = b64::encode_url_safe(&login::unlock(&response, &kek)?.secrets.token);
         let second = open_session(&endpoint, &account, token, SECOND_DEVICE)?;
 
         let listed = sessions::list(&first).await?;
