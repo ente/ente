@@ -72,12 +72,6 @@ struct LlmMessage {
     let hasAttachments: Bool
 }
 
-struct GenerationSummary {
-    let jobId: Int64
-    let generatedTokens: Int
-    let totalTimeMs: Int64?
-}
-
 struct RequiredModelValidationError: LocalizedError {
     let modelId: String
 
@@ -564,7 +558,7 @@ actor LlmProvider {
         control: ChatGenerationControl,
         onPromptProgress: (@Sendable (Int32, Int32) -> Void)? = nil,
         onToken: @escaping @Sendable (String) -> Void
-    ) async throws -> GenerationSummary {
+    ) async throws -> Int64? {
         try await generateChatLocked(
             selection,
             messages: messages,
@@ -583,7 +577,7 @@ actor LlmProvider {
         control: ChatGenerationControl,
         onPromptProgress: (@Sendable (Int32, Int32) -> Void)? = nil,
         onToken: @escaping @Sendable (String) -> Void
-    ) async throws -> GenerationSummary {
+    ) async throws -> Int64? {
         let sampling = chatSampling(temperature: temperature)
         let sink = CallbackSink { event in
             switch event {
@@ -595,15 +589,10 @@ actor LlmProvider {
                 break
             }
         }
-        let summary = try await Task.detached {
+        return try await Task.detached {
             try control.checkCancellation()
-            return try preparation.generate(sampling: sampling, callback: sink)
+            return try preparation.generate(sampling: sampling, callback: sink).totalTimeMs
         }.value
-        return GenerationSummary(
-            jobId: summary.jobId,
-            generatedTokens: Int(summary.generatedTokens ?? 0),
-            totalTimeMs: summary.totalTimeMs
-        )
     }
 
     private func chatSampling(temperature: Float) -> LlmSampling {
@@ -627,7 +616,7 @@ actor LlmProvider {
         control: ChatGenerationControl,
         onPromptProgress: (@Sendable (Int32, Int32) -> Void)? = nil,
         onToken: @escaping @Sendable (String) -> Void
-    ) async throws -> GenerationSummary {
+    ) async throws -> Int64? {
         let capability = currentChatDeviceCapability()
         if !capability.isChatSupported {
             throw UnsupportedDeviceMemoryError(capability: capability)
@@ -683,16 +672,10 @@ actor LlmProvider {
             }
         }
 
-        let summary = try await Task.detached {
+        return try await Task.detached {
             try control.checkCancellation()
-            return try context.generateChatStream(request: request, callback: sink)
+            return try context.generateChatStream(request: request, callback: sink).totalTimeMs
         }.value
-
-        return GenerationSummary(
-            jobId: summary.jobId,
-            generatedTokens: Int(summary.generatedTokens ?? 0),
-            totalTimeMs: summary.totalTimeMs
-        )
     }
 
     func withRetrievalContext<T: Sendable>(

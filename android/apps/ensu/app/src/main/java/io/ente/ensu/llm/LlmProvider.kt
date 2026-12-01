@@ -20,7 +20,6 @@ import io.ente.ensu.bindings.LlmExecutionMemory
 import io.ente.ensu.bindings.LlmExecutionParams
 import io.ente.ensu.bindings.LlmGenerationEvent
 import io.ente.ensu.bindings.LlmGenerationEventCallback
-import io.ente.ensu.bindings.LlmGenerationSummary as NativeSummary
 import io.ente.ensu.bindings.LlmMemoryOperation
 import io.ente.ensu.bindings.LlmModel
 import io.ente.ensu.bindings.LlmModelLoadParams
@@ -457,7 +456,7 @@ class LlmProvider(
         temperature: Float,
         maxTokens: Int?,
         onToken: (String) -> Unit,
-    ): GenerationSummary {
+    ): Long? {
         deviceCapabilityProvider.chatCapability().requireChatSupported()
         currentJobId = null
         val mmprojPath = assetStore.llmMmprojPath(chatAsset(selection))?.absolutePath
@@ -476,13 +475,8 @@ class LlmProvider(
                 maxTokens,
             )
 
-        try {
-            val summary = generateStreamWithCallback(context, request, onToken)
-            return GenerationSummary(
-                summary.jobId,
-                summary.generatedTokens ?: 0,
-                summary.totalTimeMs,
-            )
+        return try {
+            generateStreamWithCallback(context, request, onToken)
         } finally {
             releaseProjector()
         }
@@ -557,7 +551,7 @@ class LlmProvider(
         preparation: ConversationPreparation,
         temperature: Float,
         onToken: (String) -> Unit,
-    ): GenerationSummary {
+    ): Long? {
         if (!appForeground) updateExecutionPolicy()
         val callback =
             object : LlmGenerationEventCallback {
@@ -567,8 +561,7 @@ class LlmProvider(
                     }
                 }
             }
-        val summary = preparation.generate(chatSampling(temperature), callback)
-        return GenerationSummary(summary.jobId, summary.generatedTokens ?: 0, summary.totalTimeMs)
+        return preparation.generate(chatSampling(temperature), callback).totalTimeMs
     }
 
     private fun chatSampling(temperature: Float) =
@@ -888,7 +881,7 @@ class LlmProvider(
         request: LlmChatRequest,
         onToken: (String) -> Unit,
         isCancelled: () -> Boolean = { false },
-    ): NativeSummary {
+    ): Long? {
         if (!appForeground) updateExecutionPolicy()
         val callback =
             object : LlmGenerationEventCallback {
@@ -910,7 +903,7 @@ class LlmProvider(
             }
 
         try {
-            return context.generateChatStream(request, callback)
+            return context.generateChatStream(request, callback).totalTimeMs
         } finally {
             currentJobId = null
         }

@@ -1462,7 +1462,7 @@ final class ChatViewModel: ObservableObject {
             }
             let finish:
                 @MainActor (
-                    Result<GenerationSummary, Error>, ConversationPreparation?, [GroundedSource]
+                    Result<Int64?, Error>, ConversationPreparation?, [GroundedSource]
                 ) async -> Void = {
                     [self]
                     result, preparation, citations in
@@ -1471,9 +1471,9 @@ final class ChatViewModel: ObservableObject {
                     let totalTimeMs: Int64?
                     var reportedGenerationError = false
                     switch result {
-                    case let .success(summary):
+                    case let .success(duration):
                         interrupted = false
-                        totalTimeMs = summary.totalTimeMs
+                        totalTimeMs = duration
                     case let .failure(error):
                         interrupted = true
                         totalTimeMs = nil
@@ -1554,8 +1554,8 @@ final class ChatViewModel: ObservableObject {
                         onPromptProgress: onPromptProgress, onToken: onToken
                     )
                     switch result {
-                    case let .generated(summary):
-                        await finish(.success(summary), nil, activeCitations)
+                    case let .generated(totalTimeMs):
+                        await finish(.success(totalTimeMs), nil, activeCitations)
                     case let .overflow(inputTokens, inputBudget, limits):
                         overflowBypassMessageId = nil
                         pendingOverflow = PendingOverflow(
@@ -1586,7 +1586,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     private enum ImageChatResult {
-        case generated(GenerationSummary)
+        case generated(Int64?)
         case overflow(inputTokens: Int, inputBudget: Int, GenerationLimits)
     }
 
@@ -1650,7 +1650,7 @@ final class ChatViewModel: ObservableObject {
                 [LlmMessage(text: effectiveSystem, role: .system, hasAttachments: false)]
                 + history.messages + [user]
 
-            let generate: @MainActor ([LlmMessage]) async throws -> GenerationSummary = {
+            let generate: @MainActor ([LlmMessage]) async throws -> Int64? = {
                 messages in
                 try control.checkCancellation()
                 self.responseBackgroundTask.prepareAnswer(
@@ -1687,7 +1687,7 @@ final class ChatViewModel: ObservableObject {
         onProgress: @escaping @MainActor () -> Void,
         onPrepared: @escaping @MainActor (ConversationPreparation) -> Void,
         onFinished:
-            @escaping @MainActor (Result<GenerationSummary, Error>, ConversationPreparation) async
+            @escaping @MainActor (Result<Int64?, Error>, ConversationPreparation) async
             ->
             Void,
         onPromptProgress: @escaping @Sendable (Int32, Int32) -> Void,
@@ -1720,14 +1720,14 @@ final class ChatViewModel: ObservableObject {
                 try control.checkCancellation()
                 self.responseBackgroundTask.prepareAnswer(
                     responseGeneration, maxTokens: result.maxTokens)
-                let summary = try await self.provider.generateTurn(
+                let totalTimeMs = try await self.provider.generateTurn(
                     preparation,
                     temperature: temperature,
                     control: control,
                     onPromptProgress: onPromptProgress,
                     onToken: onToken
                 )
-                await onFinished(.success(summary), preparation)
+                await onFinished(.success(totalTimeMs), preparation)
             } catch {
                 await onFinished(.failure(error), preparation)
             }

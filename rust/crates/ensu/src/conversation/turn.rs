@@ -9,6 +9,9 @@ use crate::tools::turn as tool_turn;
 use super::prompt::{Answer, ReplyMode, save_prepared_reply};
 use super::*;
 
+const UNFINISHED_FOLLOW_UP: &str =
+    "I couldn't work out the rest of that message. If you asked for something more, send it again.";
+
 pub(crate) struct TurnInput {
     pub session: Uuid,
     pub messages: Vec<Message>,
@@ -190,18 +193,8 @@ struct ToolSession {
 }
 
 enum TurnPhase {
-    Prepared,
-    Interrupted,
+    Incomplete,
     Completed(Option<ToolOutcome>),
-}
-
-impl TurnPhase {
-    fn calls(&self) -> Option<&ToolOutcome> {
-        match self {
-            Self::Completed(Some(outcome)) if !outcome.calls.is_empty() => Some(outcome),
-            _ => None,
-        }
-    }
 }
 
 struct TurnState {
@@ -271,7 +264,7 @@ impl<B: Backend> TurnDraft<'_, B> {
             job_id: AtomicI64::new(0),
             state: Mutex::new(TurnState {
                 prepared: result,
-                phase: TurnPhase::Prepared,
+                phase: TurnPhase::Incomplete,
                 text: String::new(),
                 notice_at: None,
             }),
@@ -358,7 +351,7 @@ impl Turn {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         {
             let mut state = self.state();
-            state.phase = TurnPhase::Interrupted;
+            state.phase = TurnPhase::Incomplete;
             state.text.clear();
             state.notice_at = None;
         }
@@ -428,7 +421,7 @@ impl Turn {
                         }
                         tee(GenerationEvent::Text {
                             job_id,
-                            text: FollowUp::unfinished().into(),
+                            text: UNFINISHED_FOLLOW_UP.into(),
                             token_id: None,
                         });
                     }
@@ -482,12 +475,17 @@ impl Turn {
             text,
             notice_at,
         } = &mut *state;
-        let mode = if stopped || !matches!(phase, TurnPhase::Completed(_)) {
-            ReplyMode::Plain
-        } else if self.applied_retry {
-            ReplyMode::AppliedRetry
-        } else {
-            ReplyMode::ToolAware(phase.calls())
+        let mode = match phase {
+            TurnPhase::Completed(outcome) if !stopped => {
+                if self.applied_retry {
+                    ReplyMode::AppliedRetry
+                } else {
+                    ReplyMode::ToolAware(
+                        outcome.as_ref().filter(|outcome| !outcome.calls.is_empty()),
+                    )
+                }
+            }
+            _ => ReplyMode::Plain,
         };
         let text = if matches!(mode, ReplyMode::Plain) {
             notice_at.and_then(|at| text.get(..at)).unwrap_or(text)
@@ -501,8 +499,19 @@ impl Turn {
         {
             return Ok(None);
         }
-        let answer = self.answer(text, mode);
-        let finished = self.save(db, snapshot, prepared, answer, zone)?;
+        let finished = save_prepared_reply(
+            self.cache.as_deref(),
+            db,
+            snapshot,
+            prepared,
+            self.answer(text, mode),
+            &|outcome, now| {
+                self.tools
+                    .as_ref()
+                    .is_none_or(|tools| tools.follow_up.can_finish(outcome, now, zone))
+            },
+            zone,
+        )?;
         if let TurnPhase::Completed(outcome) = phase {
             *outcome = None;
         }
@@ -527,29 +536,6 @@ impl Turn {
             passages,
             mode,
         }
-    }
-
-    fn save<B: Backend>(
-        &self,
-        db: &ChatDb<B>,
-        snapshot: &ConversationSnapshot,
-        prepared: &mut PreparationResult,
-        answer: Answer<'_>,
-        zone: &impl chrono::TimeZone,
-    ) -> db::Result<FinishedTurn> {
-        save_prepared_reply(
-            self.cache.as_deref(),
-            db,
-            snapshot,
-            prepared,
-            answer,
-            &|outcome, now| {
-                self.tools
-                    .as_ref()
-                    .is_none_or(|tools| tools.follow_up.can_finish(outcome, now, zone))
-            },
-            zone,
-        )
     }
 }
 

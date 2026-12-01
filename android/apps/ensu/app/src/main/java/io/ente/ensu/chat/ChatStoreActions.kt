@@ -1096,7 +1096,7 @@ internal class ChatStoreActions(
                                 hasAttachments = userMessage.attachments.isNotEmpty(),
                             )
 
-                    val generate: suspend () -> io.ente.ensu.llm.GenerationSummary = {
+                    val generate: suspend () -> Long? = {
                         withContext(Dispatchers.IO) {
                             llmProvider.generateImageChat(
                                 context = context,
@@ -1121,7 +1121,7 @@ internal class ChatStoreActions(
                             }
                         }
                     }
-                    val summary =
+                    totalTimeMs =
                         try {
                             generate()
                         } catch (error: LlmException.PromptTooLong) {
@@ -1141,7 +1141,6 @@ internal class ChatStoreActions(
                             }
                         }
 
-                    totalTimeMs = summary.totalTimeMs
                     interrupted = false
                 }
             }
@@ -1429,7 +1428,7 @@ internal class ChatStoreActions(
                             userMessage,
                             buffer,
                             tokens,
-                            generated.getOrNull()?.totalTimeMs,
+                            generated.getOrNull(),
                             interrupted = interrupted,
                             shouldUpdateUi = isActive(),
                             finishTurn = { chatRepository.finishTurn(preparation, stopRequested) },

@@ -147,19 +147,15 @@ fn named_completions_can_apply_after_a_weak_list_reference() {
     ] {
         let (db, clock) = db_with_clock();
         let start = db.now_ms();
-        let bank = db.create_todo("Call bank", None).unwrap();
-        let milk = db.create_todo("Buy milk", None).unwrap();
+        db.create_todo("Call bank", None).unwrap();
+        db.create_todo("Buy milk", None).unwrap();
         let mut chat = Chat::new(&db);
         chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
         for _ in 0..gap {
             plain_exchange(&db, &mut chat, reply);
         }
         clock.set(start + age_minutes * 60_000);
-        let result = chat.send(user, &[call(COMPLETE_TOOL, &[("task", text("Call bank"))])]);
-        assert_eq!(result.reply.text, "Marked “Call bank” as done.", "{user}");
-        assert_eq!(result.state.confirm, Confirm::None);
-        assert!(!db.get_todo(bank.id).unwrap().unwrap().is_open());
-        assert!(db.get_todo(milk.id).unwrap().unwrap().is_open());
+        assert_named_completion(&db, &mut chat, user, "Call bank", Completion::Applied);
     }
 }
 
@@ -336,29 +332,18 @@ fn a_save_of_only_part_of_a_named_open_task_is_offered() {
 
 #[test]
 fn a_completion_asks_when_another_task_fits_as_well() {
+    use Completion::{Applied, Question};
+
     for (user, picked, expected) in [
-        ("I emailed the bank", "Email bank", Some("Email bank")),
-        ("I emailed the bank", "Call bank", None),
-        ("I rang the bank", "Email bank", None),
-        ("I rang the bank", "Call bank", None),
+        ("I emailed the bank", "Email bank", Applied),
+        ("I emailed the bank", "Call bank", Question("Email bank")),
+        ("I rang the bank", "Email bank", Question("Call bank")),
+        ("I rang the bank", "Call bank", Question("Email bank")),
     ] {
         let db = db();
         db.create_todo("Call bank", None).unwrap();
         db.create_todo("Email bank", None).unwrap();
-        let before = db.list_todos().unwrap();
-        let result = Chat::new(&db).send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
-        assert_eq!(result.state.confirm, Confirm::None);
-        if let Some(title) = expected {
-            assert_eq!(result.reply.text, format!("Marked “{title}” as done."));
-        } else {
-            assert!(
-                result
-                    .reply
-                    .text
-                    .starts_with("Which one should I mark as done?\n1. Call bank")
-            );
-            assert_eq!(db.list_todos().unwrap(), before);
-        }
+        assert_named_completion(&db, &mut Chat::new(&db), user, picked, expected);
     }
 
     for (tasks, user, picked) in [
@@ -377,8 +362,7 @@ fn a_completion_asks_when_another_task_fits_as_well() {
         for title in tasks {
             db.create_todo(title, None).unwrap();
         }
-        let result = Chat::new(&db).send(user, &[call(COMPLETE_TOOL, &[("task", text(picked))])]);
-        assert_eq!(result.reply.text, format!("Marked “{picked}” as done."));
+        assert_named_completion(&db, &mut Chat::new(&db), user, picked, Applied);
     }
 
     for other in ["Pay gas bill", "Buy milk"] {

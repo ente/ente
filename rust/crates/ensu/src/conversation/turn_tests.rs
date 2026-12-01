@@ -435,17 +435,20 @@ fn interrupted_follow_up_keeps_no_outcome_and_emits_no_done() {
     let mut during_measurement = ScriptedRunner::new([list()]);
     during_measurement.measured = 4090;
     during_measurement.cancel_on_measure = true;
-    let failed_pass = ScriptedRunner::new([
-        list(),
-        Pass {
-            error: Some(llm::Error::Panicked),
-            ..Default::default()
-        },
-    ]);
+    let failed_pass = |error| {
+        ScriptedRunner::new([
+            list(),
+            Pass {
+                error: Some(error),
+                ..Default::default()
+            },
+        ])
+    };
     for (mut runner, cancelled) in [
         (ScriptedRunner::new([between_passes]), true),
         (during_measurement, true),
-        (failed_pass, false),
+        (failed_pass(llm::Error::Cancelled), true),
+        (failed_pass(llm::Error::Panicked), false),
     ] {
         let db = db();
         let mut chat = Chat::new(&db);
@@ -459,6 +462,11 @@ fn interrupted_follow_up_keeps_no_outcome_and_emits_no_done() {
         );
         assert!(events.is_empty());
         assert!(!turn.has_outcome());
+        assert!(
+            turn.finish(&db, &snapshot, false, &zone())
+                .unwrap()
+                .is_none()
+        );
         assert!(!turn.is_saved());
         assert!(
             tool_turn::states(&db, snapshot.session_uuid())
@@ -648,36 +656,6 @@ fn a_cancelled_repeat_saves_nothing_after_stopping_at_a_notice() {
             .is_none()
     );
     assert_eq!(db.get_messages(chat.session).unwrap().len(), 1);
-}
-
-#[test]
-fn cancelled_follow_up_saves_no_notice_or_list() {
-    let db = db();
-    let mut chat = Chat::new(&db);
-    chat.user(MIXED);
-    let snapshot = chat.snapshot();
-    let turn = prepare(&db, &snapshot, MIXED, false);
-    let mut runner = ScriptedRunner::new([
-        list(),
-        Pass {
-            error: Some(llm::Error::Cancelled),
-            ..Default::default()
-        },
-    ]);
-    let mut events = Vec::new();
-    let result = turn.generate(
-        &mut runner,
-        llm::Sampling::default(),
-        &mut |event| events.push(event),
-        &zone(),
-    );
-    assert!(matches!(result, Err(llm::Error::Cancelled)));
-    assert!(events.is_empty());
-    assert!(
-        turn.finish(&db, &snapshot, false, &zone())
-            .unwrap()
-            .is_none()
-    );
 }
 
 #[test]

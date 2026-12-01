@@ -3,9 +3,6 @@ use chrono::TimeZone;
 use super::plan::{Outcome, SavedDeadline};
 use super::{LIST_LIMIT, Todo, timing};
 
-pub(super) const UNFINISHED_FOLLOW_UP: &str =
-    "I couldn't work out the rest of that message. If you asked for something more, send it again.";
-
 pub(crate) fn action_limit_notice(call_count: usize, text: &str) -> Option<&'static str> {
     let max = usize::from(crate::llm::MAX_TOOL_CALLS);
     (call_count == max && super::matching::item_count(text) > max).then_some(
