@@ -155,9 +155,7 @@ Future<FileEncryptResult> chachaEncryptFileWithVerification(
     rethrow;
   }
 
-  // Keep one chunk write in flight while the next chunk is encrypted. An
-  // IOSink queues every unwritten chunk in memory when storage is slower than
-  // encryption, and its flush() never completes after a failed write.
+  // Keep one chunk write in flight while encrypting the next.
   Future<void> pendingWrite = Future.value();
   Object? writeError;
   StackTrace? writeStackTrace;

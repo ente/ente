@@ -67,7 +67,6 @@ void main() {
         ),
         (const FileSystemException("Open failed", "/x, errno = 28)"), null),
       ]) {
-        // The worker sends back only the error text.
         final unwrapped = await unwrap(error.toString());
         if (code == null) {
           expect(unwrapped, error.toString(), reason: "$error");

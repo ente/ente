@@ -134,9 +134,12 @@ Future<File?> downloadAndDecrypt(
 
   final startTime = DateTime.now().millisecondsSinceEpoch;
 
+  final bool usedResumableDownload =
+      forceResumableDownload ||
+      downloadManager.enableResumableDownload(file.fileSize);
+
   try {
-    if (forceResumableDownload ||
-        downloadManager.enableResumableDownload(file.fileSize)) {
+    if (usedResumableDownload) {
       final DownloadResult result = await downloadManager.download(
         file.uploadedFileID!,
         file.displayName,
@@ -214,11 +217,17 @@ Future<File?> downloadAndDecrypt(
     } catch (error, stackTrace) {
       fakeProgress?.stop();
       if (isDeviceStorageFullError(error)) {
-        final partialDecrypted = File(decryptedFilePath);
-        if (await partialDecrypted.exists()) {
-          try {
-            await partialDecrypted.delete();
-          } catch (_) {}
+        final pathsToDelete = [
+          decryptedFilePath,
+          if (!usedResumableDownload) encryptedFilePath,
+        ];
+        for (final path in pathsToDelete) {
+          final partialFile = File(path);
+          if (await partialFile.exists()) {
+            try {
+              await partialFile.delete();
+            } catch (_) {}
+          }
         }
         rethrow;
       }

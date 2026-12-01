@@ -1,0 +1,1 @@
+- Downloads now report low device storage properly if decryption runs out of space.
