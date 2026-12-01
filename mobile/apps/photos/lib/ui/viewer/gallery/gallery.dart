@@ -318,7 +318,9 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
         !_sortOrder.isFilename) {
       _onFilesLoaded(
         _groupType.timeGrouping()
-            ? _sortedGalleryFiles(widget.initialFiles!)
+            ? _sortedGalleryFiles(
+                widget.initialFiles!.take(captureTimeChunkSize).toList(),
+              )
             : widget.initialFiles!,
       );
     }
@@ -734,6 +736,8 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
         genIDToUploadedFiles[event.updatedFiles[i].generatedID!] =
             event.updatedFiles[i];
       }
+      final updatedIndexes = <int>[];
+      var hasStaleCaptureTime = false;
       for (int i = 0; i < _allGalleryFiles.length; i++) {
         final file = _allGalleryFiles[i];
         if (file.generatedID == null) {
@@ -752,11 +756,33 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
             file.applyUploadedData(updateFile);
           }
           genIDToUploadedFiles.remove(file.generatedID!);
+          updatedIndexes.add(i);
+          if (file.localCaptureTime != updateFile.localCaptureTime) {
+            hasStaleCaptureTime = true;
+          }
         }
       }
-      shouldReloadFromDB = genIDToUploadedFiles.isNotEmpty;
+      shouldReloadFromDB =
+          genIDToUploadedFiles.isNotEmpty ||
+          hasStaleCaptureTime ||
+          (_isSortedByCaptureTime &&
+              !updatedIndexes.every(_isInCaptureTimeOrder));
     }
     return shouldReloadFromDB;
+  }
+
+  bool get _isSortedByCaptureTime =>
+      !_sortOrder.isFilename && _groupType.timeGrouping();
+
+  bool _isInCaptureTimeOrder(int index) {
+    final file = _allGalleryFiles[index];
+    final isAfterPrevious =
+        index == 0 ||
+        _compareGalleryFiles(_allGalleryFiles[index - 1], file) <= 0;
+    final isBeforeNext =
+        index == _allGalleryFiles.length - 1 ||
+        _compareGalleryFiles(file, _allGalleryFiles[index + 1]) <= 0;
+    return isAfterPrevious && isBeforeNext;
   }
 
   bool _shouldReloadOnFileMissingLocal(FilesUpdatedEvent event) {
@@ -914,15 +940,19 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
             "ms",
       );
 
-      if (sortOrder.isFilename) {
-        sortFilesByName(result.files, sortOrder);
-      } else if (_groupType.timeGrouping()) {
+      if (!sortOrder.isFilename && _groupType.timeGrouping()) {
         final sortedFiles = await sortedByCaptureTimeInChunks(
           result.files,
           ascending: sortOrder.ascending,
         );
         if (sortOrder != _sortOrder) return await _loadFiles();
         result = FileLoadResult(sortedFiles, result.hasMore);
+      } else {
+        if (sortOrder.isFilename) {
+          sortFilesByName(result.files, sortOrder);
+        }
+        await cacheCaptureTimesInChunks(result.files);
+        if (sortOrder != _sortOrder) return await _loadFiles();
       }
 
       if (!result.hasMore) {

@@ -715,11 +715,12 @@ class FileUploader {
         // edited would stay stale. Refresh them here. updatePublicMagicMetadata
         // merges into the existing pub mmd, preserving user-editable keys
         // (editedTime/editedName/caption).
-        if (pubMetadata.isNotEmpty) {
+        final refreshedMetadata = publicMetadataForReupload(file, pubMetadata);
+        if (refreshedMetadata.isNotEmpty) {
           try {
             await FileMagicService.instance.updatePublicMagicMetadata([
               remoteFile,
-            ], pubMetadata);
+            ], refreshedMetadata);
           } catch (e, s) {
             _logger.warning(
               "Failed to refresh public metadata on re-upload of ${file.tag}",

@@ -1,3 +1,5 @@
+import "dart:math" as math;
+
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/date_time_picker.dart";
 import 'package:flutter/material.dart';
@@ -46,8 +48,15 @@ class _EditDateSheetState extends State<EditDateSheet> {
   bool selectingTime = false;
 
   late DateTime selectedDate;
-  late DateTime startDate;
-  late DateTime endDate;
+  late final Map<EnteFile, CaptureTimeEdit> captureTimes;
+  late int startCaptureTime;
+  late int endCaptureTime;
+
+  DateTime get startDate => localFieldsFromWallClock(startCaptureTime);
+
+  int get _selectedShift =>
+      wallClockFromLocalFields(selectedDate).microsecondsSinceEpoch -
+      startCaptureTime;
 
   @override
   void initState() {
@@ -57,22 +66,22 @@ class _EditDateSheetState extends State<EditDateSheet> {
     } else if (widget.enteFiles.length > 1) {
       showSingleOrShiftChoice = true;
     }
-    final firstFileTime = localFieldsFromWallClock(
-      widget.enteFiles.first.localCaptureTime,
-    );
-    startDate = firstFileTime;
-    endDate = firstFileTime;
-    for (final file in widget.enteFiles) {
-      if (file.creationTime == null) {
-        continue;
-      }
-      final fileTime = localFieldsFromWallClock(file.localCaptureTime);
-      if (fileTime.isBefore(startDate)) {
-        startDate = fileTime;
-      }
-      if (fileTime.isAfter(endDate)) {
-        endDate = fileTime;
-      }
+    captureTimes = {
+      for (final file in widget.enteFiles)
+        if (file.creationTime != null)
+          file: (
+            captureTime: file.localCaptureTime,
+            offsetTime: file.hasTrustedCaptureDateTime
+                ? file.pubMagicMetadata?.offsetTime
+                : null,
+          ),
+    };
+    startCaptureTime = widget.enteFiles.first.localCaptureTime;
+    endCaptureTime = startCaptureTime;
+    if (captureTimes.isNotEmpty) {
+      final times = captureTimes.values.map((edit) => edit.captureTime);
+      startCaptureTime = times.reduce(math.min);
+      endCaptureTime = times.reduce(math.max);
     }
     selectedDate = startDate;
   }
@@ -85,11 +94,15 @@ class _EditDateSheetState extends State<EditDateSheet> {
     }
 
     final colorScheme = getEnteColorScheme(context);
-    DateTime maxDate = DateTime.now();
-    if (!selectSingleDate) {
-      final maxForward = DateTime.now().difference(endDate);
-      maxDate = startDate.add(maxForward);
-    }
+    final latestCaptureTime = math.max(
+      wallClockNow().microsecondsSinceEpoch,
+      endCaptureTime,
+    );
+    final maxDate = localFieldsFromWallClock(
+      selectSingleDate
+          ? latestCaptureTime
+          : startCaptureTime + latestCaptureTime - endCaptureTime,
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -107,8 +120,8 @@ class _EditDateSheetState extends State<EditDateSheet> {
             if (widget.showHeader)
               PhotoDateHeaderWidget(
                 enteFiles: widget.enteFiles,
-                startDate: startDate,
-                endDate: endDate,
+                startDate: wallClockDateTime(startCaptureTime),
+                endDate: wallClockDateTime(endCaptureTime),
               ),
             if (showSingleOrShiftChoice)
               SelectDateOrShiftWidget(
@@ -130,7 +143,7 @@ class _EditDateSheetState extends State<EditDateSheet> {
                 selectDate: selectSingleDate,
                 singleFile: photoCount == 1,
                 newRangeEnd: (selectedDate != startDate && !selectSingleDate)
-                    ? endDate.add(selectedDate.difference(startDate))
+                    ? wallClockDateTime(endCaptureTime + _selectedShift)
                     : null,
                 onPressedDate: () {
                   selectingDate = true;
@@ -174,9 +187,9 @@ class _EditDateSheetState extends State<EditDateSheet> {
                     onTap: () async {
                       final newDate = await _editDates(
                         context,
-                        widget.enteFiles,
+                        captureTimes,
                         selectedDate,
-                        selectSingleDate ? null : startDate,
+                        selectSingleDate ? null : startCaptureTime,
                       );
                       if (!context.mounted) return;
                       Navigator.of(context).pop(newDate);
@@ -203,21 +216,24 @@ class _EditDateSheetState extends State<EditDateSheet> {
 
 Future<DateTime> _editDates(
   BuildContext context,
-  Iterable<EnteFile> enteFiles,
+  Map<EnteFile, CaptureTimeEdit> captureTimes,
   DateTime newDate,
-  DateTime? firstDateForShift,
+  int? shiftStartCaptureTime,
 ) async {
   final newCaptureTime = wallClockFromLocalFields(
     newDate,
   ).microsecondsSinceEpoch;
-  final shift = firstDateForShift == null
+  final shift = shiftStartCaptureTime == null
       ? null
-      : newCaptureTime -
-            wallClockFromLocalFields(firstDateForShift).microsecondsSinceEpoch;
-  final filesToCaptureTimes = <EnteFile, int>{
-    for (final file in enteFiles)
-      if (file.creationTime != null)
-        file: shift == null ? newCaptureTime : file.localCaptureTime + shift,
+      : newCaptureTime - shiftStartCaptureTime;
+  final filesToCaptureTimes = <EnteFile, CaptureTimeEdit>{
+    for (final entry in captureTimes.entries)
+      entry.key: (
+        captureTime: shift == null
+            ? newCaptureTime
+            : entry.value.captureTime + shift,
+        offsetTime: entry.value.offsetTime,
+      ),
   };
   await editTime(context, filesToCaptureTimes);
   return newDate;

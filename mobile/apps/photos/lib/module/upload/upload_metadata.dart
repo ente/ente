@@ -93,6 +93,22 @@ Map<String, dynamic> _buildPublicMetadata(
   return publicMetadata;
 }
 
+Map<String, dynamic> publicMetadataForReupload(
+  EnteFile file,
+  Map<String, dynamic> publicMetadata,
+) {
+  if ((file.pubMagicMetadata?.editedTime ?? 0) != 0) {
+    return Map<String, dynamic>.of(publicMetadata)
+      ..remove(dateTimeKey)
+      ..remove(offsetTimeKey);
+  }
+  if (publicMetadata.containsKey(dateTimeKey) &&
+      !publicMetadata.containsKey(offsetTimeKey)) {
+    return {...publicMetadata, offsetTimeKey: null};
+  }
+  return publicMetadata;
+}
+
 class PreparedPublicMetadata {
   final String encodedJson;
   final PubMagicMetadata decodedMetadata;

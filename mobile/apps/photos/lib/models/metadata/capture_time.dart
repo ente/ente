@@ -11,20 +11,34 @@ const _powersOfTen = [1, 10, 100, 1000, 10000, 100000];
 const _quarterHour = 15 * Duration.microsecondsPerMinute;
 const _earliestUtcOffset = -12 * Duration.microsecondsPerHour;
 const _latestUtcOffset = 14 * Duration.microsecondsPerHour;
-final _utcOffsetPattern = RegExp(r"^([+-])(\d{2}):(\d{2})$");
+final _utcOffsetPattern = RegExp(r"^([+-])(\d{2}):?([0-5]\d)$");
 
 int resolveLocalCaptureTime({
   required String? dateTime,
+  required String? offsetTime,
   required int? editedTime,
   required int creationTime,
 }) {
   final edited = editedTime == 0 ? null : editedTime;
+  return trustedCaptureWallClock(
+        dateTime: dateTime,
+        offsetTime: offsetTime,
+        editedTime: edited,
+      ) ??
+      deviceWallClock(edited ?? creationTime);
+}
+
+int? trustedCaptureWallClock({
+  required String? dateTime,
+  required String? offsetTime,
+  required int? editedTime,
+}) {
   final wallClock = parseWallClock(dateTime);
-  if (wallClock != null &&
-      (edited == null || isUtcOffset(wallClock - edited))) {
-    return wallClock;
-  }
-  return deviceWallClock(edited ?? creationTime);
+  if (wallClock == null) return null;
+  final isCaptureLocal = editedTime == null || editedTime == 0
+      ? offsetTime != "Z"
+      : isUtcOffset(wallClock - editedTime);
+  return isCaptureLocal ? wallClock : null;
 }
 
 Map<String, dynamic> editedCaptureTimeMetadata(
@@ -151,7 +165,6 @@ bool isUtcOffset(int micros) =>
     micros <= _latestUtcOffset;
 
 int? parseUtcOffset(String? offsetTime) {
-  if (offsetTime == "Z") return 0;
   final match = _utcOffsetPattern.firstMatch(offsetTime ?? "");
   if (match == null) return null;
   final sign = match.group(1) == "-" ? -1 : 1;

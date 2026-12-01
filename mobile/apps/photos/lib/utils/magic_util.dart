@@ -310,9 +310,11 @@ Future<void> changeAlbumDescription(
   }
 }
 
+typedef CaptureTimeEdit = ({int captureTime, String? offsetTime});
+
 Future<bool> editTime(
   BuildContext context,
-  Map<EnteFile, int> filesToCaptureTimes,
+  Map<EnteFile, CaptureTimeEdit> filesToCaptureTimes,
 ) async {
   try {
     final files = filesToCaptureTimes.keys
@@ -327,8 +329,8 @@ Future<bool> editTime(
       final file = entry.key;
       if (file.uploadedFileID == null) continue;
       fileIdToTimeUpdate[file.uploadedFileID!] = editedCaptureTimeMetadata(
-        entry.value,
-        file.pubMagicMetadata?.offsetTime,
+        entry.value.captureTime,
+        entry.value.offsetTime,
       );
     }
 
@@ -340,6 +342,15 @@ Future<bool> editTime(
         null,
         metadataUpdateMap: fileIdToTimeUpdate,
       );
+      final filesByCollection = <int?, List<EnteFile>>{};
+      for (final file in files) {
+        filesByCollection.putIfAbsent(file.collectionID, () => []).add(file);
+      }
+      for (final entry in filesByCollection.entries) {
+        Bus.instance.fire(
+          CollectionUpdatedEvent(entry.key, entry.value, "editTime"),
+        );
+      }
       await dialog.hide();
       if (context.mounted) {
         showShortToast(context, context.strings.done);

@@ -48,7 +48,7 @@ int compareByCaptureTime(
   return ascending ? result : -result;
 }
 
-const _captureTimeChunkSize = 2500;
+const captureTimeChunkSize = 2500;
 
 List<EnteFile> sortedByCaptureTime(
   List<EnteFile> files, {
@@ -63,12 +63,29 @@ Future<List<EnteFile>> sortedByCaptureTimeInChunks(
   List<EnteFile> files, {
   required bool ascending,
 }) async {
-  final keys = _CaptureTimeSortKeys(files, ascending: ascending);
-  for (var start = 0; start < files.length; start += _captureTimeChunkSize) {
-    if (start > 0) await Future<void>.delayed(Duration.zero);
-    keys.read(start, math.min(start + _captureTimeChunkSize, files.length));
-  }
+  final snapshot = List<EnteFile>.of(files);
+  final keys = _CaptureTimeSortKeys(snapshot, ascending: ascending);
+  await _inCaptureTimeChunks(snapshot.length, keys.read);
   return keys.sortedFiles();
+}
+
+Future<void> cacheCaptureTimesInChunks(List<EnteFile> files) async {
+  final snapshot = List<EnteFile>.of(files);
+  await _inCaptureTimeChunks(snapshot.length, (start, end) {
+    for (var i = start; i < end; i++) {
+      snapshot[i].cacheLocalCaptureTime();
+    }
+  });
+}
+
+Future<void> _inCaptureTimeChunks(
+  int length,
+  void Function(int start, int end) visit,
+) async {
+  for (var start = 0; start < length; start += captureTimeChunkSize) {
+    if (start > 0) await Future<void>.delayed(Duration.zero);
+    visit(start, math.min(start + captureTimeChunkSize, length));
+  }
 }
 
 class _CaptureTimeSortKeys {

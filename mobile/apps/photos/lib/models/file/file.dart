@@ -77,6 +77,7 @@ class EnteFile {
   int _width = 0;
   int _height = 0;
   String? _captureDateTime;
+  String? _captureOffsetTime;
   int? _editedTime;
   bool _galleryMetadataDecoded = false;
   int? _localCaptureTime;
@@ -94,6 +95,7 @@ class EnteFile {
     _width = val.w ?? 0;
     _height = val.h ?? 0;
     _captureDateTime = val.dateTime;
+    _captureOffsetTime = val.offsetTime;
     _editedTime = val.editedTime;
     _galleryMetadataDecoded = true;
   }
@@ -235,15 +237,38 @@ class EnteFile {
   }
 
   int get localCaptureTime {
-    return _localCaptureTime ??= _resolveLocalCaptureTime();
+    cacheLocalCaptureTime();
+    return _localCaptureTime!;
+  }
+
+  void cacheLocalCaptureTime() {
+    _localCaptureTime ??= _resolveLocalCaptureTime();
   }
 
   DateTime get localCaptureDateTime => wallClockDateTime(localCaptureTime);
+
+  bool get hasTrustedCaptureDateTime {
+    _decodeGalleryMetadata();
+    return trustedCaptureWallClock(
+          dateTime: _captureDateTime,
+          offsetTime: _captureOffsetTime,
+          editedTime: _editedTime,
+        ) !=
+        null;
+  }
+
+  bool get hasCaptureTime {
+    if (creationTime == null) return false;
+    if (creationTime != 0) return true;
+    _decodeGalleryMetadata();
+    return (_editedTime ?? 0) != 0 || hasTrustedCaptureDateTime;
+  }
 
   int _resolveLocalCaptureTime() {
     _decodeGalleryMetadata();
     return resolveLocalCaptureTime(
       dateTime: _captureDateTime,
+      offsetTime: _captureOffsetTime,
       editedTime: _editedTime,
       creationTime: creationTime ?? 0,
     );
@@ -255,11 +280,13 @@ class EnteFile {
       _width = _pubMmd!.w ?? 0;
       _height = _pubMmd!.h ?? 0;
       _captureDateTime = _pubMmd!.dateTime;
+      _captureOffsetTime = _pubMmd!.offsetTime;
       _editedTime = _pubMmd!.editedTime;
     } else {
       _width = 0;
       _height = 0;
       _captureDateTime = null;
+      _captureOffsetTime = null;
       _editedTime = null;
       try {
         final metadata = jsonDecode(pubMmdEncodedJson ?? '{}');
@@ -271,6 +298,8 @@ class EnteFile {
               0;
           final dateTime = metadata[dateTimeKey];
           _captureDateTime = dateTime is String ? dateTime : null;
+          final offsetTime = metadata[offsetTimeKey];
+          _captureOffsetTime = offsetTime is String ? offsetTime : null;
           _editedTime = PubMagicMetadata.safeParseInt(
             metadata[editTimeKey],
             editTimeKey,
