@@ -27,6 +27,13 @@ void main() {
 
   Future<void> settle() => Future<void>.delayed(Duration.zero);
 
+  Future<void> expectDeleted(File file) async {
+    for (var i = 0; i < 500 && file.existsSync(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(file.existsSync(), isFalse);
+  }
+
   setUp(() async {
     calls = [];
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -88,8 +95,7 @@ void main() {
     expect(video.existsSync(), isTrue);
 
     await nativeHolds([]);
-    await settle();
-    expect(video.existsSync(), isFalse);
+    await expectDeleted(video);
   });
 
   test("a viewer reopened at the same path keeps its file", () async {
@@ -106,8 +112,7 @@ void main() {
     expect(video.existsSync(), isTrue);
 
     EntePip.deleteWhenUnused(video.path);
-    await settle();
-    expect(video.existsSync(), isFalse);
+    await expectDeleted(video);
   });
 
   test("closing PiP keeps a file another viewer still uses", () async {
@@ -123,8 +128,7 @@ void main() {
     expect(video.existsSync(), isTrue);
 
     EntePip.deleteWhenUnused(video.path);
-    await settle();
-    expect(video.existsSync(), isFalse);
+    await expectDeleted(video);
   });
 
   test("a file is protected from the moment start is called", () async {
@@ -139,21 +143,20 @@ void main() {
 
     reply.completeError(PlatformException(code: "START_FAILED"));
     await expectLater(start, throwsA(isA<PlatformException>()));
-    await settle();
-    expect(video.existsSync(), isFalse);
+    await expectDeleted(video);
   });
 
   test("an unused file is deleted right away", () async {
     final video = tempVideo("unused.mp4");
     EntePip.deleteWhenUnused(video.path);
-    await settle();
-    expect(video.existsSync(), isFalse);
+    await expectDeleted(video);
   });
 
   group("back to video", () {
     const restoreCall = MethodCall("restore", {
       "path": "/tmp/a.mp4",
       "positionMs": 4200,
+      "isPlaying": false,
     });
     final handlers = <PipRestoreHandler>[];
 
@@ -180,6 +183,7 @@ void main() {
       expect(await EntePip.handleNativeCall(restoreCall), isTrue);
       expect(continued?.path, "/tmp/a.mp4");
       expect(continued?.position, const Duration(milliseconds: 4200));
+      expect(continued?.isPlaying, isFalse);
       expect(fallbackAsked, isFalse);
     });
 

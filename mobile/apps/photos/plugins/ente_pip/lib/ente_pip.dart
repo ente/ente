@@ -9,8 +9,9 @@ enum PipStartResult { started, replaced, closed }
 class PipRestore {
   final String path;
   final Duration position;
+  final bool isPlaying;
 
-  const PipRestore(this.path, this.position);
+  const PipRestore(this.path, this.position, {required this.isPlaying});
 }
 
 // A handler that returns true must call `EntePip.finishRestore` after taking over.
@@ -135,6 +136,7 @@ class EntePip {
           PipRestore(
             args["path"] as String,
             Duration(milliseconds: args["positionMs"] as int),
+            isPlaying: args["isPlaying"] as bool,
           ),
         );
     }

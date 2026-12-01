@@ -59,12 +59,28 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
     private var isHandingBack = false
     private var handBackID = 0
     private var isRestoring = false
+    private var canRaisePlayer = false
+    private var startAfterStop: AVPlayerItem?
+    private var startingItem: AVPlayerItem?
     private var resumeCurrentOnRevert = false
     private var audioSessionBeforePip: AudioSessionState?
+    private var pipAudioOptions: AVAudioSession.CategoryOptions = []
 
     private init(channel: FlutterMethodChannel) {
         self.channel = channel
         super.init()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appWillResignActive),
+            name: UIApplication.willResignActiveNotification, object: nil
+        )
+    }
+
+    @objc private func appWillResignActive() {
+        canRaisePlayer = false
+        endHandBack(animated: false)
+        if let playerView {
+            playerView.superview?.sendSubviewToBack(playerView)
+        }
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -129,14 +145,7 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
         }
 
         do {
-            let session = AVAudioSession.sharedInstance()
-            if audioSessionBeforePip == nil {
-                audioSessionBeforePip = AudioSessionState(
-                    category: session.category, mode: session.mode, options: session.categoryOptions
-                )
-            }
-            try session.setCategory(.playback, mode: .moviePlayback)
-            try session.setActive(true)
+            try activateAudioSession(muted: muted)
         } catch {
             abandonStart()
             result(FlutterError(code: "AUDIO_SESSION", message: error.localizedDescription, details: nil))
@@ -196,9 +205,12 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
 
         player.rate = pending.playback.speed
 
-        if controller.isPictureInPictureActive {
+        if isRestoring {
+            startAfterStop = item
+        } else if controller.isPictureInPictureActive {
             completePendingStart()
         } else if controller.isPictureInPicturePossible {
+            startingItem = item
             controller.startPictureInPicture()
         } else {
             possibleObservation = controller.observe(
@@ -209,6 +221,7 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
                           self.pendingStart?.playback.item === item
                     else { return }
                     self.possibleObservation = nil
+                    self.startingItem = item
                     controller.startPictureInPicture()
                 }
             }
@@ -247,6 +260,7 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
             return
         }
         load(current)
+        try? activateAudioSession(muted: current.muted)
         if resumeCurrentOnRevert {
             player.rate = current.speed
         }
@@ -362,13 +376,11 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
         playerView.superview?.sendSubviewToBack(playerView)
     }
 
-    private func endHandBack() {
+    private func endHandBack(animated: Bool = true) {
         guard isHandingBack, let playerView else { return }
         isHandingBack = false
         handBackID += 1
-        UIView.animate(withDuration: 0.25, animations: {
-            playerView.alpha = 0
-        }, completion: { [weak self] _ in
+        let finish = { [weak self] in
             guard let self else { return }
             playerView.superview?.sendSubviewToBack(playerView)
             playerView.alpha = 1
@@ -376,12 +388,17 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
             if self.pendingStart == nil && !isPipActive {
                 self.tearDown()
             }
-        })
+        }
+        guard animated else { return finish() }
+        UIView.animate(withDuration: 0.25, animations: {
+            playerView.alpha = 0
+        }, completion: { _ in finish() })
     }
 
     private func tearDown() {
         statusObservation = nil
         possibleObservation = nil
+        startAfterStop = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
         if let pipController, pipController.isPictureInPictureActive {
@@ -391,13 +408,26 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
         restoreAudioSession()
     }
 
+    private func activateAudioSession(muted: Bool) throws {
+        let session = AVAudioSession.sharedInstance()
+        if audioSessionBeforePip == nil {
+            audioSessionBeforePip = AudioSessionState(
+                category: session.category, mode: session.mode, options: session.categoryOptions
+            )
+        }
+        let options: AVAudioSession.CategoryOptions = muted ? .mixWithOthers : []
+        try session.setCategory(.playback, mode: .moviePlayback, options: options)
+        pipAudioOptions = options
+        try session.setActive(true)
+    }
+
     // Deactivating the shared session would also stop the app's other players.
     private func restoreAudioSession() {
         guard let previous = audioSessionBeforePip else { return }
         audioSessionBeforePip = nil
         let session = AVAudioSession.sharedInstance()
         guard session.category == .playback, session.mode == .moviePlayback,
-              session.categoryOptions.isEmpty
+              session.categoryOptions == pipAudioOptions
         else { return }
         try? session.setCategory(previous.category, mode: previous.mode, options: previous.options)
     }
@@ -407,6 +437,7 @@ extension EntePipPlugin: AVPictureInPictureControllerDelegate {
     public func pictureInPictureControllerDidStartPictureInPicture(
         _ pictureInPictureController: AVPictureInPictureController
     ) {
+        guard pendingStart?.playback.item === startingItem else { return }
         completePendingStart()
     }
 
@@ -414,6 +445,7 @@ extension EntePipPlugin: AVPictureInPictureControllerDelegate {
         _ pictureInPictureController: AVPictureInPictureController,
         failedToStartPictureInPictureWithError error: Error
     ) {
+        guard pendingStart?.playback.item === startingItem else { return }
         failPendingStart(code: "START_FAILED", message: error.localizedDescription)
     }
 
@@ -422,6 +454,12 @@ extension EntePipPlugin: AVPictureInPictureControllerDelegate {
     ) {
         let wasRestoring = isRestoring
         isRestoring = false
+        if let item = startAfterStop {
+            startAfterStop = nil
+            cancelHandBack()
+            beginPlayback(of: item)
+            return
+        }
         guard !isHandingBack else { return }
         // A stop from the previous restore must preserve a new start.
         if wasRestoring && pendingStart != nil { return }
@@ -434,6 +472,7 @@ extension EntePipPlugin: AVPictureInPictureControllerDelegate {
         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
     ) {
         isRestoring = true
+        canRaisePlayer = true
         guard let current, pendingStart == nil else {
             endPendingStart(code: "CLOSED")
             collapsePlayerView()
@@ -447,7 +486,7 @@ extension EntePipPlugin: AVPictureInPictureControllerDelegate {
         let answer: (Bool) -> Void = { [weak self] handled in
             guard !answered else { return }
             answered = true
-            if handled {
+            if handled, self?.canRaisePlayer == true {
                 self?.beginHandBack()
             } else {
                 self?.collapsePlayerView()
@@ -456,7 +495,9 @@ extension EntePipPlugin: AVPictureInPictureControllerDelegate {
         }
         channel.invokeMethod(
             "restore",
-            arguments: ["path": current.path, "positionMs": positionMs]
+            arguments: [
+                "path": current.path, "positionMs": positionMs, "isPlaying": player.rate != 0,
+            ]
         ) { result in
             DispatchQueue.main.async { answer((result as? Bool) ?? false) }
         }
