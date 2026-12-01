@@ -8,7 +8,6 @@ import {
     PinIcon,
     PinOffIcon,
     UserBlock01Icon,
-    ViewIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { ListItemIcon, ListItemText } from "@mui/material";
@@ -67,58 +66,41 @@ export const PersonContextMenu: React.FC<PersonContextMenuProps> = ({
     const handleUnpin = useWrapAsyncOperation(async () => {
         if (cgroup) await unpinCGroup(cgroup);
     });
-    const handleShowPerson = useWrapAsyncOperation(async () => {
-        if (cgroup) await deleteCGroup(cgroup);
-    });
 
     if (!person) return null;
 
     const actions: MenuAction[] = [];
     if (person.type == "cgroup") {
         const cgroup = person.cgroup;
-        if (person.isHidden) {
-            actions.push({
-                label: t("show_person"),
-                icon: ViewIcon,
-                onClick: () => void handleShowPerson(),
-            });
-        } else {
-            actions.push(
-                {
-                    label: t("review_suggestions"),
-                    icon: CheckListIcon,
-                    onClick: showSuggestions,
-                },
-                {
-                    label: t("rename"),
-                    icon: Edit02Icon,
-                    onClick: showNameInput,
-                },
-                {
-                    label: person.isPinned
-                        ? t("unpin_person")
-                        : t("pin_person"),
-                    icon: person.isPinned ? PinOffIcon : PinIcon,
-                    onClick: () =>
-                        void (person.isPinned ? handleUnpin : handlePin)(),
-                },
-                {
-                    label: t("reset"),
-                    icon: Cancel01Icon,
-                    destructive: true,
-                    onClick: () =>
-                        showMiniDialog({
-                            title: t("reset_person_confirm"),
-                            message: t("reset_person_confirm_message"),
-                            continue: {
-                                text: t("reset"),
-                                color: "primary",
-                                action: () => deleteCGroup(cgroup),
-                            },
-                        }),
-                },
-            );
-        }
+        actions.push(
+            {
+                label: t("review_suggestions"),
+                icon: CheckListIcon,
+                onClick: showSuggestions,
+            },
+            { label: t("rename"), icon: Edit02Icon, onClick: showNameInput },
+            {
+                label: person.isPinned ? t("unpin_person") : t("pin_person"),
+                icon: person.isPinned ? PinOffIcon : PinIcon,
+                onClick: () =>
+                    void (person.isPinned ? handleUnpin : handlePin)(),
+            },
+            {
+                label: t("reset"),
+                icon: Cancel01Icon,
+                destructive: true,
+                onClick: () =>
+                    showMiniDialog({
+                        title: t("reset_person_confirm"),
+                        message: t("reset_person_confirm_message"),
+                        continue: {
+                            text: t("reset"),
+                            color: "primary",
+                            action: () => deleteCGroup(cgroup),
+                        },
+                    }),
+            },
+        );
     } else {
         const cluster = person.cluster;
         actions.push(
