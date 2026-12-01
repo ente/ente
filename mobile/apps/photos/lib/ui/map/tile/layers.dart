@@ -1,6 +1,6 @@
 import "dart:async";
 import "dart:collection";
-import "dart:io" show HttpClient;
+import "dart:io" show HttpClient, HttpDate, HttpException;
 import "dart:math";
 import "dart:typed_data";
 
@@ -41,9 +41,7 @@ class MapTileCache implements MapCachingProvider {
   @override
   Future<CachedMapTile?> getTile(String url) async {
     final tile = await _inner.getTile(url);
-    return tile != null && _isOnePixelPng(tile.bytes.take(24).toList())
-        ? null
-        : tile;
+    return tile != null && _isOnePixelPng(tile.bytes) ? null : tile;
   }
 
   @override
@@ -145,7 +143,16 @@ class MapTileClient extends BaseClient {
             handleDone: (sink) {
               timer.cancel();
               release();
-              if (_isOnePixelPng(head)) {
+              if (response.statusCode == 429) {
+                sink.addError(_TileRateLimit(response.headers["retry-after"]));
+              } else if (const {403, 404, 410}.contains(response.statusCode)) {
+                sink.addError(
+                  NetworkImageLoadException(
+                    statusCode: response.statusCode,
+                    uri: request.url,
+                  ),
+                );
+              } else if (_isOnePixelPng(head)) {
                 sink.addError(ClientException("Tile is empty", request.url));
               }
               sink.close();
@@ -168,21 +175,49 @@ class MapTileClient extends BaseClient {
   }
 }
 
-bool _isOnePixelPng(List<int> head) =>
-    head.length == 24 &&
-    String.fromCharCodes(head, 12, 16) == "IHDR" &&
-    head.skip(16).join() == "00010001";
+bool _isOnePixelPng(List<int> bytes) =>
+    bytes.length >= 24 &&
+    String.fromCharCodes(bytes, 12, 16) == "IHDR" &&
+    bytes.getRange(16, 24).join() == "00010001";
 
 final _tileAttempts = Expando<int>();
 final _emptyTiles = Expando<ImageInfo>();
 
+class _TileRateLimit implements Exception {
+  const _TileRateLimit(this.retryAfter);
+  final String? retryAfter;
+}
+
+Duration? mapTileRetryDelay(Object? error, int attempt) {
+  if (error case NetworkImageLoadException(statusCode: 403 || 404 || 410)) {
+    return null;
+  }
+  final backoff = const [0, 1, 2, 4, 8, 16, 30][min(attempt, 6)];
+  if (error is _TileRateLimit) {
+    final value = error.retryAfter ?? "";
+    final seconds = int.tryParse(value);
+    if (seconds != null && seconds >= 0) {
+      return Duration(seconds: max(backoff, seconds));
+    }
+    try {
+      final delay = HttpDate.parse(value).difference(DateTime.now());
+      if (delay > Duration(seconds: backoff)) return delay;
+    } on HttpException {
+      return const Duration(seconds: 30);
+    }
+  }
+  return Duration(seconds: backoff);
+}
+
 void _retryTile(TileImage tile, [Object? error, StackTrace? stackTrace]) {
   final attempt = _tileAttempts[tile] ?? 0;
+  final delay = mapTileRetryDelay(error, attempt);
+  if (delay == null) return;
   _tileAttempts[tile] = attempt + 1;
-  Timer(
-    Duration(seconds: const [0, 1, 2, 4, 8, 16, 30][min(attempt, 6)]),
-    tile.load,
-  );
+  final timer = Timer(delay, tile.load);
+  if (error is _TileRateLimit) {
+    unawaited(tile.cancelLoading.future.then((_) => timer.cancel()));
+  }
 }
 
 Widget _retryEmptyTile(BuildContext context, Widget child, TileImage tile) {

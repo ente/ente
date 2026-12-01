@@ -1,9 +1,13 @@
 import "dart:async";
+import "dart:convert";
+import "dart:io" show HttpDate;
 import "dart:typed_data";
 
+import "package:flutter/widgets.dart";
 import "package:flutter_map/flutter_map.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart";
+import "package:http/testing.dart";
 import "package:photos/ui/map/tile/layers.dart";
 
 class _Server extends BaseClient {
@@ -23,25 +27,28 @@ class _Server extends BaseClient {
 }
 
 class _Cache implements MapCachingProvider {
+  static const url = "https://tiles.test/cached.png";
+  final tiles = {
+    url: (
+      bytes: TileProvider.transparentImage,
+      metadata: CachedMapTileMetadata.fromHttpHeaders({}),
+    ),
+  };
+
   @override
   bool get isSupported => true;
 
   @override
-  Future<CachedMapTile?> getTile(String url) async => (
-    bytes: url == "empty" ? TileProvider.transparentImage : Uint8List(40),
-    metadata: CachedMapTileMetadata(
-      staleAt: DateTime(2100),
-      lastModified: null,
-      etag: null,
-    ),
-  );
+  Future<CachedMapTile?> getTile(String url) async => tiles[url];
 
   @override
   Future<void> putTile({
     required String url,
     required CachedMapTileMetadata metadata,
     Uint8List? bytes,
-  }) async {}
+  }) async {
+    tiles[url] = (bytes: bytes ?? tiles[url]!.bytes, metadata: metadata);
+  }
 }
 
 void main() {
@@ -104,10 +111,55 @@ void main() {
     expect(errors[0], isA<ClientException>());
   });
 
-  test("cache skips a one-pixel PNG and returns other entries", () async {
+  testWidgets("rate-limited tiles wait for Retry-After even without an image", (
+    tester,
+  ) async {
+    final deadline = HttpDate.format(
+      DateTime.now().toUtc().add(const Duration(minutes: 2)),
+    );
+    for (final (i, header, body) in [
+      (0, "120", <int>[]),
+      (1, deadline, "Too many requests".codeUnits),
+    ]) {
+      send(i);
+      await tester.pump();
+      server.received.last.$2.complete(
+        StreamedResponse(
+          Stream.value(body),
+          429,
+          headers: {"retry-after": header},
+        ),
+      );
+      await tester.pump();
+      final delay = mapTileRetryDelay(errors[i], 0)!;
+      final seconds = i == 0
+          ? 120
+          : HttpDate.parse(header).difference(DateTime.now()).inSeconds;
+      expect(delay.inSeconds, inInclusiveRange(seconds, seconds + 1));
+    }
+  });
+
+  testWidgets("a cached one-pixel tile is replaced at the same URL", (
+    tester,
+  ) async {
     final cache = MapTileCache(_Cache());
-    expect(await cache.getTile("empty"), isNull);
-    expect((await cache.getTile("filled"))?.bytes, hasLength(40));
+    final replacement = base64Decode(
+      "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAD0lEQVR4nGNgaGAAIQgFAA4OAgFhGn2EAAAAAElFTkSuQmCC",
+    );
+    final provider = NetworkTileProvider(
+      httpClient: MockClient((_) async => Response.bytes(replacement, 200)),
+      cachingProvider: cache,
+    );
+    final image = provider.getImageWithCancelLoadingSupport(
+      const TileCoordinates(0, 0, 0),
+      TileLayer(urlTemplate: _Cache.url, tileProvider: provider),
+      Completer<void>().future,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(
+      () => precacheImage(image, tester.element(find.byType(SizedBox))),
+    );
+    expect((await cache.getTile(_Cache.url))?.bytes, replacement);
   });
 
   testWidgets("a stalled tile fails and frees its place", (tester) async {
