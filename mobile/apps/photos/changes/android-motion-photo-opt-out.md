@@ -1,1 +1,0 @@
-- Fixed Motion Photo detection on Android for images with motion explicitly disabled.
