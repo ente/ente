@@ -1,13 +1,18 @@
 import type { ContextMenuPosition } from "@/components/FileContextMenu";
+import { headerIconButtonSx } from "@/components/gallery/header-styles";
 import { sortPeople, type PeopleSortBy } from "@/utils/people-sort";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import { UserBlock01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import CloseIcon from "@mui/icons-material/Close";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import {
     Box,
     Button,
+    IconButton,
     Skeleton,
     Stack,
+    Tooltip,
     Typography,
     styled,
     useMediaQuery,
@@ -285,23 +290,36 @@ export const PeopleOverview = ({
                     </Typography>
                 </Stack>
                 {selectedIDs.size > 0 && (
-                    <Stack direction="row" sx={{ gap: 1, flexShrink: 0 }}>
-                        <Button
-                            variant="text"
-                            onClick={clearSelection}
-                            sx={{ color: "text.muted" }}
-                        >
-                            {t("deselect_all")}
-                        </Button>
-                        <Button
-                            variant="contained"
-                            color="primary"
-                            onClick={confirmIgnoreSelected}
-                        >
-                            {t("ignore_people_count", {
+                    <Stack
+                        direction="row"
+                        sx={{
+                            gap: 1,
+                            flexShrink: 0,
+                            "& .MuiIconButton-root": headerIconButtonSx,
+                        }}
+                    >
+                        <Tooltip
+                            title={t("ignore_people_count", {
                                 count: selectedIDs.size,
                             })}
-                        </Button>
+                        >
+                            <IconButton
+                                aria-label={t("ignore_people_count", {
+                                    count: selectedIDs.size,
+                                })}
+                                onClick={confirmIgnoreSelected}
+                            >
+                                <HugeiconsIcon icon={UserBlock01Icon} />
+                            </IconButton>
+                        </Tooltip>
+                        <Tooltip title={t("deselect_all")}>
+                            <IconButton
+                                aria-label={t("deselect_all")}
+                                onClick={clearSelection}
+                            >
+                                <CloseIcon />
+                            </IconButton>
+                        </Tooltip>
                     </Stack>
                 )}
             </Stack>
@@ -591,17 +609,7 @@ const PeopleRow = ({
                             coverFaceID={person.displayFaceID}
                         />
                         {data.selectedIDs.has(person.id) && (
-                            <CheckCircleIcon
-                                sx={{
-                                    position: "absolute",
-                                    right: 2,
-                                    bottom: 2,
-                                    fontSize: 26,
-                                    color: "accent.main",
-                                    bgcolor: "background.paper",
-                                    borderRadius: "50%",
-                                }}
-                            />
+                            <SelectedTick aria-hidden />
                         )}
                     </Box>
                     <Typography
@@ -651,10 +659,31 @@ const PersonButton = styled(UnstyledButton)({
     WebkitTouchCallout: "none",
     "&:hover": { opacity: 0.86 },
     "&.selected .MuiBox-root > div": {
-        outline: "3px solid var(--mui-palette-accent-main)",
-        outlineOffset: -3,
+        outline: "2px solid var(--mui-palette-accent-main)",
+        outlineOffset: -2,
     },
 });
+
+const SelectedTick = styled("span")(({ theme }) => ({
+    position: "absolute",
+    right: 4,
+    bottom: 4,
+    width: 19,
+    height: 19,
+    borderRadius: "50%",
+    backgroundColor: theme.vars.palette.accent.main,
+    "&::after": {
+        content: '""',
+        position: "absolute",
+        top: "50%",
+        left: "50%",
+        width: 4,
+        height: 9,
+        border: "solid #fff",
+        borderWidth: "0 2px 2px 0",
+        transform: "translate(-50%, -60%) rotate(45deg)",
+    },
+}));
 
 const Portrait = styled("div")({
     width: "var(--people-portrait-size)",
