@@ -16,7 +16,7 @@ The content from **Files Not Uploading** has been reorganized. You can find it i
 
 - [Why aren't my photos uploading?](/photos/faq/troubleshooting#photos-not-uploading) - General upload troubleshooting including network issues, storage quota, and file compatibility
 - [Upload showing "Waiting to upload"](/photos/faq/troubleshooting#photos-not-uploading) - Network connectivity issues
-- [Desktop/web upload failures (Disable "Faster uploads")](/photos/faq/troubleshooting#faster-uploads) - Cloudflare proxy issues
+- [Desktop/web upload failures (Disable "Smart routing")](/photos/faq/troubleshooting#faster-uploads) - Cloudflare proxy issues
 - [File type detection issues](/photos/faq/troubleshooting#photos-not-uploading) - When valid files aren't being detected
 
 ---

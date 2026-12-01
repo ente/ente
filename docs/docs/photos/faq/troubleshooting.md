@@ -154,7 +154,7 @@ This usually indicates a network connectivity issue:
 2. Try switching networks (WiFi to mobile data or vice versa)
 3. If using VPN, try disabling it temporarily
 4. Check if your firewall is blocking Ente's servers
-5. On desktop/web, try disabling "Faster uploads" in `Settings > Preferences > Advanced`
+5. On desktop/web, try disabling "Smart routing" in `Settings > Preferences > Advanced`
 
 ### Why are uploads failing on desktop or web? {#faster-uploads}
 
@@ -162,7 +162,7 @@ We use a Cloudflare proxy to speed up uploads ([blog post](https://ente.com/blog
 
 **Solution:**
 
-Open `Settings > Preferences > Advanced` (desktop/web), disable the "Faster uploads" option, and try uploading again.
+Open `Settings > Preferences > Advanced` (desktop/web), disable the "Smart routing" option, and try uploading again.
 
 If uploads still fail after disabling this option, check your network connectivity and firewall settings.
 

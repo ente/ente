@@ -951,9 +951,9 @@ Yes! You can use Ente on as many devices as you want simultaneously. All your de
 
 The sync happens automatically in the background when devices are connected to the internet.
 
-### What is "Faster uploads"? {#what-is-faster-uploads}
+### What is "Smart routing"? {#what-is-faster-uploads}
 
-"Faster uploads" routes your uploads through Cloudflare's network (`uploader.ente.com`) instead of sending them directly to Ente's storage backend.
+"Smart routing" (previously called "Faster uploads") routes your uploads through Cloudflare's network (`uploader.ente.com`) instead of sending them directly to Ente's storage backend.
 
 Normally, your encrypted files are uploaded straight to the object storage server. With this option enabled, they go to the nearest Cloudflare edge node first, and Cloudflare's backbone network handles the final leg to storage. For most users - especially those geographically far from Ente's storage origin - this results in noticeably faster upload speeds, because the public internet leg of the journey is shorter.
 
@@ -970,6 +970,8 @@ Toggle it under `Settings > Preferences > Advanced`.
 **On mobile:**
 
 Toggle it under `Settings > Backup > Backup settings`.
+
+![Smart routing toggle highlighted in Backup settings on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-backup-smart-routing-callout.png){width=320px}
 
 Learn more about [why uploads might fail on desktop or web](/photos/faq/troubleshooting#faster-uploads).
 

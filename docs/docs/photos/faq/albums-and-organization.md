@@ -25,11 +25,11 @@ Ente does not currently support dragging photos and videos into a custom order w
 
 1. Open the album.
 2. Open the three-dot menu.
-3. Select **Sort by** and choose an option.
+3. Select **Sort** (**Sort by** on web and desktop) and choose an option.
 
 ### Can I sort my home timeline oldest first? {#timeline-sort}
 
-No. The home timeline always shows your newest photos first, by the date each photo was taken. To see photos oldest first, open an album, open the three-dot menu, select **Sort by** and choose **Oldest first**.
+No. The home timeline always shows your newest photos first, by the date each photo was taken. To see photos oldest first, open an album, open the three-dot menu, select **Sort** (**Sort by** on web and desktop) and choose **Oldest first**.
 
 ### Can I sort my albums by the date of the photos in them? {#sort-albums-list}
 
