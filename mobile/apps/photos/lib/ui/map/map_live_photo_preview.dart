@@ -5,6 +5,7 @@ import "package:ente_components/theme/motion.dart";
 import "package:flutter/material.dart";
 import "package:flutter_cache_manager/flutter_cache_manager.dart";
 import "package:logging/logging.dart";
+import "package:photos/core/cache/video_cache_manager.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
@@ -59,15 +60,28 @@ class _MapLivePhotoPreviewState extends State<MapLivePhotoPreview>
           if (generation != _generation) return null;
           if (!motion) {
             final asset = await file.getAsset;
-            if (asset == null || generation != _generation) return null;
-            return getFile(file, liveVideo: true);
+            if (asset == null || !asset.isLivePhoto) return null;
+            try {
+              final available = await asset.isLocallyAvailable(
+                isOrigin: true,
+                withSubtype: true,
+              );
+              if (!available || generation != _generation) return null;
+              return await asset.originFileWithSubtype;
+            } catch (error, stack) {
+              _logger.fine("Local preview unavailable", error, stack);
+              return null;
+            }
           }
-          if (!file.isRemoteOnlyFile && !Platform.isAndroid) return null;
-          final image = file.isRemoteOnlyFile
-              ? (await DefaultCacheManager().getFileFromCache(
-                  file.downloadUrl,
-                ))?.file
-              : await getFile(file);
+          File? image;
+          if (Platform.isAndroid && !file.isRemoteOnlyFile) {
+            image = await getFile(file);
+          }
+          if (file.isUploaded && (image == null || !await image.exists())) {
+            image = (await DefaultCacheManager().getFileFromCache(
+              file.downloadUrl,
+            ))?.file;
+          }
           if (image == null || generation != _generation) return null;
           final path = await extractMotionVideoFile(
             filePath: image.path,
@@ -87,7 +101,9 @@ class _MapLivePhotoPreviewState extends State<MapLivePhotoPreview>
           generation == _generation &&
           file.isUploaded &&
           (video == null || !await video.exists())) {
-        video = await getFileFromServer(file, liveVideo: true);
+        video = (await VideoCacheManager.instance.getFileFromCache(
+          file.downloadUrl,
+        ))?.file;
       }
       if (video == null || generation != _generation) return;
       final player = VideoPlayerController.file(

@@ -2,8 +2,23 @@ import "dart:math" as math;
 
 import "package:flutter_map/flutter_map.dart";
 import "package:latlong2/latlong.dart";
+import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/src/rust/api/map_cluster_api.dart";
+
+extension MapPhotoMetadata on EnteFile {
+  PubMagicMetadata? get _mapMetadata {
+    try {
+      return pubMagicMetadata;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool get hasMapPreview => isLivePhoto || (_mapMetadata?.mvi ?? 0) > 0;
+  String get mapDisplayName => _mapMetadata?.editedName ?? title ?? "";
+}
 
 class ImageMarker {
   final EnteFile imageFile;

@@ -3,10 +3,10 @@ import "dart:math" as math;
 import "package:ente_components/theme/motion.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
-import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/theme/ente_theme.dart";
+import "package:photos/ui/map/image_marker.dart";
 import "package:photos/ui/map/map_gallery_tile_badge.dart";
 import "package:photos/ui/map/map_live_photo_preview.dart";
 import "package:photos/ui/viewer/file/hero_image.dart";
@@ -49,7 +49,7 @@ class PhotoMapMarker extends StatelessWidget {
         ? Color.alphaBlend(colors.strokeMuted, colors.backgroundElevated2)
         : colors.backgroundElevated;
     final callback = onTap;
-    final name = file.displayName;
+    final name = file.mapDisplayName;
     final label = [
       if (name.isNotEmpty) name,
       if (count > 1 || name.isEmpty) context.strings.itemCount(count: count),
@@ -65,10 +65,10 @@ class PhotoMapMarker extends StatelessWidget {
             transitionOnUserGestures: true,
             child: thumbnail,
           );
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final duration = disableAnimations ? Duration.zero : Motion.standard;
     final pin = TweenAnimationBuilder<Size?>(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : Motion.standard,
+      duration: duration,
       curve: Curves.easeOutCubic,
       tween: SizeTween(end: _photoSize(context)),
       child: ClipRRect(
@@ -78,8 +78,8 @@ class PhotoMapMarker extends StatelessWidget {
           children: [
             image,
             if (focused &&
-                file.isLiveOrMotionPhoto &&
-                !MediaQuery.disableAnimationsOf(context) &&
+                file.hasMapPreview &&
+                !disableAnimations &&
                 TickerMode.valuesOf(context).enabled &&
                 (ModalRoute.isCurrentOf(context) ?? true))
               MapLivePhotoPreview(file, key: ValueKey(file.tag)),
@@ -168,9 +168,7 @@ class PhotoMapMarker extends StatelessWidget {
       alignment: Alignment.bottomCenter,
       child: RepaintBoundary(
         child: TweenAnimationBuilder<double>(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : Motion.standard,
+          duration: duration,
           curve: Curves.easeOutCubic,
           tween: Tween(begin: 0, end: 1),
           child: pin,
