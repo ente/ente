@@ -1,6 +1,6 @@
 import "dart:async";
 import "dart:convert";
-import "dart:io" show HttpDate;
+import "dart:io" show Directory, HttpDate;
 import "dart:typed_data";
 
 import "package:flutter/widgets.dart";
@@ -52,6 +52,9 @@ class _Cache implements MapCachingProvider {
 }
 
 void main() {
+  final replacement = base64Decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAD0lEQVR4nGNgaGAAIQgFAA4OAgFhGn2EAAAAAElFTkSuQmCC",
+  );
   late _Server server;
   late MapTileClient client;
   late Map<int, Object> errors;
@@ -100,16 +103,73 @@ void main() {
     await tester.pump(const Duration(seconds: 15));
   });
 
-  testWidgets("a one-pixel tile is refused", (tester) async {
-    send(0);
-    await tester.pump();
-    server.received.single.$2.complete(
-      StreamedResponse(Stream.value(TileProvider.transparentImage), 200),
-    );
-    await tester.pump();
-
-    expect(errors[0], isA<ClientException>());
-  });
+  testWidgets(
+    "a retained tile retries a one-pixel response and paints the replacement",
+    (tester) async {
+      const url = "https://tiles.test/0/0/0.png";
+      await tester.runAsync(() async {
+        final directory = await Directory.systemTemp.createTemp();
+        final cache = BuiltInMapCachingProvider.getOrCreateInstance(
+          cacheDirectory: directory.path,
+          maxCacheSize: null,
+        );
+        addTearDown(() async {
+          await cache.destroy();
+          await directory.delete(recursive: true);
+        });
+      });
+      final provider = NetworkTileProvider(
+        httpClient: client,
+        cachingProvider: const DisabledMapCachingProvider(),
+      );
+      await tester.binding.setSurfaceSize(const Size.square(128));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      late TileImage retained;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: FlutterMap(
+            options: const MapOptions(initialZoom: 0),
+            children: [
+              Builder(
+                builder: (context) {
+                  final osm = const OSMTileLayer().build(context) as TileLayer;
+                  return TileLayer(
+                    urlTemplate: "https://tiles.test/{z}/{x}/{y}.png",
+                    tileProvider: provider,
+                    panBuffer: 0,
+                    tileDisplay: const TileDisplay.instantaneous(),
+                    errorTileCallback: (tile, error, stack) {
+                      retained = tile;
+                      osm.errorTileCallback!(tile, error, stack);
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+      server.received.single.$2.complete(
+        StreamedResponse(Stream.value(TileProvider.transparentImage), 200),
+      );
+      await tester.pump(Duration.zero);
+      expect(server.received.map((r) => r.$1.toString()), [url, url]);
+      server.received.last.$2.complete(
+        StreamedResponse(Stream.value(replacement), 200),
+      );
+      await tester.pump();
+      await tester.runAsync(
+        () => precacheImage(
+          retained.imageProvider,
+          tester.element(find.byType(TileLayer)),
+        ),
+      );
+      await tester.pump();
+      final image = tester.widget<RawImage>(find.byType(RawImage)).image!;
+      expect((image.width, image.height), (2, 2));
+    },
+  );
 
   testWidgets("rate-limited tiles wait for Retry-After even without an image", (
     tester,
@@ -143,9 +203,6 @@ void main() {
     tester,
   ) async {
     final cache = MapTileCache(_Cache());
-    final replacement = base64Decode(
-      "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAD0lEQVR4nGNgaGAAIQgFAA4OAgFhGn2EAAAAAElFTkSuQmCC",
-    );
     final provider = NetworkTileProvider(
       httpClient: MockClient((_) async => Response.bytes(replacement, 200)),
       cachingProvider: cache,
