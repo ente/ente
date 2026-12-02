@@ -73,9 +73,15 @@ class TodoStore(
             chatRepository.createTodo(title.trim(), dueAtMs)
         }
 
-    fun update(todo: TodoItem, title: String, dueAtMs: Long?, onDone: (Boolean) -> Unit) =
+    fun update(
+        id: String,
+        version: ULong,
+        title: String,
+        dueAtMs: Long?,
+        onDone: (Boolean) -> Unit,
+    ) =
         perform("Failed to update To Do", onDone = onDone) {
-            chatRepository.updateTodo(todo, title.trim(), dueAtMs)
+            chatRepository.updateTodo(id, version, title.trim(), dueAtMs)
         }
 
     fun setCompleted(todo: TodoItem, completed: Boolean) =

@@ -27,7 +27,7 @@ import {
     TextField,
     Typography,
 } from "@mui/material";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 interface TodoDialogProps {
     open: boolean;
@@ -56,7 +56,34 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
     const [editor, setEditor] = useState<{ todo?: Todo } | null>(null);
     const [saving, setSaving] = useState(false);
     const [changes] = useState(todoChanges);
-    const reload = useRef<(() => void) | undefined>(undefined);
+    const reload = useRef<(() => Promise<void>) | undefined>(undefined);
+    const list = useRef<HTMLDivElement>(null);
+    const addButton = useRef<HTMLButtonElement>(null);
+    const returnTo = useRef<{ id?: string; scrollTop: number } | null>(null);
+
+    const openEditor = (todo?: Todo) => {
+        returnTo.current = {
+            id: todo?.id,
+            scrollTop: list.current?.scrollTop ?? 0,
+        };
+        setEditor({ todo });
+    };
+
+    useLayoutEffect(() => {
+        if (!open) returnTo.current = null;
+        const position = returnTo.current;
+        if (editor || !position || !list.current) return;
+
+        returnTo.current = null;
+        list.current.scrollTop = position.scrollTop;
+        const row = position.id
+            ? list.current.querySelector<HTMLButtonElement>(
+                  `[data-todo-id="${CSS.escape(position.id)}"]`,
+              )
+            : null;
+        (row ?? addButton.current)?.focus({ preventScroll: true });
+        row?.scrollIntoView({ block: "nearest" });
+    }, [editor, open]);
 
     useEffect(() => {
         if (!open) {
@@ -86,7 +113,7 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
             onError(error);
             return false;
         } finally {
-            reload.current?.();
+            await reload.current?.();
         }
     };
 
@@ -121,7 +148,7 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
             ) : (
                 <>
                     <DialogTitle>To Do</DialogTitle>
-                    <DialogContent>
+                    <DialogContent ref={list}>
                         {loaded && todos.length === 0 && (
                             <Typography
                                 component="p"
@@ -165,7 +192,13 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
                                         py: 1,
                                     }}
                                     aria-label={`Edit ${todo.title}`}
-                                    onClick={() => setEditor({ todo })}
+                                    aria-describedby={
+                                        todo.dueAtMs !== null
+                                            ? `todo-due-${todo.id}`
+                                            : undefined
+                                    }
+                                    data-todo-id={todo.id}
+                                    onClick={() => openEditor(todo)}
                                 >
                                     <Typography
                                         component="span"
@@ -179,6 +212,7 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
                                     </Typography>
                                     {todo.dueAtMs !== null && (
                                         <Typography
+                                            id={`todo-due-${todo.id}`}
                                             component="span"
                                             variant="small"
                                             sx={{
@@ -216,11 +250,12 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
                         <Button
                             variant="contained"
                             color="accent"
+                            ref={addButton}
                             autoFocus
                             startIcon={
                                 <HugeiconsIcon icon={PlusSignIcon} size={18} />
                             }
-                            onClick={() => setEditor({})}
+                            onClick={() => openEditor()}
                         >
                             Add a task
                         </Button>
@@ -248,7 +283,9 @@ const TodoEditor: React.FC<TodoEditorProps> = ({
     const [title, setTitle] = useState(todo?.title ?? "");
     const initialDueInput =
         initialDue === null ? null : toInputValue(initialDue);
-    const [due, setDue] = useState(initialDueInput);
+    const [dueEnabled, setDueEnabled] = useState(initialDue !== null);
+    const [draftDue, setDraftDue] = useState(initialDueInput);
+    const due = dueEnabled ? draftDue : null;
     const save = () => {
         const name = title.trim();
         if (!name || saving) return;
@@ -287,16 +324,13 @@ const TodoEditor: React.FC<TodoEditorProps> = ({
                             control={
                                 <Switch
                                     color="accent"
-                                    checked={due !== null}
+                                    checked={dueEnabled}
                                     disabled={saving}
-                                    onChange={(_, checked) =>
-                                        setDue(
-                                            checked
-                                                ? (initialDueInput ??
-                                                      nextHourInputValue())
-                                                : null,
-                                        )
-                                    }
+                                    onChange={(_, checked) => {
+                                        if (checked && draftDue === null)
+                                            setDraftDue(nextHourInputValue());
+                                        setDueEnabled(checked);
+                                    }}
                                 />
                             }
                         />
@@ -308,7 +342,9 @@ const TodoEditor: React.FC<TodoEditorProps> = ({
                                 required
                                 disabled={saving}
                                 slotProps={{ inputLabel: { shrink: true } }}
-                                onChange={(event) => setDue(event.target.value)}
+                                onChange={(event) =>
+                                    setDraftDue(event.target.value)
+                                }
                             />
                         )}
                     </Stack>

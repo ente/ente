@@ -133,13 +133,22 @@ private struct TodoEditorSelection: Identifiable {
 
 private struct TodoDueField: View {
     @Binding var due: Date?
+    @State private var lastSelectedDate: Date?
 
     var body: some View {
         Toggle(
             "Set a due date",
             isOn: Binding(
                 get: { due != nil },
-                set: { due = $0 ? Self.nextHour() : nil }
+                set: { enabled in
+                    guard enabled != (due != nil) else { return }
+                    if enabled {
+                        due = lastSelectedDate ?? Self.nextHour()
+                    } else {
+                        lastSelectedDate = due
+                        due = nil
+                    }
+                }
             ))
         if let value = due {
             DatePicker(

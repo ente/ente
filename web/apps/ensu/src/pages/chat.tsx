@@ -2420,7 +2420,9 @@ const Page: React.FC = () => {
         [stripHiddenParts],
     );
 
-    const reloadTodoTurns = useRef<(() => void) | undefined>(undefined);
+    const reloadTodoTurns = useRef<(() => Promise<void>) | undefined>(
+        undefined,
+    );
     const pendingTodoTurnChangeRef = useRef<
         Promise<ToolTurnStatus> | undefined
     >(undefined);
@@ -2460,7 +2462,7 @@ const Page: React.FC = () => {
                 pendingTodoTurnChangeRef.current = pending;
                 const status = await pending;
                 setTodoTurns((prev) => ({ ...prev, [replyId]: status }));
-                reloadTodoTurns.current?.();
+                void reloadTodoTurns.current?.();
             } catch (error) {
                 showMiniDialog({
                     title: failure,
@@ -3596,7 +3598,7 @@ const Page: React.FC = () => {
                         ...prev,
                         [assistantMessage.messageUuid]: toolTurn,
                     }));
-                    reloadTodoTurns.current?.();
+                    void reloadTodoTurns.current?.();
                 }
                 void updateBranchSelectionState(
                     parentMessageUuid,

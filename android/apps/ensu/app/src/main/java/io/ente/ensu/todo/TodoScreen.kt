@@ -37,10 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -52,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import io.ente.ensu.bindings.TodoItem
 import io.ente.ensu.components.CompactButton
 import io.ente.ensu.components.PrimaryButton
@@ -65,9 +63,7 @@ import java.util.Calendar
 @Composable
 fun TodoScreen(store: TodoStore) {
     val state by store.state.collectAsState()
-    var creating by rememberSaveable { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<TodoItem?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    val editor: TodoEditorViewModel = viewModel()
     val todos = state.todos
 
     LaunchedEffect(store) { store.reload() }
@@ -97,7 +93,7 @@ fun TodoScreen(store: TodoStore) {
                     onToggle = { store.setCompleted(todo, it) },
                     onEdit = {
                         store.dismissError()
-                        editing = todo
+                        editor.open(todo)
                     },
                     onDelete = { store.delete(todo) },
                 )
@@ -106,36 +102,22 @@ fun TodoScreen(store: TodoStore) {
         Column(modifier = Modifier.padding(vertical = EnsuSpacing.md.dp)) {
             PrimaryButton(text = "Add a task", isEnabled = true, isLoading = false) {
                 store.dismissError()
-                creating = true
+                editor.open(null)
             }
         }
     }
 
-    if (creating || editing != null) {
-        val todo = editing
+    editor.draft?.let { current ->
         TodoEditorDialog(
-            todo = todo,
-            saving = saving,
+            draft = current,
+            onChange = editor::updateDraft,
+            saving = editor.saving,
             error = state.error,
             onDismiss = {
-                creating = false
-                editing = null
+                editor.updateDraft(null)
                 store.dismissError()
             },
-            onSave = { title, due ->
-                if (!saving) {
-                    saving = true
-                    val finished: (Boolean) -> Unit = { saved ->
-                        saving = false
-                        if (saved) {
-                            creating = false
-                            editing = null
-                        }
-                    }
-                    if (todo == null) store.create(title, due, finished)
-                    else store.update(todo, title, due, finished)
-                }
-            },
+            onSave = { editor.save(store) },
         )
     }
 }
@@ -197,20 +179,19 @@ private fun TodoRow(
 
 @Composable
 private fun TodoEditorDialog(
-    todo: TodoItem?,
+    draft: TodoDraft,
+    onChange: (TodoDraft) -> Unit,
     saving: Boolean,
     error: String?,
     onDismiss: () -> Unit,
-    onSave: (String, Long?) -> Unit,
+    onSave: () -> Unit,
 ) {
-    var title by rememberSaveable(todo?.id) { mutableStateOf(todo?.title.orEmpty()) }
-    var dueAtMs by rememberSaveable(todo?.id) { mutableStateOf(todo?.dueAtMs) }
     val focus = remember { FocusRequester() }
-    val canSave = title.isNotBlank() && !saving
+    val canSave = draft.title.isNotBlank() && !saving
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = {
-            Text(if (todo == null) "Add a task" else "Edit task", style = EnsuTypography.h3)
+            Text(if (draft.id == null) "Add a task" else "Edit task", style = EnsuTypography.h3)
         },
         text = {
             Column(
@@ -218,8 +199,8 @@ private fun TodoEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
             ) {
                 OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
+                    value = draft.title,
+                    onValueChange = { onChange(draft.copy(title = it)) },
                     enabled = !saving,
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     label = { Text("Task name") },
@@ -231,19 +212,20 @@ private fun TodoEditorDialog(
                     singleLine = true,
                     textStyle = EnsuTypography.body,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions =
-                        KeyboardActions(onDone = { if (canSave) onSave(title, dueAtMs) }),
+                    keyboardActions = KeyboardActions(onDone = { if (canSave) onSave() }),
                     shape = RoundedCornerShape(EnsuCornerRadius.input.dp),
                 )
-                DueButton(dueAtMs = dueAtMs, enabled = !saving, onChange = { dueAtMs = it })
+                DueButton(dueAtMs = draft.dueAtMs, enabled = !saving) {
+                    onChange(draft.copy(dueAtMs = it))
+                }
                 error?.let { Text(it, style = EnsuTypography.small, color = EnsuColor.error) }
                 LaunchedEffect(Unit) { focus.requestFocus() }
             }
         },
         confirmButton = {
             CompactButton(
-                label = if (todo == null) "Add a task" else "Save",
-                onClick = { onSave(title, dueAtMs) },
+                label = if (draft.id == null) "Add a task" else "Save",
+                onClick = onSave,
                 enabled = canSave,
             )
         },

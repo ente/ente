@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-// Sum intrinsic content and fixed controls in local coordinates. The detent
-// never feeds its own height back into the measurement during a transition.
 private struct SheetHeight: PreferenceKey {
     static let defaultValue: CGFloat = 0
 
@@ -62,8 +60,6 @@ private struct ContentSizedSheet: ViewModifier {
     }
 }
 
-// Report each destination independently. Both pages are in the navigation
-// stack during a push or pop, so their heights must not be added together.
 private struct SheetPage: ViewModifier {
     let navigationBar: Bool
     @Environment(\.fittedSheetHeight) private var sheetHeight
@@ -107,8 +103,6 @@ private struct NavigationInsetReader: UIViewControllerRepresentable {
         controller.view.setNeedsLayout()
     }
 
-    // Each navigation destination has its own hosting controller. Its safe area
-    // includes the native bar and any search field, even while the sheet moves.
     final class Reader: UIViewController {
         var onMeasure: ((CGFloat) -> Void)?
 
