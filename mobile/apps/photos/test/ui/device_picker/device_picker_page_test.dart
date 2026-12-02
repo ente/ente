@@ -300,7 +300,7 @@ void main() {
       await tester.pump();
       expect(progress, findsNothing);
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Preparing...'), findsOneWidget);
+      expect(find.text('Please wait...'), findsOneWidget);
       expect(tester.widget<LinearProgressIndicator>(progress).value, isNull);
 
       path.complete();
@@ -384,13 +384,23 @@ void main() {
         greaterThanOrEqualTo(3),
         reason: locale.languageCode,
       );
-      expect(paragraph.didExceedMaxLines, isFalse, reason: locale.languageCode);
       final textBoxes = paragraph.getBoxesForSelection(
         TextSelection(baseOffset: 0, extentOffset: text.length),
       );
       expect(
+        paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: text.length - 1, extentOffset: text.length),
+        ),
+        isNotEmpty,
+        reason: locale.languageCode,
+      );
+      expect(
         textBoxes.every(
-          (box) => box.left >= -0.5 && box.right <= paragraph.size.width + 0.5,
+          (box) =>
+              box.left >= -0.5 &&
+              box.right <= paragraph.size.width + 0.5 &&
+              box.top >= -0.5 &&
+              box.bottom <= paragraph.size.height + 0.5,
         ),
         isTrue,
         reason: locale.languageCode,

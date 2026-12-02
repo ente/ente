@@ -1664,12 +1664,10 @@ class _PickerActionBarState extends State<_PickerActionBar>
         String? progressLabel;
         if (progress != null) {
           if (!progress.downloading) {
-            progressLabel = strings.pickerPreparing;
+            progressLabel = strings.pleaseWait;
           } else if (progress.fileCount > 1) {
-            progressLabel = strings.pickerDownloadingItem(
-              current: progress.fileNumber,
-              total: progress.fileCount,
-            );
+            progressLabel =
+                "${strings.downloading} (${progress.fileNumber}/${progress.fileCount})";
           } else {
             progressLabel = percentage == null
                 ? strings.downloading
