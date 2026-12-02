@@ -1,1 +1,0 @@
-- Fixed `photos file list` treating photo dates as UTC: it now filters, sorts and shows photos by the date and time on their own clock, as the Ente apps do.

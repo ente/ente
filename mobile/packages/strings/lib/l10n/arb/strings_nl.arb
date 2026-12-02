@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Breng je herinneringen samen",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Mijn account aanmaken",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Geef toestemming om je foto's te openen en met gezichtsherkenning te ordenen. Alle verwerking vindt plaats op je apparaat.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organiseer je foto's en video's. Al je herinneringen op één plek.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "about": "Over",
   "acceptTrustInvite": "Uitnodiging accepteren",
   "accountCredentials": "Geheim",
@@ -279,7 +291,6 @@
   "birthday": "Verjaardag",
   "birthdayJoy": "Verjaardagsplezier",
   "birthdays": "Verjaardagen",
-  "bothIssuerAndAccountCanNotBeEmpty": "Zowel uitgever als account mogen niet leeg zijn",
   "brushColor": "Kwast kleur",
   "cachedData": "Cachegegevens",
   "calculating": "Berekenen...",
@@ -2324,7 +2335,6 @@
   },
   "searchSettings": "Zoeken in instellingen",
   "secret": "Geheim",
-  "secretCanNotBeEmpty": "Geheime code mag niet leeg zijn",
   "security": "Beveiliging",
   "seeAllCollections": "Alle collecties bekijken",
   "seePublicAlbumLinksInApp": "Bekijk publieke album links in de app",

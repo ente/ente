@@ -22,6 +22,7 @@ const guardrailFiles = new Set([
     "AGENTS.md",
     "AGENTS.override.md",
     "apple/Package.swift",
+    "rust/crates/core/Cargo.toml",
     ".swift-format",
     ".swiftlint.yml",
     "rustfmt.toml",

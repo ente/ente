@@ -105,7 +105,7 @@ ente photos file list --type video --min-size 500MB
 - `--since` and `--before` take a date such as `2024-06-01`, a date and time such as `2024-06-01T10:00`, or an RFC 3339 timestamp with a timezone, which is read in your computer's time zone. They compare it with the file's date, shown in the `DATE` column: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone. `--since` includes the given day or time and `--before` excludes it.
 - `--search` finds files where every word occurs in either the name or the caption, ignoring case.
 - `--no-location` keeps files without a location.
-- `--min-size` and `--max-size` keep files whose `sizeBytes` is at least or at most the given size. Both accept KB, MB or GB in powers of 1024, such as `500KB`, `100MB` or `1.5GB`. `sizeBytes` is the size of the stored encrypted file, slightly larger than the original. Files with an unknown size are left out.
+- `--min-size` and `--max-size` keep files whose `sizeBytes` is at least or at most the given size. Both accept KB, MB, GB or TB in powers of 1024, such as `500KB`, `100MB` or `1.5GB`. `sizeBytes` is the size of the stored encrypted file, slightly larger than the original. Files with an unknown size are left out.
 
 A file must match every filter you pass. `--sort date` lists the newest files first and `--sort size` the largest first; add `--reverse` for the opposite order. Files with an unknown size sort as the smallest, and ties keep ID order. Without `--sort`, files are listed by ID.
 
@@ -199,7 +199,7 @@ Files   339
 Family  none
 ```
 
-`Total` is the plan plus bonuses such as referrals, `Used` and `Files` are what Photos holds, and `Status` says whether the plan is active or expired. In a family the plan and total are the family admin's, and `Family` lists its members, followed by the shared totals and your own limit when the admin has set one.
+`Total` is the plan plus bonuses such as referrals, `Used` and `Files` are what Photos holds, and `Status` says whether the plan is active or expired. In a family the plan and total are the family admin's, and `Family` lists its members, followed by the shared totals and your own limit when the admin has set one. With `--json`, each member has a `status` of `admin`, `member` or `invited`.
 
 ## Read as JSON
 
@@ -216,7 +216,7 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 | `place list --countries`   | `name`, `code`, `fileCount`                                                                                                                                                                                                                                                      |
 | `person list`              | `id`, `name`, `hidden` (boolean), `fileCount`                                                                                                                                                                                                                                    |
 | `discover list`            | `name`, `fileCount`                                                                                                                                                                                                                                                              |
-| `usage`                    | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                                     |
+| `usage`                    | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `id`, `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                               |
 | `export`                   | See [Automation](./automation.md#export-summary)                                                                                                                                                                                                                                 |
 
 ## Read offline

@@ -561,7 +561,6 @@
   "blockLegacyKitRecoveryMessage": "Bloqueja l'intent de recuperació actual\nTingueu en compte que poden iniciar un nou intent de recuperació",
   "blog": "Blog",
   "blurred": "Difuminat",
-  "bothIssuerAndAccountCanNotBeEmpty": "Ni l'emissor ni el compte poden estar buits",
   "bringYourFamilyAlong": "Porteu-hi la vostra família",
   "browseHelpPages": "Consulta les pàgines d'ajuda",
   "brushColor": "Color del pinzell",
@@ -4052,7 +4051,6 @@
     }
   },
   "secret": "Secret",
-  "secretCanNotBeEmpty": "El secret no pot estar buit",
   "security": "Seguretat",
   "securityDesc": "Xifratge, claus de recuperació, bloqueig de l'aplicació i protecció del compte",
   "seeAll": "Mostra-ho tot",

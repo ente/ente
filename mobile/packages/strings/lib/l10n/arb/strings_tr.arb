@@ -499,7 +499,6 @@
   "blockLegacyKitRecoveryMessage": "Mevcut kurtarma girişimini engelle\nYeni bir kurtarma girişimi başlatabileceklerini unutmayın",
   "blog": "Blog",
   "blurred": "Bulanık",
-  "bothIssuerAndAccountCanNotBeEmpty": "Sağlayıcı adı ve hesap değerleri boş olamaz",
   "bringYourFamilyAlong": "Ailenizi de getirin",
   "browseHelpPages": "Yardım sayfalarına göz atın",
   "brushColor": "Fırça rengi",
@@ -3984,7 +3983,6 @@
     }
   },
   "secret": "Gizli",
-  "secretCanNotBeEmpty": "Gizli anahtar boş olamaz",
   "security": "Güvenlik",
   "securityDesc": "Şifreleme, kurtarma anahtarları, uygulama kilidi ve hesap koruması",
   "seeAll": "Tümünü gör",

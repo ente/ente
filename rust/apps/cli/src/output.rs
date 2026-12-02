@@ -6,7 +6,7 @@ use dialoguer::console::{Alignment, measure_text_width, pad_str};
 use ente_accounts::{
     admin::{Subscription, User, UserDetails},
     details::AccountDetails,
-    family::{Family, MemberStatus},
+    family::{Family, Member, MemberStatus},
     sessions::ActiveSession,
 };
 use ente_location::{CityMatch, CountryGroup};
@@ -351,17 +351,14 @@ pub fn accounts(accounts: &[AccountView<'_>]) -> Result<()> {
     Ok(())
 }
 
-pub fn sessions(sessions: &[ActiveSession], as_json: bool) -> Result<()> {
-    let views = sessions
-        .iter()
-        .map(SessionView::new)
-        .collect::<Result<Vec<_>>>()?;
-    if as_json {
-        return json(&views);
-    }
-    let rows = views
-        .into_iter()
-        .map(|session| {
+pub fn sessions(sessions: &[ActiveSession], args: &ListArgs, as_json: bool) -> Result<()> {
+    list(
+        sessions.iter().map(SessionView::new),
+        args,
+        as_json,
+        ["CURRENT", "DEVICE", "IP", "LAST USED", "CREATED", "ID"],
+        "No sessions.",
+        |session| {
             [
                 if session.current { "*" } else { "" }.to_owned(),
                 escape_controls(&session.device),
@@ -370,14 +367,8 @@ pub fn sessions(sessions: &[ActiveSession], as_json: bool) -> Result<()> {
                 session.created_at,
                 escape_controls(&session.id),
             ]
-        })
-        .collect::<Vec<_>>();
-    write_table(
-        &mut std::io::stdout().lock(),
-        ["CURRENT", "DEVICE", "IP", "LAST USED", "CREATED", "ID"],
-        &rows,
-    )?;
-    Ok(())
+        },
+    )
 }
 
 pub fn account(account: &AccountView<'_>) -> Result<()> {
@@ -703,10 +694,7 @@ pub fn usage(details: &AccountDetails, as_json: bool) -> Result<()> {
             json_value!({
                 "usedBytes": family.usage(),
                 "storageBytes": details.total_storage(),
-                "members": family.members.iter().map(|member| json_value!({
-                    "email": member.email, "status": member.status, "admin": member.is_admin,
-                    "usedBytes": member.usage, "storageLimitBytes": member.storage_limit,
-                })).collect::<Vec<_>>(),
+                "members": family.members.iter().map(family_member).collect::<Vec<_>>(),
             })
         });
         return json(&json_value!({
@@ -769,6 +757,25 @@ pub fn usage(details: &AccountDetails, as_json: bool) -> Result<()> {
     write_fields(&fields)
 }
 
+fn member_status(status: MemberStatus) -> &'static str {
+    match status {
+        MemberStatus::Admin => "admin",
+        MemberStatus::Accepted => "member",
+        MemberStatus::Invited => "invited",
+    }
+}
+
+fn family_member(member: &Member) -> serde_json::Value {
+    json_value!({
+        "id": member.id,
+        "email": member.email,
+        "status": member_status(member.status),
+        "admin": member.is_admin,
+        "usedBytes": member.usage,
+        "storageLimitBytes": member.storage_limit,
+    })
+}
+
 pub fn family(family: Option<&Family>, as_json: bool) -> Result<()> {
     let Some(family) = family else {
         return if as_json {
@@ -782,11 +789,7 @@ pub fn family(family: Option<&Family>, as_json: bool) -> Result<()> {
             "storageBytes": family.total_storage(),
             "usedBytes": family.usage(),
             "expiresAt": timestamp(family.expiry_time)?,
-            "members": family.members.iter().map(|member| json_value!({
-                "id": member.id, "email": member.email, "status": member.status,
-                "admin": member.is_admin, "usedBytes": member.usage,
-                "storageLimitBytes": member.storage_limit,
-            })).collect::<Vec<_>>(),
+            "members": family.members.iter().map(family_member).collect::<Vec<_>>(),
         }));
     }
     write_fields(&[
@@ -800,12 +803,7 @@ pub fn family(family: Option<&Family>, as_json: bool) -> Result<()> {
         .map(|member| {
             [
                 escape_controls(&member.email),
-                match member.status {
-                    MemberStatus::Admin => "admin",
-                    MemberStatus::Accepted => "member",
-                    MemberStatus::Invited => "invited",
-                }
-                .to_owned(),
+                member_status(member.status).to_owned(),
                 size(member.usage),
                 member.storage_limit.map_or("none".to_owned(), size),
                 member.id.to_string(),

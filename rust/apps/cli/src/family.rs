@@ -117,14 +117,16 @@ async fn member(command: FamilyMemberCommand, session: &Session) -> Result<()> {
                 }
             }
         }
-        FamilyMemberCommand::SetStorage { member, size, .. } => {
+        FamilyMemberCommand::SetLimit {
+            member, storage, ..
+        } => {
             let family = joined(session).await?;
             let member = find(&family, &member)?;
             ensure!(
                 member.status == MemberStatus::Accepted,
                 "storage limits apply to members who have joined"
             );
-            family::set_storage_limit(session, member.id, size)
+            family::set_storage_limit(session, member.id, storage)
                 .await
                 .map_err(|error| match error {
                     Error::StorageLimitAboveFamilyStorage => anyhow!(
