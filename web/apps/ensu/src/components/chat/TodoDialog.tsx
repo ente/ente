@@ -119,18 +119,6 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
                 <>
                     <DialogTitle>To Do</DialogTitle>
                     <DialogContent>
-                        <Button
-                            variant="contained"
-                            color="accent"
-                            autoFocus
-                            startIcon={
-                                <HugeiconsIcon icon={PlusSignIcon} size={18} />
-                            }
-                            onClick={() => setEditor({})}
-                            sx={{ mb: 2 }}
-                        >
-                            Add a task
-                        </Button>
                         {loaded && todos.length === 0 && (
                             <Typography
                                 component="p"
@@ -222,6 +210,17 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
                         <Button variant="text" onClick={onClose}>
                             Close
                         </Button>
+                        <Button
+                            variant="contained"
+                            color="accent"
+                            autoFocus
+                            startIcon={
+                                <HugeiconsIcon icon={PlusSignIcon} size={18} />
+                            }
+                            onClick={() => setEditor({})}
+                        >
+                            Add a task
+                        </Button>
                     </DialogActions>
                 </>
             )}
@@ -292,7 +291,7 @@ const TodoEditor: React.FC<TodoEditorProps> = ({
                         type="submit"
                         disabled={!title.trim() || saving}
                     >
-                        {todo ? "Save" : "Add task"}
+                        {todo ? "Save" : "Add a task"}
                     </Button>
                 </DialogActions>
             </form>

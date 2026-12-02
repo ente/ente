@@ -22,12 +22,13 @@ struct AttributionSheet<Content: View>: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            SheetScrollView {
                 VStack(alignment: .leading, spacing: EnsuSpacing.lg, content: content)
                     .padding(EnsuSpacing.lg)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(EnsuColor.backgroundBase)
+            .sheetPage()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -36,7 +37,7 @@ struct AttributionSheet<Content: View>: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .contentSizedSheet()
         .presentationDragIndicator(.visible)
     }
 }

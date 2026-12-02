@@ -86,7 +86,7 @@ struct ModelSettingsView: View {
     }
 
     private var content: some View {
-        ScrollView {
+        SheetScrollView {
             VStack(alignment: .leading, spacing: EnsuSpacing.xxl) {
                 sectionHeader("Select model")
 
@@ -167,6 +167,7 @@ struct ModelSettingsView: View {
             }
             .padding(EnsuSpacing.lg)
         }
+        .sheetPage()
     }
 
     private func initialSelectionId() -> String {

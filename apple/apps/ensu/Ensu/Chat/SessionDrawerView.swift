@@ -15,9 +15,9 @@ struct SessionDrawerView: View {
             drawerHeader
 
             ScrollView {
-                VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
+                VStack(alignment: .leading, spacing: EnsuSpacing.sm) {
                     ForEach(sectionedSessions) { section in
-                        VStack(alignment: .leading, spacing: EnsuSpacing.sm) {
+                        VStack(alignment: .leading, spacing: 0) {
                             Text(section.title)
                                 .font(EnsuTypography.tiny)
                                 .foregroundStyle(EnsuColor.textMuted)
@@ -30,7 +30,7 @@ struct SessionDrawerView: View {
                         }
                     }
                 }
-                .padding(.vertical, EnsuSpacing.lg)
+                .padding(.vertical, EnsuSpacing.md)
             }
 
             Divider()
@@ -111,12 +111,13 @@ struct SessionDrawerView: View {
                 .foregroundStyle(EnsuColor.textPrimary)
                 .lineLimit(1)
             Spacer()
-            ActionButton(icon: "Delete01Icon", color: EnsuColor.textMuted) {
+            ActionButton(
+                icon: "Delete01Icon", tooltip: "Delete", color: EnsuColor.textMuted, size: 44
+            ) {
                 onDeleteSession(session)
             }
         }
         .padding(.horizontal, EnsuSpacing.lg)
-        .padding(.vertical, EnsuSpacing.sm)
         .contentShape(Rectangle())
         .onTapGesture {
             hapticTap()

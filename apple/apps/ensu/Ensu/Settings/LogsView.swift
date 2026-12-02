@@ -42,6 +42,7 @@ struct LogsView: View {
                         }
                     }
                 }
+                .contentSizedSheet()
             }
         }
         .task {
@@ -76,29 +77,33 @@ struct LogsView: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
+        VStack(alignment: .leading, spacing: 0) {
             searchField
+                .padding(.vertical, EnsuSpacing.lg)
+                .measuredSheetContent()
 
-            if filteredEntries.isEmpty {
-                Text("No logs available")
-                    .font(EnsuTypography.body)
-                    .foregroundStyle(EnsuColor.textMuted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: EnsuSpacing.sm) {
-                        ForEach(filteredEntries) { entry in
-                            LogCard(entry: entry) {
-                                selectedEntry = entry
+            SheetScrollView {
+                Group {
+                    if filteredEntries.isEmpty {
+                        Text("No logs available")
+                            .font(EnsuTypography.body)
+                            .foregroundStyle(EnsuColor.textMuted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        LazyVStack(spacing: EnsuSpacing.sm) {
+                            ForEach(filteredEntries) { entry in
+                                LogCard(entry: entry) {
+                                    selectedEntry = entry
+                                }
                             }
                         }
                     }
-                    .padding(.bottom, EnsuSpacing.lg)
                 }
+                .padding(.bottom, EnsuSpacing.lg)
             }
         }
-        .padding(EnsuSpacing.lg)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, EnsuSpacing.lg)
+        .sheetPage()
     }
 
     private var searchField: some View {
@@ -252,7 +257,7 @@ private struct LogDetailView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            SheetScrollView {
                 VStack(alignment: .leading, spacing: EnsuSpacing.md) {
                     Text("Level: \(entry.level.rawValue)")
                         .font(EnsuTypography.small)
@@ -286,6 +291,7 @@ private struct LogDetailView: View {
                 .padding(EnsuSpacing.lg)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .sheetPage()
             .navigationTitle("Log details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -297,6 +303,7 @@ private struct LogDetailView: View {
                 }
             }
         }
+        .contentSizedSheet()
     }
 
     private var copyText: String {

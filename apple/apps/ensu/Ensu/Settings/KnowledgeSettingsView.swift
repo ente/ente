@@ -5,7 +5,7 @@ struct KnowledgeSettingsView: View {
     @State private var attributionPack: KnowledgePackState?
 
     var body: some View {
-        ScrollView {
+        SheetScrollView {
             VStack(alignment: .leading, spacing: EnsuSpacing.md) {
                 Text(
                     "Choose packs for future messages in all chats. Existing answers stay unchanged."
@@ -17,6 +17,7 @@ struct KnowledgeSettingsView: View {
             }
             .padding(EnsuSpacing.lg)
         }
+        .sheetPage()
         .background(EnsuColor.backgroundBase)
         .navigationTitle("Ensu Packs")
         .navigationBarTitleDisplayMode(.inline)

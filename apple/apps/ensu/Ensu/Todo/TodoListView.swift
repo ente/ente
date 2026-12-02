@@ -10,29 +10,31 @@ struct TodoListView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
-                    PrimaryButton(text: "Add a task") {
-                        editor = TodoEditorSelection(todo: nil)
-                    }
-
-                    if store.todos.isEmpty {
-                        Text("No tasks yet. You can also add tasks in chat.")
-                            .font(EnsuTypography.small)
-                            .foregroundStyle(EnsuColor.textMuted)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.top, EnsuSpacing.lg)
-                    } else {
-                        VStack(spacing: EnsuSpacing.sm) {
+            VStack(spacing: 0) {
+                SheetScrollView {
+                    VStack(spacing: EnsuSpacing.sm) {
+                        if store.todos.isEmpty {
+                            Text("No tasks yet. You can also add tasks in chat.")
+                                .font(EnsuTypography.small)
+                                .foregroundStyle(EnsuColor.textMuted)
+                                .frame(maxWidth: .infinity)
+                        } else {
                             ForEach(store.todos) { todo in
                                 row(todo)
                             }
                         }
                     }
+                    .padding(EnsuSpacing.lg)
                 }
-                .padding(EnsuSpacing.lg)
+                PrimaryButton(text: "Add a task") {
+                    editor = TodoEditorSelection(todo: nil)
+                }
+                .padding(.horizontal, EnsuSpacing.lg)
+                .padding(.bottom, EnsuSpacing.md)
+                .measuredSheetContent()
             }
             .background(EnsuColor.backgroundBase)
+            .sheetPage()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -65,6 +67,7 @@ struct TodoListView: View {
                 }
             }
         }
+        .contentSizedSheet()
         .onAppear { store.reload() }
         .onChange(of: store.errorMessage) { message in
             guard let message else { return }
@@ -184,22 +187,35 @@ private struct TodoEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("Task name", text: $title)
-                        .focused($titleFocused)
-                        .submitLabel(.done)
-                        .onSubmit(save)
-                    TodoDueField(due: $due)
+            VStack(spacing: 0) {
+                SheetScrollView {
+                    VStack(alignment: .leading, spacing: EnsuSpacing.md) {
+                        EnsuCard(spacing: EnsuSpacing.md) {
+                            TextField("Task name", text: $title)
+                                .focused($titleFocused)
+                                .submitLabel(.done)
+                                .onSubmit(save)
+                            Divider()
+                            TodoDueField(due: $due)
+                        }
+                        if let error {
+                            Text(error)
+                                .font(EnsuTypography.small)
+                                .foregroundStyle(EnsuColor.error)
+                        }
+                    }
+                    .padding(EnsuSpacing.lg)
                 }
-                if let error {
-                    Text(error)
-                        .font(EnsuTypography.small)
-                        .foregroundStyle(EnsuColor.error)
-                }
+                PrimaryButton(
+                    text: todo == nil ? "Add a task" : "Save", isEnabled: !trimmedTitle.isEmpty,
+                    action: save
+                )
+                .padding(.horizontal, EnsuSpacing.lg)
+                .padding(.bottom, EnsuSpacing.md)
+                .measuredSheetContent()
             }
-            .scrollContentBackground(.hidden)
             .background(EnsuColor.backgroundBase)
+            .sheetPage()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -210,14 +226,10 @@ private struct TodoEditorSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(todo == nil ? "Add task" : "Save", action: save)
-                        .disabled(trimmedTitle.isEmpty)
-                }
             }
         }
         .onAppear { titleFocused = true }
-        .presentationDetents([.medium, .large])
+        .contentSizedSheet()
         .presentationDragIndicator(.visible)
     }
 

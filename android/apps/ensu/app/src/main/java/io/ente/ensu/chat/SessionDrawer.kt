@@ -229,14 +229,13 @@ private fun SessionGroups(
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(vertical = EnsuSpacing.lg.dp),
-        verticalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
+        contentPadding = PaddingValues(vertical = EnsuSpacing.md.dp),
     ) {
         orderedGroups.forEachIndexed { index, (label, groupSessions) ->
             item(key = "header_$label") {
                 Column {
                     if (index > 0) {
-                        Spacer(modifier = Modifier.height(EnsuSpacing.md.dp))
+                        Spacer(modifier = Modifier.height(EnsuSpacing.sm.dp))
                     }
                     Text(
                         text = label,
@@ -270,7 +269,7 @@ private fun SessionTile(
         modifier =
             Modifier.fillMaxWidth()
                 .clickable(onClick = onSelect)
-                .padding(horizontal = EnsuSpacing.lg.dp, vertical = EnsuSpacing.sm.dp),
+                .padding(horizontal = EnsuSpacing.lg.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
     ) {
@@ -285,7 +284,7 @@ private fun SessionTile(
         )
         Box(
             modifier =
-                Modifier.size(36.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onDelete),
+                Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onDelete),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

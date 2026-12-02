@@ -292,12 +292,12 @@ const ChatSidebarView = memo(
                 </Stack>
 
                 {groupedSessions.map(([label, group]) => (
-                    <Box key={label} sx={{ pb: 1 }}>
+                    <Box key={label} sx={{ pb: 0.5 }}>
                         <Typography
                             variant="mini"
                             sx={{
                                 px: 1,
-                                pt: 2,
+                                pt: 1,
                                 pb: 0.5,
                                 letterSpacing: "0.12em",
                                 color: "text.muted",
@@ -318,9 +318,8 @@ const ChatSidebarView = memo(
                                         handleSelectSession(session.sessionUuid)
                                     }
                                     sx={{
-                                        py: 0.75,
+                                        py: 0.25,
                                         borderRadius: 2,
-                                        my: 0.5,
                                         "&:hover": {
                                             backgroundColor: "fill.faintHover",
                                         },

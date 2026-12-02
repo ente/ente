@@ -29,12 +29,12 @@ struct SourceIntroductionSheet: View {
                     }
                 }
         }
-        .presentationDetents([.large])
+        .contentSizedSheet()
         .presentationDragIndicator(.visible)
     }
 
     private var introduction: some View {
-        ScrollView {
+        SheetScrollView {
             VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
                 VStack(alignment: .leading, spacing: EnsuSpacing.sm) {
                     Text("Give Ensu more context").font(EnsuTypography.h3)
@@ -75,6 +75,7 @@ struct SourceIntroductionSheet: View {
             .foregroundStyle(EnsuColor.textPrimary)
             .padding(EnsuSpacing.lg)
         }
+        .sheetPage()
         .background(EnsuColor.backgroundBase)
     }
 }

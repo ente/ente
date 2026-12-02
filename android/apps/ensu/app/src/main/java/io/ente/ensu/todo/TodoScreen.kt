@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.ente.ensu.bindings.TodoItem
 import io.ente.ensu.components.CompactButton
+import io.ente.ensu.components.PrimaryButton
 import io.ente.ensu.designsystem.EnsuColor
 import io.ente.ensu.designsystem.EnsuCornerRadius
 import io.ente.ensu.designsystem.EnsuSpacing
@@ -69,45 +70,42 @@ fun TodoScreen(store: TodoStore) {
 
     LaunchedEffect(store) { store.reload() }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = EnsuSpacing.pageHorizontal.dp),
-        contentPadding = PaddingValues(vertical = EnsuSpacing.lg.dp),
-        verticalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
-    ) {
-        item {
-            CompactButton(
-                label = "Add a task",
-                onClick = {
-                    store.dismissError()
-                    creating = true
-                },
-                modifier = Modifier.fillMaxWidth(),
-                prominent = true,
-            )
-        }
-        state.error?.let { error ->
-            item { Text(error, style = EnsuTypography.small, color = EnsuColor.error) }
-        }
-        if (state.loaded && todos.isEmpty()) {
-            item {
-                Text(
-                    "No tasks yet. You can also add tasks in chat.",
-                    style = EnsuTypography.small,
-                    color = EnsuColor.textMuted(),
-                    modifier = Modifier.padding(top = EnsuSpacing.md.dp),
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = EnsuSpacing.pageHorizontal.dp)) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = EnsuSpacing.lg.dp),
+            verticalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
+        ) {
+            state.error?.let { error ->
+                item { Text(error, style = EnsuTypography.small, color = EnsuColor.error) }
+            }
+            if (state.loaded && todos.isEmpty()) {
+                item {
+                    Text(
+                        "No tasks yet. You can also add tasks in chat.",
+                        style = EnsuTypography.small,
+                        color = EnsuColor.textMuted(),
+                        modifier = Modifier.padding(top = EnsuSpacing.md.dp),
+                    )
+                }
+            }
+            items(todos, key = { it.id }) { todo ->
+                TodoRow(
+                    todo = todo,
+                    onToggle = { store.setCompleted(todo, it) },
+                    onEdit = {
+                        store.dismissError()
+                        editing = todo
+                    },
+                    onDelete = { store.delete(todo) },
                 )
             }
         }
-        items(todos, key = { it.id }) { todo ->
-            TodoRow(
-                todo = todo,
-                onToggle = { store.setCompleted(todo, it) },
-                onEdit = {
-                    store.dismissError()
-                    editing = todo
-                },
-                onDelete = { store.delete(todo) },
-            )
+        Column(modifier = Modifier.padding(vertical = EnsuSpacing.md.dp)) {
+            PrimaryButton(text = "Add a task", isEnabled = true, isLoading = false) {
+                store.dismissError()
+                creating = true
+            }
         }
     }
 
@@ -237,7 +235,7 @@ private fun TodoEditorDialog(
         },
         confirmButton = {
             CompactButton(
-                label = if (todo == null) "Add task" else "Save",
+                label = if (todo == null) "Add a task" else "Save",
                 onClick = { onSave(title, dueAtMs) },
                 enabled = canSave,
             )

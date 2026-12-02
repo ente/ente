@@ -22,7 +22,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            SheetScrollView {
                 VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
                     if let aboutItem = filteredAboutItem {
                         Button(action: aboutItem.action) {
@@ -89,6 +89,7 @@ struct SettingsView: View {
                 .padding(EnsuSpacing.lg)
             }
             .background(EnsuColor.backgroundBase)
+            .sheetPage()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -119,6 +120,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .contentSizedSheet()
     }
 
     private var filteredItems: [SettingsItem] {
@@ -351,7 +353,7 @@ private struct SystemPromptSettingsView: View {
     }
 
     private var content: some View {
-        ScrollView {
+        SheetScrollView {
             VStack(alignment: .leading, spacing: EnsuSpacing.xxl) {
                 sectionHeader("Prompt text")
 
@@ -390,6 +392,7 @@ private struct SystemPromptSettingsView: View {
             }
             .padding(EnsuSpacing.lg)
         }
+        .sheetPage()
     }
 
     private func sectionHeader(_ title: String) -> some View {
