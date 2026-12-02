@@ -293,7 +293,7 @@ fn jpeg_error(error: DecodeErrors) -> ImageError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use image::{ExtendedColorType, ImageEncoder, codecs::jpeg::JpegEncoder};
     use jpeg_encoder::{ColorType, Encoder, JpegColorType, SamplingFactor};
 
@@ -309,7 +309,7 @@ mod tests {
         resample::tests::area_reference,
     };
 
-    fn encode(
+    pub(crate) fn encode(
         pixels: &[u8],
         width: u32,
         height: u32,
