@@ -7,8 +7,6 @@ import "package:locker/src/rust/third_party/ente_frb_lib/legacy/kit.dart"
     as kit;
 import "package:locker/src/rust/third_party/ente_frb_lib/legacy/recovery.dart"
     as recovery;
-import "package:locker/src/rust/third_party/ente_frb_lib/recovery.dart"
-    as account_recovery;
 
 class LockerLegacyApi implements LegacyApi {
   const LockerLegacyApi();
@@ -140,8 +138,4 @@ class LockerLegacyApi implements LegacyApi {
   @override
   Future<void> deleteKit({required String kitId}) =>
       kit.deleteKit(session: authenticatedSession(), kitId: kitId);
-
-  @override
-  String verificationId(String publicKey) =>
-      account_recovery.verificationId(publicKey: publicKey);
 }

@@ -467,7 +467,6 @@ class _AddContactSheetState extends State<AddContactSheet> {
       email: emailToAdd,
       lookupPublicKey: _recipientKey,
       config: widget.config,
-      verificationId: widget.legacy.verificationId,
     );
   }
 

@@ -15,7 +15,6 @@ Future<void> showVerifyIdentitySheet(
   required bool self,
   String email = '',
   required BaseConfiguration config,
-  required String Function(String publicKey) verificationId,
   String? title,
   Future<String?> Function(String)? lookupPublicKey,
 }) {
@@ -28,7 +27,6 @@ Future<void> showVerifyIdentitySheet(
       email: email,
       lookupPublicKey: lookupPublicKey,
       config: config,
-      verificationId: verificationId,
     ),
   );
 }
@@ -39,14 +37,12 @@ class VerifyIdentitySheet extends StatefulWidget {
 
   final bool self;
   final BaseConfiguration config;
-  final String Function(String publicKey) verificationId;
 
   VerifyIdentitySheet({
     super.key,
     required this.self,
     this.email = '',
     required this.config,
-    required this.verificationId,
     this.lookupPublicKey,
   }) {
     if (!self && email.isEmpty) {
@@ -139,7 +135,7 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
   Widget _verificationIDWidget(BuildContext context, String publicKey) {
     final colorScheme = getEnteColorScheme(context);
     final textTheme = getEnteTextTheme(context);
-    final String verificationID = widget.verificationId(publicKey);
+    final String verificationID = widget.config.verificationId(publicKey);
     return GestureDetector(
       onTap: () async {
         if (verificationID.isEmpty) {
