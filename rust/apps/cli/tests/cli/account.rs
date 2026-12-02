@@ -241,12 +241,11 @@ async fn creation_retry_preserves_keys_and_recovers_after_an_accepted_upload() {
         complete["accounts"][0]["identity"]["recovery_key"]
     );
     let words = home.json(&["account", "verification-id", "--offline"]);
+    let registered_public_key =
+        b64::decode(signup["keys"]["attributes"]["publicKey"].as_str().unwrap()).unwrap();
     assert_eq!(
         words["verificationId"],
-        ente_accounts::auth::verification_id(
-            signup["keys"]["attributes"]["publicKey"].as_str().unwrap()
-        )
-        .unwrap()
+        ente_accounts::auth::verification_id(&registered_public_key).unwrap()
     );
     verify.assert_async().await;
     verify.remove_async().await;

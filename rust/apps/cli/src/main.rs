@@ -222,7 +222,7 @@ async fn account_command(command: AccountCommand, options: &Options) -> Result<(
             let state = State::load()?;
             let account = &state.accounts[state.resolve(name.as_deref())?];
             let public_key = SecretKey::try_from_slice(&account.identity.secret_key)?.public_key();
-            let id = ente_accounts::auth::verification_id(&b64::encode(public_key.as_bytes()))?;
+            let id = ente_accounts::auth::verification_id(public_key.as_bytes())?;
             if options.json {
                 output::json(&json!({"verificationId": id}))
             } else {

@@ -129,7 +129,7 @@ On a paid plan, this starts a family and emails Bob an invite; up to five other 
 ente account verification-id
 ```
 
-Prints the 24 words that people you share with see for you in the Ente apps under Verify ID. Read them out to each other to confirm you're sharing with the right account. With `--json` the result is `{"verificationId": "..."}`.
+Prints your 24-word verification ID. These are the same words shown in the **Verify** sheet in Photos and Locker. Compare them with the words the other person sees for your account. With `--json`, the result is `{"verificationId": "..."}`.
 
 ## Get a token
 

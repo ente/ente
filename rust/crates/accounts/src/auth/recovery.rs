@@ -83,10 +83,8 @@ pub fn recovery_key_to_mnemonic(recovery_key: &[u8]) -> Result<String> {
         .map_err(|e| Error::InvalidKey(format!("recovery_key: {e}")))
 }
 
-pub fn verification_id(public_key_b64: &str) -> Result<String> {
-    let public_key =
-        b64::decode(public_key_b64).map_err(|e| Error::Decode(format!("public_key: {e}")))?;
-    recovery_key_to_mnemonic(&hash::sha256(&public_key))
+pub fn verification_id(public_key: &[u8]) -> Result<String> {
+    recovery_key_to_mnemonic(&hash::sha256(public_key))
 }
 
 #[cfg(test)]
@@ -147,18 +145,15 @@ mod tests {
 
     #[test]
     fn test_verification_id_matches_mobile_words() {
+        let first_key = b64::decode("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
+        let second_key = b64::decode("3+n1gk8n0mG5Sn9yIhq3ZoA9QK6t8u1nVqJgV4bWlHM=").unwrap();
         assert_eq!(
-            verification_id("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap(),
+            verification_id(&first_key).unwrap(),
             "glide hover engage snow drip rebuild dust enhance emerge talk nothing paper donkey false impact grant ready earn vacant idle like twist drop planet"
         );
         assert_eq!(
-            verification_id("3+n1gk8n0mG5Sn9yIhq3ZoA9QK6t8u1nVqJgV4bWlHM=").unwrap(),
+            verification_id(&second_key).unwrap(),
             "rabbit payment asthma tag rug forward occur flame pool mixture achieve inquiry dream practice patient awake old sweet bid install hollow negative burger rescue"
         );
-    }
-
-    #[test]
-    fn test_verification_id_rejects_invalid_base64() {
-        assert!(verification_id("not base64").is_err());
     }
 }
