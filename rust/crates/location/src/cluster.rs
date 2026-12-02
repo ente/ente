@@ -253,6 +253,9 @@ impl MapClusterer {
     }
 
     pub fn nearest_group(&self, from: Coordinate, zoom: f64) -> Result<Option<NearestMarkerGroup>> {
+        if !from.is_valid() {
+            return Err(Error::InvalidCoordinate);
+        }
         let world_size = WEB_MERCATOR_TILE_SIZE * 2.0_f64.powf(zoom);
         let world = MapViewport::new(
             GeoBounds::new(0.0, 0.0, 0.0, 0.0)?,
@@ -615,6 +618,12 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert_eq!(nearest.group.item_index, expected_cover);
+        }
+        for from in [Coordinate::new(f64::NAN, 0.0), Coordinate::new(0.0, 181.0)] {
+            assert!(matches!(
+                clusterer.nearest_group(from, 0.0),
+                Err(crate::Error::InvalidCoordinate)
+            ));
         }
         assert!(
             clusterer
