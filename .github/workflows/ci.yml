@@ -74,6 +74,11 @@ jobs:
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'repo-lint') }}
         uses: ./.github/workflows/repo-lint.yml
 
+    rust-apple-test:
+        needs: select
+        if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'rust-apple-test') }}
+        uses: ./.github/workflows/rust-apple-test.yml
+
     rust-cli-test:
         needs: select
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'rust-cli-test') }}
@@ -119,6 +124,7 @@ jobs:
             - mobile-lint
             - mobile-podfile-lock
             - repo-lint
+            - rust-apple-test
             - rust-cli-test
             - rust-lint
             - rust-test

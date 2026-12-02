@@ -1,0 +1,39 @@
+name: "Test (Rust Apple)"
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+env:
+    RUSTFLAGS: -D warnings
+
+jobs:
+    core-image:
+        runs-on: macos-latest
+        timeout-minutes: 30
+        defaults:
+            run:
+                working-directory: rust
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            # Restore-only; primed on main by warm-caches.yml.
+            - name: Restore Rust cache
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+              with:
+                  workspaces: rust
+                  shared-key: rust-apple
+                  cache-targets: false
+                  save-if: false
+                  cache-directories: rust/.cache
+
+            - name: Restore Rust target
+              uses: $/.github/actions/restore-rust-target
+              with:
+                  shared-key: rust-apple
+
+            - run: cargo test --locked -p ente-image -p ente-ml --features ente-ml/core-image,ente-ml/ml-assets
