@@ -263,7 +263,7 @@
   "albumLayout": "تخطيط الألبوم",
   "albumName": "اسم الألبوم",
   "albums": "الألبومات",
-  "albumsCount": "{count, plural, zero {{count} ألبومات} one{{count} الألبوم} two {{count} ألبومات} few {{count} ألبومات} many {{count} ألبومات} other{{count} ألبومات}}",
+  "albumsCount": "{count, plural, zero {{count} ألبومات} one{{count} ألبوم} two {{count} ألبومات} few {{count} ألبومات} many {{count} ألبومات} other{{count} ألبومات}}",
   "@albumsCount": {
     "description": "Number of albums with pluralization",
     "placeholders": {
