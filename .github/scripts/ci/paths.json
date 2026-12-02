@@ -56,6 +56,7 @@
         "rust/Cargo.toml",
         "rust/bindings/napi/**",
         "rust/crates/assets/**",
+        "rust/crates/core/**",
         "rust/crates/image/**",
         "rust/crates/ml/**",
         "rust/crates/vecdb/**",
