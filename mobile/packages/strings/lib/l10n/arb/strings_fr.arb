@@ -529,7 +529,6 @@
   "blockLegacyKitRecoveryMessage": "Bloquer la tentative de récupération actuelle\nNotez qu'ils peuvent commencer une nouvelle tentative de récupération",
   "blog": "Blog",
   "blurred": "Flouté",
-  "bothIssuerAndAccountCanNotBeEmpty": "L'émetteur et le compte ne peuvent pas être vides",
   "bringYourFamilyAlong": "Faites venir votre famille",
   "browseHelpPages": "Parcourir les pages d'aide",
   "brushColor": "Couleur du pinceau",
@@ -2907,7 +2906,7 @@
     }
   },
   "recoveryInitiated": "Récupération initiée",
-  "recoveryInitiatedDesc": "Vous pourrez accéder au compte après {days} jours. Une notification sera envoyée à {email}.",
+  "recoveryInitiatedDesc": "Vous pourrez accéder au compte d'ici {days} jours. Une notification sera envoyée à {email}.",
   "@recoveryInitiatedDesc": {
     "placeholders": {
       "days": {
@@ -3336,7 +3335,6 @@
   },
   "searchSettings": "Paramètres de recherche",
   "secret": "Confidentiel",
-  "secretCanNotBeEmpty": "La clé secrète ne peut pas être vide",
   "security": "Sécurité",
   "seeAll": "Afficher tout",
   "seeAllCollections": "Voir toutes les collections",

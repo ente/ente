@@ -499,7 +499,6 @@
   "blockLegacyKitRecoveryMessage": "Mevcut kurtarma girişimini engelle\nYeni bir kurtarma girişimi başlatabileceklerini unutmayın",
   "blog": "Blog",
   "blurred": "Bulanık",
-  "bothIssuerAndAccountCanNotBeEmpty": "Sağlayıcı adı ve hesap değerleri boş olamaz",
   "bringYourFamilyAlong": "Ailenizi de getirin",
   "browseHelpPages": "Yardım sayfalarına göz atın",
   "brushColor": "Fırça rengi",
@@ -3379,7 +3378,7 @@
     }
   },
   "recoveryInitiated": "Kurtarma başlatıldı",
-  "recoveryInitiatedDesc": "Hesaba {days} gün sonra erişebilirsiniz. {email} adresine bir bildirim gönderilecektir.",
+  "recoveryInitiatedDesc": "Hesabınıza {days} gün sonra erişebilirsiniz. {email} adresine bir bildirim gönderilecektir.",
   "@recoveryInitiatedDesc": {
     "placeholders": {
       "days": {
@@ -3984,7 +3983,6 @@
     }
   },
   "secret": "Gizli",
-  "secretCanNotBeEmpty": "Gizli anahtar boş olamaz",
   "security": "Güvenlik",
   "securityDesc": "Şifreleme, kurtarma anahtarları, uygulama kilidi ve hesap koruması",
   "seeAll": "Tümünü gör",
@@ -4800,8 +4798,8 @@
   "uncategorizedItemsWillShowUpHere": "Kategorisiz öğeler burada görünecek",
   "uncategorizedUploadHint": "Bunu atlarsanız öğeler Kategorisiz'e gider",
   "undo": "Geri al",
-  "unhide": "Göster",
-  "unhideToAlbum": "Albümde göster",
+  "unhide": "Gizleme",
+  "unhideToAlbum": "Albümü gizleme",
   "unhiding": "Gösteriliyor...",
   "unhidingFilesToAlbum": "Albümdeki dosyalar gösteriliyor",
   "unimportant": "Önemsiz",

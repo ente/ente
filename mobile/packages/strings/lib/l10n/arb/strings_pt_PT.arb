@@ -8,7 +8,13 @@
     "description": "Create account button on the Photos onboarding screen"
   },
   "localGalleryPermissionDesc": "Dê permissão para aceder e organizar as suas fotografias com reconhecimento facial. Todo o processamento é feito no seu dispositivo.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organize as suas fotografias e vídeos. Todas as memórias num só lugar.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "wallpaper": "Imagem de fundo",
   "setWallpaper": "Definir imagem fundo",
   "wallpaperHome": "Ecrã inicial",
@@ -249,7 +255,6 @@
   "beach": "A areia e o mar",
   "birthday": "Aniversário",
   "birthdays": "Aniversários",
-  "bothIssuerAndAccountCanNotBeEmpty": "O emissor e a conta não podem estar em branco",
   "bringYourFamilyAlong": "Traga a sua família consigo",
   "brushColor": "Cor do pincel",
   "cachedData": "Dados em cache",
@@ -1707,7 +1712,6 @@
     }
   },
   "secret": "Segredo",
-  "secretCanNotBeEmpty": "A chave secreta é obrigatória",
   "security": "Segurança",
   "seeAllCollections": "Ver todas as coleções",
   "seePublicAlbumLinksInApp": "Ver Ligações Públicas na Aplicação",
@@ -1791,7 +1795,7 @@
   },
   "sendInvite": "Enviar convite",
   "sendLink": "Enviar link",
-  "sendLogsDescription": "Isto enviará registos para nos ajudar a resolver o seu problema. Embora tomemos precauções para garantir que informações sensíveis não sejam registadas, recomendamos que veja estes registos antes de os partilhar.",
+  "sendLogsDescription": "Isto enviará registos para ajudar-nos a resolver o seu problema. Enquanto nós tomamos precauções para garantir que a informação sensível não inicie sessão, nós encorajamos-lhe a ver estes registos antes de compartilhá-los.",
   "sendQrCode": "Partilhar Código QR",
   "serverEndpoint": "Endpoint do servidor",
   "@serverEndpoint": {

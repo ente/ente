@@ -242,7 +242,6 @@
   "birthdays": "જન્મદિવસો",
   "black": "કાળું",
   "blog": "બ્લોગ",
-  "bothIssuerAndAccountCanNotBeEmpty": "રજૂકર્તા અને ખાતું બંને ખાલી હોઈ શકતા નથી",
   "cancel": "રદ કરો",
   "back": "પાછું",
   "@cancel": {
@@ -926,7 +925,6 @@
       }
     }
   },
-  "secretCanNotBeEmpty": "રહસ્ય ખાલી ન હોઈ શકે",
   "selectedFilesBackedUpToEnte": "આ આઈટમો તમામ આલ્બમ્સમાંથી ડિલીટ થઈ જશે. તમે તેને 'ટ્રેશ' માંથી પાછી મેળવી શકો છો.",
   "@selectedFilesBackedUpToEnte": {
     "description": "Delete confirmation message for selected items that are backed up to Ente."

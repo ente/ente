@@ -561,7 +561,6 @@
   "blockLegacyKitRecoveryMessage": "阻止当前的恢复尝试\n请注意，他们仍可以发起新的恢复尝试",
   "blog": "博客",
   "blurred": "模糊",
-  "bothIssuerAndAccountCanNotBeEmpty": "发行方和账户均不能为空",
   "bringYourFamilyAlong": "带上您的家人一起使用",
   "browseHelpPages": "浏览帮助页面",
   "brushColor": "笔刷颜色",
@@ -2193,7 +2192,7 @@
   "@ok": {
     "description": "Generic OK button label"
   },
-  "iosOnMyDeviceNotSupported": "“在我的 iPhone 上” 无法直接使用。请在其中选择或创建一个文件夹。",
+  "iosOnMyDeviceNotSupported": "“在我的 iPhone 上” 无法直接使用。请选择或创建该文件夹。",
   "itemCount": "{count, plural, one{{count} 个项目} other{{count} 个项目}}",
   "@itemCount": {
     "placeholders": {
@@ -4052,7 +4051,6 @@
     }
   },
   "secret": "密钥",
-  "secretCanNotBeEmpty": "密钥不能为空",
   "security": "安全",
   "securityDesc": "加密、恢复密钥、应用锁和账户保护",
   "seeAll": "查看全部",

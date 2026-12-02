@@ -126,7 +126,6 @@
   "backupPasswordHint": "Sinu varukoopia krüptitakse selle salasõnaga.",
   "backupSettings": "Varundamise seadistused",
   "blog": "Blogi",
-  "bothIssuerAndAccountCanNotBeEmpty": "Nii kasutajakonto kui väljaandja ei tohi tühjaks jääda",
   "camera": "Kaamera",
   "cancel": "Katkesta",
   "@cancel": {
@@ -764,7 +763,6 @@
   "searchHint": "Otsi...",
   "searchSettings": "Otsinguseadistused",
   "secret": "Saladus",
-  "secretCanNotBeEmpty": "Saladus ei tohi jääda tühjaks",
   "security": "Turvalisus",
   "selectAll": "Vali kõik",
   "selectExportFormat": "Vali ekspordivorming",

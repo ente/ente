@@ -433,7 +433,7 @@
   "backingUpLastSevenDaysPhotos": "Mencadangkan foto 7 hari terakhir",
   "backup": "Pencadangan",
   "backupAndSync": "Cadangan dan sinkronisasi",
-  "backupAndSyncDesc": "Pencadangan otomatis, status sinkronisasi, dan unggahan",
+  "backupAndSyncDesc": "Dicadangkan secara otomatis",
   "backupCreated": "Cadangan dibuat!",
   "backupFailed": "Pencadangan gagal",
   "backupFile": "File cadangan",
@@ -498,7 +498,6 @@
   "blockLegacyKitRecoveryMessage": "Blokir upaya pemulihan saat ini\nCatatan: Mereka dapat memulai upaya pemulihan baru",
   "blog": "Blog",
   "blurred": "Buram",
-  "bothIssuerAndAccountCanNotBeEmpty": "Nama penerbit dan akun tidak boleh kosong",
   "bringYourFamilyAlong": "Ajak keluarga Anda",
   "browseHelpPages": "Jelajahi halaman bantuan",
   "brushColor": "Warna kuas",
@@ -3917,7 +3916,6 @@
     }
   },
   "secret": "Rahasia",
-  "secretCanNotBeEmpty": "Rahasia tidak boleh kosong",
   "security": "Keamanan",
   "securityDesc": "Enkripsi, kunci pemulihan, kunci aplikasi, dan perlindungan akun",
   "seeAllCollections": "Semua koleksi",
@@ -4183,7 +4181,7 @@
       }
     }
   },
-  "shareKey": "Bagikan kunci",
+  "shareKey": "Kunci berbagi",
   "shareLegacyDescription": "Kirim setiap kartu kepada orang yang dituju. Tidak ada satu kartu pun yang dapat digunakan sendiri.",
   "shareLink": "Bagikan link",
   "shareLinkToThisItem": "Bagikan tautan ke item ini",
