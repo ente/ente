@@ -52,7 +52,7 @@
   "@replay": {
     "description": "Button that plays a memory again from the start"
   },
-  "thatWasYear": "هذا منذ {year}",
+  "thatWasYear": "هكذا كان عام {year}",
   "@thatWasYear": {
     "description": "Closing line of a memory that flips quickly through the photos of one year",
     "placeholders": {
@@ -66,7 +66,7 @@
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
-  "thenAndNowInPlace": "{place}سابقا وحاليا",
+  "thenAndNowInPlace": "{place}، سابقًا وحاليًا",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
     "placeholders": {
@@ -104,7 +104,7 @@
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
   },
-  "actionNotSupportedForSharedFiles": "{count, plural, zero {الإجراء غير معتمد لـ {count} الملفات المشتركة} one{الإجراء غير معتمد لـ {count} الملف المشترك} two {الإجراء غير معتمد لـ {count} الملفات المشتركة} few {الإجراء غير معتمد لـ {count} الملفات المشتركة} many {الإجراء غير معتمد لـ {count} الملفات المشتركة} other{الإجراء غير معتمد لـ {count} الملفات المشتركة}}",
+  "actionNotSupportedForSharedFiles": "{count, plural, zero {الإجراء غير مدعوم لـ {count} الملفات المشتركة} one{الإجراء غير مدعوم لـ {count} الملف المشترك} two {الإجراء غير مدعوم لـ {count} الملفات المشتركة} few {الإجراء غير مدعوم لـ {count} الملفات المشتركة} many {الإجراء غير مدعوم لـ {count} الملفات المشتركة} other{الإجراء غير مدعوم لـ {count} الملفات المشتركة}}",
   "@actionNotSupportedForSharedFiles": {
     "description": "Message when action is not supported for shared files",
     "placeholders": {
@@ -125,7 +125,7 @@
   "addANameAndPhoto": "إضافة اسم وصورة",
   "addAnyway": "إضافة على أي حال",
   "addCode": "أضف رمز",
-  "addedAMemoryTo": "أضيفت ذكرى إلى {albumName}",
+  "addedAMemoryTo": "أضاف ذكرى إلى {albumName}",
   "@addedAMemoryTo": {
     "description": "Social notification action text shown after a person's name, for example 'John added a memory to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
     "placeholders": {
@@ -140,7 +140,7 @@
       "emailOrName": {}
     }
   },
-  "addedFilesToPerson": "{count, plural, zero {تم اضافة ملفات {count} الى ملفات {personName}} one{تم إضافة ملف {count} الى الملف {personName}} two {تم اضافة ملفات {count} الى ملفات {personName}} few {تم اضافة ملفات {count} الى ملفات {personName}} many {تم اضافة ملفات {count} الى ملفات {personName}} other{تم اضافة ملفات {count} الى ملفات {personName}}}",
+  "addedFilesToPerson": "{count, plural, zero{تمت إضافة {count} من الملفات إلى {personName}} one{تمت إضافة ملف واحد ({count}) إلى {personName}} two{تمت إضافة ملفين ({count}) إلى {personName}} few{تمت إضافة {count} ملفات إلى {personName}} many{تمت إضافة {count} ملفًا إلى {personName}} other{تمت إضافة {count} من الملفات إلى {personName}}}",
   "@addedFilesToPerson": {
     "description": "Toast shown after manually tagging one or more files to a person.",
     "placeholders": {
@@ -154,7 +154,7 @@
       }
     }
   },
-  "addedNMemoriesTo": "تمت إضافة ذكريات {count} إلى {albumName}",
+  "addedNMemoriesTo": "أضاف {count} من الذكريات إلى {albumName}",
   "@addedNMemoriesTo": {
     "description": "Social notification action text shown after a person's name, for example 'John added 4 memories to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
     "placeholders": {
@@ -181,14 +181,14 @@
       }
     }
   },
-  "addedToQueue": "تمت الإضافة إلى قائمة المحتوى التالي",
+  "addedToQueue": "تمت الإضافة إلى قائمة انتظار المعالجة",
   "addEmail": "إضافة بريد إلكتروني",
   "addFamilyMember": "إضافة فرد من العائلة",
   "addFiles": "إضافة ملفات",
   "addFromDevice": "إضافة من الجهاز",
   "addingPhotos": "جاري إضافة الصور",
   "addingToFavorites": "جارٍ الإضافة إلى المفضلة...",
-  "addItem": "{count, plural, one{ عُنْصُر} other{{count} عَنَاصِر}}",
+  "addItem": "{count, plural, one{إضافة عنصر} other{إضافة عناصر}}",
   "@addItem": {
     "description": "Page title while adding one or more items to album",
     "placeholders": {
@@ -199,7 +199,7 @@
   "addLocation": "إضافة موقع",
   "addLocationButton": "إضافة",
   "addMember": "إضافة عضو",
-  "addMemoriesWidgetPrompt": "أضف اختصار ذكريات إلى الشاشة الرئيسية لتخصيصها هنا.",
+  "addMemoriesWidgetPrompt": "أضف أداة الذكريات إلى الشاشة الرئيسية لتخصيصها هنا.",
   "addMore": "إضافة المزيد",
   "addName": "إضافة اسم",
   "addNew": "إضافة",
@@ -220,7 +220,7 @@
   "@addPage": {
     "description": "Button to capture another page in the document scanner"
   },
-  "addPeopleWidgetPrompt": "أضف اختصار \"الأشخاص\" إلى شاشتك الرئيسية لتخصيصها من هنا.",
+  "addPeopleWidgetPrompt": "أضف أداة الأشخاص إلى الشاشة الرئيسية لتخصيصها هنا.",
   "addPerson": "إضافة شخص",
   "@addPerson": {
     "description": "Title for the manual tagging flow where user selects a person to tag files with."
@@ -252,7 +252,7 @@
     }
   },
   "advanced": "متقدم",
-  "aerialViews": "مشاهدة فقط",
+  "aerialViews": "مناظر جوية",
   "after1Day": "بعد يوم",
   "after1Hour": "بعد ساعة",
   "after1Month": "بعد شهر",
@@ -278,7 +278,7 @@
     "description": "Body of the on-device albums empty state shown before photo access is granted"
   },
   "albumsOnEnteEmptyCta": "تحديد ألبومات للنسخ الاحتياطي",
-  "albumsOnEnteEmptyDescription": "يمكنك الوصول إليها ومشاركتها مع من تحب.",
+  "albumsOnEnteEmptyDescription": "يمكنك الوصول إليها من أي جهاز ومشاركتها مع من تحب.",
   "@albumsOnEnteEmptyDescription": {
     "description": "Body of the Ente albums empty state, under the title 'Back up your memories'"
   },
@@ -312,7 +312,7 @@
   "allowDownloads": "السماح بالتنزيلات",
   "allowJoining": "السماح بالانضمام",
   "allowJoiningAlbum": "السماح بالانضمام للألبوم",
-  "allowJoiningDescription": "يمكن للمشاهدين مع حساب Ente الانضمام إلى الألبوم الخاص بك ومواصلة التحديث",
+  "allowJoiningDescription": "يمكن للمشاهدين الذين لديهم حساب Ente الانضمام إلى ألبومك والاطّلاع على تحديثاته.",
   "allowPermBody": "يرجى السماح بالوصول إلى صورك من الإعدادات حتى يتمكن Ente من عرض نسختك الاحتياطية ومكتبتك.",
   "allowPermTitle": "السماح بالوصول إلى الصور",
   "allPersonGroupingWillReset": "سيتم إعادة تعيين جميع تجمعات هذا الشخص، وستفقد جميع الاقتراحات المقدمة لهذا الشخص.",
@@ -339,7 +339,7 @@
   "@androidSignInTitle": {
     "description": "Message showed as a title in a dialog which indicates the user that they need to scan biometric to continue. It is used on Android side. Maximum 60 characters."
   },
-  "andXOthers": "و %{count} آخرين",
+  "andXOthers": "وآخرون ({count})",
   "@andXOthers": {
     "placeholders": {
       "count": {
@@ -2386,7 +2386,7 @@
       "name": {}
     }
   },
-  "youCannotDowngradeToThisPlan": "لا يمكنك الترقية إلى هذه الخطة.",
+  "youCannotDowngradeToThisPlan": "لا يمكنك التخفيض إلى هذه الخطة.",
   "youCannotShareWithYourself": "لا يمكنك المشاركة مع نفسك.",
   "youHaveSuccessfullyFreedUp": "لقد حررت {storageSaved} بنجاح!",
   "@youHaveSuccessfullyFreedUp": {

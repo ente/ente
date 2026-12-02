@@ -1986,7 +1986,7 @@
     }
   },
   "importSelectJsonFile": "JSON 파일 선택",
-  "importSuccessDesc": "코드 {count} 개를 내보내셨습니다!",
+  "importSuccessDesc": "코드 {count}개를 가져왔습니다!",
   "@importSuccessDesc": {
     "placeholders": {
       "count": {
@@ -2143,7 +2143,7 @@
       }
     }
   },
-  "legacy": "기존",
+  "legacy": "레거시",
   "legacyAccounts": "레거시 계정",
   "legacyCongratulationsMessage": "레거시 설정을 완료했습니다.\n중요한 정보를 저장해 보세요.",
   "legacyDesc": "신뢰할 수 있는 연락처, 레거시 키트, 계정 복구 계획",

@@ -1072,7 +1072,7 @@
       }
     }
   },
-  "failedToRefreshStripeSubscription": "Не вдалося поновити підписку",
+  "failedToRefreshStripeSubscription": "Не вдалося оновити передплату",
   "failedToRenew": "Не вдалося поновити",
   "failedToUpdateFile": "Не вдалося оновити елемент: {error}",
   "@failedToUpdateFile": {
@@ -1459,7 +1459,7 @@
   "limit": "Ліміт",
   "linkCopiedToClipboard": "Посилання скопійовано в буфер обміну",
   "linkDeletedSuccessfully": "Посилання успішно видалено",
-  "linkDeviceLimit": "Досягнуто ліміту пристроїв",
+  "linkDeviceLimit": "Ліміт пристроїв",
   "linkEnabled": "Увімкнено",
   "linkExpired": "Закінчився",
   "linkExpiresOn": "Посилання закінчується через {expiryTime}",

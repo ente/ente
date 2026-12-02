@@ -2192,7 +2192,7 @@
   "@ok": {
     "description": "Generic OK button label"
   },
-  "iosOnMyDeviceNotSupported": "“在我的 iPhone 上” 无法直接使用。请选择或创建该文件夹。",
+  "iosOnMyDeviceNotSupported": "“在我的 iPhone 上” 无法直接使用。请在其中选择或创建一个文件夹。",
   "itemCount": "{count, plural, one{{count} 个项目} other{{count} 个项目}}",
   "@itemCount": {
     "placeholders": {

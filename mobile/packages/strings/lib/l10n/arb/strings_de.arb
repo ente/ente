@@ -971,7 +971,7 @@
   "requireApproval": "Freigabe erfordern",
   "requireApprovalDescription": "Der Besitzer des Albums und Administratoren prüfen Uploads über öffentliche Links, bevor sie im Album erscheinen.",
   "turnOffApprovalQuestion": "Freigabe deaktivieren?",
-  "turnOffApprovalWarning": "Neue Uploads werden sofort erscheinen. Uploads, die immer noch auf eine Prüfung waren, bleiben verborgen bis du die Freigabe wieder aktivierst.",
+  "turnOffApprovalWarning": "Neue Uploads werden sofort angezeigt. Uploads, die noch auf eine Prüfung warten, bleiben verborgen, bis du die Freigabe wieder aktivierst.",
   "turnOffApproval": "Freigabe deaktivieren",
   "reviewUploads": "Uploads überprüfen",
   "approve": "Freigeben",
@@ -1721,7 +1721,7 @@
       }
     }
   },
-  "failedToRefreshStripeSubscription": "Abo konnte nicht verlängert werden",
+  "failedToRefreshStripeSubscription": "Abo konnte nicht aktualisiert werden",
   "failedToRenew": "Erneuern fehlgeschlagen",
   "failedToSaveFilesOffline": "{count, plural, one{{count} Datei konnte nicht offline gespeichert werden} other{{count} Dateien konnten nicht offline gespeichert werden}}",
   "@failedToSaveFilesOffline": {

@@ -222,7 +222,7 @@
   "allowJoiningAlbum": "Permitir",
   "allowPermBody": "Por favor, permita o acesso às suas fotos nas Opções para que Ente possa exibir e fazer backup da sua biblioteca.",
   "allowPermTitle": "Permita acesso às Fotos",
-  "allPersonGroupingWillReset": "Todos os agrupamentos dessa pessoa serão redefinidos, e você perderá todas as sugestões feitas por essa pessoa",
+  "allPersonGroupingWillReset": "Todos os agrupamentos dessa pessoa serão redefinidos, e você perderá todas as sugestões feitas para essa pessoa",
   "allTabEmptyHint": "Não há nada aqui. Clique em + para adicionar um código ou abra a Lixeira e recupere um.",
   "@allTabEmptyHint": {
     "description": "Shown when the All tab has no active codes but Trash contains codes"
@@ -2023,7 +2023,7 @@
   "loginToEnte": "Registrar",
   "loginToExistingAccount": "Entrar em uma conta existente",
   "loginWithAuthAccount": "Registrar-se com sua conta Auth",
-  "loginWithTOTP": "Registrar com TOTP",
+  "loginWithTOTP": "Entrar com TOTP",
   "@loginWithTOTP": {
     "description": "Login with TOTP button label"
   },
@@ -3308,7 +3308,7 @@
   },
   "sendInvite": "Enviar convite",
   "sendLink": "Compartilhar",
-  "sendLogsDescription": "Isso compartilhará seus dados para lhe ajudarmos a resolver seu problema. Enquanto tomamos precauções para ter certeza que as informações sensíveis não estejam registradas, nós encorajamos você a visualizar esses dados antes de compartilhá-los.",
+  "sendLogsDescription": "Isso enviará registros para nos ajudar a depurar seu problema. Embora tomemos precauções para garantir que informações sensíveis não sejam registradas, recomendamos que você visualize esses registros antes de compartilhá-los.",
   "sendQrCode": "Enviar QR code",
   "sessionExpired": "Sessão expirada",
   "@sessionExpired": {

@@ -1206,7 +1206,7 @@
   "importCodeDelimiterInfo": "De codes mogen gescheiden worden door een komma of een nieuwe regel",
   "importCodes": "Codes importeren",
   "importEnteEncGuide": "Selecteer het versleutelde JSON-bestand dat vanuit Ente is geëxporteerd",
-  "importEnterSetupKey": "Voer een toegangssleutel in",
+  "importEnterSetupKey": "Voer een geheime sleutel in",
   "importFailureDesc": "Kon het geselecteerde bestand niet lezen.",
   "importFromGallery": "Importeer vanuit galerij",
   "importInstruction": "Selecteer een bestand dat een lijst van je codes bevat in de volgende indeling",
