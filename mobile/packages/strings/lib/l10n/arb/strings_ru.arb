@@ -4916,7 +4916,7 @@
   },
   "grantAccess": "Предоставить доступ",
   "sharePhotos": "Поделиться фотографиями",
-  "sharePersonPhotos": "Поделиться фотографиями с {name}",
+  "sharePersonPhotos": "Поделиться фотографиями: {name}",
   "@sharePersonPhotos": {
     "placeholders": {
       "name": {

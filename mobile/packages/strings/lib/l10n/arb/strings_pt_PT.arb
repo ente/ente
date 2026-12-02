@@ -1791,7 +1791,7 @@
   },
   "sendInvite": "Enviar convite",
   "sendLink": "Enviar link",
-  "sendLogsDescription": "Isto enviará registos para ajudar-nos a resolver o seu problema. Enquanto nós tomamos precauções para garantir que a informação sensível não inicie sessão, nós encorajamos-lhe a ver estes registos antes de compartilhá-los.",
+  "sendLogsDescription": "Isto enviará registos para nos ajudar a resolver o seu problema. Embora tomemos precauções para garantir que informações sensíveis não sejam registadas, recomendamos que veja estes registos antes de os partilhar.",
   "sendQrCode": "Partilhar Código QR",
   "serverEndpoint": "Endpoint do servidor",
   "@serverEndpoint": {

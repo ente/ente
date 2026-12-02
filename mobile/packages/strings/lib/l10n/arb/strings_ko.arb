@@ -1987,7 +1987,7 @@
     }
   },
   "importSelectJsonFile": "JSON 파일 선택",
-  "importSuccessDesc": "코드 {count} 개를 내보내셨습니다!",
+  "importSuccessDesc": "코드 {count}개를 가져왔습니다!",
   "@importSuccessDesc": {
     "placeholders": {
       "count": {
