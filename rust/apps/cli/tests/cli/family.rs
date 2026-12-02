@@ -58,3 +58,18 @@ fn family_view_shows_storage_and_members() {
     );
     family.assert();
 }
+
+#[test]
+fn set_limit_takes_a_size_or_no_limit() {
+    let home = TestHome::new();
+    let member = ["account", "family", "member"];
+    let set_limit = [&member[..], &["set-limit", "bob@example.org"]].concat();
+    let error = failure(&home.run(&set_limit));
+    assert!(error.contains("<--storage <SIZE>|--no-limit>"), "{error}");
+    let both = [&set_limit[..], &["--storage", "1GB", "--no-limit"]].concat();
+    let error = failure(&home.run(&both));
+    assert!(error.contains("cannot be used with"), "{error}");
+    let old = [&member[..], &["set-storage", "bob@example.org", "1GB"]].concat();
+    let error = failure(&home.run(&old));
+    assert!(error.contains("unrecognized subcommand"), "{error}");
+}

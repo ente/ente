@@ -59,8 +59,9 @@ fn family_plan_across_accounts() -> TestResult {
                 "account",
                 "family",
                 "member",
-                "set-storage",
+                "set-limit",
                 &member_email,
+                "--storage",
                 "1GB",
             ]));
             assert!(error.contains("members who have joined"), "{error}");
@@ -87,18 +88,20 @@ fn family_plan_across_accounts() -> TestResult {
                 "{error}"
             );
 
-            let set_storage = ["account", "family", "member", "set-storage", &id];
-            let limited = admin_home.json(&[set_storage.as_slice(), &["1.5GB"]].concat());
+            let set_limit = ["account", "family", "member", "set-limit", &id];
+            let limited =
+                admin_home.json(&[set_limit.as_slice(), &["--storage", "1.5GB"]].concat());
             assert_eq!(
                 find(&limited, &member_email)["storageLimitBytes"],
                 3 * GB / 2
             );
-            let error = failure(&admin_home.run(&[set_storage.as_slice(), &["1TB"]].concat()));
+            let error =
+                failure(&admin_home.run(&[set_limit.as_slice(), &["--storage", "1TB"]].concat()));
             assert!(
                 error.contains("exceeds the family storage of 200 GB"),
                 "{error}"
             );
-            let unlimited = admin_home.json(&[set_storage.as_slice(), &["--no-limit"]].concat());
+            let unlimited = admin_home.json(&[set_limit.as_slice(), &["--no-limit"]].concat());
             assert_eq!(
                 find(&unlimited, &member_email)["storageLimitBytes"],
                 Value::Null

@@ -1,7 +1,7 @@
 use std::{io::IsTerminal, num::NonZeroUsize, path::PathBuf};
 
 use clap::{
-    Arg, ArgAction, Args, CommandFactory, Parser, Subcommand, ValueEnum,
+    Arg, ArgAction, ArgGroup, Args, CommandFactory, Parser, Subcommand, ValueEnum,
     builder::{PossibleValuesParser, TypedValueParser},
 };
 use clap_complete::Shell;
@@ -1338,7 +1338,7 @@ storageLimitBytes (null without a limit). Byte counts are integers.
 Examples:
   ente account family create
   ente account family member add bob@example.com
-  ente account family member set-storage bob@example.com 100GB
+  ente account family member set-limit bob@example.com --storage 100GB
   ente account family member remove bob@example.com --yes";
 
 #[derive(Subcommand)]
@@ -1395,19 +1395,21 @@ The limit cannot exceed the family storage or be below what the member already u
 --no-limit lets the member use any free family storage. Applies to members who have joined.
 
 Example:
-  ente account family member set-storage bob@example.com 1.5TB"
+  ente account family member set-limit bob@example.com --storage 1.5TB",
+        group = ArgGroup::new("limit").required(true)
     )]
-    SetStorage {
+    SetLimit {
         #[arg(help = "Member ID or email from family view")]
         member: String,
         #[arg(
+            long,
+            group = "limit",
             value_name = "SIZE",
             value_parser = crate::sizes::parse_storage,
-            required_unless_present = "no_limit",
             help = "Storage limit, e.g. 500GB or 1.5TB"
         )]
-        size: Option<i64>,
-        #[arg(long, conflicts_with = "size", help = "Remove the member's limit")]
+        storage: Option<i64>,
+        #[arg(long, group = "limit", help = "Remove the member's limit")]
         no_limit: bool,
     },
 }
