@@ -1,1 +1,0 @@
-- `account email-mfa status` no longer returns `canDisableEmailMfa` in JSON, since `email-mfa disable` now works for every account.

@@ -1,1 +1,0 @@
-- `account family member set-storage MEMBER SIZE` is now `account family member set-limit MEMBER --storage SIZE`.
