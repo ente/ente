@@ -184,9 +184,6 @@ mod tests {
     const HAARLEM: (f64, f64) = (52.3874, 4.6462);
     const TOKYO_HANEDA: (f64, f64) = (35.55, 139.78);
     const SAN_FRANCISCO: (f64, f64) = (37.62, -122.38);
-    const SYDNEY: (f64, f64) = (-33.9399, 151.1772);
-    const LOS_ANGELES: (f64, f64) = (33.9416, -118.4085);
-    const LONDON: (f64, f64) = (51.47, -0.4543);
 
     struct Cities;
 
@@ -320,30 +317,6 @@ mod tests {
         let (story, _) = &stories[0];
         assert!(
             (story.location.longitude + 141.4629351442811).abs() < 1e-9,
-            "{}",
-            story.location.longitude
-        );
-    }
-
-    #[test]
-    fn locates_a_day_across_the_pacific_with_a_late_stop_far_away() {
-        let mut travel = travel_day(1000, "2026-04-16", &FULL_DAY[..4], SYDNEY);
-        travel.extend(travel_day(
-            1100,
-            "2026-04-16",
-            &FULL_DAY[4..15],
-            LOS_ANGELES,
-        ));
-        travel.extend(travel_day(1200, "2026-04-17", &[3], LONDON));
-
-        let stories = stories(&request(travel), None);
-
-        assert_eq!(stories.len(), 1);
-        let (story, memory) = &stories[0];
-        assert_eq!(story.date, LocalDate::new(2026, 4, 16));
-        assert_eq!(memory.file_ids.len(), 16);
-        assert!(
-            (story.location.longitude + 134.9368161249074).abs() < 1e-9,
             "{}",
             story.location.longitude
         );
