@@ -18,7 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -27,7 +31,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,10 +41,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.ente.ensu.bindings.TodoItem
@@ -56,11 +62,9 @@ import java.util.Calendar
 @Composable
 fun TodoScreen(store: TodoStore) {
     val state by store.state.collectAsState()
-    var title by rememberSaveable { mutableStateOf("") }
-    var dueAtMs by rememberSaveable { mutableStateOf<Long?>(null) }
+    var creating by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<TodoItem?>(null) }
-    var editorOpened by remember { mutableStateOf(0) }
-    var adding by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     val todos = state.todos
 
     LaunchedEffect(store) { store.reload() }
@@ -71,31 +75,15 @@ fun TodoScreen(store: TodoStore) {
         verticalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp)) {
-                TodoTitleField(value = title, onValueChange = { title = it }, label = "New To Do")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    DueButton(
-                        dueAtMs = dueAtMs,
-                        onChange = { dueAtMs = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                    CompactButton(
-                        label = "Add",
-                        onClick = {
-                            if (title.isBlank() || adding) return@CompactButton
-                            adding = true
-                            val added = title
-                            store.create(added, dueAtMs) { saved ->
-                                adding = false
-                                if (saved && title == added) {
-                                    title = ""
-                                    dueAtMs = null
-                                }
-                            }
-                        },
-                    )
-                }
-            }
+            CompactButton(
+                label = "Add a task",
+                onClick = {
+                    store.dismissError()
+                    creating = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+                prominent = true,
+            )
         }
         state.error?.let { error ->
             item { Text(error, style = EnsuTypography.small, color = EnsuColor.error) }
@@ -103,7 +91,7 @@ fun TodoScreen(store: TodoStore) {
         if (state.loaded && todos.isEmpty()) {
             item {
                 Text(
-                    "Nothing yet. Add one here, or ask in chat.",
+                    "No tasks yet. You can also add tasks in chat.",
                     style = EnsuTypography.small,
                     color = EnsuColor.textMuted(),
                     modifier = Modifier.padding(top = EnsuSpacing.md.dp),
@@ -117,25 +105,35 @@ fun TodoScreen(store: TodoStore) {
                 onEdit = {
                     store.dismissError()
                     editing = todo
-                    editorOpened++
                 },
                 onDelete = { store.delete(todo) },
             )
         }
     }
 
-    editing?.let { todo ->
-        TodoEditDialog(
+    if (creating || editing != null) {
+        val todo = editing
+        TodoEditorDialog(
             todo = todo,
+            saving = saving,
             error = state.error,
             onDismiss = {
+                creating = false
                 editing = null
-                editorOpened++
+                store.dismissError()
             },
-            onSave = { newTitle, newDue ->
-                val opened = editorOpened
-                store.update(todo, newTitle, newDue) { saved ->
-                    if (saved && editorOpened == opened) editing = null
+            onSave = { title, due ->
+                if (!saving) {
+                    saving = true
+                    val finished: (Boolean) -> Unit = { saved ->
+                        saving = false
+                        if (saved) {
+                            creating = false
+                            editing = null
+                        }
+                    }
+                    if (todo == null) store.create(title, due, finished)
+                    else store.update(todo, title, due, finished)
                 }
             },
         )
@@ -198,74 +196,85 @@ private fun TodoRow(
 }
 
 @Composable
-private fun TodoEditDialog(
-    todo: TodoItem,
+private fun TodoEditorDialog(
+    todo: TodoItem?,
+    saving: Boolean,
     error: String?,
     onDismiss: () -> Unit,
     onSave: (String, Long?) -> Unit,
 ) {
-    var title by rememberSaveable(todo.id) { mutableStateOf(todo.title) }
-    var dueAtMs by rememberSaveable(todo.id) { mutableStateOf(todo.dueAtMs) }
+    var title by rememberSaveable(todo?.id) { mutableStateOf(todo?.title.orEmpty()) }
+    var dueAtMs by rememberSaveable(todo?.id) { mutableStateOf(todo?.dueAtMs) }
+    val focus = remember { FocusRequester() }
+    val canSave = title.isNotBlank() && !saving
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit To Do", style = EnsuTypography.h3) },
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = {
+            Text(if (todo == null) "Add a task" else "Edit task", style = EnsuTypography.h3)
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp)) {
-                TodoTitleField(value = title, onValueChange = { title = it }, label = "Title")
-                DueButton(dueAtMs = dueAtMs, onChange = { dueAtMs = it })
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    enabled = !saving,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    label = { Text("Task name") },
+                    singleLine = true,
+                    textStyle = EnsuTypography.body,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions =
+                        KeyboardActions(onDone = { if (canSave) onSave(title, dueAtMs) }),
+                    shape = RoundedCornerShape(EnsuCornerRadius.input.dp),
+                )
+                DueButton(dueAtMs = dueAtMs, enabled = !saving, onChange = { dueAtMs = it })
                 error?.let { Text(it, style = EnsuTypography.small, color = EnsuColor.error) }
+                LaunchedEffect(Unit) { focus.requestFocus() }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(title, dueAtMs) }, enabled = title.isNotBlank()) {
-                Text("Save", color = EnsuColor.textPrimary())
-            }
+            CompactButton(
+                label = if (todo == null) "Add task" else "Save",
+                onClick = { onSave(title, dueAtMs) },
+                enabled = canSave,
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = EnsuColor.textMuted()) }
+            TextButton(onClick = onDismiss, enabled = !saving) { Text("Cancel") }
         },
         containerColor = EnsuColor.backgroundBase(),
     )
 }
 
 @Composable
-private fun TodoTitleField(value: String, onValueChange: (String) -> Unit, label: String) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text(label, style = EnsuTypography.body, color = EnsuColor.textMuted()) },
-        singleLine = true,
-        textStyle = EnsuTypography.body,
-        colors =
-            TextFieldDefaults.colors(
-                focusedContainerColor = EnsuColor.fillFaint(),
-                unfocusedContainerColor = EnsuColor.fillFaint(),
-                focusedIndicatorColor = EnsuColor.fillFaint(),
-                unfocusedIndicatorColor = EnsuColor.fillFaint(),
-            ),
-        shape = RoundedCornerShape(EnsuCornerRadius.input.dp),
-    )
-}
-
-@Composable
 private fun DueButton(
     dueAtMs: Long?,
+    enabled: Boolean,
     onChange: (Long?) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { pickDue(context, dueAtMs, onChange) }) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(
+            onClick = { pickDue(context, dueAtMs, onChange) },
+            enabled = enabled,
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
             Text(
-                text = dueAtMs?.let { formatDue(context, it) } ?: "Add due date",
+                text = dueAtMs?.let { formatDue(context, it) } ?: "Set a due date (optional)",
                 style = EnsuTypography.small,
                 color = if (dueAtMs == null) EnsuColor.textMuted() else EnsuColor.textPrimary(),
             )
         }
         if (dueAtMs != null) {
             Spacer(modifier = Modifier.width(EnsuSpacing.xs.dp))
-            IconButton(onClick = { onChange(null) }, modifier = Modifier.size(36.dp)) {
+            IconButton(
+                onClick = { onChange(null) },
+                enabled = enabled,
+                modifier = Modifier.size(36.dp),
+            ) {
                 Icon(
                     painter = painterResource(HugeIcons.Cancel01Icon),
                     contentDescription = "Clear due date",

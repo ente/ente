@@ -106,15 +106,10 @@ struct SessionDrawerView: View {
         let title = ChatViewModel.sessionTitle(from: session.title, fallback: "New chat")
 
         return HStack(alignment: .center, spacing: EnsuSpacing.sm) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(EnsuTypography.small)
-                    .foregroundStyle(EnsuColor.textPrimary)
-                Text(session.lastMessage.isEmpty ? "Nothing here" : session.lastMessage)
-                    .font(EnsuTypography.mini)
-                    .foregroundStyle(EnsuColor.textMuted)
-                    .lineLimit(1)
-            }
+            Text(title)
+                .font(EnsuTypography.small)
+                .foregroundStyle(EnsuColor.textPrimary)
+                .lineLimit(1)
             Spacer()
             ActionButton(icon: "Delete01Icon", color: EnsuColor.textMuted) {
                 onDeleteSession(session)

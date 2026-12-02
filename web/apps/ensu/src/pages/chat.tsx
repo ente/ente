@@ -173,50 +173,6 @@ const imageProcessingFailureDialog = (
     };
 };
 
-const loadingPhraseVerbs = [
-    "Generating",
-    "Thinking through",
-    "Assembling",
-    "Drafting",
-    "Composing",
-    "Crunching",
-    "Exploring",
-    "Piecing together",
-    "Reviewing",
-    "Organizing",
-    "Synthesizing",
-    "Sketching",
-    "Refining",
-    "Shaping",
-];
-
-const loadingPhraseTargets = [
-    "your reply",
-    "an answer",
-    "ideas",
-    "context",
-    "details",
-    "the response",
-    "the next steps",
-    "a solution",
-    "the summary",
-    "insights",
-    "the draft",
-    "the explanation",
-];
-
-const randomLoadingPhrase = () => {
-    const verb =
-        loadingPhraseVerbs[
-            Math.floor(Math.random() * loadingPhraseVerbs.length)
-        ] ?? "Generating";
-    const target =
-        loadingPhraseTargets[
-            Math.floor(Math.random() * loadingPhraseTargets.length)
-        ] ?? "your reply";
-    return `${verb} ${target}`;
-};
-
 const MEDIA_MARKER = "<__media__>";
 const IMAGE_TOKEN_ESTIMATE = 768;
 const IMAGE_SELECTOR_EXTENSIONS = [
@@ -626,8 +582,6 @@ const Page: React.FC = () => {
     const [isSessionSummaryGenerating, setIsSessionSummaryGenerating] =
         useState(false);
     const [isStreamingOutro, setIsStreamingOutro] = useState(false);
-    const [loadingPhrase, setLoadingPhrase] = useState<string | null>(null);
-    const [loadingDots, setLoadingDots] = useState(1);
     const [isDownloading, setIsDownloading] = useState(false);
     const [isChatStoreBridgeReady, setIsChatStoreBridgeReady] = useState(false);
     const [attachmentPreviews, setAttachmentPreviews] = useState<
@@ -1492,23 +1446,6 @@ const Page: React.FC = () => {
         setStickToBottom(true);
         currentJobIdRef.current = null;
     }, [currentSessionId, resetPendingImages]);
-
-    useEffect(() => {
-        if (!isGenerating || streamingText.trim().length > 0) {
-            setLoadingPhrase(null);
-            setLoadingDots(1);
-            return;
-        }
-
-        setLoadingPhrase((prev) => prev ?? randomLoadingPhrase());
-        const timer = window.setInterval(() => {
-            setLoadingDots((prev) => (prev % 3) + 1);
-        }, 450);
-
-        return () => {
-            window.clearInterval(timer);
-        };
-    }, [isGenerating, streamingText]);
 
     const inferImageMime = useCallback((name: string) => {
         const extension = name.split(".").pop()?.toLowerCase();
@@ -3931,7 +3868,7 @@ const Page: React.FC = () => {
         return () => {
             window.cancelAnimationFrame(frame);
         };
-    }, [displayMessages, isGenerating, loadingDots, stickToBottom]);
+    }, [displayMessages, isGenerating, stickToBottom]);
 
     const handleOpenSessionSearch = useCallback(() => {
         setShowSessionSearch(true);
@@ -4858,9 +4795,7 @@ const Page: React.FC = () => {
                             messages={displayMessages}
                             attachmentPreviews={attachmentPreviews}
                             branchSwitchers={branchSwitchers}
-                            loadingPhrase={loadingPhrase}
                             preparationStatus={conversationStatus}
-                            loadingDots={loadingDots}
                             isGenerating={isGenerating}
                             isStreamingOutro={isStreamingOutro}
                             stickToBottom={stickToBottom}

@@ -10,13 +10,14 @@ import {
     watchTodos,
     type Todo,
 } from "@/services/todos";
-import { Delete01Icon } from "@hugeicons/core-free-icons";
+import { Delete01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-    Box,
     Button,
+    ButtonBase,
     Checkbox,
     Dialog,
+    DialogActions,
     DialogContent,
     DialogTitle,
     IconButton,
@@ -49,16 +50,14 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
 }) => {
     const [todos, setTodos] = useState<Todo[]>([]);
     const [loaded, setLoaded] = useState(false);
-    const [title, setTitle] = useState("");
-    const [due, setDue] = useState("");
-    const [editing, setEditing] = useState<Todo | null>(null);
-
+    const [editor, setEditor] = useState<{ todo?: Todo } | null>(null);
+    const [saving, setSaving] = useState(false);
     const [changes] = useState(todoChanges);
     const reload = useRef<(() => void) | undefined>(undefined);
 
     useEffect(() => {
         if (!open) {
-            setEditing(null);
+            setEditor(null);
             return;
         }
         const watcher = watchTodos(
@@ -76,184 +75,227 @@ export const TodoDialog: React.FC<TodoDialogProps> = ({
         };
     }, [open, onError]);
 
-    const run = (action: Promise<unknown>) => {
-        void action.then(
-            () => reload.current?.(),
-            (error: unknown) => {
-                onError(error);
-                reload.current?.();
-            },
-        );
+    const run = async (action: Promise<unknown>) => {
+        try {
+            await action;
+            return true;
+        } catch (error) {
+            onError(error);
+            return false;
+        } finally {
+            reload.current?.();
+        }
     };
 
-    const adding = useRef(false);
-    const add = () => {
-        if (!title.trim() || adding.current) return;
-        adding.current = true;
-        run(
-            createTodo(title, fromInputValue(due))
-                .then(() => {
-                    setTitle("");
-                    setDue("");
-                })
-                .finally(() => {
-                    adding.current = false;
-                }),
+    const closeEditor = () =>
+        setEditor((current) => (current === editor ? null : current));
+    const save = async (title: string, due: number | null) => {
+        if (saving || !editor) return;
+        setSaving(true);
+        const saved = await run(
+            editor.todo
+                ? updateTodo(editor.todo, title, due)
+                : createTodo(title, due),
         );
+        setSaving(false);
+        if (saved) closeEditor();
     };
 
     return (
-        <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-            <DialogTitle>To Do</DialogTitle>
-            <DialogContent>
-                <Stack direction="row" sx={{ gap: 1, mt: 1, mb: 2 }}>
-                    <TextField
-                        size="small"
-                        label="New To Do"
-                        value={title}
-                        onChange={(event) => setTitle(event.target.value)}
-                        onKeyDown={(event) => {
-                            if (
-                                event.key === "Enter" &&
-                                !event.nativeEvent.isComposing
-                            )
-                                add();
-                        }}
-                        sx={{ flex: 1 }}
-                    />
-                    <TextField
-                        size="small"
-                        type="datetime-local"
-                        value={due}
-                        onChange={(event) => setDue(event.target.value)}
-                        slotProps={{ inputLabel: { shrink: true } }}
-                        label="Due"
-                    />
-                    <Button onClick={add} disabled={!title.trim()}>
-                        Add
-                    </Button>
-                </Stack>
-                {loaded && todos.length === 0 && (
-                    <Typography variant="small" sx={{ color: "text.muted" }}>
-                        Nothing yet. Add one here, or ask in chat.
-                    </Typography>
-                )}
-                {todos.map((todo) =>
-                    editing?.id === todo.id ? (
-                        <TodoEditor
-                            key={todo.id}
-                            todo={editing}
-                            onCancel={() => setEditing(null)}
-                            onSave={(newTitle, newDue) =>
-                                run(
-                                    updateTodo(editing, newTitle, newDue).then(
-                                        () =>
-                                            setEditing((current) =>
-                                                current === editing
-                                                    ? null
-                                                    : current,
-                                            ),
-                                    ),
-                                )
+        <Dialog
+            open={open}
+            onClose={saving ? undefined : editor ? closeEditor : onClose}
+            fullWidth
+            maxWidth="xs"
+        >
+            {editor ? (
+                <TodoEditor
+                    todo={editor.todo}
+                    saving={saving}
+                    onSave={save}
+                    onCancel={closeEditor}
+                />
+            ) : (
+                <>
+                    <DialogTitle>To Do</DialogTitle>
+                    <DialogContent>
+                        <Button
+                            variant="contained"
+                            color="accent"
+                            autoFocus
+                            startIcon={
+                                <HugeiconsIcon icon={PlusSignIcon} size={18} />
                             }
-                        />
-                    ) : (
-                        <Stack
-                            key={todo.id}
-                            direction="row"
-                            sx={{ alignItems: "center", gap: 1 }}
+                            onClick={() => setEditor({})}
+                            sx={{ mb: 2 }}
                         >
-                            <Checkbox
-                                checked={!isOpen(todo)}
-                                slotProps={{
-                                    input: { "aria-label": todo.title },
-                                }}
-                                onChange={(event) => {
-                                    const completed = event.target.checked;
-                                    run(
-                                        changes.change(todo, (latest) =>
-                                            setTodoCompleted(latest, completed),
-                                        ),
-                                    );
-                                }}
-                            />
-                            <Box
-                                sx={{ flex: 1, cursor: "pointer" }}
-                                onClick={() => setEditing(todo)}
+                            Add a task
+                        </Button>
+                        {loaded && todos.length === 0 && (
+                            <Typography
+                                component="p"
+                                variant="small"
+                                sx={{ color: "text.muted" }}
                             >
-                                <Typography
-                                    sx={{
-                                        textDecoration: isOpen(todo)
-                                            ? "none"
-                                            : "line-through",
+                                No tasks yet. You can also add tasks in chat.
+                            </Typography>
+                        )}
+                        {todos.map((todo) => (
+                            <Stack
+                                key={todo.id}
+                                direction="row"
+                                sx={{ alignItems: "center", gap: 1 }}
+                            >
+                                <Checkbox
+                                    checked={!isOpen(todo)}
+                                    slotProps={{
+                                        input: { "aria-label": todo.title },
                                     }}
+                                    onChange={(event) => {
+                                        const completed = event.target.checked;
+                                        void run(
+                                            changes.change(todo, (latest) =>
+                                                setTodoCompleted(
+                                                    latest,
+                                                    completed,
+                                                ),
+                                            ),
+                                        );
+                                    }}
+                                />
+                                <ButtonBase
+                                    sx={{
+                                        flex: 1,
+                                        minWidth: 0,
+                                        flexDirection: "column",
+                                        alignItems: "flex-start",
+                                        textAlign: "left",
+                                        overflowWrap: "anywhere",
+                                        py: 1,
+                                    }}
+                                    aria-label={`Edit ${todo.title}`}
+                                    onClick={() => setEditor({ todo })}
                                 >
-                                    {todo.title}
-                                </Typography>
-                                {todo.dueAtMs !== null && (
                                     <Typography
-                                        variant="small"
+                                        component="span"
                                         sx={{
-                                            color:
-                                                isOpen(todo) &&
-                                                todo.dueAtMs < Date.now()
-                                                    ? "critical.main"
-                                                    : "text.muted",
+                                            textDecoration: isOpen(todo)
+                                                ? "none"
+                                                : "line-through",
                                         }}
                                     >
-                                        {formatDue(todo.dueAtMs)}
+                                        {todo.title}
                                     </Typography>
-                                )}
-                            </Box>
-                            <IconButton
-                                aria-label={`Delete ${todo.title}`}
-                                onClick={() =>
-                                    run(changes.change(todo, deleteTodo))
-                                }
-                            >
-                                <HugeiconsIcon icon={Delete01Icon} size={18} />
-                            </IconButton>
-                        </Stack>
-                    ),
-                )}
-            </DialogContent>
+                                    {todo.dueAtMs !== null && (
+                                        <Typography
+                                            component="span"
+                                            variant="small"
+                                            sx={{
+                                                color:
+                                                    isOpen(todo) &&
+                                                    todo.dueAtMs < Date.now()
+                                                        ? "critical.main"
+                                                        : "text.muted",
+                                            }}
+                                        >
+                                            {formatDue(todo.dueAtMs)}
+                                        </Typography>
+                                    )}
+                                </ButtonBase>
+                                <IconButton
+                                    aria-label={`Delete ${todo.title}`}
+                                    onClick={() =>
+                                        void run(
+                                            changes.change(todo, deleteTodo),
+                                        )
+                                    }
+                                >
+                                    <HugeiconsIcon
+                                        icon={Delete01Icon}
+                                        size={18}
+                                    />
+                                </IconButton>
+                            </Stack>
+                        ))}
+                    </DialogContent>
+                    <DialogActions>
+                        <Button variant="text" onClick={onClose}>
+                            Close
+                        </Button>
+                    </DialogActions>
+                </>
+            )}
         </Dialog>
     );
 };
 
 interface TodoEditorProps {
-    todo: Todo;
-    onSave: (title: string, dueAtMs: number | null) => void;
+    saving: boolean;
+    todo?: Todo;
+    onSave: (title: string, dueAtMs: number | null) => Promise<void>;
     onCancel: () => void;
 }
 
-const TodoEditor: React.FC<TodoEditorProps> = ({ todo, onSave, onCancel }) => {
-    const [title, setTitle] = useState(todo.title);
-    const [due, setDue] = useState(toInputValue(todo.dueAtMs));
-    const sameDue = due === toInputValue(todo.dueAtMs);
+const TodoEditor: React.FC<TodoEditorProps> = ({
+    saving,
+    todo,
+    onSave,
+    onCancel,
+}) => {
+    const initialDue = todo?.dueAtMs ?? null;
+    const [title, setTitle] = useState(todo?.title ?? "");
+    const [due, setDue] = useState(toInputValue(initialDue));
     const save = () => {
-        if (title.trim() === todo.title && sameDue) onCancel();
-        else onSave(title, sameDue ? todo.dueAtMs : fromInputValue(due));
+        const name = title.trim();
+        if (!name || saving) return;
+        const sameDue = due === toInputValue(initialDue);
+        if (name === todo?.title && sameDue) onCancel();
+        else void onSave(name, sameDue ? initialDue : fromInputValue(due));
     };
+
     return (
-        <Stack direction="row" sx={{ gap: 1, my: 1, alignItems: "center" }}>
-            <TextField
-                size="small"
-                value={title}
-                autoFocus
-                onChange={(event) => setTitle(event.target.value)}
-                sx={{ flex: 1 }}
-            />
-            <TextField
-                size="small"
-                type="datetime-local"
-                value={due}
-                onChange={(event) => setDue(event.target.value)}
-            />
-            <Button disabled={!title.trim()} onClick={save}>
-                Save
-            </Button>
-            <Button onClick={onCancel}>Cancel</Button>
-        </Stack>
+        <>
+            <DialogTitle>{todo ? "Edit task" : "Add a task"}</DialogTitle>
+            <form
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    save();
+                }}
+            >
+                <DialogContent>
+                    <Stack sx={{ gap: 2, pt: 1 }}>
+                        <TextField
+                            label="Task name"
+                            value={title}
+                            autoFocus
+                            required
+                            disabled={saving}
+                            onChange={(event) => setTitle(event.target.value)}
+                        />
+                        <TextField
+                            label="Due date (optional)"
+                            type="datetime-local"
+                            value={due}
+                            disabled={saving}
+                            slotProps={{ inputLabel: { shrink: true } }}
+                            onChange={(event) => setDue(event.target.value)}
+                        />
+                    </Stack>
+                </DialogContent>
+                <DialogActions>
+                    <Button variant="text" onClick={onCancel} disabled={saving}>
+                        Cancel
+                    </Button>
+                    <Button
+                        variant="contained"
+                        color="accent"
+                        type="submit"
+                        disabled={!title.trim() || saving}
+                    >
+                        {todo ? "Save" : "Add task"}
+                    </Button>
+                </DialogActions>
+            </form>
+        </>
     );
 };
