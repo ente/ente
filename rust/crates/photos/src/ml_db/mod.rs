@@ -76,6 +76,12 @@ impl MlDb {
         })
     }
 
+    pub fn sync_every_commit(&self) -> Result<()> {
+        self.db
+            .write(|connection| connection.pragma_update("synchronous", "FULL"))?;
+        Ok(())
+    }
+
     pub fn clear_non_pet_tables(&self) -> Result<()> {
         self.execute_statements(CLEAR_NON_PET_TABLES)
     }
@@ -121,6 +127,22 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().unwrap();
         let db = MlDb::open(directory.path().join("ente.ml.db")).unwrap();
         (directory, db)
+    }
+
+    #[test]
+    fn commits_can_be_synced_to_disk_one_by_one() {
+        let (_directory, db) = open();
+        let synchronous = |db: &MlDb| -> i64 {
+            db.db
+                .write(|connection| {
+                    connection.pragma_query_value("synchronous", |row| Ok(row.get(0)?))
+                })
+                .unwrap()
+        };
+
+        assert_eq!(synchronous(&db), 1);
+        db.sync_every_commit().unwrap();
+        assert_eq!(synchronous(&db), 2);
     }
 
     fn user_version(path: &Path) -> i64 {

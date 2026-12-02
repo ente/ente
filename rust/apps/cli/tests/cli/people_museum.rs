@@ -259,7 +259,7 @@ fn people_list_and_filter_files_against_museum() -> TestResult {
     })
 }
 
-fn api(
+pub(super) fn api(
     method: Method,
     origin: &str,
     owner: &AuthenticatedAccount,
@@ -271,7 +271,7 @@ fn api(
         .header("x-client-package", "io.ente.photos")
 }
 
-async fn set_consent(origin: &str, owner: &AuthenticatedAccount, granted: bool) {
+pub(super) async fn set_consent(origin: &str, owner: &AuthenticatedAccount, granted: bool) {
     api(Method::POST, origin, owner, "/remote-store/update")
         .json(&json!({"key": "faceSearchEnabled", "value": granted.to_string()}))
         .send()

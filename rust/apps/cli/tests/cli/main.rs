@@ -1186,6 +1186,8 @@ mod admin_museum;
 
 mod auth;
 
+mod discover;
+
 mod export_process;
 
 mod export_sources;

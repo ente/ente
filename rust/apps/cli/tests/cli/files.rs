@@ -783,14 +783,31 @@ pub(super) fn remote_file_with(
     metadata: &Value,
     public: &Value,
 ) -> (Value, Vec<u8>) {
-    let key = Key::generate();
+    remote_file_with_key(
+        id,
+        collection_key,
+        &Key::generate(),
+        original,
+        metadata,
+        public,
+    )
+}
+
+pub(super) fn remote_file_with_key(
+    id: i64,
+    collection_key: &Key,
+    key: &Key,
+    original: &[u8],
+    metadata: &Value,
+    public: &Value,
+) -> (Value, Vec<u8>) {
     let wrapped = secretbox::encrypt(key.as_bytes(), collection_key);
-    let metadata = blob::encrypt_json(metadata, &key).unwrap();
-    let public = blob::encrypt_json(public, &key).unwrap();
-    let private = blob::encrypt_json(&json!({"visibility": 1}), &key).unwrap();
+    let metadata = blob::encrypt_json(metadata, key).unwrap();
+    let public = blob::encrypt_json(public, key).unwrap();
+    let private = blob::encrypt_json(&json!({"visibility": 1}), key).unwrap();
     let mut encrypted = Vec::new();
     let header =
-        stream::encrypt_file(&mut std::io::Cursor::new(original), &mut encrypted, &key).unwrap();
+        stream::encrypt_file(&mut std::io::Cursor::new(original), &mut encrypted, key).unwrap();
     (
         json!({
             "id": id, "ownerID": 9007199254740993i64, "collectionID": 1, "updationTime": 10,
