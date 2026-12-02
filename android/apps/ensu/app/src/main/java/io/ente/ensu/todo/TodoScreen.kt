@@ -117,7 +117,7 @@ fun TodoScreen(store: TodoStore) {
                 editor.updateDraft(null)
                 store.dismissError()
             },
-            onSave = { editor.save(store) },
+            onSave = { editor.save(store::save) },
         )
     }
 }
