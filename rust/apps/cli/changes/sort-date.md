@@ -1,1 +1,0 @@
-- `photos file list --sort created` is now `--sort date`.

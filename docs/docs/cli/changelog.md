@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.4.7 - Dec 2026
+
+- Fixed `photos export --adopt` leaving some old `.meta` sidecars behind in large albums on network drives.
+- `account email-mfa status` no longer returns `canDisableEmailMfa` in JSON, since `email-mfa disable` now works for every account.
+- Fixed Photos exports rewriting unchanged metadata files when a network drive reports a different modification time.
+- `account family member set-storage MEMBER SIZE` is now `account family member set-limit MEMBER --storage SIZE`.
+- A family member's `status` in the JSON of `photos usage` and `account family view` is now `admin`, `member` or `invited`, as in the table, instead of `SELF`, `ACCEPTED` or `INVITED`.
+- `admin user list --since` and `admin user update-subscription --expires` now read a date without a time zone in your computer's time zone, not UTC.
+- Fixed `photos file list` treating photo dates as UTC: it now filters, sorts and shows photos by the date and time on their own clock, as the Ente apps do.
+- Browse your files by Discover category, such as screenshots or receipts, with `photos discover list`, and filter `photos file list` by `--discover`.
+- List the people in your photos with `photos person list`, and filter `photos file list` by `--person`.
+- `account session list` now takes `--limit` and `--all`, like other lists, and shows the first 100 sessions by default.
+- Every size option now accepts KB, MB, GB and TB: `--min-size` and `--max-size` gain TB, and storage limits gain KB.
+- `photos file list --sort created` is now `--sort date`.
+- `account login` and `account email-mfa disable` now set up password login (SRP) for older accounts that lack it, so email verification can be turned off from the CLI.
+- `photos usage --json` now includes each family member's `id`, as `account family view` does.
+
 ## v0.4.6 - Nov 2026
 
 - Added `account totp disable`, `account email-mfa` and `account change-email`, and `--purpose change` for `account request-otp`.

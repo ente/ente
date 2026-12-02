@@ -1,1 +1,0 @@
-- Every size option now accepts KB, MB, GB and TB: `--min-size` and `--max-size` gain TB, and storage limits gain KB.
