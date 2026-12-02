@@ -23,6 +23,7 @@ use objc2_image_io::{CGImageSource, kCGImagePropertyPixelHeight, kCGImagePropert
 use crate::{BoundedDecodeOptions, BoundedDecodedImage, DecodedImage, Dimensions, ImageInput};
 
 const PEAK_BYTES_PER_PIXEL: u64 = 10;
+const FIXED_PEAK_BYTES: u64 = 4 * 1024 * 1024;
 const CONVERSION_BLOCK_PIXELS: usize = 1024;
 
 static CONTEXT: LazyLock<Retained<CIContext>> = LazyLock::new(software_context);
@@ -225,7 +226,10 @@ fn fitting_dimensions(
         height: side(height)?,
     };
     let pixels = u64::from(dimensions.width) * u64::from(dimensions.height);
-    (pixels * PEAK_BYTES_PER_PIXEL <= options.max_memory_bytes).then_some(dimensions)
+    let peak = pixels
+        .checked_mul(PEAK_BYTES_PER_PIXEL)?
+        .checked_add(FIXED_PEAK_BYTES)?;
+    (peak <= options.max_memory_bytes).then_some(dimensions)
 }
 
 #[cfg(test)]
@@ -396,13 +400,30 @@ mod tests {
             max_memory_bytes,
             ..options(6000)
         };
-        let pixel_budget = 48 * 32 * PEAK_BYTES_PER_PIXEL;
-        let byte_budget = pixel_budget + bytes.len() as u64;
+        let path_budget = 48 * 32 * PEAK_BYTES_PER_PIXEL + FIXED_PEAK_BYTES;
+        let byte_budget = path_budget + bytes.len() as u64;
 
-        assert!(decode(&path, within(pixel_budget)).is_some());
-        assert!(decode(&path, within(pixel_budget - 1)).is_none());
+        assert!(decode(&path, within(path_budget)).is_some());
+        assert!(decode(&path, within(path_budget - 1)).is_none());
         assert!(decode(&ImageInput::Bytes(&bytes), within(byte_budget)).is_some());
         assert!(decode(&ImageInput::Bytes(&bytes), within(byte_budget - 1)).is_none());
         assert!(decode(&ImageInput::Bytes(&bytes), within(bytes.len() as u64 - 1)).is_none());
+    }
+
+    #[test]
+    fn reserves_the_fixed_overhead_for_tiny_images() {
+        let bytes = encode(&[90, 120, 150], 1, 1, ExtendedColorType::Rgb8, None, None);
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("pixel.jpg");
+        std::fs::write(&path, &bytes).unwrap();
+        let path = ImageInput::Path(path.to_str().unwrap());
+        let within = |max_memory_bytes| BoundedDecodeOptions {
+            max_memory_bytes,
+            ..options(6000)
+        };
+
+        assert!(decode(&path, within(PEAK_BYTES_PER_PIXEL)).is_none());
+        assert!(decode(&path, within(FIXED_PEAK_BYTES)).is_none());
+        assert!(decode(&path, within(FIXED_PEAK_BYTES + PEAK_BYTES_PER_PIXEL)).is_some());
     }
 }
