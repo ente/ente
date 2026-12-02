@@ -600,7 +600,7 @@ fn photos_lists_limit_output_and_stream_complete_results() {
             args.push("--json");
         }
         if sorted {
-            args.extend(["--sort", "created"]);
+            args.extend(["--sort", "date"]);
         }
         let output = home.run(&args);
         assert!(failure(&output).contains("timestamp is outside the supported range"));
@@ -906,7 +906,6 @@ fn file_dates_follow_the_photos_own_clock() {
         assert_eq!(ids("UTC", &instant), [1, 2, 3]);
         assert_eq!(ids("Asia/Kolkata", &instant), [1, 3]);
         assert_eq!(ids("Asia/Kolkata", &["--sort", "date"]), [1, 3, 2]);
-        assert_eq!(ids("Asia/Kolkata", &["--sort", "created"]), [1, 3, 2]);
     }
     let table = success(home.run(&["--offline", "photos", "file", "list"]));
     assert!(String::from_utf8_lossy(&table.stdout).contains("2024-06-01T05:30:00"));

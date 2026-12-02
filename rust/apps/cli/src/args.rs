@@ -924,7 +924,6 @@ pub enum FileType {
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum FileSort {
-    #[value(alias = "created")]
     Date,
     Size,
 }
