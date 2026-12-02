@@ -6,7 +6,7 @@ use ente_core::{
     Session, b64,
     crypto::{Key, blob},
 };
-use ente_photos::ml_data::{self, MlData};
+use ente_photos::ml_data::{self, HydrateError, Hydrated, MlData, Wanted};
 use ente_photos::ml_db::CLIP_EMBEDDING_DIMENSIONS;
 use ente_photos::ml_store::{Index, MlStore};
 use ente_test_support::{Museum, TestResult, account_fixture, photos_fixture};
@@ -32,7 +32,7 @@ async fn run(museum: &Museum) -> TestResult {
     let (indexed, indexed_key) =
         photos_fixture::upload_file(&session, album, &album_key, b"indexed", "indexed.jpg", None)
             .await?;
-    let (pending, _) =
+    let (pending, pending_key) =
         photos_fixture::upload_file(&session, album, &album_key, b"pending", "pending.jpg", None)
             .await?;
 
@@ -85,6 +85,86 @@ async fn run(museum: &Museum) -> TestResult {
     let caught_up = ml_data::diff(&session, next.cursor).await?;
     assert!(caught_up.changes.is_empty());
     assert_eq!(caught_up.cursor, next.cursor);
+
+    let fresh_directory = tempfile::tempdir()?;
+    let fresh = MlStore::open(fresh_directory.path().join("ente.ml.db"))?;
+    let wanted = [
+        Wanted {
+            file_id: indexed,
+            key: Some(&indexed_key),
+            faces: true,
+            clip: true,
+        },
+        Wanted {
+            file_id: pending,
+            key: Some(&pending_key),
+            faces: true,
+            clip: true,
+        },
+    ];
+    let hydrated = ml_data::hydrate(&session, &fresh, &wanted).await?;
+    assert!(
+        matches!(
+            hydrated.as_slice(),
+            [
+                (
+                    found,
+                    Hydrated::Found {
+                        stored_faces: true,
+                        stored_clip: true,
+                        json: None,
+                    },
+                ),
+                (absent, Hydrated::Absent),
+            ] if *found == indexed && *absent == pending
+        ),
+        "{hydrated:?}"
+    );
+    assert_eq!(face_ids(&fresh, indexed)?, [format!("{indexed}_second")]);
+    assert!(
+        fresh
+            .db()
+            .clip_indexed_file_with_version()?
+            .contains_key(&indexed)
+    );
+
+    let stranger = account_fixture::create_account(museum.endpoint(), "ml-data-stranger")
+        .await?
+        .session(museum.endpoint(), "ente-photos-ml-data-e2e")?;
+    let (stranger_album, stranger_album_key) =
+        photos_fixture::create_album(&stranger, "Elsewhere").await?;
+    let (foreign, _) = photos_fixture::upload_file(
+        &stranger,
+        stranger_album,
+        &stranger_album_key,
+        b"foreign",
+        "foreign.jpg",
+        None,
+    )
+    .await?;
+    let with_foreign = [
+        Wanted {
+            file_id: indexed,
+            key: Some(&indexed_key),
+            faces: true,
+            clip: true,
+        },
+        Wanted {
+            file_id: foreign,
+            key: None,
+            faces: true,
+            clip: true,
+        },
+    ];
+    let refused = ml_data::hydrate(&session, &fresh, &with_foreign).await;
+    assert!(
+        matches!(
+            &refused,
+            Err(HydrateError::Download(ml_data::Error::Http(error)))
+                if error.status_code() == Some(403)
+        ),
+        "{refused:?}"
+    );
     Ok(())
 }
 

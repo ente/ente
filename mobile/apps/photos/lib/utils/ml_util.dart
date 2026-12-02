@@ -1,7 +1,8 @@
+import "dart:convert" show jsonDecode, utf8;
 import "dart:io" show File, Platform;
 import "dart:math" as math show min;
+import "dart:typed_data" show Uint8List;
 
-import "package:dio/dio.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/services.dart" show PlatformException;
 import "package:logging/logging.dart";
@@ -15,9 +16,7 @@ import "package:photos/events/local_photos_updated_event.dart";
 import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
-import "package:photos/models/ml/clip.dart";
 import "package:photos/models/ml/face/dimension.dart";
-import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/ml_typedefs.dart";
 import "package:photos/models/ml/ml_versions.dart";
 import "package:photos/module/download/file.dart";
@@ -25,7 +24,6 @@ import "package:photos/module/download/thumbnail.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/services/filedata/model/file_data.dart";
-import "package:photos/services/filedata/model/response.dart";
 import "package:photos/services/machine_learning/face_ml/face_alignment/alignment_result.dart";
 import "package:photos/services/machine_learning/face_ml/face_detection/detection.dart";
 import "package:photos/services/machine_learning/local_gallery_ml_carry_over.dart";
@@ -35,7 +33,9 @@ import "package:photos/services/machine_learning/ml_result.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/services/sync/origin_fetch_tracker.dart";
+import "package:photos/src/rust/api/ml_db_api.dart" as rust_db;
 import "package:photos/src/rust/api/ml_indexing_api.dart" as rust_ml;
+import "package:photos/utils/file_key.dart";
 import "package:photos/utils/network_util.dart";
 
 final _logger = Logger("MlUtil");
@@ -535,16 +535,40 @@ Future<RemoteMLHydrationSummary> hydrateOwnedRemoteMLData({
 }
 
 bool _isRecoverableMlFetchForbidden(Object error) =>
-    error is DioException &&
-    error.type == DioExceptionType.badResponse &&
-    error.response?.statusCode == 403;
+    error is rust_db.MlDbError_Forbidden;
 
-Future<FileDataResponse> _fetchFilesDataForMlHydrationWithRecovery(
+Future<List<rust_db.HydratedFile>> _hydrate(
+  Iterable<FileMLInstruction> instructions,
+  IMLDataDB<int> mlDataDB,
+) => mlDataDB.hydrate([
+  for (final instruction in instructions)
+    rust_db.HydrationRequest(
+      fileId: instruction.file.uploadedFileID!,
+      key: _fileKeyOrNull(instruction.file),
+      faces: instruction.shouldRunFaces,
+      clip: instruction.shouldRunClip,
+    ),
+]);
+
+Uint8List? _fileKeyOrNull(EnteFile file) {
+  try {
+    return getFileKey(file);
+  } catch (e) {
+    _logger.warning(
+      "No file key for ML hydration of ${file.uploadedFileID}",
+      e,
+    );
+    return null;
+  }
+}
+
+Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
   Map<int, FileMLInstruction> pendingIndex,
+  IMLDataDB<int> mlDataDB,
 ) async {
   final batchIds = pendingIndex.keys.toSet();
   try {
-    return await fileDataService.getFilesData(batchIds);
+    return await _hydrate(pendingIndex.values, mlDataDB);
   } catch (e) {
     if (!_isRecoverableMlFetchForbidden(e)) rethrow;
 
@@ -574,7 +598,7 @@ Future<FileDataResponse> _fetchFilesDataForMlHydrationWithRecovery(
     final confirmed = <int>{};
     for (final id in suspects) {
       try {
-        await fileDataService.getFilesData({id});
+        await _hydrate([pendingIndex[id]!], mlDataDB);
       } catch (e) {
         if (!_isRecoverableMlFetchForbidden(e)) rethrow;
         confirmed.add(id);
@@ -597,8 +621,8 @@ Future<FileDataResponse> _fetchFilesDataForMlHydrationWithRecovery(
     _logger.info(
       "Pruned ${confirmed.length} stale ML IDs, retrying ${pendingIndex.length}",
     );
-    if (pendingIndex.isEmpty) return FileDataResponse.empty();
-    return fileDataService.getFilesData(pendingIndex.keys.toSet());
+    if (pendingIndex.isEmpty) return [];
+    return _hydrate(pendingIndex.values, mlDataDB);
   }
 }
 
@@ -609,130 +633,65 @@ Future<List<FileMLInstruction>> hydrateRemoteMLDataForInstructions(
   if (instructions.isEmpty) {
     return <FileMLInstruction>[];
   }
-  final Set<int> ids = {};
   final Map<int, FileMLInstruction> pendingIndex = {};
   for (final instruction in instructions) {
     if (instruction.isLocalGallery) {
       continue;
     }
-    ids.add(instruction.file.uploadedFileID!);
     pendingIndex[instruction.file.uploadedFileID!] = instruction;
   }
-  if (ids.isEmpty) {
+  if (pendingIndex.isEmpty) {
     return instructions.where((instruction) => instruction.pendingML).toList();
   }
-  _logger.info("fetching embeddings for ${ids.length} files");
-  final res = flagService.mLHydrationStaleFileRecovery
-      ? await _fetchFilesDataForMlHydrationWithRecovery(pendingIndex)
-      : await fileDataService.getFilesData(ids);
-  _logger.info("embeddingResponse ${res.debugLog()}");
-  for (final fileID in res.pendingIndexFileIDs) {
-    pendingIndex[fileID]?.remoteMLStateKnown = true;
-  }
-  final List<Face> faces = [];
-  final List<ClipEmbedding> clipEmbeddings = [];
-  for (final fileMl in res.data.values) {
-    final existingInstruction = pendingIndex[fileMl.fileID];
-    if (existingInstruction == null) {
+  _logger.info("fetching embeddings for ${pendingIndex.length} files");
+  final hydrated = flagService.mLHydrationStaleFileRecovery
+      ? await _hydrateWithStaleFileRecovery(pendingIndex, mlDataDB)
+      : await _hydrate(pendingIndex.values, mlDataDB);
+  int found = 0;
+  int absent = 0;
+  int unavailable = 0;
+  int unreadable = 0;
+  for (final file in hydrated) {
+    final instruction = pendingIndex[file.fileId];
+    if (instruction == null) {
       continue;
     }
-    existingInstruction.remoteMLStateKnown = true;
-    final facesFromRemoteEmbedding = _getFacesFromRemoteEmbedding(fileMl);
-    // A non-null result is compatible remote data, even when no face was found.
-    if (facesFromRemoteEmbedding != null) {
-      faces.addAll(facesFromRemoteEmbedding);
-      existingInstruction.shouldRunFaces = false;
-    }
-    final remoteClipEmbedding = fileMl.getClipEmbeddingIfCompatible(
-      clipMlVersion,
-    );
-    if (remoteClipEmbedding != null) {
-      clipEmbeddings.add(
-        ClipEmbedding(
-          fileID: fileMl.fileID,
-          embedding: remoteClipEmbedding.embedding,
-          version: remoteClipEmbedding.version,
-        ),
-      );
-      existingInstruction.shouldRunClip = false;
-    }
-    if (!existingInstruction.pendingML) {
-      pendingIndex.remove(fileMl.fileID);
-    } else {
-      existingInstruction.existingRemoteFileML = fileMl;
-      pendingIndex[fileMl.fileID] = existingInstruction;
+    switch (file.hydration) {
+      case rust_db.Hydration_Found(
+        :final storedFaces,
+        :final storedClip,
+        :final json,
+      ):
+        found++;
+        instruction.remoteMLStateKnown = true;
+        if (storedFaces) instruction.shouldRunFaces = false;
+        if (storedClip) instruction.shouldRunClip = false;
+        if (json != null) {
+          instruction.existingRemoteFileML = FileDataEntity(
+            file.fileId,
+            jsonDecode(utf8.decode(json)) as Map<String, dynamic>,
+            DataType.mlData,
+          );
+        }
+      case rust_db.Hydration_Absent():
+        absent++;
+        instruction.remoteMLStateKnown = true;
+      case rust_db.Hydration_Unavailable():
+        unavailable++;
+        pendingIndex.remove(file.fileId);
+      case rust_db.Hydration_Unreadable(:final message):
+        unreadable++;
+        _logger.warning(
+          "Ignoring unreadable ML data for file id ${file.fileId}: $message",
+        );
     }
   }
-
-  await mlDataDB.bulkInsertFaces(faces);
-  await mlDataDB.putClip(clipEmbeddings);
-  pendingIndex.removeWhere(
-    (fileID, _) => res.fetchErrorFileIDs.contains(fileID),
+  _logger.info(
+    "ML hydration: found $found, absent $absent, unavailable $unavailable, unreadable $unreadable",
   );
   return pendingIndex.values
       .where((instruction) => instruction.pendingML)
       .toList();
-}
-
-List<Face>? _getFacesFromRemoteEmbedding(FileDataEntity fileMl) {
-  final RemoteFaceEmbedding? remoteFaceEmbedding = fileMl.faceEmbedding;
-  if (_shouldDiscardRemoteEmbedding(fileMl)) {
-    return null;
-  }
-  final List<Face> faces = [];
-  if (remoteFaceEmbedding!.faces.isEmpty) {
-    faces.add(Face.empty(fileMl.fileID));
-  } else {
-    for (final f in remoteFaceEmbedding.faces) {
-      f.fileInfo = FileInfo(
-        imageHeight: remoteFaceEmbedding.height,
-        imageWidth: remoteFaceEmbedding.width,
-      );
-      faces.add(f);
-    }
-  }
-  return faces;
-}
-
-bool _shouldDiscardRemoteEmbedding(FileDataEntity fileML) {
-  final fileID = fileML.fileID;
-  final RemoteFaceEmbedding? faceEmbedding = fileML.faceEmbedding;
-  if (faceEmbedding == null || faceEmbedding.version < faceMlVersion) {
-    _logger.info(
-      "Discarding remote embedding for fileID $fileID "
-      "because version is ${faceEmbedding?.version} and we need $faceMlVersion",
-    );
-    return true;
-  }
-  bool allLandmarksEqual = true;
-  if (faceEmbedding.faces.isEmpty) {
-    allLandmarksEqual = false;
-  }
-  for (final face in faceEmbedding.faces) {
-    if (face.detection.landmarks.isEmpty) {
-      allLandmarksEqual = false;
-      break;
-    }
-    if (face.detection.landmarks.any((landmark) => landmark.x != landmark.y)) {
-      allLandmarksEqual = false;
-      break;
-    }
-  }
-  if (allLandmarksEqual) {
-    _logger.info(
-      "Discarding remote embedding for fileID $fileID "
-      "because landmarks are equal",
-    );
-    _logger.info(
-      faceEmbedding.faces
-          .map((e) => e.detection.landmarks.toString())
-          .toList()
-          .toString(),
-    );
-    return true;
-  }
-
-  return false;
 }
 
 Future<String> getImagePathForML(EnteFile enteFile) async {

@@ -14,6 +14,7 @@ import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
 import "package:photos/models/ml/ml_versions.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/services/authenticated_session.dart";
 import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/services/machine_learning/ml_process_lock.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust;
@@ -499,6 +500,25 @@ class RustMLDataDB implements IMLDataDB<int> {
       embeddings: embeddings.map(mappers.toClipEmbeddingRow).toList(),
     );
     Bus.instance.fire(EmbeddingUpdatedEvent());
+  }
+
+  @override
+  Future<List<rust.HydratedFile>> hydrate(
+    List<rust.HydrationRequest> files,
+  ) async {
+    if (files.isEmpty) return [];
+    final hydrated = await (await store).hydrate(
+      session: authenticatedSession(),
+      files: files,
+    );
+    final storedClip = hydrated.any(
+      (file) => switch (file.hydration) {
+        rust.Hydration_Found(:final storedClip) => storedClip,
+        _ => false,
+      },
+    );
+    if (storedClip) Bus.instance.fire(EmbeddingUpdatedEvent());
+    return hydrated;
   }
 
   @override
