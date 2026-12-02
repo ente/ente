@@ -1,5 +1,7 @@
 use std::{
     alloc::{Layout, alloc_zeroed, realloc},
+    fs::File,
+    io::Read,
     mem,
     ptr::NonNull,
     sync::LazyLock,
@@ -20,18 +22,27 @@ use objc2_core_image::{
 use objc2_foundation::{NSData, NSDictionary, NSNumber, NSString, NSURL};
 use objc2_image_io::{CGImageSource, kCGImagePropertyPixelHeight, kCGImagePropertyPixelWidth};
 
-use crate::{BoundedDecodeOptions, BoundedDecodedImage, DecodedImage, Dimensions, ImageInput};
+use crate::{
+    BoundedDecodeOptions, BoundedDecodedImage, DecodedImage, Dimensions, ImageInput,
+    bounded::{Format, MAX_SIDE, sniff},
+};
 
+const HEADER_BYTES: u64 = 8 * 1024;
 const PEAK_BYTES_PER_PIXEL: u64 = 10;
 const FIXED_PEAK_BYTES: u64 = 4 * 1024 * 1024;
 const CONVERSION_BLOCK_PIXELS: usize = 1024;
 
 static CONTEXT: LazyLock<Retained<CIContext>> = LazyLock::new(software_context);
 
-pub(crate) fn decode(
+pub fn decode(
     input: &ImageInput<'_>,
     options: BoundedDecodeOptions,
 ) -> Option<BoundedDecodedImage> {
+    if !(1..=MAX_SIDE).contains(&options.max_side)
+        || !matches!(sniffed_format(input)?, Format::Heif | Format::Jpeg)
+    {
+        return None;
+    }
     let options = after_input_copy(input, options)?;
     let (dimensions, rgba) = autoreleasepool(|_| render(input, options))?;
     let Some(rgb) = opaque_rgb(rgba) else {
@@ -45,6 +56,21 @@ pub(crate) fn decode(
         },
         original_dimensions: dimensions,
     })
+}
+
+fn sniffed_format(input: &ImageInput<'_>) -> Option<Format> {
+    match input {
+        ImageInput::Path(path) => {
+            let mut header = Vec::new();
+            File::open(path)
+                .ok()?
+                .take(HEADER_BYTES)
+                .read_to_end(&mut header)
+                .ok()?;
+            sniff(&header)
+        }
+        ImageInput::Bytes(bytes) => sniff(bytes),
+    }
 }
 
 fn after_input_copy(
@@ -239,7 +265,14 @@ mod tests {
     use image::ExtendedColorType;
 
     use super::*;
-    use crate::{bounded::tests::options, jpeg::tests::encode};
+    use crate::test_support::encode_jpeg;
+
+    fn options(max_side: u32) -> BoundedDecodeOptions {
+        BoundedDecodeOptions {
+            max_side,
+            ..BoundedDecodeOptions::default()
+        }
+    }
 
     fn gradient(width: u32, height: u32) -> Vec<u8> {
         (0..height)
@@ -264,7 +297,7 @@ mod tests {
     #[test]
     fn matches_the_rust_decoder_for_every_exif_orientation() {
         for orientation in 1..=8 {
-            let bytes = encode(
+            let bytes = encode_jpeg(
                 &gradient(48, 32),
                 48,
                 32,
@@ -338,7 +371,7 @@ mod tests {
 
     #[test]
     fn paths_match_bytes() {
-        let bytes = encode(
+        let bytes = encode_jpeg(
             &gradient(40, 24),
             40,
             24,
@@ -357,7 +390,7 @@ mod tests {
 
     #[test]
     fn declines_images_for_the_rust_decoder() {
-        let bytes = encode(
+        let bytes = encode_jpeg(
             &gradient(48, 32),
             48,
             32,
@@ -375,16 +408,18 @@ mod tests {
             .is_none()
         );
 
-        let mut translucent = Vec::new();
-        image::RgbaImage::from_pixel(8, 8, image::Rgba([10, 20, 30, 128]))
-            .write_to(&mut Cursor::new(&mut translucent), image::ImageFormat::Png)
+        assert!(decode(&ImageInput::Bytes(&bytes), options(MAX_SIDE + 1)).is_none());
+
+        let mut png = Vec::new();
+        image::RgbImage::from_pixel(8, 8, image::Rgb([10, 20, 30]))
+            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
-        assert!(decode(&ImageInput::Bytes(&translucent), options(6000)).is_none());
+        assert!(decode(&ImageInput::Bytes(&png), options(6000)).is_none());
     }
 
     #[test]
     fn budgets_the_copy_of_byte_input() {
-        let bytes = encode(
+        let bytes = encode_jpeg(
             &gradient(48, 32),
             48,
             32,
@@ -412,7 +447,7 @@ mod tests {
 
     #[test]
     fn reserves_the_fixed_overhead_for_tiny_images() {
-        let bytes = encode(&[90, 120, 150], 1, 1, ExtendedColorType::Rgb8, None, None);
+        let bytes = encode_jpeg(&[90, 120, 150], 1, 1, ExtendedColorType::Rgb8, None, None);
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("pixel.jpg");
         std::fs::write(&path, &bytes).unwrap();

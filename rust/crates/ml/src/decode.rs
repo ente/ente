@@ -18,6 +18,10 @@ pub(crate) fn decode_image(
         ImageSource::Path(path) => ImageInput::Path(path),
         ImageSource::Bytes(bytes) => ImageInput::Bytes(bytes),
     };
+    #[cfg(all(feature = "core-image", target_vendor = "apple"))]
+    if let Some(decoded) = ente_image::core_image::decode(&input, options) {
+        return Ok(decoded);
+    }
     match decode_bounded(input, options) {
         Err(ImageError::Decode(reason)) => {
             log::info!("Rust ML bounded decode refused: {subject} reason={reason}");

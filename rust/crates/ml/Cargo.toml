@@ -3,6 +3,7 @@ name = "ente-ml"
 edition.workspace = true
 
 [features]
+core-image = ["ente-image/core-image"]
 default = []
 ml-assets = []
 
