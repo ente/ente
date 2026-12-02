@@ -5,7 +5,6 @@ import "package:ente_ui/components/loading_widget.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
 import "package:photos/core/event_bus.dart";
-import "package:photos/events/files_updated_event.dart";
 import "package:photos/events/local_photos_updated_event.dart";
 import 'package:photos/models/file/file.dart';
 import "package:photos/models/file_load_result.dart";
@@ -24,6 +23,7 @@ class MapPullUpGallery extends StatefulWidget {
   final DraggableScrollableController controller;
   final SelectedFiles selectedFiles;
   final double bottomUnsafeArea;
+  final GalleryType galleryType;
   final bool hasLocationData;
   final Widget header;
   final double headerHeight;
@@ -40,6 +40,7 @@ class MapPullUpGallery extends StatefulWidget {
     super.key,
     required this.visibleImages,
     required this.bottomUnsafeArea,
+    required this.galleryType,
     required this.controller,
     required this.header,
     required this.headerHeight,
@@ -99,7 +100,7 @@ class _MapPullUpGalleryState extends State<MapPullUpGallery> {
                   child: MediaQuery(
                     data: MediaQueryData.fromView(View.of(context)),
                     child: FileSelectionOverlayBar(
-                      GalleryType.searchResults,
+                      widget.galleryType,
                       widget.selectedFiles,
                       backgroundColor: getEnteColorScheme(
                         context,
@@ -153,7 +154,7 @@ class _MapPullUpGalleryState extends State<MapPullUpGallery> {
                     ),
                   ),
                 ),
-                widget.header,
+                if (widget.headerHeight > 0) widget.header,
               ],
             ),
           ),
@@ -241,10 +242,7 @@ class _MapPullUpGalleryState extends State<MapPullUpGallery> {
                                   FileLoadResult(images, false),
                               reloadEvent: Bus.instance
                                   .on<LocalPhotosUpdatedEvent>(),
-                              removalEventTypes: const {
-                                EventType.deletedFromRemote,
-                                EventType.deletedFromEverywhere,
-                              },
+                              galleryType: widget.galleryType,
                               tagPrefix: "map_gallery",
                               showSelectAll: true,
                               selectedFiles: widget.selectedFiles,

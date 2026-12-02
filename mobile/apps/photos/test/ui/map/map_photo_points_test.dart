@@ -34,20 +34,20 @@ void main() {
 
   test("cluster taps across the antimeridian stay on the pin's side", () {
     final camera = MapCamera(
-      crs: const Epsg3857(),
+      crs: MapView.exploreCrs,
       center: const LatLng(10, 179.9),
       zoom: 9,
       rotation: 35,
       nonRotatedSize: const Size(390, 610),
     );
-    ImageMarker pin(double east, double west) => ImageMarker(
+    ImageMarker pin(double east, double west, {double? cover}) => ImageMarker(
       imageFile: EnteFile(),
       latitude: 10,
-      longitude: west,
+      longitude: cover ?? west,
       group: MapMarkerGroup(
         imageIndex: 2,
         latitude: 10,
-        longitude: west,
+        longitude: cover ?? west,
         imageCount: 5,
         north: 10,
         south: 10,
@@ -60,9 +60,9 @@ void main() {
     expect(next.center.longitude, 179.98);
     expect(next.zoom, inInclusiveRange(camera.zoom + 1, camera.zoom + 4));
     expect(marker.clusterCamera(next, 18).zoom, greaterThan(next.zoom));
-    final identical = pin(120, 120).clusterCamera(camera, 18);
+    final identical = pin(-180, -180, cover: 180).clusterCamera(camera, 18);
     expect(identical.zoom, 18);
-    expect(identical.center, const LatLng(10, 120));
+    expect(identical.center, const LatLng(10, 180));
     expect(marker.clusterCamera(camera.withPosition(zoom: 17.9), 18).zoom, 18);
   });
   test("a pin keeps its place only while part of it is on screen", () {

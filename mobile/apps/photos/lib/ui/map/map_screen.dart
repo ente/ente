@@ -117,6 +117,10 @@ class _MapScreenState extends State<MapScreen>
   static const _placeZoom = 8.0;
   static const _cityZoom = 15.0;
 
+  GalleryType get _galleryType => widget.isLocalOnlyContext
+      ? GalleryType.localFolder
+      : GalleryType.searchResults;
+
   @override
   void initState() {
     super.initState();
@@ -185,12 +189,15 @@ class _MapScreenState extends State<MapScreen>
       await processFiles(files, loadID);
     } catch (e, s) {
       _logger.severe("Error initializing map screen", e, s);
-      if (mounted && loadID == _loadID && isLoading) {
-        setState(() => isLoading = false);
-        visibleImages.value = [];
-        showShortToast(context, context.strings.somethingWentWrong);
-      }
+      if (mounted && loadID == _loadID) _finishInitialLoadWithError();
     }
+  }
+
+  void _finishInitialLoadWithError() {
+    if (!isLoading) return;
+    setState(() => isLoading = false);
+    visibleImages.value = [];
+    showShortToast(context, context.strings.somethingWentWrong);
   }
 
   Future<void> processFiles(List<EnteFile> files, int loadID) async {
@@ -283,6 +290,7 @@ class _MapScreenState extends State<MapScreen>
     _viewportDebouncer.cancelDebounceTimer();
     _returnedPhoto = null;
     _mapPlaces = null;
+    _placesOpen = false;
     _target = null;
     _scope = (country: null, city: null);
     _visibleCamera = null;
@@ -346,6 +354,9 @@ class _MapScreenState extends State<MapScreen>
       );
     } catch (e, s) {
       _logger.severe("Rust map clustering failed", e, s);
+      if (mounted && requestID == _viewportRequestID) {
+        _finishInitialLoadWithError();
+      }
     }
   }
 
@@ -471,24 +482,25 @@ class _MapScreenState extends State<MapScreen>
 
   Future<void> _flyTo(LatLng center, double zoom) async {
     final start = mapController.camera;
-    _viewportDebouncer.cancelDebounceTimer();
-    _sendViewportRequest(
-      start.withPosition(center: center, zoom: zoom),
-      _invalidateViewport(),
+    final target = MapView.worldConstraint.constrain(
+      start.withPosition(center: center, zoom: exploreMapMinZoom(start, zoom)),
     );
+    if (target == null) return;
+    _viewportDebouncer.cancelDebounceTimer();
+    _sendViewportRequest(target, _invalidateViewport());
     const rho = 1.42;
     double cosh(double x) => (exp(x) + exp(-x)) / 2;
     double sinh(double x) => (exp(x) - exp(-x)) / 2;
     final from = start.projectAtZoom(start.center, start.zoom);
-    final to = start.projectAtZoom(center, start.zoom);
+    final to = start.projectAtZoom(target.center, start.zoom);
     final w0 = start.nonRotatedSize.longestSide;
-    final w1 = w0 / pow(2, zoom - start.zoom);
+    final w1 = w0 / pow(2, target.zoom - start.zoom);
     final u1 = (to - from).distance;
     double r(double w, int sign) {
       final b =
           (w1 * w1 - w0 * w0 + sign * pow(rho, 4) * u1 * u1) /
           (2 * w * rho * rho * u1);
-      return log(sqrt(b * b + 1) - b);
+      return -b.sign * log(b.abs() + sqrt(b * b + 1));
     }
 
     final zoomOnly = u1 < 0.01;
@@ -504,18 +516,16 @@ class _MapScreenState extends State<MapScreen>
           : cosh(r0) / cosh(e);
       final along = zoomOnly
           ? 0.0
-          : w0 * (cosh(r0) * sinh(e) / cosh(e) - sinh(r0)) / (rho * rho * u1);
+          : w0 * sinh(rho * s) / (cosh(e) * rho * rho * u1);
       mapController.move(
         start.unprojectAtZoom(Offset.lerp(from, to, along)!, start.zoom),
-        start.zoom - log(width) / ln2,
+        exploreMapMinZoom(mapController.camera, start.zoom - log(width) / ln2),
       );
     }
 
-    if (MediaQuery.disableAnimationsOf(context) ||
-        !length.isFinite ||
-        length < 0.01) {
-      mapController.move(center, zoom);
-    } else {
+    if (!MediaQuery.disableAnimationsOf(context) &&
+        length.isFinite &&
+        length >= 0.01) {
       _clusterFlight.duration = Duration(
         milliseconds: (length * 420).round().clamp(300, 2000),
       );
@@ -532,6 +542,7 @@ class _MapScreenState extends State<MapScreen>
       }
     }
     if (!mounted) return;
+    mapController.move(center, exploreMapMinZoom(mapController.camera, zoom));
     _viewportDebouncer.cancelDebounceTimer();
     _sendViewportRequest(mapController.camera, _invalidateViewport());
   }
@@ -569,9 +580,7 @@ class _MapScreenState extends State<MapScreen>
           files,
           selectedIndex,
           prefix,
-          galleryType: widget.isLocalOnlyContext
-              ? GalleryType.localFolder
-              : GalleryType.searchResults,
+          galleryType: _galleryType,
           isLocalOnlyContext: widget.isLocalOnlyContext,
           showGalleryFilmstrip: true,
           onDismissed: (last) {
@@ -758,6 +767,9 @@ class _MapScreenState extends State<MapScreen>
       _syncSheetScheduled = false;
       if (!mounted || !_sheetController.isAttached) return;
       if (_sheetController.size <= _collapsedExtent + 0.0001) {
+        if (_galleryEntry == null && _placesOpen) {
+          setState(() => _placesOpen = false);
+        }
         _galleryEntry?.remove();
       } else if (!_collapsingSheet) {
         _registerGalleryEntry();
@@ -821,7 +833,10 @@ class _MapScreenState extends State<MapScreen>
   @override
   Widget build(BuildContext context) {
     final colorScheme = getEnteColorScheme(context);
-    final bottomUnsafeArea = MediaQuery.of(context).padding.bottom;
+    final bottomUnsafeArea = MediaQuery.viewPaddingOf(context).bottom;
+    final keyboard = _placesOpen
+        ? MediaQuery.viewInsetsOf(context).bottom
+        : 0.0;
     final initialCenter = center;
     final galleryOpen = _galleryEntry != null;
     return Container(
@@ -831,13 +846,14 @@ class _MapScreenState extends State<MapScreen>
         resizeToAvoidBottomInset: _placesOpen,
         body: LayoutBuilder(
           builder: (context, bounds) {
+            final height = max(1.0, bounds.maxHeight + keyboard);
             final barHeight = MapPlaceRow.heightOf(context);
             final peek = min(
               MapPullUpGallery.grabberHeight + barHeight + bottomUnsafeArea,
-              bounds.maxHeight,
+              height,
             );
-            final collapsed = peek / bounds.maxHeight;
-            _galleryMapHeight = bounds.maxHeight - peek;
+            final collapsed = peek / height;
+            _galleryMapHeight = height - peek;
             if (_collapsedExtent != collapsed &&
                 !galleryOpen &&
                 _sheetController.isAttached) {
@@ -851,10 +867,17 @@ class _MapScreenState extends State<MapScreen>
               });
             }
             _collapsedExtent = collapsed;
-            _openExtent = bounds.maxHeight < 500
+            final snap = collapsed + (1 - collapsed) * 0.38;
+            _openExtent = height < 500
                 ? collapsed + (1 - collapsed) * 0.52
-                : 0.7;
+                : max(snap, 0.7);
             _placesExtent = max(_openExtent, 0.82);
+            final headerHeight =
+                keyboard > 0 &&
+                    bounds.maxHeight * _placesExtent - peek <
+                        2 * kMinInteractiveDimension
+                ? 0.0
+                : barHeight;
             final places = _mapPlaces;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -913,11 +936,12 @@ class _MapScreenState extends State<MapScreen>
                   constraints: BoxConstraints(maxHeight: bounds.maxHeight),
                   child: MapPullUpGallery(
                     visibleImages: visibleImages,
-                    bottomUnsafeArea: bottomUnsafeArea,
+                    bottomUnsafeArea: keyboard == 0 ? bottomUnsafeArea : 0,
+                    galleryType: _galleryType,
                     hasLocationData: hasLocationData,
                     controller: _sheetController,
                     selectedFiles: _selectedFiles,
-                    headerHeight: barHeight,
+                    headerHeight: headerHeight,
                     header: ValueListenableBuilder(
                       valueListenable: visibleImages,
                       builder: (context, images, _) => MapPlaceRow(
@@ -943,7 +967,7 @@ class _MapScreenState extends State<MapScreen>
                           )
                         : null,
                     minExtent: collapsed,
-                    snapExtent: collapsed + (1 - collapsed) * 0.38,
+                    snapExtent: snap,
                     openExtent: _openExtent,
                     maxExtent: _placesExtent,
                   ),

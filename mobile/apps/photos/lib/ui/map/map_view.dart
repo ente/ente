@@ -123,6 +123,10 @@ class _MapViewState extends State<MapView> {
     }
   }
 
+  void _onMapReady() => _updateFocus(widget.controller.camera);
+
+  void _onTap(TapPosition _, LatLng _) => widget.onTap?.call();
+
   @override
   void dispose() {
     _focused.dispose();
@@ -166,11 +170,7 @@ class _MapViewState extends State<MapView> {
       mapController: widget.controller,
       options: MapOptions(
         crs: widget.showControls ? MapView.exploreCrs : const Epsg3857(),
-        onTap: widget.onTap != null
-            ? (_, _) {
-                widget.onTap!.call();
-              }
-            : null,
+        onTap: widget.onTap == null ? null : _onTap,
         initialCenter: widget.center,
         backgroundColor: dark
             ? context.componentColors.backgroundBase
@@ -183,7 +183,7 @@ class _MapViewState extends State<MapView> {
         ),
         initialZoom: widget.initialZoom,
         cameraConstraint: MapView.worldConstraint,
-        onMapReady: () => _updateFocus(widget.controller.camera),
+        onMapReady: _onMapReady,
         onPositionChanged: _onMove,
         onMapEvent: widget.showControls ? _onMapEvent : null,
       ),

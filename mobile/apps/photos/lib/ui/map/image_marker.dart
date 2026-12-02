@@ -38,9 +38,12 @@ class ImageMarker {
   MapCamera clusterCamera(MapCamera camera, double maxZoom) {
     final bounds = group!;
     final longitudeSpan = (bounds.east - bounds.west) % 360;
+    final midpoint = bounds.west + longitudeSpan / 2;
     final center = LatLng(
       (bounds.north + bounds.south) / 2,
-      bounds.west > bounds.east ? longitude : bounds.west + longitudeSpan / 2,
+      bounds.west > bounds.east || (midpoint - longitude).abs() > 180
+          ? longitude
+          : midpoint,
     );
     final width = camera.crs.scale(camera.zoom) * longitudeSpan / 360;
     final height =

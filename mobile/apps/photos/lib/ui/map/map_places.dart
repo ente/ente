@@ -306,6 +306,7 @@ class MapPlaceRow extends StatelessWidget {
       title = strings.yourMap;
       subtitle = strings.countriesCount(count: places!.all.places.length);
     }
+    final width = MediaQuery.sizeOf(context).width - safe.horizontal;
     final stack = photos?.take(3).toList() ?? const <EnteFile>[];
     final fill = open == MapSheet.photos ? colors.fillDark : colors.fillLight;
     return Padding(
@@ -421,27 +422,36 @@ class MapPlaceRow extends StatelessWidget {
                               ],
                             ),
                           ),
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (photos != null)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: math.max(0.0, width / 2 - Spacing.lg),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (photos != null)
+                                Text(
+                                  number.format(photos.length),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyles.bodyBold.copyWith(
+                                    color: colors.textBase,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
                               Text(
-                                number.format(photos.length),
-                                style: TextStyles.bodyBold.copyWith(
-                                  color: colors.textBase,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                                strings.photos,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyles.mini.copyWith(
+                                  color: colors.textLight,
                                 ),
                               ),
-                            Text(
-                              strings.photos,
-                              style: TextStyles.mini.copyWith(
-                                color: colors.textLight,
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -457,9 +467,11 @@ class MapPlaceRow extends StatelessWidget {
                   child: Center(
                     widthFactor: 1,
                     child: Container(
-                      height: 40,
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      constraints: const BoxConstraints(minHeight: 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: colors.textBase,
                         borderRadius: BorderRadius.circular(Radii.md),
@@ -500,6 +512,7 @@ class MapPlacesList extends StatefulWidget {
 
 class _MapPlacesListState extends State<MapPlacesList> {
   late final _expanded = <MapPlace>{?widget.scope.country};
+  final _searchKey = GlobalKey();
   Timer? _typing;
   List<MapPlace>? _results;
   int _query = 0;
@@ -624,41 +637,43 @@ class _MapPlacesListState extends State<MapPlacesList> {
           : item;
     }
 
-    return Column(
-      children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: constraints.maxHeight),
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                safe.left + Spacing.lg,
-                Spacing.xs,
-                safe.right + Spacing.lg,
-                Spacing.md,
-              ),
-              child: TextInputComponent(
-                hintText: strings.search,
-                prefix: const HugeIcon(
-                  icon: HugeIcons.strokeRoundedSearch01,
-                  size: IconSizes.small,
-                ),
-                isClearable: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.search,
-                onChanged: _search,
-              ),
-            ),
-          ),
+    final search = Padding(
+      key: _searchKey,
+      padding: EdgeInsets.fromLTRB(
+        safe.left + Spacing.lg,
+        Spacing.xs,
+        safe.right + Spacing.lg,
+        Spacing.md,
+      ),
+      child: TextInputComponent(
+        hintText: strings.search,
+        prefix: const HugeIcon(
+          icon: HugeIcons.strokeRoundedSearch01,
+          size: IconSizes.small,
         ),
-        Expanded(
-          child: ListView.separated(
-            padding: EdgeInsets.fromLTRB(
-              safe.left + Spacing.lg,
-              0,
-              safe.right + Spacing.lg,
-              safe.bottom + Spacing.lg,
-            ),
+        isClearable: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        textInputAction: TextInputAction.search,
+        onChanged: _search,
+      ),
+    );
+    return CustomScrollView(
+      slivers: [
+        if (constraints.maxHeight < 2 * kMinInteractiveDimension)
+          SliverToBoxAdapter(child: search)
+        else
+          PinnedHeaderSliver(
+            child: ColoredBox(color: colors.backgroundBase, child: search),
+          ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            safe.left + Spacing.lg,
+            0,
+            safe.right + Spacing.lg,
+            safe.bottom + Spacing.lg,
+          ),
+          sliver: SliverList.separated(
             itemCount: rows.isEmpty ? 1 : rows.length,
             separatorBuilder: (_, _) => ColoredBox(
               color: colors.fillLight,
