@@ -286,9 +286,10 @@ const TodoEditor: React.FC<TodoEditorProps> = ({
     const [dueEnabled, setDueEnabled] = useState(initialDue !== null);
     const [draftDue, setDraftDue] = useState(initialDueInput);
     const due = dueEnabled ? draftDue : null;
+    const form = useRef<HTMLFormElement>(null);
     const save = () => {
         const name = title.trim();
-        if (!name || saving) return;
+        if (saving || !form.current?.reportValidity() || !name) return;
         const sameDue = due === initialDueInput;
         if (name === todo?.title && sameDue) onCancel();
         else {
@@ -301,12 +302,7 @@ const TodoEditor: React.FC<TodoEditorProps> = ({
     return (
         <>
             <DialogTitle>{todo ? "Edit task" : "Add a task"}</DialogTitle>
-            <form
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    save();
-                }}
-            >
+            <form ref={form} onSubmit={(event) => event.preventDefault()}>
                 <DialogContent>
                     <Stack sx={{ gap: 2, pt: 1 }}>
                         <TextField
@@ -316,6 +312,16 @@ const TodoEditor: React.FC<TodoEditorProps> = ({
                             required
                             disabled={saving}
                             onChange={(event) => setTitle(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (
+                                    event.key === "Enter" &&
+                                    !event.nativeEvent.isComposing &&
+                                    Reflect.get(event, "keyCode") !== 229
+                                ) {
+                                    event.preventDefault();
+                                    save();
+                                }
+                            }}
                         />
                         <FormControlLabel
                             label="Set a due date"
@@ -356,7 +362,8 @@ const TodoEditor: React.FC<TodoEditorProps> = ({
                     <Button
                         variant="contained"
                         color="accent"
-                        type="submit"
+                        type="button"
+                        onClick={save}
                         disabled={!title.trim() || saving}
                     >
                         {todo ? "Save" : "Add a task"}
