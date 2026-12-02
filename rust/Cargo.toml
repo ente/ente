@@ -9,6 +9,7 @@ members = [
     "bindings/frb/log",
     "bindings/frb/photos",
     "bindings/napi/photos",
+    "bindings/uniffi/auth-watch",
     "bindings/uniffi/cast",
     "bindings/uniffi/ensu",
     "bindings/uniffi/log",

@@ -12,6 +12,7 @@ def keystoreProperties = new Properties()
 def keystoreFile = file('../../android/key.properties')
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProperties.load(it) }
 def localKeyPath = keystoreProperties.getProperty('storeFile')
+def rustJniLibs = layout.buildDirectory.dir('generated/rustJniLibs')
 
 android {
     namespace 'io.ente.auth.watch.app'
@@ -23,6 +24,12 @@ android {
         minSdk 30
         versionCode 1000000000 + phoneBuild
         versionName authVersion.group(1)
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
+    }
+    sourceSets {
+        main.jniLibs.srcDir rustJniLibs
     }
     signingConfigs {
         release {
@@ -49,8 +56,18 @@ android {
     }
 }
 
+def buildRustJniLibs = tasks.register('buildRustJniLibs', Exec) {
+    doFirst {
+        def toolchain = file("${android.ndkDirectory}/toolchains/llvm/prebuilt").listFiles().find { it.isDirectory() }
+        commandLine 'bash', rootProject.file('scripts/build-rust.sh'), toolchain, android.defaultConfig.minSdk,
+            rustJniLibs.get().asFile
+    }
+}
+tasks.named('preBuild') { dependsOn buildRustJniLibs }
+
 dependencies {
     implementation project(':auth-core')
+    implementation 'net.java.dev.jna:jna:5.19.1@aar'
     implementation 'com.google.android.gms:play-services-wearable:20.0.1'
     implementation 'androidx.activity:activity-compose:1.10.1'
     implementation 'androidx.wear.compose:compose-material3:1.5.6'

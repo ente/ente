@@ -1,9 +1,10 @@
 import AuthCore
 import Flutter
 
-@available(iOS 17, *)
 @MainActor
-final class WatchPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
+final class WatchPlugin: NSObject, @preconcurrency FlutterPlugin,
+  @preconcurrency FlutterStreamHandler
+{
   private let companion = PhoneCompanion()
   private var events: FlutterEventSink?
 
@@ -14,60 +15,49 @@ final class WatchPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     registrar.addMethodCallDelegate(plugin, channel: channel)
     FlutterEventChannel(name: "io.ente.auth/watch/state", binaryMessenger: registrar.messenger())
       .setStreamHandler(plugin)
-    plugin.companion.onChange = { [weak plugin] in plugin?.emitState() }
+    plugin.companion.onChange = { [weak plugin] in plugin?.events?(nil) }
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     do {
-      let arguments = call.arguments as? [String: Any] ?? [:]
       switch call.method {
-      case "state": companion.refresh()
-      case "approve": try companion.approve(id: try enrollmentID(arguments))
-      case "publish":
-        guard let data = (arguments["snapshot"] as? FlutterStandardTypedData)?.data else {
-          throw WatchError.invalidData
-        }
-        guard data.count <= Envelope.maxPlaintextBytes else { throw WatchError.payloadTooLarge }
-        guard let epoch = arguments["vaultEpoch"] as? String else { throw WatchError.staleVault }
-        try companion.publish(
-          JSONDecoder().decode(Snapshot.self, from: data), enrollmentID: enrollmentID(arguments),
-          vaultEpoch: epoch)
-      case "disable": try companion.disable(enrollmentID: enrollmentID(arguments))
-      case "clear": try companion.clear()
+      case "state":
+        result(try stateValue())
+      case "store":
+        let arguments = call.arguments as? [String: Any]
+        try companion.store(
+          record: (arguments?["record"] as? FlutterStandardTypedData)?.data,
+          envelope: (arguments?["envelope"] as? FlutterStandardTypedData)?.data)
+        result(nil)
+      case "clear":
+        try companion.clear()
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
-        return
       }
-      result(stateValue())
     } catch {
-      let code = (error as? WatchError)?.rawValue ?? "watchUnavailable"
-      result(FlutterError(code: code, message: "Could not update the watch.", details: nil))
+      result(
+        FlutterError(code: "watchUnavailable", message: "Could not update the watch.", details: nil)
+      )
     }
   }
 
-  private func enrollmentID(_ arguments: [String: Any]) throws -> String {
-    guard let id = arguments["enrollmentID"] as? String else { throw WatchError.wrongEnrollment }
-    return id
-  }
-
-  private func stateValue() -> [String: Any] {
-    let state = companion.state
+  private func stateValue() throws -> [String: Any] {
+    let state = try companion.state()
+    let statuses: [[String: Any]] =
+      state.status.map { [["connected": true, "data": FlutterStandardTypedData(bytes: $0)]] } ?? []
     return [
-      "phase": state.phase.rawValue,
-      "enrollmentID": (state.enrollmentID as Any?) ?? NSNull(),
-      "requestID": (state.requestID as Any?) ?? NSNull(),
-      "vaultEpoch": (state.vaultEpoch as Any?) ?? NSNull(),
+      "available": state.available,
+      "vaultEpoch": state.vaultEpoch,
+      "record": (state.record.map(FlutterStandardTypedData.init(bytes:)) as Any?) ?? NSNull(),
+      "statuses": statuses,
     ]
   }
-
-  private func emitState() { events?(stateValue()) }
 
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
     -> FlutterError?
   {
     self.events = events
-    companion.refresh()
-    emitState()
     return nil
   }
 

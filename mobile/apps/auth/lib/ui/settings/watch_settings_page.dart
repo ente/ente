@@ -97,7 +97,7 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
               style: TextStyles.body.copyWith(color: warningColor),
             ),
           ],
-          if (service.omittedCount > 0) ...[
+          if (service.omittedCount > 0 && state.canPublish) ...[
             const SizedBox(height: Spacing.md),
             Text(
               service.omittedCount == 1

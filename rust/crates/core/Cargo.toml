@@ -2,45 +2,69 @@
 name = "ente-core"
 edition.workspace = true
 
+[features]
+default = [
+    "dep:argon2",
+    "dep:blake2b_simd",
+    "dep:bytes",
+    "dep:chacha20poly1305",
+    "dep:crypto_secretbox",
+    "dep:crypto_secretstream",
+    "dep:futures-core",
+    "dep:gloo-timers",
+    "dep:libc",
+    "dep:log",
+    "dep:md-5",
+    "dep:rand_core_06",
+    "dep:reqwest",
+    "dep:rustls",
+    "dep:rustls-platform-verifier",
+    "dep:salsa20",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:tokio",
+    "dep:x25519-dalek",
+]
+
 [dependencies]
-argon2.workspace = true
+argon2 = { workspace = true, optional = true }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
-blake2b_simd = "1.0.5"
-chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["zeroize"] }
-crypto_secretbox = { version = "0.1.0", default-features = false, features = ["alloc", "salsa20"] }
-crypto_secretstream = "=0.2.0"
+blake2b_simd = { version = "1.0.5", optional = true }
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["zeroize"], optional = true }
+crypto_secretbox = { version = "0.1.0", default-features = false, features = ["alloc", "salsa20"], optional = true }
+crypto_secretstream = { version = "=0.2.0", optional = true }
 getrandom.workspace = true
 hmac.workspace = true
 hpke = { version = "0.15.1", default-features = false, features = ["alloc", "chacha", "getrandom", "mlkem", "x25519"] }
-log.workspace = true
-md-5.workspace = true
-rand_core_06 = { package = "rand_core", version = "0.6.0", features = ["getrandom"] }
-reqwest = { workspace = true, features = ["http2", "charset", "system-proxy", "json", "rustls-tls-native-roots", "rustls-tls-webpki-roots"] }
-salsa20 = "0.10.0"
-serde.workspace = true
-serde_json.workspace = true
+log = { workspace = true, optional = true }
+md-5 = { workspace = true, optional = true }
+rand_core_06 = { package = "rand_core", version = "0.6.0", features = ["getrandom"], optional = true }
+reqwest = { workspace = true, features = ["http2", "charset", "system-proxy", "json", "rustls-tls-native-roots", "rustls-tls-webpki-roots"], optional = true }
+salsa20 = { version = "0.10.0", optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 sha1.workspace = true
 sha2.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
-x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
+x25519-dalek = { version = "3.0.0", features = ["static_secrets"], optional = true }
 zeroize.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-bytes = "1.12.1"
-futures-core = "0.3.34"
-reqwest = { workspace = true, features = ["stream", "gzip", "brotli"] }
-tokio = { workspace = true, features = ["time"] }
+bytes = { version = "1.12.1", optional = true }
+futures-core = { version = "0.3.34", optional = true }
+reqwest = { workspace = true, features = ["stream", "gzip", "brotli"], optional = true }
+tokio = { workspace = true, features = ["time"], optional = true }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
-libc.workspace = true
+libc = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
-rustls-platform-verifier = "0.7.0"
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+rustls-platform-verifier = { version = "0.7.0", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-gloo-timers = { version = "0.4.0", features = ["futures"] }
+gloo-timers = { version = "0.4.0", features = ["futures"], optional = true }
 
 [dev-dependencies]
 mockito.workspace = true
