@@ -178,7 +178,7 @@ async fn update_subscription(
             == 0;
         if !args.no_limit {
             args.storage = prompt_change(
-                "Storage (MB/GB/TB; leave empty to keep current)",
+                "Storage (KB/MB/GB/TB; leave empty to keep current)",
                 parse_storage,
             )?;
             args.expires = prompt_change(

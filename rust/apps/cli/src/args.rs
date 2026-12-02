@@ -287,7 +287,7 @@ pub struct FeedbackArgs {
         default_value = "https://feedback.ente.com",
         help = "Feedback server"
     )]
-    pub host: String,
+    pub feedback_origin: String,
 }
 
 #[derive(Subcommand)]
@@ -823,7 +823,7 @@ pub struct FileQuery {
         value_name = "SIZE",
         value_parser = min_file_size,
         help = "Include files of at least this size, e.g. 100MB",
-        long_help = "Include files whose sizeBytes is at least SIZE. Accepts KB, MB and GB, case-insensitive, using powers of 1024; fractions are allowed, such as 1.5GB. Files with an unknown size are left out."
+        long_help = "Include files whose sizeBytes is at least SIZE. Accepts KB, MB, GB and TB, case-insensitive, using powers of 1024; fractions are allowed, such as 1.5GB. Files with an unknown size are left out."
     )]
     pub min_size: Option<u64>,
     #[arg(
@@ -831,7 +831,7 @@ pub struct FileQuery {
         value_name = "SIZE",
         value_parser = max_file_size,
         help = "Include files of at most this size, e.g. 1.5GB",
-        long_help = "Include files whose sizeBytes is at most SIZE. Accepts KB, MB and GB, case-insensitive, using powers of 1024; fractions are allowed, such as 1.5GB. Files with an unknown size are left out."
+        long_help = "Include files whose sizeBytes is at most SIZE. Accepts KB, MB, GB and TB, case-insensitive, using powers of 1024; fractions are allowed, such as 1.5GB. Files with an unknown size are left out."
     )]
     pub max_size: Option<u64>,
     #[arg(
@@ -957,11 +957,11 @@ fn parse_radius(input: &str) -> Result<f64, String> {
 }
 
 fn min_file_size(input: &str) -> Result<u64, String> {
-    crate::sizes::parse_file_size(input).map(|bytes| bytes.ceil() as u64)
+    crate::sizes::parse_size(input).map(|bytes| bytes.ceil() as u64)
 }
 
 fn max_file_size(input: &str) -> Result<u64, String> {
-    crate::sizes::parse_file_size(input).map(|bytes| bytes as u64)
+    crate::sizes::parse_size(input).map(|bytes| bytes as u64)
 }
 
 const ACCOUNT_HELP: &str = "Reads accounts stored on this device without network access.
@@ -1226,7 +1226,7 @@ Examples:
 #[derive(Subcommand)]
 pub enum SessionCommand {
     #[command(about = "List active sessions, most recently used first", after_long_help = SESSION_HELP)]
-    List,
+    List(ListArgs),
     #[command(about = "Log a session out on the server", after_long_help = SESSION_HELP)]
     Revoke {
         #[arg(value_name = "ID", help = "Session ID from account session list")]
@@ -1391,7 +1391,7 @@ Inviting a pending member again keeps the original invite."
     },
     #[command(
         about = "Limit how much of the family storage a member can use",
-        after_long_help = "Sizes accept MB, GB and TB, case-insensitive, using powers of 1024; fractions are allowed.
+        after_long_help = "Sizes accept KB, MB, GB and TB, case-insensitive, using powers of 1024; fractions are allowed.
 The limit cannot exceed the family storage or be below what the member already uses.
 --no-limit lets the member use any free family storage. Applies to members who have joined.
 
@@ -1513,7 +1513,7 @@ Requires a login less than ten minutes old."
         after_long_help = "--no-limit sets 100 TB (100 × 1024^4 bytes) and expiry 100 calendar years from now.
 Alternatively supply --storage, --expires or both; omitted values stay unchanged.
 With neither, prompts to choose the preset or custom values. --no-input requires explicit values and --yes.
-Sizes accept MB, GB and TB, case-insensitive, using powers of 1024; fractions are allowed.
+Sizes accept KB, MB, GB and TB, case-insensitive, using powers of 1024; fractions are allowed.
 Dates accept YYYY-MM-DD (00:00 local time at the start of that date), a local time such as 2027-12-31T18:00,
 or RFC3339 with a timezone.
 Shows old and new limits before confirmation. Paid plans are rejected.

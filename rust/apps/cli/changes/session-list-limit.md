@@ -1,0 +1,1 @@
+- `account session list` now takes `--limit` and `--all`, like other lists, and shows the first 100 sessions by default.

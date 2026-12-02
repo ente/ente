@@ -1275,6 +1275,31 @@ fn sessions_fail_when_the_server_returns_raw_tokens() {
 }
 
 #[test]
+fn session_list_takes_the_list_limit() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let entry = |token: &str, used: i64| {
+        json!({"token": token, "isCurrent": used == 2, "creationTime": 1, "lastUsedTime": used,
+            "ip": "203.0.113.7", "ua": "ente-cli", "prettyUA": "Other, Other"})
+    };
+    let sessions = server
+        .mock("GET", "/users/sessions")
+        .with_body(json!({"sessions": [entry("th:older", 1), entry("th:newer", 2)]}).to_string())
+        .expect(2)
+        .create();
+    let list = ["account", "session", "list"];
+    let limited = success(home.run(&[&list[..], &["--limit", "1", "--json"]].concat()));
+    let listed: Value = serde_json::from_slice(&limited.stdout).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["id"], "th:newer");
+    assert!(String::from_utf8_lossy(&limited.stderr).contains("Showing first 1"));
+    let all = home.json(&[&list[..], &["--all"]].concat());
+    assert_eq!(all[1]["id"], "th:older");
+    sessions.assert();
+}
+
+#[test]
 fn session_revoke_never_echoes_an_id_that_is_not_a_session_id() {
     let home = TestHome::new();
     home.seed("http://127.0.0.1:9");

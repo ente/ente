@@ -351,17 +351,14 @@ pub fn accounts(accounts: &[AccountView<'_>]) -> Result<()> {
     Ok(())
 }
 
-pub fn sessions(sessions: &[ActiveSession], as_json: bool) -> Result<()> {
-    let views = sessions
-        .iter()
-        .map(SessionView::new)
-        .collect::<Result<Vec<_>>>()?;
-    if as_json {
-        return json(&views);
-    }
-    let rows = views
-        .into_iter()
-        .map(|session| {
+pub fn sessions(sessions: &[ActiveSession], args: &ListArgs, as_json: bool) -> Result<()> {
+    list(
+        sessions.iter().map(SessionView::new),
+        args,
+        as_json,
+        ["CURRENT", "DEVICE", "IP", "LAST USED", "CREATED", "ID"],
+        "No sessions.",
+        |session| {
             [
                 if session.current { "*" } else { "" }.to_owned(),
                 escape_controls(&session.device),
@@ -370,14 +367,8 @@ pub fn sessions(sessions: &[ActiveSession], as_json: bool) -> Result<()> {
                 session.created_at,
                 escape_controls(&session.id),
             ]
-        })
-        .collect::<Vec<_>>();
-    write_table(
-        &mut std::io::stdout().lock(),
-        ["CURRENT", "DEVICE", "IP", "LAST USED", "CREATED", "ID"],
-        &rows,
-    )?;
-    Ok(())
+        },
+    )
 }
 
 pub fn account(account: &AccountView<'_>) -> Result<()> {

@@ -407,9 +407,9 @@ pub async fn session(
         error => error.into(),
     })?;
     match command {
-        SessionCommand::List => {
+        SessionCommand::List(list) => {
             active.sort_by_key(|session| std::cmp::Reverse(session.last_used_at));
-            output::sessions(&active, options.json)
+            output::sessions(&active, &list, options.json)
         }
         SessionCommand::Revoke { id, yes } => {
             let target = active
