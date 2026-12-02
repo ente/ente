@@ -105,12 +105,24 @@ struct SessionDrawerView: View {
     private func sessionTile(_ session: ChatSession) -> some View {
         let title = ChatViewModel.sessionTitle(from: session.title, fallback: "New chat")
 
-        return HStack(alignment: .center, spacing: EnsuSpacing.sm) {
-            Text(title)
-                .font(EnsuTypography.small)
-                .foregroundStyle(EnsuColor.textPrimary)
-                .lineLimit(1)
-            Spacer()
+        let isSelected = session.id == currentSessionId
+        return HStack(spacing: EnsuSpacing.sm) {
+            Button {
+                hapticTap()
+                onSelectSession(session)
+            } label: {
+                Text(title)
+                    .font(
+                        isSelected ? EnsuTypography.small.weight(.semibold) : EnsuTypography.small
+                    )
+                    .foregroundStyle(EnsuColor.textPrimary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+
             ActionButton(
                 icon: "Delete01Icon", tooltip: "Delete", color: EnsuColor.textMuted, size: 44
             ) {
@@ -118,11 +130,6 @@ struct SessionDrawerView: View {
             }
         }
         .padding(.horizontal, EnsuSpacing.lg)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            hapticTap()
-            onSelectSession(session)
-        }
     }
 
     private var footer: some View {

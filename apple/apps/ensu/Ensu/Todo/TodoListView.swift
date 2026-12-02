@@ -35,13 +35,8 @@ struct TodoListView: View {
             }
             .background(EnsuColor.backgroundBase)
             .sheetPage()
-            .navigationBarTitleDisplayMode(.inline)
+            .ensuNavigationTitle("To Do")
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("To Do")
-                        .font(EnsuTypography.large)
-                        .foregroundStyle(EnsuColor.textPrimary)
-                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Close") { dismiss() }
                 }
@@ -187,42 +182,34 @@ private struct TodoEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                SheetScrollView {
-                    VStack(alignment: .leading, spacing: EnsuSpacing.md) {
-                        EnsuCard(spacing: EnsuSpacing.md) {
-                            TextField("Task name", text: $title)
-                                .focused($titleFocused)
-                                .submitLabel(.done)
-                                .onSubmit(save)
-                            Divider()
-                            TodoDueField(due: $due)
-                        }
-                        if let error {
-                            Text(error)
-                                .font(EnsuTypography.small)
-                                .foregroundStyle(EnsuColor.error)
-                        }
+            SheetScrollView {
+                VStack(alignment: .leading, spacing: EnsuSpacing.md) {
+                    EnsuCard(spacing: EnsuSpacing.md) {
+                        TextField("Task name", text: $title)
+                            .focused($titleFocused)
+                            .submitLabel(.done)
+                            .onSubmit(save)
+                        Divider()
+                        TodoDueField(due: $due)
                     }
-                    .padding(EnsuSpacing.lg)
+                    if let error {
+                        Text(error)
+                            .font(EnsuTypography.small)
+                            .foregroundStyle(EnsuColor.error)
+                    }
                 }
+                .padding(EnsuSpacing.lg)
                 PrimaryButton(
                     text: todo == nil ? "Add a task" : "Save", isEnabled: !trimmedTitle.isEmpty,
                     action: save
                 )
                 .padding(.horizontal, EnsuSpacing.lg)
                 .padding(.bottom, EnsuSpacing.md)
-                .measuredSheetContent()
             }
             .background(EnsuColor.backgroundBase)
             .sheetPage()
-            .navigationBarTitleDisplayMode(.inline)
+            .ensuNavigationTitle(todo == nil ? "Add a task" : "Edit task")
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text(todo == nil ? "Add a task" : "Edit task")
-                        .font(EnsuTypography.large)
-                        .foregroundStyle(EnsuColor.textPrimary)
-                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }

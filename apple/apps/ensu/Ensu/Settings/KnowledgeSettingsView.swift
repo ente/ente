@@ -19,8 +19,7 @@ struct KnowledgeSettingsView: View {
         }
         .sheetPage()
         .background(EnsuColor.backgroundBase)
-        .navigationTitle("Ensu Packs")
-        .navigationBarTitleDisplayMode(.inline)
+        .ensuNavigationTitle("Ensu Packs")
         .sheet(item: $attributionPack) { pack in
             PackAttributionSheet(config: pack.config)
         }
@@ -51,7 +50,7 @@ struct KnowledgeSettingsView: View {
                                 Image(systemName: "info.circle")
                                     .font(.system(size: 12, weight: .medium))
                             }
-                            .foregroundStyle(EnsuColor.accent)
+                            .foregroundStyle(EnsuColor.action)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("View attribution for \(pack.config.label)")

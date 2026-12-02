@@ -112,8 +112,7 @@ struct NotesSettingsView: View {
         }
         .sheetPage()
         .background(EnsuColor.backgroundBase)
-        .navigationTitle("Your Notes")
-        .navigationBarTitleDisplayMode(.inline)
+        .ensuNavigationTitle("Your Notes")
         .sheet(isPresented: $showPicker) {
             NotesFolderPicker { url in
                 store.add(url)

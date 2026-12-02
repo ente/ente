@@ -24,11 +24,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -221,6 +223,11 @@ private fun TodoEditorDialog(
                     enabled = !saving,
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     label = { Text("Task name") },
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            focusedLabelColor = EnsuColor.action(),
+                            cursorColor = EnsuColor.action(),
+                        ),
                     singleLine = true,
                     textStyle = EnsuTypography.body,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -241,7 +248,13 @@ private fun TodoEditorDialog(
             )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !saving) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                enabled = !saving,
+                colors = ButtonDefaults.textButtonColors(contentColor = EnsuColor.action()),
+            ) {
+                Text("Cancel")
+            }
         },
         containerColor = EnsuColor.backgroundBase(),
     )
@@ -263,7 +276,7 @@ private fun DueButton(
             Text(
                 text = dueAtMs?.let { formatDue(context, it) } ?: "Set a due date (optional)",
                 style = EnsuTypography.small,
-                color = if (dueAtMs == null) EnsuColor.textMuted() else EnsuColor.textPrimary(),
+                color = EnsuColor.action(),
             )
         }
         if (dueAtMs != null) {

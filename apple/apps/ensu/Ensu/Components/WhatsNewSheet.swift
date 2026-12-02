@@ -7,7 +7,7 @@ struct WhatsNewSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("What's new")
-                .font(EnsuTypography.h3Bold)
+                .font(EnsuTypography.h3)
                 .foregroundStyle(EnsuColor.textPrimary)
                 .padding(.vertical, EnsuSpacing.lg)
                 .measuredSheetContent()

@@ -20,8 +20,10 @@ import {
     DialogActions,
     DialogContent,
     DialogTitle,
+    FormControlLabel,
     IconButton,
     Stack,
+    Switch,
     TextField,
     Typography,
 } from "@mui/material";
@@ -33,15 +35,16 @@ interface TodoDialogProps {
     onError: (error: unknown) => void;
 }
 
-const toInputValue = (ms: number | null) => {
-    if (ms === null) return "";
+const toInputValue = (ms: number) => {
     const date = new Date(ms);
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-const fromInputValue = (value: string) =>
-    value ? new Date(value).getTime() : null;
+const nextHourInputValue = () => {
+    const date = new Date();
+    return toInputValue(date.setHours(date.getHours() + 1, 0, 0, 0));
+};
 
 export const TodoDialog: React.FC<TodoDialogProps> = ({
     open,
@@ -243,13 +246,19 @@ const TodoEditor: React.FC<TodoEditorProps> = ({
 }) => {
     const initialDue = todo?.dueAtMs ?? null;
     const [title, setTitle] = useState(todo?.title ?? "");
-    const [due, setDue] = useState(toInputValue(initialDue));
+    const initialDueInput =
+        initialDue === null ? null : toInputValue(initialDue);
+    const [due, setDue] = useState(initialDueInput);
     const save = () => {
         const name = title.trim();
         if (!name || saving) return;
-        const sameDue = due === toInputValue(initialDue);
+        const sameDue = due === initialDueInput;
         if (name === todo?.title && sameDue) onCancel();
-        else void onSave(name, sameDue ? initialDue : fromInputValue(due));
+        else {
+            const dueAtMs = due === null ? null : new Date(due).getTime();
+            if (dueAtMs !== null && !Number.isFinite(dueAtMs)) return;
+            void onSave(name, sameDue ? initialDue : dueAtMs);
+        }
     };
 
     return (
@@ -271,14 +280,37 @@ const TodoEditor: React.FC<TodoEditorProps> = ({
                             disabled={saving}
                             onChange={(event) => setTitle(event.target.value)}
                         />
-                        <TextField
-                            label="Due date (optional)"
-                            type="datetime-local"
-                            value={due}
-                            disabled={saving}
-                            slotProps={{ inputLabel: { shrink: true } }}
-                            onChange={(event) => setDue(event.target.value)}
+                        <FormControlLabel
+                            label="Set a due date"
+                            labelPlacement="start"
+                            sx={{ m: 0, justifyContent: "space-between" }}
+                            control={
+                                <Switch
+                                    color="accent"
+                                    checked={due !== null}
+                                    disabled={saving}
+                                    onChange={(_, checked) =>
+                                        setDue(
+                                            checked
+                                                ? (initialDueInput ??
+                                                      nextHourInputValue())
+                                                : null,
+                                        )
+                                    }
+                                />
+                            }
                         />
+                        {due !== null && (
+                            <TextField
+                                label="Due date"
+                                type="datetime-local"
+                                value={due}
+                                required
+                                disabled={saving}
+                                slotProps={{ inputLabel: { shrink: true } }}
+                                onChange={(event) => setDue(event.target.value)}
+                            />
+                        )}
                     </Stack>
                 </DialogContent>
                 <DialogActions>

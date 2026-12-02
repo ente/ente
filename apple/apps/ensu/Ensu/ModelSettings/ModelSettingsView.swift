@@ -40,24 +40,12 @@ struct ModelSettingsView: View {
         Group {
             if embeddedInNavigation {
                 content
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            Text("Model Settings")
-                                .font(EnsuTypography.large)
-                                .foregroundStyle(EnsuColor.textPrimary)
-                        }
-                    }
+                    .ensuNavigationTitle("Model Settings")
             } else {
                 NavigationStack {
                     content
-                        .navigationBarTitleDisplayMode(.inline)
+                        .ensuNavigationTitle("Model Settings")
                         .toolbar {
-                            ToolbarItem(placement: .principal) {
-                                Text("Model Settings")
-                                    .font(EnsuTypography.large)
-                                    .foregroundStyle(EnsuColor.textPrimary)
-                            }
                             ToolbarItem(placement: .primaryAction) {
                                 Button("Done") { dismiss() }
                             }

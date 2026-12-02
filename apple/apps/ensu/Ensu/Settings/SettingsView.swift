@@ -91,13 +91,8 @@ struct SettingsView: View {
             .background(EnsuColor.backgroundBase)
             .sheetPage()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
-            .navigationBarTitleDisplayMode(.inline)
+            .ensuNavigationTitle("Settings")
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Settings")
-                        .font(EnsuTypography.large)
-                        .foregroundStyle(EnsuColor.textPrimary)
-                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Close") { dismiss() }
                 }
@@ -315,24 +310,12 @@ private struct SystemPromptSettingsView: View {
         Group {
             if embeddedInNavigation {
                 content
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            Text("System Prompt")
-                                .font(EnsuTypography.large)
-                                .foregroundStyle(EnsuColor.textPrimary)
-                        }
-                    }
+                    .ensuNavigationTitle("System Prompt")
             } else {
                 NavigationStack {
                     content
-                        .navigationBarTitleDisplayMode(.inline)
+                        .ensuNavigationTitle("System Prompt")
                         .toolbar {
-                            ToolbarItem(placement: .principal) {
-                                Text("System Prompt")
-                                    .font(EnsuTypography.large)
-                                    .foregroundStyle(EnsuColor.textPrimary)
-                            }
                             ToolbarItem(placement: .primaryAction) {
                                 Button("Done") { dismiss() }
                             }

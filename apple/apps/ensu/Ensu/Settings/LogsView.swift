@@ -24,7 +24,7 @@ struct LogsView: View {
                     content
                 }
                 .background(EnsuColor.backgroundBase)
-                .navigationBarTitleDisplayMode(.inline)
+                .ensuNavigationTitle("Logs")
                 .toolbar {
                     toolbarContent
                 }
@@ -34,7 +34,7 @@ struct LogsView: View {
                         content
                     }
                     .background(EnsuColor.backgroundBase)
-                    .navigationBarTitleDisplayMode(.inline)
+                    .ensuNavigationTitle("Logs")
                     .toolbar {
                         toolbarContent
                         ToolbarItem(placement: .cancellationAction) {
@@ -61,11 +61,6 @@ struct LogsView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Text("Logs")
-                .font(EnsuTypography.large)
-                .foregroundStyle(EnsuColor.textPrimary)
-        }
         ToolbarItem(placement: .primaryAction) {
             Menu {
                 Button("Share") { shareTapped() }
@@ -292,8 +287,7 @@ private struct LogDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .sheetPage()
-            .navigationTitle("Log details")
-            .navigationBarTitleDisplayMode(.inline)
+            .ensuNavigationTitle("Log details")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
