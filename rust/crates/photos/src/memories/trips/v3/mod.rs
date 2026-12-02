@@ -453,6 +453,11 @@ mod tests {
     const NIJMEGEN: (f64, f64) = (51.842, 5.853);
     const FAMILY_HOME: (f64, f64) = (51.7317, 5.5394);
     const HO_CHI_MINH_CITY: (f64, f64) = (10.7769, 106.7009);
+    const TAVEUNI_WEST: (f64, f64) = (-16.80, 179.99);
+    const TAVEUNI_EAST: (f64, f64) = (-16.80, -179.99);
+    const LOS_ANGELES: (f64, f64) = (33.9416, -118.4085);
+    const SYDNEY: (f64, f64) = (-33.9399, 151.1772);
+    const LONDON: (f64, f64) = (51.47, -0.4543);
     const MATTERHORN_BORDER: (f64, f64) = (45.976, 7.658);
     const ROMAN_COUNTRYSIDE: (f64, f64) = (42.25, 12.95);
     const ROME_NORTH: (f64, f64) = (42.2163, 12.4964);
@@ -1781,5 +1786,107 @@ mod tests {
         files.extend(stay(1000, "2024-10-11T10:00:00", 2, 180, ROME));
 
         assert_eq!(trips(library(vec![files], &AMSTERDAM_HOME)), named(&[]));
+    }
+
+    #[test]
+    fn a_trip_across_the_date_line_is_centered_on_it() {
+        let mut trip = stay(1000, "2024-03-09T08:00:00", 32, 180, TAVEUNI_WEST);
+        trip.extend(stay(1032, "2024-03-13T08:00:00", 8, 90, TAVEUNI_EAST));
+
+        let locations: Vec<Coordinate> = memories(library(vec![trip], &AMSTERDAM_HOME))
+            .into_iter()
+            .filter_map(|memory| match memory.kind {
+                MemoryKind::Trip(trip) => Some(trip.location),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(locations.len(), 1);
+        assert!(
+            locations[0].distance_km(Coordinate::new(-16.80, 179.994)) < 0.1,
+            "{locations:?}"
+        );
+    }
+
+    #[test]
+    fn repeat_visits_across_the_date_line_count_as_one_destination() {
+        let mixed = |first_id: i64, start: &str, west: f64, east: f64| {
+            let mut files = stay(first_id, start, 12, 120, (TAVEUNI_WEST.0, west));
+            for file in files.iter_mut().skip(1).step_by(2) {
+                file.location = Some(Coordinate::new(TAVEUNI_WEST.0, east));
+            }
+            files
+        };
+        let mixed_visits = vec![
+            mixed(1000, "2024-03-02T08:00:00", 179.99, -179.98),
+            mixed(2000, "2024-03-16T08:00:00", 179.99, -179.98),
+            mixed(3000, "2024-03-30T08:00:00", 179.98, -179.99),
+            mixed(4000, "2024-04-13T08:00:00", 179.98, -179.99),
+        ];
+        let one_sided_visits = vec![
+            stay(1000, "2024-03-02T08:00:00", 12, 120, TAVEUNI_WEST),
+            stay(2000, "2024-03-16T08:00:00", 12, 120, TAVEUNI_EAST),
+            stay(3000, "2024-03-30T08:00:00", 12, 120, TAVEUNI_WEST),
+            stay(4000, "2024-04-13T08:00:00", 12, 120, TAVEUNI_EAST),
+        ];
+
+        for visits in [mixed_visits, one_sided_visits] {
+            assert_eq!(
+                trips(library(visits[..2].to_vec(), &AMSTERDAM_HOME)).len(),
+                2
+            );
+            assert_eq!(trips(library(visits, &AMSTERDAM_HOME)), named(&[]));
+        }
+    }
+
+    #[test]
+    fn repeated_itineraries_count_as_one_destination_in_either_direction() {
+        let itinerary = |first_id: i64, start: &str, stops: [(f64, f64); 3]| {
+            let start = micros(start);
+            stops
+                .iter()
+                .enumerate()
+                .flat_map(|(stop, &place)| {
+                    (0..10).map(move |index| {
+                        located_file(
+                            first_id + stop as i64 * 10 + index,
+                            start + stop as i64 * 2 * MICROS_PER_DAY + index * HOUR,
+                            place,
+                        )
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        let forward = [LOS_ANGELES, SYDNEY, LONDON];
+        let reverse = [LONDON, SYDNEY, LOS_ANGELES];
+        let itineraries = vec![
+            itinerary(1000, "2024-03-02T08:00:00", forward),
+            itinerary(2000, "2024-04-06T08:00:00", reverse),
+            itinerary(3000, "2024-05-11T08:00:00", forward),
+            itinerary(4000, "2024-06-15T08:00:00", reverse),
+        ];
+
+        assert_eq!(trips(library(itineraries, &AMSTERDAM_HOME)), named(&[]));
+    }
+
+    #[test]
+    fn trip_keys_round_exact_ties_like_before() {
+        for longitudes in [vec![0.125], vec![0.1240234375, 0.1259765625]] {
+            let mut trip = stay(1000, "2024-03-09T08:00:00", 40, 180, (51.55, 0.125));
+            for (index, file) in trip.iter_mut().enumerate() {
+                file.location = Some(Coordinate::new(51.55, longitudes[index % longitudes.len()]));
+            }
+
+            let keys: Vec<String> = memories(library(vec![trip], &AMSTERDAM_HOME))
+                .into_iter()
+                .filter_map(|memory| match memory.kind {
+                    MemoryKind::Trip(trip) => Some(trip.key),
+                    _ => None,
+                })
+                .collect();
+
+            assert_eq!(keys.len(), 1);
+            assert!(keys[0].starts_with("trip_51.55_0.13_"), "{keys:?}");
+        }
     }
 }

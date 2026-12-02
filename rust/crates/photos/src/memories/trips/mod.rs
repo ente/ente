@@ -10,7 +10,9 @@ use ente_location::Coordinate;
 
 use super::MAX_MEMORY_ITEMS;
 use super::calendar::{LocalDate, MICROS_PER_DAY};
-use super::geo::{Cluster, Located, cluster_by_location, mean_location, two_decimals};
+use super::geo::{
+    Cluster, Located, cluster_by_location, is_within_radius_km, mean_location, two_decimals,
+};
 use super::photo::Photo;
 use super::places::Places;
 
@@ -123,7 +125,7 @@ fn valid_trip<'p>(cluster: Cluster<'p>, bases: &[Base]) -> Option<Trip<'p>> {
 fn is_near_any_base(location: Coordinate, bases: &[Base]) -> bool {
     bases
         .iter()
-        .any(|base| location.is_within_radius_km(base.location, BASE_OVERLAP_RADIUS_KM))
+        .any(|base| is_within_radius_km(location, base.location, BASE_OVERLAP_RADIUS_KM))
 }
 
 fn segment_away_from_bases<'p>(members: &[Located<'p>], bases: &[Base]) -> Vec<Vec<Located<'p>>> {
@@ -256,6 +258,8 @@ mod tests {
     const MARSEILLE: (f64, f64) = (43.2965, 5.3698);
     const ROME: (f64, f64) = (41.9028, 12.4964);
     const LISBON: (f64, f64) = (38.7223, -9.1393);
+    const TAVEUNI_WEST: (f64, f64) = (-16.80, 179.99);
+    const TAVEUNI_EAST: (f64, f64) = (-16.80, -179.98);
     const NOW: &str = "2026-10-29T09:00:00";
     const HOUR: i64 = MICROS_PER_DAY / 24;
 
@@ -782,5 +786,23 @@ mod tests {
                 .iter()
                 .any(|memory| matches!(memory.kind, MemoryKind::Base(_)))
         );
+    }
+
+    #[test]
+    fn photos_across_the_date_line_from_home_are_not_a_trip() {
+        let across_the_line = stay(1, "2025-03-10T08:00:00", 24, TAVEUNI_EAST);
+        for (home_place, expected_keys) in [
+            (TAVEUNI_WEST, vec![]),
+            (AMSTERDAM, vec!["trip_-16.80_-179.98_20157_20161"]),
+        ] {
+            let mut files = home(home_place, &[&across_the_line]);
+            files.extend(across_the_line.clone());
+            let request = MemoriesRequest {
+                files,
+                ..MemoriesRequest::default()
+            };
+
+            assert_eq!(trip_keys(&legacy(&request, None)), expected_keys);
+        }
     }
 }

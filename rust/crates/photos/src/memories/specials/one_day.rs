@@ -1,11 +1,9 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
 
-use ente_location::Coordinate;
-
 use super::{Format, History, special};
 use crate::memories::calendar::{LocalDate, MICROS_PER_DAY, MICROS_PER_HOUR};
-use crate::memories::geo::Located;
+use crate::memories::geo::{Located, mean_location};
 use crate::memories::input::Period;
 use crate::memories::output::{Memory, OneDay, SpecialFormat};
 use crate::memories::photo::Photo;
@@ -74,29 +72,13 @@ impl Day<'_> {
             .any(|member| photo_ids.contains(&member.photo.id))
     }
 
-    fn location(&self) -> Coordinate {
-        let mut latitude_sum = 0.0;
-        let mut longitude_sin_sum = 0.0;
-        let mut longitude_cos_sum = 0.0;
-        for member in &self.members {
-            latitude_sum += member.location.latitude;
-            let (sin, cos) = member.location.longitude.to_radians().sin_cos();
-            longitude_sin_sum += sin;
-            longitude_cos_sum += cos;
-        }
-        Coordinate::new(
-            latitude_sum / self.members.len() as f64,
-            longitude_sin_sum.atan2(longitude_cos_sum).to_degrees(),
-        )
-    }
-
     fn memory(&self, period: Period, places: &Places, selector: &mut Selector) -> Result<Memory> {
         let photos = self.members.iter().map(|member| member.photo).collect();
         Ok(special(
             self.key(),
             SpecialFormat::OneDay(OneDay {
                 date: self.date,
-                location: self.location(),
+                location: mean_location(&self.members),
                 location_name: places.base_name(&self.members),
             }),
             &selector.best_over_time(photos, FRAMES)?,
@@ -200,6 +182,11 @@ mod tests {
     };
 
     const HAARLEM: (f64, f64) = (52.3874, 4.6462);
+    const TOKYO_HANEDA: (f64, f64) = (35.55, 139.78);
+    const SAN_FRANCISCO: (f64, f64) = (37.62, -122.38);
+    const SYDNEY: (f64, f64) = (-33.9399, 151.1772);
+    const LOS_ANGELES: (f64, f64) = (33.9416, -118.4085);
+    const LONDON: (f64, f64) = (51.47, -0.4543);
 
     struct Cities;
 
@@ -315,6 +302,51 @@ mod tests {
                 story.location.longitude
             );
         }
+    }
+
+    #[test]
+    fn locates_a_day_across_the_pacific_between_its_photos() {
+        let mut travel = travel_day(1000, "2026-04-16", &FULL_DAY[..4], TOKYO_HANEDA);
+        travel.extend(travel_day(
+            1100,
+            "2026-04-16",
+            &FULL_DAY[4..],
+            SAN_FRANCISCO,
+        ));
+
+        let stories = stories(&request(travel), None);
+
+        assert_eq!(stories.len(), 1);
+        let (story, _) = &stories[0];
+        assert!(
+            (story.location.longitude + 141.4629351442811).abs() < 1e-9,
+            "{}",
+            story.location.longitude
+        );
+    }
+
+    #[test]
+    fn locates_a_day_across_the_pacific_with_a_late_stop_far_away() {
+        let mut travel = travel_day(1000, "2026-04-16", &FULL_DAY[..4], SYDNEY);
+        travel.extend(travel_day(
+            1100,
+            "2026-04-16",
+            &FULL_DAY[4..15],
+            LOS_ANGELES,
+        ));
+        travel.extend(travel_day(1200, "2026-04-17", &[3], LONDON));
+
+        let stories = stories(&request(travel), None);
+
+        assert_eq!(stories.len(), 1);
+        let (story, memory) = &stories[0];
+        assert_eq!(story.date, LocalDate::new(2026, 4, 16));
+        assert_eq!(memory.file_ids.len(), 16);
+        assert!(
+            (story.location.longitude + 134.9368161249074).abs() < 1e-9,
+            "{}",
+            story.location.longitude
+        );
     }
 
     #[test]
