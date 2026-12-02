@@ -991,13 +991,13 @@
   "reviewChoices": "Xem lại các lựa chọn",
   "photosApproved": "Ảnh đã được duyệt",
   "photosRejected": "Ảnh bị từ chối",
-  "photosReviewed": "Ảnh đã được review",
-  "continueReview": "Tiếp tục review",
+  "photosReviewed": "Ảnh đã xem xét",
+  "continueReview": "Tiếp tục xem xét",
   "approvePhotosQuestion": "Phê duyệt {count, plural, other{{count} ảnh}}?",
   "approvePhotos": "Phê duyệt {count, plural, other{{count} ảnh}}",
   "rejectPhotosQuestion": "Từ chối {count, plural, other{{count} ảnh}}?",
   "rejectPhotos": "Từ chối {count, plural, other{{count} ảnh}}",
-  "finishThisReview": "Hoàn tất review?",
+  "finishThisReview": "Hoàn tất xem xét?",
   "reviewChoiceCounts": "{approveCount} phê duyệt, {rejectCount} từ chối",
   "@reviewChoiceCounts": {
     "placeholders": {

@@ -1,6 +1,6 @@
 {
   "allCleanedUp": "تم تنظيف الكل!",
-  "collectionCount": "{count, plural, zero {{count}} one{{count}} two {{count}} few {{count}} many {{count}} other{{count}}}",
+  "collectionCount": "{count, plural, zero{{count} مجموعات} one{مجموعة واحدة} two{مجموعتان} few{{count} مجموعات} many{{count} مجموعة} other{{count} مجموعة}}",
   "@collectionCount": {
     "placeholders": {
       "count": {
@@ -104,7 +104,7 @@
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
   },
-  "actionNotSupportedForSharedFiles": "{count, plural, zero {الإجراء غير مدعوم لـ {count} الملفات المشتركة} one{الإجراء غير مدعوم لـ {count} الملف المشترك} two {الإجراء غير مدعوم لـ {count} الملفات المشتركة} few {الإجراء غير مدعوم لـ {count} الملفات المشتركة} many {الإجراء غير مدعوم لـ {count} الملفات المشتركة} other{الإجراء غير مدعوم لـ {count} الملفات المشتركة}}",
+  "actionNotSupportedForSharedFiles": "{count, plural, zero{الإجراء غير مدعوم لـ {count} ملفات مشتركة} one{الإجراء غير مدعوم لملف مشترك واحد} two{الإجراء غير مدعوم لملفين مشتركين} few{الإجراء غير مدعوم لـ {count} ملفات مشتركة} many{الإجراء غير مدعوم لـ {count} ملفًا مشتركًا} other{الإجراء غير مدعوم لـ {count} ملف مشترك}}",
   "@actionNotSupportedForSharedFiles": {
     "description": "Message when action is not supported for shared files",
     "placeholders": {
@@ -172,7 +172,7 @@
       "albumName": {}
     }
   },
-  "addedToAlbums": "{count, plural, zero {أضيف بنجاح إلى {count} الألبومات} one{أضيف بنجاح إلى {count} ألبوم} two {أضيف بنجاح إلى {count} الألبومات} few {أضيف بنجاح إلى {count} الألبومات} many {أضيف بنجاح إلى {count} الألبومات} other{أضيف بنجاح إلى {count} الألبومات}}",
+  "addedToAlbums": "{count, plural, zero{أضيف بنجاح إلى {count} ألبومات} one{أضيف بنجاح إلى ألبوم واحد} two{أضيف بنجاح إلى ألبومين} few{أضيف بنجاح إلى {count} ألبومات} many{أضيف بنجاح إلى {count} ألبومًا} other{أضيف بنجاح إلى {count} ألبوم}}",
   "@addedToAlbums": {
     "description": "Message shown when items are added to albums",
     "placeholders": {
@@ -263,7 +263,7 @@
   "albumLayout": "تخطيط الألبوم",
   "albumName": "اسم الألبوم",
   "albums": "الألبومات",
-  "albumsCount": "{count, plural, zero {{count} ألبومات} one{{count} ألبوم} two {{count} ألبومات} few {{count} ألبومات} many {{count} ألبومات} other{{count} ألبومات}}",
+  "albumsCount": "{count, plural, zero{{count} ألبومات} one{ألبوم واحد} two{ألبومان} few{{count} ألبومات} many{{count} ألبومًا} other{{count} ألبوم}}",
   "@albumsCount": {
     "description": "Number of albums with pluralization",
     "placeholders": {
@@ -288,7 +288,7 @@
     "description": "Body of the received albums empty state"
   },
   "albumsReceivedEmptyTitle": "ذكريات مشتركة معك",
-  "albumsSharedEmptyDescription": "يمكن لأحبائك مشاهدة وتفاعل وتعليقات بدون حاجة لحساب.",
+  "albumsSharedEmptyDescription": "يمكن لأحبائك المشاهدة والتفاعل وإضافة التعليقات بدون حاجة لحساب.",
   "@albumsSharedEmptyDescription": {
     "description": "Body of the shared albums and feed empty states, under the title 'Share your memories'"
   },
@@ -326,7 +326,7 @@
   "alreadyHaveAnAccount": "لديك حساب سابقا؟",
   "analysis": "تحليل",
   "analyzingPhotosLocally": "جاري تحليل صورك محليا...",
-  "and1Other": "و 1 أخر",
+  "and1Other": "و 1 آخر",
   "androidBiometricHint": "التحقق من الهوية",
   "@androidBiometricHint": {
     "description": "Hint message advising the user how to authenticate with biometrics. It is used on Android side. Maximum 60 characters."
@@ -348,7 +348,7 @@
     }
   },
   "aNewVersionOfEnteIsAvailable": "يتوفر إصدار جديد من Ente.",
-  "aNewVersionOfEnteLockerIsAvailable": "يتوفر إصدار جديد من خزنة أينت متاح.",
+  "aNewVersionOfEnteLockerIsAvailable": "يتوفر إصدار جديد من Ente Locker.",
   "anythingElse": "أي شيء آخر؟",
   "@anythingElse": {
     "description": "Label for optional account deletion feedback"
