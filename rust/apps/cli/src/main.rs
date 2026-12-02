@@ -24,7 +24,10 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::FromArgMatches;
-use ente_core::{b64, crypto::Key};
+use ente_core::{
+    b64,
+    crypto::{Key, SecretKey},
+};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use zeroize::Zeroizing;
@@ -213,6 +216,17 @@ async fn account_command(command: AccountCommand, options: &Options) -> Result<(
                 output::json(&json!({"recoveryKey": key.as_str()}))
             } else {
                 writeln!(std::io::stdout(), "{}", key.as_str()).map_err(Into::into)
+            }
+        }
+        AccountCommand::VerificationId { name } => {
+            let state = State::load()?;
+            let account = &state.accounts[state.resolve(name.as_deref())?];
+            let public_key = SecretKey::try_from_slice(&account.identity.secret_key)?.public_key();
+            let id = ente_accounts::auth::verification_id(&b64::encode(public_key.as_bytes()))?;
+            if options.json {
+                output::json(&json!({"verificationId": id}))
+            } else {
+                writeln!(std::io::stdout(), "{id}").map_err(Into::into)
             }
         }
         AccountCommand::Login(args) => {

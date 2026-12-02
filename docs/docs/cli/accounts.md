@@ -123,6 +123,14 @@ ente account family member add bob@example.com
 
 On a paid plan, this starts a family and emails Bob an invite; up to five other accounts can join and share its storage. `ente account family view` shows members, usage and IDs. `ente account family member set-storage bob@example.com 100GB` caps what a member can use (`--no-limit` removes the cap), `ente account family member remove bob@example.com` removes a member or cancels an invite, and a member leaves with `ente account family leave`; both ask for confirmation unless given `--yes`.
 
+## Show your verification ID
+
+```sh
+ente account verification-id
+```
+
+Prints the 24 words that people you share with see for you in the Ente apps under Verify ID. Read them out to each other to confirm you're sharing with the right account. With `--json` the result is `{"verificationId": "..."}`.
+
 ## Get a token
 
 ```sh
