@@ -90,7 +90,7 @@ func TestValidateCollectionName(t *testing.T) {
 		{"line break in name", name[:4] + "\r\n" + name[4:], nonce, true},
 	} {
 		t.Run(tt.label, func(t *testing.T) {
-			err := validateCollectionName(tt.encryptedName, tt.nonce)
+			err := validateCollectionName("", tt.encryptedName, tt.nonce)
 			if tt.wantErr {
 				requireBadRequestError(t, err)
 			} else if err != nil {
@@ -98,6 +98,9 @@ func TestValidateCollectionName(t *testing.T) {
 			}
 		})
 	}
+	t.Run("non-empty plaintext name", func(t *testing.T) {
+		requireBadRequestError(t, validateCollectionName("Album", name, nonce))
+	})
 }
 
 func TestValidateSealedCollectionKey(t *testing.T) {
@@ -185,7 +188,6 @@ func TestCollectionControllerRejectsMissingEncryptedNameBeforeRepoAccess(t *test
 	_, err := controller.Create(ente.Collection{
 		EncryptedKey:       b64OfLen(encryptedCollectionKeyLen),
 		KeyDecryptionNonce: b64OfLen(secretboxNonceBytes),
-		Name:               "Plaintext only",
 		Type:               "album",
 	}, 1)
 	requireBadRequestError(t, err)

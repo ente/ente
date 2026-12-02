@@ -22,7 +22,10 @@ func validateOwnedCollectionKey(encryptedKey string, keyDecryptionNonce string) 
 	return ente.ValidateBase64Length(keyDecryptionNonce, secretboxNonceBytes)
 }
 
-func validateCollectionName(encryptedName, nameDecryptionNonce string) error {
+func validateCollectionName(name, encryptedName, nameDecryptionNonce string) error {
+	if name != "" {
+		return ente.NewBadRequestWithMessage("name must be empty")
+	}
 	decoded, err := base64.StdEncoding.Strict().DecodeString(encryptedName)
 	if err != nil || len(decoded) < secretboxMACBytes || len(encryptedName) != base64.StdEncoding.EncodedLen(len(decoded)) {
 		return ente.NewBadRequestWithMessage("invalid encrypted name")
