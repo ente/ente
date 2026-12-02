@@ -88,11 +88,16 @@ class _ClusterPageState extends State<ClusterPage> {
           event.type == EventType.deletedFromEverywhere ||
           event.type == EventType.deletedFromRemote ||
           event.type == EventType.hide) {
+        final previousCount = files.length;
         for (var updatedFile in event.updatedFiles) {
           if (event.type != EventType.deletedFromDevice ||
               !updatedFile.isUploaded) {
             files.remove(updatedFile);
           }
+        }
+        if (event.type == EventType.deletedFromDevice &&
+            files.length == previousCount) {
+          return;
         }
         widget.onFilesChanged?.call();
         setState(() {});
