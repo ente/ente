@@ -1,12 +1,8 @@
 #![cfg(feature = "museum")]
 
 use ente_collections::client;
-use ente_core::{
-    b64,
-    crypto::{Key, sealed, secretbox},
-};
+use ente_core::{b64, crypto::sealed};
 use ente_test_support::{Museum, TestResult, account_fixture, photos_fixture};
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 const PAYLOAD: &[u8] = b"Museum collections fixture bytes";
@@ -30,31 +26,9 @@ async fn collections_diff_and_files_diff(museum: &Museum) -> TestResult {
 
     let (album_id, album_key) = photos_fixture::create_album(&owner_session, "Family 2026").await?;
 
-    let legacy_key = Key::generate();
-    let wrapped_legacy = secretbox::encrypt(legacy_key.as_bytes(), &owner_session.master_key);
-    #[derive(Deserialize)]
-    struct Created {
-        collection: client::Collection,
-    }
-    let legacy: Created = owner_session
-        .api
-        .post("/collections")
-        .json(&json!({
-            "encryptedKey": b64::encode(&wrapped_legacy.encrypted_data),
-            "keyDecryptionNonce": b64::encode(wrapped_legacy.nonce.as_bytes()),
-            "name": "Legacy Plaintext",
-            "type": "album",
-            "attributes": {"version": 1}
-        }))
-        .send()
-        .await?
-        .error_for_code()
-        .await?
-        .json()
-        .await?;
+    let (legacy_id, _) = photos_fixture::create_album(&owner_session, "Legacy Plaintext").await?;
     museum.execute_sql(&format!(
-        "UPDATE collections SET name = 'Legacy Plaintext', encrypted_name = NULL, name_decryption_nonce = NULL WHERE collection_id = {}",
-        legacy.collection.id
+        "UPDATE collections SET name = 'Legacy Plaintext', encrypted_name = NULL, name_decryption_nonce = NULL WHERE collection_id = {legacy_id}"
     ))?;
 
     let sealed_key = sealed::seal(
@@ -89,7 +63,7 @@ async fn collections_diff_and_files_diff(museum: &Museum) -> TestResult {
     let fetched_legacy = owner_page
         .collections
         .iter()
-        .find(|c| c.id == legacy.collection.id)
+        .find(|c| c.id == legacy_id)
         .ok_or("missing legacy plaintext collection")?;
     assert!(
         fetched_legacy

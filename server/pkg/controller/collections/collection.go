@@ -52,6 +52,9 @@ func (c *CollectionController) Create(collection ente.Collection, ownerID int64)
 	if err := validateOwnedCollectionKey(collection.EncryptedKey, collection.KeyDecryptionNonce); err != nil {
 		return ente.Collection{}, err
 	}
+	if err := validateCollectionName(collection.EncryptedName, collection.NameDecryptionNonce); err != nil {
+		return ente.Collection{}, err
+	}
 	// Do not allow uploads before the user has configured key attributes.
 	if _, keyErr := c.UserRepo.GetKeyAttributes(ownerID); keyErr != nil {
 		return ente.Collection{}, stacktrace.Propagate(keyErr, "Unable to get keyAttributes")
