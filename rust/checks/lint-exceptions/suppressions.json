@@ -35,6 +35,7 @@
     "rust/crates/exif/src/isobmff.rs": ["clippy::expect_used"],
     "rust/crates/image/src/allocator.rs": ["unsafe_code"],
     "rust/crates/image/src/color_management.rs": ["clippy::expect_used"],
+    "rust/crates/image/src/core_image.rs": ["unsafe_code"],
     "rust/crates/location/src/binary.rs": ["clippy::expect_used"],
     "rust/crates/location/src/city.rs": [
         "clippy::expect_used",

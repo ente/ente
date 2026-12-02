@@ -20,6 +20,9 @@ ente-vecdb.workspace = true
 flutter_rust_bridge.workspace = true
 log.workspace = true
 
+[target.'cfg(target_os = "ios")'.dependencies]
+ente-ml = { workspace = true, features = ["core-image"] }
+
 [lints]
 workspace = true
 

@@ -7,7 +7,7 @@ use image::metadata::Orientation;
 
 use crate::{DecodedImage, Dimensions, ImageError, ImageResult};
 
-const MAX_SIDE: u32 = 6000;
+pub(crate) const MAX_SIDE: u32 = 6000;
 pub(crate) const MAX_SOURCE_PIXELS: u64 = 500_000_000;
 const TRANSPOSE_TILE: usize = 16;
 
@@ -37,7 +37,7 @@ pub struct BoundedDecodedImage {
     pub original_dimensions: Dimensions,
 }
 
-enum Format {
+pub(crate) enum Format {
     Png,
     Heif,
     Jpeg,
@@ -67,7 +67,7 @@ pub fn decode_bounded(
     }
 }
 
-fn sniff(header: &[u8]) -> Option<Format> {
+pub(crate) fn sniff(header: &[u8]) -> Option<Format> {
     if header.starts_with(crate::png::SIGNATURE) {
         Some(Format::Png)
     } else if has_heif_brand(header) {
