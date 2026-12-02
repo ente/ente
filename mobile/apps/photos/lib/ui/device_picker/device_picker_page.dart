@@ -630,18 +630,15 @@ class PickerAddButton extends StatelessWidget {
               shouldShowSuccessState: false,
             ),
             if (progressLabel != null)
-              Positioned.fill(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(Radii.button),
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: Spacing.xs,
-                      color: context.componentColors.primaryDark,
-                      backgroundColor: Colors.transparent,
-                    ),
-                  ),
+              Positioned(
+                left: Radii.button,
+                right: Radii.button,
+                bottom: 0,
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: Spacing.xs,
+                  color: context.componentColors.primaryDark,
+                  backgroundColor: Colors.transparent,
                 ),
               ),
           ],
