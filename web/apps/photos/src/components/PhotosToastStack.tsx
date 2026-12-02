@@ -55,7 +55,7 @@ const ToastStack = styled("div")(({ theme }) => ({
     position: "fixed",
     right: 24,
     bottom: 24,
-    zIndex: theme.zIndex.snackbar,
+    zIndex: theme.zIndex.modal - 1,
     display: "flex",
     flexDirection: "column-reverse",
     alignItems: "flex-end",
