@@ -1,10 +1,90 @@
 {
+  "allCleanedUp": "تم تنظيف الكل!",
+  "collectionCount": "{count, plural, zero{{count} مجموعات} one{مجموعة واحدة} two{مجموعتان} few{{count} مجموعات} many{{count} مجموعة} other{{count} مجموعة}}",
+  "@collectionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bringMemoriesTogether": "اجمع ذكرياتك معا",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
+  "createMyAccount": "إنشاء حسابي",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
+  "dragToCompare": "اسحب للمقارنة",
+  "@dragToCompare": {
+    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
+  },
+  "localGalleryPermissionDesc": "امنح الإذن للوصول إلى صورك وتنظيمها باستخدام خاصية التعرف على الوجوه، التي تتم معالجتها بالكامل على جهازك.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
+  "onboardingOrganizeDesc": "نظّم صورك ومقاطع الفيديو الخاصة بك. كل ذكرى، في مكان واحد.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
+  "oneDayInMonth": "يوما ما في {month}",
+  "@oneDayInMonth": {
+    "description": "Title of a memory telling the story of a single day, when the place is unknown",
+    "placeholders": {
+      "month": {
+        "type": "String",
+        "example": "April 2022"
+      }
+    }
+  },
+  "oneDayInPlace": "يوما ما في {place}",
+  "@oneDayInPlace": {
+    "description": "Title of a memory telling the story of a single day spent in a city",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Kyoto"
+      }
+    }
+  },
+  "replay": "إعادة عرض",
+  "@replay": {
+    "description": "Button that plays a memory again from the start"
+  },
+  "thatWasYear": "هكذا كان عام {year}",
+  "@thatWasYear": {
+    "description": "Closing line of a memory that flips quickly through the photos of one year",
+    "placeholders": {
+      "year": {
+        "type": "int",
+        "example": "2023"
+      }
+    }
+  },
+  "thenAndNow": "سابقا وحاليا",
+  "@thenAndNow": {
+    "description": "Title of a memory comparing two photos of the same scene taken years apart"
+  },
+  "thenAndNowInPlace": "{place}، سابقًا وحاليًا",
+  "@thenAndNowInPlace": {
+    "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Zandvoort"
+      }
+    }
+  },
   "wallpaper": "خلفية",
-  "setWallpaper": "تعيين خلفية",
+  "setWallpaper": "تعيين كخلفية",
   "wallpaperHome": "الشاشة الرئيسية",
   "wallpaperLock": "قفل الشاشة",
-  "wallpaperBoth": "الشاشة الرئيسية و قفل الشاشة",
+  "wallpaperBoth": "الشاشة الرئيسية وشاشة القفل",
   "wallpaperSet": "تعيين خلفية",
+  "wallpaperFailed": "تعذّر تعيين الخلفية",
+  "wallpaperUnavailable": "لا يُسمح بتغيير خلفية الشاشة على هذا الجهاز",
+  "about": "حول",
   "acceptTrustInvite": "قبول الدعوة",
   "account": "الحساب",
   "accountCredentials": "سري",
@@ -19,17 +99,71 @@
       }
     }
   },
+  "accountRecovery": "استعادة الحساب",
+  "accountSetupIncompleteCreateAccount": "إعداد الحساب غير مكتمل. أنشئ حساباً لإتمام الإعداد.",
+  "@accountSetupIncompleteCreateAccount": {
+    "description": "Error shown when account exists but signup is incomplete"
+  },
+  "actionNotSupportedForSharedFiles": "{count, plural, zero{الإجراء غير مدعوم لـ {count} ملفات مشتركة} one{الإجراء غير مدعوم لملف مشترك واحد} two{الإجراء غير مدعوم لملفين مشتركين} few{الإجراء غير مدعوم لـ {count} ملفات مشتركة} many{الإجراء غير مدعوم لـ {count} ملفًا مشتركًا} other{الإجراء غير مدعوم لـ {count} ملف مشترك}}",
+  "@actionNotSupportedForSharedFiles": {
+    "description": "Message when action is not supported for shared files",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
   "actionNotSupportedOnFavouritesAlbum": "الإجراء غير مدعوم في ألبوم المفضلة",
+  "activeLinksWillShowUpHere": "ستظهر الروابط النشطة هنا",
   "activeSessions": "الجلسات النشطة",
   "@activeSessions": {
     "description": "Title for active sessions page"
   },
   "add": "إضافة",
+  "addAlbumWidgetPrompt": "أضف أداة الألبوم إلى الشاشة الرئيسية لتخصيصها هنا.",
+  "addANameAndPhoto": "إضافة اسم وصورة",
+  "addAnyway": "إضافة على أي حال",
   "addCode": "أضف رمز",
+  "addedAMemoryTo": "أضاف ذكرى إلى {albumName}",
+  "@addedAMemoryTo": {
+    "description": "Social notification action text shown after a person's name, for example 'John added a memory to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
+    "placeholders": {
+      "albumName": {
+        "type": "String"
+      }
+    }
+  },
   "addedBy": "تمت الإضافة بواسطة {emailOrName}",
   "@addedBy": {
     "placeholders": {
       "emailOrName": {}
+    }
+  },
+  "addedFilesToPerson": "{count, plural, zero{تمت إضافة {count} من الملفات إلى {personName}} one{تمت إضافة ملف واحد ({count}) إلى {personName}} two{تمت إضافة ملفين ({count}) إلى {personName}} few{تمت إضافة {count} ملفات إلى {personName}} many{تمت إضافة {count} ملفًا إلى {personName}} other{تمت إضافة {count} من الملفات إلى {personName}}}",
+  "@addedFilesToPerson": {
+    "description": "Toast shown after manually tagging one or more files to a person.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      },
+      "personName": {
+        "type": "String",
+        "example": "Alex"
+      }
+    }
+  },
+  "addedNMemoriesTo": "أضاف {count} من الذكريات إلى {albumName}",
+  "@addedNMemoriesTo": {
+    "description": "Social notification action text shown after a person's name, for example 'John added 4 memories to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
+    "placeholders": {
+      "albumName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "addedSuccessfullyTo": "تمت الإضافة بنجاح إلى {albumName}",
@@ -38,16 +172,40 @@
       "albumName": {}
     }
   },
+  "addedToAlbums": "{count, plural, zero{أضيف بنجاح إلى {count} ألبومات} one{أضيف بنجاح إلى ألبوم واحد} two{أضيف بنجاح إلى ألبومين} few{أضيف بنجاح إلى {count} ألبومات} many{أضيف بنجاح إلى {count} ألبومًا} other{أضيف بنجاح إلى {count} ألبوم}}",
+  "@addedToAlbums": {
+    "description": "Message shown when items are added to albums",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addedToQueue": "تمت الإضافة إلى قائمة انتظار المعالجة",
   "addEmail": "إضافة بريد إلكتروني",
+  "addFamilyMember": "إضافة فرد من العائلة",
   "addFiles": "إضافة ملفات",
   "addFromDevice": "إضافة من الجهاز",
   "addingPhotos": "جاري إضافة الصور",
   "addingToFavorites": "جارٍ الإضافة إلى المفضلة...",
+  "addItem": "{count, plural, one{إضافة عنصر} other{إضافة عناصر}}",
+  "@addItem": {
+    "description": "Page title while adding one or more items to album",
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "addItems": "إضافة عناصر",
   "addLocation": "إضافة موقع",
   "addLocationButton": "إضافة",
   "addMember": "إضافة عضو",
+  "addMemoriesWidgetPrompt": "أضف أداة الذكريات إلى الشاشة الرئيسية لتخصيصها هنا.",
   "addMore": "إضافة المزيد",
   "addName": "إضافة اسم",
+  "addNew": "إضافة",
+  "@addNew": {
+    "description": "Text to add a new item (location tag, album, caption etc)"
+  },
   "addNewEmail": "إضافة بريد إلكتروني جديد",
   "addOnPageSubtitle": "تفاصيل الإضافات",
   "addOns": "الإضافات",
@@ -58,15 +216,34 @@
       "storageAmount": {}
     }
   },
+  "addPage": "إضافة صفحة",
+  "@addPage": {
+    "description": "Button to capture another page in the document scanner"
+  },
+  "addPeopleWidgetPrompt": "أضف أداة الأشخاص إلى الشاشة الرئيسية لتخصيصها هنا.",
+  "addPerson": "إضافة شخص",
+  "@addPerson": {
+    "description": "Title for the manual tagging flow where user selects a person to tag files with."
+  },
   "addPhotos": "إضافة صور",
   "addSelected": "إضافة المحدد",
   "addTag": "إضافة وسم",
+  "addTo": "إضافة إلى",
   "addToAlbum": "إضافة إلى الألبوم",
   "addToCollection": "إضافة إلى المجموعة",
+  "addToCollections": "إضافة إلى مجموعات",
   "addToEnte": "إضافة إلى Ente",
   "addToHiddenAlbum": "إضافة إلى الألبوم المخفي",
+  "addToPerson": "إضافة إلى شخص",
+  "@addToPerson": {
+    "description": "Action label to add selected files to an existing person."
+  },
+  "addTrustedContact": "إضافة جهة موثوقة",
+  "addTrustedPerson": "إضافة شخص موثوق",
+  "addUpTo5MembersFree": "إضافة حتى 5 أعضاء مجانا",
   "addYourPhotosNow": "أضف صورك الآن",
   "adjust": "تعديل",
+  "adjustCrop": "تحديد القص",
   "admin": "مشرف",
   "admiringThem": "الإعجاب بـ {name}",
   "@admiringThem": {
@@ -75,14 +252,48 @@
     }
   },
   "advanced": "متقدم",
+  "aerialViews": "مناظر جوية",
   "after1Day": "بعد يوم",
   "after1Hour": "بعد ساعة",
   "after1Month": "بعد شهر",
   "after1Week": "بعد أسبوع",
   "after1Year": "بعد سنة",
+  "albumDescriptionHint": "ضع وصف للألبوم",
+  "albumEditsWillNotBeSaved": "لن يتم حفظ تعديلاتك لهذا الألبوم",
+  "albumLayout": "تخطيط الألبوم",
   "albumName": "اسم الألبوم",
   "albums": "الألبومات",
+  "albumsCount": "{count, plural, zero{{count} ألبومات} one{ألبوم واحد} two{ألبومان} few{{count} ألبومات} many{{count} ألبومًا} other{{count} ألبوم}}",
+  "@albumsCount": {
+    "description": "Number of albums with pluralization",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "albumsOnDevicePermissionCta": "السماح بالوصول",
+  "albumsOnDevicePermissionDescription": "تُصنَّف صورك تلقائيًا بفضل تقنية التعرف على الوجوه، مباشرةً على جهازك.",
+  "@albumsOnDevicePermissionDescription": {
+    "description": "Body of the on-device albums empty state shown before photo access is granted"
+  },
+  "albumsOnEnteEmptyCta": "تحديد ألبومات للنسخ الاحتياطي",
+  "albumsOnEnteEmptyDescription": "يمكنك الوصول إليها من أي جهاز ومشاركتها مع من تحب.",
+  "@albumsOnEnteEmptyDescription": {
+    "description": "Body of the Ente albums empty state, under the title 'Back up your memories'"
+  },
   "albumsOnEnteEmptyTitle": "النسخ الاحتياطي لذكرياتك",
+  "albumsReceivedEmptyDescription": "تظهر الألبومات المشتركة معك جاهزة للمشاهدة والحفظ.",
+  "@albumsReceivedEmptyDescription": {
+    "description": "Body of the received albums empty state"
+  },
+  "albumsReceivedEmptyTitle": "ذكريات مشتركة معك",
+  "albumsSharedEmptyDescription": "يمكن لأحبائك المشاهدة والتفاعل وإضافة التعليقات بدون حاجة لحساب.",
+  "@albumsSharedEmptyDescription": {
+    "description": "Body of the shared albums and feed empty states, under the title 'Share your memories'"
+  },
+  "albumsSharedEmptyTitle": "شارك ذكرياتك.",
+  "albumsWidgetDesc": "حدد الألبومات التي تريد ظهورها على شاشتك الرئيسية.",
   "albumTitle": "عنوان الألبوم",
   "albumUpdated": "تم تحديث الألبوم",
   "algorithm": "الخوارزمية",
@@ -92,12 +303,16 @@
   "allFilesAlreadyMarkedAsImportant": "جميع العناصر محددة كمهمة بالفعل",
   "allMemoriesPreserved": "تم حفظ جميع الذكريات",
   "allow": "السماح",
+  "allowAccessToYourPhotos": "السماح بالوصول إلى صورك",
   "allowAddingPhotos": "السماح بإضافة الصور",
   "@allowAddingPhotos": {
     "description": "Switch button to enable uploading photos to a public link"
   },
   "allowAppToOpenSharedAlbumLinks": "السماح للتطبيق بفتح روابط الألبومات المشتركة",
   "allowDownloads": "السماح بالتنزيلات",
+  "allowJoining": "السماح بالانضمام",
+  "allowJoiningAlbum": "السماح بالانضمام للألبوم",
+  "allowJoiningDescription": "يمكن للمشاهدين الذين لديهم حساب Ente الانضمام إلى ألبومك والاطّلاع على تحديثاته.",
   "allowPermBody": "يرجى السماح بالوصول إلى صورك من الإعدادات حتى يتمكن Ente من عرض نسختك الاحتياطية ومكتبتك.",
   "allowPermTitle": "السماح بالوصول إلى الصور",
   "allPersonGroupingWillReset": "سيتم إعادة تعيين جميع تجمعات هذا الشخص، وستفقد جميع الاقتراحات المقدمة لهذا الشخص.",
@@ -106,7 +321,12 @@
     "description": "Shown when the All tab has no active codes but Trash contains codes"
   },
   "allWillShiftRangeBasedOnFirst": "هذه هي الأولى في المجموعة. سيتم تغيير تواريخ الصور المحددة الأخرى تلقائيًا بناءً على هذا التاريخ الجديد.",
+  "almostDone": "على وشك الانتهاء...",
+  "alreadyAdded": "تمت الإضافة مسبقاً",
+  "alreadyHaveAnAccount": "لديك حساب سابقا؟",
   "analysis": "تحليل",
+  "analyzingPhotosLocally": "جاري تحليل صورك محليا...",
+  "and1Other": "و 1 آخر",
   "androidBiometricHint": "التحقق من الهوية",
   "@androidBiometricHint": {
     "description": "Hint message advising the user how to authenticate with biometrics. It is used on Android side. Maximum 60 characters."
@@ -119,7 +339,21 @@
   "@androidSignInTitle": {
     "description": "Message showed as a title in a dialog which indicates the user that they need to scan biometric to continue. It is used on Android side. Maximum 60 characters."
   },
+  "andXOthers": "وآخرون ({count})",
+  "@andXOthers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "aNewVersionOfEnteIsAvailable": "يتوفر إصدار جديد من Ente.",
+  "aNewVersionOfEnteLockerIsAvailable": "يتوفر إصدار جديد من Ente Locker.",
+  "anythingElse": "أي شيء آخر؟",
+  "@anythingElse": {
+    "description": "Label for optional account deletion feedback"
+  },
+  "appearance": "إعدادات المظهر",
   "appIcon": "أيقونة التطبيق",
   "appleId": "معرّف Apple",
   "appLockDescription": "اختر نوع قُفْل الشاشة: افتراضي أو مخصص.",
@@ -209,7 +443,6 @@
   "birthday": "تاريخ الميلاد",
   "birthdays": "أعياد الميلاد",
   "blog": "المدونة",
-  "bothIssuerAndAccountCanNotBeEmpty": "لا يمكن أن يكون المُصدر والحساب فارغًا",
   "brushColor": "لون الفرشاة",
   "cachedData": "البيانات المؤقتة",
   "calculating": "جارٍ الحساب...",
@@ -1615,7 +1848,6 @@
     }
   },
   "secret": "سري",
-  "secretCanNotBeEmpty": "لا يمكن أن يكون رمز السر فارغ",
   "security": "الأمان",
   "seeAllCollections": "عرض جميع المجموعات",
   "seePublicAlbumLinksInApp": "رؤية روابط الألبومات العامة في التطبيق",

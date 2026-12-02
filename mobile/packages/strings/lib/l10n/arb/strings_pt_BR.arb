@@ -1,11 +1,20 @@
 {
   "bringMemoriesTogether": "Reúna suas memórias",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Criar conta",
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
   },
   "localGalleryPermissionDesc": "Conceda permissão para acessar e organizar suas fotos com reconhecimento facial. Todo o processamento é feito no seu dispositivo.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organize suas fotos e vídeos. Todas as memórias em um só lugar.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "wallpaper": "Papel de parede",
   "setWallpaper": "Definir papel de parede",
   "about": "Sobre",
@@ -426,7 +435,6 @@
   "birthdays": "Aniversários",
   "blockLegacyKitRecoveryMessage": "Bloqueie a tentativa de recuperação atual\nSaiba que eles ainda podem iniciar uma nova tentativa",
   "blog": "Blog",
-  "bothIssuerAndAccountCanNotBeEmpty": "O emissor e a conta não podem estar vazios",
   "bringYourFamilyAlong": "Traga a família consigo",
   "browseHelpPages": "Explorar páginas de ajuda",
   "brushColor": "Cor do pincel",
@@ -3166,7 +3174,6 @@
     }
   },
   "secret": "Chave secreta",
-  "secretCanNotBeEmpty": "A chave secreta não pode estar vazia",
   "security": "Segurança",
   "securityDesc": "Criptografia, chaves de recuperação, bloqueio de aplicativos e proteção da conta",
   "seeAll": "Ver tudo",

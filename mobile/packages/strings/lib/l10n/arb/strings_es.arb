@@ -1,11 +1,20 @@
 {
   "bringMemoriesTogether": "Reúne tus recuerdos",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Crear una cuenta",
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
   },
   "localGalleryPermissionDesc": "Concede permiso para acceder y organizar tus fotos mediante reconocimiento facial. Todo el procesamiento se realiza en tu dispositivo.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organiza tus fotos y vídeos. Todos tus recuerdos en un solo lugar.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "wallpaper": "Fondo de pantalla",
   "setWallpaper": "Establecer fondo de pantalla",
   "wallpaperHome": "Pantalla de inicio",
@@ -396,7 +405,6 @@
   "beach": "Arena y mar ",
   "birthday": "Cumpleaños",
   "birthdays": "Cumpleaños",
-  "bothIssuerAndAccountCanNotBeEmpty": "Ni el emisor ni la cuenta pueden estar vacíos",
   "bringYourFamilyAlong": "Trae a tu familia",
   "browseHelpPages": "Explorar páginas de ayuda",
   "brushColor": "Color del pincel",
@@ -2569,7 +2577,6 @@
   },
   "searchSettings": "Ajustes de búsqueda",
   "secret": "Secreto",
-  "secretCanNotBeEmpty": "El secreto no puede estar vacío",
   "security": "Seguridad",
   "seeAllCollections": "Ver todas las colecciones",
   "seePublicAlbumLinksInApp": "Ver enlaces del álbum público en la aplicación",
