@@ -727,6 +727,8 @@ test("existing guardrails modified or deleted", (t) => {
             "apple/scripts/lint.sh": "swift format lint --strict\n",
             "mobile/checks/x/check.rb": "",
             "rust/checks/x/check.py": "",
+            "rust/crates/accounts/Cargo.toml": '[package]\nname = "a"\n',
+            "rust/crates/core/Cargo.toml": '[package]\nname = "a"\n',
             "web/apps/x/eslint.config.mjs": "",
             "web/checks/x/check.mjs": "",
         },
@@ -740,6 +742,8 @@ test("existing guardrails modified or deleted", (t) => {
             "apple/scripts/lint.sh": "swift format lint\n",
             "mobile/checks/x/check.rb": "\n",
             "rust/checks/x/check.py": "\n",
+            "rust/crates/accounts/Cargo.toml": '[package]\nname = "b"\n',
+            "rust/crates/core/Cargo.toml": '[package]\nname = "b"\n',
             "web/apps/x/eslint.config.mjs": null,
             "web/checks/x/check.mjs": "\n",
             "web/checks/new.mjs": "",
@@ -747,7 +751,7 @@ test("existing guardrails modified or deleted", (t) => {
     );
     assert.equal(
         output,
-        "11 guardrail files\n\n## Guardrail changes\n\n- `.github/scripts/x.mjs`\n- `.github/workflows/x.yml`\n- `apple/.swift-format`\n- `apple/.swiftlint.yml`\n- `apple/Package.swift`\n- `apple/checks/lint-exceptions/check.mjs`\n- `apple/scripts/lint.sh`\n- `mobile/checks/x/check.rb`\n- `rust/checks/x/check.py`\n- `web/apps/x/eslint.config.mjs`\n- `web/checks/x/check.mjs`\n\n",
+        "12 guardrail files\n\n## Guardrail changes\n\n- `.github/scripts/x.mjs`\n- `.github/workflows/x.yml`\n- `apple/.swift-format`\n- `apple/.swiftlint.yml`\n- `apple/Package.swift`\n- `apple/checks/lint-exceptions/check.mjs`\n- `apple/scripts/lint.sh`\n- `mobile/checks/x/check.rb`\n- `rust/checks/x/check.py`\n- `rust/crates/core/Cargo.toml`\n- `web/apps/x/eslint.config.mjs`\n- `web/checks/x/check.mjs`\n\n",
     );
 });
 
