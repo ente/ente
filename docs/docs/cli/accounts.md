@@ -169,7 +169,7 @@ Prints `Logged out of Ente Auth for "alice@example.com".` Without `--app`, the C
 | `family view`                                | `storageBytes`, `usedBytes`, `expiresAt`, `members` (`id`, `email`, `status`, `admin`, `usedBytes`, nullable `storageLimitBytes`) |
 | `family leave`                               | `left`                                                                                                                            |
 
-`family create` and the `family member` commands return the same object as `family view`.
+`family create` and the `family member` commands return the same object as `family view`. A member's `status` is `admin`, `member` or `invited`.
 
 ## CLI home
 

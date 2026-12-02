@@ -1079,7 +1079,8 @@ fn family_usage_reports_the_admin_plan_and_the_member_limit() {
     assert_eq!(usage["family"]["storageBytes"], 210 * GB);
     assert_eq!(
         usage["family"]["members"][2],
-        json!({"email": "new@example.org", "status": "INVITED", "admin": false, "usedBytes": 0, "storageLimitBytes": null})
+        json!({"id": "00000000-0000-4000-8000-00000000000c", "email": "new@example.org", "status": "invited",
+            "admin": false, "usedBytes": 0, "storageLimitBytes": null})
     );
     let plain = String::from_utf8(success(home.run(&["photos", "usage"])).stdout).unwrap();
     assert!(

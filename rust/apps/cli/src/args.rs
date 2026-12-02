@@ -428,7 +428,7 @@ JSON fields: email, planExpiresAt (UTC), planActive, totalBytes, usedBytes, free
 planActive is false once the plan has expired; an expired personal plan still counts in totalBytes, as in the apps.
 files is null when the server has no count.
 family is null outside a family; otherwise it contains usedBytes, storageBytes and members.
-Each member has email, status, admin, usedBytes and storageLimitBytes (null without a cap)."
+Each member has id, email, status (admin, member or invited), admin, usedBytes and storageLimitBytes (null without a cap)."
     )]
     Usage,
     #[command(
@@ -1333,8 +1333,8 @@ Removing a member or leaving asks for confirmation; --yes approves it and --no-i
 
 const FAMILY_VIEW_HELP: &str =
     "JSON: storageBytes, usedBytes, expiresAt (RFC3339) and members, or null outside a family.
-Each member has id, email, status (SELF for the admin, ACCEPTED or INVITED), admin,
-usedBytes and storageLimitBytes (null without a limit). Byte counts are integers.
+Each member has id, email, status (admin, member or invited), admin, usedBytes and
+storageLimitBytes (null without a limit). Byte counts are integers.
 
 Examples:
   ente account family create

@@ -6,7 +6,7 @@ use dialoguer::console::{Alignment, measure_text_width, pad_str};
 use ente_accounts::{
     admin::{Subscription, User, UserDetails},
     details::AccountDetails,
-    family::{Family, MemberStatus},
+    family::{Family, Member, MemberStatus},
     sessions::ActiveSession,
 };
 use ente_location::{CityMatch, CountryGroup};
@@ -694,10 +694,7 @@ pub fn usage(details: &AccountDetails, as_json: bool) -> Result<()> {
             json_value!({
                 "usedBytes": family.usage(),
                 "storageBytes": details.total_storage(),
-                "members": family.members.iter().map(|member| json_value!({
-                    "email": member.email, "status": member.status, "admin": member.is_admin,
-                    "usedBytes": member.usage, "storageLimitBytes": member.storage_limit,
-                })).collect::<Vec<_>>(),
+                "members": family.members.iter().map(family_member).collect::<Vec<_>>(),
             })
         });
         return json(&json_value!({
@@ -760,6 +757,25 @@ pub fn usage(details: &AccountDetails, as_json: bool) -> Result<()> {
     write_fields(&fields)
 }
 
+fn member_status(status: MemberStatus) -> &'static str {
+    match status {
+        MemberStatus::Admin => "admin",
+        MemberStatus::Accepted => "member",
+        MemberStatus::Invited => "invited",
+    }
+}
+
+fn family_member(member: &Member) -> serde_json::Value {
+    json_value!({
+        "id": member.id,
+        "email": member.email,
+        "status": member_status(member.status),
+        "admin": member.is_admin,
+        "usedBytes": member.usage,
+        "storageLimitBytes": member.storage_limit,
+    })
+}
+
 pub fn family(family: Option<&Family>, as_json: bool) -> Result<()> {
     let Some(family) = family else {
         return if as_json {
@@ -773,11 +789,7 @@ pub fn family(family: Option<&Family>, as_json: bool) -> Result<()> {
             "storageBytes": family.total_storage(),
             "usedBytes": family.usage(),
             "expiresAt": timestamp(family.expiry_time)?,
-            "members": family.members.iter().map(|member| json_value!({
-                "id": member.id, "email": member.email, "status": member.status,
-                "admin": member.is_admin, "usedBytes": member.usage,
-                "storageLimitBytes": member.storage_limit,
-            })).collect::<Vec<_>>(),
+            "members": family.members.iter().map(family_member).collect::<Vec<_>>(),
         }));
     }
     write_fields(&[
@@ -791,12 +803,7 @@ pub fn family(family: Option<&Family>, as_json: bool) -> Result<()> {
         .map(|member| {
             [
                 escape_controls(&member.email),
-                match member.status {
-                    MemberStatus::Admin => "admin",
-                    MemberStatus::Accepted => "member",
-                    MemberStatus::Invited => "invited",
-                }
-                .to_owned(),
+                member_status(member.status).to_owned(),
                 size(member.usage),
                 member.storage_limit.map_or("none".to_owned(), size),
                 member.id.to_string(),
