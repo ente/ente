@@ -1,0 +1,1 @@
+- A family member's `status` in the JSON of `photos usage` and `account family view` is now `admin`, `member` or `invited`, as in the table, instead of `SELF`, `ACCEPTED` or `INVITED`.

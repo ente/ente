@@ -1,0 +1,1 @@
+- `photos usage --json` now includes each family member's `id`, as `account family view` does.

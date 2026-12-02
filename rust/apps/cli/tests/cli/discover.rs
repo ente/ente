@@ -723,7 +723,7 @@ fn undecryptable_files_with_pending_discover_data_keep_results_incomplete() {
             "--json",
         ];
         if sorted {
-            command.extend(["--sort", "created"]);
+            command.extend(["--sort", "date"]);
         }
         let output = home.run(&command);
         let error = failure(&output);

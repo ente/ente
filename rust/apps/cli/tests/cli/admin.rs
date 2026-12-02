@@ -351,10 +351,9 @@ fn admin_email_and_input_contract() {
             vec!["--no-limit", "--expires", "2030-01-01"],
             "cannot be used with '--expires <WHEN>'",
         ),
-        (vec!["--storage", "2GiB"], "use a size such as"),
         (
-            vec!["--storage", "500KB"],
-            "use a size such as 500GB or 1.5TB",
+            vec!["--storage", "2GiB"],
+            "use a size such as 500MB or 1.5GB",
         ),
         (vec!["--expires", "2030-01-01 12:00:00"], "use YYYY-MM-DD"),
     ] {
