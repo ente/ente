@@ -1,5 +1,6 @@
 use std::{
-    alloc::{Layout, alloc_zeroed},
+    alloc::{Layout, alloc_zeroed, realloc},
+    mem,
     ptr::NonNull,
     sync::LazyLock,
 };
@@ -30,6 +31,7 @@ pub(crate) fn decode(
     input: &ImageInput<'_>,
     options: BoundedDecodeOptions,
 ) -> Option<BoundedDecodedImage> {
+    let options = after_input_copy(input, options)?;
     let (dimensions, rgba) = autoreleasepool(|_| render(input, options))?;
     let Some(rgb) = opaque_rgb(rgba) else {
         log::info!("Core Image output is not opaque, using the Rust decoder");
@@ -38,9 +40,23 @@ pub(crate) fn decode(
     Some(BoundedDecodedImage {
         image: DecodedImage {
             dimensions: dimensions.clone(),
-            rgb,
+            rgb: without_spare_capacity(rgb)?,
         },
         original_dimensions: dimensions,
+    })
+}
+
+fn after_input_copy(
+    input: &ImageInput<'_>,
+    options: BoundedDecodeOptions,
+) -> Option<BoundedDecodeOptions> {
+    let copied_bytes = match input {
+        ImageInput::Path(_) => 0,
+        ImageInput::Bytes(bytes) => u64::try_from(bytes.len()).ok()?,
+    };
+    Some(BoundedDecodeOptions {
+        max_memory_bytes: options.max_memory_bytes.checked_sub(copied_bytes)?,
+        ..options
     })
 }
 
@@ -79,8 +95,22 @@ fn opaque_rgb(mut pixels: Vec<u8>) -> Option<Vec<u8>> {
         return None;
     }
     pixels.truncate(count * 3);
-    pixels.shrink_to_fit();
     Some(pixels)
+}
+
+#[expect(
+    unsafe_code,
+    reason = "The Vec's block comes from the global allocator with the layout of its capacity, realloc keeps the initialized first len bytes, and the Vec still owns the original block when realloc fails"
+)]
+fn without_spare_capacity(mut pixels: Vec<u8>) -> Option<Vec<u8>> {
+    let length = pixels.len();
+    if length == 0 || length == pixels.capacity() {
+        return Some(pixels);
+    }
+    let layout = Layout::array::<u8>(pixels.capacity()).ok()?;
+    let pointer = NonNull::new(unsafe { realloc(pixels.as_mut_ptr(), layout, length) })?;
+    mem::forget(pixels);
+    Some(unsafe { Vec::from_raw_parts(pointer.as_ptr(), length, length) })
 }
 
 #[expect(
@@ -286,6 +316,23 @@ mod tests {
     }
 
     #[test]
+    fn drops_spare_capacity_and_keeps_the_pixels() {
+        let rgba = (0..=u8::MAX).cycle().take(4 * 3001).collect::<Vec<_>>();
+        let mut rgb = rgba.clone();
+        rgb.truncate(3 * 3001);
+        let shrunk = without_spare_capacity(rgb).unwrap();
+        assert_eq!(shrunk, rgba[..3 * 3001]);
+        assert_eq!(shrunk.capacity(), shrunk.len());
+
+        let exact = rgba.clone();
+        assert_eq!(without_spare_capacity(exact), Some(rgba));
+        assert_eq!(
+            without_spare_capacity(Vec::with_capacity(8)),
+            Some(Vec::new())
+        );
+    }
+
+    #[test]
     fn paths_match_bytes() {
         let bytes = encode(
             &gradient(40, 24),
@@ -316,11 +363,6 @@ mod tests {
         );
         assert!(decode(&ImageInput::Bytes(&bytes), options(48)).is_some());
         assert!(decode(&ImageInput::Bytes(&bytes), options(47)).is_none());
-        let over_budget = BoundedDecodeOptions {
-            max_memory_bytes: 48 * 32 * PEAK_BYTES_PER_PIXEL - 1,
-            ..options(6000)
-        };
-        assert!(decode(&ImageInput::Bytes(&bytes), over_budget).is_none());
         assert!(
             decode(
                 &ImageInput::Bytes(b"\xFF\xD8\xFF\xE0garbage"),
@@ -334,5 +376,33 @@ mod tests {
             .write_to(&mut Cursor::new(&mut translucent), image::ImageFormat::Png)
             .unwrap();
         assert!(decode(&ImageInput::Bytes(&translucent), options(6000)).is_none());
+    }
+
+    #[test]
+    fn budgets_the_copy_of_byte_input() {
+        let bytes = encode(
+            &gradient(48, 32),
+            48,
+            32,
+            ExtendedColorType::Rgb8,
+            None,
+            None,
+        );
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("image.jpg");
+        std::fs::write(&path, &bytes).unwrap();
+        let path = ImageInput::Path(path.to_str().unwrap());
+        let within = |max_memory_bytes| BoundedDecodeOptions {
+            max_memory_bytes,
+            ..options(6000)
+        };
+        let pixel_budget = 48 * 32 * PEAK_BYTES_PER_PIXEL;
+        let byte_budget = pixel_budget + bytes.len() as u64;
+
+        assert!(decode(&path, within(pixel_budget)).is_some());
+        assert!(decode(&path, within(pixel_budget - 1)).is_none());
+        assert!(decode(&ImageInput::Bytes(&bytes), within(byte_budget)).is_some());
+        assert!(decode(&ImageInput::Bytes(&bytes), within(byte_budget - 1)).is_none());
+        assert!(decode(&ImageInput::Bytes(&bytes), within(bytes.len() as u64 - 1)).is_none());
     }
 }
