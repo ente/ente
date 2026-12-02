@@ -16,7 +16,6 @@ dependencies:
   audio_session: 0.2.2
   backup_exclusion:
     path: ../../packages/backup_exclusion
-  bip39: 1.0.6
   camera: 0.12.1
   collection: 1.19.1
   computer: # logged task name in verbose in fork

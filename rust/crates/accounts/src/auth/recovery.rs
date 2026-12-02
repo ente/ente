@@ -2,6 +2,7 @@ use bip39::{Language, Mnemonic};
 
 use ente_core::b64;
 use ente_core::crypto::{self, Key, SecretVec, secretbox};
+use sha2::{Digest, Sha256};
 
 use super::KeyAttributes;
 use crate::error::{Error, Result};
@@ -83,6 +84,12 @@ pub fn recovery_key_to_mnemonic(recovery_key: &[u8]) -> Result<String> {
         .map_err(|e| Error::InvalidKey(format!("recovery_key: {e}")))
 }
 
+pub fn verification_id(public_key_b64: &str) -> Result<String> {
+    let public_key =
+        b64::decode(public_key_b64).map_err(|e| Error::Decode(format!("public_key: {e}")))?;
+    recovery_key_to_mnemonic(&Sha256::digest(&public_key))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,5 +144,22 @@ mod tests {
                 .unwrap()
                 .as_slice()
         );
+    }
+
+    #[test]
+    fn test_verification_id_matches_mobile_words() {
+        assert_eq!(
+            verification_id("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap(),
+            "glide hover engage snow drip rebuild dust enhance emerge talk nothing paper donkey false impact grant ready earn vacant idle like twist drop planet"
+        );
+        assert_eq!(
+            verification_id("3+n1gk8n0mG5Sn9yIhq3ZoA9QK6t8u1nVqJgV4bWlHM=").unwrap(),
+            "rabbit payment asthma tag rug forward occur flame pool mixture achieve inquiry dream practice patient awake old sweet bid install hollow negative burger rescue"
+        );
+    }
+
+    #[test]
+    fn test_verification_id_rejects_invalid_base64() {
+        assert!(verification_id("not base64").is_err());
     }
 }

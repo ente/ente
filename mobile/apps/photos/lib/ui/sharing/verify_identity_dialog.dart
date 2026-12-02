@@ -1,7 +1,3 @@
-import "dart:convert";
-
-import 'package:bip39/bip39.dart' as bip39;
-import "package:crypto/crypto.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
@@ -10,6 +6,8 @@ import "package:flutter/services.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/services/account/user_service.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/recovery.dart"
+    as recovery;
 import 'package:photos/ui/components/buttons/button_widget.dart';
 import "package:photos/ui/components/models/button_type.dart";
 import "package:photos/utils/share_util.dart";
@@ -139,7 +137,7 @@ class _VerifyIdentitySheetContentState
 
   Widget _verificationIDSheetWidget(BuildContext context, String publicKey) {
     final colors = context.componentColors;
-    final String verificationID = _generateVerificationID(publicKey);
+    final String verificationID = recovery.verificationId(publicKey: publicKey);
 
     return GestureDetector(
       onTap: () => _shareVerificationID(context, verificationID),
@@ -181,17 +179,6 @@ class _VerifyIdentitySheetContentState
           : context.strings.shareTextConfirmOthersVerificationID(
               verificationID: verificationID,
             ),
-    );
-  }
-
-  String _generateVerificationID(String publicKey) {
-    final inputBytes = base64.decode(publicKey);
-    final shaValue = sha256.convert(inputBytes);
-    return bip39.generateMnemonic(
-      strength: 256,
-      randomBytes: (int size) {
-        return Uint8List.fromList(shaValue.bytes);
-      },
     );
   }
 }
