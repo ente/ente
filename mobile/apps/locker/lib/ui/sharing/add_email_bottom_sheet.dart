@@ -13,6 +13,8 @@ import "package:intl/intl.dart";
 import "package:locker/services/collections/collections_service.dart";
 import "package:locker/services/collections/models/collection.dart";
 import "package:locker/services/configuration.dart";
+import "package:locker/src/rust/third_party/ente_frb_lib/recovery.dart"
+    as recovery;
 import "package:locker/ui/components/custom_list_scrollbar.dart";
 import "package:locker/utils/collection_actions.dart";
 
@@ -196,6 +198,8 @@ class _AddEmailSheetState extends State<AddEmailSheet> {
                                 context,
                                 self: false,
                                 config: Configuration.instance,
+                                verificationId: (publicKey) => recovery
+                                    .verificationId(publicKey: publicKey),
                                 email: user.email,
                               );
                             },

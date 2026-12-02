@@ -5,6 +5,8 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/pages/settings_search_page.dart";
 import "package:flutter/material.dart";
 import "package:locker/services/configuration.dart";
+import "package:locker/src/rust/third_party/ente_frb_lib/recovery.dart"
+    as recovery;
 import "package:locker/ui/components/legacy_collections_trash_widget.dart";
 import "package:locker/ui/components/usage_card_widget.dart";
 import "package:locker/ui/settings/search/settings_search_registry.dart";
@@ -115,6 +117,8 @@ class DrawerPage extends StatelessWidget {
       context,
       self: true,
       config: Configuration.instance,
+      verificationId: (publicKey) =>
+          recovery.verificationId(publicKey: publicKey),
       title: context.strings.verifyIDLabel,
     );
   }

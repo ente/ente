@@ -1,7 +1,3 @@
-import "dart:convert";
-
-import 'package:bip39/bip39.dart' as bip39;
-import "package:crypto/crypto.dart";
 import "package:ente_accounts/services/user_service.dart";
 import "package:ente_configuration/base_configuration.dart";
 import "package:ente_sharing/components/gradient_button.dart";
@@ -19,6 +15,7 @@ Future<void> showVerifyIdentitySheet(
   required bool self,
   String email = '',
   required BaseConfiguration config,
+  required String Function(String publicKey) verificationId,
   String? title,
   Future<String?> Function(String)? lookupPublicKey,
 }) {
@@ -31,6 +28,7 @@ Future<void> showVerifyIdentitySheet(
       email: email,
       lookupPublicKey: lookupPublicKey,
       config: config,
+      verificationId: verificationId,
     ),
   );
 }
@@ -41,12 +39,14 @@ class VerifyIdentitySheet extends StatefulWidget {
 
   final bool self;
   final BaseConfiguration config;
+  final String Function(String publicKey) verificationId;
 
   VerifyIdentitySheet({
     super.key,
     required this.self,
     this.email = '',
     required this.config,
+    required this.verificationId,
     this.lookupPublicKey,
   }) {
     if (!self && email.isEmpty) {
@@ -139,7 +139,7 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
   Widget _verificationIDWidget(BuildContext context, String publicKey) {
     final colorScheme = getEnteColorScheme(context);
     final textTheme = getEnteTextTheme(context);
-    final String verificationID = _generateVerificationID(publicKey);
+    final String verificationID = widget.verificationId(publicKey);
     return GestureDetector(
       onTap: () async {
         if (verificationID.isEmpty) {
@@ -174,17 +174,6 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
           textAlign: TextAlign.justify,
         ),
       ),
-    );
-  }
-
-  String _generateVerificationID(String publicKey) {
-    final inputBytes = base64.decode(publicKey);
-    final shaValue = sha256.convert(inputBytes);
-    return bip39.generateMnemonic(
-      strength: 256,
-      randomBytes: (int size) {
-        return Uint8List.fromList(shaValue.bytes);
-      },
     );
   }
 }

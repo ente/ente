@@ -65,4 +65,6 @@ abstract interface class LegacyApi {
   Future<void> blockKitRecovery({required String kitId});
 
   Future<void> deleteKit({required String kitId});
+
+  String verificationId(String publicKey);
 }
