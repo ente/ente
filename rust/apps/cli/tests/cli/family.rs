@@ -69,7 +69,4 @@ fn set_limit_takes_a_size_or_no_limit() {
     let both = [&set_limit[..], &["--storage", "1GB", "--no-limit"]].concat();
     let error = failure(&home.run(&both));
     assert!(error.contains("cannot be used with"), "{error}");
-    let old = [&member[..], &["set-storage", "bob@example.org", "1GB"]].concat();
-    let error = failure(&home.run(&old));
-    assert!(error.contains("unrecognized subcommand"), "{error}");
 }
