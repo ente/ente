@@ -413,7 +413,7 @@ func (r *Repository) FinishRegistration(user *ente.User, friendlyName string, re
 	}
 
 	if session.UserID != user.ID {
-		err = stacktrace.Propagate(ente.ErrPermissionDenied, "session does not belong to user")
+		err = stacktrace.Propagate(ente.NewPermissionDeniedError("session does not belong to user"), "")
 		return
 	}
 

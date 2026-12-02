@@ -326,8 +326,11 @@ func TestPasskeyRegistrationErrorStatusCodes(t *testing.T) {
 
 	other := f.account("other@example.com")
 	challenge, session = f.begin(other)
+	logBuf.Reset()
 	resp = f.finish(a, []byte("wrong-user-cred"), challenge, session)
 	require.Equal(t, http.StatusForbidden, resp.Code, resp.Body.String())
+	require.Contains(t, logBuf.String(), "level=warning")
+	require.NotContains(t, logBuf.String(), "level=error")
 	f.counts(a, 0, 0)
 	f.counts(other, 0, 0)
 }
