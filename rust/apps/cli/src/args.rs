@@ -1284,7 +1284,7 @@ pub enum EmailMfaCommand {
     #[command(
         about = "Show whether email verification is enabled",
         after_long_help = "Checks the current setting on the server.
-JSON fields: emailMfaEnabled, canDisableEmailMfa (booleans)."
+JSON field: emailMfaEnabled (boolean)."
     )]
     Status,
     #[command(

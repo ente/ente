@@ -699,7 +699,7 @@ fn security_settings_and_email_change_across_processes() -> ente_test_support::T
 
         assert_eq!(
             home.json(&["account", "email-mfa", "status"]),
-            json!({"emailMfaEnabled": false, "canDisableEmailMfa": true})
+            json!({"emailMfaEnabled": false})
         );
         assert_eq!(
             home.json(&["account", "email-mfa", "enable"]),
@@ -846,7 +846,7 @@ fn interactive_prompts_from_creation_to_email_change() -> ente_test_support::Tes
         );
         assert_eq!(
             home.json(&["account", "email-mfa", "status"]),
-            json!({"emailMfaEnabled": false, "canDisableEmailMfa": true})
+            json!({"emailMfaEnabled": false})
         );
         assert_eq!(
             home.json(&["photos", "api", "/users/details/v2"])["email"],
@@ -947,7 +947,7 @@ fn accounts_without_srp_set_it_up_from_the_password() -> ente_test_support::Test
                 .spawn()
         };
         let status = ["account", "email-mfa", "status"];
-        let disabled = json!({"emailMfaEnabled": false, "canDisableEmailMfa": true});
+        let disabled = json!({"emailMfaEnabled": false});
 
         let (account, home) = logged_in("cli-no-srp-disable")?;
         let disable = ["account", "email-mfa", "disable", "--yes", "--no-input"];
@@ -963,10 +963,7 @@ fn accounts_without_srp_set_it_up_from_the_password() -> ente_test_support::Test
             error.contains("incorrect password; email verification is still enabled"),
             "{error}"
         );
-        assert_eq!(
-            home.json(&status),
-            json!({"emailMfaEnabled": true, "canDisableEmailMfa": false})
-        );
+        assert_eq!(home.json(&status), json!({"emailMfaEnabled": true}));
         assert_eq!(srp_rows(&account)?, "0");
         success(prompt(&home, &account, &[])?.wait_with_output()?);
         assert_eq!(home.json(&status), disabled);

@@ -473,7 +473,7 @@ pub async fn email_mfa(
             let status = security::get_email_mfa_status(&session).await?;
             return output::action(
                 options.json,
-                &json!({"emailMfaEnabled": status.enabled, "canDisableEmailMfa": status.can_disable}),
+                &json!({"emailMfaEnabled": status.enabled}),
                 if status.enabled {
                     "Email verification is enabled."
                 } else {

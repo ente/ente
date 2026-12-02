@@ -151,23 +151,22 @@ Prints `Logged out of Ente Auth for "alice@example.com".` Without `--app`, the C
 
 `list` and `session list` return arrays; the other commands return one object, except `family view`, which returns `null` outside a family. IDs are strings; timestamps are RFC 3339 strings in UTC; byte counts are integers.
 
-| Command                                      | Fields                                                                                                                            |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `list`, `view`, `switch`, `rename`           | `id`, `name`, `email`, `host`, `apps`, `selected`                                                                                 |
-| `login`, `create`                            | `account` (the fields of `view`), `app`                                                                                           |
-| `logout`                                     | `account`, `remoteLogout`, and `app` or `apps`                                                                                    |
-| `request-otp`                                | `email`, `host`, `app`, `purpose`                                                                                                 |
-| `token`                                      | `token`                                                                                                                           |
-| `recovery-key`                               | `recoveryKey`                                                                                                                     |
-| `totp setup`                                 | `secret`                                                                                                                          |
-| `totp status`, `totp enable`, `totp disable` | `totpEnabled`                                                                                                                     |
-| `email-mfa status`                           | `emailMfaEnabled`, `canDisableEmailMfa`                                                                                           |
-| `email-mfa enable`, `email-mfa disable`      | `emailMfaEnabled`                                                                                                                 |
-| `change-email`                               | `account` (the updated account, with the fields of `view`)                                                                        |
-| `session list`                               | `id`, `device`, `userAgent`, `ip`, `current`, `createdAt`, `lastUsedAt`                                                           |
-| `session revoke`                             | `app`, `session` (the revoked session, with the fields of `session list`)                                                         |
-| `family view`                                | `storageBytes`, `usedBytes`, `expiresAt`, `members` (`id`, `email`, `status`, `admin`, `usedBytes`, nullable `storageLimitBytes`) |
-| `family leave`                               | `left`                                                                                                                            |
+| Command                                                     | Fields                                                                                                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `list`, `view`, `switch`, `rename`                          | `id`, `name`, `email`, `host`, `apps`, `selected`                                                                                 |
+| `login`, `create`                                           | `account` (the fields of `view`), `app`                                                                                           |
+| `logout`                                                    | `account`, `remoteLogout`, and `app` or `apps`                                                                                    |
+| `request-otp`                                               | `email`, `host`, `app`, `purpose`                                                                                                 |
+| `token`                                                     | `token`                                                                                                                           |
+| `recovery-key`                                              | `recoveryKey`                                                                                                                     |
+| `totp setup`                                                | `secret`                                                                                                                          |
+| `totp status`, `totp enable`, `totp disable`                | `totpEnabled`                                                                                                                     |
+| `email-mfa status`, `email-mfa enable`, `email-mfa disable` | `emailMfaEnabled`                                                                                                                 |
+| `change-email`                                              | `account` (the updated account, with the fields of `view`)                                                                        |
+| `session list`                                              | `id`, `device`, `userAgent`, `ip`, `current`, `createdAt`, `lastUsedAt`                                                           |
+| `session revoke`                                            | `app`, `session` (the revoked session, with the fields of `session list`)                                                         |
+| `family view`                                               | `storageBytes`, `usedBytes`, `expiresAt`, `members` (`id`, `email`, `status`, `admin`, `usedBytes`, nullable `storageLimitBytes`) |
+| `family leave`                                              | `left`                                                                                                                            |
 
 `family create` and the `family member` commands return the same object as `family view`. A member's `status` is `admin`, `member` or `invited`.
 
