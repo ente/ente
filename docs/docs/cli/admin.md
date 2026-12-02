@@ -16,7 +16,7 @@ Storage  10 GB (10737418240 bytes)
 Expires  2027-01-05T10:12:00.000000Z
 ```
 
-A user is selected by email or numeric ID. `ente admin user list --account home-server` lists users in creation order, 100 at a time; add `--all` for every user, or `--since 2026-01-01` for users created after a date.
+A user is selected by email or numeric ID. `ente admin user list --account home-server` lists users in creation order, 100 at a time; add `--all` for every user, or `--since 2026-01-01` for users created after the start of that day (in your computer's time zone by default; you can specify a full RFC 3339 date with a timezone if needed too). To see only newer users later, pass the last `createdAt` you saw.
 
 ## Change a free subscription
 
@@ -32,7 +32,7 @@ Expires: 2027-01-05T10:12:00.000000Z -> 2126-10-22T09:00:00.000000Z
 Update subscription for alice@example.com (1580559962386438) on https://api.example.org as admin@example.org (3)? [y/N]
 ```
 
-Sizes accept MB, GB and TB with fractions. Dates accept `YYYY-MM-DD` or an RFC 3339 timestamp with a timezone. Paid plans are rejected.
+Sizes accept MB, GB and TB with fractions. Dates accept `YYYY-MM-DD` (00:00 local time at the start of that date), a local time such as `2027-12-31T18:00`, or an RFC 3339 timestamp with a timezone. Paid plans are rejected.
 
 ## Reset a login factor
 

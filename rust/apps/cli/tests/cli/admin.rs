@@ -65,10 +65,40 @@ fn admin_list_and_app_selection() {
         .with_body(r#"{"users":[]}"#)
         .create();
     assert_eq!(
-        home.json(&["admin", "user", "list", "--since", "2030-01-01"]),
+        home.json(&["admin", "user", "list", "--since", "2030-01-01T00:00:00Z"]),
         json!([])
     );
     since.assert();
+    #[cfg(unix)]
+    for (zone, since, start) in [
+        ("Asia/Kolkata", "2030-01-01", "2029-12-31T18:30:00Z"),
+        ("Asia/Kolkata", "2030-01-01T05:30", "2030-01-01T00:00:00Z"),
+        (
+            "America/New_York",
+            "2024-03-10T02:30",
+            "2024-03-10T07:30:00Z",
+        ),
+        (
+            "Australia/Lord_Howe",
+            "2024-10-06T02:15",
+            "2024-10-05T15:45:00Z",
+        ),
+    ] {
+        let start = chrono::DateTime::parse_from_rfc3339(start)
+            .unwrap()
+            .timestamp_micros()
+            .to_string();
+        let local = server
+            .mock("GET", "/admin/users")
+            .match_query(Matcher::UrlEncoded("sinceTime".into(), start))
+            .with_body(r#"{"users":[]}"#)
+            .expect(1)
+            .create();
+        let list = ["admin", "user", "list", "--since", since];
+        success(home.command(&list).env("TZ", zone).output().unwrap());
+        local.assert();
+        local.remove();
+    }
     for (apps, explicit, expected) in [
         (vec!["auth"], None, "auth"),
         (vec!["locker"], None, "locker"),
@@ -161,7 +191,7 @@ fn admin_security_mutations_require_confirmation_and_use_resolved_target() {
 fn admin_subscription_uses_one_snapshot_and_preserves_other_fields() {
     for flags in [
         vec!["--storage", "1.5gb"],
-        vec!["--expires", "2031-01-01"],
+        vec!["--expires", "2031-01-01T00:00:00Z"],
         vec!["--no-limit"],
     ] {
         let mut server = Server::new();
