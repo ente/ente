@@ -53,7 +53,7 @@ class MapTileCache implements MapCachingProvider {
 }
 
 class MapTileClient extends BaseClient {
-  MapTileClient([Client? inner])
+  MapTileClient([Client? inner, this._now = DateTime.now])
     : _inner =
           inner ??
           IOClient(
@@ -64,7 +64,9 @@ class MapTileClient extends BaseClient {
   static const _maxActive = 6;
 
   final Client _inner;
+  final DateTime Function() _now;
   final _waiting = Queue<Completer<void>>();
+  final _rateLimits = <String, _TileRateLimit>{};
   var _active = 0;
 
   @override
@@ -106,6 +108,10 @@ class MapTileClient extends BaseClient {
         ? ClientException("Tile request stalled", request.url)
         : error;
     try {
+      final host = request.url.host;
+      final limit = _rateLimits[host];
+      if (limit != null && limit.until.isAfter(_now())) throw limit;
+
       final guarded =
           AbortableStreamedRequest(
               request.method,
@@ -125,6 +131,16 @@ class MapTileClient extends BaseClient {
         onDone: guarded.sink.close,
       );
       final response = await _inner.send(guarded);
+      if (response.statusCode == 429) {
+        final latest = _TileRateLimit.fromHeader(
+          response.headers["retry-after"],
+          _now(),
+        );
+        final existing = _rateLimits[host];
+        if (existing == null || latest.until.isAfter(existing.until)) {
+          _rateLimits[host] = latest;
+        }
+      }
       final head = <int>[];
       return StreamedResponse(
         response.stream.transform(
@@ -144,7 +160,7 @@ class MapTileClient extends BaseClient {
               timer.cancel();
               release();
               if (response.statusCode == 429) {
-                sink.addError(_TileRateLimit(response.headers["retry-after"]));
+                sink.addError(_rateLimits[host]!);
               } else if (const {403, 404, 410}.contains(response.statusCode)) {
                 sink.addError(
                   NetworkImageLoadException(
@@ -180,43 +196,55 @@ bool _isOnePixelPng(List<int> bytes) =>
     String.fromCharCodes(bytes, 12, 16) == "IHDR" &&
     bytes.getRange(16, 24).join() == "00010001";
 
-final _tileAttempts = Expando<int>();
+final _tileRetries = Expando<({int attempt, Timer timer})>();
 final _emptyTiles = Expando<ImageInfo>();
 
 class _TileRateLimit implements Exception {
-  const _TileRateLimit(this.retryAfter);
-  final String? retryAfter;
+  const _TileRateLimit(this.until);
+  final DateTime until;
+
+  factory _TileRateLimit.fromHeader(String? header, DateTime now) {
+    final value = header ?? "";
+    final seconds = int.tryParse(value);
+    if (seconds != null && seconds >= 0) {
+      return _TileRateLimit(now.add(Duration(seconds: seconds)));
+    }
+    try {
+      return _TileRateLimit(HttpDate.parse(value));
+    } on HttpException {
+      return _TileRateLimit(now.add(const Duration(seconds: 30)));
+    }
+  }
 }
 
 Duration? mapTileRetryDelay(Object? error, int attempt) {
   if (error case NetworkImageLoadException(statusCode: 403 || 404 || 410)) {
     return null;
   }
-  final backoff = const [0, 1, 2, 4, 8, 16, 30][min(attempt, 6)];
+  final backoff = Duration(seconds: min(1 << min(attempt, 9), 300));
   if (error is _TileRateLimit) {
-    final value = error.retryAfter ?? "";
-    final seconds = int.tryParse(value);
-    if (seconds != null && seconds >= 0) {
-      return Duration(seconds: max(backoff, seconds));
-    }
-    try {
-      final delay = HttpDate.parse(value).difference(DateTime.now());
-      if (delay > Duration(seconds: backoff)) return delay;
-    } on HttpException {
-      return const Duration(seconds: 30);
-    }
+    final delay = error.until.difference(DateTime.now());
+    if (delay > backoff) return delay;
   }
-  return Duration(seconds: backoff);
+  return backoff;
 }
 
 void _retryTile(TileImage tile, [Object? error, StackTrace? stackTrace]) {
-  final attempt = _tileAttempts[tile] ?? 0;
+  final previous = _tileRetries[tile];
+  final attempt = previous?.attempt ?? 0;
   final delay = mapTileRetryDelay(error, attempt);
   if (delay == null) return;
-  _tileAttempts[tile] = attempt + 1;
-  final timer = Timer(delay, tile.load);
-  if (error is _TileRateLimit) {
-    unawaited(tile.cancelLoading.future.then((_) => timer.cancel()));
+  final timer = Timer(delay, () async {
+    final binding = WidgetsBinding.instance;
+    if (!binding.framesEnabled) await binding.endOfFrame;
+    tile.load();
+  });
+  previous?.timer.cancel();
+  _tileRetries[tile] = (attempt: attempt + 1, timer: timer);
+  if (previous == null) {
+    unawaited(
+      tile.cancelLoading.future.then((_) => _tileRetries[tile]?.timer.cancel()),
+    );
   }
 }
 
@@ -253,15 +281,17 @@ class MapAttributionOptions {
 }
 
 class OSMTileLayer extends StatelessWidget {
-  const OSMTileLayer({this.dark = false, super.key});
+  const OSMTileLayer({this.dark = false, this.tileProvider, super.key});
 
   final bool dark;
+  final TileProvider? tileProvider;
 
   @override
   Widget build(BuildContext context) {
+    if (!TickerMode.valuesOf(context).enabled) return const SizedBox.shrink();
     final tiles = TileLayer(
       urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      tileProvider: _tileProvider,
+      tileProvider: tileProvider ?? _tileProvider,
       tileUpdateTransformer: TileUpdateTransformers.throttle(
         const Duration(milliseconds: 100),
       ),
