@@ -4,7 +4,7 @@ struct NotificationPermissionContext: View {
     @ObservedObject var notifications = ResponseNotifications.shared
 
     var body: some View {
-        ScrollView {
+        SheetScrollView {
             VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
                 VStack(alignment: .leading, spacing: EnsuSpacing.sm) {
                     Text("Let Ensu notify you").font(EnsuTypography.h3)
@@ -41,7 +41,8 @@ struct NotificationPermissionContext: View {
             .padding(EnsuSpacing.lg)
         }
         .background(EnsuColor.backgroundBase)
-        .presentationDetents([.large])
+        .sheetPage(navigationBar: false)
+        .contentSizedSheet()
         .presentationDragIndicator(.visible)
         .onAppear { notifications.didShowPermissionContext() }
     }

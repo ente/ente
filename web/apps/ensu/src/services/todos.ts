@@ -60,23 +60,30 @@ export const watchTodos = <T>(
     let disposed = false;
     let revision = 0;
     let stop: UnlistenFn | undefined;
+    let latestRefresh = Promise.resolve();
     const refresh = () => {
-        if (disposed) return;
+        if (disposed) return Promise.resolve();
         const requestRevision = ++revision;
-        void query()
+        const read = query()
             .then((value) => {
                 if (!disposed && requestRevision === revision) onLoad(value);
             })
             .catch((error: unknown) => {
                 if (!disposed && requestRevision === revision) onError(error);
             });
+        latestRefresh = read.then(() =>
+            !disposed && requestRevision !== revision
+                ? latestRefresh
+                : undefined,
+        );
+        return latestRefresh;
     };
-    refresh();
+    void refresh();
     void subscribe(refresh)
         .then((unlisten) => {
             stop = unlisten;
             if (disposed) stop();
-            else refresh();
+            else void refresh();
         })
         .catch((error: unknown) => {
             if (!disposed) onError(error);
