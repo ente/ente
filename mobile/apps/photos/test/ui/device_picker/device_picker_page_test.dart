@@ -180,14 +180,21 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   }
 
-  List<MethodCall> capturePickerResults(WidgetTester tester) {
+  List<MethodCall> capturePickerResults(
+    WidgetTester tester, {
+    PlatformException? firstFailure,
+  }) {
     final paths = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _NoLocalDatabase();
     addTearDown(() => PathProviderPlatform.instance = paths);
     final calls = <MethodCall>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('media_extension'),
-      (call) async => calls.add(call),
+      (call) async {
+        calls.add(call);
+        if (calls.length == 1 && firstFailure != null) throw firstFailure;
+        return null;
+      },
     );
     return calls;
   }
@@ -272,25 +279,18 @@ void main() {
   testWidgets(
     'external picker prepares inside Add and recovers from a handoff failure',
     (tester) async {
-      final calls = capturePickerResults(tester);
+      final calls = capturePickerResults(
+        tester,
+        firstFailure: PlatformException(code: 'setResults-args'),
+      );
       final path = Completer<void>();
       pendingPickerUri = path;
-      var failResult = true;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('media_extension'),
-        (call) async {
-          calls.add(call);
-          if (failResult) throw PlatformException(code: 'setResults-args');
-          return null;
-        },
-      );
       await mount(
         tester,
         picker: const ExternalMediaPickerPage(requestedType: MediaType.image),
       );
-      final addButton = find.byType(PickerAddButton);
       final progress = find.descendant(
-        of: addButton,
+        of: find.byType(PickerAddButton),
         matching: find.byType(LinearProgressIndicator),
       );
 
@@ -305,12 +305,11 @@ void main() {
 
       path.complete();
       await _settleImages(tester);
-      expect(calls.single.method, 'setResult');
+      expect(calls, hasLength(1));
       expect(find.text('Something went wrong'), findsOneWidget);
       expect(progress, findsNothing);
       expect(find.text('Add selected'), findsOneWidget);
 
-      failResult = false;
       await tester.tap(find.text('Add selected'));
       await _settleImages(tester);
       expect(calls.map((call) => call.method), ['setResult', 'setResult']);
@@ -365,16 +364,12 @@ void main() {
       final bar = find.byType(LinearProgressIndicator);
       final paragraph = tester.renderObject<RenderParagraph>(label);
       final text = tester.widget<Text>(label).data!;
+      final surface = find.descendant(
+        of: button,
+        matching: find.byType(AnimatedContainer),
+      );
       final buttonBackground =
-          tester
-                  .widget<AnimatedContainer>(
-                    find.descendant(
-                      of: button,
-                      matching: find.byType(AnimatedContainer),
-                    ),
-                  )
-                  .decoration!
-              as BoxDecoration;
+          tester.widget<AnimatedContainer>(surface).decoration as BoxDecoration;
       final luminances = [
         buttonBackground.color!.computeLuminance(),
         tester.widget<LinearProgressIndicator>(bar).color!.computeLuminance(),

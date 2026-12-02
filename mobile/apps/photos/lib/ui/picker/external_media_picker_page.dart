@@ -1041,8 +1041,8 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
       }
     }
 
-    final uris = <String>[];
     try {
+      final List<String> uris;
       final device = widget.local?.model;
       if (device != null) {
         final localUris = await _localPickerUris(
@@ -1050,10 +1050,10 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
           selectedFiles,
           prepareFile,
         );
-        if (!isCurrent()) return;
-        if (localUris == null) return;
-        uris.addAll(localUris);
+        if (!isCurrent() || localUris == null) return;
+        uris = localUris;
       } else {
+        uris = [];
         for (final (index, file) in selectedFiles.indexed) {
           final uri =
               await prepareFile(
@@ -1661,19 +1661,16 @@ class _PickerActionBarState extends State<_PickerActionBar>
         final progress = widget.preparationProgress?.value;
         final percentage = progress?.percentage;
         final strings = context.strings;
-        String? progressLabel;
-        if (progress != null) {
-          if (!progress.downloading) {
-            progressLabel = strings.pleaseWait;
-          } else if (progress.fileCount > 1) {
-            progressLabel =
-                "${strings.downloading} (${progress.fileNumber}/${progress.fileCount})";
-          } else {
-            progressLabel = percentage == null
-                ? strings.downloading
-                : strings.downloadingProgress(percentage: percentage);
-          }
-        }
+        final progressLabel = switch (progress) {
+          null => null,
+          final status when !status.downloading => strings.pleaseWait,
+          final status when status.fileCount > 1 =>
+            "${strings.downloading} (${status.fileNumber}/${status.fileCount})",
+          _ when percentage != null => strings.downloadingProgress(
+            percentage: percentage,
+          ),
+          _ => strings.downloading,
+        };
         final bar = AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
           child: selectedCount == 0
