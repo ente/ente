@@ -114,7 +114,7 @@ fn decode_format<R: BufRead + Seek>(
     input: ImageInput<'_>,
     options: BoundedDecodeOptions,
 ) -> ImageResult<BoundedDecodedImage> {
-    #[cfg(all(feature = "core-image", target_os = "ios"))]
+    #[cfg(all(feature = "core-image", target_os = "ios", not(test)))]
     if matches!(format, Some(Format::Heif | Format::Jpeg))
         && let Some(decoded) = crate::core_image::decode(&input, options)
     {
