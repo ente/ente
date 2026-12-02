@@ -593,12 +593,16 @@ class PickerAddButton extends StatelessWidget {
     required this.isDisabled,
     required this.onTap,
     this.label,
+    this.progressLabel,
+    this.progress,
     super.key,
   });
 
   final bool isDisabled;
   final Future<void> Function() onTap;
   final String? label;
+  final String? progressLabel;
+  final double? progress;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -612,11 +616,35 @@ class PickerAddButton extends StatelessWidget {
           Spacing.xl,
           Spacing.sm,
         ),
-        child: ButtonComponent(
-          label: label ?? context.strings.addSelected,
-          isDisabled: isDisabled,
-          onTap: onTap,
-          shouldShowSuccessState: false,
+        child: Stack(
+          children: [
+            ButtonComponent(
+              label: progressLabel ?? label ?? context.strings.addSelected,
+              variant: progressLabel == null
+                  ? ButtonComponentVariant.primary
+                  : ButtonComponentVariant.neutral,
+              isDisabled: isDisabled && progressLabel == null,
+              isBusy: progressLabel != null,
+              onTap: onTap,
+              shouldSurfaceExecutionStates: progressLabel == null,
+              shouldShowSuccessState: false,
+            ),
+            if (progressLabel != null)
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(Radii.button),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: Spacing.xs,
+                      color: context.componentColors.primaryDark,
+                      backgroundColor: Colors.transparent,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     ),

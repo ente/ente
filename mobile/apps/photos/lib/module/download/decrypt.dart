@@ -28,6 +28,7 @@ String getEncryptedFilePath(EnteFile file) =>
 Future<File?> _downloadAndDecryptPublicFile(
   EnteFile file, {
   ProgressCallback? progressCallback,
+  void Function()? onDownloadComplete,
 }) async {
   final logPrefix = 'Public File-${file.uploadedFileID}:';
   _logger.info(
@@ -68,6 +69,7 @@ Future<File?> _downloadAndDecryptPublicFile(
       _logger.warning('$logPrefix download failed ${response.toString()}');
       return null;
     }
+    onDownloadComplete?.call();
 
     final sizeInBytes = file.fileSize!;
     final fakeProgress = file.fileType == FileType.video
@@ -114,6 +116,7 @@ Future<File?> _downloadAndDecryptPublicFile(
 Future<File?> downloadAndDecrypt(
   EnteFile file, {
   ProgressCallback? progressCallback,
+  void Function()? onDownloadComplete,
   bool forceResumableDownload = false,
   bool throwOnFailure = false,
 }) async {
@@ -121,6 +124,7 @@ Future<File?> downloadAndDecrypt(
     return _downloadAndDecryptPublicFile(
       file,
       progressCallback: progressCallback,
+      onDownloadComplete: onDownloadComplete,
     );
   }
 
@@ -180,6 +184,7 @@ Future<File?> downloadAndDecrypt(
         return null;
       }
     }
+    onDownloadComplete?.call();
 
     final sizeInBytes = file.fileSize ?? await encryptedFile.length();
     final elapsedSeconds =

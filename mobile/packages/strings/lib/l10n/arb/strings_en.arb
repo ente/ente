@@ -3344,6 +3344,15 @@
   "@pleaseWait": {
     "description": "Please wait message"
   },
+  "pickerDownloadingItem": "Downloading {current} of {total}",
+  "@pickerDownloadingItem": {
+    "description": "Shows which selected item is downloading before it can be attached in another app",
+    "placeholders": {
+      "current": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "pickerPreparing": "Preparing...",
   "pleaseWaitDeletingAlbum": "Please wait, deleting album",
   "pleaseWaitForSometimeBeforeRetrying": "Please wait for sometime before retrying",
   "pleaseWaitThisWillTakeAWhile": "Please wait, this will take a while.",

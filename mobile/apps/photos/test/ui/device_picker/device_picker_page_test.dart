@@ -5,6 +5,7 @@ import "package:dio/dio.dart";
 import "package:ente_components/components/buttons/button_component.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
+import "package:flutter/rendering.dart" show RenderParagraph;
 import "package:flutter/services.dart";
 import "package:flutter_easyloading/flutter_easyloading.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -43,6 +44,7 @@ void main() {
   late FakeDeviceLibrary library;
   late Future<List<AssetEntity>?> result;
   var firstPhotoTrashed = false;
+  Completer<void>? pendingPickerUri;
 
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
@@ -78,6 +80,9 @@ void main() {
           (call) async {
             final args = call.arguments;
             final id = args is Map ? args['id'] as String? : null;
+            if (call.method == 'getMediaUrl' && pendingPickerUri != null) {
+              await pendingPickerUri!.future;
+            }
             if (call.method == 'getAssetPathList') {
               expect((args as Map)['type'], RequestType.image.value);
             }
@@ -110,6 +115,7 @@ void main() {
 
   setUp(() async {
     firstPhotoTrashed = false;
+    pendingPickerUri = null;
     await localSettings.setGalleryLayoutType(GalleryLayoutType.grid);
     await localSettings.setPhotoGridSize(5);
     await localSettings.setAppMode(AppMode.localGallery);
@@ -262,6 +268,142 @@ void main() {
       ]);
     },
   );
+
+  testWidgets(
+    'external picker prepares inside Add and recovers from a handoff failure',
+    (tester) async {
+      final calls = capturePickerResults(tester);
+      final path = Completer<void>();
+      pendingPickerUri = path;
+      var failResult = true;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('media_extension'),
+        (call) async {
+          calls.add(call);
+          if (failResult) throw PlatformException(code: 'setResults-args');
+          return null;
+        },
+      );
+      await mount(
+        tester,
+        picker: const ExternalMediaPickerPage(requestedType: MediaType.image),
+      );
+      final addButton = find.byType(PickerAddButton);
+      final progress = find.descendant(
+        of: addButton,
+        matching: find.byType(LinearProgressIndicator),
+      );
+
+      await tester.tap(find.byType(GalleryFileWidget).first);
+      await tester.pump();
+      await tester.tap(find.text('Add selected'));
+      await tester.pump();
+      expect(progress, findsNothing);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Preparing...'), findsOneWidget);
+      expect(tester.widget<LinearProgressIndicator>(progress).value, isNull);
+
+      path.complete();
+      await _settleImages(tester);
+      expect(calls.single.method, 'setResult');
+      expect(find.text('Something went wrong'), findsOneWidget);
+      expect(progress, findsNothing);
+      expect(find.text('Add selected'), findsOneWidget);
+
+      failResult = false;
+      await tester.tap(find.text('Add selected'));
+      await _settleImages(tester);
+      expect(calls.map((call) => call.method), ['setResult', 'setResult']);
+      await EasyLoading.dismiss(animation: false);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('picker progress fits large text in light and dark themes', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    var tapCount = 0;
+
+    for (final (theme, locale) in [
+      (lightThemeData, const Locale('de')),
+      (darkThemeData, const Locale('ar')),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          locale: locale,
+          localizationsDelegates: StringsLocalizations.localizationsDelegates,
+          supportedLocales: StringsLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            bottomNavigationBar: Builder(
+              builder: (context) => PickerAddButton(
+                isDisabled: true,
+                progress: 0.58,
+                progressLabel: context.strings.downloadingProgress(
+                  percentage: 58,
+                ),
+                onTap: () async => tapCount++,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.byType(ButtonComponent);
+      final label = find.descendant(of: button, matching: find.byType(Text));
+      final bar = find.byType(LinearProgressIndicator);
+      final paragraph = tester.renderObject<RenderParagraph>(label);
+      final text = tester.widget<Text>(label).data!;
+      final buttonBackground =
+          tester
+                  .widget<AnimatedContainer>(
+                    find.descendant(
+                      of: button,
+                      matching: find.byType(AnimatedContainer),
+                    ),
+                  )
+                  .decoration!
+              as BoxDecoration;
+      final luminances = [
+        buttonBackground.color!.computeLuminance(),
+        tester.widget<LinearProgressIndicator>(bar).color!.computeLuminance(),
+      ]..sort();
+      expect(
+        (luminances.last + 0.05) / (luminances.first + 0.05),
+        greaterThanOrEqualTo(3),
+        reason: locale.languageCode,
+      );
+      expect(paragraph.didExceedMaxLines, isFalse, reason: locale.languageCode);
+      final textBoxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: text.length),
+      );
+      expect(
+        textBoxes.every(
+          (box) => box.left >= -0.5 && box.right <= paragraph.size.width + 0.5,
+        ),
+        isTrue,
+        reason: locale.languageCode,
+      );
+      expect(tester.getRect(button).contains(tester.getCenter(bar)), isTrue);
+      expect(
+        tester.getBottomLeft(label).dy,
+        lessThan(tester.getTopLeft(bar).dy),
+      );
+      await tester.tap(button);
+    }
+    expect(tapCount, 0);
+  });
 
   testWidgets('Device shares and submits the external picker selection', (
     tester,
