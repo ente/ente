@@ -309,6 +309,62 @@ fn unreadable_discover_data_is_downloaded_again() {
 }
 
 #[test]
+fn an_emptied_discover_store_is_downloaded_again() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let album_key = Key::generate();
+    let key = Key::generate();
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "Trips", &album_key)]}).to_string())
+        .create();
+    page(
+        &mut server,
+        1,
+        0,
+        json!([library_file(1, &album_key, &key)]),
+        false,
+    )
+    .create();
+    page(&mut server, 1, 10, json!([]), false).create();
+    let consent = consent(&mut server, true, 2);
+    let first = statuses(&mut server, 0, &[status(1, 1, false)], 2);
+    let download = server
+        .mock("POST", "/files/data/fetch")
+        .match_body(Matcher::Json(json!({"fileIDs": [1], "type": "mldata"})))
+        .with_body(json!({"data": [sealed(1, &key, &matching_only("Receipts"))]}).to_string())
+        .expect(2)
+        .create();
+    let receipts = json!([{"name": "Receipts", "fileCount": 1}]);
+
+    assert_eq!(home.json(&["photos", "discover", "list"]), receipts);
+    let directory = ml_directory(&home);
+    for journal in ["ml.db-wal", "ml.db-shm"] {
+        let _ = fs::remove_file(directory.join(journal));
+    }
+    fs::write(directory.join("ml.db"), b"").unwrap();
+
+    let error = failure(&home.run(&["--offline", "photos", "discover", "list"]));
+    assert!(
+        error.contains(
+            "cannot open the local Discover data; run the command online to download it again"
+        ),
+        "{error}"
+    );
+    let replaced = success(home.run(&["photos", "discover", "list", "--json"]));
+    assert!(String::from_utf8_lossy(&replaced.stderr).contains("downloading it again"));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&replaced.stdout).unwrap(),
+        receipts
+    );
+    consent.assert();
+    first.assert();
+    download.assert();
+}
+
+#[test]
 fn discover_categories_are_checked_before_storage_or_network() {
     let home = TestHome::new();
 

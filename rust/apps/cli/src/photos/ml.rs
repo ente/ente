@@ -92,7 +92,7 @@ impl Cache {
         let store_path = directory.join(STORE);
         let bookkeeping_path = directory.join(BOOKKEEPING);
         ensure!(
-            store_path.exists() == bookkeeping_path.exists(),
+            has_data(&store_path) == bookkeeping_path.exists(),
             "the local Discover data is incomplete"
         );
         home::create(directory)
@@ -316,6 +316,10 @@ pub fn report_missing(missing: usize, options: &Options) -> bool {
         }
     }
     missing > 0
+}
+
+fn has_data(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|metadata| metadata.len() > 0)
 }
 
 fn embedding_values(data: &MlData) -> usize {
