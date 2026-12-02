@@ -1,8 +1,7 @@
 use bip39::{Language, Mnemonic};
 
 use ente_core::b64;
-use ente_core::crypto::{self, Key, SecretVec, secretbox};
-use sha2::{Digest, Sha256};
+use ente_core::crypto::{self, Key, SecretVec, hash, secretbox};
 
 use super::KeyAttributes;
 use crate::error::{Error, Result};
@@ -87,7 +86,7 @@ pub fn recovery_key_to_mnemonic(recovery_key: &[u8]) -> Result<String> {
 pub fn verification_id(public_key_b64: &str) -> Result<String> {
     let public_key =
         b64::decode(public_key_b64).map_err(|e| Error::Decode(format!("public_key: {e}")))?;
-    recovery_key_to_mnemonic(&Sha256::digest(&public_key))
+    recovery_key_to_mnemonic(&hash::sha256(&public_key))
 }
 
 #[cfg(test)]
