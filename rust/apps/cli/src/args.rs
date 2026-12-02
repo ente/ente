@@ -653,7 +653,7 @@ createdAt, updatedAt (RFC3339 timestamp strings).
 Nullable fields: modifiedAt (RFC3339 string); location ({latitude, longitude}, numbers);
 caption, hash, dateTime, offsetTime, visibility (strings); durationSeconds, width, height, sizeBytes (integers).
 dateTime and offsetTime retain the stored metadata strings. sizeBytes is the stored size reported by the server.
-The photo's time is dateTime when recorded, otherwise createdAt in this computer's time zone. Filters, sorting and plain output use it.
+A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone. --since, --before, --sort date and the DATE column use it.
 hash comes from Ente's stored metadata. For Live Photos, it can contain the image and video hashes separated by a colon.";
 
 #[derive(Subcommand)]
@@ -744,16 +744,16 @@ pub struct FileQuery {
         long,
         value_name = "WHEN",
         value_parser = crate::dates::parse_photo_time,
-        help = "Include files created on or after this date or time",
-        long_help = "Include files created on or after this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares the photo's time."
+        help = "Include files dated on or after this date or time",
+        long_help = "Include files dated on or after this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares the file's date."
     )]
     pub since: Option<i64>,
     #[arg(
         long,
         value_name = "WHEN",
         value_parser = crate::dates::parse_photo_time,
-        help = "Include files created before this date or time",
-        long_help = "Include files created before this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares the photo's time."
+        help = "Include files dated before this date or time",
+        long_help = "Include files dated before this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares the file's date."
     )]
     pub before: Option<i64>,
     #[arg(
@@ -838,8 +838,8 @@ pub struct FileQuery {
         long,
         value_enum,
         value_name = "ORDER",
-        help = "Sort by creation time or size instead of ID",
-        long_help = "Sort by the photo's time, newest first, or by sizeBytes, largest first. Files with an unknown size sort as the smallest. Ties keep ID order."
+        help = "Sort by date or size instead of ID",
+        long_help = "Sort by date, newest first, or by sizeBytes, largest first. Files with an unknown size sort as the smallest. Ties keep ID order."
     )]
     pub sort: Option<FileSort>,
     #[arg(long, requires = "sort", help = "Reverse the --sort order")]
@@ -924,7 +924,8 @@ pub enum FileType {
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum FileSort {
-    Created,
+    #[value(alias = "created")]
+    Date,
     Size,
 }
 

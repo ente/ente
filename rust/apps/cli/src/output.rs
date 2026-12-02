@@ -438,7 +438,7 @@ pub fn files(
         files,
         args,
         as_json,
-        ["ID", "NAME", "TYPE", "CREATED", "SIZE", "ALBUMS"],
+        ["ID", "NAME", "TYPE", "DATE", "SIZE", "ALBUMS"],
         "No files.",
         |file| {
             [
@@ -618,13 +618,19 @@ pub fn file(file: &FileView) -> Result<()> {
             "Visibility",
             file.visibility.unwrap_or("unavailable").to_owned(),
         ),
-        ("Created", file.photo_time.clone()),
+        ("Date", file.photo_time.clone()),
+    ];
+    if let Some(offset) = &file.offset_time {
+        fields.push(("UTC offset", escape_controls(offset)));
+    }
+    fields.extend([
+        ("Created", file.created_at.clone()),
         ("Modified", file.modified_at.clone().unwrap_or_default()),
         ("Updated", file.updated_at.clone()),
         ("Owner", file.owner_id.clone()),
         ("Albums", file.album_ids.join(", ")),
         ("ID", file.id.clone()),
-    ];
+    ]);
     for (label, value) in [
         ("Caption", file.caption.as_deref().map(escape_controls)),
         (
@@ -632,10 +638,6 @@ pub fn file(file: &FileView) -> Result<()> {
             file.location
                 .as_ref()
                 .map(|l| format!("{}, {}", l.latitude, l.longitude)),
-        ),
-        (
-            "UTC offset",
-            file.offset_time.as_deref().map(escape_controls),
         ),
         ("Duration", file.duration_seconds.map(|s| format!("{s} s"))),
         ("Width", file.width.map(|w| w.to_string())),

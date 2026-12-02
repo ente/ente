@@ -555,7 +555,7 @@ fn contains_words(file: &File, text: &str) -> bool {
 
 fn compare(sort: FileSort, reverse: bool, a: &SortKey, b: &SortKey) -> Ordering {
     let newest_or_largest_first = match sort {
-        FileSort::Created => b.photo_time.cmp(&a.photo_time),
+        FileSort::Date => b.photo_time.cmp(&a.photo_time),
         FileSort::Size => b.size.cmp(&a.size),
     };
     if reverse {
