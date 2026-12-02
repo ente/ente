@@ -44,6 +44,7 @@ async fn run(museum: &Museum) -> TestResult {
         panic!("expected one change, got {}", page.changes.len());
     };
     assert_eq!((change.file_id, change.deleted), (indexed, false));
+    assert!(change.size > 0);
     assert_eq!(page.cursor, change.updated_at);
 
     let fetched = ml_data::fetch(&session, &[indexed, pending]).await?;

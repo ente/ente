@@ -1,0 +1,1 @@
+- Browse your files by Discover category, such as screenshots or receipts, with `photos discover list`, and filter `photos file list` by `--discover`.

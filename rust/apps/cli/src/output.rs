@@ -180,6 +180,19 @@ impl PersonView {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CategoryView {
+    name: &'static str,
+    pub file_count: usize,
+}
+
+impl CategoryView {
+    pub fn new(name: &'static str, file_count: usize) -> Self {
+        Self { name, file_count }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CityView {
     name: String,
     country: String,
@@ -531,6 +544,21 @@ pub fn people(
                 if person.hidden { "yes" } else { "no" }.to_owned(),
             ]
         },
+    )
+}
+
+pub fn categories(
+    categories: impl Iterator<Item = CategoryView>,
+    args: &ListArgs,
+    as_json: bool,
+) -> Result<()> {
+    list(
+        categories.map(Ok),
+        args,
+        as_json,
+        ["CATEGORY", "FILES"],
+        "No Discover categories.",
+        |category| [category.name.to_owned(), category.file_count.to_string()],
     )
 }
 
