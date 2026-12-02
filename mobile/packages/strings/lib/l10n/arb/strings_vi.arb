@@ -991,7 +991,7 @@
   "reviewChoices": "Xem lại các lựa chọn",
   "photosApproved": "Ảnh đã được duyệt",
   "photosRejected": "Ảnh bị từ chối",
-  "photosReviewed": "Ảnh đã xem xét",
+  "photosReviewed": "Ảnh đã được xem xét",
   "continueReview": "Tiếp tục xem xét",
   "approvePhotosQuestion": "Phê duyệt {count, plural, other{{count} ảnh}}?",
   "approvePhotos": "Phê duyệt {count, plural, other{{count} ảnh}}",
