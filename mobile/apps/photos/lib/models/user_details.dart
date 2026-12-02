@@ -1,9 +1,12 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:collection/collection.dart';
+import "package:ente_frb/accounts.dart"
+    show FamilyStorage, MemberStorage, Storage, StorageSummary;
 import "package:photos/gateways/billing/models/subscription.dart";
 import "package:photos/gateways/storage_bonus/models/bonus.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/accounts.dart"
+    show storageSummary;
 
 enum FamilyMemberStatus {
   self("SELF"),
@@ -86,30 +89,39 @@ class UserDetails {
     );
   }
 
-  int getFamilyOrPersonalUsage() {
-    return isPartOfFamily() ? familyData!.getTotalUsage() : usage;
+  StorageSummary get storage {
+    final family = familyData;
+    return storageSummary(
+      storage: Storage(
+        email: email,
+        usage: usage,
+        subscriptionStorage: subscription.storage,
+        bonus: storageBonus,
+        family: family == null
+            ? null
+            : FamilyStorage(
+                storage: family.storage,
+                members: [
+                  for (final member in family.members ?? const <FamilyMember>[])
+                    MemberStorage(
+                      email: member.email,
+                      usage: member.usage,
+                      active: member.isActive,
+                      limit: member.storageLimit,
+                    ),
+                ],
+              ),
+      ),
+    );
   }
 
-  int getFreeStorage() {
-    final int? memberLimit = familyMemberStorageLimit();
-    if (memberLimit != null) {
-      return max(memberLimit - usage, 0);
-    }
-    return max(getTotalStorage() - getFamilyOrPersonalUsage(), 0);
-  }
+  int getFamilyOrPersonalUsage() => storage.planUsed;
 
-  int getTotalStorage() {
-    return (isPartOfFamily() ? familyData!.storage : subscription.storage) +
-        storageBonus;
-  }
+  int getFreeStorage() => storage.free;
 
-  int? familyMemberStorageLimit() {
-    if (isPartOfFamily()) {
-      final FamilyMember? currentUserMember = currentFamilyMember();
-      return currentUserMember?.storageLimit;
-    }
-    return null;
-  }
+  int getTotalStorage() => storage.planTotal;
+
+  int? familyMemberStorageLimit() => storage.memberLimit;
 
   int getPlanPlusAddonStorage() {
     return (isPartOfFamily() ? familyData!.storage : subscription.storage) +
@@ -237,14 +249,6 @@ class FamilyData {
   final int adminBonus;
 
   FamilyData(this.members, this.storage, this.expiryTime, this.adminBonus);
-
-  int getTotalUsage() {
-    return members
-            ?.where((member) => member.isActive)
-            .map((e) => e.usage)
-            .sum ??
-        0;
-  }
 
   FamilyMember? getMemberByID(String id) {
     return members!.firstWhereOrNull((element) => element.id == id);

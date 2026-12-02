@@ -1,6 +1,7 @@
 use ente_accounts::{AccountsClient as InnerClient, Error, auth, lifecycle, login, signup};
 pub use ente_accounts::{
     auth::KeyAttributes,
+    details::{FamilyStorage, MemberStorage, Storage, StorageSummary},
     models::{
         AuthResponse, TwoFactorAuthorizationResponse, TwoFactorRecoveryResponse, TwoFactorSecret,
         TwoFactorType,
@@ -79,6 +80,18 @@ pub struct AccountsClientConfig {
 pub struct AccountsClient(pub(crate) InnerClient);
 
 impl AccountsClient {
+    pub async fn account_details_json(
+        &self,
+        token: String,
+        memory_count: bool,
+    ) -> Result<String, AccountsError> {
+        self.0
+            .with_auth_token(token)
+            .account_details_json(memory_count)
+            .await
+            .map_err(Into::into)
+    }
+
     pub async fn send_otp(
         &self,
         email: String,
@@ -464,6 +477,39 @@ pub struct _KeyAttributes {
     pub master_key_decryption_nonce: Option<String>,
     pub recovery_key_encrypted_with_master_key: Option<String>,
     pub recovery_key_decryption_nonce: Option<String>,
+}
+
+#[frb(mirror(Storage))]
+pub struct _Storage {
+    pub email: String,
+    pub usage: i64,
+    pub subscription_storage: i64,
+    pub bonus: i64,
+    pub family: Option<FamilyStorage>,
+}
+
+#[frb(mirror(FamilyStorage))]
+pub struct _FamilyStorage {
+    pub storage: i64,
+    pub members: Vec<MemberStorage>,
+}
+
+#[frb(mirror(MemberStorage))]
+pub struct _MemberStorage {
+    pub email: String,
+    pub usage: i64,
+    pub active: bool,
+    pub limit: Option<i64>,
+}
+
+#[frb(mirror(StorageSummary))]
+pub struct _StorageSummary {
+    pub used: i64,
+    pub total: i64,
+    pub free: i64,
+    pub plan_used: i64,
+    pub plan_total: i64,
+    pub member_limit: Option<i64>,
 }
 
 #[frb(non_opaque)]

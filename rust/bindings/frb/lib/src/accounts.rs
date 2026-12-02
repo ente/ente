@@ -1,7 +1,7 @@
 use flutter_rust_bridge::frb;
 
 pub mod types;
-pub use types::{AccountsClient, AccountsClientConfig, AccountsError};
+pub use types::{AccountsClient, AccountsClientConfig, AccountsError, Storage, StorageSummary};
 
 #[frb(sync)]
 pub fn create_accounts_client(
@@ -16,4 +16,9 @@ pub fn create_accounts_client(
             auth_token: None,
         },
     )?))
+}
+
+#[frb(sync)]
+pub fn storage_summary(storage: Storage) -> StorageSummary {
+    storage.summary()
 }

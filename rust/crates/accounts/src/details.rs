@@ -1,9 +1,10 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
+use ente_core::http::SuccessResponse;
+use serde::{Deserialize, de::IgnoredAny};
 
 use crate::{
-    AccountsClient, Result,
+    AccountsClient, Error, Result,
     admin::Subscription,
     family::{Family, Member},
 };
@@ -68,17 +69,98 @@ impl AccountDetails {
     }
 }
 
+pub struct Storage {
+    pub email: String,
+    pub usage: i64,
+    pub subscription_storage: i64,
+    pub bonus: i64,
+    pub family: Option<FamilyStorage>,
+}
+
+pub struct FamilyStorage {
+    pub storage: i64,
+    pub members: Vec<MemberStorage>,
+}
+
+pub struct MemberStorage {
+    pub email: String,
+    pub usage: i64,
+    pub active: bool,
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct StorageSummary {
+    pub used: i64,
+    pub total: i64,
+    pub free: i64,
+    pub plan_used: i64,
+    pub plan_total: i64,
+    pub member_limit: Option<i64>,
+}
+
+impl Storage {
+    pub fn summary(&self) -> StorageSummary {
+        let family = self
+            .family
+            .as_ref()
+            .filter(|family| !family.members.is_empty());
+        let plan_used = family.map_or(self.usage, |family| {
+            family
+                .members
+                .iter()
+                .filter(|member| member.active)
+                .map(|member| member.usage)
+                .sum()
+        });
+        let plan_total =
+            family.map_or(self.subscription_storage, |family| family.storage) + self.bonus;
+        let member_limit = family
+            .and_then(|family| {
+                family
+                    .members
+                    .iter()
+                    .find(|member| member.email.trim() == self.email.trim())
+            })
+            .and_then(|member| member.limit);
+        let (used, total) =
+            member_limit.map_or((plan_used, plan_total), |limit| (self.usage, limit));
+        StorageSummary {
+            used,
+            total,
+            free: (total - used).max(0),
+            plan_used,
+            plan_total,
+            member_limit,
+        }
+    }
+}
+
 impl AccountsClient {
     pub async fn account_details(&self) -> Result<AccountDetails> {
+        Ok(self.account_details_response(true).await?.json().await?)
+    }
+
+    pub async fn account_details_json(&self, memory_count: bool) -> Result<String> {
+        let bytes = self
+            .account_details_response(memory_count)
+            .await?
+            .bytes()
+            .await?;
+        let json = std::str::from_utf8(&bytes).map_err(|error| Error::Decode(error.to_string()))?;
+        let json = json.strip_prefix('\u{feff}').unwrap_or(json);
+        serde_json::from_str::<IgnoredAny>(json)?;
+        Ok(json.to_owned())
+    }
+
+    async fn account_details_response(&self, memory_count: bool) -> Result<SuccessResponse> {
         Ok(self
             .api
             .get("/users/details/v2")
-            .query(&[("memoryCount", true)])
+            .query(&[("memoryCount", memory_count)])
             .send()
             .await?
             .error_for_code()
-            .await?
-            .json()
             .await?)
     }
 }
@@ -164,6 +246,135 @@ mod tests {
         // Not listed among the members: no member cap applies.
         assert!(family.family_member().is_none());
         assert_eq!(family.free_storage(), 157 * GB);
+    }
+
+    fn storage(usage: i64, family: Option<FamilyStorage>) -> Storage {
+        Storage {
+            email: "alice@example.org".into(),
+            usage,
+            subscription_storage: 10 * GB,
+            bonus: 10 * GB,
+            family,
+        }
+    }
+
+    fn member(email: &str, usage: i64, active: bool, limit: Option<i64>) -> MemberStorage {
+        MemberStorage {
+            email: email.into(),
+            usage,
+            active,
+            limit,
+        }
+    }
+
+    fn family(alice_limit: Option<i64>, admin_usage: i64) -> Option<FamilyStorage> {
+        Some(FamilyStorage {
+            storage: 200 * GB,
+            members: vec![
+                member("admin@example.org", admin_usage, true, None),
+                member(" alice@example.org ", 3 * GB, true, alice_limit),
+                member("new@example.org", 30 * GB, false, None),
+            ],
+        })
+    }
+
+    #[test]
+    fn personal_summary_uses_the_subscription_and_bonus() {
+        assert_eq!(
+            storage(3 * GB, None).summary(),
+            StorageSummary {
+                used: 3 * GB,
+                total: 20 * GB,
+                free: 17 * GB,
+                plan_used: 3 * GB,
+                plan_total: 20 * GB,
+                member_limit: None,
+            }
+        );
+        assert_eq!(storage(25 * GB, None).summary().free, 0);
+        let empty_family = Some(FamilyStorage {
+            storage: 200 * GB,
+            members: vec![],
+        });
+        assert_eq!(storage(3 * GB, empty_family).summary().total, 20 * GB);
+    }
+
+    #[test]
+    fn family_summary_counts_active_members_against_the_admin_plan() {
+        assert_eq!(
+            storage(3 * GB, family(None, 50 * GB)).summary(),
+            StorageSummary {
+                used: 53 * GB,
+                total: 210 * GB,
+                free: 157 * GB,
+                plan_used: 53 * GB,
+                plan_total: 210 * GB,
+                member_limit: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_member_limit_replaces_the_family_totals() {
+        assert_eq!(
+            storage(3 * GB, family(Some(5 * GB), 206 * GB)).summary(),
+            StorageSummary {
+                used: 3 * GB,
+                total: 5 * GB,
+                free: 2 * GB,
+                plan_used: 209 * GB,
+                plan_total: 210 * GB,
+                member_limit: Some(5 * GB),
+            }
+        );
+        assert_eq!(storage(6 * GB, family(Some(5 * GB), 0)).summary().free, 0);
+    }
+
+    #[tokio::test]
+    async fn account_details_json_is_returned_as_sent() {
+        let mut server = Server::new_async().await;
+        let payload =
+            json!({"email": "alïce@example.org", "profileData": {"isTwoFactorEnabled": true}});
+        let request = server
+            .mock("GET", "/users/details/v2")
+            .match_query(mockito::Matcher::UrlEncoded(
+                "memoryCount".into(),
+                "false".into(),
+            ))
+            .match_header("x-auth-token", "token")
+            .with_header("content-type", "application/json; charset=iso-8859-1")
+            .with_body(payload.to_string())
+            .expect(1)
+            .create_async()
+            .await;
+        let client = make_client(server.url());
+        client.set_auth_token(Some("token".into()));
+        let json = client.account_details_json(false).await.unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&json).unwrap(), payload);
+        request.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn malformed_account_details_json_is_rejected_without_its_text() {
+        let mut server = Server::new_async().await;
+        let client = make_client(server.url());
+        client.set_auth_token(Some("token".into()));
+        for body in [
+            br#"{"email":"alice@example.org","usage":12x3}"#.as_slice(),
+            b"{\"email\":\"alice\xff@example.org\",\"usage\":123}".as_slice(),
+        ] {
+            let request = server
+                .mock("GET", "/users/details/v2")
+                .match_query(mockito::Matcher::Any)
+                .with_header("content-type", "application/json")
+                .with_body(body)
+                .expect(1)
+                .create_async()
+                .await;
+            let error = client.account_details_json(true).await.unwrap_err();
+            assert!(!ente_core::error::chain(&error).contains("alice"));
+            request.assert_async().await;
+        }
     }
 
     #[tokio::test]

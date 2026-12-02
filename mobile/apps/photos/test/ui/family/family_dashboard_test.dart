@@ -1,16 +1,23 @@
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_contacts/contacts.dart' as contacts;
+import 'package:ente_frb/accounts.dart' show Storage, StorageSummary;
+import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/ente_theme_data.dart';
 import 'package:photos/gateways/billing/models/subscription.dart';
 import 'package:photos/gateways/storage_bonus/models/bonus.dart';
-import 'package:ente_strings/ente_strings.dart';
 import 'package:photos/models/user_details.dart';
+import 'package:photos/src/rust/frb_generated.dart';
 import 'package:photos/ui/family/family_dashboard.dart';
 import 'package:photos/ui/viewer/people/person_face_widget.dart';
 
 void main() {
+  setUpAll(() {
+    EntePhotosRust.initMock(api: _PhotosRustApi());
+    addTearDown(EntePhotosRust.dispose);
+  });
+
   testWidgets(
     'renders saved contacts and their shared-album counts at 375 pixels',
     (tester) async {
@@ -213,6 +220,21 @@ void main() {
       ['admin@example.com', 'Aaron', 'Amy', 'Zoe'],
     );
   });
+}
+
+class _PhotosRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  StorageSummary enteFrbLibAccountsStorageSummary({required Storage storage}) {
+    const used = 2048;
+    const total = 20 * 1024 * 1024 * 1024;
+    return const StorageSummary(
+      used: used,
+      total: total,
+      free: total - used,
+      planUsed: used,
+      planTotal: total,
+    );
+  }
 }
 
 contacts.ContactRecord _contact(FamilyMember member, {required String name}) {

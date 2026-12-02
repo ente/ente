@@ -9,6 +9,7 @@ import "package:flutter/foundation.dart";
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
 import 'package:photos/core/configuration.dart';
+import "package:photos/core/errors.dart";
 import 'package:photos/core/event_bus.dart';
 import "package:photos/events/account_configured_event.dart";
 import 'package:photos/events/signed_in_event.dart';
@@ -246,7 +247,9 @@ class UserService {
     _logger.info("Fetching user details");
     final bool previousEmailMFAStatus = hasEmailMFAEnabled();
     final previousTwoFactorStatus = hasEnabledTwoFactor();
-    final userDetails = await _gateway.getUserDetails(memoryCount: memoryCount);
+    final userDetails = UserDetails.fromJson(
+      await _fetchUserDetailsJson(memoryCount),
+    );
     if (shouldCache) {
       await _preferences.setString(keyUserDetails, userDetails.toJson());
       bool hasSecurityStatusChanged = false;
@@ -273,6 +276,19 @@ class UserService {
       }
     }
     return userDetails;
+  }
+
+  Future<String> _fetchUserDetailsJson(bool memoryCount) async {
+    try {
+      final token = _config.getToken();
+      if (token == null) throw const AccountsError.sessionExpired();
+      return await _withAccountsClient(
+        (client) =>
+            client.accountDetailsJson(token: token, memoryCount: memoryCount),
+      );
+    } on AccountsError catch (error, stack) {
+      Error.throwWithStackTrace(UserDetailsFetchError(error), stack);
+    }
   }
 
   Future<void> leaveFamilyPlan() async {

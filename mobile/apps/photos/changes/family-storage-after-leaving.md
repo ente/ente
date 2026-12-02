@@ -1,0 +1,1 @@
+- Fixed the storage card retaining a member's storage limit after they left a family plan.

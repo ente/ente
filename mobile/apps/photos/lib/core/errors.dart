@@ -1,3 +1,4 @@
+import "package:ente_base/models/accounts.dart";
 import "package:photos/core/exceptions.dart";
 
 enum InvalidReason {
@@ -51,6 +52,15 @@ class NoActiveSubscriptionError extends Error implements LocallyHandledError {}
 class StorageLimitExceededError extends Error implements LocallyHandledError {}
 
 class DeviceStorageFullError extends Error implements LocallyHandledError {}
+
+class UserDetailsFetchError extends Error implements LocallyHandledError {
+  final AccountsError cause;
+
+  UserDetailsFetchError(this.cause);
+
+  @override
+  String toString() => "UserDetailsFetchError: $cause";
+}
 
 class FileTooLargeForPlanError extends Error {}
 

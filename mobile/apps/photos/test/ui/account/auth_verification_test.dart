@@ -6,6 +6,7 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/utils/dialog_util.dart" as shared_dialogs;
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:photos/core/errors.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/services/account/user_service.dart";
 import "package:photos/ui/account/ott_verification_page.dart";
@@ -73,6 +74,17 @@ void main() {
         );
       }
     }
+    expect(
+      parseErrorForUI(
+        context,
+        "Something went wrong",
+        error: UserDetailsFetchError(
+          const AccountsError.network(timeout: false),
+        ),
+        surfaceError: false,
+      ),
+      context.strings.networkConnectionRefusedErr,
+    );
   });
 
   for (final mode in ["signup", "login", "change", "reset", "recreate"]) {

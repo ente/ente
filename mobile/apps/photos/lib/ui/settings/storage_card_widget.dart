@@ -53,7 +53,6 @@ class _DotsPainter extends CustomPainter {
 
 class _StorageCardWidgetState extends State<StorageCardWidget> {
   final _logger = Logger((_StorageCardWidgetState).toString());
-  int? familyMemberStorageLimit;
   bool showFamilyBreakup = false;
 
   @override
@@ -131,19 +130,13 @@ class _StorageCardWidgetState extends State<StorageCardWidget> {
   Widget _userDetails(UserDetails userDetails) {
     const hundredMBinBytes = 107374182;
     const oneTBinBytes = 1073741824000;
-    showFamilyBreakup = userDetails.isPartOfFamily();
-    if (showFamilyBreakup) {
-      familyMemberStorageLimit = userDetails.familyMemberStorageLimit();
-      showFamilyBreakup = familyMemberStorageLimit == null;
-    }
+    final storage = userDetails.storage;
+    showFamilyBreakup =
+        userDetails.isPartOfFamily() && storage.memberLimit == null;
 
-    final usedStorageInBytes = familyMemberStorageLimit != null
-        ? userDetails.usage
-        : userDetails.getFamilyOrPersonalUsage();
-    final totalStorageInBytes = familyMemberStorageLimit != null
-        ? familyMemberStorageLimit!
-        : userDetails.getTotalStorage();
-    final freeStorageInBytes = totalStorageInBytes - usedStorageInBytes;
+    final usedStorageInBytes = storage.used;
+    final totalStorageInBytes = storage.total;
+    final freeStorageInBytes = storage.free;
 
     final isMobileScreenSmall =
         MediaQuery.of(context).size.width <= mobileSmallThreshold;

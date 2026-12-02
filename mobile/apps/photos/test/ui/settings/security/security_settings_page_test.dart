@@ -1,6 +1,9 @@
+import "dart:async";
+import "dart:convert";
 import "dart:io";
 
 import "package:dio/dio.dart";
+import "package:ente_base/models/accounts.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
@@ -10,9 +13,12 @@ import "package:flutter_test/flutter_test.dart";
 import "package:package_info_plus/package_info_plus.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/error-reporting/super_logging.dart";
+import "package:photos/core/errors.dart";
+import "package:photos/core/exceptions.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/account/user_service.dart";
+import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/settings/security/security_settings_page.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
@@ -20,9 +26,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const email = "person@example.com";
-  final requests = <(RequestOptions, RequestInterceptorHandler)>[];
+  final requests = <Completer<String>>[];
 
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _PhotosRustApi(_AccountsClient(requests)));
+    addTearDown(EntePhotosRust.dispose);
     const paths = MethodChannel("plugins.flutter.io/path_provider");
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -44,15 +52,9 @@ void main() {
       Configuration.keyKey: "a2V5",
     });
     final preferences = await SharedPreferences.getInstance();
-    final dio = Dio()
-      ..interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) => requests.add((options, handler)),
-        ),
-      );
     ServiceLocator.instance.init(
       preferences,
-      dio,
+      Dio(BaseOptions(headers: {HttpHeaders.userAgentHeader: "Photos"})),
       Dio(),
       Dio(),
       PackageInfo(
@@ -75,27 +77,56 @@ void main() {
   });
 
   void respondWithProfile(Map<String, Object> profile) {
-    final (options, handler) = requests.last;
-    handler.resolve(
-      Response(
-        requestOptions: options,
-        data: {
-          "email": email,
-          "usage": 0,
-          "subscription": {
-            "productID": "free",
-            "storage": 0,
-            "originalTransactionID": "",
-            "paymentProvider": "",
-            "expiryTime": 0,
-            "price": "",
-            "period": "",
-          },
-          "profileData": profile,
+    requests.last.complete(
+      jsonEncode({
+        "email": email,
+        "usage": 0,
+        "subscription": {
+          "productID": "free",
+          "storage": 0,
+          "originalTransactionID": "",
+          "paymentProvider": "",
+          "expiryTime": 0,
+          "price": "",
+          "period": "",
         },
-      ),
+        "profileData": profile,
+      }),
     );
   }
+
+  test(
+    "a failed details fetch keeps the cache and skips crash reports",
+    () async {
+      final userService = UserService.instance;
+      final fetched = userService.getUserDetailsV2();
+      respondWithProfile({});
+      await fetched;
+      final cached = userService.getCachedUserDetails()!.toJson();
+
+      for (final failure in const [
+        AccountsError.network(timeout: false),
+        AccountsError.other(message: "expected value at line 1 column 1"),
+      ]) {
+        final assertion = expectLater(
+          userService.getUserDetailsV2(),
+          throwsA(
+            allOf(
+              isA<LocallyHandledError>(),
+              isA<UserDetailsFetchError>().having(
+                (error) => error.cause,
+                "cause",
+                failure,
+              ),
+            ),
+          ),
+        );
+        requests.last.completeError(failure);
+        await assertion;
+      }
+      expect(userService.getCachedUserDetails()!.toJson(), cached);
+    },
+  );
 
   testWidgets("2FA shows the cached status until a refresh confirms it", (
     tester,
@@ -127,8 +158,7 @@ void main() {
     expect(tester.widget<ToggleSwitchComponent>(toggle).selected, isTrue);
     expect(tester.widget<ToggleSwitchComponent>(toggle).onChanged, isNull);
 
-    final (options, handler) = requests.single;
-    handler.reject(DioException(requestOptions: options));
+    requests.single.completeError(const AccountsError.network(timeout: false));
     await tester.pumpAndSettle();
     expect(retry, findsOneWidget);
     expect(tester.widget<ToggleSwitchComponent>(toggle).onChanged, isNull);
@@ -152,11 +182,7 @@ void main() {
     expect(tester.widget<ToggleSwitchComponent>(toggle).selected, isFalse);
     expect(tester.widget<ToggleSwitchComponent>(toggle).onChanged, isNotNull);
     expect(userService.hasEnabledTwoFactor(), isFalse);
-    expect(requests.map((request) => request.$1.path), [
-      "/users/details/v2",
-      "/users/details/v2",
-      "/users/details/v2",
-    ]);
+    expect(requests, hasLength(3));
   });
 
   testWidgets("2FA without a cached status refetches after an outside change", (
@@ -190,8 +216,7 @@ void main() {
     expect(loading, findsOneWidget);
     expect(toggle, findsNothing);
 
-    final (options, handler) = requests.single;
-    handler.reject(DioException(requestOptions: options));
+    requests.single.completeError(const AccountsError.network(timeout: false));
     await tester.pumpAndSettle();
     expect(retry, findsOneWidget);
     expect(loading, findsNothing);
@@ -209,10 +234,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<ToggleSwitchComponent>(toggle).selected, isFalse);
     expect(tester.widget<ToggleSwitchComponent>(toggle).onChanged, isNotNull);
-    expect(requests.map((request) => request.$1.path), [
-      "/users/details/v2",
-      "/users/details/v2",
-      "/users/details/v2",
-    ]);
+    expect(requests, hasLength(3));
   });
+}
+
+class _AccountsClient extends Fake implements AccountsClient {
+  final List<Completer<String>> requests;
+
+  _AccountsClient(this.requests);
+
+  @override
+  Future<String> accountDetailsJson({
+    required String token,
+    required bool memoryCount,
+  }) {
+    final request = Completer<String>();
+    requests.add(request);
+    return request.future;
+  }
+}
+
+class _PhotosRustApi extends Fake implements EntePhotosRustApi {
+  final AccountsClient client;
+
+  _PhotosRustApi(this.client);
+
+  @override
+  AccountsClient enteFrbLibAccountsCreateAccountsClient({
+    required AccountsClientConfig config,
+  }) => client;
 }

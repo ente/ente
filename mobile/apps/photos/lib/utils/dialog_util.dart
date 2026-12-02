@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import "package:flutter/services.dart";
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:photos/core/constants.dart';
+import "package:photos/core/errors.dart";
 import 'package:photos/models/button_result.dart';
 import 'package:photos/models/typedefs.dart';
 import "package:photos/module/download/manager.dart";
@@ -109,7 +110,8 @@ String parseErrorForUI(
   if (error == null) {
     return genericError;
   }
-  if (error is AccountsError_Network) {
+  if (error is AccountsError_Network ||
+      error is UserDetailsFetchError && error.cause is AccountsError_Network) {
     return context.strings.networkConnectionRefusedErr;
   }
   if (error.toString() == DownloadManager.applePhotosUnsupportedResourceError) {
