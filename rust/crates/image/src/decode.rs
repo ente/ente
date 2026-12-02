@@ -458,8 +458,8 @@ fn apply_standard_exif_orientation_from_bytes(
     image: DynamicImage,
     image_bytes: &[u8],
 ) -> DynamicImage {
-    let mut reader = BufReader::new(Cursor::new(image_bytes));
-    match read_exif_orientation(&mut reader) {
+    let orientation = read_exif_orientation(&mut BufReader::new(Cursor::new(image_bytes)));
+    match orientation {
         Some(orientation) => apply_exif_orientation_dynamic(image, orientation),
         None => image,
     }
