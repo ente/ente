@@ -7,9 +7,13 @@ pub mod replica;
 use std::{cmp::Ordering, io::Seek, path::Path};
 
 use anyhow::{Context, Result, ensure};
+use chrono::{DateTime, Local, Offset, TimeZone};
 use ente_core::Session;
 use ente_location::Coordinate;
-use ente_photos::files::{self, File, Kind};
+use ente_photos::{
+    files::{self, File, Kind},
+    metadata::photo_local_time,
+};
 use serde_json::json;
 
 use crate::{
@@ -240,16 +244,17 @@ async fn file(
                     return None;
                 }
                 let listed = entry.file.and_then(|file| {
-                    if !matches(&query, &file)
+                    let date_time = date_time(&file);
+                    if !matches(&query, &file, date_time)
                         || placed.as_ref().is_some_and(|ids| !ids.contains(&file.id))
                     {
                         return Ok(None);
                     }
                     let key = SortKey {
-                        created_at_micros: file.created_at_micros,
+                        date_time,
                         size: file.size,
                     };
-                    FileView::new(file, &entry.album_ids).map(|view| Some((key, view)))
+                    FileView::new(file, &entry.album_ids, date_time).map(|view| Some((key, view)))
                 });
                 match listed {
                     Ok(listed) => listed.map(Ok),
@@ -278,7 +283,9 @@ async fn file(
         FileCommand::View { file } => {
             let (file, album_ids) = find(&file)?;
             let id = file.id;
-            let view = FileView::new(file, &album_ids).with_context(|| format!("file {id}"))?;
+            let date_time = date_time(&file);
+            let view =
+                FileView::new(file, &album_ids, date_time).with_context(|| format!("file {id}"))?;
             if options.json {
                 output::json(&view)
             } else {
@@ -376,18 +383,25 @@ fn located(
 }
 
 struct SortKey {
-    created_at_micros: i64,
+    date_time: i64,
     size: Option<u64>,
 }
 
-fn matches(query: &FileQuery, file: &File) -> bool {
+fn date_time(file: &File) -> i64 {
+    let created = file.created_at_micros;
+    let offset = DateTime::from_timestamp_micros(created).map_or(0, |created| {
+        Local
+            .offset_from_utc_datetime(&created.naive_utc())
+            .fix()
+            .local_minus_utc()
+    });
+    photo_local_time(created, file.date_time.as_deref(), offset)
+}
+
+fn matches(query: &FileQuery, file: &File, date_time: i64) -> bool {
     (query.types.is_empty() || query.types.iter().any(|&kind| file_kind(kind) == file.kind))
-        && query
-            .since
-            .is_none_or(|since| file.created_at_micros >= since)
-        && query
-            .before
-            .is_none_or(|before| file.created_at_micros < before)
+        && query.since.is_none_or(|since| date_time >= since)
+        && query.before.is_none_or(|before| date_time < before)
         && (!query.no_location || file.location.is_none())
         && query
             .near
@@ -426,7 +440,7 @@ fn contains_words(file: &File, text: &str) -> bool {
 
 fn compare(sort: FileSort, reverse: bool, a: &SortKey, b: &SortKey) -> Ordering {
     let newest_or_largest_first = match sort {
-        FileSort::Created => b.created_at_micros.cmp(&a.created_at_micros),
+        FileSort::Created => b.date_time.cmp(&a.date_time),
         FileSort::Size => b.size.cmp(&a.size),
     };
     if reverse {

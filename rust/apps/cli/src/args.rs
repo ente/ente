@@ -633,10 +633,11 @@ const FILE_HELP: &str = "Refreshes file metadata first; --offline reads previous
 Use --album to limit the albums read. A file must match every filter you pass to list.
 With --json, list returns an array and view returns one object.
 Fields: id, name, type, ownerId (strings); albumIds (string array);
-createdAt, updatedAt (RFC3339 timestamp strings).
+createdAt, updatedAt (RFC3339 timestamp strings); dateTime (string).
 Nullable fields: modifiedAt (RFC3339 string); location ({latitude, longitude}, numbers);
-caption, hash, dateTime, offsetTime, visibility (strings); durationSeconds, width, height, sizeBytes (integers).
-dateTime and offsetTime retain the stored metadata strings. sizeBytes is the stored size reported by the server.
+caption, hash, offsetTime, visibility (strings); durationSeconds, width, height, sizeBytes (integers).
+dateTime is the photo's date and time on its own clock: where it was taken when recorded, otherwise in this computer's time zone.
+offsetTime retains the stored metadata string. sizeBytes is the stored size reported by the server.
 hash comes from Ente's stored metadata. For Live Photos, it can contain the image and video hashes separated by a colon.";
 
 #[derive(Subcommand)]
@@ -726,17 +727,17 @@ pub struct FileQuery {
     #[arg(
         long,
         value_name = "WHEN",
-        value_parser = crate::admin::parse_date,
-        help = "Include files created at or after this instant",
-        long_help = "Include files created at or after this instant. Accepts YYYY-MM-DD (00:00 UTC at the start of that date) or RFC3339 with a timezone. Compares createdAt, which includes edits to a file's date."
+        value_parser = crate::admin::parse_photo_time,
+        help = "Include files created on or after this date or time",
+        long_help = "Include files created on or after this date or time. Accepts a date such as 2024-06-01, or a date and time such as 2024-06-01T10:00. Compares dateTime."
     )]
     pub since: Option<i64>,
     #[arg(
         long,
         value_name = "WHEN",
-        value_parser = crate::admin::parse_date,
-        help = "Include files created before this instant",
-        long_help = "Include files created before this instant. Accepts YYYY-MM-DD (00:00 UTC at the start of that date) or RFC3339 with a timezone. Compares createdAt, which includes edits to a file's date."
+        value_parser = crate::admin::parse_photo_time,
+        help = "Include files created before this date or time",
+        long_help = "Include files created before this date or time. Accepts a date such as 2024-06-01, or a date and time such as 2024-06-01T10:00. Compares dateTime."
     )]
     pub before: Option<i64>,
     #[arg(
@@ -811,7 +812,7 @@ pub struct FileQuery {
         value_enum,
         value_name = "ORDER",
         help = "Sort by creation time or size instead of ID",
-        long_help = "Sort by createdAt, newest first, or by sizeBytes, largest first. Files with an unknown size sort as the smallest. Ties keep ID order."
+        long_help = "Sort by dateTime, newest first, or by sizeBytes, largest first. Files with an unknown size sort as the smallest. Ties keep ID order."
     )]
     pub sort: Option<FileSort>,
     #[arg(long, requires = "sort", help = "Reverse the --sort order")]
@@ -1399,7 +1400,8 @@ pub enum AdminUserCommand {
     #[command(
         about = "List users",
         after_long_help = "Lists users in creation order. Fetches all users matching --since before applying --limit.
---since accepts YYYY-MM-DD (midnight UTC) or RFC3339 with a timezone.
+--since accepts YYYY-MM-DD (00:00 local time at the start of that date), a local time such as 2026-01-01T09:00,
+or RFC3339 with a timezone.
 To list only new users, pass the last createdAt you saw to --since.
 JSON returns an array: id and email (strings), createdAt (RFC3339).
 Requires a login less than ten minutes old.
@@ -1456,7 +1458,8 @@ Requires a login less than ten minutes old."
 Alternatively supply --storage, --expires or both; omitted values stay unchanged.
 With neither, prompts to choose the preset or custom values. --no-input requires explicit values and --yes.
 Sizes accept MB, GB and TB, case-insensitive, using powers of 1024; fractions are allowed.
-Dates accept YYYY-MM-DD (00:00 UTC at the start of that date) or RFC3339 with a timezone.
+Dates accept YYYY-MM-DD (00:00 local time at the start of that date), a local time such as 2027-12-31T18:00,
+or RFC3339 with a timezone.
 Shows old and new limits before confirmation. Paid plans are rejected.
 
 Example:

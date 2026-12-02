@@ -9,7 +9,7 @@ use super::input::{
 };
 use super::{Error, Result};
 use crate::memories::LocalDate;
-use crate::metadata::wall_clock_micros;
+use crate::metadata::photo_local_time;
 use crate::ml_store::MlStore;
 
 const MICROS_PER_SECOND: i64 = 1_000_000;
@@ -148,7 +148,7 @@ pub(super) fn ml_coverage_for_year(
         year_range(year)?,
         |file| file.id,
         |file| {
-            capture_local_time(
+            photo_local_time(
                 file.creation_time,
                 file.local_date_time.as_deref(),
                 file.utc_offset_seconds,
@@ -240,21 +240,11 @@ impl<'r> YearFile<'r> {
 }
 
 pub(super) fn local_time(file: &RewindFile) -> i64 {
-    capture_local_time(
+    photo_local_time(
         file.creation_time,
         file.local_date_time.as_deref(),
         file.utc_offset_seconds,
     )
-}
-
-fn capture_local_time(
-    creation_time: i64,
-    local_date_time: Option<&str>,
-    utc_offset_seconds: i32,
-) -> i64 {
-    local_date_time
-        .and_then(wall_clock_micros)
-        .unwrap_or(creation_time + i64::from(utc_offset_seconds) * MICROS_PER_SECOND)
 }
 
 fn year_range(year: i32) -> Result<Range<i64>> {

@@ -92,7 +92,7 @@ pub struct FileView {
     location: Option<LocationView>,
     caption: Option<String>,
     hash: Option<String>,
-    date_time: Option<String>,
+    date_time: String,
     offset_time: Option<String>,
     duration_seconds: Option<u64>,
     width: Option<u32>,
@@ -131,7 +131,7 @@ pub struct DuplicateAlbumView {
 }
 
 impl FileView {
-    pub fn new(file: File, album_ids: &[i64]) -> Result<Self> {
+    pub fn new(file: File, album_ids: &[i64], date_time: i64) -> Result<Self> {
         Ok(Self {
             id: file.id.to_string(),
             name: file.name,
@@ -147,7 +147,10 @@ impl FileView {
             }),
             caption: file.caption,
             hash: file.hash,
-            date_time: file.date_time,
+            date_time: DateTime::from_timestamp_micros(date_time)
+                .context("timestamp is outside the supported range")?
+                .format("%Y-%m-%dT%H:%M:%S%.f")
+                .to_string(),
             offset_time: file.offset_time,
             duration_seconds: file.duration_seconds,
             width: file.width,
@@ -426,7 +429,7 @@ pub fn files(
                 file.id,
                 escape_controls(&file.name),
                 type_label(file.kind).to_owned(),
-                file.created_at,
+                file.date_time,
                 file.size_bytes
                     .map(|bytes| bytes.to_string())
                     .unwrap_or_default(),
@@ -584,7 +587,7 @@ pub fn file(file: &FileView) -> Result<()> {
             "Visibility",
             file.visibility.unwrap_or("unavailable").to_owned(),
         ),
-        ("Created", file.created_at.clone()),
+        ("Created", file.date_time.clone()),
         ("Modified", file.modified_at.clone().unwrap_or_default()),
         ("Updated", file.updated_at.clone()),
         ("Owner", file.owner_id.clone()),
@@ -599,7 +602,6 @@ pub fn file(file: &FileView) -> Result<()> {
                 .as_ref()
                 .map(|l| format!("{}, {}", l.latitude, l.longitude)),
         ),
-        ("Date/time", file.date_time.as_deref().map(escape_controls)),
         (
             "UTC offset",
             file.offset_time.as_deref().map(escape_controls),

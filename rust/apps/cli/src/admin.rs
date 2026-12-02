@@ -1,5 +1,7 @@
 use anyhow::{Context, Result, ensure};
-use chrono::{DateTime, Months, NaiveDate, NaiveTime, Utc};
+use chrono::{
+    DateTime, Local, Months, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone, Utc,
+};
 use dialoguer::{Confirm, Input, Select, console::Term};
 use ente_accounts::AccountsClient;
 use serde_json::json;
@@ -307,22 +309,50 @@ fn parse_size(input: &str, units: &[(&str, i64)], hint: &str) -> Result<f64, Str
 }
 
 pub fn parse_date(input: &str) -> Result<i64, String> {
+    parse_date_in(input, &Local)
+}
+
+fn parse_date_in(input: &str, zone: &impl TimeZone) -> Result<i64, String> {
+    if let Ok(instant) = DateTime::parse_from_rfc3339(input) {
+        return Ok(instant.timestamp_micros());
+    }
+    let hint = "use YYYY-MM-DD, YYYY-MM-DDTHH:MM or RFC3339 with a timezone";
+    let time = parse_local(input).ok_or(hint)?;
+    zone.from_local_datetime(&time)
+        .earliest()
+        .or_else(|| {
+            zone.from_local_datetime(&(time + TimeDelta::hours(1)))
+                .earliest()
+        })
+        .map(|instant| instant.timestamp_micros())
+        .ok_or_else(|| hint.into())
+}
+
+pub fn parse_photo_time(input: &str) -> Result<i64, String> {
+    parse_local(input)
+        .map(|time| time.and_utc().timestamp_micros())
+        .ok_or_else(|| "use YYYY-MM-DD or YYYY-MM-DDTHH:MM, without a timezone".into())
+}
+
+fn parse_local(input: &str) -> Option<NaiveDateTime> {
     if input.len() == 10
         && let Ok(date) = NaiveDate::parse_from_str(input, "%Y-%m-%d")
     {
-        return Ok(date.and_time(NaiveTime::MIN).and_utc().timestamp_micros());
+        return Some(date.and_time(NaiveTime::MIN));
     }
-    DateTime::parse_from_rfc3339(input)
-        .map(|date| date.timestamp_micros())
-        .map_err(|_| "use YYYY-MM-DD (midnight UTC) or RFC3339 with a timezone".into())
+    ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%dT%H:%M"]
+        .iter()
+        .find_map(|format| NaiveDateTime::parse_from_str(input, format).ok())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_date, parse_file_size, parse_storage};
+    use chrono::{FixedOffset, Utc};
+
+    use super::{parse_date_in, parse_file_size, parse_photo_time, parse_storage};
 
     #[test]
-    fn storage_uses_go_units_and_dates_use_utc_or_explicit_offsets() {
+    fn storage_uses_go_units_and_dates_use_local_time_or_explicit_offsets() {
         for (input, bytes) in [
             ("5MB", 5242880),
             ("1.5gB", 1610612736),
@@ -341,16 +371,27 @@ mod tests {
         ] {
             assert!(parse_storage(input).is_err(), "{input}");
         }
+        let kolkata = FixedOffset::east_opt(19_800).unwrap();
         for input in [
-            "2030-01-01",
             "2030-01-01T00:00:00Z",
             "2030-01-01T05:30:00+05:30",
+            "2030-01-01T05:30:00",
+            "2030-01-01T05:30",
         ] {
-            assert_eq!(parse_date(input).unwrap(), 1893456000000000);
+            assert_eq!(parse_date_in(input, &kolkata).unwrap(), 1893456000000000);
         }
-        for input in ["2030-02-30", "2030-01-01 18:00:00", "2030-01-01T18:00:00"] {
-            assert!(parse_date(input).is_err(), "{input}");
+        assert_eq!(parse_date_in("2030-01-01", &Utc).unwrap(), 1893456000000000);
+        assert_eq!(
+            parse_date_in("2030-01-01", &kolkata).unwrap(),
+            1893456000000000 - 19_800_000_000
+        );
+        for input in ["2030-02-30", "2030-01-01 18:00:00", "2030-01-01T25:00"] {
+            assert!(parse_date_in(input, &Utc).is_err(), "{input}");
         }
+        for input in ["2030-01-01", "2030-01-01T00:00", "2030-01-01T00:00:00"] {
+            assert_eq!(parse_photo_time(input).unwrap(), 1893456000000000);
+        }
+        assert!(parse_photo_time("2030-01-01T00:00:00Z").is_err());
     }
 
     #[test]

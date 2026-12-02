@@ -689,7 +689,7 @@ fn file_lists_handle_size_and_date_boundaries() {
     for (args, expected) in [
         (vec!["--since", "2024-06-01"], vec![2, 3]),
         (vec!["--before", "2024-06-01"], vec![1, 4, 5]),
-        (vec!["--since", "2024-03-10T01:00:00+01:00"], vec![2, 3, 4]),
+        (vec!["--since", "2024-03-10T00:00"], vec![2, 3, 4]),
         (vec!["--no-location"], vec![2, 3, 4, 5]),
         (vec!["--near", "60,3", "--radius", "60"], vec![1]),
         (vec!["--near", "60,3", "--radius", "50"], vec![]),
@@ -729,6 +729,10 @@ fn file_lists_handle_size_and_date_boundaries() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("1.1 KB (1126 bytes)"));
     for (args, message) in [
         (vec!["--search", "  "], "supply search text"),
+        (
+            vec!["--since", "2024-06-01T00:00:00Z"],
+            "without a timezone",
+        ),
         (vec!["--near", "1,2"], "--radius <KM>"),
         (vec!["--radius", "5"], "--near <LAT,LON>"),
         (vec!["--near", "1 2", "--radius", "5"], "use LAT,LON"),
@@ -806,6 +810,88 @@ pub(super) fn remote_file_with(
         }),
         encrypted,
     )
+}
+
+#[test]
+fn file_dates_follow_the_photos_own_clock() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let key = Key::generate();
+    let albums = server
+        .mock("GET", "/collections/v2")
+        .match_query(mockito::Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "Album", &key)]}).to_string())
+        .create();
+    let file = |id: i64, created: &str, public: Value| {
+        let created = chrono::DateTime::parse_from_rfc3339(created)
+            .unwrap()
+            .timestamp_micros();
+        let metadata = json!({"title": "Photo.jpg", "fileType": 0, "creationTime": created});
+        remote_file_with(id, &key, b"original", &metadata, &public).0
+    };
+    let files = page(
+        &mut server,
+        1,
+        0,
+        json!([
+            file(
+                1,
+                "2024-05-31T20:30:00Z",
+                json!({"dateTime": "2024-06-01T05:30:00"})
+            ),
+            file(
+                2,
+                "2024-06-01T03:00:00Z",
+                json!({"dateTime": "2024-05-31T22:00:00"})
+            ),
+            file(3, "2024-05-31T20:30:00Z", json!({})),
+        ]),
+        false,
+    )
+    .expect(1)
+    .create();
+    home.json(&["photos", "file", "list"]);
+    albums.assert();
+    files.assert();
+    drop(server);
+
+    let list = |zone: &str, args: &[&str]| {
+        let mut command = vec!["--offline", "photos", "file", "list", "--json"];
+        command.extend(args);
+        let output = success(home.command(&command).env("TZ", zone).output().unwrap());
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let ids = |zone: &str, args: &[&str]| {
+        list(zone, args)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| file["id"].as_str().unwrap().parse::<i64>().unwrap())
+            .collect::<Vec<_>>()
+    };
+    let photo = &list("UTC", &[])[0];
+    assert_eq!(photo["dateTime"], "2024-06-01T05:30:00");
+    assert_eq!(photo["createdAt"], "2024-05-31T20:30:00.000000Z");
+    #[cfg(unix)]
+    {
+        assert_eq!(list("UTC", &[])[2]["dateTime"], "2024-05-31T20:30:00");
+        assert_eq!(
+            list("Asia/Kolkata", &[])[2]["dateTime"],
+            "2024-06-01T02:00:00"
+        );
+        assert_eq!(ids("UTC", &["--since", "2024-06-01"]), [1]);
+        assert_eq!(ids("UTC", &["--before", "2024-06-01"]), [2, 3]);
+        assert_eq!(ids("Asia/Kolkata", &["--since", "2024-06-01"]), [1, 3]);
+        assert_eq!(ids("UTC", &["--since", "2024-05-31T21:00"]), [1, 2]);
+        assert_eq!(ids("UTC", &["--sort", "created"]), [1, 2, 3]);
+    }
+    let table = success(home.run(&["--offline", "photos", "file", "list"]));
+    assert!(String::from_utf8_lossy(&table.stdout).contains("2024-06-01T05:30:00"));
+    let view = success(home.run(&["--offline", "photos", "file", "view", "1"]));
+    let view = String::from_utf8_lossy(&view.stdout);
+    assert!(view.contains("2024-06-01T05:30:00"));
+    assert!(!view.contains("Date/time"));
 }
 
 fn open_replica_db(home: &TestHome) -> rusqlite::Connection {
