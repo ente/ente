@@ -145,11 +145,12 @@ func (m *CollectionLinkMiddleware) Authenticate(urlSanitizer func(_ *gin.Context
 		}
 
 		publicCtx := ente.PublicAccessContext{
-			ID:            publicCollectionSummary.ID,
-			IP:            clientIP,
-			UserAgent:     userAgent,
-			CollectionID:  publicCollectionSummary.CollectionID,
-			EnableComment: publicCollectionSummary.EnableComment,
+			ID:              publicCollectionSummary.ID,
+			IP:              clientIP,
+			UserAgent:       userAgent,
+			CollectionID:    publicCollectionSummary.CollectionID,
+			EnableComment:   publicCollectionSummary.EnableComment,
+			RequireApproval: publicCollectionSummary.RequireApproval,
 		}
 		c.Set(auth.PublicAccessKey, publicCtx)
 
@@ -201,9 +202,9 @@ func (m *CollectionLinkMiddleware) checkDeviceLimit(c *gin.Context, accessToken 
 }
 
 func shouldCheckCollectionLinkDeviceLimit(reqPath string) bool {
-	// Device admission for public collections is intentionally tied to the two
-	// metadata endpoints used as the browser entry/refresh points. Other routes
-	// (download/upload/social) continue to use the already-admitted session.
+	// Device limits are best effort and gate metadata needed for decryption.
+	// Blob routes still enforce link access and any configured password, but
+	// intentionally allow ciphertext downloads without device admission.
 	return reqPath == "/public-collection/info" ||
 		reqPath == "/public-collection/diff"
 }
@@ -338,7 +339,7 @@ func (m *CollectionLinkMiddleware) attachAnonIdentity(c *gin.Context, collection
 	}
 	claim, err := ente.ParseAnonymousIdentityToken(m.AnonIdentitySecret, token)
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return ente.ErrAuthenticationRequired
 	}
 	anonID := claim.Subject
 	if anonID == "" {

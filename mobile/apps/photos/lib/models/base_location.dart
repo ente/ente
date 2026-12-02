@@ -2,8 +2,6 @@ import "dart:convert";
 
 import "package:photos/models/location/location.dart";
 
-const baseRadius = 0.6;
-
 class BaseLocation {
   final List<int> fileIDs;
   int? firstCreationTime;

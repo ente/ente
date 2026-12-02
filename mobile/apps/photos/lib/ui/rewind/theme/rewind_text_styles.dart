@@ -15,6 +15,7 @@ abstract final class RewindTextStyles {
     fontSize: size,
     height: height,
     letterSpacing: letterSpacing,
+    wordSpacing: letterSpacing < 0 ? -letterSpacing : 0,
     color: color,
     leadingDistribution: TextLeadingDistribution.even,
   );
@@ -40,8 +41,8 @@ abstract final class RewindTextStyles {
       TextStyle(
         inherit: false,
         fontSize: size,
-        height: 1.3,
-        fontWeight: FontWeight.w500,
+        height: 20 / 14,
+        fontWeight: FontWeight.w700,
         color: color,
         leadingDistribution: TextLeadingDistribution.even,
       );

@@ -55,6 +55,12 @@ pub enum Error {
     #[error("unsupported operation: {0}")]
     UnsupportedOperation(String),
 
+    #[error(transparent)]
+    Refused(#[from] crate::todo::Refusal),
+
+    #[error("conversation changed while generating the reply")]
+    ConversationChanged,
+
     #[error("migration error: {0}")]
     Migration(String),
 }

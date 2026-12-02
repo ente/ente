@@ -3,7 +3,6 @@ import "dart:io";
 
 import 'package:dio/dio.dart';
 import "package:ente_base/models/accounts.dart";
-import 'package:ente_crypto/ente_crypto.dart';
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart";
@@ -16,7 +15,6 @@ import 'package:photos/events/signed_in_event.dart';
 import 'package:photos/events/user_details_changed_event.dart';
 import 'package:photos/events/user_logged_out_event.dart';
 import 'package:photos/gateways/users/models/key_attributes.dart';
-import 'package:photos/gateways/users/models/sessions.dart';
 import 'package:photos/gateways/users/models/set_recovery_key_request.dart';
 import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/models/api/collection/user.dart";
@@ -94,10 +92,6 @@ class UserService {
     _preferences = await SharedPreferences.getInstance();
     if (Configuration.instance.isLoggedIn() && !isLocalGalleryMode) {
       unawaited(syncPendingReferralSource());
-      Future.delayed(
-        const Duration(seconds: 5),
-        () => {setTwoFactor(fetchTwoFactorStatus: true).ignore()},
-      );
     }
   }
 
@@ -256,24 +250,25 @@ class UserService {
   }) async {
     _logger.info("Fetching user details");
     final bool previousEmailMFAStatus = hasEmailMFAEnabled();
-    final bool previousTwoFactorStatus = hasEnabledTwoFactor();
+    final previousTwoFactorStatus = hasEnabledTwoFactor();
     final userDetails = await _gateway.getUserDetails(memoryCount: memoryCount);
     if (shouldCache) {
       await _preferences.setString(keyUserDetails, userDetails.toJson());
       bool hasSecurityStatusChanged = false;
-      if (userDetails.profileData != null) {
-        final bool currentEmailMFAStatus =
-            userDetails.profileData!.isEmailMFAEnabled;
+      final profileData = userDetails.profileData;
+      if (profileData != null) {
+        final bool currentEmailMFAStatus = profileData.isEmailMFAEnabled;
         await _preferences.setBool(kIsEmailMFAEnabled, currentEmailMFAStatus);
         hasSecurityStatusChanged =
             hasSecurityStatusChanged ||
             previousEmailMFAStatus != currentEmailMFAStatus;
-        final bool currentTwoFactorStatus =
-            userDetails.profileData!.isTwoFactorEnabled;
-        await setTwoFactor(value: currentTwoFactorStatus);
-        hasSecurityStatusChanged =
-            hasSecurityStatusChanged ||
-            previousTwoFactorStatus != currentTwoFactorStatus;
+        final currentTwoFactorStatus = profileData.isTwoFactorEnabled;
+        if (currentTwoFactorStatus != null) {
+          await _setTwoFactor(currentTwoFactorStatus);
+          hasSecurityStatusChanged =
+              hasSecurityStatusChanged ||
+              previousTwoFactorStatus != currentTwoFactorStatus;
+        }
       }
       if (hasSecurityStatusChanged) {
         Bus.instance.fire(UserDetailsChangedEvent());
@@ -283,14 +278,6 @@ class UserService {
       }
     }
     return userDetails;
-  }
-
-  Future<Sessions> getActiveSessions() async {
-    return _gateway.getActiveSessions();
-  }
-
-  Future<void> terminateSession(String token) async {
-    await _gateway.terminateSession(token);
   }
 
   Future<void> leaveFamilyPlan() async {
@@ -433,7 +420,7 @@ class UserService {
           accountsUrl: accountsUrl,
         );
       } else if (twoFASessionID.isNotEmpty) {
-        await setTwoFactor(value: true);
+        await _setTwoFactor(true);
         page = TwoFactorAuthenticationPage(twoFASessionID);
       } else {
         await _saveConfiguration(response.toMap());
@@ -675,7 +662,7 @@ class UserService {
         keyEncryptionKey: keyEncryptionKey,
       );
     } else if (twoFASessionID.isNotEmpty) {
-      await setTwoFactor(value: true);
+      await _setTwoFactor(true);
       page = TwoFactorAuthenticationPage(
         twoFASessionID,
         keyEncryptionKey: keyEncryptionKey,
@@ -758,7 +745,7 @@ class UserService {
   Future<String> passkeyManagementUrl() => _withAccountsClient(
     (client) => client.passkeyManagementUrl(
       token: _config.getToken()!,
-      recoveryKey: CryptoUtil.bin2hex(_config.getRecoveryKey()),
+      recoveryKey: _config.getRecoveryKey(),
     ),
   );
 
@@ -911,6 +898,14 @@ class UserService {
           ),
           (route) => route.isFirst,
         );
+      } else if (e == const AccountsError.twoFactorRecoveryNotConfigured()) {
+        // ignore: unawaited_futures
+        showAlertBottomSheet(
+          context,
+          title: context.strings.contactSupport,
+          message: context.strings.pleaseContactSupportAndWeWillBeHappyToHelp,
+          assetPath: 'assets/warning-grey.png',
+        );
       } else {
         // ignore: unawaited_futures
         showAlertBottomSheet(
@@ -1052,11 +1047,11 @@ class UserService {
         (client) => client.enableTwoFactor(
           token: _config.getToken()!,
           secret: secret,
-          recoveryKey: CryptoUtil.bin2hex(recoveryKey),
+          recoveryKey: recoveryKey,
           code: code,
         ),
       );
-      await setTwoFactor(value: true);
+      await _setTwoFactor(true);
       await dialog.hide();
       if (context.mounted) {
         Navigator.pop(context);
@@ -1096,7 +1091,7 @@ class UserService {
     await dialog.show();
     try {
       await _gateway.disableTwoFactor();
-      await setTwoFactor(value: false);
+      await _setTwoFactor(false);
       await dialog.hide();
       Bus.instance.fire(UserDetailsChangedEvent());
       if (!context.mounted) return;
@@ -1114,21 +1109,6 @@ class UserService {
         message: context.strings.pleaseContactSupportIfTheProblemPersists,
         assetPath: 'assets/warning-grey.png',
       );
-    }
-  }
-
-  Future<bool> fetchTwoFactorStatus() async {
-    try {
-      final previousStatus = hasEnabledTwoFactor();
-      final status = await _gateway.getTwoFactorStatus();
-      await setTwoFactor(value: status);
-      if (previousStatus != status) {
-        Bus.instance.fire(UserDetailsChangedEvent());
-      }
-      return status;
-    } catch (e) {
-      _logger.severe("Failed to fetch 2FA status", e);
-      rethrow;
     }
   }
 
@@ -1186,18 +1166,12 @@ class UserService {
     localSettings.getOrCreateSharedPhotoFeedCutoffTime();
   }
 
-  Future<void> setTwoFactor({
-    bool value = false,
-    bool fetchTwoFactorStatus = false,
-  }) async {
-    if (fetchTwoFactorStatus) {
-      value = await UserService.instance.fetchTwoFactorStatus();
-    }
-    await _preferences.setBool(keyHasEnabledTwoFactor, value);
+  Future<void> _setTwoFactor(bool enabled) async {
+    await _preferences.setBool(keyHasEnabledTwoFactor, enabled);
   }
 
-  bool hasEnabledTwoFactor() {
-    return _preferences.getBool(keyHasEnabledTwoFactor) ?? false;
+  bool? hasEnabledTwoFactor() {
+    return _preferences.getBool(keyHasEnabledTwoFactor);
   }
 
   bool hasEmailMFAEnabled() {
@@ -1206,24 +1180,12 @@ class UserService {
 
   Future<void> setEmailMFAStatus(bool isEnabled) async {
     await _preferences.setBool(kIsEmailMFAEnabled, isEnabled);
-  }
-
-  Future<void> updateEmailMFA(bool isEnabled) async {
-    try {
-      await _gateway.updateEmailMFA(isEnabled: isEnabled);
-
-      await _preferences.setBool(kIsEmailMFAEnabled, isEnabled);
-
-      final UserDetails? profile = getCachedUserDetails();
-      if (profile != null && profile.profileData != null) {
-        profile.profileData!.isEmailMFAEnabled = isEnabled;
-        await _preferences.setString(keyUserDetails, profile.toJson());
-      }
-      Bus.instance.fire(UserDetailsChangedEvent());
-    } catch (e) {
-      _logger.severe("Failed to update email mfa", e);
-      rethrow;
+    final UserDetails? profile = getCachedUserDetails();
+    if (profile != null && profile.profileData != null) {
+      profile.profileData!.isEmailMFAEnabled = isEnabled;
+      await _preferences.setString(keyUserDetails, profile.toJson());
     }
+    Bus.instance.fire(UserDetailsChangedEvent());
   }
 
   List<UserSuggestion> getRelevantContacts() {

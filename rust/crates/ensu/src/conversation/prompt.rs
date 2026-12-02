@@ -1,6 +1,9 @@
 use super::*;
 use crate::db::{self, AttachmentMeta, Backend, ChatDb, chat::ConversationSnapshot};
-use crate::retrieval::GroundedPromptContext;
+use crate::retrieval::{
+    GroundedPromptContext, GroundedSource, IncludedPassage, RetrievalError,
+    finalize_grounded_assistant_text,
+};
 use std::sync::Mutex;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,7 +19,7 @@ pub struct GroundingCache {
 }
 
 impl GroundingCache {
-    pub fn prepare_turn(
+    pub(crate) fn prepare_turn(
         &self,
         input: TurnInput,
         effects: &mut impl Effects,
@@ -24,34 +27,115 @@ impl GroundingCache {
         let anchor = self.anchor.lock().ok().and_then(|anchor| anchor.clone());
         super::turn::prepare_turn_with_anchor(input, anchor, effects)
     }
+}
 
-    pub fn save_answer<B: Backend>(
-        &self,
-        db: &ChatDb<B>,
-        snapshot: &ConversationSnapshot,
-        prepared: &mut PreparationResult,
-        text: &str,
-        attachments: Vec<AttachmentMeta>,
-    ) -> db::Result<Message> {
-        if prepared.is_saved() {
-            return Err(db::Error::UnsupportedOperation(
-                "Answer already saved".into(),
-            ));
+#[derive(Debug)]
+pub enum FinishWarning {
+    SourcesDropped(RetrievalError),
+    EvidenceNotRetained,
+    EvidenceFailed(db::Error),
+}
+
+impl std::fmt::Display for FinishWarning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SourcesDropped(cause) => write!(f, "Reply saved without sources: {cause}"),
+            Self::EvidenceNotRetained => {
+                f.write_str("Reply saved, but its source references could not be retained")
+            }
+            Self::EvidenceFailed(cause) => write!(
+                f,
+                "Reply saved but source reference persistence failed: {cause}"
+            ),
         }
-        let answer = db.insert_message_guarded(
-            snapshot.session_uuid(),
-            "other",
-            text,
-            snapshot.messages().last().map(|message| message.uuid),
-            attachments,
-            Some(snapshot),
-        )?;
-        prepared.saved = true;
-        if let Ok(mut anchor) = self.anchor.lock() {
-            *anchor = prepared.grounding_anchor.take();
-        }
-        Ok(answer)
     }
+}
+
+#[derive(Debug)]
+pub struct FinishedTurn {
+    pub reply: crate::tools::turn::FinishedReply,
+    pub warnings: Vec<FinishWarning>,
+}
+
+pub(super) struct Answer<'a> {
+    pub text: &'a str,
+    pub sources: &'a [GroundedSource],
+    pub passages: Vec<IncludedPassage>,
+    pub attachments: Vec<AttachmentMeta>,
+    pub outcome: Option<&'a crate::llm::ToolOutcome>,
+}
+
+pub(super) fn save_prepared_reply<B: Backend>(
+    cache: Option<&GroundingCache>,
+    db: &ChatDb<B>,
+    snapshot: &ConversationSnapshot,
+    prepared: &mut PreparationResult,
+    reply: Answer<'_>,
+    can_finish: &dyn Fn(&crate::llm::ToolOutcome, i64) -> bool,
+    zone: &impl chrono::TimeZone,
+) -> db::Result<FinishedTurn> {
+    if prepared.is_saved() {
+        return Err(db::Error::UnsupportedOperation(
+            "Answer already saved".into(),
+        ));
+    }
+    let finished = save_reply(db, snapshot, reply, can_finish, zone)?;
+    prepared.saved = true;
+    if finished.reply.tool_turn.is_none()
+        && let Some(cache) = cache
+        && let Ok(mut anchor) = cache.anchor.lock()
+    {
+        *anchor = prepared.grounding_anchor.take();
+    }
+    Ok(finished)
+}
+
+fn save_reply<B: Backend>(
+    db: &ChatDb<B>,
+    snapshot: &ConversationSnapshot,
+    reply: Answer<'_>,
+    can_finish: &dyn Fn(&crate::llm::ToolOutcome, i64) -> bool,
+    zone: &impl chrono::TimeZone,
+) -> db::Result<FinishedTurn> {
+    let mut warnings = Vec::new();
+    let text = if reply.outcome.is_some_and(|outcome| {
+        outcome
+            .calls
+            .iter()
+            .any(|call| call.name != crate::todo::LIST_TOOL)
+    }) {
+        String::new()
+    } else {
+        match finalize_grounded_assistant_text(reply.text, reply.sources) {
+            Ok(text) => text,
+            Err(cause) => {
+                let plain = finalize_grounded_assistant_text(reply.text, &[])
+                    .map_err(|error| db::Error::UnsupportedOperation(error.to_string()))?;
+                warnings.push(FinishWarning::SourcesDropped(cause));
+                plain
+            }
+        }
+    };
+    let finished = crate::tools::turn::finish_reply_inner(
+        db,
+        snapshot,
+        &text,
+        reply.attachments,
+        reply.outcome,
+        can_finish,
+        zone,
+    )?;
+    if finished.tool_turn.is_none() && !reply.passages.is_empty() {
+        match db.save_answer_evidence(snapshot, finished.message.uuid, reply.passages) {
+            Ok(true) => {}
+            Ok(false) => warnings.push(FinishWarning::EvidenceNotRetained),
+            Err(error) => warnings.push(FinishWarning::EvidenceFailed(error)),
+        }
+    }
+    Ok(FinishedTurn {
+        reply: finished,
+        warnings,
+    })
 }
 
 pub(super) struct PromptGrounding {

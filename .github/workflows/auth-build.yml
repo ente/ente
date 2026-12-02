@@ -111,7 +111,7 @@ jobs:
                   submodules: recursive
 
             - name: Setup JDK 17
-              uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+              uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
               with:
                   distribution: "temurin"
                   java-version: "17"
@@ -140,19 +140,22 @@ jobs:
             - name: Create artifacts directory
               run: mkdir artifacts
 
-            - name: Build independent APK
+            - name: Build independent APKs
               run: |
                   flutter build apk --build-name="${RELEASE_VERSION}" --build-number="${BUILD_NUMBER}" --dart-define=cronetHttpNoPlay=true --release --flavor independent
                   mv build/app/outputs/flutter-apk/app-independent-release.apk "artifacts/${ARTIFACT_STEM}.apk"
+                  android/gradlew -p wear :app:assembleIndependentRelease
+                  mv wear/app/build/outputs/apk/independent/release/app-independent-release.apk "artifacts/${ARTIFACT_STEM/ente-auth-/ente-watch-}.apk"
               env:
                   SIGNING_KEY_PATH: ${{ runner.temp }}/ente_auth_key.jks
                   SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS_AUTH }}
                   SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD_AUTH }}
                   SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD_AUTH }}
 
-            - name: Build PlayStore AAB
+            - name: Build Play Store bundles
               run: |
                   flutter build appbundle --build-name="${RELEASE_VERSION}" --build-number="${BUILD_NUMBER}" --release --flavor playstore --dart-define=cronetHttpNoPlay=true
+                  android/gradlew -p wear :app:bundlePlaystoreRelease
               env:
                   SIGNING_KEY_PATH: ${{ runner.temp }}/ente_auth_key.jks
                   SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS_AUTH }}
@@ -160,7 +163,7 @@ jobs:
                   SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD_AUTH }}
 
             - name: Generate checksums
-              run: cd artifacts && sha256sum ente-auth-*.apk > SHA256SUMS-android
+              run: cd artifacts && sha256sum *.apk > SHA256SUMS-android
 
             - name: Upload checksum snippet
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -170,7 +173,7 @@ jobs:
 
             - name: Mint nightly token
               id: nightly_token
-              uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
               with:
                   client-id: ${{ secrets.ENTE_CI_GH_CLIENT_ID }}
                   private-key: ${{ secrets.ENTE_CI_GH_APP_PRIVATE_KEY }}
@@ -185,7 +188,7 @@ jobs:
                   tag: ${{ env.RELEASE_TAG }}
                   name: ${{ env.RELEASE_TAG }}
                   body: ${{ env.RELEASE_BODY }}
-                  artifacts: "mobile/apps/auth/artifacts/ente-auth-*.apk"
+                  artifacts: "mobile/apps/auth/artifacts/*.apk"
                   prerelease: true
                   makeLatest: false
                   allowUpdates: true
@@ -199,7 +202,7 @@ jobs:
                   name: ${{ env.RELEASE_TAG }}
                   body: ${{ env.RELEASE_BODY }}
                   commit: ${{ env.COMMIT_SHA }}
-                  artifacts: "mobile/apps/auth/artifacts/ente-auth-*.apk"
+                  artifacts: "mobile/apps/auth/artifacts/*.apk"
                   draft: true
                   allowUpdates: true
                   updateOnlyUnreleased: true
@@ -214,12 +217,35 @@ jobs:
                   whatsNewDirectory: mobile/apps/auth/whatsnew
                   mappingFile: mobile/apps/auth/build/app/outputs/mapping/playstoreRelease/mapping.txt
 
+            - name: Upload Wear OS AAB to internal testing
+              uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+              with:
+                  serviceAccountJsonPlainText: ${{ secrets.SERVICE_ACCOUNT_JSON }}
+                  packageName: io.ente.auth
+                  releaseFiles: mobile/apps/auth/wear/app/build/outputs/bundle/playstoreRelease/app-playstore-release.aab
+                  tracks: wear:internal
+                  whatsNewDirectory: mobile/apps/auth/whatsnew
+
     build-linux:
         permissions:
             contents: write
         needs: build-metadata
         if: needs.build-metadata.outputs.should_build == 'true'
-        runs-on: ubuntu-22.04
+        runs-on: ${{ matrix.runner }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - runner: ubuntu-22.04
+                      linux_arch: x86_64
+                      artifact_arch: x86_64
+                      appimagetool_sha256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+                      runtime_sha256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+                    - runner: ubuntu-22.04-arm
+                      linux_arch: aarch64
+                      artifact_arch: arm64
+                      appimagetool_sha256: f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
+                      runtime_sha256: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
         environment:
             name: production
         env:
@@ -229,6 +255,10 @@ jobs:
             RELEASE_TAG: ${{ needs.build-metadata.outputs.release_tag }}
             RELEASE_BODY: ${{ needs.build-metadata.outputs.release_body }}
             ARTIFACT_STEM: ${{ needs.build-metadata.outputs.artifact_stem }}
+            LINUX_ARCH: ${{ matrix.linux_arch }}
+            ARTIFACT_ARCH: ${{ matrix.artifact_arch }}
+            APPIMAGETOOL_SHA256: ${{ matrix.appimagetool_sha256 }}
+            RUNTIME_SHA256: ${{ matrix.runtime_sha256 }}
 
         defaults:
             run:
@@ -259,7 +289,7 @@ jobs:
               run: |
                   sudo apt-get update
                   sudo apt-get install -y libsecret-1-dev libsodium-dev libfuse2 ninja-build libgtk-3-dev dpkg-dev pkg-config rpm patchelf libsqlite3-dev locate libayatana-appindicator3-dev libffi-dev libtiff5 xz-utils libarchive-tools libcurl4-openssl-dev
-                  sudo updatedb --localpaths='/usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu'
+                  sudo updatedb --localpaths="/usr/lib/${LINUX_ARCH}-linux-gnu /lib/${LINUX_ARCH}-linux-gnu"
 
             - name: Install verified fpm
               run: |
@@ -290,21 +320,22 @@ jobs:
                   cd "$tools_dir"
 
                   curl -fsSL --proto '=https' \
-                      https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage \
+                      "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${LINUX_ARCH}.AppImage" \
                       --output appimagetool.AppImage
-                  echo 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool.AppImage' | sha256sum --check
+                  echo "${APPIMAGETOOL_SHA256}  appimagetool.AppImage" | sha256sum --check
                   curl -fsSL --proto '=https' \
-                      https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 \
-                      --output runtime-x86_64
-                  echo '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64' | sha256sum --check
+                      "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-${LINUX_ARCH}" \
+                      --output "runtime-${LINUX_ARCH}"
+                  echo "${RUNTIME_SHA256}  runtime-${LINUX_ARCH}" | sha256sum --check
 
-                  # Both Fastforge and post_process_appimage.sh must use the verified runtime.
+                  # Both Fastforge and post_process_appimage.sh must use the verified runtime and target ARCH.
                   cat > appimagetool <<'EOF'
                   #!/usr/bin/env bash
                   set -euo pipefail
                   tools_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
                   export APPIMAGE_EXTRACT_AND_RUN=1
-                  exec "$tools_dir/appimagetool.AppImage" --runtime-file "$tools_dir/runtime-x86_64" "$@"
+                  export ARCH="${LINUX_ARCH:?}"
+                  exec "$tools_dir/appimagetool.AppImage" --runtime-file "$tools_dir/runtime-${LINUX_ARCH}" "$@"
                   EOF
                   chmod +x appimagetool.AppImage appimagetool
                   ./appimagetool --version
@@ -315,27 +346,27 @@ jobs:
                   flutter config --enable-linux-desktop
                   flutter build linux --release
                   ./linux/packaging/build_rpm.sh
-                  mv dist/*/*.rpm "artifacts/${ARTIFACT_STEM}-x86_64.rpm"
+                  mv dist/*/*.rpm "artifacts/${ARTIFACT_STEM}-${LINUX_ARCH}.rpm"
                   dart pub global activate --source git https://github.com/ente/fastforgefork --git-ref 3e94e0555db45d0f969307cfc1ca41a2c7c9d2a5 --git-path packages/fastforge
                   dart pub global run fastforge:main package --platform=linux --targets=appimage --skip-clean
                   appimage_path="$(find dist -name '*-*-linux.AppImage' -print -quit)"
                   ./linux/packaging/post_process_appimage.sh "$appimage_path"
-                  mv "$appimage_path" "artifacts/${ARTIFACT_STEM}-x86_64.AppImage"
+                  mv "$appimage_path" "artifacts/${ARTIFACT_STEM}-${ARTIFACT_ARCH}.AppImage"
                   dart pub global run fastforge:main package --platform=linux --targets=deb --skip-clean
-                  mv dist/**/*-*-linux.deb "artifacts/${ARTIFACT_STEM}-x86_64.deb"
+                  mv dist/**/*-*-linux.deb "artifacts/${ARTIFACT_STEM}-${ARTIFACT_ARCH}.deb"
 
             - name: Generate checksums
-              run: cd artifacts && sha256sum ente-auth-*.deb ente-auth-*.rpm ente-auth-*.AppImage > SHA256SUMS-linux
+              run: cd artifacts && sha256sum ente-auth-*.deb ente-auth-*.rpm ente-auth-*.AppImage > "SHA256SUMS-linux-${ARTIFACT_ARCH}"
 
             - name: Upload checksum snippet
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: auth-SHA256SUMS-linux
-                  path: mobile/apps/auth/artifacts/SHA256SUMS-linux
+                  name: auth-SHA256SUMS-linux-${{ matrix.artifact_arch }}
+                  path: mobile/apps/auth/artifacts/SHA256SUMS-linux-${{ matrix.artifact_arch }}
 
             - name: Mint nightly token
               id: nightly_token
-              uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
               with:
                   client-id: ${{ secrets.ENTE_CI_GH_CLIENT_ID }}
                   private-key: ${{ secrets.ENTE_CI_GH_APP_PRIVATE_KEY }}
@@ -478,28 +509,21 @@ jobs:
               shell: pwsh
               run: ./scripts/verify_windows_authenticode.ps1 -Path "build/windows/x64/runner/Release"
 
-            - name: Build Windows installer
+            - name: Build and sign Windows installer
               shell: pwsh
+              env:
+                  AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+                  AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+                  AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+                  AZURE_ENDPOINT: ${{ secrets.AZURE_ENDPOINT }}
+                  AZURE_CODE_SIGNING_NAME: ${{ secrets.AZURE_CODE_SIGNING_NAME }}
+                  AZURE_CERT_PROFILE_NAME: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
               run: |
                   & ./scripts/build_windows_installer.ps1 `
                     -SourceDir "build/windows/x64/runner/Release" `
                     -InstallerPath "artifacts/${{ env.ARTIFACT_STEM }}-installer.exe" `
-                    -CompilerPath $env:INNO_SETUP_COMPILER
-
-            - name: Sign Windows installer with Trusted Signing
-              uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
-              with:
-                  azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-                  azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
-                  azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
-                  endpoint: ${{ secrets.AZURE_ENDPOINT }}
-                  signing-account-name: ${{ secrets.AZURE_CODE_SIGNING_NAME }}
-                  certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
-                  files: ${{ github.workspace }}/mobile/apps/auth/artifacts/${{ env.ARTIFACT_STEM }}-installer.exe
-                  file-digest: SHA256
-                  timestamp-rfc3161: http://timestamp.acs.microsoft.com
-                  timestamp-digest: SHA256
-                  cache-dependencies: false
+                    -CompilerPath $env:INNO_SETUP_COMPILER `
+                    -SignWithArtifactSigning
 
             - name: Verify signed Windows installer
               shell: pwsh
@@ -532,7 +556,7 @@ jobs:
 
             - name: Mint nightly token
               id: nightly_token
-              uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
               with:
                   client-id: ${{ secrets.ENTE_CI_GH_CLIENT_ID }}
                   private-key: ${{ secrets.ENTE_CI_GH_APP_PRIVATE_KEY }}
@@ -684,7 +708,7 @@ jobs:
 
             - name: Mint nightly token
               id: nightly_token
-              uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
               with:
                   client-id: ${{ secrets.ENTE_CI_GH_CLIENT_ID }}
                   private-key: ${{ secrets.ENTE_CI_GH_APP_PRIVATE_KEY }}
@@ -783,7 +807,8 @@ jobs:
                       CODE_SIGN_STYLE=Manual \
                       CODE_SIGN_IDENTITY="Apple Distribution" \
                       DEVELOPMENT_TEAM="${APPLE_TEAM_ID}" \
-                      APP_STORE_PROFILE_SPECIFIER="Auth App Store"
+                      APP_STORE_PROFILE_SPECIFIER="Auth App Store" \
+                      AUTH_WATCH_PROFILE_SPECIFIER="Auth Watch App Store"
 
                   xcodebuild -exportArchive \
                       -archivePath build/ios/archive/Runner.xcarchive \
@@ -829,7 +854,7 @@ jobs:
 
             - name: Mint nightly token
               id: nightly_token
-              uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
               with:
                   client-id: ${{ secrets.ENTE_CI_GH_CLIENT_ID }}
                   private-key: ${{ secrets.ENTE_CI_GH_APP_PRIVATE_KEY }}

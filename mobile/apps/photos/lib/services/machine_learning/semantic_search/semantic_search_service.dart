@@ -10,12 +10,9 @@ import "package:photos/db/ml/db.dart";
 import "package:photos/db/ml/rust_db.dart";
 import "package:photos/db/offline_files_db.dart";
 import "package:photos/models/file/file.dart";
-import "package:photos/models/ml/clip.dart";
-import "package:photos/models/ml/ml_versions.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/services/machine_learning/ml_computer.dart";
-import "package:photos/services/machine_learning/ml_result.dart";
 import "package:photos/services/machine_learning/semantic_search/clip_similarity_scan.dart";
 import "package:photos/services/machine_learning/semantic_search/query_result.dart";
 import "package:photos/services/search_service.dart";
@@ -48,13 +45,13 @@ class SemanticSearchService {
   Future<void> init() async {
     if (!hasGrantedMLConsent) return;
 
-    _scheduleWarmup(delayTextModelLoad: true);
+    unawaited(_scheduleWarmup(delayTextModelLoad: true));
   }
 
   Future<void> prepareForInteractiveSearch() async {
     if (!hasGrantedMLConsent) return;
 
-    _scheduleWarmup(delayTextModelLoad: false);
+    await _scheduleWarmup(delayTextModelLoad: false);
   }
 
   bool isMagicSearchEnabledAndReady() {
@@ -66,25 +63,21 @@ class SemanticSearchService {
     return _prepareVectorDbFuture!;
   }
 
-  void _scheduleWarmup({required bool delayTextModelLoad}) {
-    if (flagService.usearchForSearch) {
-      unawaited(_prepareVectorDbForSearch());
-    }
+  Future<void> _scheduleWarmup({required bool delayTextModelLoad}) async {
+    unawaited(_prepareVectorDbForSearch());
 
     if (_textModelIsLoaded) {
       return;
     }
 
-    unawaited(_loadTextModel(delay: delayTextModelLoad));
+    await _loadTextModel(delay: delayTextModelLoad);
   }
 
   Future<void> _prepareVectorDbForSearchInternal() async {
     try {
-      if (!flagService.usearchForSearch) return;
       if (!flagService.hasGrantedMLConsent) return;
       if (!await _vectorDB.isReady()) {
         await Future.delayed(_vectorDbMigrationDelay);
-        if (!flagService.usearchForSearch) return;
         if (!flagService.hasGrantedMLConsent) return;
         await _mlDataDB.checkMigrateFillClipVectorDB();
       }
@@ -254,47 +247,7 @@ class SemanticSearchService {
     return results;
   }
 
-  // The persistent cache is only useful for queries repeated across app
-  // sessions. Use getMatchingFiles for user searches.
   Future<Map<String, List<int>>> getMatchingFileIDsForCommonQueries(
-    Map<String, double> queryToScore,
-  ) async {
-    if (MLDataDB.isRustBackend) {
-      return _getStoreMatchingFileIDsForCommonQueries(queryToScore);
-    }
-    final textEmbeddings = <String, List<double>>{};
-    final minimumSimilarityMap = <String, double>{};
-
-    for (final entry in queryToScore.entries) {
-      final query = entry.key;
-      final score = entry.value;
-      final textEmbedding = await textEmbeddingsCacheService.getEmbedding(
-        query,
-      );
-      textEmbeddings[query] = textEmbedding;
-      minimumSimilarityMap[query] = score;
-    }
-
-    final queryResults = await _getSimilarities(
-      textEmbeddings,
-      minimumSimilarityMap: minimumSimilarityMap,
-      maxResults: 0,
-    );
-
-    final result = <String, List<int>>{};
-    for (final entry in queryResults.entries) {
-      final query = entry.key;
-      final queryResult = entry.value;
-      final fileIDs = <int>[];
-      for (final result in queryResult) {
-        fileIDs.add(result.id);
-      }
-      result[query] = fileIDs;
-    }
-    return result;
-  }
-
-  Future<Map<String, List<int>>> _getStoreMatchingFileIDsForCommonQueries(
     Map<String, double> queryToScore,
   ) async {
     final mlDataDB = isLocalGalleryMode
@@ -328,20 +281,6 @@ class SemanticSearchService {
     _logger.info("Clip text model loaded");
   }
 
-  Future<void> storeClipImageResult(ClipResult clipResult) async {
-    final embedding = ClipEmbedding(
-      fileID: clipResult.fileID,
-      embedding: clipResult.embedding,
-      version: clipMlVersion,
-    );
-    await _mlDataDB.putClip([embedding]);
-  }
-
-  Future<void> storeEmptyClipImageResult(EnteFile entefile) async {
-    final embedding = ClipEmbedding.empty(entefile.uploadedFileID!);
-    await _mlDataDB.putClip([embedding]);
-  }
-
   Future<List<double>> _getTextEmbedding(String query) async {
     _logger.info("Searching for ${kDebugMode ? query : ''}");
     final cachedResult = _queryEmbeddingCache.get(query);
@@ -356,19 +295,17 @@ class SemanticSearchService {
   Future<Map<String, List<QueryResult>>> _getSimilarities(
     Map<String, List<double>> textQueryToEmbeddingMap, {
     required Map<String, double> minimumSimilarityMap,
-    int? maxResults,
   }) async {
     if (await _canUseVectorDbForSearch()) {
       final startTime = DateTime.now();
       try {
-        final queryResults = await _computeApproxSimilaritiesWithVectorDb(
+        final queryResults = await _computeSimilaritiesWithVectorDb(
           textQueryToEmbeddingMap,
           minimumSimilarityMap,
-          maxResults: maxResults,
         );
         final endTime = DateTime.now();
         _logger.info(
-          "computingSimilarities (usearch approximate) took for ${textQueryToEmbeddingMap.length} queries " +
+          "computingSimilarities (vector index) took for ${textQueryToEmbeddingMap.length} queries " +
               (endTime.millisecondsSinceEpoch -
                       startTime.millisecondsSinceEpoch)
                   .toString() +
@@ -398,32 +335,24 @@ class SemanticSearchService {
     return queryResults;
   }
 
-  Future<Map<String, List<QueryResult>>> _computeApproxSimilaritiesWithVectorDb(
+  Future<Map<String, List<QueryResult>>> _computeSimilaritiesWithVectorDb(
     Map<String, List<double>> textQueryToEmbeddingMap,
-    Map<String, double> minimumSimilarityMap, {
-    int? maxResults,
-  }) async {
+    Map<String, double> minimumSimilarityMap,
+  ) async {
     final queryResults = <String, List<QueryResult>>{};
-    final bool shouldLimitResults = maxResults != null && maxResults > 0;
     for (final entry in textQueryToEmbeddingMap.entries) {
       final query = entry.key;
       final minimumSimilarity = minimumSimilarityMap[query]!;
       final textEmbedding = entry.value;
-      final results = await _vectorDB.searchSimilaritiesWithinThreshold(
+      queryResults[query] = await _vectorDB.searchSimilaritiesWithinThreshold(
         textEmbedding,
         minimumSimilarity,
       );
-      if (shouldLimitResults && results.length > maxResults) {
-        queryResults[query] = results.sublist(0, maxResults);
-      } else {
-        queryResults[query] = results;
-      }
     }
     return queryResults;
   }
 
   Future<bool> _canUseVectorDbForSearch() async {
-    if (!flagService.usearchForSearch) return false;
     if (!flagService.hasGrantedMLConsent) return false;
     if (await _vectorDB.isReady()) return true;
     // Keep interactive search responsive: prepare/migrate in the background and

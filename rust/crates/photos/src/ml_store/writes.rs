@@ -4,7 +4,8 @@ use ente_vecdb::VecDb;
 
 use super::fill::decode_centroid;
 use super::{Error, FillState, Index, IndexResult, MlStore, Result, state};
-use crate::ml_db::{self, ClipEmbedding, ClusterSummary};
+use crate::ml_data::MlData;
+use crate::ml_db::{self, ClipEmbedding, ClusterSummary, FaceRow, try_file_id_from_face_id};
 
 #[derive(Default)]
 struct IndexBatch {
@@ -34,11 +35,39 @@ impl FromIterator<(String, Option<Vec<f32>>)> for IndexBatch {
 }
 
 impl MlStore {
+    pub fn put_ml_data(&self, data: &[MlData]) -> Result<()> {
+        check_ml_data(data)?;
+        let with_faces: Vec<i64> = data
+            .iter()
+            .filter(|file| file.faces.is_some())
+            .map(|file| file.file_id)
+            .collect();
+        let faces: Vec<FaceRow> = data
+            .iter()
+            .filter_map(|file| file.faces.as_deref())
+            .flatten()
+            .cloned()
+            .collect();
+        let clips: Vec<ClipEmbedding> = data.iter().filter_map(|file| file.clip.clone()).collect();
+        let _mutations = self.lock_mutations();
+        if !with_faces.is_empty() {
+            self.db.replace_faces_for_files(&with_faces, &faces)?;
+        }
+        self.write_clip(&clips)
+    }
+
     pub fn put_clip(&self, embeddings: &[ClipEmbedding]) -> Result<()> {
         if embeddings.is_empty() {
             return Ok(());
         }
         let _mutations = self.lock_mutations();
+        self.write_clip(embeddings)
+    }
+
+    fn write_clip(&self, embeddings: &[ClipEmbedding]) -> Result<()> {
+        if embeddings.is_empty() {
+            return Ok(());
+        }
         self.upsert(Index::Clip, &clip_batch(embeddings), || {
             self.db.insert_clip_rows(embeddings)
         })
@@ -159,6 +188,30 @@ impl MlStore {
     }
 }
 
+fn check_ml_data(data: &[MlData]) -> Result<()> {
+    let mut seen = HashSet::new();
+    for file in data {
+        let file_id = file.file_id;
+        if !seen.insert(file_id) {
+            return Err(Error::InvalidArgument(format!(
+                "ML data for file {file_id} is given more than once"
+            )));
+        }
+        let own_rows = file.faces.iter().flatten().all(|face| {
+            face.file_id == file_id && try_file_id_from_face_id(&face.face_id) == Some(file_id)
+        }) && file
+            .clip
+            .as_ref()
+            .is_none_or(|clip| clip.file_id == file_id);
+        if !own_rows {
+            return Err(Error::InvalidArgument(format!(
+                "ML data for file {file_id} holds rows of another file"
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn clip_batch(embeddings: &[ClipEmbedding]) -> IndexBatch {
     embeddings
         .iter()
@@ -189,21 +242,199 @@ fn centroid_batch(summary: &HashMap<String, ClusterSummary>) -> IndexBatch {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
 
     use ente_vecdb::{SearchParams, VecDbError};
 
     use crate::db::Connection;
+    use crate::ml_data::MlData;
+    use crate::ml_db::FaceRow;
     use crate::ml_db::tests::deny_cluster_summary_inserts_after;
     use crate::ml_db::vector_encoding::encode_evector;
     use crate::ml_db::{CLIP_EMBEDDING_DIMENSIONS, ClusterSummary};
     use crate::ml_store::tests::{
-        DB_FILE, centroid, clips, empty, hot_position, index_path, live_count, meta, nearest,
-        one_hot, open, open_with_unusable_clip_index,
+        DB_FILE, centroid, clip, clips, empty, face, hot_position, index_path, live_count, meta,
+        nearest, one_hot, open, open_with_unusable_clip_index,
     };
     #[cfg(unix)]
     use crate::ml_store::tests::{degrade_clip_index_through_a_failed_compaction, open_in};
     use crate::ml_store::{Error, FillOutcome, FillState, Index, MlStore};
+
+    fn named(file_id: i64, name: &str) -> FaceRow {
+        FaceRow {
+            face_id: format!("{file_id}_{name}"),
+            ..face(file_id, 0.0)
+        }
+    }
+
+    fn face_ids(store: &MlStore, file_id: i64) -> Vec<String> {
+        let mut ids: Vec<String> = store
+            .db()
+            .get_faces_for_given_file_id(file_id)
+            .unwrap()
+            .into_iter()
+            .map(|face| face.face_id)
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    #[test]
+    fn put_ml_data_replaces_the_faces_it_carries_and_stores_clip() {
+        let (_directory, store) = open();
+        store.fill_clip_index(false).unwrap();
+        store.put_ml_data(&[]).unwrap();
+        store
+            .put_ml_data(&[
+                MlData {
+                    file_id: 1,
+                    faces: Some(vec![named(1, "a"), named(1, "b")]),
+                    clip: Some(clip(1)),
+                },
+                MlData {
+                    file_id: 2,
+                    faces: Some(vec![named(2, "a")]),
+                    clip: None,
+                },
+            ])
+            .unwrap();
+        assert_eq!(face_ids(&store, 1), ["1_a", "1_b"]);
+        assert_eq!(face_ids(&store, 2), ["2_a"]);
+
+        store
+            .put_ml_data(&[
+                MlData {
+                    file_id: 1,
+                    faces: Some(vec![named(1, "c")]),
+                    clip: None,
+                },
+                MlData {
+                    file_id: 2,
+                    faces: None,
+                    clip: Some(clip(2)),
+                },
+            ])
+            .unwrap();
+        assert_eq!(face_ids(&store, 1), ["1_c"]);
+        assert_eq!(face_ids(&store, 2), ["2_a"]);
+        assert_eq!(store.db().count_clip_rows().unwrap(), 2);
+        assert_eq!(live_count(&store, Index::Clip), 2);
+        assert!(store.contains(Index::Clip, "1").unwrap());
+        assert!(store.contains(Index::Clip, "2").unwrap());
+    }
+
+    #[test]
+    fn an_empty_put_clip_returns_without_waiting_for_the_mutation_lock() {
+        let (_directory, store) = open();
+        let store = &store;
+        let (done, finished) = mpsc::channel();
+        thread::scope(|scope| {
+            let mutations = store.lock_mutations();
+            scope.spawn(move || done.send(store.put_clip(&[]).is_ok()));
+            let returned = finished.recv_timeout(Duration::from_secs(10));
+            drop(mutations);
+            assert_eq!(returned, Ok(true));
+        });
+    }
+
+    #[test]
+    fn put_ml_data_drops_the_cluster_links_of_the_faces_it_replaces() {
+        let (_directory, store) = open();
+        store
+            .put_ml_data(&[
+                MlData {
+                    file_id: 1,
+                    faces: Some(vec![named(1, "a"), named(1, "b")]),
+                    clip: None,
+                },
+                MlData {
+                    file_id: 2,
+                    faces: Some(vec![named(2, "a")]),
+                    clip: None,
+                },
+            ])
+            .unwrap();
+        let assignments = [("1_a", "c1"), ("1_b", "c1"), ("2_a", "c2")]
+            .map(|(face_id, cluster_id)| (face_id.to_owned(), cluster_id.to_owned()));
+        store
+            .db()
+            .update_face_id_to_cluster_id(&HashMap::from(assignments))
+            .unwrap();
+
+        store
+            .put_ml_data(&[MlData {
+                file_id: 1,
+                faces: Some(vec![named(1, "b"), named(1, "c")]),
+                clip: None,
+            }])
+            .unwrap();
+        let clusters = store
+            .db()
+            .get_cluster_to_face_ids(&HashSet::from(["c1".to_owned(), "c2".to_owned()]))
+            .unwrap();
+        assert_eq!(
+            clusters,
+            HashMap::from([
+                ("c1".to_owned(), vec!["1_b".to_owned()]),
+                ("c2".to_owned(), vec!["2_a".to_owned()]),
+            ])
+        );
+    }
+
+    #[test]
+    fn put_ml_data_refuses_repeated_or_foreign_rows_before_writing() {
+        let (_directory, store) = open();
+        store
+            .put_ml_data(&[MlData {
+                file_id: 1,
+                faces: Some(vec![face(1, 0.0)]),
+                clip: None,
+            }])
+            .unwrap();
+        let replacing = |file_id: i64| MlData {
+            file_id,
+            faces: Some(Vec::new()),
+            clip: Some(clip(file_id)),
+        };
+        let rejected = [
+            vec![replacing(1), replacing(1)],
+            vec![
+                replacing(1),
+                MlData {
+                    faces: Some(vec![face(2, 0.0)]),
+                    ..replacing(3)
+                },
+            ],
+            vec![
+                replacing(1),
+                MlData {
+                    faces: Some(vec![FaceRow {
+                        face_id: "2_a".to_owned(),
+                        ..face(3, 0.0)
+                    }]),
+                    ..replacing(3)
+                },
+            ],
+            vec![
+                replacing(1),
+                MlData {
+                    clip: Some(clip(2)),
+                    ..replacing(3)
+                },
+            ],
+        ];
+        for data in rejected {
+            assert!(matches!(
+                store.put_ml_data(&data),
+                Err(Error::InvalidArgument(_))
+            ));
+            assert_eq!(face_ids(&store, 1), ["1_0"]);
+            assert_eq!(store.db().count_clip_rows().unwrap(), 0);
+        }
+    }
 
     #[test]
     fn put_clip_round_trips_through_sql_and_index() {

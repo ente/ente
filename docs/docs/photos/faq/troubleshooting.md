@@ -42,6 +42,8 @@ Open `Settings > Machine learning`, disable "Face recognition" and "Magic search
 
 Open `Settings > Preferences > Machine learning`, disable ML features, upload the videos, then re-enable ML afterwards.
 
+Turning ML off doesn't delete your existing faces, names or search results. See [Will I lose my faces and search results if I turn machine learning off?](/photos/faq/search-and-discovery#ml-turn-back-on).
+
 **Solution 2: Disable video streaming (iOS)**
 
 Video streaming can cause crashes when combined with ML on some devices:
@@ -152,7 +154,7 @@ This usually indicates a network connectivity issue:
 2. Try switching networks (WiFi to mobile data or vice versa)
 3. If using VPN, try disabling it temporarily
 4. Check if your firewall is blocking Ente's servers
-5. On desktop/web, try disabling "Faster uploads" in `Settings > Preferences > Advanced`
+5. On desktop/web, try turning off **Smart routing** in `Settings > Preferences > Advanced`
 
 ### Why are uploads failing on desktop or web? {#faster-uploads}
 
@@ -160,7 +162,7 @@ We use a Cloudflare proxy to speed up uploads ([blog post](https://ente.com/blog
 
 **Solution:**
 
-Open `Settings > Preferences > Advanced` (desktop/web), disable the "Faster uploads" option, and try uploading again.
+Open `Settings > Preferences > Advanced` (desktop/web), turn off **Smart routing** (called "Faster uploads" in older versions), and try uploading again.
 
 If uploads still fail after disabling this option, check your network connectivity and firewall settings.
 
@@ -229,13 +231,19 @@ Learn more in [Backup and Sync FAQ](/photos/faq/backup-and-sync#background-sync)
 
 **On iOS:**
 
-Open device `Settings > Ente > Photos` and select "Full Access" (not "Selected Photos").
+Open device `Settings > Ente > Photos` and select "Full Access" (not "Selected Photos") if you want Ente to back up your whole library. If you chose "Selected Photos" on purpose, Ente only sees the photos you picked. See [Can I let Ente see only some photos on my iPhone?](/photos/faq/backup-and-sync#ios-limited-access-backup).
 
 **On Android:**
 
 Open device `Settings > Apps > Ente > Permissions > Photos and videos` (or "Files and media") and choose **Allow all** (or "Allow"). Don't choose "Allow limited access", "Selected photos only" or "Ask every time".
 
 With limited access, Ente only sees the photos you picked, so folders such as Camera and Screenshots may be missing from `Settings > Backup > Backed up folders`. After changing the permission, reopen Ente and select those folders.
+
+Limited or denied access can also make backup fail or leave Ente showing only one old folder or the few photos you picked, for example after moving to a new phone. For those problems, allow access to all photos and videos as described above, reopen Ente and try again.
+
+Saving a download uses a separate permission on iPhone. If a downloaded photo does not appear in your gallery, allow Ente to add photos when iOS asks. If you denied this before, open your iPhone's Settings, find Ente, open **Photos**, and allow Ente to add photos. Then save the photo again.
+
+On older Android versions, saving a download may need **Storage** permission under **Settings > Apps > Ente > Permissions**. Newer Android versions do not have a separate storage permission for this. If downloads still do not save, contact [support@ente.com](mailto:support@ente.com) and [share your logs](#sharing-logs).
 
 If you've granted permission but Ente still can't access photos, try:
 
@@ -364,7 +372,7 @@ After updating, fully quit and reopen Ente, then re-enable ML. You should see mo
 If watch folders aren't uploading new files automatically:
 
 1. **Check the watch folders list:**
-    - Click "Watch folders" in the sidebar
+    - Open `Settings > Watch folders`
     - Verify the correct folders are being watched
 
 2. **Check upload status:**
@@ -597,7 +605,7 @@ You can also try opening photos.ente.com in an incognito or private window to ru
 
 After the upload finishes, click **Review items**, open **Failed**, and review the filenames and error status. Click **Retry failed uploads** to try those files again. Skipped items are not retryable failures; review the reason shown beside each filename to understand why it was skipped.
 
-![Failed upload details with the retry button](../migration/from-local-hard-disk/failed-upload-review.webp)
+![Upload details on Ente Photos desktop with failed files and the Retry failed uploads button](../migration/from-local-hard-disk/failed-upload-review.png)
 
 **On mobile:** Open `Settings > Backup` to see the backup status and any errors.
 

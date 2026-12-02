@@ -9,7 +9,6 @@ use ente_ensu::{
     conversation::{self, Effects, PrepareError},
     db::{ChatDb, SqliteBackend, chat::ConversationSnapshot},
     llm,
-    retrieval::IncludedPassage,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State as TauriState, WebviewWindow, async_runtime};
@@ -23,9 +22,14 @@ struct Slot {
     token: String,
     snapshot: ConversationSnapshot,
     db: Arc<ChatDb<SqliteBackend>>,
-    passages: Vec<IncludedPassage>,
+    turn: Arc<conversation::Turn>,
     model_epoch: u64,
     cancel_epoch: u64,
+}
+
+pub(crate) struct Answer {
+    pub(crate) snapshot: ConversationSnapshot,
+    pub(crate) turn: Arc<conversation::Turn>,
 }
 
 impl State {
@@ -36,7 +40,7 @@ impl State {
         token: &str,
         model_epoch: u64,
         cancel_epoch: u64,
-    ) -> Result<(), ApiError> {
+    ) -> Result<Arc<conversation::Turn>, ApiError> {
         let slots = self
             .slots
             .lock()
@@ -59,14 +63,14 @@ impl State {
         if !Arc::ptr_eq(&slot.db, &app.state::<ChatDbState>().database()?) {
             return Err(error("Conversation database changed; retry the reply"));
         }
-        Ok(())
+        Ok(slot.turn.clone())
     }
     pub(crate) fn take_answer(
         &self,
         app: &AppHandle,
         window: &str,
         token: &str,
-    ) -> Result<(ConversationSnapshot, Vec<IncludedPassage>), ApiError> {
+    ) -> Result<Answer, ApiError> {
         let mut slots = self
             .slots
             .lock()
@@ -80,7 +84,10 @@ impl State {
         }
         slots
             .remove(window)
-            .map(|slot| (slot.snapshot, slot.passages))
+            .map(|slot| Answer {
+                snapshot: slot.snapshot,
+                turn: slot.turn,
+            })
             .ok_or_else(|| error("Preparation has expired"))
     }
 }
@@ -106,7 +113,6 @@ pub struct Request {
 pub struct Response {
     preparation_token: String,
     messages: Vec<llm::ChatMessage>,
-    grounded_context: Option<super::knowledge::GroundedPromptContextDto>,
 }
 
 fn error(message: impl Into<String>) -> ApiError {
@@ -130,6 +136,13 @@ struct NativeEffects<'a> {
     expected_epoch: u64,
 }
 impl Effects for NativeEffects<'_> {
+    fn supports_partial_prompt_reuse(&self) -> bool {
+        self.context.supports_partial_prompt_reuse()
+    }
+
+    fn supports_tools(&self) -> bool {
+        self.context.supports_tools()
+    }
     fn check_current(&mut self) -> Result<(), PrepareError> {
         self.check_cancelled()?;
         if !self
@@ -155,10 +168,15 @@ impl Effects for NativeEffects<'_> {
         }
         Ok(())
     }
-    fn measure(&mut self, messages: &[llm::ChatMessage]) -> Result<usize, PrepareError> {
+    fn measure(
+        &mut self,
+        messages: &[llm::ChatMessage],
+        tools: Option<&llm::ToolRequest>,
+    ) -> Result<usize, PrepareError> {
         self.context
             .measure_text_chat_prompt(&llm::ChatRequest {
                 messages: messages.to_vec(),
+                tools: tools.cloned(),
                 ..Default::default()
             })
             .map_err(|e| PrepareError::Backend(e.to_string()))
@@ -173,7 +191,7 @@ impl Effects for NativeEffects<'_> {
             "conversation-progress",
             serde_json::json!({"preparationToken": self.token}),
         );
-        let prompt_tokens = self.measure(&messages)?;
+        let prompt_tokens = self.measure(&messages, None)?;
         let generation = conversation::summary_request(messages, output, prompt_tokens)?;
         let mut text = String::new();
         let epoch = self.epoch.clone();
@@ -235,7 +253,7 @@ pub async fn conversation_prepare(
         return Err(error("Invalid preparation request"));
     }
     let _lifecycle = llm_state.lifecycle().lock().await;
-    let context = llm_state.context_ref()?;
+    let (context, grounding_cache) = llm_state.conversation_context()?;
     let db = db_state.database()?;
     let epoch = llm_state.retrieval_epoch();
     let expected_epoch = epoch.load(Ordering::Relaxed);
@@ -273,18 +291,16 @@ pub async fn conversation_prepare(
                 .map_err(preparation_error)?,
         };
         candidates.validate().map_err(|e| error(e.to_string()))?;
-        let turn = conversation::TurnInput {
+        let draft = conversation::Turn::begin(&db, &snapshot, conversation::TurnRequest {
             session: input.session_uuid,
-            messages: snapshot.messages().to_vec(),
             expected_user_text: input.expected_user_text,
             system: input.system,
             current: input.current,
             history_query: input.history_query,
             context: context.context_size() as usize,
             output: Some(input.max_tokens),
-            state: snapshot.state().cloned(),
             candidates,
-        };
+        }, &conversation::LocalTimeZone).map_err(ApiError::from)?;
         let mut effects = NativeEffects {
             app,
             window: work_window,
@@ -295,30 +311,23 @@ pub async fn conversation_prepare(
             epoch,
             expected_epoch,
         };
-        let mut prepared = conversation::prepare_turn(turn, &mut effects)
-            .map_err(preparation_error)?;
+        let turn = Arc::new(draft.prepare(Some(grounding_cache), &mut effects).map_err(preparation_error)?);
+        let budget = turn.budget();
+        let grounding = turn.grounding();
         crate::logging::log("Conversation", format!(
             "generation budget context={} output={} input={} source_repacked={} evidence_tokens={}",
-            prepared.budget.context, prepared.budget.output, prepared.budget.input,
-            prepared.grounding.repacked, prepared.grounding.evidence_tokens,
+            budget.context, budget.output, budget.input, grounding.repacked, grounding.evidence_tokens,
         ));
-        let result = prepared.preparation.run(&mut effects).map_err(preparation_error)?;
-        effects.check_current().map_err(preparation_error)?;
-        let mut grounded = prepared.grounding.context;
-        let passages = grounded.as_mut()
-            .map(|context| std::mem::take(&mut context.included_passages))
-            .unwrap_or_default();
         Ok((
             Response {
                 preparation_token: token.clone(),
-                messages: result.messages,
-                grounded_context: grounded.map(Into::into),
+                messages: turn.messages(),
             },
             Slot {
                 token,
                 snapshot,
                 db,
-                passages,
+                turn,
                 model_epoch,
                 cancel_epoch: expected_epoch,
             },

@@ -13,17 +13,32 @@ Open the album and select the three-dot menu, then **Edit details**. To change t
 
 See the [Albums guide](/photos/features/albums-and-organization/albums) for steps on mobile, web, and desktop.
 
+### Why does an album show a blank cover? {#album-cover-missing}
+
+On mobile, an album in Ente shows its cover once at least one photo or video in it has been backed up. While its photos are still waiting to upload, the album can show a blank cover. The cover appears after the first item finishes uploading.
+
+Albums under **On device** use the photos on your phone, so they show a cover without backup.
+
 ### Can I manually arrange photos and videos within an album? {#manual-album-order}
 
 Ente does not currently support dragging photos and videos into a custom order within an album. To change the order using the options available in your app:
 
 1. Open the album.
 2. Open the three-dot menu.
-3. Select **Sort by** and choose an option.
+3. Select **Sort** (**Sort by** on web and desktop) and choose an option.
 
 ### Can I sort my home timeline oldest first? {#timeline-sort}
 
-No. The home timeline always shows your newest photos first, by the date each photo was taken. To see photos oldest first, open an album, open the three-dot menu, select **Sort by** and choose **Oldest first**.
+No. The home timeline always shows your newest photos first, by the date each photo was taken. To see photos oldest first, open an album, open the three-dot menu, select **Sort** (**Sort by** on web and desktop) and choose **Oldest first**.
+
+### Can I sort my albums by the date of the photos in them? {#sort-albums-list}
+
+Not currently. You can change the order of the albums list, but not by the dates of the photos inside each album.
+
+- **On mobile:** open the **Albums** tab, tap the menu button at the top and choose **Name** (A to Z or Z to A) or **Last updated**.
+- **On web and desktop:** open the sort menu above your albums and choose **Name**, **Created** or **Updated**, then oldest or newest first.
+
+Choose newest first under **Last updated** or **Updated** to put the albums you changed most recently at the top. To change the order of photos inside an album, see [Sort albums](/photos/features/albums-and-organization/albums#sort-albums).
 
 ### Can Ente albums be nested? {#nested-albums}
 
@@ -174,6 +189,12 @@ Yes. Open an **On device** album and tap the play button on the album cover. If 
 Use the **Favorites** album. On mobile or desktop, open a photo and tap or click the **star** to add it to Favorites. Open **Albums** and open **Favorites** to see only those photos.
 
 **Likes** (the heart on photos in shared albums and public links) are collaboration reactions. They are not a library filter. There is no way to filter your library to only photos you liked with the heart. See [Comments and Likes](/photos/features/sharing-and-collaboration/comments-and-likes).
+
+### Do favorites from my phone's gallery app carry over to Ente? {#device-favorites}
+
+No. Favorites you set in your phone's own gallery app, such as Samsung Gallery or Apple Photos, are not added to Ente's **Favorites** album when your photos back up. To favorite a photo in Ente, open it and tap the **star**.
+
+If you're moving from Google Photos, Google Takeout can carry your Google Photos favorites over. See [Migrating from Google Photos](/photos/migration/from-google-photos/).
 
 ## Uncategorized
 
@@ -335,6 +356,8 @@ For detailed guides, see [Hide](/photos/features/albums-and-organization/hide) a
 
 You can hide an album shared with you, but you can't hide an individual photo shared with you since hiding of individual files only works for files you own.
 
+If you just want photos shared by others, such as a partner or family member, out of your home gallery, turn on **Hide shared items from home gallery**. They stay in the shared albums. See [Why do photos shared by others appear in my main gallery?](/photos/faq/sharing-and-collaboration#shared-photos-in-gallery).
+
 ### Do archived photos appear in search results? {#archive-search}
 
 Yes, archived photos still appear in search results and in their respective albums. Archiving only removes photos from your home timeline and memories section. If you want photos completely hidden from search results too, use the "Hide" feature instead of archiving.
@@ -353,7 +376,15 @@ A photo may appear in both Hidden and a hidden album if you first add it to Hidd
 
 ### How do I archive photos in Ente? {#how-to-archive}
 
-Long press to select the photo(s) you want to archive, then select "Archive" from the bottom menu. To archive an entire album, open the album, tap the three dots menu, and select "Archive album". You can view archived content anytime by going to the "Archive" section (no authentication required).
+Long press to select the photo(s) you want to archive, pull up the selection menu, then tap "Archive". To archive an entire album, open the album, tap the three dots menu, and select "Archive album". You can view archived content anytime by going to the "Archive" section (no authentication required).
+
+### How do I unarchive photos or albums? {#how-to-unarchive}
+
+Open the **Archive** section, select the photos and choose **Unarchive**. They return to your home timeline.
+
+On mobile, **Unarchive** appears only when you select photos from the Archive section. If you select archived photos while viewing an album, the menu shows **Archive** instead.
+
+To unarchive a whole album, open the album, tap the three dots menu and select **Unarchive** (**Unarchive album** on web).
 
 ### Can I hide an album's photos from my timeline? {#album-off-timeline}
 
@@ -383,7 +414,7 @@ Open `Settings > Backup > Free up space > Remove duplicates`, review the duplica
 
 **On desktop:**
 
-Open `Settings > Deduplicate files`, review the duplicates found, and confirm to remove them.
+Open `Settings > Free up space > Duplicates`, review the duplicates found, and confirm to remove them.
 
 This keeps one copy of each unique file and creates symlinks in all albums, freeing up storage while maintaining your album structure.
 
@@ -423,7 +454,7 @@ No! Freeing up device space only removes local copies from your device. All phot
 
 ### Can I choose which photos to delete from my device? {#selective-device-deletion}
 
-Currently, the "Free up space" feature removes all backed-up photos at once. If you want selective deletion, manually delete specific photos from your device's gallery app.
+Currently, the "Free up space" feature removes all backed-up photos at once. To delete only some photos from your device, first [check that each one is backed up](/photos/faq/backup-and-sync#check-backup-status). Then select them in Ente, tap the trash icon and choose **Delete from device**. They stay in Ente. If a photo has not backed up yet, deleting it from the device removes its only copy. If you use iCloud Photos, deleting from the device also removes the photo from your synced Apple library and other devices. See [How do I delete a photo from Ente but keep it on my phone?](#delete-from-ente-only).
 
 ### How much space will I free up? {#how-much-space-freed}
 
@@ -457,7 +488,7 @@ When you delete a photo or video from your Ente account, it's moved to Trash rat
 
 - Long press to select the photo(s) you want to delete
 - Tap the trash icon in the action bar
-- Confirm the deletion
+- Choose where to delete it from (see [below](#delete-from-ente-only))
 
 On Android 11 and newer, photos deleted from your device's gallery through Ente move to Android's system trash. You can restore them from the **Device** tab in Trash, even if they were never backed up.
 
@@ -470,6 +501,22 @@ On Android 11 and newer, photos deleted from your device's gallery through Ente 
 Photos deleted from your Ente account remain in Trash for 30 days before being permanently deleted automatically.
 
 Learn more in the [deletion feature guide](/photos/features/albums-and-organization/deleting).
+
+### How do I delete a photo from Ente but keep it on my phone? {#delete-from-ente-only}
+
+On mobile, select the photo and tap the trash icon. For a photo that is on your phone and backed up, Ente asks where to delete it from:
+
+- **Delete from Ente**: moves it to Ente's Trash and keeps the copy on your phone (and in iCloud Photos or Google Photos, if you use them)
+- **Delete from device**: removes the copy on your phone and keeps it in Ente
+- **Delete from both**: removes it from your phone and moves it to Ente's Trash
+
+On iPhone with iCloud Photos, both choices that delete from the device also remove the photo from your synced Apple library and other devices.
+
+If you ticked **Set as my default choice**, Ente shows only that option next time. Tap **More options** to pick a different one.
+
+If the photo is only in Ente and is no longer on your phone, **Delete from Ente** is the only option.
+
+If Ente only offers **Delete from device** and warns that the item isn't backed up, the photo hasn't uploaded to Ente yet, so it exists only on your phone. On iPhone, your phone may then warn that it will be deleted from iCloud and all your devices. Cancel if you want to keep it, and let the photo back up first.
 
 ### How do I restore deleted photos? {#restore-photos}
 
@@ -487,10 +534,9 @@ To restore photos deleted from your device on Android 11 and newer, select **Dev
 
 **On web/desktop:**
 
-- Open the sidebar menu
-- Click on "Trash"
+- Click **Albums** in the navigation rail and select **Trash**
 - Select the items to restore
-- Click the "Restore" button
+- Click the **Restore** button (clock icon) in the selection bar
 
 Restored photos will be moved to an album of choice.
 

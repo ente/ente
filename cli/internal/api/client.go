@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"github.com/go-resty/resty/v2"
 	"log"
-	"net/url"
-	"strings"
 	"time"
 )
 
@@ -102,16 +100,9 @@ func (c *Client) AddToken(id string, token string) {
 	tokenMap[id] = token
 }
 
-func (c *Client) ValidateAuthToken(token []byte) error {
-	endpoint, err := url.Parse(c.restClient.BaseURL)
-	if err != nil {
-		return err
-	}
-	switch strings.ToLower(endpoint.Hostname()) {
-	case "api.ente.com", "api.ente.in", "localhost":
-		if len(token) != len("auth-token")+32 || !bytes.HasPrefix(token, []byte("auth-token")) {
-			return fmt.Errorf("invalid login token")
-		}
+func ValidateAuthToken(token []byte) error {
+	if len(token) != len("auth-token")+32 || !bytes.HasPrefix(token, []byte("auth-token")) {
+		return fmt.Errorf("invalid login token")
 	}
 	return nil
 }

@@ -1,6 +1,5 @@
 import "package:dio/dio.dart";
 import "package:photos/core/network/endpoint_config.dart";
-import "package:photos/gateways/users/models/sessions.dart";
 import "package:photos/gateways/users/models/set_recovery_key_request.dart";
 import "package:photos/models/user_details.dart";
 
@@ -55,15 +54,6 @@ class UsersGateway {
     return UserDetails.fromMap(response.data);
   }
 
-  Future<Sessions> getActiveSessions() async {
-    final response = await _enteDio.get("/users/sessions");
-    return Sessions.fromMap(response.data);
-  }
-
-  Future<void> terminateSession(String token) async {
-    await _enteDio.delete("/users/session", queryParameters: {"token": token});
-  }
-
   Future<void> logout() async {
     await _enteDio.post("/users/logout");
   }
@@ -102,17 +92,8 @@ class UsersGateway {
     await _enteDio.put("/users/recovery-key", data: request.toMap());
   }
 
-  Future<bool> getTwoFactorStatus() async {
-    final response = await _enteDio.get("/users/two-factor/status");
-    return response.data["status"] as bool;
-  }
-
   Future<void> disableTwoFactor() async {
     await _enteDio.post("/users/two-factor/disable");
-  }
-
-  Future<void> updateEmailMFA({required bool isEnabled}) async {
-    await _enteDio.put("/users/email-mfa", data: {"isEnabled": isEnabled});
   }
 
   Future<void> setSource(String source) async {

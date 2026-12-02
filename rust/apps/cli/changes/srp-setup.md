@@ -1,0 +1,1 @@
+- `account login` and `account email-mfa disable` now set up password login (SRP) for older accounts that lack it, so email verification can be turned off from the CLI.

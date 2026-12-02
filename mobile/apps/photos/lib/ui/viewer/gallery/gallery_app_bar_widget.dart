@@ -43,6 +43,7 @@ import "package:photos/ui/map/map_screen.dart";
 import 'package:photos/ui/notification/toast.dart';
 import 'package:photos/ui/sharing/album_participants_page.dart';
 import "package:photos/ui/sharing/manage_links_widget.dart";
+import 'package:photos/ui/sharing/moderation/review_uploads_page.dart';
 import 'package:photos/ui/sharing/share_collection_page.dart';
 import 'package:photos/ui/tools/free_space_page.dart';
 import "package:photos/ui/viewer/album_slideshow/album_slideshow.dart";
@@ -58,6 +59,7 @@ import "package:photos/ui/viewer/gallery/state/inherited_search_filter_data.dart
 import "package:photos/ui/viewer/hierarchical_search/app_bar_filter_chips.dart";
 import "package:photos/ui/viewer/location/edit_location_sheet.dart";
 import 'package:photos/utils/dialog_util.dart';
+import "package:photos/utils/file_sort_util.dart";
 import 'package:photos/utils/magic_util.dart';
 
 class GalleryAppBarWidget extends StatefulWidget {
@@ -669,6 +671,25 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
     final int userId = Configuration.instance.getUserID()!;
     isQuickLink = widget.collection?.isQuickLinkCollection() ?? false;
+    final collection = widget.collection;
+    if (collection != null &&
+        (collection.isOwner(userId) || collection.isAdmin(userId)) &&
+        collection.publicURLs.any((url) => url.requireApproval)) {
+      actions.add(
+        IconButtonComponent(
+          tooltip: strings.reviewUploads,
+          icon: HugeIcon(
+            icon: HugeIcons.strokeRoundedShield01,
+            color: foregroundColor,
+          ),
+          variant: iconButtonVariant,
+          size: onCover ? kMinInteractiveDimension : 36,
+          iconSize: onCover ? IconSizes.medium : IconSizes.small,
+          shouldSurfaceExecutionStates: false,
+          onTap: () => routeToPage(context, ReviewUploadsPage(collection)),
+        ),
+      );
+    }
     if (galleryType.canAddFiles(widget.collection, userId)) {
       actions.add(
         IconButtonComponent(
@@ -921,9 +942,10 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
             icon: HugeIcons.strokeRoundedSorting01,
             size: IconSizes.small,
           ),
-          secondaryLabel: (widget.collection!.pubMagicMetadata.asc ?? false)
-              ? strings.sortOldestFirst
-              : strings.sortNewestFirst,
+          secondaryLabel: albumSortOrderLabel(
+            widget.collection!.pubMagicMetadata.fileSortOrder,
+            strings,
+          ),
           trailingWidget: const HugeIcon(
             icon: HugeIcons.strokeRoundedArrowRight01,
             size: IconSizes.small,
@@ -1282,12 +1304,16 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
       return null;
     }
 
+    final sortOrder = collection.pubMagicMetadata.fileSortOrder;
     final filesResult = await FilesDB.instance.getFilesInCollection(
       collection.id,
       galleryLoadStartTime,
       galleryLoadEndTime,
-      asc: collection.pubMagicMetadata.asc ?? false,
+      asc: sortOrder.ascending,
     );
+    if (sortOrder.isFilename) {
+      sortFilesByName(filesResult.files, sortOrder);
+    }
     return filesResult.files;
   }
 
@@ -1375,14 +1401,14 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
   Future<void> _showSortOption(BuildContext bContext) async {
     final collection = widget.collection!;
-    final sortByAsc = await showAlbumSortSheet(
+    final sortOrder = await showAlbumSortSheet(
       bContext,
-      ascending: collection.pubMagicMetadata.asc ?? false,
+      sortOrder: collection.pubMagicMetadata.fileSortOrder,
     );
-    if (sortByAsc != null &&
-        sortByAsc != (collection.pubMagicMetadata.asc ?? false) &&
+    if (sortOrder != null &&
+        sortOrder != collection.pubMagicMetadata.fileSortOrder &&
         bContext.mounted) {
-      await changeSortOrder(bContext, collection, sortByAsc);
+      await changeSortOrder(bContext, collection, sortOrder);
     }
   }
 

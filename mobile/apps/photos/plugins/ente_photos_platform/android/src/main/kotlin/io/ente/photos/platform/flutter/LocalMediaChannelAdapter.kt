@@ -1,6 +1,9 @@
 package io.ente.photos.platform.flutter
 
+import android.Manifest
 import android.content.ContentResolver
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
@@ -10,11 +13,11 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 
 internal class LocalMediaChannelAdapter : MethodChannel.MethodCallHandler {
-    private lateinit var contentResolver: ContentResolver
+    private lateinit var context: Context
     private lateinit var methodChannel: MethodChannel
 
     fun attach(binding: FlutterPlugin.FlutterPluginBinding) {
-        contentResolver = binding.applicationContext.contentResolver
+        context = binding.applicationContext
         methodChannel =
             MethodChannel(
                 binding.binaryMessenger,
@@ -33,7 +36,7 @@ internal class LocalMediaChannelAdapter : MethodChannel.MethodCallHandler {
             result.notImplemented()
             return
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !hasFullMediaReadAccess()) {
             result.success(null)
             return
         }
@@ -52,12 +55,24 @@ internal class LocalMediaChannelAdapter : MethodChannel.MethodCallHandler {
                     putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
                     putBoolean(MediaStore.QUERY_ARG_INCLUDE_RECENTLY_UNMOUNTED_VOLUMES, true)
                 }
-            val cursor = contentResolver.query(uri, projection, queryArgs, null)
+            val cursor = context.contentResolver.query(uri, projection, queryArgs, null)
             checkNotNull(cursor) { "MediaStore query returned no cursor" }
             val exists = cursor.use { it.moveToFirst() }
             result.success(exists)
         } catch (error: Exception) {
             result.error("local_media_query_failed", error.message, null)
+        }
+    }
+
+    private fun hasFullMediaReadAccess(): Boolean {
+        val permissions =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+            } else {
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+        return permissions.all {
+            context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
         }
     }
 

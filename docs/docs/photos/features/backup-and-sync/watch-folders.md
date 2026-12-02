@@ -6,17 +6,17 @@ description: Automatic syncing of selected folders using the Ente Photos desktop
 # Watch folders
 
 The Ente desktop app allows you to "watch" a folder on your computer for new files and deletions, creating a one-way background sync from folders on your computer to Ente albums. This is intended to automate your photo management and backup.
-By using the "Watch folders" option in the sidebar, you can tell the desktop app which are the folders that you want to watch for new files and deletions. The app will then automatically upload new files added to these folders to the corresponding ente album (it will also upload them initially). And if a file is deleted locally, then the corresponding Ente file will also be automatically moved to uncategorized.
+By using **Watch folders** in Settings, you can tell the desktop app which are the folders that you want to watch for new files and deletions. The app will then automatically upload new files added to these folders to the corresponding ente album (it will also upload them initially). And if a file is deleted locally, then the corresponding Ente file will also be automatically moved to uncategorized.
 
 Paired with the option to run Ente automatically when your computer starts, this allows you to automate backups to ente's cloud.
 
 ## Add a watch folder
 
-1. Press the **Watch folders** button in the sidebar. This will open up a dialog where you can add and remove watched folders.
+1. Open `Settings > Watch folders`. This lists your watched folders, where you can add and remove them.
 
-![Watched folders dialog on desktop](https://docs-assets.ente.com/screenshots/desktop-watch-folders.png){width=720px}
+![Watch folders in Settings on Ente Photos desktop with one watched folder and the Add folder button](https://docs-assets.ente.com/screenshots/desktop-watch-folders.png){width=720px}
 
-2. To start watching a folder, press the **Add folder** button and select the folder on your system that you want to watch for new files and deletions. You can also drag and drop the folder here.
+2. To start watching a folder, click **Add folder** and select the folder on your system that you want to watch for new files and deletions. You can also drag and drop the folder here.
 
 3. If the folder has nesting, you will see two options - **A single album** and **Separate albums**. This work similarly to the [options you see when you drag and drop a folder with nested folders](/photos/features/albums-and-organization/albums#preserving-folder-structure).
 
@@ -24,7 +24,7 @@ Paired with the option to run Ente automatically when your computer starts, this
 
 5. When the app is syncing in the background it'll show a small progress status in the bottom right. You can expand it to see more details if needed.
 
-6. You can stop watching any folder by clicking the **Stop watching** button next to the watch folder entry, then confirming with **Yes, stop**.
+6. You can stop watching any folder by clicking the **Stop watching** button (stop icon) next to the watch folder entry, then confirming with **Yes, stop**.
 
 > Note: In case you start a new upload while an existing sync is in progress, the sync will be paused then and resumed when your upload is done.
 

@@ -17,7 +17,7 @@ Once your photos are safely backed up to Ente, you can free up storage space on 
 
 Open `Settings > Free up space > Free up device space`, review how much space will be freed, and confirm to delete backed-up photos from your device.
 
-![Free up space menu on Ente Photos mobile with Trash Free up device space and Review options](https://docs-assets.ente.com/screenshots/phone-free-up-space.png){width=320px}
+![Free up space menu on Ente Photos mobile with Trash, Free up device space, Old photos and Review options](https://docs-assets.ente.com/screenshots/phone-free-up-space-v1371.png){width=320px}
 
 The app will delete all photos and videos that have been successfully backed up to Ente, leaving only photos that haven't been backed up yet.
 
@@ -51,6 +51,24 @@ When you free up space, photos are removed from your device but stay in Ente. To
 - To download and view the photo in any other gallery
     - Long press the thumbnail and choose download option
     - Open the photo, choose the three dots at top right and choose download option.
+
+## Review old photos
+
+Go through your library month by month and decide what to keep.
+
+**On mobile (iOS and Android):**
+
+Open `Settings > Free up space > Old photos`, or tap **Review old photos** in What's New, and pick a month.
+
+![Mobile: home with Settings menu (three bars) highlighted, then Free up space, then Old photos, then the Review old photos screen](https://docs-assets.ente.com/screenshots/phone-settings-free-up-old-photos-path-nc.png){width=560px}
+
+For each photo, swipe right or tap the tick to **Keep** it, or swipe left or tap the bin to mark it for deletion. Tap **Undo** to bring back the last photo.
+
+![Old photos review on Ente Photos mobile with the Delete (bin) button highlighted](https://docs-assets.ente.com/screenshots/phone-old-photos-mark-delete-callout.png){width=320px}
+
+When you finish a month, review the items queued for deletion and tap **Free up space** to delete them. Nothing is deleted until you confirm.
+
+Review old photos is available when you are signed in.
 
 ## Manage device cache
 
@@ -88,11 +106,11 @@ Open `Settings > Free up space > Remove duplicates`, review the duplicates found
 
 **On desktop:**
 
-Open `Settings > Free up space > Deduplicate files`, review the duplicates found, and confirm to remove them.
+Open `Settings > Free up space > Duplicates`, review the duplicates found, and click **Delete** to remove them. Each group shows the albums the copies are in; deselect any group you want to keep.
 
 <div align="center">
 
-![Deduplicate files review on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-deduplicate-files.png){width=720px}
+![Duplicates review on Ente Photos desktop with copies grouped by album and the Delete 2 items button](https://docs-assets.ente.com/screenshots/desktop-deduplicate-files.png){width=720px}
 
 </div>
 
@@ -132,7 +150,7 @@ Open `Settings > Free up space > Similar images`, review each group of similar p
 
 **On desktop:**
 
-The "Similar images" feature is currently only available on mobile. Desktop only supports exact duplicate detection via `Settings > Free up space > Deduplicate files`.
+The "Similar images" feature is currently only available on mobile. Desktop only supports exact duplicate detection via `Settings > Free up space > Duplicates`.
 
 ### Album-linked similarity management
 
@@ -178,9 +196,9 @@ Open `Settings > Free up space > Large files` to see your largest files sorted b
 
 Open `Settings > Free up space > Large files` to see your largest files sorted by size.
 
-![Large files option highlighted under Free up space on Ente Photos web](https://docs-assets.ente.com/screenshots/web-free-up-large-files-callout.png){width=720px}
+![Large files highlighted under Free up space in Settings on Ente Photos web](https://docs-assets.ente.com/screenshots/web-free-up-large-files-callout.png){width=720px}
 
-![Large files browser with All Photos and Videos filters on Ente Photos web](https://docs-assets.ente.com/screenshots/web-large-files.png){width=720px}
+![Large files view on Ente Photos web with file sizes, the All, Photos, and Videos filters, and the Select all and Delete buttons](https://docs-assets.ente.com/screenshots/web-large-files.png){width=720px}
 
 From here you can:
 

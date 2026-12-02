@@ -773,6 +773,25 @@ fn grounding_cache_publishes_only_saved_answers_and_preserves_evidence_positions
         let mut prepared = cache.prepare_turn(input, &mut effects).unwrap();
         prepared.preparation.run(&mut effects).unwrap()
     };
+    let finish = |snapshot: &crate::db::chat::ConversationSnapshot,
+                  prepared: &mut PreparationResult,
+                  text: &str| {
+        super::prompt::save_prepared_reply(
+            Some(&cache),
+            &db,
+            snapshot,
+            prepared,
+            super::prompt::Answer {
+                text,
+                sources: &[],
+                passages: vec![],
+                attachments: vec![],
+                outcome: None,
+            },
+            &|_, _| true,
+            &crate::tools::test_support::zone(),
+        )
+    };
     let snapshot = |history: &[Message]| {
         db.conversation_snapshot(
             history[0].session_uuid,
@@ -812,15 +831,12 @@ fn grounding_cache_publishes_only_saved_answers_and_preserves_evidence_positions
     let abandoned = prepare(&future, vec![source.clone()]);
     assert_ne!(abandoned.grounding_anchor, first_anchor);
     let captured = snapshot(&history);
-    let answer = cache
-        .save_answer(&db, &captured, &mut first, "An answer.", vec![])
-        .unwrap();
+    let answer = finish(&captured, &mut first, "An answer.")
+        .unwrap()
+        .reply
+        .message;
     assert!(first.is_saved());
-    assert!(
-        cache
-            .save_answer(&db, &captured, &mut first, "Duplicate answer.", vec![])
-            .is_err()
-    );
+    assert!(finish(&captured, &mut first, "Duplicate answer.").is_err());
     append(&mut history, answer, "What happens with less sunlight?");
     let mut second = prepare(&history, vec![source.clone()]);
     for (before, after) in first.messages.iter().zip(&second.messages) {
@@ -832,9 +848,10 @@ fn grounding_cache_publishes_only_saved_answers_and_preserves_evidence_positions
         second.messages.last().unwrap().content,
         history.last().unwrap().text
     );
-    let answer = cache
-        .save_answer(&db, &snapshot(&history), &mut second, "An answer.", vec![])
-        .unwrap();
+    let answer = finish(&snapshot(&history), &mut second, "An answer.")
+        .unwrap()
+        .reply
+        .message;
     append(&mut history, answer, "Explain the new fact.");
     let changed = pack_hit("Stomata allow carbon dioxide to enter.", "Stomata", 3);
     let mut third = prepare(&history, vec![changed.clone()]);
@@ -853,20 +870,17 @@ fn grounding_cache_publishes_only_saved_answers_and_preserves_evidence_positions
     let current = history.last().unwrap();
     db.update_message_text(current.uuid, "Edited while generating")
         .unwrap();
-    assert!(
-        cache
-            .save_answer(&db, &captured, &mut third, "Stale answer.", vec![])
-            .is_err()
-    );
+    assert!(finish(&captured, &mut third, "Stale answer.").is_err());
     assert!(!third.is_saved());
     assert_eq!(third.grounding_anchor, third_anchor);
     db.update_message_text(current.uuid, &current.text).unwrap();
     let retained = prepare(&history, vec![source]);
     assert_eq!(retained.grounding_anchor, first_anchor);
     let mut third = prepare(&history, vec![changed.clone()]);
-    let answer = cache
-        .save_answer(&db, &snapshot(&history), &mut third, "An answer.", vec![])
-        .unwrap();
+    let answer = finish(&snapshot(&history), &mut third, "An answer.")
+        .unwrap()
+        .reply
+        .message;
     append(&mut history, answer, "What if they close?");
     let fourth = prepare(&history, vec![changed]);
     for (before, after) in third.messages.iter().zip(&fourth.messages) {

@@ -37,12 +37,14 @@ export type ClusterFacesReason =
     | "delete-cgroup"
     | "enable-ml"
     | "ignore-cluster"
+    | "ignore-people"
     | "live-upload-index"
     | "ml-sync"
     | "remote-pull"
     | `remote-pull:${string}`
     | "rename-cgroup"
-    | "set-cgroup-pinned";
+    | "set-cgroup-pinned"
+    | "set-cgroup-hidden";
 
 export type ClusterFace = Omit<Face, "embedding"> & {
     embedding: Float32Array;

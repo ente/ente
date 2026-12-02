@@ -7,6 +7,7 @@ use crate::{
     AccountSecrets, AccountsClient, AuthenticatedAccount, Error, Result,
     auth::{self, KeyAttributes, SrpAttributes, derive_kek, get_recovery_key, payload},
     models::AuthResponse,
+    security,
 };
 
 pub enum LoginStep {
@@ -71,7 +72,14 @@ impl LoginFlow {
             return Err(Error::InvalidInput("Password is not expected".into()));
         };
         if let Some(response) = response {
-            let account = client.unlock_with_password(response, password)?;
+            let kek = password_kek(response, password)?;
+            let account = unlock(response, &kek)?;
+            if self.attributes.is_none() {
+                let client = client.with_auth_token(b64::encode_url_safe(&account.secrets.token));
+                if let Err(error) = security::setup_srp_with_kek(&client.api, &kek).await {
+                    log::warn!("Could not set up SRP: {error}");
+                }
+            }
             self.state = State::Complete;
             Ok(LoginStep::Complete(Box::new(account)))
         } else {
@@ -80,7 +88,7 @@ impl LoginFlow {
                 .as_ref()
                 .ok_or(Error::MissingField("SRP attributes"))?;
             let (response, kek) = client.login_with_srp(password, attributes).await?;
-            self.advance(client, response, Some(kek))
+            self.advance(response, Some(kek))
         }
     }
 
@@ -103,7 +111,7 @@ impl LoginFlow {
                 ));
             }
         };
-        self.advance(client, response, kek)
+        self.advance(response, kek)
     }
 
     pub async fn resend_code(&self, client: &AccountsClient) -> Result<()> {
@@ -143,7 +151,7 @@ impl LoginFlow {
             State::SecondFactor { kek, .. } => kek.as_ref().map(|key| SecretVec::new(key.to_vec())),
             _ => None,
         };
-        self.advance(client, verified, kek).map(Some)
+        self.advance(verified, kek).map(Some)
     }
 
     fn passkey_response(&self) -> Result<&AuthResponse> {
@@ -153,12 +161,7 @@ impl LoginFlow {
         }
     }
 
-    fn advance(
-        &mut self,
-        client: &AccountsClient,
-        response: AuthResponse,
-        kek: Option<SecretVec>,
-    ) -> Result<LoginStep> {
+    fn advance(&mut self, response: AuthResponse, kek: Option<SecretVec>) -> Result<LoginStep> {
         let totp = response.is_mfa_required();
         let passkey = response.is_passkey_required();
         if totp || passkey {
@@ -166,7 +169,7 @@ impl LoginFlow {
             return Ok(LoginStep::SecondFactor { totp, passkey });
         }
         if let Some(kek) = kek {
-            let account = client.unlock(&response, &kek)?;
+            let account = unlock(&response, &kek)?;
             self.state = State::Complete;
             Ok(LoginStep::Complete(Box::new(account)))
         } else {
@@ -201,121 +204,118 @@ pub fn build_passkey_verification_url(
     format!("{accounts_url}/passkeys/verify?{query}")
 }
 
-impl AccountsClient {
-    pub fn unlock_with_password(
-        &self,
-        auth_response: &AuthResponse,
-        password: &str,
-    ) -> Result<AuthenticatedAccount> {
-        let attributes = auth_response
-            .key_attributes
-            .as_ref()
-            .ok_or(Error::MissingKeyAttributes)?;
-        let kek = derive_kek(
-            password,
-            &attributes.kek_salt,
-            attributes.mem_limit,
-            attributes.ops_limit,
-        )?;
-        self.unlock(auth_response, &kek)
-    }
+pub fn unlock_with_password(
+    auth_response: &AuthResponse,
+    password: &str,
+) -> Result<AuthenticatedAccount> {
+    unlock(auth_response, &password_kek(auth_response, password)?)
+}
 
-    pub fn unlock(&self, auth_response: &AuthResponse, kek: &[u8]) -> Result<AuthenticatedAccount> {
-        let key_attributes = auth_response
-            .key_attributes
-            .as_ref()
-            .ok_or(Error::MissingKeyAttributes)?;
-        let (master_key, secret_key) = auth::decrypt_keys_only(kek, key_attributes)?;
-        self.finish_unlock(auth_response, key_attributes, master_key, secret_key)
-    }
+pub fn unlock(auth_response: &AuthResponse, kek: &[u8]) -> Result<AuthenticatedAccount> {
+    let key_attributes = auth_response
+        .key_attributes
+        .as_ref()
+        .ok_or(Error::MissingKeyAttributes)?;
+    let (master_key, secret_key) = auth::decrypt_keys_only(kek, key_attributes)?;
+    finish_unlock(auth_response, key_attributes, master_key, secret_key)
+}
 
-    pub fn recover_account(
-        &self,
-        auth_response: &AuthResponse,
-        recovery_key: &str,
-    ) -> Result<AuthenticatedAccount> {
-        let attributes = auth_response
-            .key_attributes
-            .as_ref()
-            .ok_or(Error::MissingKeyAttributes)?;
-        let recovery_key = auth::recovery_key_from_mnemonic_or_hex(recovery_key)?;
-        let encrypted = attributes
-            .master_key_encrypted_with_recovery_key
-            .as_ref()
-            .ok_or(Error::MissingField(
-                "master_key_encrypted_with_recovery_key",
-            ))?;
-        let nonce = attributes
-            .master_key_decryption_nonce
-            .as_ref()
-            .ok_or(Error::MissingField("master_key_decryption_nonce"))?;
-        let master_key = SecretVec::new(
-            secretbox::decrypt(
-                &b64::decode(encrypted)?,
-                &Nonce::try_from_slice(&b64::decode(nonce)?)?,
-                &Key::try_from_slice(&recovery_key)?,
+pub fn recover_account(
+    auth_response: &AuthResponse,
+    recovery_key: &str,
+) -> Result<AuthenticatedAccount> {
+    let attributes = auth_response
+        .key_attributes
+        .as_ref()
+        .ok_or(Error::MissingKeyAttributes)?;
+    let recovery_key = auth::recovery_key_from_mnemonic_or_hex(recovery_key)?;
+    let encrypted = attributes
+        .master_key_encrypted_with_recovery_key
+        .as_ref()
+        .ok_or(Error::MissingField(
+            "master_key_encrypted_with_recovery_key",
+        ))?;
+    let nonce = attributes
+        .master_key_decryption_nonce
+        .as_ref()
+        .ok_or(Error::MissingField("master_key_decryption_nonce"))?;
+    let master_key = SecretVec::new(
+        secretbox::decrypt(
+            &b64::decode(encrypted)?,
+            &Nonce::try_from_slice(&b64::decode(nonce)?)?,
+            &Key::try_from_slice(&recovery_key)?,
+        )
+        .map_err(|_| Error::IncorrectRecoveryKey)?,
+    );
+    unlock_with_master_key(auth_response, &master_key)
+}
+
+pub fn unlock_with_master_key(
+    auth_response: &AuthResponse,
+    master_key: &[u8],
+) -> Result<AuthenticatedAccount> {
+    let key_attributes = auth_response
+        .key_attributes
+        .as_ref()
+        .ok_or(Error::MissingKeyAttributes)?;
+    let master_key = Key::try_from_slice(master_key)?;
+    let secret_key = auth::decrypt_secret_key(&master_key, key_attributes)?;
+    finish_unlock(auth_response, key_attributes, master_key, secret_key)
+}
+
+fn finish_unlock(
+    auth_response: &AuthResponse,
+    key_attributes: &KeyAttributes,
+    master_key: Key,
+    secret_key: SecretKey,
+) -> Result<AuthenticatedAccount> {
+    if auth_response.is_mfa_required() || auth_response.is_passkey_required() {
+        return Err(Error::InvalidInput(
+            "Second factor verification is required".into(),
+        ));
+    }
+    let token = if let Some(encrypted_token) = &auth_response.encrypted_token {
+        let token = SecretVec::new(
+            sealed::open(
+                &b64::decode(encrypted_token)?,
+                &secret_key.public_key(),
+                &secret_key,
             )
-            .map_err(|_| Error::IncorrectRecoveryKey)?,
+            .map_err(|_| Error::InvalidKeyAttributes)?,
         );
-        self.unlock_with_master_key(auth_response, &master_key)
-    }
+        payload::validate_auth_token(&token)?;
+        token
+    } else if let Some(token) = &auth_response.token {
+        decode_plain_token(token)?
+    } else {
+        return Err(Error::Protocol("No token in response".into()));
+    };
+    let public_key = b64::decode(&key_attributes.public_key)?;
+    let recovery_key = get_recovery_key(&master_key, key_attributes)?;
+    Ok(AuthenticatedAccount {
+        user_id: auth_response.id,
+        key_attributes: key_attributes.clone(),
+        secrets: AccountSecrets {
+            token: token.into_vec(),
+            master_key: master_key.as_bytes().to_vec(),
+            secret_key: secret_key.as_bytes().to_vec(),
+            public_key,
+        },
+        recovery_key,
+    })
+}
 
-    pub fn unlock_with_master_key(
-        &self,
-        auth_response: &AuthResponse,
-        master_key: &[u8],
-    ) -> Result<AuthenticatedAccount> {
-        let key_attributes = auth_response
-            .key_attributes
-            .as_ref()
-            .ok_or(Error::MissingKeyAttributes)?;
-        let master_key = Key::try_from_slice(master_key)?;
-        let secret_key = auth::decrypt_secret_key(&master_key, key_attributes)?;
-        self.finish_unlock(auth_response, key_attributes, master_key, secret_key)
-    }
-
-    fn finish_unlock(
-        &self,
-        auth_response: &AuthResponse,
-        key_attributes: &KeyAttributes,
-        master_key: Key,
-        secret_key: SecretKey,
-    ) -> Result<AuthenticatedAccount> {
-        if auth_response.is_mfa_required() || auth_response.is_passkey_required() {
-            return Err(Error::InvalidInput(
-                "Second factor verification is required".into(),
-            ));
-        }
-        let token = if let Some(encrypted_token) = &auth_response.encrypted_token {
-            let token = SecretVec::new(
-                sealed::open(
-                    &b64::decode(encrypted_token)?,
-                    &secret_key.public_key(),
-                    &secret_key,
-                )
-                .map_err(|_| Error::InvalidKeyAttributes)?,
-            );
-            payload::validate_auth_token(&self.api, &token)?;
-            token
-        } else if let Some(token) = &auth_response.token {
-            decode_plain_token(token)?
-        } else {
-            return Err(Error::Protocol("No token in response".into()));
-        };
-        let public_key = b64::decode(&key_attributes.public_key)?;
-        let recovery_key = get_recovery_key(&master_key, key_attributes)?;
-        Ok(AuthenticatedAccount {
-            user_id: auth_response.id,
-            key_attributes: key_attributes.clone(),
-            secrets: AccountSecrets {
-                token: token.into_vec(),
-                master_key: master_key.as_bytes().to_vec(),
-                secret_key: secret_key.as_bytes().to_vec(),
-                public_key,
-            },
-            recovery_key,
-        })
-    }
+fn password_kek(auth_response: &AuthResponse, password: &str) -> Result<SecretVec> {
+    let attributes = auth_response
+        .key_attributes
+        .as_ref()
+        .ok_or(Error::MissingKeyAttributes)?;
+    derive_kek(
+        password,
+        &attributes.kek_salt,
+        attributes.mem_limit,
+        attributes.ops_limit,
+    )
 }
 
 fn decode_plain_token(token: &str) -> Result<SecretVec> {

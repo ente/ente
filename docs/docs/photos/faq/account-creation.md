@@ -43,6 +43,12 @@ Yes. Ente Photos is also available on the web at [photos.ente.com](https://photo
 
 You don't need to install anything - just log in with your email and password.
 
+### Can I use Ente Photos on a Chromebook? {#chromebook}
+
+There's no separate Ente Photos app made for ChromeOS. On a Chromebook, use the web app at [photos.ente.com](https://photos.ente.com) and sign in with your Ente account.
+
+If your Chromebook can install Android apps, you may also find Ente Photos in the Google Play Store. It only appears there if Google Play lists it as compatible with your Chromebook.
+
 ### Why is the latest version not available on F-Droid? {#fdroid-delay}
 
 Releases over F-Droid are generally slower than other stores since they run their own build servers. The latest updates are usually available within 2 weeks of release.
@@ -95,7 +101,7 @@ If a new language translation is complete but is still not available in the app,
 After creating your account on one device, you can log in to Ente Photos on all your other devices:
 
 1. Install Ente Photos on the device (see installation guides above)
-2. Open the app and select "Existing user"
+2. Open the app and select **Log in**
 3. Enter your email address and password
 4. You may be asked to verify your email with a 6-digit code
 5. Once logged in, your photos will begin syncing automatically
@@ -122,7 +128,7 @@ If you received a "New login to your Ente account" email, see [Why did I get a "
 ### How do I log out of Ente Photos? {#logout}
 
 - **Mobile:** Open Settings, scroll to the bottom and tap **Logout**, then confirm.
-- **Web/Desktop:** Open the sidebar, scroll to the bottom and click **Logout**, then confirm.
+- **Web/Desktop:** Open **Settings**, scroll to the bottom of the list and click **Logout**, then confirm.
 
 Logging out does not delete your account or your backed-up photos. You can log in again at any time with your email and password.
 

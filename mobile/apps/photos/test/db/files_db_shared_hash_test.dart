@@ -2,6 +2,7 @@ import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
 import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
+import "package:photos/db/device_files_db.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
@@ -73,6 +74,54 @@ void main() {
 
     expect(matches, hasLength(count));
     expect(matches["hash-1000"]?.uploadedFileID, 1001);
+  });
+
+  test("looks up files by uploaded ID and collection", () async {
+    await files.clearTable();
+    const pairs = [(1, 10), (1, 20), (-1, 10), (1, -1), (-1, -1)];
+    await files.insertMultiple([
+      for (final (id, collection) in pairs)
+        _storedFile(uploadedFileID: id, ownerID: 7, hash: "")
+          ..collectionID = collection,
+    ]);
+    for (final (id, collection) in pairs) {
+      final file = await files.getUploadedFile(id, collection);
+      expect(file, isNotNull);
+      expect(file!.uploadedFileID, id == -1 ? null : id);
+      expect(file.collectionID, collection == -1 ? null : collection);
+    }
+    expect(await files.getUploadedFile(2, 10), isNull);
+    final db = await files.sqliteAsyncDB;
+    await db.execute(
+      "UPDATE files SET uploaded_file_id = NULL WHERE collection_id = 20",
+    );
+    expect(await files.getUploadedFile(1, 20), isNull);
+  });
+
+  test("writes and removes device album mappings across chunks", () async {
+    final db = await files.sqliteAsyncDB;
+    await db.execute("DELETE FROM device_files");
+    await db.execute(
+      "INSERT INTO device_files (id, path_id) VALUES ('0', 'album-a')",
+    );
+    final shared = {for (var i = 0; i < 7001; i++) "$i"};
+    final mappings = {
+      "album-a": shared,
+      "album-b": shared,
+      "album-c": {for (var i = 0; i < 7001; i++) "c-$i"},
+    };
+
+    await files.insertPathIDToLocalIDMapping(mappings);
+    expect(await files.getDevicePathIDToLocalIDMap(), mappings);
+
+    await files.deletePathIDToLocalIDMapping({
+      "album-a": mappings["album-a"]!,
+      "album-b": {for (var i = 1; i < 7001; i++) "$i"},
+    });
+    expect(await files.getDevicePathIDToLocalIDMap(), {
+      "album-b": {"0"},
+      "album-c": mappings["album-c"],
+    });
   });
 }
 

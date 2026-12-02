@@ -12,7 +12,7 @@ import "package:photos/models/ml/face/person.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
-import "package:photos/services/machine_learning/ml_indexing_isolate.dart";
+import "package:photos/services/machine_learning/ml_indexing_runtime.dart";
 import "package:photos/services/machine_learning/ml_model_download_service.dart";
 import "package:photos/services/machine_learning/ml_process_lock.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
@@ -30,6 +30,8 @@ import "package:photos/ui/rewind/debug/rewind_gallery_page.dart";
 import "package:photos/ui/settings/debug/memories_debug_page.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/ml_util.dart";
+import "package:photos/utils/share_util.dart";
+import "package:share_plus/share_plus.dart";
 
 typedef _VectorIndexStatus = ({rust.FillState state, int vectors});
 
@@ -118,10 +120,8 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
                     children: [
                       _buildMLControlsCard(context),
                       const SizedBox(height: 8),
-                      if (MLDataDB.isRustBackend) ...[
-                        _buildVectorIndexCard(context),
-                        const SizedBox(height: 8),
-                      ],
+                      _buildVectorIndexCard(context),
+                      const SizedBox(height: 8),
                       _buildThresholdsCard(context),
                       const SizedBox(height: 8),
                       _buildMLActionsCard(context),
@@ -574,6 +574,16 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
   Widget _buildResetActionsCard(BuildContext context) {
     return SettingsGroupedCard(
       children: [
+        MenuItemWidgetNew(
+          title: "Show Ente Rewind status",
+          leadingIconWidget: _buildIconWidget(
+            context,
+            HugeIcons.strokeRoundedInformationCircle,
+          ),
+          trailingIcon: Icons.chevron_right_outlined,
+          trailingIconIsMuted: true,
+          onTap: () async => showToast(context, rewindService.diagnosis),
+        ),
         if (RewindEdition.isAvailable(DateTime.now())) ...[
           MenuItemWidgetNew(
             title: "Recompute Ente Rewind",
@@ -594,6 +604,16 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
             trailingIcon: Icons.chevron_right_outlined,
             trailingIconIsMuted: true,
             onTap: () async => _onExportRewindSnapshot(context),
+          ),
+          MenuItemWidgetNew(
+            title: "Share Ente Rewind badge signals",
+            leadingIconWidget: _buildIconWidget(
+              context,
+              HugeIcons.strokeRoundedShare08,
+            ),
+            trailingIcon: Icons.chevron_right_outlined,
+            trailingIconIsMuted: true,
+            onTap: () async => _onShareRewindBadgeSignals(context),
           ),
           MenuItemWidgetNew(
             title: "Open Ente Rewind gallery",
@@ -660,18 +680,17 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
           trailingIconIsMuted: true,
           onTap: () async => _onResetAllLocalClip(context),
         ),
-        if (MLDataDB.isRustBackend)
-          for (final index in rust.Index.values)
-            MenuItemWidgetNew(
-              title: "Rebuild ${_vectorIndexTitle(index).toLowerCase()}",
-              leadingIconWidget: _buildIconWidget(
-                context,
-                _vectorIndexIcon(index),
-              ),
-              trailingIcon: Icons.chevron_right_outlined,
-              trailingIconIsMuted: true,
-              onTap: () async => _onRebuildVectorIndex(context, index),
+        for (final index in rust.Index.values)
+          MenuItemWidgetNew(
+            title: "Rebuild ${_vectorIndexTitle(index).toLowerCase()}",
+            leadingIconWidget: _buildIconWidget(
+              context,
+              _vectorIndexIcon(index),
             ),
+            trailingIcon: Icons.chevron_right_outlined,
+            trailingIconIsMuted: true,
+            onTap: () async => _onRebuildVectorIndex(context, index),
+          ),
       ],
     );
   }
@@ -693,7 +712,7 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       logger.info('ML consent turned ${mlConsent ? 'on' : 'off'}');
       if (!mlConsent) {
         MLService.instance.stopActiveRun(MlStopReason.manual);
-        unawaited(MLIndexingIsolate.instance.cleanupLocalIndexingModels());
+        unawaited(MLIndexingRuntime.instance.releaseRustRuntime());
       } else {
         await MLService.instance.init();
         await SemanticSearchService.instance.init();
@@ -733,7 +752,7 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       unawaited(MLService.instance.runAllML(force: true));
     } else {
       MLService.instance.stopActiveRun(MlStopReason.manual);
-      unawaited(MLIndexingIsolate.instance.cleanupLocalIndexingModels());
+      unawaited(MLIndexingRuntime.instance.releaseRustRuntime());
     }
     if (mounted) {
       setState(() {});
@@ -783,7 +802,7 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       await localSettings.togglePetRecognition();
       // Invalidate cached runtime args so pet model paths are rebuilt
       // with the new toggle state on the next indexing run.
-      await MLIndexingIsolate.instance.releaseRustRuntime();
+      await MLIndexingRuntime.instance.releaseRustRuntime();
       MLModelDownloadService.instance.invalidateModelDownloadCache();
       logger.info(
         'Pet recognition is turned ${localSettings.petRecognitionEnabled ? 'on' : 'off'}',
@@ -935,6 +954,23 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       showShortToast(context, "Ente Rewind request: $snapshot");
     } catch (e, s) {
       logger.warning('Ente Rewind snapshot export failed', e, s);
+      if (!context.mounted) return;
+      await showGenericErrorDialog(context: context, error: e);
+    }
+  }
+
+  Future<void> _onShareRewindBadgeSignals(BuildContext context) async {
+    try {
+      final signals = await exportRewindBadgeSignals();
+      if (!context.mounted) return;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(signals.path, mimeType: "application/json")],
+          sharePositionOrigin: shareButtonRect(context, null),
+        ),
+      );
+    } catch (e, s) {
+      logger.warning('Ente Rewind badge signals export failed', e, s);
       if (!context.mounted) return;
       await showGenericErrorDialog(context: context, error: e);
     }

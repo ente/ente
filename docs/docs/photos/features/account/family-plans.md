@@ -19,17 +19,17 @@ In brief,
 
 ## Manage family on web and desktop
 
-1. Open **Account** settings and click **Manage subscription**.
-2. Open **Manage family**.
-3. Invite members and manage the shared plan from the family dashboard.
+1. Open `Settings > Account` and click **Manage subscription**.
+2. Click **Manage family**.
+3. Manage the shared plan from the **Family** page. Click **Add member**, enter the email address of someone who already has an Ente account, and click **Send invite**.
 
-![Manage subscription highlighted in Account settings on Ente Photos web](https://docs-assets.ente.com/screenshots/web-family-manage-subscription-callout.png){width=720px}
+![Manage subscription highlighted in Settings > Account on Ente Photos web](https://docs-assets.ente.com/screenshots/web-family-manage-subscription-callout.png){width=720px}
 
-![Manage family highlighted in Subscription on Ente Photos web for a paid Family plan](https://docs-assets.ente.com/screenshots/web-family-manage-family-entry-callout.png){width=720px}
+![Manage family highlighted below the current 2 TB plan in Manage subscription on Ente Photos web](https://docs-assets.ente.com/screenshots/web-family-manage-family-entry-callout.png){width=720px}
 
-![Family admin dashboard on Ente Photos web listing frosted member emails for the admin plus Dad Maya and Mom (10 GB limit) with shared storage](https://docs-assets.ente.com/screenshots/web-family-manage-admin.png){width=720px}
+![Family page on Ente Photos web with shared storage and three members, one with a 10 GB limit, and the Add member button](https://docs-assets.ente.com/screenshots/web-family-manage-admin.png){width=720px}
 
-![Invite family member dialog with Invite highlighted on Ente Photos web; Family list behind shows frosted Mom member email](https://docs-assets.ente.com/screenshots/web-family-invite-dialog-callout.png){width=720px}
+![Add family member dialog with an email address entered and Send invite highlighted on Ente Photos web](https://docs-assets.ente.com/screenshots/web-family-invite-dialog-callout.png){width=720px}
 
 ## Library sharing
 
@@ -49,15 +49,11 @@ In brief,
 
 - For example, once you set a limit of 10GB for a member, their Storage quota for uploading photos will be limited to 10GB.
 
-- Once the invited member accepts the Family invite, you will be able to see an edit icon in the Members List. Click on it to setup a family limit.
+- Once the invited member accepts the Family invite, open the Family screen, tap the member, then tap **Edit storage limit**.
 
-- If the admin has set a limit for any user, that limit value will be prefilled in the input box.
+- Set the limit with the slider, then tap **Save**. Set the slider to 0 for no limit.
 
-- If you want to remove any storage limit from a members account, you can click on the "Remove Limit" and they can upload photos without any limit.
-
-![Set storage limit highlighted on Mom member sheet with frosted email on Ente Photos web Family admin](https://docs-assets.ente.com/screenshots/web-family-member-mom-storage-callout.png){width=720px}
-
-![Set storage limit dialog set to 10 GB with Save highlighted on Ente Photos web; frosted Mom member email visible behind](https://docs-assets.ente.com/screenshots/web-family-storage-limit-edit-callout.png){width=720px}
+![Mobile: Mom in the Family members list, then Edit storage limit, then the Limit card with 10 GB and the slider highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/family-storage-limit-path-v2.png){width=560px}
 
 ## Related FAQs
 

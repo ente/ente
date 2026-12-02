@@ -26,7 +26,16 @@ echo -e "${YELLOW}RPM Version: ${VERSION}${NC}"
 
 STAGING_DIR="dist/rpm-staging"
 OUTPUT_DIR="dist/$FULL_VERSION"
-BUNDLE_DIR="build/linux/x64/release/bundle"
+HOST_ARCH="$(uname -m)"
+case "$HOST_ARCH" in
+    x86_64) FLUTTER_ARCH="x64" ;;
+    aarch64|arm64) FLUTTER_ARCH="arm64" ;;
+    *)
+        echo -e "${RED}Error: Unsupported architecture: ${HOST_ARCH}${NC}"
+        exit 1
+        ;;
+esac
+BUNDLE_DIR="build/linux/${FLUTTER_ARCH}/release/bundle"
 
 if [ -d "$STAGING_DIR" ]; then
     echo -e "${YELLOW}Cleaning existing staging directory...${NC}"
@@ -85,7 +94,10 @@ fpm -s dir -t rpm \
   --category "Application/Utility" \
   --depends sqlite-libs \
   --depends libsecret \
-  --depends libappindicator \
+  --depends 'libcurl.so.4()(64bit)' \
+  --depends 'libayatana-appindicator3.so.1()(64bit)' \
+  --depends 'libayatana-indicator3.so.7()(64bit)' \
+  --depends 'libayatana-ido3-0.4.so.0()(64bit)' \
   --depends polkit \
   -C "$STAGING_DIR" \
   -p "$OUTPUT_DIR/enteauth-VERSION.ARCH.rpm" \

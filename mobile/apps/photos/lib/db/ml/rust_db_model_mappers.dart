@@ -6,7 +6,6 @@ import "package:photos/models/ml/face/detection.dart";
 import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
 import "package:photos/models/ml/ml_versions.dart";
-import "package:photos/models/ml/vector.dart";
 import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust;
 
@@ -22,6 +21,21 @@ rust.FaceRow toFaceRow(Face face) {
     imageHeight: face.fileInfo?.imageHeight ?? 0,
     imageWidth: face.fileInfo?.imageWidth ?? 0,
     mlVersion: faceMlVersion,
+  );
+}
+
+Face toFace(rust.FaceRow row) {
+  return Face(
+    row.faceId,
+    row.fileId,
+    row.embedding,
+    row.score,
+    Detection.fromJson(json.decode(row.detectionJson) as Map<String, dynamic>),
+    row.blur,
+    fileInfo: FileInfo(
+      imageWidth: row.imageWidth,
+      imageHeight: row.imageHeight,
+    ),
   );
 }
 
@@ -47,12 +61,12 @@ rust.ClipEmbedding toClipEmbeddingRow(ClipEmbedding embedding) {
   );
 }
 
-EmbeddingVector toEmbeddingVector(rust.EmbeddingVector vector) {
-  return EmbeddingVector(fileID: vector.fileId, embedding: vector.embedding);
-}
-
-rust.ClusterSummary toClusterSummaryRow((Uint8List, int) summary) {
-  return rust.ClusterSummary(avg: summary.$1, count: summary.$2);
+ClipEmbedding toClipEmbedding(rust.ClipEmbedding row) {
+  return ClipEmbedding(
+    fileID: row.fileId,
+    embedding: row.embedding,
+    version: row.version,
+  );
 }
 
 rust.FdStatus toFdStatusRow(FDStatus status) {

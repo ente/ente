@@ -11,7 +11,6 @@ import 'package:ente_auth/events/icons_changed_event.dart';
 import 'package:ente_auth/events/multi_select_action_requested_event.dart';
 import 'package:ente_auth/events/trigger_logout_event.dart';
 import 'package:ente_auth/models/code.dart';
-import 'package:ente_auth/onboarding/model/tag_enums.dart';
 import 'package:ente_auth/onboarding/view/common/tag_chip.dart';
 import 'package:ente_auth/onboarding/view/setup_enter_secret_key_page.dart';
 import 'package:ente_auth/services/authenticator_service.dart';
@@ -31,6 +30,7 @@ import 'package:ente_auth/ui/components/note_dialog.dart';
 import 'package:ente_auth/ui/custom_icon_page.dart';
 import 'package:ente_auth/ui/home/add_tag_sheet.dart';
 import 'package:ente_auth/ui/home/coach_mark_widget.dart';
+import 'package:ente_auth/ui/home/edit_tags_page.dart';
 import 'package:ente_auth/ui/home/home_empty_state.dart';
 import 'package:ente_auth/ui/home/shortcuts.dart';
 import 'package:ente_auth/ui/home/speed_dial_label_widget.dart';
@@ -44,6 +44,7 @@ import 'package:ente_auth/ui/settings_page.dart';
 import 'package:ente_auth/ui/share/code_share.dart';
 import 'package:ente_auth/ui/sort_option_menu.dart';
 import 'package:ente_auth/ui/utils/icon_utils.dart';
+import 'package:ente_auth/utils/code_sort.dart';
 import 'package:ente_auth/utils/debug_code_deep_link.dart';
 import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_auth/utils/gallery_import_util.dart';
@@ -63,6 +64,7 @@ import 'package:ente_ui/components/buttons/models/button_type.dart';
 import 'package:ente_ui/components/loading_widget.dart';
 import 'package:ente_ui/pages/base_home_page.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' as widgets;
@@ -112,6 +114,8 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription<MultiSelectActionRequestedEvent>?
   _multiSelectActionSubscription;
   String selectedTag = PreferenceService.instance.lastSelectedTag;
+  final _tagChipKeys = <Object, GlobalKey>{};
+  double _swipeDistance = 0;
   bool _isTrashOpen = false;
   bool hasTrashedCodes = false;
   bool hasNonTrashedCodes = false;
@@ -1191,7 +1195,7 @@ class _HomePageState extends State<HomePage> {
           [];
     }
 
-    sortFilteredCodes(_filteredCodes, _codeSortKey);
+    sortAuthCodes(_filteredCodes, _codeSortKey);
 
     if (mounted) {
       setState(() {});
@@ -1212,51 +1216,6 @@ class _HomePageState extends State<HomePage> {
     _firstItemFocusNode.dispose();
 
     super.dispose();
-  }
-
-  void sortFilteredCodes(List<Code> codes, CodeSortKey sortKey) {
-    switch (sortKey) {
-      case CodeSortKey.issuerName:
-        codes.sort((a, b) => compareAsciiLowerCaseNatural(a.issuer, b.issuer));
-        break;
-      case CodeSortKey.accountName:
-        codes.sort(
-          (a, b) => compareAsciiLowerCaseNatural(a.account, b.account),
-        );
-        break;
-      case CodeSortKey.mostFrequentlyUsed:
-        codes.sort((a, b) => b.display.tapCount.compareTo(a.display.tapCount));
-        break;
-      case CodeSortKey.recentlyUsed:
-        codes.sort(
-          (a, b) => b.display.lastUsedAt.compareTo(a.display.lastUsedAt),
-        );
-        break;
-      case CodeSortKey.manual:
-        codes.sort((a, b) => a.display.position.compareTo(b.display.position));
-        break;
-      case CodeSortKey.newestFirst:
-        codes.sort(_compareNewestFirst);
-        break;
-    }
-    if (sortKey != CodeSortKey.manual) {
-      int insertIndex = 0;
-      for (int i = 0; i < codes.length; i++) {
-        if (codes[i].isPinned) {
-          final code = codes.removeAt(i);
-          codes.insert(insertIndex, code);
-          insertIndex++;
-        }
-      }
-    }
-  }
-
-  static int _compareNewestFirst(Code a, Code b) {
-    final byCreatedAt = b.createdAt!.compareTo(a.createdAt!);
-    if (byCreatedAt != 0) {
-      return byCreatedAt;
-    }
-    return b.generatedID!.compareTo(a.generatedID!);
   }
 
   bool get _shouldFocusAddedCode {
@@ -1394,6 +1353,56 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  GlobalKey _tagChipKey(Object filter) =>
+      _tagChipKeys.putIfAbsent(filter, GlobalKey.new);
+
+  void _swipeTag(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    final motion = velocity.abs() >= 300
+        ? velocity
+        : _swipeDistance.abs() >= MediaQuery.sizeOf(context).width / 4
+        ? _swipeDistance
+        : 0.0;
+    if (motion == 0 || _codeDisplayStore.isSelectionModeActive.value) return;
+    final filters = <Object>[
+      #all,
+      ...tags.where((tag) => tag.isNotEmpty),
+      if (hasTrashedCodes) #trash,
+    ];
+    final current = _isTrashOpen
+        ? filters.length - 1
+        : selectedTag.isEmpty
+        ? 0
+        : filters.indexOf(selectedTag);
+    final forward =
+        (motion < 0) != (Directionality.of(context) == TextDirection.rtl);
+    final next = current + (forward ? 1 : -1);
+    if (next < 0 || next >= filters.length) return;
+    final filter = filters[next];
+    setState(() {
+      selectedTag = filter is String ? filter : "";
+      _isTrashOpen = filter == #trash;
+    });
+    _applyFilteringAndRefresh();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _tagChipKeys[filter]?.currentContext;
+      if (chip != null) {
+        Scrollable.ensureVisible(
+          chip,
+          alignment: 0.5,
+          duration: Motion.standard,
+        );
+      }
+    });
+  }
+
+  Future<void> _openEditTags() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (context) => const EditTagsPage()));
+    _loadCodes();
+  }
+
   Future<void> navigateToReorderPage(List<Code> allCodes) async {
     List<Code> sortCandidate = allCodes
         .where((element) => !element.hasError && !element.isTrashed)
@@ -1507,7 +1516,6 @@ class _HomePageState extends State<HomePage> {
       focusNode: searchBoxFocusNode,
       child: TextField(
         autocorrect: false,
-        enableSuggestions: false,
         autofocus: _autoFocusSearch && _showSearchBox && !Platform.isAndroid,
         selectAllOnFocus: false,
         controller: _textController,
@@ -1759,8 +1767,6 @@ class _HomePageState extends State<HomePage> {
         final indexOffset = anyCodeHasError ? 1 : 0;
         final bool showAllChip = hasNonTrashedCodes || hasTrashedCodes;
         final bool showTrashChip = hasTrashedCodes;
-        final int itemCount =
-            (showAllChip ? 1 : 0) + tags.length + (showTrashChip ? 1 : 0);
         final bool showAllEmptyHint =
             showAllChip &&
             selectedTag.isEmpty &&
@@ -1769,168 +1775,170 @@ class _HomePageState extends State<HomePage> {
             _searchText.isEmpty &&
             !hasNonTrashedCodes &&
             hasTrashedCodes;
+        final chips = [
+          if (showAllChip)
+            Semantics(
+              key: _tagChipKey(#all),
+              identifier: 'auth_filter_all',
+              child: TagChip(
+                label: l10n.all,
+                selected: selectedTag == "" && !_isTrashOpen,
+                onTap: () {
+                  _codeDisplayStore.clearSelection();
+                  selectedTag = "";
+                  _isTrashOpen = false;
+                  setState(() {});
+                  _applyFilteringAndRefresh();
+                },
+              ),
+            ),
+          for (final tag in tags.where((tag) => tag.isNotEmpty))
+            TagChip(
+              key: _tagChipKey(tag),
+              label: tag,
+              selected: selectedTag == tag,
+              onTap: () {
+                _codeDisplayStore.clearSelection();
+                _isTrashOpen = false;
+                selectedTag = selectedTag == tag ? "" : tag;
+                setState(() {});
+                _applyFilteringAndRefresh();
+              },
+              onLongPress: () => showTagActions(context, tag),
+            ),
+          if (showTrashChip)
+            Semantics(
+              key: _tagChipKey(#trash),
+              identifier: 'auth_filter_trash',
+              child: TagChip(
+                label: l10n.trash,
+                leading: const Icon(Icons.delete),
+                selected: _isTrashOpen,
+                onTap: () {
+                  _codeDisplayStore.clearSelection();
+                  selectedTag = "";
+                  _isTrashOpen = !_isTrashOpen;
+                  setState(() {});
+                  _applyFilteringAndRefresh();
+                },
+              ),
+            ),
+          if (tags.isNotEmpty)
+            Semantics(
+              identifier: 'auth_edit_tags',
+              child: IconButtonComponent(
+                icon: const Icon(Icons.edit_outlined),
+                size: 44,
+                tooltip: pendingTranslation("Edit tags"),
+                shouldSurfaceExecutionStates: false,
+                onTap: _openEditTags,
+              ),
+            ),
+        ];
+
+        final showTagBar =
+            (tags.isNotEmpty || hasTrashedCodes) &&
+            (!anyCodeHasError || selectedTag.isNotEmpty || _isTrashOpen);
 
         final list = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!anyCodeHasError || selectedTag.isNotEmpty || _isTrashOpen) ...[
-              SizedBox(
-                height: 48,
-                child: HorizontalScrollArea(
-                  builder: (context, scrollController) => ListView.separated(
-                    controller: scrollController,
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 2,
-                    ),
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(width: 8),
-                    itemCount: itemCount,
-                    itemBuilder: (context, index) {
-                      if (showAllChip && index == 0) {
-                        return Semantics(
-                          button: true,
-                          identifier: 'auth_filter_all',
-                          child: TagChip(
-                            label: l10n.all,
-                            state: selectedTag == "" && _isTrashOpen == false
-                                ? TagChipState.selected
-                                : TagChipState.unselected,
-                            onTap: () {
-                              _codeDisplayStore.clearSelection();
-                              selectedTag = "";
-                              _isTrashOpen = false;
-
-                              setState(() {});
-                              _applyFilteringAndRefresh();
-                            },
-                          ),
-                        );
-                      }
-
-                      if (showTrashChip && index == itemCount - 1) {
-                        return Semantics(
-                          button: true,
-                          identifier: 'auth_filter_trash',
-                          child: TagChip(
-                            label: l10n.trash,
-                            state: _isTrashOpen
-                                ? TagChipState.selected
-                                : TagChipState.unselected,
-                            onTap: () {
-                              _codeDisplayStore.clearSelection();
-                              selectedTag = "";
-                              _isTrashOpen = !_isTrashOpen;
-                              setState(() {});
-                              _applyFilteringAndRefresh();
-                            },
-                            iconData: Icons.delete,
-                          ),
-                        );
-                      }
-                      final customTagIndex = index - (showAllChip ? 1 : 0);
-                      if (customTagIndex >= 0 && customTagIndex < tags.length) {
-                        return TagChip(
-                          label: tags[customTagIndex],
-                          action: TagChipAction.menu,
-                          state: selectedTag == tags[customTagIndex]
-                              ? TagChipState.selected
-                              : TagChipState.unselected,
-                          onTap: () {
-                            _codeDisplayStore.clearSelection();
-                            _isTrashOpen = false;
-                            if (selectedTag == tags[customTagIndex]) {
-                              selectedTag = "";
-                              setState(() {});
-                              _applyFilteringAndRefresh();
-                              return;
-                            }
-                            selectedTag = tags[customTagIndex];
-                            setState(() {});
-                            _applyFilteringAndRefresh();
-                          },
-                        );
-                      }
-                      return const SizedBox.shrink();
-                    },
-                  ),
+            if (showTagBar) ...[
+              HorizontalScrollArea(
+                builder: (context, scrollController) => SingleChildScrollView(
+                  controller: scrollController,
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(spacing: 8, children: chips),
                 ),
               ),
               const SizedBox(height: 8),
             ],
             Expanded(
-              child: Builder(
-                builder: (context) {
-                  if (showAllEmptyHint) {
-                    final textStyle =
-                        Theme.of(context).textTheme.bodyLarge ??
-                        Theme.of(context).textTheme.bodyMedium ??
-                        const TextStyle();
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 64.0),
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                          child: Text(
-                            l10n.allTabEmptyHint,
-                            textAlign: TextAlign.center,
-                            style: textStyle,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                supportedDevices: const {PointerDeviceKind.touch},
+                onHorizontalDragStart: showTagBar
+                    ? (_) => _swipeDistance = 0
+                    : null,
+                onHorizontalDragUpdate: showTagBar
+                    ? (details) => _swipeDistance += details.primaryDelta ?? 0
+                    : null,
+                onHorizontalDragEnd: showTagBar ? _swipeTag : null,
+                child: Builder(
+                  builder: (context) {
+                    if (showAllEmptyHint) {
+                      final textStyle =
+                          Theme.of(context).textTheme.bodyLarge ??
+                          Theme.of(context).textTheme.bodyMedium ??
+                          const TextStyle();
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 64.0),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24.0,
+                            ),
+                            child: Text(
+                              l10n.allTabEmptyHint,
+                              textAlign: TextAlign.center,
+                              style: textStyle,
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  }
-                  final gridView = AlignedGridView.count(
-                    crossAxisCount: crossAxisCount,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.only(bottom: gridBottomPadding),
-                    itemBuilder: ((context, index) {
-                      if (index == 0 && anyCodeHasError) {
-                        return CodeErrorWidget(
-                          errors:
-                              _allCodes
-                                  ?.where((element) => element.hasError)
-                                  .toList() ??
-                              [],
-                        );
-                      }
-                      final newIndex = index - indexOffset;
-
-                      final code = _filteredCodes[newIndex];
-
-                      return CodeWidget(
-                        key: ValueKey(
-                          '${code.hashCode}_${newIndex}_$_codeSortKey',
-                        ),
-                        code,
-                        isCompactMode: isCompactMode,
-                        sortKey: _codeSortKey,
-                        enableDesktopContextActions:
-                            PlatformDetector.isDesktop(),
-                        selectedCodesBuilder: _selectedCodesForContextMenu,
                       );
-                    }),
-                    itemCount: _filteredCodes.length + indexOffset,
-                  );
-
-                  if (PlatformDetector.isDesktop() && crossAxisCount > 1) {
-                    return GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTapUp: (_) {
-                        if (_codeDisplayStore
-                            .selectedCodeIds
-                            .value
-                            .isNotEmpty) {
-                          _codeDisplayStore.clearSelection();
+                    }
+                    final gridView = AlignedGridView.count(
+                      crossAxisCount: crossAxisCount,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.only(bottom: gridBottomPadding),
+                      itemBuilder: ((context, index) {
+                        if (index == 0 && anyCodeHasError) {
+                          return CodeErrorWidget(
+                            errors:
+                                _allCodes
+                                    ?.where((element) => element.hasError)
+                                    .toList() ??
+                                [],
+                          );
                         }
-                      },
-                      child: gridView,
-                    );
-                  }
+                        final newIndex = index - indexOffset;
 
-                  return gridView;
-                },
+                        final code = _filteredCodes[newIndex];
+
+                        return CodeWidget(
+                          key: ValueKey(
+                            '${code.hashCode}_${newIndex}_$_codeSortKey',
+                          ),
+                          code,
+                          isCompactMode: isCompactMode,
+                          sortKey: _codeSortKey,
+                          enableDesktopContextActions:
+                              PlatformDetector.isDesktop(),
+                          selectedCodesBuilder: _selectedCodesForContextMenu,
+                        );
+                      }),
+                      itemCount: _filteredCodes.length + indexOffset,
+                    );
+
+                    if (PlatformDetector.isDesktop() && crossAxisCount > 1) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTapUp: (_) {
+                          if (_codeDisplayStore
+                              .selectedCodeIds
+                              .value
+                              .isNotEmpty) {
+                            _codeDisplayStore.clearSelection();
+                          }
+                        },
+                        child: gridView,
+                      );
+                    }
+
+                    return gridView;
+                  },
+                ),
               ),
             ),
           ],

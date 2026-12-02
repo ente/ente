@@ -19,8 +19,10 @@ thiserror.workspace = true
 ente-assets.workspace = true
 ente-location.workspace = true
 ente-vecdb.workspace = true
+flate2.workspace = true
 futures-util.workspace = true
 rusqlite = { workspace = true, default-features = true }
+serde_json = { workspace = true, features = ["raw_value"] }
 
 [dev-dependencies]
 ente-test-support.workspace = true

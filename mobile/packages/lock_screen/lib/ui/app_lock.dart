@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import "package:ente_lock_screen/lock_screen_settings.dart";
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 @visibleForTesting
@@ -22,6 +23,7 @@ class AppLock extends StatefulWidget {
   final bool debugShowCheckedModeBanner;
 
   final VoidCallback? onUnlock;
+  final ValueChanged<bool>? onLockStateChanged;
 
   const AppLock({
     super.key,
@@ -38,6 +40,7 @@ class AppLock extends StatefulWidget {
     this.darkTheme,
     this.lightTheme,
     this.onUnlock,
+    this.onLockStateChanged,
   });
 
   static _AppLockState? of(BuildContext context) =>
@@ -52,6 +55,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
 
   late bool _didUnlockForAppLaunch;
   late bool _isLocked;
+  bool _isInactive = false;
   late bool _enabled;
   late ThemeMode _themeMode;
   int? _backgroundedAt;
@@ -68,6 +72,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     this._isLocked = false;
     this._enabled = this.widget.enabled;
     this._themeMode = this.widget.savedThemeMode;
+    this.widget.onLockStateChanged?.call(!this._didUnlockForAppLaunch);
   }
 
   @override
@@ -80,6 +85,12 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      setState(() {
+        this._isInactive = state != AppLifecycleState.resumed;
+      });
+    }
+
     if (!this._enabled) {
       return;
     }
@@ -169,7 +180,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
       fit: StackFit.expand,
       children: [
         this.widget.builder(args),
-        if (this._isLocked)
+        if (this._isLocked || (this._enabled && this._isInactive))
           Positioned.fill(
             key: appLockContentObscurerKey,
             child: AbsorbPointer(
@@ -241,6 +252,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
 
   void _didUnlockOnAppLaunch(Object? args) {
     this._didUnlockForAppLaunch = true;
+    this.widget.onLockStateChanged?.call(this._isLocked);
     _navigatorKey.currentState!.pushReplacementNamed(
       '/unlocked',
       arguments: args,
@@ -263,5 +275,8 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     setState(() {
       this._isLocked = locked;
     });
+    this.widget.onLockStateChanged?.call(
+      this._isLocked || !this._didUnlockForAppLaunch,
+    );
   }
 }

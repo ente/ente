@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::helpers::{MAX_SQL_BIND_PARAMS_PER_QUERY, bind_placeholders, group_into, pair};
-use crate::db::{self, Row, ToSql, params_from_iter};
+use crate::db::{self, Params, Row, ToSql, params_from_iter};
 
 use super::clip::CLIP_ML_VERSION;
 use super::pets::PET_ML_VERSION;
@@ -76,23 +76,39 @@ const UPSERT_FACE: &str = r#"
 
 impl MlDb {
     pub fn bulk_insert_faces(&self, faces: &[FaceRow]) -> Result<()> {
-        self.write_batch_atomic(
-            UPSERT_FACE,
-            faces.iter().map(|face| {
-                (
-                    face.file_id,
-                    &face.face_id,
-                    &face.detection_json,
-                    encode_evector(&face.embedding),
-                    face.score,
-                    face.blur,
-                    face.is_sideways,
-                    face.image_height,
-                    face.image_width,
-                    face.ml_version,
-                )
-            }),
-        )
+        self.write_batch_atomic(UPSERT_FACE, faces.iter().map(face_parameters))
+    }
+
+    pub(crate) fn replace_faces_for_files(
+        &self,
+        file_ids: &[i64],
+        faces: &[FaceRow],
+    ) -> Result<()> {
+        let replacing: HashSet<&str> = faces.iter().map(|face| face.face_id.as_str()).collect();
+        self.write_transaction(|transaction| {
+            let mut stored =
+                transaction.prepare_cached("SELECT face_id FROM faces WHERE file_id = ?")?;
+            let mut unassign =
+                transaction.prepare_cached("DELETE FROM face_clusters WHERE face_id = ?")?;
+            let mut delete = transaction.prepare_cached("DELETE FROM faces WHERE file_id = ?")?;
+            for file_id in file_ids {
+                let stored_ids = stored
+                    .query_map([file_id], |row| Ok(row.get::<_, String>(0)?))?
+                    .collect::<db::Result<Vec<_>>>()?;
+                for face_id in stored_ids
+                    .iter()
+                    .filter(|face_id| !replacing.contains(face_id.as_str()))
+                {
+                    unassign.execute([face_id])?;
+                }
+                delete.execute([file_id])?;
+            }
+            let mut insert = transaction.prepare_cached(UPSERT_FACE)?;
+            for face in faces {
+                insert.execute(face_parameters(face))?;
+            }
+            Ok(())
+        })
     }
 
     pub fn face_indexed_file_ids(&self, minimum_ml_version: i64) -> Result<HashMap<i64, i64>> {
@@ -178,7 +194,10 @@ impl MlDb {
                 self.read_all(&sql, parameters.as_slice(), read_face_without_embedding)?;
             if !faces.is_empty() {
                 if let Some(avatar_file_id) = avatar_file_id
-                    && let Some(face) = faces.iter().find(|face| face.file_id == avatar_file_id)
+                    && let Some(face) = faces
+                        .iter()
+                        .find(|face| Some(face.face_id.as_str()) == avatar_face_id)
+                        .or_else(|| faces.iter().find(|face| face.file_id == avatar_file_id))
                 {
                     return Ok(Some(face.clone()));
                 }
@@ -215,6 +234,38 @@ impl MlDb {
         )
     }
 
+    pub fn get_faces_for_file_ids(
+        &self,
+        file_ids: &[i64],
+        ml_version: i64,
+    ) -> Result<Vec<FaceRow>> {
+        let mut faces = Vec::new();
+        for chunk in file_ids.chunks(MAX_SQL_BIND_PARAMS_PER_QUERY - 1) {
+            let sql = format!(
+                r#"
+                SELECT file_id, face_id, detection, embedding, score, blur,
+                    is_sideways, height, width, ml_version
+                FROM faces
+                WHERE file_id IN ({})
+                    AND ml_version = ?
+                "#,
+                bind_placeholders(chunk.len())
+            );
+            let rows: Vec<(FaceRow, Vec<u8>)> = self.read_all(
+                &sql,
+                params_from_iter(chunk.iter().chain([&ml_version])),
+                read_face_row_and_encoded_embedding,
+            )?;
+            for (face, embedding) in rows {
+                faces.push(FaceRow {
+                    embedding: decode_evector(&embedding)?,
+                    ..face
+                });
+            }
+        }
+        Ok(faces)
+    }
+
     pub fn get_file_ids_to_faces_without_embedding(
         &self,
     ) -> Result<HashMap<i64, Vec<FaceWithoutEmbedding>>> {
@@ -237,13 +288,16 @@ impl MlDb {
 
     pub(crate) fn for_each_face_without_embedding(
         &self,
+        mut accepts_file: impl FnMut(i64) -> bool,
         mut visit: impl FnMut(FaceWithoutEmbedding),
     ) -> Result<()> {
         self.read_each(
             &format!("SELECT {FACE_WITHOUT_EMBEDDING_COLUMNS} FROM faces"),
             (),
             |row| {
-                visit(read_face_without_embedding(row)?);
+                if accepts_file(row.get(1)?) {
+                    visit(read_face_without_embedding(row)?);
+                }
                 Ok(())
             },
         )
@@ -447,6 +501,29 @@ impl MlDb {
         )
     }
 
+    pub(crate) fn for_each_unclustered_face_embedding(
+        &self,
+        mut visit: impl FnMut(i64, &[u8]),
+    ) -> Result<()> {
+        self.read_each(
+            r#"
+                SELECT f.file_id, f.embedding
+                FROM faces f
+                LEFT JOIN face_clusters fc
+                    ON f.face_id = fc.face_id
+                WHERE f.score > ?
+                    AND f.blur > ?
+                    AND fc.face_id IS NULL
+                "#,
+            (MINIMUM_QUALITY_FACE_SCORE, LAPLACIAN_HARD_THRESHOLD),
+            |row| {
+                let embedding: Vec<u8> = row.get(1)?;
+                visit(row.get(0)?, &embedding);
+                Ok(())
+            },
+        )
+    }
+
     pub fn get_all_file_ids_of_face_ids_not_in_any_cluster(&self) -> Result<HashSet<i64>> {
         self.read_column(
             r#"
@@ -497,6 +574,25 @@ impl MlDb {
         }
         self.read_column(&sql, params_from_iter(parameters))
     }
+
+    pub(crate) fn count_fully_indexed_files(&self, file_ids: &[i64]) -> Result<i64> {
+        let file_ids = serde_json::to_string(file_ids)
+            .map_err(|error| Error::Invalid(format!("could not encode file IDs: {error}")))?;
+        self.read_value(
+            r#"
+            SELECT COUNT(*)
+            FROM json_each(?) AS requested
+            WHERE EXISTS (
+                SELECT 1 FROM faces
+                WHERE file_id = requested.value AND ml_version >= ?
+            ) AND EXISTS (
+                SELECT 1 FROM clip
+                WHERE file_id = requested.value AND ml_version >= ?
+            )
+            "#,
+            (file_ids, FACE_ML_VERSION, CLIP_ML_VERSION),
+        )
+    }
 }
 
 pub(super) fn is_bad_face_for_clustering(
@@ -515,10 +611,43 @@ pub(super) fn file_id_from_face_id(face_id: &str) -> Result<i64> {
         .ok_or_else(|| Error::Invalid(format!("Error parsing faceId: {face_id}")))
 }
 
+fn face_parameters(face: &FaceRow) -> impl Params + '_ {
+    (
+        face.file_id,
+        &face.face_id,
+        &face.detection_json,
+        encode_evector(&face.embedding),
+        face.score,
+        face.blur,
+        face.is_sideways,
+        face.image_height,
+        face.image_width,
+        face.ml_version,
+    )
+}
+
 pub(crate) fn try_file_id_from_face_id(face_id: &str) -> Option<i64> {
     face_id
         .split_once('_')
         .and_then(|(file_id, _)| file_id.parse().ok())
+}
+
+fn read_face_row_and_encoded_embedding(row: &Row<'_>) -> db::Result<(FaceRow, Vec<u8>)> {
+    Ok((
+        FaceRow {
+            file_id: row.get(0)?,
+            face_id: row.get(1)?,
+            detection_json: row.get(2)?,
+            embedding: Vec::new(),
+            score: row.get(4)?,
+            blur: row.get(5)?,
+            is_sideways: row.get(6)?,
+            image_height: row.get(7)?,
+            image_width: row.get(8)?,
+            ml_version: row.get(9)?,
+        },
+        row.get(3)?,
+    ))
 }
 
 fn read_face_without_embedding(row: &Row<'_>) -> db::Result<FaceWithoutEmbedding> {
@@ -538,11 +667,11 @@ pub(in crate::ml_db) mod tests {
     use std::collections::HashMap;
     use std::ops::RangeInclusive;
 
-    use super::{FaceRow, FaceWithoutEmbedding, MlDb};
-    use crate::ml_db::Error;
+    use super::{CLIP_ML_VERSION, FaceRow, FaceWithoutEmbedding, MlDb};
     use crate::ml_db::queries::{clip, clusters, persons};
     use crate::ml_db::tests::{cases, check, ids, open, strings};
     use crate::ml_db::vector_encoding::encode_evector;
+    use crate::ml_db::{ClipEmbedding, Error};
     use tempfile::TempDir;
 
     fn face(file_id: i64, index: i64, score: f64, blur: f64, is_sideways: bool) -> FaceRow {
@@ -645,6 +774,29 @@ pub(in crate::ml_db) mod tests {
     }
 
     #[test]
+    fn counts_requested_files_with_current_face_and_clip_versions() {
+        let (_directory, db) = seeded();
+        db.insert_clip_rows(&[
+            ClipEmbedding {
+                version: CLIP_ML_VERSION - 1,
+                ..clip::tests::full_clip(6)
+            },
+            clip::tests::full_clip(10),
+            clip::tests::full_clip(11),
+            clip::tests::full_clip(i64::MAX),
+        ])
+        .unwrap();
+        db.bulk_insert_faces(&[good_face(i64::MAX, 0)]).unwrap();
+
+        assert_eq!(db.count_fully_indexed_files(&[]).unwrap(), 0);
+        assert_eq!(
+            db.count_fully_indexed_files(&[i64::MAX, 11, 10, 7, 6, 2, 1])
+                .unwrap(),
+            3
+        );
+    }
+
+    #[test]
     fn seeded_versions() {
         let (_directory, db) = seeded();
         check(
@@ -680,6 +832,54 @@ pub(in crate::ml_db) mod tests {
             .unwrap();
         assert_eq!((blurry.file_id, blurry.score, blurry.blur), (6, 0.9, 5.0));
         assert_eq!(blurry.detection_json, "{\"index\":0}");
+    }
+
+    #[test]
+    fn faces_for_file_ids_include_embeddings_at_exact_version() {
+        let (_directory, db) = seeded();
+        let mut faces = db.get_faces_for_file_ids(&[1, 5, 10, 99], 1).unwrap();
+        faces.sort_by(|left, right| left.face_id.cmp(&right.face_id));
+        assert_eq!(
+            faces,
+            vec![
+                good_face(1, 0),
+                face(1, 1, 0.95, 300.0, false),
+                face(5, 0, -1.0, 300.0, false),
+            ]
+        );
+        assert_eq!(
+            db.get_faces_for_file_ids(&[10], 0).unwrap(),
+            vec![FaceRow {
+                ml_version: 0,
+                ..good_face(10, 0)
+            }]
+        );
+        assert!(db.get_faces_for_file_ids(&[1, 5], 0).unwrap().is_empty());
+        assert!(db.get_faces_for_file_ids(&[], 1).unwrap().is_empty());
+    }
+
+    #[test]
+    fn visits_all_face_metadata_for_matching_files() {
+        let (_directory, db) = seeded();
+        let mut faces = Vec::new();
+
+        db.for_each_face_without_embedding(
+            |file_id| matches!(file_id, 1 | 10),
+            |face| faces.push(face),
+        )
+        .unwrap();
+
+        faces.sort_by(|left, right| {
+            (left.file_id, &left.face_id).cmp(&(right.file_id, &right.face_id))
+        });
+        assert_eq!(
+            faces,
+            vec![
+                without_embedding(good_face(1, 0)),
+                without_embedding(face(1, 1, 0.95, 300.0, false)),
+                without_embedding(good_face(10, 0)),
+            ],
+        );
     }
 
     #[test]
@@ -810,6 +1010,14 @@ pub(in crate::ml_db) mod tests {
         assert_eq!(by_score, without_embedding(face(2, 0, 0.85, 300.0, false)));
         assert_eq!(
             cover(2, Some("p1"), Some("1_1"), None),
+            Some("1_1".to_string())
+        );
+        assert_eq!(
+            cover(1, Some("p1"), Some("1_0"), None),
+            Some("1_0".to_string())
+        );
+        assert_eq!(
+            cover(2, Some("p1"), Some("1_9"), None),
             Some("1_1".to_string())
         );
         assert_eq!(

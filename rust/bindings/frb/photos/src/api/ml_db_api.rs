@@ -1,13 +1,9 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
 
 use ente_photos::discover;
 pub use ente_photos::discover::DiscoverQuery;
 use ente_photos::ml_db;
-pub use ente_photos::ml_db::{
-    ClipEmbedding, ClusterSummary, EmbeddingVector, FaceRow, FaceWithoutEmbedding, FdStatus,
-    PreviewInfo,
-};
+pub use ente_photos::ml_db::{ClipEmbedding, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo};
 use ente_photos::ml_store;
 pub use ente_photos::ml_store::{
     ClipQuery, ClipSimilarity, FaceDistance, FillOutcome, FillState, Index, MeanSuggestion,
@@ -18,13 +14,6 @@ use flutter_rust_bridge::frb;
 use super::vecdb_api::{
     VecDbKeyMatches, VecDbMatch, VecDbStats, to_api_key_matches, to_api_matches, to_api_stats,
 };
-
-static BACKEND: OnceLock<bool> = OnceLock::new();
-
-#[frb(sync)]
-pub fn decide_ml_db_backend(prefer_rust: bool) -> bool {
-    *BACKEND.get_or_init(|| prefer_rust)
-}
 
 #[frb]
 pub enum MlDbError {
@@ -87,18 +76,6 @@ pub struct _ClipEmbedding {
     pub file_id: i64,
     pub embedding: Vec<f64>,
     pub version: i64,
-}
-
-#[frb(mirror(EmbeddingVector))]
-pub struct _EmbeddingVector {
-    pub file_id: i64,
-    pub embedding: Vec<f32>,
-}
-
-#[frb(mirror(ClusterSummary))]
-pub struct _ClusterSummary {
-    pub avg: Vec<u8>,
-    pub count: i64,
 }
 
 #[frb(mirror(MeanSuggestion))]
@@ -307,13 +284,6 @@ impl MlStore {
 
     pub fn delete_all_clip(&self) -> Result<(), MlDbError> {
         Ok(self.inner.delete_all_clip()?)
-    }
-
-    pub fn cluster_summary_update(
-        &self,
-        summary: HashMap<String, ClusterSummary>,
-    ) -> Result<(), MlDbError> {
-        Ok(self.inner.cluster_summary_update(&summary)?)
     }
 
     pub fn delete_cluster_summary(&self, cluster_id: String) -> Result<(), MlDbError> {
@@ -579,14 +549,15 @@ impl MlStore {
             .get_faces_for_given_file_id(file_upload_id)?)
     }
 
-    pub fn get_file_ids_to_faces_without_embedding(
+    pub fn get_faces_for_file_ids(
         &self,
-    ) -> Result<HashMap<i64, Vec<FaceWithoutEmbedding>>, MlDbError> {
-        Ok(self.inner.db().get_file_ids_to_faces_without_embedding()?)
-    }
-
-    pub fn get_total_face_count(&self) -> Result<i64, MlDbError> {
-        Ok(self.inner.db().get_total_face_count()?)
+        file_ids: Vec<i64>,
+        ml_version: i64,
+    ) -> Result<Vec<FaceRow>, MlDbError> {
+        Ok(self
+            .inner
+            .db()
+            .get_faces_for_file_ids(&file_ids, ml_version)?)
     }
 
     pub fn get_errored_face_count(&self) -> Result<i64, MlDbError> {
@@ -623,16 +594,6 @@ impl MlStore {
 
     pub fn delete_face_index_for_files(&self, file_ids: Vec<i64>) -> Result<(), MlDbError> {
         Ok(self.inner.db().delete_face_index_for_files(&file_ids)?)
-    }
-
-    pub fn delete_unclustered_face_index_for_files(
-        &self,
-        file_ids: Vec<i64>,
-    ) -> Result<(), MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .delete_unclustered_face_index_for_files(&file_ids)?)
     }
 
     pub fn get_clustered_or_faceless_file_count(&self) -> Result<i64, MlDbError> {
@@ -700,12 +661,6 @@ impl MlStore {
 
     pub fn get_cluster_id_for_face_id(&self, face_id: String) -> Result<Option<String>, MlDbError> {
         Ok(self.inner.db().get_cluster_id_for_face_id(&face_id)?)
-    }
-
-    pub fn get_all_cluster_id_to_face_ids(
-        &self,
-    ) -> Result<HashMap<String, Vec<String>>, MlDbError> {
-        Ok(self.inner.db().get_all_cluster_id_to_face_ids()?)
     }
 
     pub fn get_face_ids_for_cluster(&self, cluster_id: String) -> Result<Vec<String>, MlDbError> {
@@ -940,12 +895,19 @@ impl MlStore {
         Ok(self.inner.db().get_file_ids_of_person_id(&person_id)?)
     }
 
-    pub fn get_all_clip_vectors(&self) -> Result<Vec<EmbeddingVector>, MlDbError> {
-        Ok(self.inner.db().get_all_clip_vectors()?)
-    }
-
     pub fn clip_indexed_file_with_version(&self) -> Result<HashMap<i64, i64>, MlDbError> {
         Ok(self.inner.db().clip_indexed_file_with_version()?)
+    }
+
+    pub fn get_clip_embeddings_for_file_ids(
+        &self,
+        file_ids: Vec<i64>,
+        ml_version: i64,
+    ) -> Result<Vec<ClipEmbedding>, MlDbError> {
+        Ok(self
+            .inner
+            .db()
+            .get_clip_embeddings_for_file_ids(&file_ids, ml_version)?)
     }
 
     pub fn get_clip_indexed_file_count(&self, minimum_ml_version: i64) -> Result<i64, MlDbError> {
@@ -955,39 +917,11 @@ impl MlStore {
             .get_clip_indexed_file_count(minimum_ml_version)?)
     }
 
-    pub fn get_clip_vectorizable_file_count(
-        &self,
-        minimum_ml_version: i64,
-    ) -> Result<i64, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_clip_vectorizable_file_count(minimum_ml_version)?)
-    }
-
     pub fn pet_indexed_file_ids(
         &self,
         minimum_ml_version: i64,
     ) -> Result<HashMap<i64, i64>, MlDbError> {
         Ok(self.inner.db().pet_indexed_file_ids(minimum_ml_version)?)
-    }
-
-    pub fn put_repeated_text_embedding_cache(
-        &self,
-        query: String,
-        embedding: Vec<f64>,
-    ) -> Result<(), MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .put_repeated_text_embedding_cache(&query, &embedding)?)
-    }
-
-    pub fn get_repeated_text_embedding_cache(
-        &self,
-        query: String,
-    ) -> Result<Option<Vec<f32>>, MlDbError> {
-        Ok(self.inner.db().get_repeated_text_embedding_cache(&query)?)
     }
 
     pub fn put_face_id_cached_for_person_or_cluster(

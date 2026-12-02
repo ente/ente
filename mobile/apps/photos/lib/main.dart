@@ -3,7 +3,7 @@ import 'dart:io';
 
 import "package:adaptive_theme/adaptive_theme.dart";
 import "package:computer/computer.dart";
-import "package:ente_account_deletion/account_deletion.dart";
+import "package:ente_account_settings/account_settings.dart";
 import "package:ente_components/ente_components.dart" as components;
 import 'package:ente_crypto/ente_crypto.dart';
 import "package:ente_crypto_api/ente_crypto_api.dart" show registerCryptoApi;
@@ -66,6 +66,7 @@ import "package:photos/services/sync/sync_service.dart";
 import "package:photos/services/video_preview_service.dart";
 import "package:photos/src/rust/api/log.dart" as photos_rust_log;
 import "package:photos/src/rust/frb_generated.dart";
+import "package:photos/ui/common/offscreen_widget_tree.dart";
 import 'package:photos/ui/wallpaper/wallpaper_page.dart';
 import "package:photos/utils/bg_task_utils.dart";
 import "package:photos/utils/device_info.dart";
@@ -108,7 +109,7 @@ Future<void> wallpaperMain() => runWallpaperApp();
 
 void main() async {
   debugRepaintRainbowEnabled = false;
-  WidgetsFlutterBinding.ensureInitialized();
+  OffscreenTreeBinding.ensureInitialized();
   await configureStoreKit();
   ente_ui.AppThemeConfig.initialize(ente_ui.EnteApp.photos);
   await initIsIPad();
@@ -308,6 +309,7 @@ Future<void> _runMinimally(
 ) async {
   try {
     if (shouldStop?.call() ?? false) return;
+    await initializeDateFormatting();
     final PackageInfo packageInfo = await PackageInfo.fromPlatform();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await _scheduleHeartBeat(prefs, true);
@@ -324,7 +326,6 @@ Future<void> _runMinimally(
       NetworkClient.instance.downloadDio,
       packageInfo,
     );
-    MLDataDB.initialize(preferRust: flagService.rustMlDb);
     NotificationService.instance.init(prefs);
 
     _logger.info("(for debugging) Configuration init $tlog");
@@ -367,9 +368,6 @@ Future<void> _runMinimally(
     _logger.info("[BG TASK] sync completed");
 
     if (shouldStop?.call() ?? false) return;
-    _logger.info("[BG TASK] locale fetch");
-    final locale = await getLocale();
-    await initializeDateFormatting(locale?.languageCode ?? "en");
     _logger.info("[BG TASK] home widget sync");
     if (!isLocalGalleryMode && hasGrantedMLConsent) {
       try {
@@ -447,6 +445,7 @@ Future<void> _init(
   ForegroundStartupMode startupMode = ForegroundStartupMode.normal,
 }) async {
   try {
+    await initializeDateFormatting();
     bool initComplete = false;
     final isPickerStartup =
         !isBackground && startupMode == ForegroundStartupMode.picker;
@@ -499,7 +498,6 @@ Future<void> _init(
     if (!isBackground) {
       await localSettings.migrateGalleryLayoutPreferences();
     }
-    MLDataDB.initialize(preferRust: flagService.rustMlDb);
 
     _logger.info("Configuration init $tlog");
     await Configuration.instance.init(preferences);
@@ -514,7 +512,7 @@ Future<void> _init(
       appLogoAsset: 'assets/ente-branding.svg',
       appLogoHeight: 18,
     );
-    AccountDeletionSettings.instance.init(host: Configuration.instance);
+    AccountSettings.instance.init(host: Configuration.instance);
 
     await MemoryShareService.instance.init();
 

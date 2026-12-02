@@ -121,6 +121,7 @@ func (repo *ObjectRepository) GetAccessibleObjectWithDCs(ctx context.Context, fi
 					WHERE cf.file_id = f.file_id
 						AND cf.is_deleted = FALSE
 						AND cf.action IS DISTINCT FROM $4
+						AND (cf.moderation_status IS DISTINCT FROM $5 OR (cs.to_user_id = $2 AND cs.role_type = $6))
 						AND cs.is_deleted = FALSE
 						AND (cs.to_user_id = $2 OR cs.from_user_id = $2)
 				)
@@ -135,7 +136,7 @@ func (repo *ObjectRepository) GetAccessibleObjectWithDCs(ctx context.Context, fi
 			AND ok.o_type = $3::object_type
 			AND ok.is_deleted = FALSE
 		WHERE f.file_id = $1`,
-		fileID, actorUserID, objType, ente.ActionRemove)
+		fileID, actorUserID, objType, ente.ActionRemove, ente.ModerationPending, ente.ADMIN)
 
 	var s3ObjectKey ente.S3ObjectKey
 	var canAccess bool
@@ -218,14 +219,14 @@ func (repo *ObjectRepository) GetOwnedObjectWithDCs(ctx context.Context, fileID 
 	return s3ObjectKey, datacenters, nil
 }
 
-func (repo *ObjectRepository) GetCollectionObject(ctx context.Context, collectionID int64, fileID int64, objType ente.ObjectType) (ente.S3ObjectKey, error) {
-	s3ObjectKey, _, err := repo.GetCollectionObjectWithDCs(ctx, collectionID, fileID, objType)
+func (repo *ObjectRepository) GetCollectionObject(ctx context.Context, collectionID int64, fileID int64, objType ente.ObjectType, anonUserID *string) (ente.S3ObjectKey, error) {
+	s3ObjectKey, _, err := repo.GetCollectionObjectWithDCs(ctx, collectionID, fileID, objType, anonUserID)
 	return s3ObjectKey, err
 }
 
 // Keep collection access validation and object lookup in one latency-sensitive
 // query.
-func (repo *ObjectRepository) GetCollectionObjectWithDCs(ctx context.Context, collectionID int64, fileID int64, objType ente.ObjectType) (ente.S3ObjectKey, []string, error) {
+func (repo *ObjectRepository) GetCollectionObjectWithDCs(ctx context.Context, collectionID int64, fileID int64, objType ente.ObjectType, anonUserID *string) (ente.S3ObjectKey, []string, error) {
 	row := repo.objectLookupDB().QueryRowContext(ctx, `
 		SELECT
 			cf.file_id,
@@ -241,8 +242,9 @@ func (repo *ObjectRepository) GetCollectionObjectWithDCs(ctx context.Context, co
 		WHERE cf.collection_id = $1
 			AND cf.file_id = $2
 			AND cf.is_deleted = FALSE
-			AND cf.action IS DISTINCT FROM $4`,
-		collectionID, fileID, objType, ente.ActionRemove)
+			AND cf.action IS DISTINCT FROM $4
+			AND (cf.moderation_status IS DISTINCT FROM $5 OR cf.anon_user_id = $6)`,
+		collectionID, fileID, objType, ente.ActionRemove, ente.ModerationPending, anonUserID)
 
 	var s3ObjectKey ente.S3ObjectKey
 	var objectKey sql.NullString
@@ -305,6 +307,28 @@ func (repo *ObjectRepository) GetObjectUploadBucket(ctx context.Context, objectK
 	err := repo.DB.QueryRowContext(ctx, `SELECT datacenters[1] FROM object_keys
 		JOIN files USING (file_id)
 		WHERE object_key = $1 AND owner_id = $2 AND object_keys.is_deleted = false`, objectKey, userID).Scan(&bucket)
+	if err != nil {
+		return "", stacktrace.Propagate(err, "")
+	}
+	if !bucket.Valid || bucket.String == "" {
+		return "", ente.NewBadRequestWithMessage("object upload bucket not found")
+	}
+	return bucket.String, nil
+}
+
+func (repo *ObjectRepository) GetCollectionObjectUploadBucket(ctx context.Context, objectKey string, userID int64, collectionID int64, anonUserID *string) (string, error) {
+	var bucket sql.NullString
+	err := repo.DB.QueryRowContext(ctx, `SELECT ok.datacenters[1] FROM object_keys ok
+		JOIN files f ON f.file_id = ok.file_id
+		JOIN collection_files cf ON cf.file_id = ok.file_id
+		WHERE ok.object_key = $1
+			AND f.owner_id = $2
+			AND ok.is_deleted = false
+			AND cf.collection_id = $3
+			AND cf.is_deleted = false
+			AND cf.action IS DISTINCT FROM $4
+			AND (cf.moderation_status IS DISTINCT FROM $5 OR cf.anon_user_id = $6)`,
+		objectKey, userID, collectionID, ente.ActionRemove, ente.ModerationPending, anonUserID).Scan(&bucket)
 	if err != nil {
 		return "", stacktrace.Propagate(err, "")
 	}
@@ -388,12 +412,30 @@ func convertRowsToObjectKeys(rows *sql.Rows) ([]ente.S3ObjectKey, error) {
 	return fileObjectKeys, nil
 }
 
-func (repo *ObjectRepository) DoesObjectExist(tx *sql.Tx, objectKey string) (bool, error) {
-	var exists bool
-	err := tx.QueryRow(
-		`SELECT EXISTS (SELECT 1 FROM object_keys WHERE object_key = $1)`,
-		objectKey).Scan(&exists)
-	return exists, stacktrace.Propagate(err, "")
+func (repo *ObjectRepository) GetExistingObjectKeysTx(tx *sql.Tx, objectKeys []string) (map[string]struct{}, error) {
+	existing := make(map[string]struct{})
+	if len(objectKeys) == 0 {
+		return existing, nil
+	}
+	rows, err := tx.Query(
+		`SELECT object_key FROM object_keys WHERE object_key = ANY($1::text[])`,
+		pq.Array(objectKeys),
+	)
+	if err != nil {
+		return nil, stacktrace.Propagate(err, "")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var objectKey string
+		if err := rows.Scan(&objectKey); err != nil {
+			return nil, stacktrace.Propagate(err, "")
+		}
+		existing[objectKey] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, stacktrace.Propagate(err, "")
+	}
+	return existing, nil
 }
 
 func (repo *ObjectRepository) DoesObjectOrTempObjectExist(objectKey string) (bool, error) {

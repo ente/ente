@@ -213,6 +213,25 @@ fn replica_resumes_failed_pages_and_only_refreshes_changed_albums() {
         failure(&home.run(&["--offline", "photos", "file", "list", "--album", "First"]))
             .contains("have not finished syncing")
     );
+    {
+        let connection = open_replica_db(&home);
+        let state: (i64, Option<i64>) = connection
+            .query_row(
+                "SELECT files_cursor, files_synced_to FROM photos_collections WHERE id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(state, (10, None));
+        let row: (i64, String, i64) = connection
+            .query_row(
+                "SELECT id, name, failed FROM photos_files WHERE collection_id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (10, "Edited 🌧.jpg".into(), 0));
+    }
     first_page.assert();
     broken_page.assert();
     broken_page.remove();
@@ -551,17 +570,7 @@ fn photos_lists_limit_output_and_stream_complete_results() {
         assert!(error.contains("More matches omitted"));
     }
 
-    let state = home.read_vault();
-    let database = home
-        .dir
-        .path()
-        .join("accounts")
-        .join(state["accounts"][0]["storage_id"].as_str().unwrap())
-        .join("data.db");
-    let connection = rusqlite::Connection::open(database).unwrap();
-    connection
-        .pragma_update(None, "key", format!("x'{}'", "2a".repeat(32)))
-        .unwrap();
+    let connection = open_replica_db(&home);
     let encoded: String = connection
         .query_row("SELECT record FROM photos_files WHERE id=150", [], |r| {
             r.get(0)
@@ -625,7 +634,7 @@ fn file_lists_handle_size_and_date_boundaries() {
             file(
                 1,
                 json!({"title": "Beach.jpg", "fileType": 0, "creationTime": 1_700_000_000_000_000i64,
-                    "latitude": 1.0, "longitude": 2.0}),
+                    "latitude": 60.0, "longitude": 2.0}),
                 json!({}),
                 Some(1126),
             ),
@@ -682,6 +691,15 @@ fn file_lists_handle_size_and_date_boundaries() {
         (vec!["--before", "2024-06-01"], vec![1, 4, 5]),
         (vec!["--since", "2024-03-10T01:00:00+01:00"], vec![2, 3, 4]),
         (vec!["--no-location"], vec![2, 3, 4, 5]),
+        (vec!["--near", "60,3", "--radius", "60"], vec![1]),
+        (vec!["--near", "60,3", "--radius", "50"], vec![]),
+        (vec!["--near", "61,2", "--radius", "60"], vec![]),
+        (vec!["--near", "0,0", "--radius", "1"], vec![]),
+        (vec!["--near", "-1,-2.5", "--radius", "60"], vec![]),
+        (
+            vec!["--near", "60,2", "--radius", "1", "--no-location"],
+            vec![],
+        ),
         (vec!["--min-size", "5MB"], vec![2]),
         (vec!["--max-size", "5MB"], vec![1, 2, 4, 5]),
         (vec!["--min-size", "1.1KB"], vec![2, 5]),
@@ -709,8 +727,24 @@ fn file_lists_handle_size_and_date_boundaries() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("Showing first 1"));
     let output = success(home.run(&["--offline", "photos", "file", "view", "1"]));
     assert!(String::from_utf8_lossy(&output.stdout).contains("1.1 KB (1126 bytes)"));
-    let output = home.run(&["--offline", "photos", "file", "list", "--search", "  "]);
-    assert!(failure(&output).contains("supply search text"));
+    for (args, message) in [
+        (vec!["--search", "  "], "supply search text"),
+        (vec!["--near", "1,2"], "--radius <KM>"),
+        (vec!["--radius", "5"], "--near <LAT,LON>"),
+        (vec!["--near", "1 2", "--radius", "5"], "use LAT,LON"),
+        (vec!["--near", "1,", "--radius", "5"], "use LAT,LON"),
+        (vec!["--near", "91,0", "--radius", "5"], "latitude must be"),
+        (vec!["--near", "1,2", "--radius", "0"], "greater than zero"),
+        (
+            vec!["--near", "1,2", "--radius", "inf"],
+            "greater than zero",
+        ),
+    ] {
+        let mut command = vec!["--offline", "photos", "file", "list"];
+        command.extend(args);
+        let output = home.run(&command);
+        assert!(failure(&output).contains(message), "{command:?}");
+    }
 }
 
 pub(super) fn collection(id: i64, name: &str, key: &Key) -> Value {
@@ -774,13 +808,37 @@ pub(super) fn remote_file_with(
     )
 }
 
+fn open_replica_db(home: &TestHome) -> rusqlite::Connection {
+    let state = home.read_vault();
+    let database = home
+        .dir
+        .path()
+        .join("accounts")
+        .join(state["accounts"][0]["storage_id"].as_str().unwrap())
+        .join("data.db");
+    let connection = rusqlite::Connection::open(database).unwrap();
+    connection
+        .pragma_update(None, "key", format!("x'{}'", "2a".repeat(32)))
+        .unwrap();
+    connection
+}
+
 pub(super) fn page(
     server: &mut mockito::ServerGuard,
     collection: i64,
     since: i64,
-    diff: Value,
+    mut diff: Value,
     more: bool,
 ) -> mockito::Mock {
+    if let Some(items) = diff.as_array_mut() {
+        for item in items {
+            if let Some(object) = item.as_object_mut()
+                && object.contains_key("collectionID")
+            {
+                object.insert("collectionID".into(), json!(collection));
+            }
+        }
+    }
     server
         .mock("GET", "/collections/v2/diff")
         .match_query(mockito::Matcher::AllOf(vec![

@@ -29,11 +29,11 @@ Share an entire album via a public link:
 
 1. Open the album
 2. Click the share icon
-3. Select "Create link"
-4. Click "Manage link" to configure optional [link features](#link-features) like album layout, password protection, link expiry, allow adding photos, etc
-5. Click "Copy link" and share it
+3. Click **Create public link**
+4. Click **Manage link** to configure optional [link features](#link-features) like album layout, password protection, link expiry, allow adding photos, etc
+5. Click the copy button next to the link, or **Copy link** in **Manage link**, and share it
 
-![Create public link highlighted in the share panel on Ente Photos web](https://docs-assets.ente.com/screenshots/web-album-share-create-link-callout.png){width=720px}
+![Create public link highlighted in the Share album panel on Ente Photos web](https://docs-assets.ente.com/screenshots/web-album-share-create-link-callout.png){width=720px}
 
 ### Quick link (from selected photos)
 
@@ -54,13 +54,16 @@ You can create a quick link in any of these ways:
 2. Select multiple files and use the "Send link" action in the top navbar
 3. Open a file in the viewer and use "Send link" from the viewer menu
 
-![Link created toast after Send link on Ente Photos web](https://docs-assets.ente.com/screenshots/web-quick-link-created.png){width=720px}
+A **Link created** notice appears with a button to copy the link.
+
+![Link created notice with a copy button after Send link on Ente Photos web](https://docs-assets.ente.com/screenshots/web-quick-link-created.png){width=720px}
 
 **How it works:** Ente creates a special album behind the scenes and adds your selected photos to it. The link works exactly like a regular public link - recipients see an album with the photos you selected.
 
 **Managing quick links:**
 
 - On mobile, open **Albums**, tap the down-arrow at the right, and choose **Links**
+- On web and desktop, click **Links** in the navigation rail
 - Open a link album and tap the **link icon** to open **Link settings**, including the **Download photos** control
 - Quick links can be converted to regular albums if needed
 - Removing a link doesn't delete the photos
@@ -141,6 +144,7 @@ A "device" is determined by the combination of IP address and browser/app (User-
 - Different browsers on the same device = separate devices
 - Same browser from different networks (e.g., home vs mobile data) = separate devices
 - Once a device has accessed the link, it can continue accessing it even if the limit is later reached
+- The limit counts every device that has opened the link, not just the devices viewing it right now. Once it's reached, new devices can't open the link
 
 **When to use:**
 
@@ -168,7 +172,7 @@ Let people who open the link in their Ente app add the shared album to their acc
 
 #### How joining works
 
-When creating a public link, by default the **Allow joining album** option is enabled.
+On mobile, **Allow joining album** is turned on by default for new links. On web and desktop, new links start with it turned off; turn it on in **Manage link**.
 
 **On desktop:**
 
@@ -239,9 +243,14 @@ Learn more in the [Custom domains guide](/photos/features/sharing-and-collaborat
 - To see shared albums, open the Albums tab and use the "Shared" tab (albums you've shared) or the "Received" tab (albums shared with you)
 - To see quick links, open the Albums tab, tap on 'v' icon at the right, then tap "Links"
 
+**On web/desktop:**
+
+- To see shared albums, click **Albums** in the navigation rail and select the **Shared** group (albums you've shared) or the **Received** group (albums shared with you)
+- To see quick links, click **Links** in the navigation rail
+
 ### Edit link settings {#edit-link-settings}
 
-![Manage link settings on Ente Photos web](https://docs-assets.ente.com/screenshots/web-album-manage-link-callout.png){width=720px}
+![Manage link panel on Ente Photos web with Allow downloads highlighted](https://docs-assets.ente.com/screenshots/web-album-manage-link-callout.png){width=720px}
 
 **For a quick link on mobile:**
 
@@ -251,11 +260,13 @@ Learn more in the [Custom domains guide](/photos/features/sharing-and-collaborat
 4. Tap the **link icon** to open **Link settings**
 5. Change the settings you need, such as **Download photos**, password, expiry, or device limit
 
+![Link icon in the quick-link album header highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-quick-link-settings-entry-callout.png){width=320px}
+
 **For a regular album link on mobile:**
 
-Open the album, tap the **Share icon**, and manage its public link.
+Open the album, tap the **Share icon**, then tap **Link settings**.
 
-![Link icon in the quick-link album header highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-quick-link-settings-entry-callout.png){width=320px}
+![Link settings row highlighted in the album share panel, then the Link settings screen on Ente Photos mobile](https://docs-assets.ente.com/screenshots/public-link-settings-v2.png){width=560px}
 
 **On web/desktop:**
 
@@ -265,10 +276,18 @@ Turning off **Download photos** or **Allow downloads** hides Ente's download con
 
 ### Delete a link
 
+**On mobile:**
+
 1. Find the link in your sharing list
-2. Tap/click the three dots menu
+2. Tap the three dots menu
 3. Select "Remove link"
 4. Confirm deletion
+
+**On web/desktop:**
+
+1. Open the album, click the share icon, and choose **Manage link**
+2. Click **Remove link**
+3. Confirm deletion
 
 Deleting a link makes it immediately inaccessible. The photos in the album remain in your account.
 

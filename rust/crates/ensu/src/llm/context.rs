@@ -9,13 +9,14 @@ use std::ffi::CString;
 use std::num::NonZeroU32;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use super::ExecutionControl;
 use super::execution::ExecutionContext;
-use super::generate::{JobGuard, register_job};
+use super::generate::{JobGuard, Tail, generate_pass, register_job};
 use super::model::ModelRef;
 use super::worker::Worker;
 use super::{
@@ -27,6 +28,7 @@ pub struct Context {
     worker: Worker<LocalContext>,
     context_size: u32,
     supports_partial_prompt_reuse: bool,
+    supports_tools: bool,
 }
 
 pub type ContextRef = Arc<Context>;
@@ -36,15 +38,23 @@ impl Context {
         initialize: impl FnOnce() -> Result<LocalContext, Error> + Send + 'static,
     ) -> Result<ContextRef, Error> {
         let worker = Worker::spawn(initialize)?;
-        let (context_size, supports_partial_prompt_reuse) = worker.call(|context| {
-            let supports_partial_prompt_reuse =
-                context.with_model(|model| Ok(!model.is_recurrent() && !model.is_hybrid()))?;
-            Ok((context.context_size(), supports_partial_prompt_reuse))
-        })?;
+        let (context_size, supports_partial_prompt_reuse, supports_tools) =
+            worker.call(|context| {
+                let supports_partial_prompt_reuse =
+                    context.with_model(|model| Ok(!model.is_recurrent() && !model.is_hybrid()))?;
+                let supports_tools =
+                    context.with_model(|model| Ok(super::template::supports_tools(model)))?;
+                Ok((
+                    context.context_size(),
+                    supports_partial_prompt_reuse,
+                    supports_tools,
+                ))
+            })?;
         Ok(Arc::new(Self {
             worker,
             context_size,
             supports_partial_prompt_reuse,
+            supports_tools,
         }))
     }
 
@@ -102,6 +112,10 @@ impl Context {
 
     pub fn supports_partial_prompt_reuse(&self) -> bool {
         self.supports_partial_prompt_reuse
+    }
+
+    pub fn supports_tools(&self) -> bool {
+        self.supports_tools
     }
 
     pub fn can_preserve_execution_state(&self) -> bool {
@@ -162,34 +176,84 @@ impl Context {
         request: ChatRequest,
         sink: &mut dyn EventSink,
     ) -> Result<GenerationSummary, Error> {
+        let mut generation = self.begin(sink);
+        let summary = generation.pass(request, sink)?;
+        Ok(generation.done(summary, sink))
+    }
+
+    pub fn begin(&self, sink: &mut dyn EventSink) -> Generation<'_> {
         let (job_id, cancel_flag) = register_job();
-        let _job_guard = JobGuard(job_id);
-        let start = Instant::now();
+        let generation = Generation {
+            context: self,
+            job_id,
+            cancel_flag,
+            start: Instant::now(),
+            tail: None,
+            _guard: JobGuard(job_id),
+        };
         sink.add(GenerationEvent::Text {
             job_id,
             text: String::new(),
             token_id: None,
         });
+        generation
+    }
+}
 
+pub struct Generation<'a> {
+    context: &'a Context,
+    job_id: super::JobId,
+    cancel_flag: Arc<AtomicBool>,
+    start: Instant,
+    tail: Option<Tail>,
+    _guard: JobGuard,
+}
+
+impl Generation<'_> {
+    pub fn job_id(&self) -> super::JobId {
+        self.job_id
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.cancel_flag.load(Ordering::Acquire)
+    }
+
+    pub fn pass(
+        &mut self,
+        request: ChatRequest,
+        sink: &mut dyn EventSink,
+    ) -> Result<GenerationSummary, Error> {
+        if self.cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let job_id = self.job_id;
+        let cancel_flag = self.cancel_flag.clone();
+        let start = self.start;
+        let tail = self.tail.take();
         let (events, received_events) = mpsc::sync_channel(0);
         let (acknowledge, acknowledgements) = mpsc::sync_channel(0);
-        let completed = self.worker.submit(move |context| {
+        let completed = self.context.worker.submit(move |context| {
             let mut callback_failed = false;
-            let result = context.generate_chat_stream(
+            let mut emit = |event| {
+                if events.send(event).is_err() || acknowledgements.recv() != Ok(true) {
+                    callback_failed = true;
+                    cancel(job_id);
+                }
+            };
+            let result = generate_pass(
+                context,
                 request,
-                &mut |event| {
-                    if events.send(event).is_err() || acknowledgements.recv() != Ok(true) {
-                        callback_failed = true;
-                        cancel(job_id);
-                    }
-                },
+                tail,
+                &mut emit,
                 job_id,
-                cancel_flag,
+                cancel_flag.clone(),
                 start,
             );
             if callback_failed {
                 context.invalidate_cache();
                 Err(Error::Panicked)
+            } else if cancel_flag.load(Ordering::Acquire) {
+                Err(Error::Cancelled)
             } else {
                 result
             }
@@ -202,11 +266,16 @@ impl Context {
             }
             let _ = acknowledge.send(!callback_failed);
         }
-        let summary = completed.recv().map_err(|_| Error::Panicked)??;
+        let (summary, tail) = completed.recv().map_err(|_| Error::Panicked)??;
+        self.tail = tail;
+        Ok(summary)
+    }
+
+    pub fn done(self, summary: GenerationSummary, sink: &mut dyn EventSink) -> GenerationSummary {
         sink.add(GenerationEvent::Done {
             summary: summary.clone(),
         });
-        Ok(summary)
+        summary
     }
 }
 
@@ -259,6 +328,7 @@ struct ContextState {
 }
 
 pub(super) struct LocalContext {
+    pub(super) specials: OnceLock<super::tools::Specials>,
     mtmd_context: Mutex<Option<CachedMtmdContext>>,
     state: Mutex<ContextState>,
     embedding_params: Option<EmbeddingContextParams>,
@@ -286,6 +356,7 @@ impl LocalContext {
             })
         })
         .map(|cell| LocalContext {
+            specials: OnceLock::new(),
             state: Mutex::new(ContextState {
                 cell,
                 cached_tokens: Vec::new(),

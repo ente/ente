@@ -1,6 +1,4 @@
-import "package:photos/db/ml/db.dart";
 import "package:photos/db/ml/store_cluster_centroid_vector_db.dart";
-import "package:photos/db/ml/usearch_cluster_centroid_vector_db.dart";
 
 typedef ClusterCentroidMatches = ({
   List<(String, double)> matches,
@@ -8,15 +6,10 @@ typedef ClusterCentroidMatches = ({
 });
 
 abstract class ClusterCentroidVectorDB {
-  static const int embeddingDimensions = 192;
-
-  static ClusterCentroidVectorDB get instance => MLDataDB.isRustBackend
-      ? StoreClusterCentroidVectorDB.instance
-      : UsearchClusterCentroidVectorDB.instance;
+  static ClusterCentroidVectorDB get instance =>
+      StoreClusterCentroidVectorDB.instance;
   static ClusterCentroidVectorDB get localGalleryInstance =>
-      MLDataDB.isRustBackend
-      ? StoreClusterCentroidVectorDB.localGalleryInstance
-      : UsearchClusterCentroidVectorDB.localGalleryInstance;
+      StoreClusterCentroidVectorDB.localGalleryInstance;
 
   Future<bool> isReady();
   Future<void> warmup();

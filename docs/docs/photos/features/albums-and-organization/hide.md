@@ -27,10 +27,11 @@ Hiding differs from [Archiving](./archive) in that hidden content won't appear a
 
 ### Hide photo
 
-- Select the photo
-- Tap/click **Hide** from the selection menu
+- Select the photos
+- Pull up the selection menu
+- Tap/click **Hide**
 
-![Hide action highlighted in the bottom bar on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-photo-hide-action-callout.png){width=320px}
+![Mobile: one photo selected with the selection menu pull-up handle highlighted, then Hide highlighted in the pulled-up menu on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-photo-hide-menu-steps.png){width=560px}
 
 ### View hidden photos and albums
 
@@ -47,22 +48,22 @@ Hiding differs from [Archiving](./archive) in that hidden content won't appear a
 
 **On web/desktop:**
 
-- Open **Albums**
-- Select **Hidden**
-- Authenticate with your Ente password
+- Click **Albums** in the navigation rail
+- Select **Hidden** in the list
+- Enter your Ente password and click **Authenticate**
 
-![Password authentication dialog for Hidden on Ente Photos web](https://docs-assets.ente.com/screenshots/web-hidden-auth.png){width=720px}
+![Password dialog with the Authenticate button before opening Hidden on Ente Photos web](https://docs-assets.ente.com/screenshots/web-hidden-auth.png){width=720px}
 
-![Hidden view showing hidden albums and photos on Ente Photos web](https://docs-assets.ente.com/screenshots/web-hidden-view.png){width=720px}
+![Hidden view on Ente Photos web listing the hidden albums](https://docs-assets.ente.com/screenshots/web-hidden-view.png){width=720px}
 
 ### Add photos to a hidden album (web/desktop)
 
 1. Open **Hidden** and authenticate with your Ente password
 2. Open a hidden album and select the photos
-3. Click **Add to album**
+3. Click the **Add** button (plus icon) in the selection bar
 4. Select another hidden album, or create a new one
 
-![Add to album dialog on Ente Photos web with the Birthdays hidden album destination highlighted](https://docs-assets.ente.com/screenshots/web-hidden-add-to-album-callout.png){width=720px}
+![Add to album dialog on Ente Photos web with the Snow days hidden album highlighted as the destination](https://docs-assets.ente.com/screenshots/web-hidden-add-to-album-callout.png){width=720px}
 
 ### Unhide album
 

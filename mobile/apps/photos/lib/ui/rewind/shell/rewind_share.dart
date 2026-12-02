@@ -5,6 +5,7 @@ import "package:flutter/rendering.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_svg/flutter_svg.dart";
 import "package:path_provider/path_provider.dart";
+import "package:photos/ui/rewind/copy/rewind_copy.dart";
 import "package:photos/ui/rewind/shell/rewind_page_scope.dart";
 import "package:photos/ui/rewind/theme/rewind_assets.dart";
 import "package:share_plus/share_plus.dart";
@@ -14,19 +15,28 @@ class RewindShareable extends StatefulWidget {
     required this.child,
     this.branded = true,
     this.enabled = true,
+    this.onShare,
     super.key,
   });
 
   final Widget child;
   final bool branded;
   final bool enabled;
+  final VoidCallback? onShare;
+
+  static bool capturing(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Capturing>()?.enabled ??
+      false;
 
   @override
   State<RewindShareable> createState() => _RewindShareableState();
 }
 
 class _RewindShareableState extends State<RewindShareable> {
-  late final _card = RewindShareCard(branded: widget.branded);
+  late final _card = RewindShareCard(
+    branded: widget.branded,
+    onShare: () => widget.onShare?.call(),
+  );
   RewindPageScope? _scope;
 
   @override
@@ -69,12 +79,12 @@ class _RewindShareableState extends State<RewindShareable> {
   Widget build(BuildContext context) {
     return ValueListenableBuilder(
       valueListenable: _card.stillFrame,
-      builder: (context, stillFrame, child) => Stack(
+      builder: (context, stillFrame, _) => Stack(
         fit: StackFit.passthrough,
         children: [
           RepaintBoundary(
             key: _card.boundary,
-            child: _FirstPerson(enabled: stillFrame != null, child: child!),
+            child: _Capturing(enabled: stillFrame != null, child: widget.child),
           ),
           if (stillFrame != null)
             Positioned.fill(
@@ -82,40 +92,31 @@ class _RewindShareableState extends State<RewindShareable> {
             ),
         ],
       ),
-      child: widget.child,
     );
   }
 }
 
 class RewindVoice extends StatelessWidget {
-  const RewindVoice({
-    required this.you,
-    required this.me,
-    required this.builder,
-    super.key,
-  });
+  const RewindVoice(this.lines, {required this.builder, super.key});
 
-  final String you;
-  final String me;
+  final RewindLines lines;
   final Widget Function(String text) builder;
 
   @override
-  Widget build(BuildContext context) {
-    final shared =
-        context.dependOnInheritedWidgetOfExactType<_FirstPerson>()?.enabled ??
-        false;
-    return builder(shared ? me : you);
-  }
+  Widget build(BuildContext context) => builder(
+    RewindShareable.capturing(context) || RewindPageScope.reelOf(context)
+        ? lines.me
+        : lines.you,
+  );
 }
 
-class _FirstPerson extends InheritedWidget {
-  const _FirstPerson({required this.enabled, required super.child});
+class _Capturing extends InheritedWidget {
+  const _Capturing({required this.enabled, required super.child});
 
   final bool enabled;
 
   @override
-  bool updateShouldNotify(_FirstPerson oldWidget) =>
-      enabled != oldWidget.enabled;
+  bool updateShouldNotify(_Capturing oldWidget) => enabled != oldWidget.enabled;
 }
 
 Future<void> shareRewindCard(
@@ -127,6 +128,7 @@ Future<void> shareRewindCard(
 }) async {
   final boundary = card.boundary.currentContext?.findRenderObject();
   if (boundary is! RenderRepaintBoundary) return;
+  card.onShare();
   var image = await _captureInFirstPerson(card, boundary, pixelRatio);
   if (card.branded) {
     final topLeft = boundary.globalToLocal(wordmark.topLeft);
