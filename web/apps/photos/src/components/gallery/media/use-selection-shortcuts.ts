@@ -1,5 +1,6 @@
 import type { SelectedState } from "@/utils/file";
 import { useCallback, useEffect, useEffectEvent } from "react";
+import { isGalleryShortcutBlocked } from "../keyboard-shortcuts";
 import type { GalleryMediaSource } from "../sections/types";
 
 export const useSelectionShortcuts = ({
@@ -40,25 +41,7 @@ export const useSelectionShortcuts = ({
         setSelected(selected);
     }, [files, mode, activeCollectionID, activePersonID, userID, setSelected]);
     const handleKey = useEffectEvent((event: KeyboardEvent) => {
-        if (
-            disabled ||
-            event.defaultPrevented ||
-            (event.target instanceof Element &&
-                event.target.closest(
-                    'input, textarea, [contenteditable="true"]',
-                )) ||
-            Array.from(
-                document.querySelectorAll<HTMLElement>(
-                    '[role="dialog"], [role="alertdialog"], [role="menu"]',
-                ),
-            ).some(
-                (element) =>
-                    element.getClientRects().length > 0 &&
-                    !element.closest('[aria-hidden="true"]') &&
-                    getComputedStyle(element).visibility !== "hidden",
-            )
-        )
-            return;
+        if (disabled || isGalleryShortcutBlocked(event)) return;
         if (event.key === "Escape") clearSelection();
         else if (
             event.key.toLowerCase() === "a" &&

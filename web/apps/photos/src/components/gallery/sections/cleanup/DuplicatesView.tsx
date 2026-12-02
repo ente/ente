@@ -1,4 +1,5 @@
 import { GalleryActionMenu } from "@/components/gallery/GalleryActionMenu";
+import { useCleanupEscape } from "@/components/gallery/navigation/use-cleanup-escape";
 import {
     deduceDuplicates,
     removeSelectedDuplicateGroups,
@@ -45,6 +46,8 @@ export function DuplicatesView({ onRemoteFilesPull }: DuplicatesViewProps) {
     const { onGenericError } = useBaseContext();
 
     const [state, dispatch] = useReducer(dedupReducer, initialDedupState);
+
+    useCleanupEscape(state.dedupeProgress === undefined);
 
     useEffect(() => {
         let isCurrent = true;

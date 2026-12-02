@@ -118,6 +118,10 @@ export const useGalleryNavigation = (
         send({ type: "closeMap" });
         send({ type: "showCleanup", section });
     }, []);
+    const dismissCleanupView = useCallback(
+        () => send({ type: "dismissCleanup" }),
+        [],
+    );
     const actions = useMemo<PhotosNavigationActions>(() => {
         const actions: PhotosNavigationActions = {
             ...albums,
@@ -131,6 +135,7 @@ export const useGalleryNavigation = (
             selectPlace,
             selectSearchOption,
             showCleanupView,
+            dismissCleanupView,
             openSection: (id: GallerySectionID) => {
                 const enter = sectionDefinition(id).enter;
                 if (enter) return enter(actions);
@@ -151,6 +156,7 @@ export const useGalleryNavigation = (
         selectPlace,
         selectSearchOption,
         showCleanupView,
+        dismissCleanupView,
     ]);
     useEffect(() => {
         const resolve = sectionDefinition(destination.section).resolve;
