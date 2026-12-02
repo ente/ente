@@ -87,12 +87,14 @@ pub struct FileView {
     owner_id: String,
     album_ids: Vec<String>,
     created_at: String,
+    #[serde(skip)]
+    photo_time: String,
     modified_at: Option<String>,
     updated_at: String,
     location: Option<LocationView>,
     caption: Option<String>,
     hash: Option<String>,
-    date_time: String,
+    date_time: Option<String>,
     offset_time: Option<String>,
     duration_seconds: Option<u64>,
     width: Option<u32>,
@@ -131,7 +133,7 @@ pub struct DuplicateAlbumView {
 }
 
 impl FileView {
-    pub fn new(file: File, album_ids: &[i64], date_time: i64) -> Result<Self> {
+    pub fn new(file: File, album_ids: &[i64], photo_time: i64) -> Result<Self> {
         Ok(Self {
             id: file.id.to_string(),
             name: file.name,
@@ -139,6 +141,10 @@ impl FileView {
             owner_id: file.owner_id.to_string(),
             album_ids: album_ids.iter().map(i64::to_string).collect(),
             created_at: timestamp(file.created_at_micros)?,
+            photo_time: DateTime::from_timestamp_micros(photo_time)
+                .context("timestamp is outside the supported range")?
+                .format("%Y-%m-%dT%H:%M:%S")
+                .to_string(),
             modified_at: file.modified_at_micros.map(timestamp).transpose()?,
             updated_at: timestamp(file.updated_at_micros)?,
             location: file.location.as_ref().map(|location| LocationView {
@@ -147,10 +153,7 @@ impl FileView {
             }),
             caption: file.caption,
             hash: file.hash,
-            date_time: DateTime::from_timestamp_micros(date_time)
-                .context("timestamp is outside the supported range")?
-                .format("%Y-%m-%dT%H:%M:%S%.f")
-                .to_string(),
+            date_time: file.date_time,
             offset_time: file.offset_time,
             duration_seconds: file.duration_seconds,
             width: file.width,
@@ -442,7 +445,7 @@ pub fn files(
                 file.id,
                 escape_controls(&file.name),
                 type_label(file.kind).to_owned(),
-                file.date_time,
+                file.photo_time,
                 file.size_bytes
                     .map(|bytes| bytes.to_string())
                     .unwrap_or_default(),
@@ -615,7 +618,7 @@ pub fn file(file: &FileView) -> Result<()> {
             "Visibility",
             file.visibility.unwrap_or("unavailable").to_owned(),
         ),
-        ("Created", file.date_time.clone()),
+        ("Created", file.photo_time.clone()),
         ("Modified", file.modified_at.clone().unwrap_or_default()),
         ("Updated", file.updated_at.clone()),
         ("Owner", file.owner_id.clone()),

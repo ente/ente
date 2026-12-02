@@ -314,12 +314,12 @@ async fn file(
         let file = entry.file.with_context(|| format!("file {}", entry.id))?;
         Ok::<_, anyhow::Error>((file, entry.album_ids))
     };
-    let selected = |query: &FileQuery, file: &File, date_time: i64| {
-        matches(query, file, date_time) && placed.as_ref().is_none_or(|ids| ids.contains(&file.id))
+    let selected = |query: &FileQuery, file: &File, photo_time: i64| {
+        matches(query, file, photo_time) && placed.as_ref().is_none_or(|ids| ids.contains(&file.id))
     };
     if let (FileCommand::List { query, .. }, Some(selection)) = (&command, &discovered) {
         let missing = selection.missing(replica, album_id, |file| {
-            selected(query, file, date_time(file))
+            selected(query, file, photo_time(file))
         })?;
         incomplete |= ml::report_missing(missing, options);
     }
@@ -340,8 +340,8 @@ async fn file(
                     return None;
                 }
                 let listed = entry.file.and_then(|file| {
-                    let date_time = date_time(&file);
-                    if !selected(&query, &file, date_time)
+                    let photo_time = photo_time(&file);
+                    if !selected(&query, &file, photo_time)
                         || discovered
                             .as_ref()
                             .is_some_and(|selection| !selection.includes(&file))
@@ -349,10 +349,10 @@ async fn file(
                         return Ok(None);
                     }
                     let key = SortKey {
-                        date_time,
+                        photo_time,
                         size: file.size,
                     };
-                    FileView::new(file, &entry.album_ids, date_time).map(|view| Some((key, view)))
+                    FileView::new(file, &entry.album_ids, photo_time).map(|view| Some((key, view)))
                 });
                 match listed {
                     Ok(listed) => listed.map(Ok),
@@ -381,9 +381,9 @@ async fn file(
         FileCommand::View { file } => {
             let (file, album_ids) = find(&file)?;
             let id = file.id;
-            let date_time = date_time(&file);
-            let view =
-                FileView::new(file, &album_ids, date_time).with_context(|| format!("file {id}"))?;
+            let photo_time = photo_time(&file);
+            let view = FileView::new(file, &album_ids, photo_time)
+                .with_context(|| format!("file {id}"))?;
             if options.json {
                 output::json(&view)
             } else {
@@ -498,11 +498,11 @@ fn located(
 }
 
 struct SortKey {
-    date_time: i64,
+    photo_time: i64,
     size: Option<u64>,
 }
 
-fn date_time(file: &File) -> i64 {
+fn photo_time(file: &File) -> i64 {
     let created = file.created_at_micros;
     let offset = DateTime::from_timestamp_micros(created).map_or(0, |created| {
         Local
@@ -513,10 +513,10 @@ fn date_time(file: &File) -> i64 {
     photo_local_time(created, file.date_time.as_deref(), offset)
 }
 
-fn matches(query: &FileQuery, file: &File, date_time: i64) -> bool {
+fn matches(query: &FileQuery, file: &File, photo_time: i64) -> bool {
     (query.types.is_empty() || query.types.iter().any(|&kind| file_kind(kind) == file.kind))
-        && query.since.is_none_or(|since| date_time >= since)
-        && query.before.is_none_or(|before| date_time < before)
+        && query.since.is_none_or(|since| photo_time >= since)
+        && query.before.is_none_or(|before| photo_time < before)
         && (!query.no_location || file.location.is_none())
         && query
             .near
@@ -555,7 +555,7 @@ fn contains_words(file: &File, text: &str) -> bool {
 
 fn compare(sort: FileSort, reverse: bool, a: &SortKey, b: &SortKey) -> Ordering {
     let newest_or_largest_first = match sort {
-        FileSort::Created => b.date_time.cmp(&a.date_time),
+        FileSort::Created => b.photo_time.cmp(&a.photo_time),
         FileSort::Size => b.size.cmp(&a.size),
     };
     if reverse {

@@ -1,7 +1,5 @@
 use anyhow::{Context, Result, ensure};
-use chrono::{
-    DateTime, Local, Months, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone, Utc,
-};
+use chrono::{Months, Utc};
 use dialoguer::{Confirm, Input, Select, console::Term};
 use ente_accounts::AccountsClient;
 use serde_json::json;
@@ -9,7 +7,9 @@ use serde_json::json;
 use crate::{
     api,
     args::{AdminCommand, AdminEmailCommand, AdminUserCommand, App, Options, SubscriptionArgs},
+    dates::parse_date,
     output::{self, AdminUserView, SubscriptionView},
+    sizes::parse_storage,
     vault::{Account, State},
 };
 
@@ -262,165 +262,5 @@ fn prompt_change(label: &str, parse: fn(&str) -> Result<i64, String>) -> Result<
         Ok(None)
     } else {
         parse(&value).map(Some).map_err(anyhow::Error::msg)
-    }
-}
-
-pub fn parse_storage(input: &str) -> Result<i64, String> {
-    parse_size(
-        input,
-        &[
-            ("MB", 1024_i64.pow(2)),
-            ("GB", 1024_i64.pow(3)),
-            ("TB", 1024_i64.pow(4)),
-        ],
-        "use a size such as 500GB or 1.5TB (MB/GB/TB use powers of 1024)",
-    )
-    .map(|bytes| bytes as i64)
-}
-
-pub fn parse_file_size(input: &str) -> Result<f64, String> {
-    parse_size(
-        input,
-        &[
-            ("KB", 1024_i64),
-            ("MB", 1024_i64.pow(2)),
-            ("GB", 1024_i64.pow(3)),
-        ],
-        "use a size such as 500MB or 1.5GB (KB/MB/GB use powers of 1024)",
-    )
-}
-
-fn parse_size(input: &str, units: &[(&str, i64)], hint: &str) -> Result<f64, String> {
-    let input = input.to_ascii_uppercase();
-    let (number, multiplier) = units
-        .iter()
-        .find_map(|&(unit, multiplier)| input.strip_suffix(unit).map(|number| (number, multiplier)))
-        .ok_or(hint)?;
-    let value = number.parse::<f64>().map_err(|_| "invalid size")?;
-    let bytes = value * multiplier as f64;
-    if !number.chars().all(|c| c.is_ascii_digit() || c == '.')
-        || !bytes.is_finite()
-        || bytes < 1.0
-        || bytes >= i64::MAX as f64
-    {
-        return Err("size must be positive and fit in a signed 64-bit byte count".into());
-    }
-    Ok(bytes)
-}
-
-const DATE_HINT: &str = "use YYYY-MM-DD, YYYY-MM-DDTHH:MM or RFC3339 with a timezone";
-
-pub fn parse_date(input: &str) -> Result<i64, String> {
-    parse_date_in(input, &Local)
-}
-
-fn parse_date_in(input: &str, zone: &impl TimeZone) -> Result<i64, String> {
-    if let Ok(instant) = DateTime::parse_from_rfc3339(input) {
-        return Ok(instant.timestamp_micros());
-    }
-    let time = parse_local(input).ok_or(DATE_HINT)?;
-    zone.from_local_datetime(&time)
-        .earliest()
-        .or_else(|| {
-            zone.from_local_datetime(&(time + TimeDelta::hours(1)))
-                .earliest()
-        })
-        .map(|instant| instant.timestamp_micros())
-        .ok_or_else(|| DATE_HINT.into())
-}
-
-pub fn parse_photo_time(input: &str) -> Result<i64, String> {
-    parse_photo_time_in(input, &Local)
-}
-
-fn parse_photo_time_in(input: &str, zone: &impl TimeZone) -> Result<i64, String> {
-    let time = match DateTime::parse_from_rfc3339(input) {
-        Ok(instant) => instant.with_timezone(zone).naive_local(),
-        Err(_) => parse_local(input).ok_or(DATE_HINT)?,
-    };
-    Ok(time.and_utc().timestamp_micros())
-}
-
-fn parse_local(input: &str) -> Option<NaiveDateTime> {
-    if input.len() == 10
-        && let Ok(date) = NaiveDate::parse_from_str(input, "%Y-%m-%d")
-    {
-        return Some(date.and_time(NaiveTime::MIN));
-    }
-    ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%dT%H:%M"]
-        .iter()
-        .find_map(|format| NaiveDateTime::parse_from_str(input, format).ok())
-}
-
-#[cfg(test)]
-mod tests {
-    use chrono::{FixedOffset, Utc};
-
-    use super::{parse_date_in, parse_file_size, parse_photo_time_in, parse_storage};
-
-    #[test]
-    fn storage_uses_go_units_and_dates_use_local_time_or_explicit_offsets() {
-        for (input, bytes) in [
-            ("5MB", 5242880),
-            ("1.5gB", 1610612736),
-            ("2Tb", 2199023255552),
-        ] {
-            assert_eq!(parse_storage(input).unwrap(), bytes);
-        }
-        for input in [
-            "0GB",
-            "-1GB",
-            "1e2GB",
-            "1GiB",
-            "NaNGB",
-            "999999999999TB",
-            "500KB",
-        ] {
-            assert!(parse_storage(input).is_err(), "{input}");
-        }
-        let kolkata = FixedOffset::east_opt(19_800).unwrap();
-        for input in [
-            "2030-01-01T00:00:00Z",
-            "2030-01-01T05:30:00+05:30",
-            "2030-01-01T05:30:00",
-            "2030-01-01T05:30",
-        ] {
-            assert_eq!(parse_date_in(input, &kolkata).unwrap(), 1893456000000000);
-        }
-        assert_eq!(parse_date_in("2030-01-01", &Utc).unwrap(), 1893456000000000);
-        assert_eq!(
-            parse_date_in("2030-01-01", &kolkata).unwrap(),
-            1893456000000000 - 19_800_000_000
-        );
-        for input in ["2030-02-30", "2030-01-01 18:00:00", "2030-01-01T25:00"] {
-            assert!(parse_date_in(input, &Utc).is_err(), "{input}");
-        }
-        for input in [
-            "2030-01-01",
-            "2030-01-01T00:00",
-            "2030-01-01T00:00:00",
-            "2029-12-31T18:30:00Z",
-        ] {
-            assert_eq!(
-                parse_photo_time_in(input, &kolkata).unwrap(),
-                1893456000000000
-            );
-        }
-    }
-
-    #[test]
-    fn file_sizes_use_kb_mb_and_gb() {
-        for (input, bytes) in [
-            ("3KB", 3072.0),
-            ("1.5kb", 1536.0),
-            ("1.1KB", 1126.4),
-            ("5MB", 5242880.0),
-            ("1.5gB", 1610612736.0),
-        ] {
-            assert_eq!(parse_file_size(input).unwrap(), bytes);
-        }
-        for input in ["0KB", "1TB", "1KiB", "100B", "0.0005KB"] {
-            assert!(parse_file_size(input).is_err(), "{input}");
-        }
     }
 }

@@ -687,10 +687,9 @@ fn file_lists_handle_size_and_date_boundaries() {
     drop(server);
 
     for (args, expected) in [
-        (vec!["--since", "2024-06-01"], vec![2, 3]),
-        (vec!["--before", "2024-06-01"], vec![1, 4, 5]),
-        (vec!["--since", "2024-03-10T00:00"], vec![2, 3, 4]),
         (vec!["--since", "2024-06-01T00:00:00Z"], vec![2, 3]),
+        (vec!["--before", "2024-06-01T00:00:00Z"], vec![1, 4, 5]),
+        (vec!["--since", "2024-03-10T00:00:00Z"], vec![2, 3, 4]),
         (vec!["--no-location"], vec![2, 3, 4, 5]),
         (vec!["--near", "60,3", "--radius", "60"], vec![1]),
         (vec!["--near", "60,3", "--radius", "50"], vec![]),
@@ -879,6 +878,7 @@ fn file_dates_follow_the_photos_own_clock() {
     let photo = &list("UTC", &[])[0];
     assert_eq!(photo["dateTime"], "2024-06-01T05:30:00");
     assert_eq!(photo["createdAt"], "2024-05-31T20:30:00.000000Z");
+    assert_eq!(list("UTC", &[])[2]["dateTime"], Value::Null);
     #[cfg(unix)]
     {
         let ids = |zone: &str, args: &[&str]| {
@@ -889,11 +889,15 @@ fn file_dates_follow_the_photos_own_clock() {
                 .map(|file| file["id"].as_str().unwrap().parse::<i64>().unwrap())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(list("UTC", &[])[2]["dateTime"], "2024-05-31T20:30:00");
-        assert_eq!(
-            list("Asia/Kolkata", &[])[2]["dateTime"],
-            "2024-06-01T02:00:00"
-        );
+        let created = |zone: &str| {
+            let list = ["--offline", "photos", "file", "list"];
+            let output = success(home.command(&list).env("TZ", zone).output().unwrap());
+            let table = String::from_utf8(output.stdout).unwrap();
+            let row = table.lines().find(|row| row.starts_with("3 ")).unwrap();
+            row.split_whitespace().nth(3).unwrap().to_owned()
+        };
+        assert_eq!(created("UTC"), "2024-05-31T20:30:00");
+        assert_eq!(created("Asia/Kolkata"), "2024-06-01T02:00:00");
         assert_eq!(ids("UTC", &["--since", "2024-06-01"]), [1]);
         assert_eq!(ids("UTC", &["--before", "2024-06-01"]), [2, 3]);
         assert_eq!(ids("Asia/Kolkata", &["--since", "2024-06-01"]), [1, 3]);
@@ -907,8 +911,11 @@ fn file_dates_follow_the_photos_own_clock() {
     assert!(String::from_utf8_lossy(&table.stdout).contains("2024-06-01T05:30:00"));
     let view = success(home.run(&["--offline", "photos", "file", "view", "1"]));
     let view = String::from_utf8_lossy(&view.stdout);
-    assert!(view.contains("2024-06-01T05:30:00"));
-    assert!(!view.contains("Date/time"));
+    let created = view
+        .lines()
+        .find(|line| line.starts_with("Created"))
+        .unwrap();
+    assert!(created.ends_with("2024-06-01T05:30:00"));
 }
 
 fn open_replica_db(home: &TestHome) -> rusqlite::Connection {

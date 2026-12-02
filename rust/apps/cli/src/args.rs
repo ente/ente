@@ -649,11 +649,11 @@ const FILE_HELP: &str = "Refreshes file metadata first; --offline reads previous
 Use --album to limit the albums read. A file must match every filter you pass to list.
 With --json, list returns an array and view returns one object.
 Fields: id, name, type, ownerId (strings); albumIds (string array);
-createdAt, updatedAt (RFC3339 timestamp strings); dateTime (string).
+createdAt, updatedAt (RFC3339 timestamp strings).
 Nullable fields: modifiedAt (RFC3339 string); location ({latitude, longitude}, numbers);
-caption, hash, offsetTime, visibility (strings); durationSeconds, width, height, sizeBytes (integers).
-dateTime is the photo's date and time on its own clock: where it was taken when recorded, otherwise in this computer's time zone.
-offsetTime retains the stored metadata string. sizeBytes is the stored size reported by the server.
+caption, hash, dateTime, offsetTime, visibility (strings); durationSeconds, width, height, sizeBytes (integers).
+dateTime and offsetTime retain the stored metadata strings. sizeBytes is the stored size reported by the server.
+The photo's time is dateTime when recorded, otherwise createdAt in this computer's time zone. Filters, sorting and plain output use it.
 hash comes from Ente's stored metadata. For Live Photos, it can contain the image and video hashes separated by a colon.";
 
 #[derive(Subcommand)]
@@ -743,17 +743,17 @@ pub struct FileQuery {
     #[arg(
         long,
         value_name = "WHEN",
-        value_parser = crate::admin::parse_photo_time,
+        value_parser = crate::dates::parse_photo_time,
         help = "Include files created on or after this date or time",
-        long_help = "Include files created on or after this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares dateTime."
+        long_help = "Include files created on or after this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares the photo's time."
     )]
     pub since: Option<i64>,
     #[arg(
         long,
         value_name = "WHEN",
-        value_parser = crate::admin::parse_photo_time,
+        value_parser = crate::dates::parse_photo_time,
         help = "Include files created before this date or time",
-        long_help = "Include files created before this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares dateTime."
+        long_help = "Include files created before this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares the photo's time."
     )]
     pub before: Option<i64>,
     #[arg(
@@ -839,7 +839,7 @@ pub struct FileQuery {
         value_enum,
         value_name = "ORDER",
         help = "Sort by creation time or size instead of ID",
-        long_help = "Sort by dateTime, newest first, or by sizeBytes, largest first. Files with an unknown size sort as the smallest. Ties keep ID order."
+        long_help = "Sort by the photo's time, newest first, or by sizeBytes, largest first. Files with an unknown size sort as the smallest. Ties keep ID order."
     )]
     pub sort: Option<FileSort>,
     #[arg(long, requires = "sort", help = "Reverse the --sort order")]
@@ -956,11 +956,11 @@ fn parse_radius(input: &str) -> Result<f64, String> {
 }
 
 fn min_file_size(input: &str) -> Result<u64, String> {
-    crate::admin::parse_file_size(input).map(|bytes| bytes.ceil() as u64)
+    crate::sizes::parse_file_size(input).map(|bytes| bytes.ceil() as u64)
 }
 
 fn max_file_size(input: &str) -> Result<u64, String> {
-    crate::admin::parse_file_size(input).map(|bytes| bytes as u64)
+    crate::sizes::parse_file_size(input).map(|bytes| bytes as u64)
 }
 
 const ACCOUNT_HELP: &str = "Reads accounts stored on this device without network access.
@@ -1402,7 +1402,7 @@ Example:
         member: String,
         #[arg(
             value_name = "SIZE",
-            value_parser = crate::admin::parse_storage,
+            value_parser = crate::sizes::parse_storage,
             required_unless_present = "no_limit",
             help = "Storage limit, e.g. 500GB or 1.5TB"
         )]
@@ -1467,7 +1467,7 @@ Example:
     List {
         #[command(flatten)]
         list: ListArgs,
-        #[arg(long, value_name = "WHEN", value_parser = crate::admin::parse_date, help = "Include users created strictly after this instant")]
+        #[arg(long, value_name = "WHEN", value_parser = crate::dates::parse_date, help = "Include users created strictly after this instant")]
         since: Option<i64>,
     },
     #[command(
@@ -1537,9 +1537,9 @@ pub struct SubscriptionArgs {
     pub target: AdminTarget,
     #[arg(long, conflicts_with_all = ["storage", "expires"], help = "Set 100 TB of storage and another 100 years")]
     pub no_limit: bool,
-    #[arg(long, value_name = "SIZE", value_parser = crate::admin::parse_storage, help = "Storage limit, e.g. 500GB or 1.5TB")]
+    #[arg(long, value_name = "SIZE", value_parser = crate::sizes::parse_storage, help = "Storage limit, e.g. 500GB or 1.5TB")]
     pub storage: Option<i64>,
-    #[arg(long, value_name = "WHEN", value_parser = crate::admin::parse_date, help = "Expiry date or timestamp")]
+    #[arg(long, value_name = "WHEN", value_parser = crate::dates::parse_date, help = "Expiry date or timestamp")]
     pub expires: Option<i64>,
 }
 

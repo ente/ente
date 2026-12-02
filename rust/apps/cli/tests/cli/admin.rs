@@ -78,6 +78,11 @@ fn admin_list_and_app_selection() {
             "2024-03-10T02:30",
             "2024-03-10T07:30:00Z",
         ),
+        (
+            "Australia/Lord_Howe",
+            "2024-10-06T02:15",
+            "2024-10-05T15:45:00Z",
+        ),
     ] {
         let start = chrono::DateTime::parse_from_rfc3339(start)
             .unwrap()
