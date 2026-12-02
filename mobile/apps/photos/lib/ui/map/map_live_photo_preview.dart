@@ -52,7 +52,7 @@ class _MapLivePhotoPreviewState extends State<MapLivePhotoPreview>
   Future<void> _load(int generation) async {
     try {
       final file = widget.file;
-      final motion = file.isMotionPhoto;
+      final motion = !file.isLivePhoto && file.isMotionPhoto;
       File? video;
       if (motion || !file.isRemoteOnlyFile) {
         final lock = motion ? _motionLoad : _liveLoad;
@@ -115,7 +115,7 @@ class _MapLivePhotoPreviewState extends State<MapLivePhotoPreview>
       if (generation != _generation) return;
       await player.setVolume(0);
       if (generation != _generation) return;
-      await player.setLooping(true);
+      await player.setLooping(!Platform.isIOS);
       if (generation != _generation) return;
       player.addListener(_onPlayback);
       await player.play();
@@ -129,7 +129,8 @@ class _MapLivePhotoPreviewState extends State<MapLivePhotoPreview>
 
   void _onPlayback() {
     final value = _player?.value;
-    if (value != null && value.hasError) {
+    if (value != null &&
+        (value.hasError || (!value.isLooping && value.isCompleted))) {
       _stop();
       if (mounted) setState(() {});
     }

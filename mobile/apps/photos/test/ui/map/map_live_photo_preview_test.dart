@@ -4,13 +4,16 @@ import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:photo_manager/photo_manager.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/file/file_type.dart";
 import "package:photos/ui/map/map_live_photo_preview.dart";
 
 class _UnavailableLivePhoto extends EnteFile {
   int lookups = 0;
   final Completer<AssetEntity?>? pending;
 
-  _UnavailableLivePhoto([this.pending]);
+  _UnavailableLivePhoto([this.pending]) {
+    fileType = FileType.livePhoto;
+  }
 
   @override
   Future<AssetEntity?> get getAsset async {
@@ -30,7 +33,9 @@ void main() {
     });
     final first = _UnavailableLivePhoto(pending)..localID = "first";
     final skipped = _UnavailableLivePhoto()..localID = "skipped";
-    final last = _UnavailableLivePhoto()..localID = "last";
+    final last = _UnavailableLivePhoto()
+      ..localID = "last"
+      ..pubMmdEncodedJson = "{";
     Future<void> focus(EnteFile file) async {
       await tester.pumpWidget(MapLivePhotoPreview(file, key: ObjectKey(file)));
       await tester.pump(const Duration(seconds: 1));
