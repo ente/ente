@@ -1,8 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use ente_core::thread_priority::run_at_background_priority;
-
 use super::compute_smart_memories;
 use super::input::{CityLookup, MemoriesRequest, MlInputs, PeopleInputs, Period, UnnamedCluster};
 use super::output::SmartMemories;
@@ -28,9 +26,7 @@ pub fn compute_smart_memories_from_store(
         started.elapsed().as_millis()
     );
     let started = Instant::now();
-    let memories = run_at_background_priority(|| {
-        compute_smart_memories(request, periods, ml.as_ref(), cities)
-    })?;
+    let memories = compute_smart_memories(request, periods, ml.as_ref(), cities)?;
     log::info!(
         "computed smart memories for {} files with seed {} in {} ms",
         request.files.len(),
