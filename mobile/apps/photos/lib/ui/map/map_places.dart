@@ -499,12 +499,14 @@ class MapPlacesList extends StatefulWidget {
     required this.places,
     required this.scope,
     required this.onPlace,
+    this.closing = false,
   });
 
   final MapPlaces places;
   final MapScope scope;
 
   final ValueChanged<MapPlace?> onPlace;
+  final bool closing;
 
   @override
   State<MapPlacesList> createState() => _MapPlacesListState();
@@ -516,6 +518,15 @@ class _MapPlacesListState extends State<MapPlacesList> {
   Timer? _typing;
   List<MapPlace>? _results;
   int _query = 0;
+  String? _pendingQuery;
+
+  @override
+  void didUpdateWidget(MapPlacesList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.closing == oldWidget.closing) return;
+    final pending = _pendingQuery;
+    if (pending != null) _search(pending);
+  }
 
   @override
   void dispose() {
@@ -527,6 +538,8 @@ class _MapPlacesListState extends State<MapPlacesList> {
     _typing?.cancel();
     final query = text.trim();
     final id = ++_query;
+    _pendingQuery = query.isEmpty ? null : query;
+    if (widget.closing) return;
     if (query.isEmpty) {
       setState(() => _results = null);
       return;
@@ -537,14 +550,14 @@ class _MapPlacesListState extends State<MapPlacesList> {
       try {
         results = await widget.places.search(query, locale);
       } catch (_) {}
-      if (mounted && id == _query) setState(() => _results = results);
+      if (!mounted || id != _query) return;
+      _pendingQuery = null;
+      setState(() => _results = results);
     });
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: _buildPicker);
-
-  Widget _buildPicker(BuildContext context, BoxConstraints constraints) {
+  Widget build(BuildContext context) {
     final strings = context.strings;
     final colors = context.componentColors;
     final safe = MediaQuery.paddingOf(context);
@@ -658,14 +671,18 @@ class _MapPlacesListState extends State<MapPlacesList> {
         onChanged: _search,
       ),
     );
-    return CustomScrollView(
+    final scrollingSearch = SliverToBoxAdapter(child: search);
+    final pinnedSearch = PinnedHeaderSliver(
+      child: ColoredBox(color: colors.backgroundBase, child: search),
+    );
+    final list = CustomScrollView(
       slivers: [
-        if (constraints.maxHeight < 2 * kMinInteractiveDimension)
-          SliverToBoxAdapter(child: search)
-        else
-          PinnedHeaderSliver(
-            child: ColoredBox(color: colors.backgroundBase, child: search),
-          ),
+        SliverLayoutBuilder(
+          builder: (_, constraints) =>
+              constraints.viewportMainAxisExtent < 2 * kMinInteractiveDimension
+              ? scrollingSearch
+              : pinnedSearch,
+        ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
             safe.left + Spacing.lg,
@@ -702,5 +719,6 @@ class _MapPlacesListState extends State<MapPlacesList> {
         ),
       ],
     );
+    return IgnorePointer(ignoring: widget.closing, child: list);
   }
 }

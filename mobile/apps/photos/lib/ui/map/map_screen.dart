@@ -760,8 +760,10 @@ class _MapScreenState extends State<MapScreen>
     final collapsed = size <= _collapsedExtent + 0.0001;
     if (collapsed || size > _lastExtent) _collapsingSheet = false;
     _lastExtent = size;
-    final expanded = !collapsed && !_collapsingSheet;
-    if (_syncSheetScheduled || expanded == (_galleryEntry != null)) return;
+    final needsSync = collapsed
+        ? _galleryEntry != null || _placesOpen
+        : _galleryEntry == null && !_collapsingSheet;
+    if (_syncSheetScheduled || !needsSync) return;
     _syncSheetScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _syncSheetScheduled = false;
@@ -803,17 +805,15 @@ class _MapScreenState extends State<MapScreen>
   void _closeGallery() {
     if (!mounted) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    _collapsingSheet =
+        _sheetController.isAttached &&
+        _sheetController.size > _collapsedExtent + 0.0001;
     setState(() {
       _galleryEntry = null;
-      _placesOpen = false;
+      if (!_collapsingSheet) _placesOpen = false;
     });
     if (_selectedFiles.files.isNotEmpty) _selectedFiles.clearAll();
-    if (!_sheetController.isAttached ||
-        _sheetController.size <= _collapsedExtent + 0.0001) {
-      return;
-    }
-    _collapsingSheet = true;
-    _moveSheet(_collapsedExtent);
+    if (_collapsingSheet) _moveSheet(_collapsedExtent);
   }
 
   void _moveSheet(double extent) {
@@ -964,6 +964,7 @@ class _MapScreenState extends State<MapScreen>
                             places: places,
                             scope: _target ?? _scope,
                             onPlace: _showPlace,
+                            closing: _collapsingSheet,
                           )
                         : null,
                     minExtent: collapsed,

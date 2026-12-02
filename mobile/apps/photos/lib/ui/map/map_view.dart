@@ -116,10 +116,11 @@ class _MapViewState extends State<MapView> {
     if (!identical(oldWidget.imageMarkers, widget.imageMarkers) ||
         oldWidget.markerSize != widget.markerSize ||
         oldWidget.showControls != widget.showControls ||
-        oldWidget.compact != widget.compact ||
         oldWidget.returnedPhoto != widget.returnedPhoto ||
         (oldWidget.onMarkerTap == null) != (widget.onMarkerTap == null)) {
       _refreshMarkers();
+    } else if (oldWidget.compact != widget.compact) {
+      _highlight(_focused.value?.imageFile);
     }
   }
 
