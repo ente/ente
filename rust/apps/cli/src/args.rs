@@ -729,7 +729,7 @@ pub struct FileQuery {
         value_name = "WHEN",
         value_parser = crate::admin::parse_photo_time,
         help = "Include files created on or after this date or time",
-        long_help = "Include files created on or after this date or time. Accepts a date such as 2024-06-01, or a date and time such as 2024-06-01T10:00. Compares dateTime."
+        long_help = "Include files created on or after this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares dateTime."
     )]
     pub since: Option<i64>,
     #[arg(
@@ -737,7 +737,7 @@ pub struct FileQuery {
         value_name = "WHEN",
         value_parser = crate::admin::parse_photo_time,
         help = "Include files created before this date or time",
-        long_help = "Include files created before this date or time. Accepts a date such as 2024-06-01, or a date and time such as 2024-06-01T10:00. Compares dateTime."
+        long_help = "Include files created before this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares dateTime."
     )]
     pub before: Option<i64>,
     #[arg(

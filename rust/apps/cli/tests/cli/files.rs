@@ -690,6 +690,7 @@ fn file_lists_handle_size_and_date_boundaries() {
         (vec!["--since", "2024-06-01"], vec![2, 3]),
         (vec!["--before", "2024-06-01"], vec![1, 4, 5]),
         (vec!["--since", "2024-03-10T00:00"], vec![2, 3, 4]),
+        (vec!["--since", "2024-06-01T00:00:00Z"], vec![2, 3]),
         (vec!["--no-location"], vec![2, 3, 4, 5]),
         (vec!["--near", "60,3", "--radius", "60"], vec![1]),
         (vec!["--near", "60,3", "--radius", "50"], vec![]),
@@ -729,10 +730,6 @@ fn file_lists_handle_size_and_date_boundaries() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("1.1 KB (1126 bytes)"));
     for (args, message) in [
         (vec!["--search", "  "], "supply search text"),
-        (
-            vec!["--since", "2024-06-01T00:00:00Z"],
-            "without a timezone",
-        ),
         (vec!["--near", "1,2"], "--radius <KM>"),
         (vec!["--radius", "5"], "--near <LAT,LON>"),
         (vec!["--near", "1 2", "--radius", "5"], "use LAT,LON"),
@@ -862,19 +859,19 @@ fn file_dates_follow_the_photos_own_clock() {
         let output = success(home.command(&command).env("TZ", zone).output().unwrap());
         serde_json::from_slice::<Value>(&output.stdout).unwrap()
     };
-    let ids = |zone: &str, args: &[&str]| {
-        list(zone, args)
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|file| file["id"].as_str().unwrap().parse::<i64>().unwrap())
-            .collect::<Vec<_>>()
-    };
     let photo = &list("UTC", &[])[0];
     assert_eq!(photo["dateTime"], "2024-06-01T05:30:00");
     assert_eq!(photo["createdAt"], "2024-05-31T20:30:00.000000Z");
     #[cfg(unix)]
     {
+        let ids = |zone: &str, args: &[&str]| {
+            list(zone, args)
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|file| file["id"].as_str().unwrap().parse::<i64>().unwrap())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(list("UTC", &[])[2]["dateTime"], "2024-05-31T20:30:00");
         assert_eq!(
             list("Asia/Kolkata", &[])[2]["dateTime"],
@@ -884,6 +881,9 @@ fn file_dates_follow_the_photos_own_clock() {
         assert_eq!(ids("UTC", &["--before", "2024-06-01"]), [2, 3]);
         assert_eq!(ids("Asia/Kolkata", &["--since", "2024-06-01"]), [1, 3]);
         assert_eq!(ids("UTC", &["--since", "2024-05-31T21:00"]), [1, 2]);
+        let instant = ["--since", "2024-05-31T20:00:00Z"];
+        assert_eq!(ids("UTC", &instant), [1, 2, 3]);
+        assert_eq!(ids("Asia/Kolkata", &instant), [1, 3]);
         assert_eq!(ids("UTC", &["--sort", "created"]), [1, 2, 3]);
     }
     let table = success(home.run(&["--offline", "photos", "file", "list"]));

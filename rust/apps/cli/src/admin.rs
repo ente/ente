@@ -308,6 +308,8 @@ fn parse_size(input: &str, units: &[(&str, i64)], hint: &str) -> Result<f64, Str
     Ok(bytes)
 }
 
+const DATE_HINT: &str = "use YYYY-MM-DD, YYYY-MM-DDTHH:MM or RFC3339 with a timezone";
+
 pub fn parse_date(input: &str) -> Result<i64, String> {
     parse_date_in(input, &Local)
 }
@@ -316,8 +318,7 @@ fn parse_date_in(input: &str, zone: &impl TimeZone) -> Result<i64, String> {
     if let Ok(instant) = DateTime::parse_from_rfc3339(input) {
         return Ok(instant.timestamp_micros());
     }
-    let hint = "use YYYY-MM-DD, YYYY-MM-DDTHH:MM or RFC3339 with a timezone";
-    let time = parse_local(input).ok_or(hint)?;
+    let time = parse_local(input).ok_or(DATE_HINT)?;
     zone.from_local_datetime(&time)
         .earliest()
         .or_else(|| {
@@ -325,13 +326,19 @@ fn parse_date_in(input: &str, zone: &impl TimeZone) -> Result<i64, String> {
                 .earliest()
         })
         .map(|instant| instant.timestamp_micros())
-        .ok_or_else(|| hint.into())
+        .ok_or_else(|| DATE_HINT.into())
 }
 
 pub fn parse_photo_time(input: &str) -> Result<i64, String> {
-    parse_local(input)
-        .map(|time| time.and_utc().timestamp_micros())
-        .ok_or_else(|| "use YYYY-MM-DD or YYYY-MM-DDTHH:MM, without a timezone".into())
+    parse_photo_time_in(input, &Local)
+}
+
+fn parse_photo_time_in(input: &str, zone: &impl TimeZone) -> Result<i64, String> {
+    let time = match DateTime::parse_from_rfc3339(input) {
+        Ok(instant) => instant.with_timezone(zone).naive_local(),
+        Err(_) => parse_local(input).ok_or(DATE_HINT)?,
+    };
+    Ok(time.and_utc().timestamp_micros())
 }
 
 fn parse_local(input: &str) -> Option<NaiveDateTime> {
@@ -349,7 +356,7 @@ fn parse_local(input: &str) -> Option<NaiveDateTime> {
 mod tests {
     use chrono::{FixedOffset, Utc};
 
-    use super::{parse_date_in, parse_file_size, parse_photo_time, parse_storage};
+    use super::{parse_date_in, parse_file_size, parse_photo_time_in, parse_storage};
 
     #[test]
     fn storage_uses_go_units_and_dates_use_local_time_or_explicit_offsets() {
@@ -388,10 +395,17 @@ mod tests {
         for input in ["2030-02-30", "2030-01-01 18:00:00", "2030-01-01T25:00"] {
             assert!(parse_date_in(input, &Utc).is_err(), "{input}");
         }
-        for input in ["2030-01-01", "2030-01-01T00:00", "2030-01-01T00:00:00"] {
-            assert_eq!(parse_photo_time(input).unwrap(), 1893456000000000);
+        for input in [
+            "2030-01-01",
+            "2030-01-01T00:00",
+            "2030-01-01T00:00:00",
+            "2029-12-31T18:30:00Z",
+        ] {
+            assert_eq!(
+                parse_photo_time_in(input, &kolkata).unwrap(),
+                1893456000000000
+            );
         }
-        assert!(parse_photo_time("2030-01-01T00:00:00Z").is_err());
     }
 
     #[test]
