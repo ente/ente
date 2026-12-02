@@ -432,7 +432,7 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
     )]
     Usage,
     #[command(
-        about = "Find and remove exact duplicate photos and videos",
+        about = "Find and remove exact duplicate files",
         visible_alias = "duplicates"
     )]
     Duplicate {
