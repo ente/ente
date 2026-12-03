@@ -19,6 +19,12 @@ On mobile, an album in Ente shows its cover once at least one photo or video in 
 
 Albums under **On device** use the photos on your phone, so they show a cover without backup.
 
+### How do I remove a photo from an album without deleting it? {#remove-from-album}
+
+On mobile, open the album, long-press to select the photos and tap **Remove from album**. If you don't see it, swipe up on the action panel to show all actions. For a single photo, you can also open it, select **Info** from the three-dot menu and tap the remove button next to the album name under **Albums**.
+
+Removing a photo from an album doesn't delete it from Ente. If it was in no other album, it moves to Uncategorized. See [Remove a photo from an album on mobile](/photos/features/albums-and-organization/albums#remove-a-photo-from-an-album-on-mobile).
+
 ### Can I manually arrange photos and videos within an album? {#manual-album-order}
 
 Ente does not currently support dragging photos and videos into a custom order within an album. To change the order using the options available in your app:

@@ -251,6 +251,12 @@ De-merging a certain grouping can be done by going to the person, pressing `Revi
 
 Similarly, on desktop you can use the "Add a name" button to merge people by selecting an existing person, and use the "Review suggestions" sheet to de-merge previously merged persons (click the top right history icon on the suggestion sheet to see the previous merges, and if necessary, undo them).
 
+### Why is the same person split into several groups? {#same-person-several-groups}
+
+Ente groups faces cautiously so that different people aren't mixed together. Because of this, the same person can start out in several groups, for example across different ages, angles or lighting.
+
+To bring them together, name the people who appear most often in your library first. Naming a person automatically merges the closest matching groups. Then open the person, select **Review suggestions** and accept or reject the suggested matches. Rejected groups won't be suggested again, and your corrections sync across your devices. To merge two groups yourself, give them the same name, as described in [Can I merge or de-merge persons?](#merge-persons).
+
 ### How can I remove an incorrectly grouped face from a person? {#remove-incorrect-face}
 
 You can fix this in bulk on the mobile app:
