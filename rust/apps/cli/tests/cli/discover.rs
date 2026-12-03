@@ -76,7 +76,7 @@ fn encrypted_ml_data(key: &Key, data: &Value) -> Value {
     })
 }
 
-fn sealed(file_id: i64, key: &Key, embedding: &[f32]) -> Value {
+pub(super) fn sealed(file_id: i64, key: &Key, embedding: &[f32]) -> Value {
     let mut sealed = encrypted_clip(key, embedding);
     sealed["fileID"] = json!(file_id);
     sealed
@@ -105,7 +105,7 @@ fn sealed_face(file_id: i64, key: &Key, embedding: &[f64]) -> Value {
     sealed
 }
 
-fn fetch(server: &mut Server, file_ids: &[i64], response: Value) -> Mock {
+pub(super) fn fetch(server: &mut Server, file_ids: &[i64], response: Value) -> Mock {
     server
         .mock("POST", "/files/data/fetch")
         .match_body(Matcher::Json(
@@ -116,12 +116,12 @@ fn fetch(server: &mut Server, file_ids: &[i64], response: Value) -> Mock {
         .create()
 }
 
-fn library_file(id: i64, collection_key: &Key, key: &Key) -> Value {
+pub(super) fn library_file(id: i64, collection_key: &Key, key: &Key) -> Value {
     let metadata = json!({"title": format!("File {id}.jpg"), "fileType": 0, "creationTime": 1_700_000_000_000_000i64});
     remote_file_with_key(id, collection_key, key, b"original", &metadata, &json!({})).0
 }
 
-fn damage_clip_table(directory: &Path) {
+fn damage_table(directory: &Path, table: &str) {
     let path = directory.join("ml.db");
     let connection = rusqlite::Connection::open(&path).unwrap();
     connection
@@ -132,8 +132,8 @@ fn damage_clip_table(directory: &Path) {
         .unwrap();
     let root: i64 = connection
         .query_row(
-            "SELECT rootpage FROM sqlite_master WHERE name='clip'",
-            [],
+            "SELECT rootpage FROM sqlite_master WHERE name=?1",
+            [table],
             |row| row.get(0),
         )
         .unwrap();
@@ -157,7 +157,7 @@ fn albums(server: &mut Server, hits: usize) -> Mock {
         .create()
 }
 
-fn consent(server: &mut Server, granted: bool, hits: usize) -> Mock {
+pub(super) fn consent(server: &mut Server, granted: bool, hits: usize) -> Mock {
     server
         .mock("GET", "/remote-store/feature-flags")
         .with_body(json!({"faceSearchEnabled": granted}).to_string())
@@ -165,7 +165,7 @@ fn consent(server: &mut Server, granted: bool, hits: usize) -> Mock {
         .create()
 }
 
-fn statuses(server: &mut Server, since: i64, rows: &[Value], hits: usize) -> Mock {
+pub(super) fn statuses(server: &mut Server, since: i64, rows: &[Value], hits: usize) -> Mock {
     server
         .mock("POST", "/files/data/status-diff")
         .match_body(Matcher::Json(json!({"lastUpdatedAt": since})))
@@ -183,7 +183,7 @@ fn failing_statuses(server: &mut Server, since: i64) -> Mock {
         .create()
 }
 
-fn status(file_id: i64, updated_at: i64, deleted: bool) -> Value {
+pub(super) fn status(file_id: i64, updated_at: i64, deleted: bool) -> Value {
     json!({"fileID": file_id, "type": "mldata", "isDeleted": deleted, "updatedAt": updated_at, "size": 1_000})
 }
 
@@ -207,7 +207,7 @@ fn discover_sync_restarts_an_unfinished_first_sync_and_then_resumes_from_its_cur
     home.seed(&server.url());
     let albums = albums(&mut server, 2);
     let consent = consent(&mut server, true, 4);
-    let not_synced = "no local Discover data; run the command online first";
+    let not_synced = "no local machine learning data; run the command online first";
     let first_page = removals(1..=5000);
     let full = statuses(&mut server, 0, &first_page, 2);
     let cut_off = failing_statuses(&mut server, 4999);
@@ -286,13 +286,14 @@ fn unreadable_discover_data_is_downloaded_again() {
     let error = failure(&home.run(&["--offline", "photos", "discover", "list"]));
     assert!(
         error.contains(
-            "cannot open the local Discover data; run the command online to download it again"
+            "cannot open the local machine learning data; run the command online to download it again"
         ),
         "{error}"
     );
     let replaced = success(home.run(&["photos", "discover", "list", "--json"]));
     assert!(
-        String::from_utf8_lossy(&replaced.stderr).contains("cannot open the local Discover data"),
+        String::from_utf8_lossy(&replaced.stderr)
+            .contains("cannot open the local machine learning data"),
     );
     assert!(String::from_utf8_lossy(&replaced.stderr).contains("downloading it again"));
     assert_eq!(
@@ -349,7 +350,7 @@ fn an_emptied_discover_store_is_downloaded_again() {
     let error = failure(&home.run(&["--offline", "photos", "discover", "list"]));
     assert!(
         error.contains(
-            "cannot open the local Discover data; run the command online to download it again"
+            "cannot open the local machine learning data; run the command online to download it again"
         ),
         "{error}"
     );
@@ -448,15 +449,15 @@ fn downloads_retry_unreadable_data_and_report_only_the_selected_files() {
     let error = failure(&output);
     assert_eq!(listed(&output), json!([view("Receipts", 1)]));
     assert!(
-        error.contains("Downloading Discover data for 201 files."),
+        error.contains("Downloading machine learning data for 201 files."),
         "{error}"
     );
     assert!(
-        error.contains("file 2: cannot read Discover data"),
+        error.contains("file 2: cannot read machine learning data"),
         "{error}"
     );
     assert!(
-        error.contains("file 4: the server could not return Discover data"),
+        error.contains("file 4: the server could not return machine learning data"),
         "{error}"
     );
     assert!(error.contains("Discover list is incomplete"), "{error}");
@@ -472,11 +473,16 @@ fn downloads_retry_unreadable_data_and_report_only_the_selected_files() {
         .create();
     let output = success(home.run(&["photos", "discover", "list", "--album", "Trips", "--json"]));
     assert_eq!(listed(&output), json!([view("Receipts", 1)]));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot download Discover data"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("cannot download machine learning data")
+    );
     let output = home.run(&["photos", "discover", "list", "--json"]);
     let error = failure(&output);
     assert_eq!(listed(&output), json!([view("Receipts", 1)]));
-    assert!(error.contains("cannot download Discover data"), "{error}");
+    assert!(
+        error.contains("cannot download machine learning data"),
+        "{error}"
+    );
     assert!(error.contains("Discover list is incomplete"), "{error}");
     failing_fetch.assert();
     failing_fetch.remove();
@@ -515,7 +521,7 @@ fn downloads_retry_unreadable_data_and_report_only_the_selected_files() {
     let error = failure(&output);
     assert_eq!(listed(&output), json!([view("Receipts", 1)]));
     assert!(
-        error.contains("Discover data for some selected files has not been downloaded (2)"),
+        error.contains("machine learning data for some selected files has not been downloaded (2)"),
         "{error}"
     );
 
@@ -556,7 +562,7 @@ fn revoked_consent_removes_people_and_discover_data() {
     let albums = albums(&mut server, 2);
     let empty = statuses(&mut server, 0, &[], 2);
     let granted = consent(&mut server, true, 1);
-    let not_synced = "no local Discover data; run the command online first";
+    let not_synced = "no local machine learning data; run the command online first";
 
     assert_eq!(home.json(&["photos", "discover", "list"]), json!([]));
     assert!(ml_directory(&home).exists());
@@ -598,6 +604,162 @@ fn revoked_consent_removes_people_and_discover_data() {
     empty.assert();
 }
 
+#[cfg(unix)]
+#[test]
+fn discover_continues_when_only_the_index_cannot_be_updated() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let album_key = Key::generate();
+    let keys: Vec<Key> = (0..2).map(|_| Key::generate()).collect();
+    let albums = server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "Trips", &album_key)]}).to_string())
+        .create();
+    page(
+        &mut server,
+        1,
+        0,
+        json!([library_file(1, &album_key, &keys[0])]),
+        false,
+    )
+    .create();
+    page(
+        &mut server,
+        1,
+        10,
+        json!([library_file(2, &album_key, &keys[1])]),
+        false,
+    )
+    .create();
+    let consent = consent(&mut server, true, 2);
+    let first = statuses(&mut server, 0, &[status(1, 1, false)], 1);
+    let update = statuses(&mut server, 1, &[status(2, 2, false)], 1);
+    let receipts = |id: i64, key: &Key| json!({"data": [sealed(id, key, &matching_only("Receipts"))], "pendingIndexFileIDs": null, "errFileIDs": null});
+    let first_fetch = fetch(&mut server, &[1], receipts(1, &keys[0]));
+    let update_fetch = fetch(&mut server, &[2], receipts(2, &keys[1]));
+
+    assert_eq!(
+        home.json(&["photos", "discover", "list"]),
+        json!([{"name": "Receipts", "fileCount": 1}])
+    );
+    let lock = ml_directory(&home).join("ml.vecdb.clip.lock");
+    fs::remove_file(&lock).unwrap();
+    std::os::unix::fs::symlink(home.dir.path().join("missing").join("lock"), &lock).unwrap();
+    albums.remove();
+    let mut changed = collection(1, "Trips", &album_key);
+    changed["updationTime"] = json!(30);
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(json!({"collections": [changed]}).to_string())
+        .create();
+
+    let output = success(home.run(&["photos", "discover", "list", "--json"]));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("cannot update the machine learning index"),
+        "{stderr}"
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        json!([{"name": "Receipts", "fileCount": 2}])
+    );
+    assert!(!ml_directory(&home).join("damaged").exists());
+    consent.assert();
+    first.assert();
+    update.assert();
+    first_fetch.assert();
+    update_fetch.assert();
+}
+
+#[cfg(unix)]
+#[test]
+fn discover_searches_the_stored_data_when_the_index_cannot_be_built() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let album_key = Key::generate();
+    let key = Key::generate();
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "Trips", &album_key)]}).to_string())
+        .create();
+    page(
+        &mut server,
+        1,
+        0,
+        json!([library_file(1, &album_key, &key)]),
+        false,
+    )
+    .create();
+    let consent = consent(&mut server, true, 1);
+    let synced = statuses(&mut server, 0, &[status(1, 1, false)], 1);
+    let downloaded = fetch(
+        &mut server,
+        &[1],
+        json!({"data": [sealed(1, &key, &matching_only("Receipts"))], "pendingIndexFileIDs": null, "errFileIDs": null}),
+    );
+    success(home.run(&["photos", "album", "list"]));
+    let directory = ml_directory(&home);
+    fs::create_dir_all(&directory).unwrap();
+    std::os::unix::fs::symlink(
+        home.dir.path().join("missing").join("index"),
+        directory.join("ml.vecdb.clip"),
+    )
+    .unwrap();
+
+    let output = success(home.run(&["photos", "discover", "list", "--json"]));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("cannot build the machine learning index"),
+        "{stderr}"
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        json!([{"name": "Receipts", "fileCount": 1}])
+    );
+    assert!(!directory.join("damaged").exists());
+    consent.assert();
+    synced.assert();
+    downloaded.assert();
+}
+
+#[test]
+fn an_unusable_discover_index_is_downloaded_again() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let albums = albums(&mut server, 3);
+    let consent = consent(&mut server, true, 3);
+    let empty = statuses(&mut server, 0, &[], 3);
+
+    assert_eq!(home.json(&["photos", "discover", "list"]), json!([]));
+    let index = ml_directory(&home).join("ml.vecdb.clip");
+    fs::remove_file(&index).unwrap();
+    fs::create_dir(&index).unwrap();
+
+    let error = failure(&home.run(&["photos", "discover", "list"]));
+    assert!(
+        error.contains(
+            "the local machine learning data is damaged; run the command online to download it again"
+        ),
+        "{error}"
+    );
+    let replaced = success(home.run(&["photos", "discover", "list", "--json"]));
+    assert!(String::from_utf8_lossy(&replaced.stderr).contains("downloading it again"));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&replaced.stdout).unwrap(),
+        json!([])
+    );
+    assert!(index.is_file());
+    albums.assert();
+    consent.assert();
+    empty.assert();
+}
+
 #[test]
 fn damaged_discover_data_is_downloaded_again() {
     let mut server = Server::new();
@@ -608,18 +770,18 @@ fn damaged_discover_data_is_downloaded_again() {
     let empty = statuses(&mut server, 0, &[], 3);
 
     assert_eq!(home.json(&["photos", "discover", "list"]), json!([]));
-    damage_clip_table(&ml_directory(&home));
+    damage_table(&ml_directory(&home), "ml_store_meta");
 
     let error = failure(&home.run(&["photos", "discover", "list"]));
     assert!(
         error.contains(
-            "the local Discover data is damaged; run the command online to download it again"
+            "the local machine learning data is damaged; run the command online to download it again"
         ),
         "{error}"
     );
     let error = failure(&home.run(&["--offline", "photos", "discover", "list"]));
     assert!(
-        error.contains("cannot open the local Discover data"),
+        error.contains("cannot open the local machine learning data"),
         "{error}"
     );
     let replaced = success(home.run(&["photos", "discover", "list", "--json"]));
@@ -699,7 +861,7 @@ fn undecryptable_files_with_pending_discover_data_keep_results_incomplete() {
     );
     assert!(error.contains("file 3:"), "{error}");
     assert!(
-        error.contains("Discover data for some selected files could not be downloaded (1)"),
+        error.contains("machine learning data for some selected files could not be downloaded (1)"),
         "{error}"
     );
     assert!(error.contains("Discover list is incomplete"), "{error}");
@@ -800,7 +962,9 @@ fn selected_files_are_fetched_apart_from_other_albums() {
         serde_json::from_slice::<Value>(&output.stdout).unwrap(),
         json!([{"name": "Receipts", "fileCount": 1}])
     );
-    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot download Discover data"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("cannot download machine learning data")
+    );
     selected.assert();
     outside.assert();
 }
@@ -1023,7 +1187,7 @@ fn missing_discover_data_counts_only_files_the_list_could_show() {
     let error = failure(&output);
     assert_eq!(ids(&output), ["1"]);
     assert!(
-        error.contains("Discover data for some selected files could not be downloaded (1)"),
+        error.contains("machine learning data for some selected files could not be downloaded (1)"),
         "{error}"
     );
     assert!(error.contains("file results are incomplete"), "{error}");

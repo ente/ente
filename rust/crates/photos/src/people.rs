@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Read;
 use std::ops::Range;
 
@@ -89,6 +89,47 @@ impl Person {
             .chain(self.manually_assigned.iter().copied())
             .collect()
     }
+}
+
+pub fn face_people<'a>(
+    people: impl IntoIterator<Item = (&'a str, i64, &'a Person)>,
+) -> HashMap<i64, BTreeSet<String>> {
+    let mut people: Vec<_> = people.into_iter().collect();
+    people.sort_by_key(|&(id, updated_at, _)| (updated_at, id));
+    let mut face_clusters: HashMap<&str, &str> = HashMap::new();
+    let mut cluster_people: HashMap<&str, &str> = HashMap::new();
+    let mut rejected: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for &(id, _, person) in &people {
+        for cluster in &person.clusters {
+            for face_id in &cluster.face_ids {
+                face_clusters.entry(face_id).or_insert(&cluster.id);
+            }
+            cluster_people.insert(&cluster.id, id);
+        }
+        rejected
+            .entry(id)
+            .or_default()
+            .extend(person.rejected_face_ids.iter().map(String::as_str));
+    }
+    let mut by_file: HashMap<i64, BTreeSet<String>> = HashMap::new();
+    for (face_id, cluster_id) in face_clusters {
+        let Some(&person_id) = cluster_people.get(cluster_id) else {
+            continue;
+        };
+        if rejected
+            .get(person_id)
+            .is_some_and(|faces| faces.contains(face_id))
+        {
+            continue;
+        }
+        if let Some(file_id) = try_file_id_from_face_id(face_id) {
+            by_file
+                .entry(file_id)
+                .or_default()
+                .insert(person_id.to_owned());
+        }
+    }
+    by_file
 }
 
 pub async fn diff(session: &Session, since: i64) -> Result<Page> {
@@ -437,6 +478,42 @@ mod tests {
             "manuallyAssigned": [14, 10],
         }));
         assert_eq!(parsed.file_ids(), BTreeSet::from([10, 12, 14]));
+    }
+
+    #[test]
+    fn face_people_resolve_conflicts_like_the_app_sync() {
+        let ada = person(json!({
+            "name": "Ada",
+            "assigned": [{"id": "c1", "faces": ["10_a", "11_a", "12_a"]}],
+            "rejectedFaceIDs": ["12_a"],
+            "manuallyAssigned": [13],
+        }));
+        let grace = person(json!({
+            "name": "Grace",
+            "assigned": [
+                {"id": "c2", "faces": ["10_a", "14_a"]},
+                {"id": "c3", "faces": ["15_a"]},
+            ],
+        }));
+        let alan = person(json!({
+            "name": "Alan",
+            "assigned": [{"id": "c3", "faces": ["16_a"]}],
+        }));
+        let people = face_people([("grace", 5, &grace), ("alan", 9, &alan), ("ada", 1, &ada)]);
+        let names = |file_id: i64| {
+            people
+                .get(&file_id)
+                .map(|ids| ids.iter().map(String::as_str).collect::<Vec<_>>())
+                .unwrap_or_default()
+        };
+
+        assert_eq!(names(10), ["ada"]);
+        assert_eq!(names(11), ["ada"]);
+        assert!(names(12).is_empty());
+        assert!(names(13).is_empty());
+        assert_eq!(names(14), ["grace"]);
+        assert_eq!(names(15), ["alan"]);
+        assert_eq!(names(16), ["alan"]);
     }
 
     #[test]

@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::{Arc, MutexGuard, PoisonError};
 
 use ente_core::crypto::Key;
-use ente_vecdb::{VecDb, VecDbError};
+use ente_vecdb::VecDb;
 
 use crate::db::{self, Connection};
 use crate::ml_db::MlDb;
@@ -22,7 +22,7 @@ pub use cluster_averages::MeanSuggestion;
 pub use clustering::{
     ClusteredBucket, FaceClusteringPlan, FaceClusteringRequest, FaceClusteringRun,
 };
-pub use ente_vecdb::{KeyMatches, Match, SearchParams, Stats};
+pub use ente_vecdb::{KeyMatches, Match, SearchParams, Stats, VecDbError};
 pub use face_distances::{FaceDistance, MedianQuery, MedianSuggestion, PersonFaces};
 pub use fill::{FillOutcome, FillReport};
 pub use index::{CLUSTER_CENTROID_DIMENSIONS, Index};
@@ -81,6 +81,10 @@ impl MlStore {
 
     pub fn db(&self) -> &MlDb {
         &self.db
+    }
+
+    pub fn index_path(&self, index: Index) -> &Path {
+        self.indexes[index.position()].path()
     }
 
     pub fn release(&self) -> Result<()> {

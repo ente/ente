@@ -2,7 +2,10 @@ use std::{cmp::Reverse, collections::BTreeSet};
 
 use anyhow::{Context, Result, ensure};
 use ente_core::Session;
-use ente_photos::people::{self, Person};
+use ente_photos::{
+    people::{self, Person},
+    similar_images::People,
+};
 use serde_json::{Map, Value};
 
 use crate::{
@@ -20,6 +23,7 @@ pub const SCHEMA: &str = "
 
 struct Entry {
     id: String,
+    updated_at: i64,
     name: Option<String>,
     person: Result<Person>,
 }
@@ -135,22 +139,43 @@ pub fn file_ids(db: &Db, selector: &str) -> Result<BTreeSet<i64>> {
     Ok(person.file_ids())
 }
 
+pub fn by_file(db: &Db, incomplete: &mut bool) -> Result<People> {
+    let entries = read(db)?;
+    let mut readable = Vec::new();
+    for entry in &entries {
+        match &entry.person {
+            Ok(person) => readable.push((entry.id.as_str(), entry.updated_at, person)),
+            Err(error) => {
+                eprintln!("person {}: {error:#}", escape_controls(&entry.id));
+                *incomplete = true;
+            }
+        }
+    }
+    Ok(people::face_people(readable))
+}
+
 fn read(db: &Db) -> Result<Vec<Entry>> {
-    let rows: Vec<(String, String)> = db.read(|db| {
-        let mut statement = db.prepare("SELECT id,record FROM photos_people ORDER BY id")?;
+    let rows: Vec<(String, i64, String)> = db.read(|db| {
+        let mut statement =
+            db.prepare("SELECT id,updated_at,record FROM photos_people ORDER BY id")?;
         Ok(statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
             .collect::<SqliteResult<_>>()?)
     })?;
     Ok(rows
         .into_iter()
-        .map(|(id, record)| {
+        .map(|(id, updated_at, record)| {
             let person = Person::from_json(&record).map_err(anyhow::Error::from);
             let name = match &person {
                 Ok(person) => Some(person.name.clone()),
                 Err(_) => recorded_name(&record),
             };
-            Entry { id, name, person }
+            Entry {
+                id,
+                updated_at,
+                name,
+                person,
+            }
         })
         .collect())
 }
