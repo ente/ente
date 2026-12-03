@@ -182,11 +182,18 @@ pub async fn analyze_image_rust(
         model_paths,
     };
 
-    spawn_blocking_with(move || indexing::analyze_image(shared_req), ())
-        .await
-        .map_err(task_error)?
-        .map(to_api_analyze_image_result)
-        .map_err(RustMlError::from)
+    spawn_blocking_with(
+        move || {
+            crate::background_priority::run_ml_at_background_priority(|| {
+                indexing::analyze_image(shared_req)
+            })
+        },
+        (),
+    )
+    .await
+    .map_err(task_error)?
+    .map(to_api_analyze_image_result)
+    .map_err(RustMlError::from)
 }
 
 pub async fn run_clip_text_rust(req: RunClipTextRequest) -> Result<RunClipTextResult, RustMlError> {

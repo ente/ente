@@ -2,6 +2,8 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use ente_core::thread_priority::run_at_background_priority;
+
 use super::fill::decode_centroid;
 use super::{CLUSTER_CENTROID_DIMENSIONS, Error, MlStore, Result};
 use crate::face_clustering::{
@@ -152,13 +154,16 @@ impl MlStore {
         let Some(bucket) = run.next_bucket() else {
             return Ok(None);
         };
-        let clustering = cluster_incrementally(
-            run.faces[bucket.clone()].to_vec(),
-            run.distance_threshold,
-            &run.cluster_means,
-        );
-        let written =
-            self.assign_face_clusters(&clustering.assignments, &summaries(&clustering.means));
+        let (clustering, cluster_summaries) = run_at_background_priority(|| {
+            let clustering = cluster_incrementally(
+                run.faces[bucket.clone()].to_vec(),
+                run.distance_threshold,
+                &run.cluster_means,
+            );
+            let cluster_summaries = summaries(&clustering.means);
+            (clustering, cluster_summaries)
+        });
+        let written = self.assign_face_clusters(&clustering.assignments, &cluster_summaries);
         if let Ok(()) | Err(Error::Index(_)) = written {
             run.record(bucket.clone(), &clustering.assignments);
             run.cluster_means.extend(clustering.means);

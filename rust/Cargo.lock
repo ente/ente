@@ -2561,6 +2561,7 @@ dependencies = [
  "gloo-timers",
  "hmac 0.13.0",
  "hpke",
+ "libc",
  "log",
  "md-5 0.11.0",
  "mockito",
@@ -2939,6 +2940,7 @@ dependencies = [
  "ente-vecdb",
  "flutter_rust_bridge",
  "log",
+ "rayon",
  "tempfile",
  "zip",
 ]

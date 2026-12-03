@@ -1,4 +1,5 @@
 pub mod api;
+mod background_priority;
 
 #[cfg(feature = "flutter")]
 #[expect(
