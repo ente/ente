@@ -6,12 +6,22 @@ struct WhatsNewEntry: Equatable {
 }
 
 enum WhatsNewContent {
-    static let version = 3
+    static let version = 4
     static let entries: [WhatsNewEntry] = [
         WhatsNewEntry(
-            title: "Keep the conversation going",
+            title: "Your To Do list",
             description:
-                "Ensu now keeps better track of the details that matter in longer chats, so you can ask follow-up questions with less need to repeat yourself."
+                "Add tasks with due dates, review your list, and mark tasks done in chat."
+        ),
+        WhatsNewEntry(
+            title: "Background replies",
+            description:
+                "Ask a question, switch apps, and read the answer right from your notification."
+        ),
+        WhatsNewEntry(
+            title: "Live dictation",
+            description:
+                "Speak, watch your words appear, then edit before sending. Requires over 4 GB of RAM."
         )
     ]
 }
