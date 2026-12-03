@@ -6,7 +6,7 @@ We have open-source apps across Android, iOS, web and desktop, and your photos w
 
 Ente also makes it simple to share your albums with your loved ones, even if they aren't on Ente. You can share publicly viewable links, where they can view your album and collaborate by adding photos to it, even without an account or app.
 
-Your encrypted data is replicated to 3 different locations, including a fall-out shelter in Paris. We take posterity seriously and make it easy to ensure that your memories outlive you.
+Your encrypted data is replicated to 2 different providers, in 2 different countries. We take posterity seriously and make it easy to ensure that your memories outlive you.
 
 We are here to make the safest photos app ever, come join our journey!
 
