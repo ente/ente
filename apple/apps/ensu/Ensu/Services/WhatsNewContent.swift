@@ -22,6 +22,6 @@ enum WhatsNewContent {
             title: "Live dictation",
             description:
                 "Speak, watch your words appear, then edit before sending. Requires over 4 GB of RAM."
-        )
+        ),
     ]
 }
