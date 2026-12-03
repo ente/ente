@@ -977,7 +977,7 @@
   "deleteAlbumDialog": "Also delete the photos (and videos) present in this album from <bold>all</bold> other albums they are part of?",
   "deleteAlbumQuestion": "Delete this album?",
   "requireApproval": "Require approval",
-  "requireApprovalDescription": "The album owner and admins review public-link uploads before they appear in the album.",
+  "requireApprovalDescription": "The album owner and admins review public-link uploads",
   "turnOffApprovalQuestion": "Turn off approval?",
   "turnOffApprovalWarning": "New uploads will appear right away. Uploads still waiting for review stay hidden until you turn approval on again.",
   "turnOffApproval": "Turn off approval",
