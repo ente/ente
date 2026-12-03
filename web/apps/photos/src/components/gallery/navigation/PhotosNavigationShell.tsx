@@ -4,11 +4,7 @@ import { EntePhotosIcon } from "@/components/sidebar/EnteAppIcon";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { useIsOffline } from "@/components/utils/use-is-offline";
 import { uploadManager } from "@/services/upload-manager";
-import {
-    Home01Icon,
-    Settings01Icon,
-    Upload01Icon,
-} from "@hugeicons/core-free-icons";
+import { Settings01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, Stack, Tooltip, useMediaQuery, useTheme } from "@mui/material";
 import { TranslucentLoadingOverlay } from "ente-base/components/loaders";
@@ -234,11 +230,11 @@ export const PhotosNavigationShell: React.FC<
                             position: "absolute",
                             right: {
                                 xs: "calc(16px + env(safe-area-inset-right, 0px))",
-                                sm: "calc(24px + env(safe-area-inset-right, 0px))",
+                                sm: "calc(20px + env(safe-area-inset-right, 0px))",
                             },
                             bottom: {
                                 xs: "calc(16px + env(safe-area-inset-bottom, 0px))",
-                                sm: "calc(13px + env(safe-area-inset-bottom, 0px))",
+                                sm: "calc(20px + env(safe-area-inset-bottom, 0px))",
                             },
                             zIndex: "appBar",
                             display: "flex",
@@ -307,7 +303,6 @@ const NormalNavigationRail = ({
                 p: "4px 0",
             }}
         >
-            <HomeButton selected={isHome} />
             <SearchBar
                 isInSearchMode={navigation.overlay?.section === "search"}
                 isSettingsOpen={isSettingsOpen}
@@ -386,95 +381,32 @@ const NormalNavigationRail = ({
     </>
 );
 
-const HomeButton: React.FC<{ selected: boolean }> = ({ selected }) => {
-    const { goHome } = usePhotosNavigation();
-    return (
-        <Tooltip title={ut("Home")} placement="right" disableInteractive>
-            <FocusVisibleButton
-                color="secondary"
-                aria-label={ut("Home")}
-                aria-pressed={selected}
-                onClick={goHome}
-                sx={{
-                    minWidth: 0,
-                    width: 38,
-                    height: 38,
-                    flexShrink: 0,
-                    p: 0,
-                    borderRadius: "12px",
-                    color: "text.base",
-                }}
-            >
-                <HugeiconsIcon
-                    icon={Home01Icon}
-                    strokeWidth={1.8}
-                    fill={selected ? "currentColor" : "none"}
-                />
-            </FocusVisibleButton>
-        </Tooltip>
-    );
-};
-
 const UploadButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
     <FocusVisibleButton
-        color="secondary"
         onClick={onClick}
         disabled={uploadManager.isUploadInProgress()}
-        sx={(theme) => ({
+        sx={{
             minWidth: 0,
-            height: 50,
-            pl: "20px",
-            pr: "24px",
-            gap: "10px",
+            height: 52,
+            px: "30px",
+            gap: "12px",
             pointerEvents: "auto",
-            borderRadius: "999px",
+            borderRadius: "16px",
             textTransform: "none",
-            fontSize: "16px",
-            fontWeight: 500,
-            letterSpacing: "0.01em",
-            color: "#000",
-            bgcolor: "#fff",
-            border: "1px solid rgba(0, 0, 0, 0.08)",
-            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.12)",
-            "&:hover": { bgcolor: "#F4F4F4" },
-            // Stay solid when disabled; only grey out the label.
+            fontSize: "15px",
+            fontWeight: 600,
+            color: "#fff",
+            bgcolor: "#08C225",
+            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.16)",
+            "&:hover": { bgcolor: "#07AE21" },
             "&.Mui-disabled": {
                 opacity: 1,
-                bgcolor: "#fff",
-                color: "rgba(0, 0, 0, 0.38)",
+                bgcolor: "#08C225",
+                color: "rgba(255, 255, 255, 0.6)",
             },
-            ...theme.applyStyles("dark", {
-                color: "#fff",
-                bgcolor: "#2B2B2B",
-                border: "1px solid rgba(255, 255, 255, 0.12)",
-                boxShadow: "0 8px 24px rgba(0, 0, 0, 0.5)",
-                "&:hover": { bgcolor: "#353535" },
-                "&.Mui-disabled": {
-                    opacity: 1,
-                    bgcolor: "#2B2B2B",
-                    color: "rgba(255, 255, 255, 0.38)",
-                },
-            }),
-        })}
+        }}
     >
-        <Box
-            sx={{
-                width: 28,
-                height: 28,
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                bgcolor: "accent.main",
-                color: "accent.contrastText",
-                ".Mui-disabled &": {
-                    bgcolor: "action.disabledBackground",
-                    color: "action.disabled",
-                },
-            }}
-        >
-            <HugeiconsIcon icon={Upload01Icon} size={15} strokeWidth={2} />
-        </Box>
+        <HugeiconsIcon icon={Upload01Icon} size={18} strokeWidth={2} />
         {t("upload")}
     </FocusVisibleButton>
 );
