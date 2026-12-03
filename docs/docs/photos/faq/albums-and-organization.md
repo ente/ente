@@ -23,7 +23,7 @@ Albums under **On device** use the photos on your phone, so they show a cover wi
 
 On mobile, open the album, long-press to select the photos and tap **Remove from album**. If you don't see it, swipe up on the action panel to show all actions. For a single photo, you can also open it, select **Info** from the three-dot menu and tap the remove button next to the album name under **Albums**.
 
-Removing a photo from an album doesn't delete it from Ente. If it was in no other album, it moves to Uncategorized. See [Remove a photo from an album on mobile](/photos/features/albums-and-organization/albums#remove-a-photo-from-an-album-on-mobile).
+Removing a photo from an album doesn't delete it from Ente. If you uploaded the photo and it was in no other album, it moves to your Uncategorized. A photo uploaded by another person won't appear in your Uncategorized. See [Remove a photo from an album on mobile](/photos/features/albums-and-organization/albums#remove-a-photo-from-an-album-on-mobile).
 
 ### Can I manually arrange photos and videos within an album? {#manual-album-order}
 

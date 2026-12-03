@@ -195,7 +195,7 @@ You can remove a photo from an album, quick link, or Favorites without deleting 
 
 To remove several photos at once, open the album, long-press to select the photos and tap **Remove from album**. If you don't see it in the row of actions, swipe up on the action panel to show all actions. **Remove from album** appears in albums and quick links, and only for photos you're allowed to remove.
 
-If you remove the photo from its last album, it moves to [Uncategorized](/photos/features/albums-and-organization/uncategorized) instead of Trash. The remove button appears only where you have permission to remove the photo.
+If you uploaded the photo and remove it from its last album, it moves to your [Uncategorized](/photos/features/albums-and-organization/uncategorized) instead of Trash. A photo uploaded by another person won't appear in your Uncategorized. The remove button appears only where you have permission to remove the photo.
 
 ## Find albums on web and desktop
 

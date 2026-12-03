@@ -255,7 +255,7 @@ Similarly, on desktop you can use the "Add a name" button to merge people by sel
 
 Ente groups faces cautiously so that different people aren't mixed together. Because of this, the same person can start out in several groups, for example across different ages, angles or lighting.
 
-To bring them together, name the people who appear most often in your library first. Naming a person automatically merges the closest matching groups. Then open the person, select **Review suggestions** and accept or reject the suggested matches. Rejected groups won't be suggested again, and your corrections sync across your devices. To merge two groups yourself, give them the same name, as described in [Can I merge or de-merge persons?](#merge-persons).
+To bring them together, name the people who appear most often in your library first. On mobile, naming a person can automatically merge the closest matching groups. On desktop, open the person and use **Review suggestions**, or give matching groups the same name. You can also review suggestions on mobile and accept or reject the matches. Accepted merges sync across your devices. Rejected suggestions are remembered on the device where you rejected them. See [Can I merge or de-merge persons?](#merge-persons).
 
 ### How can I remove an incorrectly grouped face from a person? {#remove-incorrect-face}
 
