@@ -167,6 +167,7 @@ Prints `Logged out of Ente Auth for "alice@example.com".` Without `--app`, the C
 | `request-otp`                                               | `email`, `host`, `app`, `purpose`                                                                                                 |
 | `token`                                                     | `token`                                                                                                                           |
 | `recovery-key`                                              | `recoveryKey`                                                                                                                     |
+| `verification-id`                                           | `verificationId`                                                                                                                  |
 | `totp setup`                                                | `secret`                                                                                                                          |
 | `totp status`, `totp enable`, `totp disable`                | `totpEnabled`                                                                                                                     |
 | `email-mfa status`, `email-mfa enable`, `email-mfa disable` | `emailMfaEnabled`                                                                                                                 |
