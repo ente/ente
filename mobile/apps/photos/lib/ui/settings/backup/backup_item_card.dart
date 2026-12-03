@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:ente_components/ente_components.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -13,42 +11,18 @@ import "package:photos/ui/viewer/file/detail_page.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 import "package:photos/utils/email_util.dart";
 
-class BackupItemCard extends StatefulWidget {
+class BackupItemCard extends StatelessWidget {
   const BackupItemCard({super.key, required this.item});
 
   final BackupItem item;
 
-  @override
-  State<BackupItemCard> createState() => _BackupItemCardState();
-}
-
-class _BackupItemCardState extends State<BackupItemCard> {
-  bool showThumbnail = false;
-  final _logger = Logger("BackupItemCard");
-
-  @override
-  void initState() {
-    super.initState();
-
-    Timer(const Duration(milliseconds: 500), () {
-      if (mounted) {
-        setState(() {
-          showThumbnail = true;
-        });
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
-  }
+  static final _logger = Logger("BackupItemCard");
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = getEnteColorScheme(context);
-    final hasError = widget.item.error != null;
-    final file = widget.item.file;
+    final hasError = item.error != null;
+    final file = item.file;
 
     return GestureDetector(
       onTap: () {
@@ -77,13 +51,12 @@ class _BackupItemCardState extends State<BackupItemCard> {
               height: 60,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(4),
-                child: showThumbnail
-                    ? ThumbnailWidget(
-                        file,
-                        key: ValueKey((file.tag, file.updationTime)),
-                        shouldShowSyncStatus: false,
-                      )
-                    : Container(color: colorScheme.fillFaint),
+                child: ThumbnailWidget(
+                  file,
+                  key: ValueKey((file.tag, file.updationTime)),
+                  shouldShowSyncStatus: false,
+                  placeholderColor: colorScheme.fillFaint,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -143,8 +116,8 @@ class _BackupItemCardState extends State<BackupItemCard> {
                             label: context.strings.contactSupport,
                             onTap: () async {
                               _logger.warning(
-                                "Backup failed for ${widget.item.file.displayName}",
-                                widget.item.error,
+                                "Backup failed for ${file.displayName}",
+                                item.error,
                               );
                               await sendLogs(
                                 context,
@@ -175,9 +148,9 @@ class _BackupItemCardState extends State<BackupItemCard> {
               height: 48,
               width: 48,
               child: Center(
-                child: switch (widget.item.status) {
+                child: switch (item.status) {
                   BackupItemStatus.uploading => _UploadProgressIndicator(
-                    progressPercent: widget.item.progressPercent,
+                    progressPercent: item.progressPercent,
                     color: colorScheme.primary700,
                   ),
                   BackupItemStatus.uploaded => const SizedBox(
@@ -199,8 +172,8 @@ class _BackupItemCardState extends State<BackupItemCard> {
                     icon: const Icon(Icons.sync, color: Color(0xFFFDB816)),
                     onPressed: () async {
                       await FileUploader.instance.upload(
-                        widget.item.file,
-                        widget.item.collectionID,
+                        file,
+                        item.collectionID,
                       );
                     },
                   ),

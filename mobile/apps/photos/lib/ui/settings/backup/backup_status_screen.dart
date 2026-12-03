@@ -28,7 +28,6 @@ class BackupStatusScreen extends StatefulWidget {
 class _BackupStatusScreenState extends State<BackupStatusScreen> {
   final LinkedHashMap<String, BackupItem> _items = LinkedHashMap();
   final List<BackupItem> _uploadedItems = [];
-  final Map<int, int> _uploadedIndices = {};
   StreamSubscription? _fileUploadedSubscription;
   StreamSubscription? _backupUpdatedSubscription;
 
@@ -48,27 +47,18 @@ class _BackupStatusScreenState extends State<BackupStatusScreen> {
     if (!mounted) return;
 
     for (final file in files) {
-      _upsertUploadedItem(file);
+      _addUploadedItem(file);
     }
     _fileUploadedSubscription = Bus.instance.on<FileUploadedEvent>().listen((
       event,
     ) {
-      _upsertUploadedItem(event.file);
+      _addUploadedItem(event.file);
       safeSetState();
     });
     safeSetState();
   }
 
-  void _upsertUploadedItem(EnteFile file) {
-    final id = file.uploadedFileID!;
-    final previousIndex = _uploadedIndices[id];
-    if (previousIndex != null) {
-      _uploadedItems.removeAt(previousIndex);
-      for (var index = previousIndex; index < _uploadedItems.length; index++) {
-        _uploadedIndices[_uploadedItems[index].file.uploadedFileID!] = index;
-      }
-    }
-    _uploadedIndices[id] = _uploadedItems.length;
+  void _addUploadedItem(EnteFile file) {
     _uploadedItems.add(
       BackupItem(
         status: BackupItemStatus.uploaded,
@@ -133,8 +123,7 @@ class _BackupStatusScreenState extends State<BackupStatusScreen> {
                     return queueIndices[key.value];
                   }
                   if (key is ValueKey<int>) {
-                    final index = _uploadedIndices[key.value];
-                    return index == null ? null : itemCount - 1 - index;
+                    return itemCount - 1 - key.value;
                   }
                   return null;
                 },
@@ -146,10 +135,10 @@ class _BackupStatusScreenState extends State<BackupStatusScreen> {
                       key: ValueKey(entry.key),
                     );
                   }
-                  final item = _uploadedItems[itemCount - 1 - index];
+                  final historyIndex = itemCount - 1 - index;
                   return BackupItemCard(
-                    item: item,
-                    key: ValueKey(item.file.uploadedFileID!),
+                    item: _uploadedItems[historyIndex],
+                    key: ValueKey(historyIndex),
                   );
                 },
                 itemCount: itemCount,
