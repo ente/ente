@@ -2,7 +2,6 @@ use std::{
     alloc::{Layout, alloc_zeroed, realloc},
     fs::File,
     io::Read,
-    mem,
     ptr::NonNull,
     sync::LazyLock,
 };
@@ -46,7 +45,7 @@ pub fn decode(
     let options = after_input_copy(input, options)?;
     let (dimensions, rgba) = autoreleasepool(|_| render(input, options))?;
     let Some(rgb) = opaque_rgb(rgba) else {
-        log::info!("Core Image output is not opaque, using the Rust decoder");
+        log::info!("Apple decoder output is not opaque, using the Rust decoder");
         return None;
     };
     Some(BoundedDecodedImage {
@@ -127,17 +126,19 @@ fn opaque_rgb(mut pixels: Vec<u8>) -> Option<Vec<u8>> {
 
 #[expect(
     unsafe_code,
-    reason = "The Vec's block comes from the global allocator with the layout of its capacity, realloc keeps the initialized first len bytes, and the Vec still owns the original block when realloc fails"
+    reason = "The Vec's block comes from the global allocator with the layout of its capacity, realloc keeps the initialized first len bytes, and the original parts are rebuilt into a Vec only when realloc fails and leaves that block in place"
 )]
-fn without_spare_capacity(mut pixels: Vec<u8>) -> Option<Vec<u8>> {
-    let length = pixels.len();
-    if length == 0 || length == pixels.capacity() {
+fn without_spare_capacity(pixels: Vec<u8>) -> Option<Vec<u8>> {
+    if pixels.is_empty() || pixels.len() == pixels.capacity() {
         return Some(pixels);
     }
     let layout = Layout::array::<u8>(pixels.capacity()).ok()?;
-    let pointer = NonNull::new(unsafe { realloc(pixels.as_mut_ptr(), layout, length) })?;
-    mem::forget(pixels);
-    Some(unsafe { Vec::from_raw_parts(pointer.as_ptr(), length, length) })
+    let (pointer, length, capacity) = pixels.into_raw_parts();
+    let Some(shrunk) = NonNull::new(unsafe { realloc(pointer, layout, length) }) else {
+        drop(unsafe { Vec::from_raw_parts(pointer, length, capacity) });
+        return None;
+    };
+    Some(unsafe { Vec::from_raw_parts(shrunk.as_ptr(), length, length) })
 }
 
 #[expect(

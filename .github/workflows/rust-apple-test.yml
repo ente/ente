@@ -10,7 +10,7 @@ env:
     RUSTFLAGS: -D warnings
 
 jobs:
-    core-image:
+    apple-decoder:
         runs-on: macos-latest
         timeout-minutes: 30
         defaults:
@@ -36,4 +36,4 @@ jobs:
               with:
                   shared-key: rust-apple
 
-            - run: cargo test --locked -p ente-image -p ente-ml --features ente-ml/core-image,ente-ml/ml-assets
+            - run: cargo test --locked -p ente-image -p ente-ml --features ente-ml/apple-decoder,ente-ml/ml-assets

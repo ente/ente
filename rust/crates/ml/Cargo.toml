@@ -3,7 +3,7 @@ name = "ente-ml"
 edition.workspace = true
 
 [features]
-core-image = ["ente-image/core-image"]
+apple-decoder = ["ente-image/apple-decoder"]
 default = []
 ml-assets = []
 

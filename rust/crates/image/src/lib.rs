@@ -1,8 +1,8 @@
 mod allocator;
+#[cfg(all(feature = "apple-decoder", target_vendor = "apple"))]
+pub mod apple_decoder;
 mod bounded;
 mod color_management;
-#[cfg(all(feature = "core-image", target_vendor = "apple"))]
-pub mod core_image;
 pub mod decode;
 pub mod error;
 mod heif;
