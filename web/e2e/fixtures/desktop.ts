@@ -31,7 +31,7 @@ const launchDesktop = async (desktopDir: string, userDataDir: string) => {
         "ente-e2e-ml-assets",
     );
     await mkdir(assetsCacheDir, { recursive: true });
-    await symlink(assetsCacheDir, path.join(userDataDir, "assets"), "dir");
+    await symlink(assetsCacheDir, path.join(userDataDir, "assets"), "junction");
 
     const electronPath = createRequire(path.join(desktopDir, "package.json"))(
         "electron",
@@ -40,6 +40,7 @@ const launchDesktop = async (desktopDir: string, userDataDir: string) => {
         executablePath: electronPath,
         args: [desktopDir, `--user-data-dir=${userDataDir}`],
         cwd: desktopDir,
+        locale: "en-US",
     });
     const actual = await app.evaluate(({ app }: ElectronMain) =>
         app.getPath("userData"),
