@@ -240,6 +240,13 @@ async fn creation_retry_preserves_keys_and_recovers_after_an_accepted_upload() {
         serde_json::to_value(recovery.to_vec()).unwrap(),
         complete["accounts"][0]["identity"]["recovery_key"]
     );
+    let words = home.json(&["account", "verification-id", "--offline"]);
+    let registered_public_key =
+        b64::decode(signup["keys"]["attributes"]["publicKey"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        words["verificationId"],
+        ente_accounts::auth::verification_id(&registered_public_key).unwrap()
+    );
     verify.assert_async().await;
     verify.remove_async().await;
     attrs.assert_async().await;
@@ -621,6 +628,10 @@ fn creation_enrollment_and_login_across_processes() -> ente_test_support::TestRe
         assert_eq!(
             home.json(&["account", "recovery-key"]),
             second.json(&["account", "recovery-key", "--account", "personal"])
+        );
+        assert_eq!(
+            home.json(&["account", "verification-id"]),
+            second.json(&["account", "verification-id", "--account", "personal"])
         );
         assert_eq!(
             second.json(&["auth", "api", "/users/details/v2"])["email"],

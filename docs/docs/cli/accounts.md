@@ -123,6 +123,14 @@ ente account family member add bob@example.com
 
 On a paid plan, this starts a family and emails Bob an invite; up to five other accounts can join and share its storage. `ente account family view` shows members, usage and IDs. `ente account family member set-limit bob@example.com --storage 100GB` caps what a member can use (`--no-limit` removes the cap), `ente account family member remove bob@example.com` removes a member or cancels an invite, and a member leaves with `ente account family leave`; both ask for confirmation unless given `--yes`.
 
+## Show your verification ID
+
+```sh
+ente account verification-id
+```
+
+Prints your 24-word verification ID. These are the same words shown in the **Verify** sheet in Photos and Locker. Compare them with the words the other person sees for your account. With `--json`, the result is `{"verificationId": "..."}`.
+
 ## Get a token
 
 ```sh
@@ -159,6 +167,7 @@ Prints `Logged out of Ente Auth for "alice@example.com".` Without `--app`, the C
 | `request-otp`                                               | `email`, `host`, `app`, `purpose`                                                                                                 |
 | `token`                                                     | `token`                                                                                                                           |
 | `recovery-key`                                              | `recoveryKey`                                                                                                                     |
+| `verification-id`                                           | `verificationId`                                                                                                                  |
 | `totp setup`                                                | `secret`                                                                                                                          |
 | `totp status`, `totp enable`, `totp disable`                | `totpEnabled`                                                                                                                     |
 | `email-mfa status`, `email-mfa enable`, `email-mfa disable` | `emailMfaEnabled`                                                                                                                 |

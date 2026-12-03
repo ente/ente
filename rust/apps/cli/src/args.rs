@@ -1209,6 +1209,20 @@ With --json, returns {\"recoveryKey\":\"...\"}."
         )]
         name: Option<String>,
     },
+    #[command(
+        about = "Print your 24-word verification ID",
+        after_long_help = "Prints the words derived from this account's public key, without network access.
+People you share with see the same words for you in the Ente apps.
+With --json, returns {\"verificationId\":\"...\"}."
+    )]
+    VerificationId {
+        #[arg(
+            long = "account",
+            value_name = "NAME",
+            help = "Account name; defaults to the selected or only saved account"
+        )]
+        name: Option<String>,
+    },
 }
 
 const SESSION_HELP: &str = "Requires network access. The session of this CLI's saved login is marked current.

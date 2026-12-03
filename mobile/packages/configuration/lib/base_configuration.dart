@@ -57,6 +57,8 @@ abstract class BaseConfiguration {
 
   String recoveryKeyToMnemonic(String recoveryKeyHex);
 
+  String verificationId(String publicKey);
+
   List<String> get lockScreenSecureStorageKeys => const [];
 
   Future<void> init(List<EnteBaseDatabase> dbs) async {
