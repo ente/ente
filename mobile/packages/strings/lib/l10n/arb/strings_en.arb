@@ -2546,7 +2546,7 @@
       }
     }
   },
-  "loadMessage3": "We keep 3 copies of your data, one in an underground fallout shelter",
+  "loadMessage3": "We keep 2 copies of your data, in 2 different countries",
   "loadMessage4": "All our apps are open source",
   "loadMessage5": "Our source code and cryptography have been externally audited",
   "loadMessage6": "You can share links to your albums with your loved ones",
@@ -3022,7 +3022,7 @@
   "offlineFacesBannerSubtitle": "Sign up to tag people and easily find them later.",
   "offlineFacesBannerTitle": "Want to save these faces?",
   "offlineHomeSignupBannerAction": "Back up now",
-  "offlineHomeSignupBannerDescription": "Encrypted backups across 3 locations to keep your memories safe.",
+  "offlineHomeSignupBannerDescription": "Encrypted backups across 2 locations to keep your memories safe.",
   "offlineHomeSignupBannerTitle": "Protect your memories forever",
   "offlineKeyUnavailableMessage": "Ente Auth cannot access the key for your offline codes.",
   "offlineModeWarning": "You have chosen to proceed without backups. Please take manual backups to make sure your codes are safe.",
