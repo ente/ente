@@ -37,7 +37,15 @@ vi.mock("ente-accounts/services/user", () => ({
     ensureLocalUser: () => user,
     ensureSavedKeyAttributes: () => keyAttributes,
 }));
-vi.mock("ente-locker-wasm", () => ({ generateKey, openSession: openLocker }));
+vi.mock("ente-accounts/services/accounts-db", () => ({
+    savedPqKeyAttributes: () => undefined,
+}));
+vi.mock("ente-locker-wasm", () => ({
+    loadPqKey: vi.fn(),
+    requestPqKey: vi.fn(),
+    generateKey,
+    openSession: openLocker,
+}));
 
 let sessions: typeof import("../src/services/authenticated-session");
 
@@ -170,5 +178,6 @@ const mockSession = () =>
     ({
         free: vi.fn(),
         updateAuthToken: vi.fn(),
+        acceptsPq: false,
         [Symbol.dispose]: vi.fn(),
     }) satisfies Session;

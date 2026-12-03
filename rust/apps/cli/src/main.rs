@@ -26,10 +26,7 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::FromArgMatches;
-use ente_core::{
-    b64,
-    crypto::{Key, SecretKey},
-};
+use ente_core::{b64, crypto::Key};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use zeroize::Zeroizing;
@@ -223,8 +220,12 @@ async fn account_command(command: AccountCommand, options: &Options) -> Result<(
         AccountCommand::VerificationId { name } => {
             let state = State::load()?;
             let account = &state.accounts[state.resolve(name.as_deref())?];
-            let public_key = SecretKey::try_from_slice(&account.identity.secret_key)?.public_key();
-            let id = ente_accounts::auth::verification_id(public_key.as_bytes())?;
+            let app = *account
+                .sessions
+                .keys()
+                .next()
+                .context("account has no saved session")?;
+            let id = ente_accounts::pq::own_verification_id(&api::session(account, app)?)?;
             if options.json {
                 output::json(&json!({"verificationId": id}))
             } else {

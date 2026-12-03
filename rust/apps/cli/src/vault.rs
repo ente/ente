@@ -72,6 +72,8 @@ pub struct AccountKeys {
     pub master_key: Vec<u8>,
     pub recovery_key: Vec<u8>,
     pub secret_key: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_key_attributes: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, ZeroizeOnDrop)]
@@ -100,6 +102,16 @@ impl Vault {
             key,
             _lock: lock,
         })
+    }
+
+    pub fn save_pq_key(master_key: &Key, saved: &str) -> Result<()> {
+        let mut vault = Self::open()?;
+        for account in &mut vault.state.accounts {
+            if account.identity.master_key == master_key.as_bytes() {
+                account.identity.pq_key_attributes = Some(saved.into());
+            }
+        }
+        vault.save()
     }
 
     pub fn into_state(self) -> State {

@@ -90,14 +90,17 @@ pub fn session(account: &Account, app: App) -> Result<Session> {
     config.client_package = Some(app.client_package().into());
     config.user_agent = Some(USER_AGENT.into());
     config.auth = Some(Auth::User(b64::encode_url_safe(account.token(app)?)));
-    Session::new(
+    let session = Session::new(
         config,
         account.user_id,
         Key::try_from_slice(&account.identity.master_key)?,
         Key::try_from_slice(&account.identity.recovery_key)?,
         SecretKey::try_from_slice(&account.identity.secret_key)?,
-    )
-    .map_err(Into::into)
+    )?;
+    if let Some(saved) = &account.identity.pq_key_attributes {
+        ente_accounts::pq::load_pq_key(&session, saved)?;
+    }
+    Ok(session)
 }
 
 pub async fn run(app: App, args: ApiArgs, selected: Option<&str>, options: &Options) -> Result<()> {

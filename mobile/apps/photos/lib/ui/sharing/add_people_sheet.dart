@@ -255,7 +255,7 @@ class _AddPeopleSheetState extends State<_AddPeopleSheet> {
           _isSelected(email)) {
         return;
       }
-      if (publicKey == null || publicKey.isEmpty) {
+      if (publicKey == null || publicKey.publicKey.isEmpty) {
         if (widget.collections.length != 1 ||
             !_canSharePublicLink(
               widget.collections.first,

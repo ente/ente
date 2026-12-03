@@ -756,14 +756,19 @@ class CollectionService {
     return collectionKey;
   }
 
-  String sealCollectionKeyFor(int collectionID, String recipientPublicKey) {
+  SealedCollectionKey sealCollectionKeyFor(
+    int collectionID,
+    PublicKeys recipient,
+  ) {
     final collection = _collectionIDToCollections[collectionID]!;
     return sealCollectionKey(
       session: authenticatedSession(),
+      collectionId: collectionID,
       collectionKey: CryptoHelper.instance.getCollectionKey(collection),
       encryptedName: collection.encryptedName,
       nameDecryptionNonce: collection.nameDecryptionNonce,
-      recipientPublicKey: recipientPublicKey,
+      recipientPublicKey: recipient.publicKey,
+      recipientPqPublicKey: recipient.pqPublicKey,
     );
   }
 
@@ -840,6 +845,7 @@ class CollectionService {
     final collectionKey = CryptoHelper.instance.getCollectionKey(collection);
     ensureCollectionKeyShareable(
       session: authenticatedSession(),
+      collectionId: collectionID,
       collectionKey: collectionKey,
       encryptedName: collection.encryptedName,
       nameDecryptionNonce: collection.nameDecryptionNonce,

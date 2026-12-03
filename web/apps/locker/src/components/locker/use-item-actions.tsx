@@ -69,7 +69,7 @@ export const useItemActions = ({
             if (!masterKey) {
                 throw new Error("No master key");
             }
-            await createInfoItem(collectionIDs, type, data, masterKey);
+            await createInfoItem(collectionIDs, type, data);
             await refreshData();
             setToast(t("recordSavedSuccessfully"));
         },
@@ -94,7 +94,7 @@ export const useItemActions = ({
                 await updateInfoItem(editItem.id, type, data);
             }
 
-            await updateItemCollections(editItem.id, collectionIDs, masterKey);
+            await updateItemCollections(editItem.id, collectionIDs);
             await refreshData();
             setToast(t("fileUpdatedSuccessfully"));
         },
@@ -225,13 +225,7 @@ export const useItemActions = ({
             let pendingError: unknown;
             try {
                 for (const item of items) {
-                    if (
-                        await setItemImportant(
-                            item.id,
-                            shouldBeImportant,
-                            masterKey,
-                        )
-                    ) {
+                    if (await setItemImportant(item.id, shouldBeImportant)) {
                         changedCount += 1;
                     }
                 }

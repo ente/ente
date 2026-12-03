@@ -8,10 +8,10 @@ pub use models::{
     LegacyKitRecoveryInitiator, LegacyKitRecoverySession, LegacyKitRecoveryStatus, LegacyKitShare,
     LegacyKitVariant,
 };
-pub use recovery::{LegacyKitRecoveryClient, LegacyKitRecoveryHandle};
+pub use recovery::{LegacyKitChallenge, LegacyKitRecoveryClient, LegacyKitRecoveryHandle};
 pub use shares::validate_share_pair;
 
-use ente_core::crypto::{self, SecretVec, kdf};
+use ente_core::crypto::{self, SecretVec, hpke, kdf};
 
 use crate::{Error, Result};
 
@@ -22,6 +22,12 @@ pub(crate) use shares::{
 pub(crate) fn derive_kit_encryption_key(kit_secret: &[u8]) -> Result<SecretVec> {
     let kit_key = crypto::Key::try_from_slice(kit_secret)?;
     kdf::derive_subkey(&kit_key, 32, 1, b"lgkenc01").map_err(Error::from)
+}
+
+pub(crate) fn derive_kit_pq_auth_key(kit_secret: &[u8]) -> Result<hpke::SecretKey> {
+    let kit_key = crypto::Key::try_from_slice(kit_secret)?;
+    let seed = kdf::hkdf_sha256(&kit_key, "ente-legacy-kit-pq-auth-key");
+    Ok(hpke::SecretKey::from_bytes(*seed.as_bytes()))
 }
 
 pub(crate) fn derive_kit_auth_keypair(

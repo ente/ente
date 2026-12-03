@@ -28,9 +28,16 @@ class CryptoHelper {
     }
     return openCollectionKey(
       session: authenticatedSession(),
-      ownerId: collection.owner.id,
-      encryptedKey: collection.encryptedKey,
-      keyDecryptionNonce: collection.keyDecryptionNonce,
+      stored: StoredCollectionKey(
+        collectionId: collection.id,
+        ownerId: collection.owner.id,
+        encryptedKey: collection.encryptedKey,
+        keyDecryptionNonce: collection.keyDecryptionNonce,
+        kekEncryptedKey: collection.kekEncryptedKey,
+        kekKeyDecryptionNonce: collection.kekKeyDecryptionNonce,
+        pqEncryptedKey: collection.pqEncryptedKey,
+        pqWrappedEncryptedKey: collection.pqWrappedEncryptedKey,
+      ),
     );
   }
 }

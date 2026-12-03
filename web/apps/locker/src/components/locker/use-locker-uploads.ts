@@ -138,12 +138,7 @@ export const useLockerUploads = ({
             if (!masterKey) {
                 throw new Error("No master key");
             }
-            const id = await uploadLockerFile(
-                file,
-                collectionIDs,
-                masterKey,
-                onProgress,
-            );
+            const id = await uploadLockerFile(file, collectionIDs, onProgress);
             completedUploadIDsRef.current.push(id);
         },
         [masterKey],

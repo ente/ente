@@ -1,29 +1,23 @@
 import { createAuthenticatedSessionCache } from "ente-accounts/services/authenticated-session";
 import { masterKeyFromSession } from "ente-new/photos/services/account-keys";
 import {
-    bindCollectionKeyOpener,
-    unbindCollectionKeyOpener,
+    bindCollectionSession,
+    unbindCollectionSession,
 } from "ente-new/photos/services/collection";
-import { openCollectionKey, openSession } from "ente-photos-wasm";
+import { loadPqKey, openSession, requestPqKey } from "ente-photos-wasm";
 
 const sessions = createAuthenticatedSessionCache(
     openSession,
     masterKeyFromSession,
-    (session) =>
-        bindCollectionKeyOpener((input) =>
-            openCollectionKey(
-                session,
-                input.ownerID,
-                input.encryptedKey,
-                input.keyDecryptionNonce,
-            ),
-        ),
+    bindCollectionSession,
+    { load: loadPqKey, request: requestPqKey },
 );
 
 export const openAuthenticatedSession = sessions.open;
 export const ensureAuthenticatedSession = sessions.ensure;
+export const ensureAuthenticatedSessionForSync = sessions.ensureForSync;
 
 export const clearAuthenticatedSession = () => {
     sessions.clear();
-    unbindCollectionKeyOpener();
+    unbindCollectionSession();
 };

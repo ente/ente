@@ -31,6 +31,7 @@ import "package:photos/gateways/collections/models/collection_share.dart";
 import 'package:photos/gateways/collections/models/create_request.dart';
 import "package:photos/gateways/collections/models/metadata.dart";
 import "package:photos/gateways/collections/models/public_url.dart";
+import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/models/api/collection/user.dart";
 import 'package:photos/models/collection/action.dart';
 import 'package:photos/models/collection/collection.dart';
@@ -865,6 +866,7 @@ class CollectionsService {
     final collectionKey = getCollectionKey(collectionID);
     ensureCollectionKeyShareable(
       session: authenticatedSession(),
+      collectionId: collectionID,
       collectionKey: collectionKey,
       encryptedName: collection?.encryptedName,
       nameDecryptionNonce: collection?.nameDecryptionNonce,
@@ -872,29 +874,34 @@ class CollectionsService {
     return collectionKey;
   }
 
-  String _sealCollectionKey(int collectionID, String recipientPublicKey) {
+  SealedCollectionKey _sealCollectionKey(
+    int collectionID,
+    PublicKeys recipient,
+  ) {
     final collection = _collectionIDToCollections[collectionID];
     return sealCollectionKey(
       session: authenticatedSession(),
+      collectionId: collectionID,
       collectionKey: getCollectionKey(collectionID),
       encryptedName: collection?.encryptedName,
       nameDecryptionNonce: collection?.nameDecryptionNonce,
-      recipientPublicKey: recipientPublicKey,
+      recipientPublicKey: recipient.publicKey,
+      recipientPqPublicKey: recipient.pqPublicKey,
     );
   }
 
   Future<List<User>> share(
     int collectionID,
     String email,
-    String publicKey,
+    PublicKeys publicKey,
     CollectionParticipantRole role,
   ) async {
-    final encryptedKey = _sealCollectionKey(collectionID, publicKey);
+    final sealedKey = _sealCollectionKey(collectionID, publicKey);
     try {
       final sharees = await collectionShareGateway.share(
         collectionID: collectionID,
         email: email,
-        encryptedKey: encryptedKey,
+        sealedKey: sealedKey,
         role: role.toStringVal(),
       );
       _cacheSharees(_collectionIDToCollections[collectionID]!, sharees);
@@ -910,7 +917,7 @@ class CollectionsService {
 
   Future<List<User>> shareBatch(
     int collectionID,
-    Map<String, String> publicKeys,
+    Map<String, PublicKeys> publicKeys,
     CollectionParticipantRole role,
   ) async {
     var sharees = List<User>.from(
@@ -919,17 +926,14 @@ class CollectionsService {
     final shareRole = role.toStringVal();
     try {
       for (final batch in publicKeys.entries.toList().chunks(_shareBatchSize)) {
-        final encryptedKeys = <String, String>{};
+        final sealedKeys = <String, SealedCollectionKey>{};
         for (final entry in batch) {
-          encryptedKeys[entry.key] = _sealCollectionKey(
-            collectionID,
-            entry.value,
-          );
+          sealedKeys[entry.key] = _sealCollectionKey(collectionID, entry.value);
         }
 
         sharees = await collectionShareGateway.shareBatch(
           collectionID: collectionID,
-          encryptedKeys: encryptedKeys,
+          sealedKeys: sealedKeys,
           role: shareRole,
         );
         _cacheSharees(_collectionIDToCollections[collectionID]!, sharees);
@@ -962,17 +966,16 @@ class CollectionsService {
   Future<Map<int, CollectionShareStatus>> shareBulk({
     required int recipientUserID,
     required String recipientEmail,
-    required String publicKey,
+    required PublicKeys publicKey,
     required Map<int, CollectionParticipantRole> roles,
     required CollectionShareSource source,
   }) async {
     final items = <BulkCollectionShareItem>[];
     for (final entry in roles.entries) {
-      final encryptedKey = _sealCollectionKey(entry.key, publicKey);
       items.add(
         BulkCollectionShareItem(
           collectionID: entry.key,
-          encryptedKey: encryptedKey,
+          sealedKey: _sealCollectionKey(entry.key, publicKey),
           role: entry.value.toStringVal(),
         ),
       );
@@ -1305,9 +1308,16 @@ class CollectionsService {
     }
     final collectionKey = openCollectionKey(
       session: authenticatedSession(),
-      ownerId: collection.owner.id,
-      encryptedKey: collection.encryptedKey,
-      keyDecryptionNonce: collection.keyDecryptionNonce,
+      stored: StoredCollectionKey(
+        collectionId: collection.id,
+        ownerId: collection.owner.id,
+        encryptedKey: collection.encryptedKey,
+        keyDecryptionNonce: collection.keyDecryptionNonce,
+        kekEncryptedKey: collection.kekEncryptedKey,
+        kekKeyDecryptionNonce: collection.kekKeyDecryptionNonce,
+        pqEncryptedKey: collection.pqEncryptedKey,
+        pqWrappedEncryptedKey: collection.pqWrappedEncryptedKey,
+      ),
     );
     _cachedKeys[collection.id] = collectionKey;
     return collectionKey;
@@ -1589,9 +1599,11 @@ class CollectionsService {
 
   Future<List<Collection>> _fetchCollections(int sinceTime) async {
     try {
+      final session = await authenticatedSessionForSync();
       final response = await collectionsGateway.getAll(
         sinceTime: sinceTime,
         source: AppLifecycleService.instance.isForeground ? "fg" : "bg",
+        pq: acceptsPq(session: session),
       );
       final List<Collection> collections = [];
       final c = response["collections"];
@@ -1848,13 +1860,14 @@ class CollectionsService {
       throw Exception("Collection key not found");
     }
     final collectionKey = getPublicCollectionKey(collectionID);
-    final encryptedKey = sealCollectionKeyForSelf(
-      session: authenticatedSession(),
+    final sealedKey = sealCollectionKeyForSelf(
+      session: await authenticatedSessionForSync(),
+      collectionId: collectionID,
       collectionKey: collectionKey,
     );
     await collectionsGateway.joinViaLink(
       collectionID: collectionID,
-      encryptedKey: encryptedKey,
+      sealedKey: sealedKey,
       headers: publicCollectionHeaders(collectionID),
     );
   }
@@ -1952,18 +1965,16 @@ class CollectionsService {
 
   Future<Collection> createAlbum(String albumName) async {
     final collectionKey = CryptoUtil.generateKey();
-    final encryptedKeyData = CryptoUtil.encryptSync(
-      collectionKey,
-      _config.getKey()!,
-    );
     final encryptedName = CryptoUtil.encryptSync(
       utf8.encode(albumName),
       collectionKey,
     );
     final collection = await createAndCacheCollection(
       CreateRequest(
-        encryptedKey: CryptoUtil.bin2base64(encryptedKeyData.encryptedData!),
-        keyDecryptionNonce: CryptoUtil.bin2base64(encryptedKeyData.nonce!),
+        key: lockCollectionKey(
+          session: authenticatedSession(),
+          collectionKey: collectionKey,
+        ),
         encryptedName: CryptoUtil.bin2base64(encryptedName.encryptedData!),
         nameDecryptionNonce: CryptoUtil.bin2base64(encryptedName.nonce!),
         type: CollectionType.album,
@@ -1978,6 +1989,7 @@ class CollectionsService {
       _logger.info('fetching collectionByID $collectionID');
       final collectionData = await collectionsGateway.getCollection(
         collectionID,
+        pq: acceptsPq(session: authenticatedSession()),
       );
       final collection = await _fromRemoteCollection(collectionData);
       await _db.insert(List.from([collection]));
@@ -2002,18 +2014,16 @@ class CollectionsService {
       }
     }
     final collectionKey = CryptoUtil.generateKey();
-    final encryptedKeyData = CryptoUtil.encryptSync(
-      collectionKey,
-      _config.getKey()!,
-    );
     final encryptedPath = CryptoUtil.encryptSync(
       utf8.encode(path),
       collectionKey,
     );
     final collection = await createAndCacheCollection(
       CreateRequest(
-        encryptedKey: CryptoUtil.bin2base64(encryptedKeyData.encryptedData!),
-        keyDecryptionNonce: CryptoUtil.bin2base64(encryptedKeyData.nonce!),
+        key: lockCollectionKey(
+          session: authenticatedSession(),
+          collectionKey: collectionKey,
+        ),
         encryptedName: CryptoUtil.bin2base64(encryptedPath.encryptedData!),
         nameDecryptionNonce: CryptoUtil.bin2base64(encryptedPath.nonce!),
         type: CollectionType.folder,
@@ -2646,18 +2656,16 @@ class CollectionsService {
 
   Future<Collection> _createUncategorizedCollection() async {
     final uncategorizedCollectionKey = CryptoUtil.generateKey();
-    final encKey = CryptoUtil.encryptSync(
-      uncategorizedCollectionKey,
-      _config.getKey()!,
-    );
     final encName = CryptoUtil.encryptSync(
       utf8.encode("Uncategorized"),
       uncategorizedCollectionKey,
     );
     return createAndCacheCollection(
       CreateRequest(
-        encryptedKey: CryptoUtil.bin2base64(encKey.encryptedData!),
-        keyDecryptionNonce: CryptoUtil.bin2base64(encKey.nonce!),
+        key: lockCollectionKey(
+          session: authenticatedSession(),
+          collectionKey: uncategorizedCollectionKey,
+        ),
         encryptedName: CryptoUtil.bin2base64(encName.encryptedData!),
         nameDecryptionNonce: CryptoUtil.bin2base64(encName.nonce!),
         type: CollectionType.uncategorized,

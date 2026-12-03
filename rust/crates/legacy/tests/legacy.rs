@@ -3,12 +3,13 @@
 
 mod support;
 
-use ente_core::http;
+use ente_core::{http, pq};
 use ente_legacy::{
-    LegacyContactState, LegacyKitRecoveryClient, LegacyKitRecoveryStatus, LegacyRecoveryStatus,
+    LegacyContactState, LegacyKitChallenge, LegacyKitRecoveryClient, LegacyKitRecoveryStatus,
+    LegacyPublicKeys, LegacyRecoveryStatus,
 };
 use ente_test_support::{Museum, TestResult};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -21,13 +22,6 @@ const CLIENT_PACKAGE: &str = "io.ente.photos";
 struct LegacyKitChallengeRequest {
     #[serde(rename = "kitID")]
     kit_id: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LegacyKitChallengeResponse {
-    #[serde(rename = "encryptedChallenge")]
-    encrypted_challenge: String,
 }
 
 #[derive(Serialize)]
@@ -64,6 +58,8 @@ async fn run(endpoint: String) -> TestResult {
     run_legacy_stop_stage(&pair).await;
     run_legacy_reinvite_stage(&mut pair).await;
     run_legacy_reset_stage(endpoint, &mut pair).await;
+    run_legacy_new_phone_stage(endpoint, false).await;
+    run_legacy_new_phone_stage(endpoint, true).await;
 
     let owner = auth::create_fixture_account(endpoint, "legacy-kit-owner").await?;
     ensure_totp_enabled(endpoint, &owner).await;
@@ -192,7 +188,10 @@ async fn run_legacy_reinvite_stage(pair: &mut legacy::LegacyPair) {
     ente_legacy::add_contact(
         &pair.owner_session,
         &pair.trusted.email,
-        &recipient_key,
+        &LegacyPublicKeys {
+            public_key: recipient_key,
+            pq_public_key: None,
+        },
         Some(14),
     )
     .await
@@ -303,6 +302,99 @@ async fn run_legacy_reset_stage(endpoint: &str, pair: &mut legacy::LegacyPair) {
     pair.owner_session = recovered_owner_session;
 }
 
+async fn run_legacy_new_phone_stage(endpoint: &str, added_with_pq_key: bool) {
+    let owner = auth::create_account_strict(endpoint, "legacy-pq-owner", "LegacyPqOwner").await;
+    let trusted = auth::create_fixture_account(endpoint, "legacy-pq-trusted")
+        .await
+        .unwrap();
+    let owner_session = legacy::open_session(endpoint, &owner);
+    let old_phone = legacy::open_session(endpoint, &trusted);
+    if added_with_pq_key {
+        ente_accounts::pq::request_pq_key(&old_phone)
+            .await
+            .unwrap()
+            .expect("Museum should store the PQ key");
+    }
+    let keys = ente_legacy::public_keys(&owner_session, &trusted.email)
+        .await
+        .unwrap()
+        .expect("contact should have keys");
+    assert_eq!(keys.pq_public_key.is_some(), added_with_pq_key);
+    ente_legacy::add_contact(&owner_session, &trusted.email, &keys, Some(14))
+        .await
+        .unwrap();
+    ente_legacy::update_contact(
+        &old_phone,
+        owner.user_id,
+        trusted.user_id,
+        LegacyContactState::Accepted,
+    )
+    .await
+    .unwrap();
+
+    let new_phone = legacy::open_session(endpoint, &trusted);
+    ente_accounts::pq::request_pq_key(&new_phone)
+        .await
+        .unwrap()
+        .expect("Museum should return the PQ key");
+    ente_legacy::start_recovery(&new_phone, owner.user_id, trusted.user_id)
+        .await
+        .unwrap();
+    let owner_info = ente_legacy::info(&owner_session).await.unwrap();
+    let recovery = legacy::owner_recovery_session(&owner_info, owner.user_id, trusted.user_id)
+        .expect("owner recovery session missing");
+    ente_legacy::approve_recovery(&owner_session, &recovery.id, owner.user_id, trusted.user_id)
+        .await
+        .unwrap();
+
+    let recovery_info = |session: &ente_core::Session| {
+        session
+            .api
+            .get(&format!(
+                "/emergency-contacts/recovery-info/{}",
+                recovery.id
+            ))
+            .query(session.pq_marker())
+    };
+    let served: serde_json::Value = recovery_info(&new_phone)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let (served_field, other_field) = if added_with_pq_key {
+        ("pqEncryptedKey", "pqWrappedEncryptedKey")
+    } else {
+        ("pqWrappedEncryptedKey", "pqEncryptedKey")
+    };
+    assert!(served[served_field].is_string());
+    assert!(served[other_field].is_null());
+    assert!(served["encryptedKey"].is_null());
+    let served: serde_json::Value = recovery_info(&legacy::open_session(endpoint, &trusted))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(served["encryptedKey"].is_string());
+    assert!(served["pqEncryptedKey"].is_null());
+
+    let new_password = support::unique_password("LegacyNewPhone");
+    ente_legacy::change_password(&new_phone, &recovery.id, &new_password)
+        .await
+        .unwrap();
+    let recovered_login = auth::login_without_totp(endpoint, &owner.email, &new_password)
+        .await
+        .expect("new password login should succeed after recovery from a new phone");
+    assert_eq!(recovered_login.secrets.master_key, owner.master_key);
+}
+
 async fn run_legacy_kit_stage(endpoint: &str, owner: &auth::TestAccount) {
     let session = legacy::open_session(endpoint, owner);
     let recovery_client = LegacyKitRecoveryClient::new(endpoint).expect("legacy kit client");
@@ -368,8 +460,19 @@ async fn run_legacy_kit_stage(endpoint: &str, owner: &auth::TestAccount) {
         waiting_kit.shares[1].checksum
     );
 
-    let invalid_challenge: LegacyKitChallengeResponse = public_client
+    let unmarked_challenge = public_client
         .post(&format!("{endpoint}/legacy-kits/recovery/challenge"))
+        .json(&LegacyKitChallengeRequest {
+            kit_id: waiting_kit.kit.id.clone(),
+        })
+        .send()
+        .await
+        .expect("legacy kit challenge request without the marker failed");
+    assert_eq!(unmarked_challenge.status(), 406);
+
+    let invalid_challenge: LegacyKitChallenge = public_client
+        .post(&format!("{endpoint}/legacy-kits/recovery/challenge"))
+        .query(pq::MARKER)
         .json(&LegacyKitChallengeRequest {
             kit_id: waiting_kit.kit.id.clone(),
         })
@@ -385,7 +488,9 @@ async fn run_legacy_kit_stage(endpoint: &str, owner: &auth::TestAccount) {
         .post(&format!("{endpoint}/legacy-kits/recovery/open"))
         .json(&LegacyKitOpenRecoveryRequest {
             kit_id: waiting_kit.kit.id.clone(),
-            challenge: invalid_challenge.encrypted_challenge,
+            challenge: invalid_challenge
+                .pq_encrypted_challenge
+                .expect("a new legacy kit's challenge should be PQ sealed"),
             used_part_indexes: None,
             email: Some("bad-beneficiary@example.org".into()),
         })
@@ -408,8 +513,9 @@ async fn run_legacy_kit_stage(endpoint: &str, owner: &auth::TestAccount) {
         "invalid challenge must not create a recovery session"
     );
 
-    let first_waiting_challenge: LegacyKitChallengeResponse = public_client
+    let first_waiting_challenge: LegacyKitChallenge = public_client
         .post(&format!("{endpoint}/legacy-kits/recovery/challenge"))
+        .query(pq::MARKER)
         .json(&LegacyKitChallengeRequest {
             kit_id: waiting_kit.kit.id.clone(),
         })
@@ -422,8 +528,9 @@ async fn run_legacy_kit_stage(endpoint: &str, owner: &auth::TestAccount) {
         .await
         .expect("first waiting challenge response decode failed");
 
-    let second_waiting_challenge: LegacyKitChallengeResponse = public_client
+    let second_waiting_challenge: LegacyKitChallenge = public_client
         .post(&format!("{endpoint}/legacy-kits/recovery/challenge"))
+        .query(pq::MARKER)
         .json(&LegacyKitChallengeRequest {
             kit_id: waiting_kit.kit.id.clone(),
         })
@@ -437,9 +544,9 @@ async fn run_legacy_kit_stage(endpoint: &str, owner: &auth::TestAccount) {
         .expect("second waiting challenge response decode failed");
 
     let waiting_handle = recovery_client
-        .open_from_encrypted_challenge(
+        .open_from_challenge(
             &downloaded_shares[0..2],
-            &first_waiting_challenge.encrypted_challenge,
+            &first_waiting_challenge,
             Some("beneficiary@example.org"),
         )
         .await
@@ -462,11 +569,7 @@ async fn run_legacy_kit_stage(endpoint: &str, owner: &auth::TestAccount) {
     );
 
     let resumed_waiting_handle = recovery_client
-        .open_from_encrypted_challenge(
-            &downloaded_shares[1..3],
-            &second_waiting_challenge.encrypted_challenge,
-            None,
-        )
+        .open_from_challenge(&downloaded_shares[1..3], &second_waiting_challenge, None)
         .await
         .expect("legacy kit resumed recovery open failed");
     assert_eq!(

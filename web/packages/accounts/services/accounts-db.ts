@@ -85,6 +85,12 @@ export const savedKeyAttributes = (): KeyAttributes | undefined => {
 export const saveKeyAttributes = (keyAttributes: KeyAttributes) =>
     localStorage.setItem("keyAttributes", JSON.stringify(keyAttributes));
 
+export const savedPqKeyAttributes = () =>
+    localStorage.getItem("pqKeyAttributes") ?? undefined;
+
+export const savePqKeyAttributes = (pqKeyAttributes: string) =>
+    localStorage.setItem("pqKeyAttributes", pqKeyAttributes);
+
 // Unlike the "keyAttributes" entry, which can get overwritten by locally
 // generated interactive key attributes, the "originalKeyAttributes" entry
 // retains the key attributes that were freshly generated at signup or fetched

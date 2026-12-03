@@ -48,6 +48,7 @@ fn export_rejects_wrong_accounts_and_unsupported_roots_before_refresh() {
     wrong.seed(&server.url());
     let mut state = wrong.read_vault();
     state["accounts"][0]["identity"]["master_key"] = json!(vec![1u8; 32]);
+    state["accounts"][0]["identity"]["pq_key_attributes"] = Value::Null;
     wrong.write_vault(&state);
     assert!(
         failure(&wrong.run(&["photos", "export", root.to_str().unwrap(), "--adopt"]))

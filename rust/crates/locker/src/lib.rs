@@ -5,7 +5,8 @@ use std::string::FromUtf8Error;
 
 use ente_core::{
     Session, b64,
-    crypto::{self, Key, argon, sealed, secretbox},
+    crypto::{self, Key, argon, secretbox},
+    pq,
 };
 
 const FRAGMENT_LENGTH: usize = 12;
@@ -34,19 +35,27 @@ pub fn prepare_file_link_payload(file_key: &Key) -> Result<(String, FileLinkPayl
     Ok((fragment, payload))
 }
 
-pub fn seal_file_link_secret(session: &Session, fragment: &str) -> Result<String> {
+pub fn seal_file_link_secret(
+    session: &Session,
+    file_id: i64,
+    fragment: &str,
+) -> Result<pq::SealedCopies> {
     let encoded = b64::encode(fragment.as_bytes());
-    let encrypted = sealed::seal(encoded.as_bytes(), &session.secret_key.public_key())?;
-    Ok(b64::encode(&encrypted))
+    Ok(pq::seal(
+        encoded.as_bytes(),
+        &session.recipient(),
+        pq::FILE_LINK_SECRET,
+        &pq::aad(file_id),
+    )?)
 }
 
-pub fn open_file_link_secret(session: &Session, encrypted_share_key: &str) -> Result<String> {
-    let encrypted = b64::decode(encrypted_share_key)?;
-    let encoded = sealed::open(
-        &encrypted,
-        &session.secret_key.public_key(),
-        &session.secret_key,
-    )?;
+pub fn open_file_link_secret(
+    session: &Session,
+    file_id: i64,
+    encrypted_share_key: pq::SealedCopy<'_>,
+) -> Result<String> {
+    let encoded =
+        session.open_sealed(encrypted_share_key, pq::FILE_LINK_SECRET, &pq::aad(file_id))?;
     let encoded = String::from_utf8(encoded)?;
     Ok(String::from_utf8(b64::decode(&encoded)?)?)
 }
@@ -85,7 +94,7 @@ pub enum Error {
 mod tests {
     use super::*;
     use ente_core::{
-        crypto::{Nonce, Salt, SecretKey},
+        crypto::{Nonce, Salt, SecretKey, hpke, sealed},
         http::ApiConfig,
     };
 
@@ -129,9 +138,10 @@ mod tests {
         .unwrap();
         assert_eq!(opened_file_key, file_key.as_bytes());
 
-        let encrypted_share_key = seal_file_link_secret(&session, &fragment).unwrap();
+        let classical = seal_file_link_secret(&session, 7, &fragment).unwrap();
+        assert_eq!(classical.pq, None);
         let sealed_plaintext = sealed::open(
-            &b64::decode(&encrypted_share_key).unwrap(),
+            &b64::decode(classical.classical.as_deref().unwrap()).unwrap(),
             &session.secret_key.public_key(),
             &session.secret_key,
         )
@@ -140,9 +150,26 @@ mod tests {
             sealed_plaintext,
             b64::encode(fragment.as_bytes()).as_bytes()
         );
+        let open = |file_id, classical: Option<&str>, pq: Option<&str>| {
+            open_file_link_secret(
+                &session,
+                file_id,
+                pq::SealedCopy {
+                    classical,
+                    pq,
+                    pq_wrapped: None,
+                },
+            )
+        };
         assert_eq!(
-            open_file_link_secret(&session, &encrypted_share_key).unwrap(),
-            fragment,
+            open(7, classical.classical.as_deref(), None).unwrap(),
+            fragment
         );
+
+        session.set_pq_secret_key(Some(hpke::SecretKey::generate()));
+        let both = seal_file_link_secret(&session, 7, &fragment).unwrap();
+        assert!(both.classical.is_some());
+        assert_eq!(open(7, None, both.pq.as_deref()).unwrap(), fragment);
+        assert!(open(8, None, both.pq.as_deref()).is_err());
     }
 }

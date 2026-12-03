@@ -2,8 +2,8 @@
 #![cfg(feature = "museum")]
 
 use ente_accounts::{
-    AccountsClient, AccountsClientConfig, ChangePasswordParams, CheckSessionValidityParams, Error,
-    SessionValidity, TwoFactorSetup,
+    AccountsClient, AccountsClientConfig, AuthenticatedAccount, ChangePasswordParams,
+    CheckSessionValidityParams, Error, SessionValidity, TwoFactorSetup,
     auth::{SrpSession, derive_kek, derive_srp_login_key},
     lifecycle::{
         change_password, check_session_validity, enable_two_factor, passkey_management_url,
@@ -13,6 +13,7 @@ use ente_accounts::{
         LoginFlow, LoginStep, recover_account, unlock, unlock_with_master_key, unlock_with_password,
     },
     models::TwoFactorType,
+    pq::request_pq_key,
     security::{EmailMfaStatus, change_email, get_email_mfa_status, set_email_mfa, setup_srp},
     signup::Signup,
 };
@@ -44,6 +45,9 @@ async fn run(museum: &Museum) -> TestResult {
         .await?
         .finish(&client)
         .await?;
+    let pq_key = request_pq_key(&account_session(endpoint, &created)?)
+        .await?
+        .ok_or("Museum should store the PQ key")?;
     let setup = TwoFactorSetup::start(
         &client,
         &created.secrets.master_key,
@@ -270,22 +274,46 @@ async fn run(museum: &Museum) -> TestResult {
             .await?
             .is_passkey_recovery_enabled
     );
-    let session = ente_core::Session::new(
+    let session = account_session(endpoint, &recovered)?;
+    ente_accounts::deletion::get_delete_challenge(&session).await?;
+    assert_eq!(
+        request_pq_key(&session).await?.as_deref(),
+        Some(pq_key.as_str())
+    );
+    let served: serde_json::Value = session
+        .api
+        .get("/users/delete-challenge")
+        .query(session.pq_marker())
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    assert!(served["pqEncryptedChallenge"].is_string());
+    assert!(served["encryptedChallenge"].is_null());
+    let challenge = ente_accounts::deletion::get_delete_challenge(&session).await?;
+    ente_accounts::deletion::delete_account(&session, &challenge, "not_listed", None).await?;
+    Ok(())
+}
+
+fn account_session(
+    endpoint: &str,
+    account: &AuthenticatedAccount,
+) -> TestResult<ente_core::Session> {
+    Ok(ente_core::Session::new(
         ente_core::http::ApiConfig {
             auth: Some(ente_core::http::Auth::User(b64::encode_url_safe(
-                &recovered.secrets.token,
+                &account.secrets.token,
             ))),
             client_package: Some("io.ente.photos".into()),
             ..ente_core::http::ApiConfig::new(endpoint.to_string())
         },
-        recovered.user_id,
-        ente_core::crypto::Key::try_from_slice(&recovered.secrets.master_key)?,
-        ente_core::crypto::Key::try_from_slice(&hex::decode(&recovered.recovery_key)?)?,
-        ente_core::crypto::SecretKey::try_from_slice(&recovered.secrets.secret_key)?,
-    )?;
-    let challenge = ente_accounts::deletion::get_delete_challenge(&session).await?;
-    ente_accounts::deletion::delete_account(&session, &challenge, "not_listed", None).await?;
-    Ok(())
+        account.user_id,
+        ente_core::crypto::Key::try_from_slice(&account.secrets.master_key)?,
+        ente_core::crypto::Key::try_from_slice(&hex::decode(&account.recovery_key)?)?,
+        ente_core::crypto::SecretKey::try_from_slice(&account.secrets.secret_key)?,
+    )?)
 }
 
 #[test]

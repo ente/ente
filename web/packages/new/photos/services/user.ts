@@ -1,14 +1,19 @@
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import { apiURL } from "ente-base/origins";
+import { nullToUndefined } from "ente-utils/transform";
 import { z } from "zod";
 
-export const getPublicKey = async (email: string) => {
+export const getPublicKeys = async (email: string) => {
     const res = await fetch(await apiURL("/users/public-key", { email }), {
         headers: await authenticatedRequestHeaders(),
     });
     ensureOk(res);
-    return z.object({ publicKey: z.string() }).parse(await res.json())
-        .publicKey;
+    return z
+        .object({
+            publicKey: z.string(),
+            pqPublicKey: z.string().nullish().transform(nullToUndefined),
+        })
+        .parse(await res.json());
 };
 
 export const get2FAStatus = async () => {

@@ -1,8 +1,8 @@
 use ente_collections::ShareableCollection;
-use ente_core::crypto::Key;
+use ente_core::{crypto::Key, pq};
 use flutter_rust_bridge::frb;
 
-use crate::session::Session;
+use crate::session::{Session, SessionError};
 
 #[frb(non_opaque)]
 pub enum CollectionsError {
@@ -20,30 +20,90 @@ impl From<ente_collections::Error> for CollectionsError {
     }
 }
 
+impl From<ente_core::crypto::Error> for CollectionsError {
+    fn from(error: ente_core::crypto::Error) -> Self {
+        ente_collections::Error::from(error).into()
+    }
+}
+
+#[frb(sync)]
+pub fn load_pq_key(session: &Session, saved: &str) -> Result<(), SessionError> {
+    Ok(ente_accounts::pq::load_pq_key(session.as_ref(), saved)?)
+}
+
+pub async fn request_pq_key(session: &Session) -> Result<Option<String>, SessionError> {
+    Ok(ente_accounts::pq::request_pq_key(session.as_ref()).await?)
+}
+
+#[frb(sync)]
+pub fn accepts_pq(session: &Session) -> bool {
+    session.as_ref().accepts_pq()
+}
+
+#[frb(non_opaque)]
+pub struct StoredCollectionKey {
+    pub collection_id: i64,
+    pub owner_id: i64,
+    pub encrypted_key: Option<String>,
+    pub key_decryption_nonce: Option<String>,
+    pub kek_encrypted_key: Option<String>,
+    pub kek_key_decryption_nonce: Option<String>,
+    pub pq_encrypted_key: Option<String>,
+    pub pq_wrapped_encrypted_key: Option<String>,
+}
+
 #[frb(sync)]
 pub fn open_collection_key(
     session: &Session,
-    owner_id: i64,
-    encrypted_key: String,
-    key_decryption_nonce: Option<String>,
+    stored: StoredCollectionKey,
 ) -> Result<Vec<u8>, CollectionsError> {
     Ok(ente_collections::open_collection_key(
         session.as_ref(),
-        owner_id,
-        &encrypted_key,
-        key_decryption_nonce.as_deref(),
+        ente_collections::StoredCollectionKey {
+            collection_id: stored.collection_id,
+            owner_id: stored.owner_id,
+            encrypted_key: stored.encrypted_key.as_deref(),
+            key_decryption_nonce: stored.key_decryption_nonce.as_deref(),
+            kek_encrypted_key: stored.kek_encrypted_key.as_deref(),
+            kek_key_decryption_nonce: stored.kek_key_decryption_nonce.as_deref(),
+            pq_encrypted_key: stored.pq_encrypted_key.as_deref(),
+            pq_wrapped_encrypted_key: stored.pq_wrapped_encrypted_key.as_deref(),
+        },
     )?
     .as_bytes()
     .to_vec())
 }
 
 fn key(collection_key: &[u8]) -> Result<Key, CollectionsError> {
-    Ok(Key::try_from_slice(collection_key).map_err(ente_collections::Error::from)?)
+    Ok(Key::try_from_slice(collection_key)?)
+}
+
+#[frb(non_opaque)]
+pub struct LockedCollectionKey {
+    pub encrypted_key: String,
+    pub key_decryption_nonce: String,
+    pub kek_encrypted_key: String,
+    pub kek_key_decryption_nonce: String,
+}
+
+#[frb(sync)]
+pub fn lock_collection_key(
+    session: &Session,
+    collection_key: Vec<u8>,
+) -> Result<LockedCollectionKey, CollectionsError> {
+    let locked = ente_collections::lock_collection_key(session.as_ref(), &key(&collection_key)?)?;
+    Ok(LockedCollectionKey {
+        encrypted_key: locked.encrypted_key,
+        key_decryption_nonce: locked.key_decryption_nonce,
+        kek_encrypted_key: locked.kek_encrypted_key,
+        kek_key_decryption_nonce: locked.kek_key_decryption_nonce,
+    })
 }
 
 #[frb(sync)]
 pub fn ensure_collection_key_shareable(
     session: &Session,
+    collection_id: i64,
     collection_key: Vec<u8>,
     encrypted_name: Option<String>,
     name_decryption_nonce: Option<String>,
@@ -51,39 +111,62 @@ pub fn ensure_collection_key_shareable(
     Ok(ente_collections::ensure_collection_key_shareable(
         session.as_ref(),
         ShareableCollection {
+            id: collection_id,
             key: &key(&collection_key)?,
             encrypted_name: encrypted_name.as_deref(),
             name_decryption_nonce: name_decryption_nonce.as_deref(),
         },
     )?)
+}
+
+#[frb(non_opaque)]
+pub struct SealedCollectionKey {
+    pub encrypted_key: Option<String>,
+    pub pq_encrypted_key: Option<String>,
+}
+
+impl From<pq::SealedCopies> for SealedCollectionKey {
+    fn from(sealed: pq::SealedCopies) -> Self {
+        Self {
+            encrypted_key: sealed.classical,
+            pq_encrypted_key: sealed.pq,
+        }
+    }
 }
 
 #[frb(sync)]
 pub fn seal_collection_key(
     session: &Session,
+    collection_id: i64,
     collection_key: Vec<u8>,
     encrypted_name: Option<String>,
     name_decryption_nonce: Option<String>,
     recipient_public_key: String,
-) -> Result<String, CollectionsError> {
+    recipient_pq_public_key: Option<String>,
+) -> Result<SealedCollectionKey, CollectionsError> {
     Ok(ente_collections::seal_collection_key(
         session.as_ref(),
         ShareableCollection {
+            id: collection_id,
             key: &key(&collection_key)?,
             encrypted_name: encrypted_name.as_deref(),
             name_decryption_nonce: name_decryption_nonce.as_deref(),
         },
-        &recipient_public_key,
-    )?)
+        &pq::Recipient::new(&recipient_public_key, recipient_pq_public_key.as_deref())?,
+    )?
+    .into())
 }
 
 #[frb(sync)]
 pub fn seal_collection_key_for_self(
     session: &Session,
+    collection_id: i64,
     collection_key: Vec<u8>,
-) -> Result<String, CollectionsError> {
+) -> Result<SealedCollectionKey, CollectionsError> {
     Ok(ente_collections::seal_collection_key_for_self(
         session.as_ref(),
+        collection_id,
         &key(&collection_key)?,
-    )?)
+    )?
+    .into())
 }

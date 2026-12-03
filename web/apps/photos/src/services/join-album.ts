@@ -6,8 +6,11 @@ import {
 } from "ente-base/join-album";
 import log from "ente-base/log";
 import { apiURL } from "ente-base/origins";
-import { sealCollectionKeyForSelf } from "ente-photos-wasm";
-import { ensureAuthenticatedSession } from "./authenticated-session";
+import {
+    sealCollectionKeyForSelf,
+    type SealedCollectionKey,
+} from "ente-photos-wasm";
+import { ensureAuthenticatedSessionForSync } from "./authenticated-session";
 
 // libsodium secretbox keys are 32 bytes.
 const collectionKeyBytes = 32;
@@ -15,7 +18,7 @@ const collectionKeyBytes = 32;
 const joinPublicAlbum = async (
     accessToken: string,
     collectionID: number,
-    encryptedKey: string,
+    sealedKey: SealedCollectionKey,
     accessTokenJWT?: string,
 ): Promise<void> => {
     const authHeaders = await authenticatedRequestHeaders();
@@ -31,7 +34,7 @@ const joinPublicAlbum = async (
     const response = await fetch(url, {
         method: "POST",
         headers,
-        body: JSON.stringify({ collectionID, encryptedKey }),
+        body: JSON.stringify({ collectionID, ...sealedKey }),
     });
 
     ensureOk(response);
@@ -54,15 +57,16 @@ export const processPendingAlbumJoin = async (): Promise<number | null> => {
             return null;
         }
 
-        const encryptedKey = await sealCollectionKeyForSelf(
-            await ensureAuthenticatedSession(),
+        const sealedKey = await sealCollectionKeyForSelf(
+            await ensureAuthenticatedSessionForSync(),
+            collectionID,
             context.collectionKey,
         );
 
         await joinPublicAlbum(
             context.accessToken,
             collectionID,
-            encryptedKey,
+            sealedKey,
             context.accessTokenJWT,
         );
 

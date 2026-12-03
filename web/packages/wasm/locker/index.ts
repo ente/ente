@@ -5,7 +5,9 @@ import type {
     EncryptedBlob,
     EncryptedBox,
     OpenSessionInput,
+    SealedFileLinkSecret,
     Session,
+    StoredCollectionKey,
     WrappedRootContactKey,
 } from "./pkg/ente_locker_wasm";
 
@@ -19,18 +21,21 @@ export const openSession = async (input: OpenSessionInput): Promise<Session> =>
 export const recoveryKeyMnemonic = async (session: Session) =>
     (await wasm()).authRecoveryKeyMnemonic(session);
 
+export const loadPqKey = async (session: Session, saved: string) =>
+    (await wasm()).loadPqKey(session, saved);
+
+export const requestPqKey = async (session: Session) =>
+    (await wasm()).requestPqKey(session);
+
 export const openCollectionKey = async (
     session: Session,
-    ownerID: number,
-    encryptedKey: string,
-    keyDecryptionNonce?: string,
-) =>
-    (await wasm()).collectionsOpenKey(
-        session,
-        BigInt(ownerID),
-        encryptedKey,
-        keyDecryptionNonce,
-    );
+    stored: StoredCollectionKey,
+) => (await wasm()).collectionsOpenKey(session, stored);
+
+export const lockCollectionKey = async (
+    session: Session,
+    collectionKey: string,
+) => (await wasm()).collectionsLockKey(session, collectionKey);
 
 export const contactsGetDiff = async (
     session: Session,
@@ -58,14 +63,19 @@ export const contactsGetProfilePicture = async (
         contactID,
     );
 
-export const prepareFileLink = async (session: Session, fileKeyB64: string) => {
+export const prepareFileLink = async (
+    session: Session,
+    fileID: number,
+    fileKeyB64: string,
+) => {
     const worker = new Worker(new URL("file-link.worker.ts", import.meta.url));
     const RemoteWorker = wrap<typeof FileLinkWorker>(worker);
     const remote = await workerReady(worker, new RemoteWorker());
     try {
         const payload = await remote.prepareFileLinkPayload(fileKeyB64);
-        const encryptedShareKey = (await wasm()).lockerSealFileLinkSecret(
+        const sealed = (await wasm()).lockerSealFileLinkSecret(
             session,
+            BigInt(fileID),
             payload.fragment,
         );
         return {
@@ -76,7 +86,7 @@ export const prepareFileLink = async (session: Session, fileKeyB64: string) => {
                 kdfNonce: payload.kdfNonce,
                 kdfMemLimit: payload.kdfMemLimit,
                 kdfOpsLimit: payload.kdfOpsLimit,
-                encryptedShareKey,
+                ...sealed,
             },
         };
     } finally {
@@ -86,8 +96,9 @@ export const prepareFileLink = async (session: Session, fileKeyB64: string) => {
 
 export const openFileLinkSecret = async (
     session: Session,
-    encryptedShareKey: string,
-) => (await wasm()).lockerOpenFileLinkSecret(session, encryptedShareKey);
+    fileID: number,
+    sealed: SealedFileLinkSecret,
+) => (await wasm()).lockerOpenFileLinkSecret(session, BigInt(fileID), sealed);
 
 export const generateKey = async () => (await wasm()).cryptoGenerateKey();
 
@@ -126,17 +137,21 @@ export const decryptMetadataJSON = async (
 
 export const sealCollectionKey = async (
     session: Session,
+    collectionID: number,
     collectionKey: string,
     encryptedName: string | undefined,
     nameDecryptionNonce: string | undefined,
     recipientPublicKey: string,
+    recipientPqPublicKey: string | undefined,
 ) =>
     (await wasm()).collectionsSealKey(
         session,
+        BigInt(collectionID),
         collectionKey,
         encryptedName,
         nameDecryptionNonce,
         recipientPublicKey,
+        recipientPqPublicKey,
     );
 
 export const md5Base64 = async (data: Uint8Array) =>

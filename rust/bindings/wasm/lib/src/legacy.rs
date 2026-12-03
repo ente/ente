@@ -1,8 +1,6 @@
-use ente_accounts::auth;
-use ente_core::b64;
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen as swb;
-use tsify::Tsify;
+use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
 
 use crate::session::Session;
@@ -11,6 +9,10 @@ use crate::session::Session;
 pub enum Error {
     #[error(transparent)]
     Legacy(#[from] ente_legacy::Error),
+    #[error(transparent)]
+    Accounts(#[from] ente_accounts::Error),
+    #[error(transparent)]
+    Input(#[from] tsify::Error),
     #[error(transparent)]
     Serde(#[from] swb::Error),
 }
@@ -185,30 +187,57 @@ pub async fn legacy_get_info(session: &Session) -> Result<<LegacyInfo as Tsify>:
         .map_err(Into::into)
 }
 
-#[wasm_bindgen(js_name = legacyPublicKey)]
-pub async fn legacy_public_key(session: &Session, email: String) -> Result<Option<String>, Error> {
-    ente_legacy::public_key(session.inner(), &email)
-        .await
-        .map_err(Into::into)
+#[derive(Serialize, Deserialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyPublicKeys {
+    public_key: String,
+    #[tsify(optional)]
+    pq_public_key: Option<String>,
+}
+
+#[wasm_bindgen(js_name = legacyPublicKeys)]
+pub async fn legacy_public_keys(
+    session: &Session,
+    email: String,
+) -> Result<Option<<LegacyPublicKeys as Tsify>::JsType>, Error> {
+    Ok(ente_legacy::public_keys(session.inner(), &email)
+        .await?
+        .map(|keys| {
+            LegacyPublicKeys {
+                public_key: keys.public_key,
+                pq_public_key: keys.pq_public_key,
+            }
+            .into_js()
+        })
+        .transpose()?)
 }
 
 #[wasm_bindgen(js_name = legacyVerificationID)]
-pub fn legacy_verification_id(public_key_b64: String) -> Result<String, Error> {
-    let public_key = b64::decode(&public_key_b64).map_err(ente_legacy::Error::from)?;
-    Ok(auth::verification_id(&public_key).map_err(ente_legacy::Error::from)?)
+pub fn legacy_verification_id(
+    public_key: &str,
+    pq_public_key: Option<String>,
+) -> Result<String, Error> {
+    Ok(ente_accounts::pq::verification_id(
+        public_key,
+        pq_public_key.as_deref(),
+    )?)
 }
 
 #[wasm_bindgen(js_name = legacyAddContact)]
 pub async fn legacy_add_contact(
     session: &Session,
     email: String,
-    public_key: String,
+    public_keys: Ts<LegacyPublicKeys>,
     recovery_notice_in_days: Option<i32>,
 ) -> Result<(), Error> {
+    let public_keys = public_keys.to_rust()?;
     ente_legacy::add_contact(
         session.inner(),
         &email,
-        &public_key,
+        &ente_legacy::LegacyPublicKeys {
+            public_key: public_keys.public_key,
+            pq_public_key: public_keys.pq_public_key,
+        },
         recovery_notice_in_days,
     )
     .await

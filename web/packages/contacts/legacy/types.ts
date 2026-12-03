@@ -38,14 +38,25 @@ export interface LegacySuggestedUser {
     email: string;
 }
 
+export interface LegacyPublicKeys {
+    publicKey: string;
+    pqPublicKey?: string;
+}
+
 export interface LegacyModule<Session> {
     getInfo: (session: Session) => Promise<LegacyInfo>;
-    publicKey: (session: Session, email: string) => Promise<string | undefined>;
-    verificationID: (publicKeyB64: string) => Promise<string>;
+    publicKeys: (
+        session: Session,
+        email: string,
+    ) => Promise<LegacyPublicKeys | undefined>;
+    verificationID: (
+        publicKey: string,
+        pqPublicKey?: string,
+    ) => Promise<string>;
     addContact: (
         session: Session,
         email: string,
-        publicKey: string,
+        publicKeys: LegacyPublicKeys,
         recoveryNoticeInDays?: number,
     ) => Promise<void>;
     updateContact: (

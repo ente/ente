@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:locker/models/file_type.dart';
 import 'package:locker/services/collections/models/collection.dart';
 import 'package:locker/services/collections/models/public_url.dart';
+import 'package:locker/services/configuration.dart';
 import 'package:locker/services/files/sync/models/file.dart';
 import 'package:locker/utils/crypto_helper.dart';
 import 'package:path/path.dart';
@@ -34,10 +35,16 @@ class LockerDB extends EnteBaseDatabase {
   static const int _collectionPayloadVersion = 1;
   static const int _filePayloadVersion = 1;
   static const int _trashPayloadVersion = 1;
-  static const int _databaseVersion = 3;
+  static const int _databaseVersion = 4;
+  static const _kekAndPqKeyColumns = [
+    'kek_encrypted_key',
+    'kek_key_decryption_nonce',
+    'pq_encrypted_key',
+    'pq_wrapped_encrypted_key',
+  ];
 
   static final List<Future<void> Function(DatabaseExecutor)> _migrationScripts =
-      [_createOfflineFilesTable, _refetchCollections];
+      [_createOfflineFilesTable, _refetchCollections, _addKekAndPqKeys];
 
   static Future<void> _refetchCollections(DatabaseExecutor db) async {
     await db.delete(
@@ -45,6 +52,14 @@ class LockerDB extends EnteBaseDatabase {
       where: 'key = ?',
       whereArgs: ['collection_sync_time'],
     );
+  }
+
+  static Future<void> _addKekAndPqKeys(DatabaseExecutor db) async {
+    for (final column in _kekAndPqKeyColumns) {
+      await db.execute(
+        'ALTER TABLE $_collectionsTable ADD COLUMN $column TEXT',
+      );
+    }
   }
 
   Future<void> init() async {
@@ -124,7 +139,8 @@ class LockerDB extends EnteBaseDatabase {
         key_decryption_nonce TEXT,
         payload_encrypted_data TEXT NOT NULL,
         payload_decryption_nonce TEXT NOT NULL,
-        payload_version INTEGER DEFAULT $_collectionPayloadVersion
+        payload_version INTEGER DEFAULT $_collectionPayloadVersion,
+        ${_kekAndPqKeyColumns.map((column) => '$column TEXT').join(', ')}
       )
     ''');
 
@@ -324,6 +340,16 @@ class LockerDB extends EnteBaseDatabase {
     final batch = _db.batch();
 
     for (final collection in collections) {
+      if (collection.isDeleted &&
+          collection.owner.id != Configuration.instance.getUserID()) {
+        batch.update(
+          _collectionsTable,
+          {'is_deleted': 1, 'updation_time': collection.updationTime},
+          where: 'id = ?',
+          whereArgs: [collection.id],
+        );
+        continue;
+      }
       batch.delete(
         _collectionsTable,
         where: 'id = ?',
@@ -664,6 +690,10 @@ class LockerDB extends EnteBaseDatabase {
       'is_deleted': collection.isDeleted ? 1 : 0,
       'encrypted_key': collection.encryptedKey,
       'key_decryption_nonce': collection.keyDecryptionNonce,
+      'kek_encrypted_key': collection.kekEncryptedKey,
+      'kek_key_decryption_nonce': collection.kekKeyDecryptionNonce,
+      'pq_encrypted_key': collection.pqEncryptedKey,
+      'pq_wrapped_encrypted_key': collection.pqWrappedEncryptedKey,
       'payload_encrypted_data': CryptoUtil.bin2base64(
         encryptedPayload.encryptedData!,
       ),
@@ -724,7 +754,7 @@ class LockerDB extends EnteBaseDatabase {
     final collection = Collection(
       map['id'] as int,
       owner,
-      map['encrypted_key'] as String,
+      map['encrypted_key'] as String?,
       map['key_decryption_nonce'] as String?,
       payload['name'] as String?,
       payload['encrypted_name'] as String?,
@@ -735,6 +765,10 @@ class LockerDB extends EnteBaseDatabase {
       publicURLs,
       map['updation_time'] as int,
       isDeleted: (map['is_deleted'] as int? ?? 0) == 1,
+      kekEncryptedKey: map['kek_encrypted_key'] as String?,
+      kekKeyDecryptionNonce: map['kek_key_decryption_nonce'] as String?,
+      pqEncryptedKey: map['pq_encrypted_key'] as String?,
+      pqWrappedEncryptedKey: map['pq_wrapped_encrypted_key'] as String?,
     );
 
     collection.decryptedPath = payload['decrypted_path'] as String?;
@@ -790,16 +824,11 @@ class LockerDB extends EnteBaseDatabase {
   }
 
   Uint8List _getCollectionKeyFromRow(Map<String, dynamic> map) {
-    final encryptedKey = map['encrypted_key'] as String?;
-    if (encryptedKey == null) {
-      throw Exception('Invalid collections row: missing encrypted key');
-    }
-
     final owner = User(id: map['owner_id'] as int, email: '');
     final collection = Collection(
       map['id'] as int,
       owner,
-      encryptedKey,
+      map['encrypted_key'] as String?,
       map['key_decryption_nonce'] as String?,
       null,
       null,
@@ -810,6 +839,10 @@ class LockerDB extends EnteBaseDatabase {
       <PublicURL>[],
       map['updation_time'] as int? ?? 0,
       isDeleted: (map['is_deleted'] as int? ?? 0) == 1,
+      kekEncryptedKey: map['kek_encrypted_key'] as String?,
+      kekKeyDecryptionNonce: map['kek_key_decryption_nonce'] as String?,
+      pqEncryptedKey: map['pq_encrypted_key'] as String?,
+      pqWrappedEncryptedKey: map['pq_wrapped_encrypted_key'] as String?,
     );
     return CryptoHelper.instance.getCollectionKey(collection);
   }

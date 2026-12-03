@@ -5,7 +5,9 @@ import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/configuration.dart";
+import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/services/account/user_service.dart";
+import "package:photos/services/authenticated_session.dart";
 import "package:photos/src/rust/third_party/ente_frb_lib/recovery.dart"
     as recovery;
 import 'package:photos/ui/components/buttons/button_widget.dart';
@@ -17,7 +19,7 @@ Future<void> showVerifyIdentitySheet(
   required bool self,
   String email = '',
   String? title,
-  Future<String?> Function(String)? lookupPublicKey,
+  Future<PublicKeys?> Function(String)? lookupPublicKey,
 }) {
   return showBottomSheetComponent<void>(
     context: context,
@@ -34,7 +36,7 @@ Future<void> showVerifyIdentitySheet(
 
 class _VerifyIdentitySheetContent extends StatefulWidget {
   final String email;
-  final Future<String?> Function(String)? lookupPublicKey;
+  final Future<PublicKeys?> Function(String)? lookupPublicKey;
 
   final bool self;
 
@@ -55,7 +57,7 @@ class _VerifyIdentitySheetContent extends StatefulWidget {
 
 class _VerifyIdentitySheetContentState
     extends State<_VerifyIdentitySheetContent> {
-  late final _publicKey = _getPublicKey();
+  late final _verificationIDs = _getVerificationIDs();
 
   @override
   Widget build(BuildContext context) {
@@ -68,12 +70,12 @@ class _VerifyIdentitySheetContentState
 
     final colors = context.componentColors;
 
-    return FutureBuilder<String>(
-      future: _publicKey,
+    return FutureBuilder<({String id, String classicalID})>(
+      future: _verificationIDs,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          final publicKey = snapshot.data!;
-          if (publicKey.isEmpty) {
+          final verificationIDs = snapshot.data!;
+          if (verificationIDs.id.isEmpty) {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -105,8 +107,23 @@ class _VerifyIdentitySheetContentState
                 style: TextStyles.body.copyWith(color: colors.textLight),
               ),
               const SizedBox(height: 20),
-              _verificationIDSheetWidget(context, publicKey),
+              _verificationIDSheetWidget(context, verificationIDs.id),
               const SizedBox(height: 20),
+              if (verificationIDs.classicalID != verificationIDs.id) ...[
+                Text(
+                  context.strings.onOlderApps,
+                  style: TextStyles.mini.copyWith(color: colors.textLight),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  verificationIDs.classicalID,
+                  style: TextStyles.mini.copyWith(
+                    color: colors.textLight,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
               Text(
                 bottomText,
                 style: TextStyles.body.copyWith(color: colors.textLight),
@@ -127,17 +144,32 @@ class _VerifyIdentitySheetContentState
     );
   }
 
-  Future<String> _getPublicKey() async {
+  Future<({String id, String classicalID})> _getVerificationIDs() async {
     if (widget.self) {
-      return Configuration.instance.getKeyAttributes()!.publicKey;
+      return (
+        id: recovery.ownVerificationId(session: authenticatedSession()),
+        classicalID: recovery.verificationId(
+          publicKey: Configuration.instance.getKeyAttributes()!.publicKey,
+        ),
+      );
     }
     final lookup = widget.lookupPublicKey ?? UserService.instance.getPublicKey;
-    return await lookup(widget.email) ?? "";
+    final keys = await lookup(widget.email);
+    if (keys == null) return (id: "", classicalID: "");
+    return (
+      id: recovery.verificationId(
+        publicKey: keys.publicKey,
+        pqPublicKey: keys.pqPublicKey,
+      ),
+      classicalID: recovery.verificationId(publicKey: keys.publicKey),
+    );
   }
 
-  Widget _verificationIDSheetWidget(BuildContext context, String publicKey) {
+  Widget _verificationIDSheetWidget(
+    BuildContext context,
+    String verificationID,
+  ) {
     final colors = context.componentColors;
-    final String verificationID = recovery.verificationId(publicKey: publicKey);
 
     return GestureDetector(
       onTap: () => _shareVerificationID(context, verificationID),
