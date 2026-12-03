@@ -445,13 +445,13 @@ const UploadButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
             },
             ...theme.applyStyles("dark", {
                 color: "#fff",
-                bgcolor: "#1F1F1F",
+                bgcolor: "#2B2B2B",
                 border: "1px solid rgba(255, 255, 255, 0.12)",
                 boxShadow: "0 8px 24px rgba(0, 0, 0, 0.5)",
-                "&:hover": { bgcolor: "#2A2A2A" },
+                "&:hover": { bgcolor: "#353535" },
                 "&.Mui-disabled": {
                     opacity: 1,
-                    bgcolor: "#1F1F1F",
+                    bgcolor: "#2B2B2B",
                     color: "rgba(255, 255, 255, 0.38)",
                 },
             }),
