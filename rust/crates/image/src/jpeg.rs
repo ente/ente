@@ -9,7 +9,7 @@ use zune_jpeg::{
 
 use crate::{
     BoundedDecodeOptions, BoundedDecodedImage, Dimensions, ImageError, ImageInput, ImageResult,
-    bounded::{MAX_SOURCE_PIXELS, oriented_output, target_dimensions, too_large},
+    bounded::{MAX_SOURCE_PIXELS, Placement, oriented_output, target_dimensions, too_large},
     color_management::IccConverter,
     resample::Downsampler,
 };
@@ -24,10 +24,19 @@ const HEADER_PARSING_BYTES: u64 = 16 * 1024 * 1024;
 const DECODER_BYTES: u64 = 1024 * 1024;
 const DECODER_BYTES_PER_COLUMN: u64 = 1024;
 const METADATA_COPIES: u64 = 16;
+const MARKER_SEARCH_CHUNK: usize = 64;
+const MAX_RESTART_MARKERS: usize = u16::MAX as usize / 8 + 1;
 
+#[derive(Clone, Copy)]
 struct ScanHeader {
     components: u8,
     end: usize,
+}
+
+struct Scan {
+    header: ScanHeader,
+    data_end: usize,
+    restarts: Vec<usize>,
 }
 
 pub(crate) fn decode(
@@ -36,8 +45,8 @@ pub(crate) fn decode(
 ) -> ImageResult<BoundedDecodedImage> {
     match input {
         ImageInput::Bytes(bytes) => {
-            let scan = first_scan(bytes)?;
-            let end = scan_data_end(bytes, &scan)?;
+            let scan = read_scan(bytes)?;
+            let end = scan.data_end;
             if bytes[end..].starts_with(END_OF_IMAGE) {
                 return decode_bytes(&bytes[..end + END_OF_IMAGE.len()], &scan, 0, options);
             }
@@ -55,8 +64,8 @@ pub(crate) fn decode(
             file.take(length)
                 .read_to_end(&mut bytes)
                 .map_err(read_error)?;
-            let scan = first_scan(&bytes)?;
-            bytes.truncate(scan_data_end(&bytes, &scan)?);
+            let scan = read_scan(&bytes)?;
+            bytes.truncate(scan.data_end);
             bytes.extend_from_slice(END_OF_IMAGE);
             decode_bytes(&bytes, &scan, bytes.capacity() as u64, options)
         }
@@ -79,35 +88,70 @@ fn first_scan(bytes: &[u8]) -> ImageResult<ScanHeader> {
     next_scan(bytes, START_OF_IMAGE.len()).ok_or_else(|| unsupported("malformed header segments"))
 }
 
-fn scan_data_end(bytes: &[u8], scan: &ScanHeader) -> ImageResult<usize> {
-    let end = bytes
-        .get(scan.end..)
-        .and_then(|data| {
-            data.windows(2)
-                .position(|pair| pair[0] == 0xff && !matches!(pair[1], 0x00 | 0xd0..=0xd7 | 0xff))
-        })
-        .map_or(bytes.len(), |position| scan.end + position);
-    if next_scan(bytes, end).is_some() {
+fn read_scan(bytes: &[u8]) -> ImageResult<Scan> {
+    scan_data(bytes, first_scan(bytes)?)
+}
+
+fn scan_data(bytes: &[u8], header: ScanHeader) -> ImageResult<Scan> {
+    let (data_end, restarts) = entropy_data(bytes, header.end);
+    if next_scan(bytes, data_end).is_some() {
         return Err(unsupported("more than one scan"));
     }
-    Ok(end)
+    Ok(Scan {
+        header,
+        data_end,
+        restarts,
+    })
+}
+
+fn entropy_data(bytes: &[u8], mut position: usize) -> (usize, Vec<usize>) {
+    let mut restarts = Vec::new();
+    while let Some(marker) = next_marker_prefix(bytes, position) {
+        match bytes.get(marker + 1) {
+            None => break,
+            Some(0xd0..=0xd7) if restarts.len() < MAX_RESTART_MARKERS => restarts.push(marker),
+            Some(0x00 | 0xd0..=0xd7 | 0xff) => {}
+            Some(_) => return (marker, restarts),
+        }
+        position = marker + 1;
+    }
+    (bytes.len(), restarts)
+}
+
+fn next_marker_prefix(bytes: &[u8], from: usize) -> Option<usize> {
+    let rest = bytes.get(from..)?;
+    let skipped = rest
+        .as_chunks::<MARKER_SEARCH_CHUNK>()
+        .0
+        .iter()
+        .take_while(|chunk| {
+            !chunk
+                .iter()
+                .fold(false, |found, &byte| found | (byte == 0xff))
+        })
+        .count()
+        * MARKER_SEARCH_CHUNK;
+    rest[skipped..]
+        .iter()
+        .position(|&byte| byte == 0xff)
+        .map(|position| from + skipped + position)
 }
 
 fn decode_bytes(
     bytes: &[u8],
-    scan: &ScanHeader,
+    scan: &Scan,
     owned_input_bytes: u64,
     options: BoundedDecodeOptions,
 ) -> ImageResult<BoundedDecodedImage> {
     let retained_bytes = owned_input_bytes
-        .saturating_add(METADATA_COPIES.saturating_mul(scan.end as u64))
+        .saturating_add(METADATA_COPIES.saturating_mul(scan.header.end as u64))
         .saturating_add(HEADER_PARSING_BYTES);
     if retained_bytes > options.max_memory_bytes {
         return Err(too_large());
     }
     let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), decoder_options());
     decoder.decode_headers().map_err(jpeg_error)?;
-    if decoder.inner_reader().position().ok() != Some(scan.end as u64) {
+    if decoder.inner_reader().position().ok() != Some(scan.header.end as u64) {
         return Err(unsupported("malformed header segments"));
     }
     let info = decoder
@@ -116,7 +160,7 @@ fn decode_bytes(
     if !info.sof.is_sequential_dct() {
         return Err(unsupported(&format!("{:?}", info.sof)));
     }
-    if scan.components != info.components {
+    if scan.header.components != info.components {
         return Err(unsupported("components are in separate scans"));
     }
     let source = Dimensions {
@@ -149,16 +193,20 @@ fn decode_bytes(
         .and_then(|exif| Orientation::from_exif_chunk(exif))
         .unwrap_or(Orientation::NoTransforms);
     let profile = decoder.icc_profile();
+    let placement = Placement::new(orientation);
     if let Some(rgb) = bands::decode(
         bytes,
         scan,
         &source,
-        &target,
+        bands::Output {
+            dimensions: &target,
+            placement,
+        },
         color,
         profile.as_deref(),
         options.max_memory_bytes - required,
     ) {
-        return oriented_output(rgb, source, target, orientation);
+        return Ok(placement.image(rgb, &source, &target));
     }
     let downscaled_rgb = color == ColorSpace::RGB && target != source;
     let mut row_converter = IccConverter::new(profile.as_deref().filter(|_| !downscaled_rgb));
@@ -1007,16 +1055,14 @@ mod tests {
             components: 3,
             end: 0,
         };
+        let data_end = |bytes: &[u8], header| scan_data(bytes, header).map(|scan| scan.data_end);
         let data = b"\x12\xff\x00\x34\xff\xd3\x56\xff\xff\xd9\xff\xe1";
-        assert_eq!(scan_data_end(data, &scan).unwrap(), 8);
-        assert_eq!(scan_data_end(b"\x12\x34\xff", &scan).unwrap(), 3);
-        assert_eq!(scan_data_end(b"\x12\x34", &scan).unwrap(), 2);
+        assert_eq!(data_end(data, scan).unwrap(), 8);
+        assert_eq!(data_end(b"\x12\x34\xff", scan).unwrap(), 3);
+        assert_eq!(data_end(b"\x12\x34", scan).unwrap(), 2);
+        assert_eq!(data_end(b"\x12\xff\xe1\0\x04ab\xff\xd9", scan).unwrap(), 1);
         assert_eq!(
-            scan_data_end(b"\x12\xff\xe1\0\x04ab\xff\xd9", &scan).unwrap(),
-            1
-        );
-        assert_eq!(
-            scan_data_end(b"\x12\xff\xe1\0\x04ab\x99\xff\xda\0\x08\x01", &scan).unwrap(),
+            data_end(b"\x12\xff\xe1\0\x04ab\x99\xff\xda\0\x08\x01", scan).unwrap(),
             1
         );
         for later_scan in [
@@ -1024,7 +1070,7 @@ mod tests {
             b"\x12\xff\xe1\0\x04ab\xff\xff\xda\0\x08\x01\x01\0\0\x3f\0",
         ] {
             assert!(matches!(
-                scan_data_end(later_scan, &scan),
+                data_end(later_scan, scan),
                 Err(ImageError::Decode(message)) if message.contains("more than one scan")
             ));
         }
@@ -1032,7 +1078,66 @@ mod tests {
             components: 3,
             end: 9,
         };
-        assert_eq!(scan_data_end(b"\xff\xd8", &beyond).unwrap(), 2);
+        assert_eq!(data_end(b"\xff\xd8", beyond).unwrap(), 2);
+    }
+
+    #[test]
+    fn entropy_data_matches_a_byte_by_byte_scan() {
+        const SPECIAL: [u8; 8] = [0xff, 0x00, 0xd0, 0xd7, 0xd9, 0xe1, 0x12, 0xfe];
+        let mut state = 7u32;
+        let mut random = move || {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (state >> 16) as u8
+        };
+        for length in [0, 1, 2, 63, 64, 65, 128, 129, 1000] {
+            for density in [0, 4, 64, 255] {
+                let bytes = (0..length)
+                    .map(|_| {
+                        if random() < density {
+                            SPECIAL[usize::from(random() % 8)]
+                        } else {
+                            random() % 0xff
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                for start in [0, 1, 5, 70] {
+                    let end = bytes
+                        .get(start..)
+                        .and_then(|data| {
+                            data.windows(2).position(|pair| {
+                                pair[0] == 0xff && !matches!(pair[1], 0x00 | 0xd0..=0xd7 | 0xff)
+                            })
+                        })
+                        .map_or(bytes.len(), |position| start + position);
+                    let restarts = (start..end)
+                        .filter(|&index| {
+                            bytes[index] == 0xff
+                                && matches!(bytes.get(index + 1), Some(0xd0..=0xd7))
+                        })
+                        .collect::<Vec<_>>();
+                    assert_eq!(
+                        entropy_data(&bytes, start),
+                        (end, restarts),
+                        "{length} bytes, density {density}, from {start}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn restart_positions_are_capped() {
+        let mut bytes = (0..2 * MAX_RESTART_MARKERS)
+            .flat_map(|index| [0xff, 0xd0 + (index % 8) as u8])
+            .collect::<Vec<_>>();
+        bytes.extend_from_slice(END_OF_IMAGE);
+        let (end, restarts) = entropy_data(&bytes, 0);
+        assert_eq!(end, bytes.len() - END_OF_IMAGE.len());
+        assert_eq!(restarts.len(), MAX_RESTART_MARKERS);
+        assert_eq!(
+            restarts[MAX_RESTART_MARKERS - 1],
+            2 * (MAX_RESTART_MARKERS - 1)
+        );
     }
 
     #[test]
