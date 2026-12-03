@@ -13,7 +13,7 @@ ente-ensu = { workspace = true, features = ["transcription"] }
 ente-ensu-crypto.workspace = true
 keyring = { workspace = true, features = ["apple-native", "windows-native", "linux-native-sync-persistent", "crypto-rust"] }
 log.workspace = true
-notify = "8.2.0"
+notify = "9.0.0"
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.12.1", features = [] }
