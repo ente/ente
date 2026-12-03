@@ -1,0 +1,1 @@
+- Messages about the downloaded Discover data now call it machine learning data, since `photos similar list` uses it too.

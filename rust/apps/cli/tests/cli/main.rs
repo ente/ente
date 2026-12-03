@@ -1212,3 +1212,5 @@ mod museum;
 mod paste;
 
 mod people;
+
+mod similar;

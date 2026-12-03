@@ -110,6 +110,10 @@ impl Slot {
         operation(vecdb).map_err(Into::into)
     }
 
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub(super) fn is_open(&self) -> bool {
         self.read_handle().as_ref().is_some_and(is_live)
     }

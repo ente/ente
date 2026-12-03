@@ -1,0 +1,1 @@
+- Find groups of photos that look alike with `photos similar list`, as Similar images in the Ente Photos app does.

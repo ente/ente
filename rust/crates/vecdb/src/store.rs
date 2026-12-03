@@ -849,6 +849,7 @@ impl VecDb {
             if let Some(cap) = max_distance {
                 let keep = matches.partition_point(|entry| entry.distance <= cap);
                 matches.truncate(keep);
+                matches.shrink_to_fit();
             }
             results.push(KeyMatches {
                 key: key.clone(),

@@ -6,7 +6,10 @@ use clap::{
 };
 use clap_complete::Shell;
 use ente_location::Coordinate;
-use ente_photos::discover::{CATEGORIES, Category};
+use ente_photos::{
+    discover::{CATEGORIES, Category},
+    similar_images::{DEFAULT_DISTANCE, DISTANCE_RANGE},
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Parser)]
@@ -492,6 +495,18 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: DiscoverCommand,
     },
+    #[command(about = "Find photos that look alike")]
+    Similar {
+        #[arg(
+            long,
+            global = true,
+            value_name = "ALBUM",
+            help = "Limit to an album ID or exact name"
+        )]
+        album: Option<String>,
+        #[command(subcommand)]
+        command: SimilarCommand,
+    },
 }
 
 #[derive(Args)]
@@ -870,7 +885,7 @@ pub enum PlaceCommand {
 const PERSON_HELP: &str = "Refreshes people and file metadata first; --offline reads previously synced data.
 Lists the people saved in Ente Photos with the most files first, including hidden and ignored people.
 Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and Discover data synced to this device are removed.
+when it is off, the people and machine learning data synced to this device are removed.
 A person's files are the photos and videos you assigned to them in Ente Photos, including files in hidden albums.
 People with none of their files in the selected albums are left out.
 With --json, returns an array. Fields: id, name (strings); hidden (boolean); fileCount (integer).
@@ -886,14 +901,14 @@ pub enum PersonCommand {
     List(ListArgs),
 }
 
-const DISCOVER_HELP: &str = "Refreshes Discover data and file metadata first; --offline reads previously synced data.
+const DISCOVER_HELP: &str = "Refreshes machine learning data and file metadata first; --offline reads previously synced data.
 Lists the Discover categories that have files, with the most files first, as the Discover section of the Ente Photos app groups them.
 Uses the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
 Covers your own files, including files in hidden albums; files others share with you are not included.
 Some categories leave out videos, as in the app.
 Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and Discover data synced to this device are removed.
-Files whose Discover data could not be downloaded make the list incomplete; later runs try them again.
+when it is off, the people and machine learning data synced to this device are removed.
+Files whose machine learning data could not be downloaded make the list incomplete; later runs try them again.
 With --json, returns an array. Fields: name (string); fileCount (integer).
 
 Examples:
@@ -905,6 +920,81 @@ pub enum DiscoverCommand {
     #[command(about = "List Discover categories and how many files each one has")]
     #[command(after_long_help = DISCOVER_HELP)]
     List(ListArgs),
+}
+
+const SIMILAR_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
+Groups photos that look alike, as Similar images in the Ente Photos app does.
+Uses the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
+Covers your own photos, not videos, and leaves out any photo that is in a hidden album, as the app does; --album with a hidden album lists nothing.
+Near-identical copies are grouped first, whoever is in them. Then each remaining photo, newest first, is grouped with the photos
+within --threshold of it that show the same people. Each photo is compared with its 100 closest matches among the photos covered.
+A group's distance is the largest distance from the photo it was formed around, and its tier comes from that distance:
+close up to 0.001, similar up to 0.02, related above that.
+Files in a group are listed favorites first, then largest first. With --album, your Favorites and hidden albums are refreshed too; --offline uses the last online run.
+Stops if the details of one of your albums cannot be read, because that album could be hidden.
+Requires machine learning to be on for your account in the Ente Photos app;
+when it is off, the people and machine learning data synced to this device are removed.
+Files whose machine learning data could not be downloaded make the list incomplete; later runs try them again.
+With --json, returns an array of groups. Fields: tier (close, similar or related); distance (number); sizeBytes (integer); files (array).
+Each file has id, name, createdAt (strings); sizeBytes (integer, null when unknown); favorite (boolean).
+
+Examples:
+  ente photos similar list
+  ente photos similar list --threshold 0.02 --sort recent";
+
+#[derive(Subcommand)]
+pub enum SimilarCommand {
+    #[command(about = "List groups of similar photos")]
+    #[command(after_long_help = SIMILAR_HELP)]
+    List(SimilarListArgs),
+}
+
+#[derive(Args)]
+pub struct SimilarListArgs {
+    #[arg(
+        long,
+        value_name = "DISTANCE",
+        default_value_t = DEFAULT_DISTANCE,
+        value_parser = similar_distance,
+        help = "Largest distance from the photo a group is formed around, from 0.01 to 0.15; lower values mean a closer match"
+    )]
+    pub threshold: f64,
+    #[arg(
+        long,
+        help = "Compare every pair of photos instead of using the faster approximate search"
+    )]
+    pub exact: bool,
+    #[arg(
+        long,
+        value_enum,
+        default_value_t = SimilarSort::Size,
+        help = "Order groups by total size, newest photo or number of photos"
+    )]
+    pub sort: SimilarSort,
+    #[command(flatten)]
+    pub list: ListArgs,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum SimilarSort {
+    Size,
+    Recent,
+    Count,
+}
+
+fn similar_distance(input: &str) -> Result<f64, String> {
+    let distance: f64 = input
+        .parse()
+        .map_err(|_| format!("{input:?} is not a number"))?;
+    if DISTANCE_RANGE.contains(&distance) {
+        Ok(distance)
+    } else {
+        Err(format!(
+            "choose a distance from {} to {}",
+            DISTANCE_RANGE.start(),
+            DISTANCE_RANGE.end()
+        ))
+    }
 }
 
 fn discover_category(name: String) -> Result<&'static Category, String> {

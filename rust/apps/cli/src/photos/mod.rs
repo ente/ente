@@ -5,6 +5,7 @@ pub mod ml;
 pub mod people;
 mod places;
 pub mod replica;
+mod similar;
 
 use std::{cmp::Ordering, io::Seek, path::Path};
 
@@ -23,7 +24,7 @@ use crate::{
     api,
     args::{
         AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType, Options,
-        PersonCommand, PhotosCommand, PlaceCommand,
+        PersonCommand, PhotosCommand, PlaceCommand, SimilarCommand,
     },
     core_db::SqliteResult,
     db, home,
@@ -66,11 +67,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         }
         bail!(
             "machine learning is off for this account; turn it on in the Ente Photos app under Settings > Machine learning to {}",
-            if ml_needed {
-                "use Discover"
-            } else {
-                "see people"
-            }
+            consent_purpose(&command)
         );
     }
     let mut db = db::open(&home.path, &account.db_key, !options.offline)?;
@@ -129,12 +126,34 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
             )
             .await
         }
+        PhotosCommand::Similar { album, command } => {
+            let Some(cache) = cache.as_mut() else {
+                unreachable!()
+            };
+            similar(
+                command,
+                album.as_deref(),
+                cache,
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
+        }
+    }
+}
+
+fn consent_purpose(command: &PhotosCommand) -> &'static str {
+    match command {
+        PhotosCommand::Similar { .. } => "find similar photos",
+        _ if needs_ml(command) => "use Discover",
+        _ => "see people",
     }
 }
 
 fn needs_ml(command: &PhotosCommand) -> bool {
     match command {
-        PhotosCommand::Discover { .. } => true,
+        PhotosCommand::Discover { .. } | PhotosCommand::Similar { .. } => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },
             ..
@@ -145,7 +164,7 @@ fn needs_ml(command: &PhotosCommand) -> bool {
 
 fn needs_people(command: &PhotosCommand) -> bool {
     match command {
-        PhotosCommand::Person { .. } => true,
+        PhotosCommand::Person { .. } | PhotosCommand::Similar { .. } => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },
             ..
@@ -453,6 +472,22 @@ async fn discover(
     incomplete |= ml::report_missing(missing, options);
     let DiscoverCommand::List(list) = command;
     discover::list(cache, replica, album_id, incomplete, &list, options.json)
+}
+
+async fn similar(
+    command: SimilarCommand,
+    album: Option<&str>,
+    cache: &mut ml::Cache,
+    session: &Session,
+    replica: &mut Replica<'_>,
+    options: &Options,
+) -> Result<()> {
+    let (album_id, incomplete) = sync_files(album, session, replica, options).await?;
+    let SimilarCommand::List(args) = command;
+    similar::list(
+        &args, album_id, incomplete, cache, session, replica, options,
+    )
+    .await
 }
 
 async fn place(

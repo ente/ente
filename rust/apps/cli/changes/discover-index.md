@@ -1,0 +1,1 @@
+- Discover now matches files using the same index as the Ente Photos app, so files close to a category's threshold are listed as the app lists them.
