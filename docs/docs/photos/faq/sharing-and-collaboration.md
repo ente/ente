@@ -78,7 +78,7 @@ Learn more: [Public links guide](/photos/features/sharing-and-collaboration/publ
 
 ### Why doesn't Links show all my public links? {#links-view-missing-albums}
 
-**Links** only lists quick links, the links you create by selecting photos. Albums you shared with a public link are listed with your shared albums instead:
+**Links** lists quick links, the links you create by selecting photos. On mobile, it also lists shared memory links. Albums you shared with a public link are listed with your shared albums instead:
 
 - **On mobile:** Open the Albums tab and tap **Shared**.
 - **On web/desktop:** Click **Albums** in the navigation rail and select the **Shared** group.

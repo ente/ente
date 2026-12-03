@@ -75,9 +75,9 @@ Alternatively, you can follow these manual steps:
 - **PlayStore, AppStore, F-Droid**: The stores handle updates based on your auto-update settings
 - **GitHub/Obtanium**: You'll get a notification to update and can download the latest APK
 
-**Desktop app:** Direct installs notify you when an update is available and can download and install it. If you installed Ente through Flatpak, update it through Flatpak or your software center.
+**Desktop app:** The macOS and Windows apps and the Linux AppImage can notify you about updates and install them. If you installed Ente through Flatpak or a Linux package (`.deb`, `.rpm`, or `.pacman`), update it through that package channel or install a newer package.
 
-To check a direct install right away, choose **Ente Photos > Check for Updates...** from the app's menu bar. If no update is offered, download the latest version from [ente.com/download/desktop](https://ente.com/download/desktop) and install it.
+To check an app with built-in updates right away, choose **Ente Photos > Check for Updates...** from the app's menu bar. If no update is offered, download the latest version from [ente.com/download/desktop](https://ente.com/download/desktop) and install it.
 
 Update the app on each device that needs it, using its existing distribution channel first. If uploads report that the upload API is no longer supported, follow the [specific troubleshooting steps](/photos/faq/troubleshooting#unsupported-upload-api).
 
