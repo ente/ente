@@ -6756,7 +6756,7 @@ mod tests {
         };
         let exact = db.search(&query, &exact_params).unwrap();
         drop(db);
-        assert!(snapshot_exists(&path));
+        let snapshot = fs::read(snapshot_path(&path)).unwrap();
         let verify = |db: &VecDb| {
             assert_eq!(db.len().unwrap(), 49);
             assert!(!db.contains("key-0").unwrap());
@@ -6778,6 +6778,7 @@ mod tests {
             approximate
         );
         drop(reader);
+        assert_eq!(fs::read(snapshot_path(&path)).unwrap(), snapshot);
         fs::remove_file(snapshot_path(&path)).unwrap();
         verify(&open_sealed(&path, &key));
     }
