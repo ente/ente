@@ -1,6 +1,6 @@
 use ente_image::{
     BoundedDecodeOptions, DecodedImage, ImageError, ImageInput, decode::decode_image_from_path,
-    decode_bounded,
+    decode_bounded, decode_bounded_opaque,
 };
 use ente_ml::face::thumbnail::{FaceBox, generate_face_thumbnails_from_path};
 use flutter_rust_bridge::frb;
@@ -62,12 +62,23 @@ impl RustRgbaImage {
 pub fn decode_to_rgba(
     image_path: String,
     max_side: u32,
+    max_memory_bytes: Option<u32>,
+    opaque_only: Option<bool>,
 ) -> Result<RustRgbaImage, RustImageDecodeError> {
-    let options = BoundedDecodeOptions {
+    let mut options = BoundedDecodeOptions {
         max_side,
         ..BoundedDecodeOptions::default()
     };
-    let decoded = decode_bounded(ImageInput::Path(&image_path), options)?.image;
+    if let Some(max_memory_bytes) = max_memory_bytes {
+        options.max_memory_bytes = u64::from(max_memory_bytes);
+    }
+    let input = ImageInput::Path(&image_path);
+    let decoded = if opaque_only.unwrap_or(false) {
+        decode_bounded_opaque(input, options)?
+    } else {
+        decode_bounded(input, options)?
+    }
+    .image;
     Ok(rgba_image(decoded))
 }
 

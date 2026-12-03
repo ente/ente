@@ -234,7 +234,8 @@ class MemoryVideoExporter {
         duckFade: musicDuckFade,
       );
     }
-    if (opening != null && files.first.fileType != FileType.video) {
+    final firstPhotoMotion = items.first.motion;
+    if (opening != null && firstPhotoMotion != null) {
       _throwIfCancelled();
       final frame = File("${File(outputPath).parent.path}/opening.png");
       scratchFiles.add(frame);
@@ -256,7 +257,12 @@ class MemoryVideoExporter {
           frame,
           width: frameWidth,
           height: frameHeight,
+          photoMotion: firstPhotoMotion,
           background: background,
+          dateCaption: MemoryVideoOpening.dateCaptionFor(
+            files.first,
+            opening.locale,
+          ),
         );
         items.insert(
           0,
@@ -279,7 +285,6 @@ class MemoryVideoExporter {
         background?.dispose();
       }
     }
-    // The native mobile H.264 encoders need more headroom when photos overlap.
     final hasPhotoTransitions =
         items.length > 1 &&
         items.any((item) => item.type == SlideshowItemType.photo);

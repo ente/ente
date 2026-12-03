@@ -5,10 +5,8 @@ import "dart:math" as math;
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
-import "package:intl/intl.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/file.dart";
-import "package:photos/models/file/file_type.dart";
 import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/memories/memory_video_exporter.dart";
@@ -26,14 +24,11 @@ Future<File?> showMemoryVideoExportSheet(
 }) async {
   final locale = Localizations.localeOf(context);
   final trimmedTitle = title.trim();
-  final opening = files.isEmpty || files.first.fileType == FileType.video
-      ? null
-      : MemoryVideoOpening(
-          title: trimmedTitle.isEmpty ? context.strings.memories : trimmedTitle,
-          locale: locale,
-          textDirection: Directionality.of(context),
-          dateCaption: _dateCaption(files.first, locale),
-        );
+  final opening = MemoryVideoOpening(
+    title: trimmedTitle.isEmpty ? context.strings.memories : trimmedTitle,
+    locale: locale,
+    textDirection: Directionality.of(context),
+  );
   final result = await showBottomSheetComponent<_MemoryVideoExportResult>(
     context: context,
     isDismissible: false,
@@ -50,16 +45,6 @@ Future<File?> showMemoryVideoExportSheet(
   final error = result.error;
   if (error != null) Error.throwWithStackTrace(error, result.stackTrace!);
   return result.video;
-}
-
-String? _dateCaption(EnteFile file, Locale locale) {
-  final captureTime = file.creationTime;
-  if (captureTime == null || captureTime == 0) return null;
-  final date = DateTime.fromMicrosecondsSinceEpoch(captureTime);
-  final localeName = locale.toString();
-  return localeName == "en"
-      ? DateFormat("d MMM y", localeName).format(date).toUpperCase()
-      : DateFormat.yMMMd(localeName).format(date);
 }
 
 class _MemoryVideoExportResult {
@@ -82,7 +67,7 @@ class _MemoryVideoExportSheet extends StatefulWidget {
   final MemoryMusicTrack? musicTrack;
   final bool muteVideos;
   final String title;
-  final MemoryVideoOpening? opening;
+  final MemoryVideoOpening opening;
 
   const _MemoryVideoExportSheet({
     required this.files,

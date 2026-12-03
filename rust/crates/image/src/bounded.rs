@@ -47,6 +47,21 @@ pub fn decode_bounded(
     input: ImageInput<'_>,
     options: BoundedDecodeOptions,
 ) -> ImageResult<BoundedDecodedImage> {
+    decode_bounded_with_opacity(input, options, false)
+}
+
+pub fn decode_bounded_opaque(
+    input: ImageInput<'_>,
+    options: BoundedDecodeOptions,
+) -> ImageResult<BoundedDecodedImage> {
+    decode_bounded_with_opacity(input, options, true)
+}
+
+fn decode_bounded_with_opacity(
+    input: ImageInput<'_>,
+    options: BoundedDecodeOptions,
+    opaque_only: bool,
+) -> ImageResult<BoundedDecodedImage> {
     if !(1..=MAX_SIDE).contains(&options.max_side) {
         return Err(ImageError::Postprocess(format!(
             "maximum side must be between 1 and {MAX_SIDE}"
@@ -61,9 +76,15 @@ pub fn decode_bounded(
             let header = reader
                 .fill_buf()
                 .map_err(|error| ImageError::Decode(error.to_string()))?;
-            decode_format(sniff(header), reader, input, options)
+            decode_format(sniff(header), reader, input, options, opaque_only)
         }
-        ImageInput::Bytes(bytes) => decode_format(sniff(bytes), Cursor::new(bytes), input, options),
+        ImageInput::Bytes(bytes) => decode_format(
+            sniff(bytes),
+            Cursor::new(bytes),
+            input,
+            options,
+            opaque_only,
+        ),
     }
 }
 
@@ -113,9 +134,10 @@ fn decode_format<R: BufRead + Seek>(
     reader: R,
     input: ImageInput<'_>,
     options: BoundedDecodeOptions,
+    opaque_only: bool,
 ) -> ImageResult<BoundedDecodedImage> {
     match format {
-        Some(Format::Png) => crate::png::decode(reader, options),
+        Some(Format::Png) => crate::png::decode(reader, options, opaque_only),
         Some(Format::Heif) => crate::heif::decode(input, options),
         Some(Format::Jpeg) => crate::jpeg::decode(input, options),
         None => Err(ImageError::Decode(

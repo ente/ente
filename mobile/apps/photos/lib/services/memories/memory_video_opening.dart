@@ -1,45 +1,79 @@
 import "dart:ffi" show Pointer, Uint8, Uint8Pointer;
 import "dart:io";
 import "dart:math" as math;
-import "dart:typed_data" show ByteData;
 import "dart:ui" as ui;
 
 import "package:ente_components/ente_components.dart";
-import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter/painting.dart";
+import "package:intl/intl.dart" show DateFormat;
+import "package:native_video_editor/native_video_editor.dart"
+    show SlideshowMotion;
+import "package:photos/models/file/file.dart";
 import "package:photos/src/rust/api/image_processing_api.dart" as rust_image;
+import "package:photos/src/rust/api/metadata_api.dart" as rust_metadata;
 
 class MemoryVideoOpening {
   const MemoryVideoOpening({
     required this.title,
     required this.locale,
     required this.textDirection,
-    this.dateCaption,
   });
 
   final String title;
   final Locale locale;
   final TextDirection textDirection;
-  final String? dateCaption;
 
-  static const _sampleSize = 256;
+  static const _sampleSize = 720;
   static const _decodeLimit = 4 * 1024 * 1024;
   static const _maxSourceBytes = 16 * 1024 * 1024;
+
+  static String? dateCaptionFor(EnteFile file, Locale locale) {
+    final timestamp = file.creationTime;
+    int? utcOffsetSeconds;
+    if (timestamp != null) {
+      try {
+        utcOffsetSeconds = DateTime.fromMicrosecondsSinceEpoch(
+          timestamp,
+        ).timeZoneOffset.inSeconds;
+      } on ArgumentError {
+        utcOffsetSeconds = null;
+      }
+    }
+    final captureDay = rust_metadata.captureDayMicros(
+      dateTime: file.pubMagicMetadata?.dateTime,
+      creationTime: timestamp,
+      utcOffsetSeconds: utcOffsetSeconds,
+    );
+    if (captureDay == null) return null;
+    final DateTime date;
+    try {
+      date = DateTime.fromMicrosecondsSinceEpoch(
+        captureDay.toInt(),
+        isUtc: true,
+      );
+    } on ArgumentError {
+      return null;
+    }
+    final localeName = locale.toString();
+    return localeName == "en"
+        ? DateFormat("d MMM y", localeName).format(date).toUpperCase()
+        : DateFormat.yMMMd(localeName).format(date);
+  }
 
   static Future<ui.Image?> decodeBackground(File source) async {
     final sourceBytes = await source.length();
     if (sourceBytes > _maxSourceBytes) return null;
-    // Flutter may copy the encoded file and decode at full size before resizing.
     if (sourceBytes <= _decodeLimit) {
       final image = await _decodeSmallImage(
         await ui.ImmutableBuffer.fromFilePath(source.path),
       );
       if (image != null) return image;
     }
-    if (!await _canSampleAsRgb(source, sourceBytes)) return null;
     final rgba = await rust_image.decodeToRgba(
       imagePath: source.path,
       maxSide: _sampleSize,
+      maxMemoryBytes: 64 * 1024 * 1024,
+      opaqueOnly: true,
     );
     final width = rgba.width();
     final height = rgba.height();
@@ -64,42 +98,6 @@ class MemoryVideoOpening {
       );
     } finally {
       buffer.dispose();
-    }
-  }
-
-  static Future<bool> _canSampleAsRgb(File source, int sourceBytes) async {
-    final input = await source.open();
-    try {
-      const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
-      if (!listEquals(await input.read(pngSignature.length), pngSignature)) {
-        return true;
-      }
-
-      // The title card needs to confirm opacity before using the existing
-      // RGB-only bridge. PNG declares transparency in IHDR or before IDAT.
-      final header = await input.read(25);
-      if (header.length != 25 ||
-          ByteData.sublistView(header).getUint32(0) != 13 ||
-          String.fromCharCodes(header, 4, 8) != "IHDR") {
-        return false;
-      }
-      final colorType = header[17];
-      if (colorType != 0 && colorType != 2 && colorType != 3) return false;
-
-      var offset = pngSignature.length + header.length;
-      for (var index = 0; index < 64 && offset + 12 <= sourceBytes; index++) {
-        final chunk = await input.read(8);
-        if (chunk.length != 8) return false;
-        offset += 12 + ByteData.sublistView(chunk).getUint32(0);
-        if (offset > sourceBytes) return false;
-        final type = String.fromCharCodes(chunk, 4);
-        if (type == "IDAT") return true;
-        if (type == "tRNS" || type == "IEND") return false;
-        await input.setPosition(offset);
-      }
-      return false;
-    } finally {
-      await input.close();
     }
   }
 
@@ -141,7 +139,9 @@ class MemoryVideoOpening {
     File file, {
     required int width,
     required int height,
+    required SlideshowMotion photoMotion,
     ui.Image? background,
+    String? dateCaption,
   }) async {
     const colors = ColorTokens.dark;
     final scale = width / 360;
@@ -150,7 +150,12 @@ class MemoryVideoOpening {
     final titlePainter = TextPainter(
       text: TextSpan(
         text: title,
-        style: TextStyles.display1.copyWith(color: colors.specialWhite),
+        style: TextStyles.display1.copyWith(
+          color: colors.specialWhite,
+          fontFamily: "Gochi Hand",
+          fontFamilyFallback: const [TextStyles.outfitFontFamily],
+          fontWeight: FontWeight.w400,
+        ),
       ),
       textAlign: TextAlign.center,
       textDirection: textDirection,
@@ -174,6 +179,11 @@ class MemoryVideoOpening {
             ellipsis: "…",
           )..layout(maxWidth: maxTextWidth));
 
+    final dateHeight = datePainter == null
+        ? 0.0
+        : Spacing.md + datePainter.height;
+    final textHeight = titlePainter.height + dateHeight;
+    final titleTop = (size.height - textHeight) * 0.67;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)
       ..scale(scale)
@@ -194,30 +204,45 @@ class MemoryVideoOpening {
         Paint()
           ..filterQuality = FilterQuality.medium
           ..imageFilter = ui.ImageFilter.blur(
-            sigmaX: 16,
-            sigmaY: 16,
+            sigmaX: 8,
+            sigmaY: 8,
             tileMode: TileMode.clamp,
           ),
       );
+      final photoSize = applyBoxFit(
+        BoxFit.contain,
+        imageSize,
+        size,
+      ).destination;
+      final photoBounds = Alignment.center
+          .inscribe(photoSize * photoMotion.startScale, bounds)
+          .shift(
+            Offset(
+              photoMotion.startOffset.dx * size.width,
+              photoMotion.startOffset.dy * size.height,
+            ),
+          );
+      canvas.drawImageRect(
+        background,
+        Offset.zero & imageSize,
+        photoBounds,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      const fade = Spacing.xxl * 4;
+      final fadeStop = fade / (textHeight + 2 * fade);
+      final clear = colors.specialScrim.withValues(alpha: 0);
+      final scrim = colors.specialScrim.withValues(alpha: 0.68);
       canvas.drawRect(
         bounds,
         Paint()
           ..shader = ui.Gradient.linear(
-            Offset.zero,
-            Offset(0, size.height),
-            [
-              colors.specialScrim,
-              colors.specialScrim.withValues(alpha: 0.64),
-              colors.specialScrim,
-            ],
-            [0, 0.5, 1],
+            Offset(0, titleTop - fade),
+            Offset(0, titleTop + textHeight + fade),
+            [clear, scrim, scrim, clear],
+            [0, fadeStop, 1 - fadeStop, 1],
           ),
       );
     }
-    final dateHeight = datePainter == null
-        ? 0.0
-        : Spacing.md + datePainter.height;
-    final titleTop = (size.height - titlePainter.height - dateHeight) / 2;
     titlePainter.paint(
       canvas,
       Offset((size.width - titlePainter.width) / 2, titleTop),

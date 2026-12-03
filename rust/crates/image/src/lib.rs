@@ -12,6 +12,8 @@ mod png;
 mod resample;
 pub mod types;
 
-pub use bounded::{BoundedDecodeOptions, BoundedDecodedImage, ImageInput, decode_bounded};
+pub use bounded::{
+    BoundedDecodeOptions, BoundedDecodedImage, ImageInput, decode_bounded, decode_bounded_opaque,
+};
 pub use error::{ImageError, ImageResult};
 pub use types::{DecodedImage, Dimensions};

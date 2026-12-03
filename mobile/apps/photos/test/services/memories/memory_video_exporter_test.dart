@@ -3,16 +3,18 @@ import "dart:math";
 import "dart:ui" show Locale, TextDirection;
 
 import "package:flutter/services.dart";
+import "package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart"
+    show PlatformInt64;
 import "package:flutter_test/flutter_test.dart";
 import "package:image/image.dart" as img;
+import "package:intl/date_symbol_data_local.dart";
 import "package:native_video_editor/native_video_editor.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/models/memories/memory_music_track.dart";
+import "package:photos/models/metadata/file_magic.dart" show PubMagicMetadata;
 import "package:photos/services/memories/memory_video_exporter.dart";
 import "package:photos/services/memories/memory_video_opening.dart";
-import "package:photos/src/rust/api/image_processing_api.dart"
-    show RustRgbaImage;
 import "package:photos/src/rust/frb_generated.dart"
     show EntePhotosRust, EntePhotosRustApi;
 
@@ -112,6 +114,16 @@ void main() {
   });
 
   test("prepends and cleans up the blurred photo opening", () async {
+    await initializeDateFormatting("en");
+    const locale = Locale("en");
+    const savedDate = "2026-07-04T00:15:00";
+    final timestamp = DateTime(2026, 7, 3, 15, 15).microsecondsSinceEpoch;
+    final photo = makeFile(1, FileType.image)
+      ..creationTime = timestamp
+      ..pubMagicMetadata = PubMagicMetadata(dateTime: savedDate);
+    final dateApi = _CaptureDayApi();
+    EntePhotosRust.initMock(api: dateApi);
+    addTearDown(EntePhotosRust.dispose);
     final red = img.Image(width: 1, height: 1)..setPixelRgb(0, 0, 255, 0, 0);
     final source = await File(
       "${directory.path}/local-1",
@@ -124,54 +136,41 @@ void main() {
         final image = img.decodePng(await File(intro.path).readAsBytes())!;
         final corner = image.getPixel(16, 16);
         expect(corner.r, greaterThan(corner.g + 80));
+        var textLines = 0;
+        var lastTextRow = -image.height;
+        for (var y = image.height ~/ 2; y < image.height * 5 ~/ 6; y += 2) {
+          for (var x = image.width ~/ 4; x < image.width * 3 ~/ 4; x += 4) {
+            if (image.getPixel(x, y).g > 128) {
+              if (y - lastTextRow > 16) textLines++;
+              lastTextRow = y;
+              break;
+            }
+          }
+        }
+        expect(textLines, 2);
         return request.outputPath;
       },
       outputDirectory: () => "${directory.path}/",
     );
 
     await exporter.export(
-      files: [makeFile(1, FileType.image)],
+      files: [photo],
       musicTrack: null,
       muteVideos: false,
       opening: const MemoryVideoOpening(
-        title: "A weekend away",
-        locale: Locale("en"),
+        title: "Weekend",
+        locale: locale,
         textDirection: TextDirection.ltr,
-        dateCaption: "4 Jul 2026",
       ),
     );
 
     final request = requests.single;
+    expect(dateApi.input, (savedDate, timestamp));
+    expect(MemoryVideoOpening.dateCaptionFor(photo, locale), "4 JUL 2026");
     expect(request.items.first.duration, const Duration(seconds: 2));
     expect(request.items.last.path, source.path);
     expect(request.videoBitrate, 7_500_000);
     expect(await File(request.items.first.path).exists(), isFalse);
-  });
-
-  test("only samples large PNGs as RGB when they are opaque", () async {
-    final decoder = _RecordingRustDecoder();
-    EntePhotosRust.initMock(api: decoder);
-    addTearDown(EntePhotosRust.dispose);
-
-    final opaque = await File(
-      "${directory.path}/opaque.png",
-    ).writeAsBytes(img.encodePng(img.Image(width: 2049, height: 2048)));
-    final alpha = await File("${directory.path}/alpha.png").writeAsBytes(
-      img.encodePng(img.Image(width: 2049, height: 2048, numChannels: 4)),
-    );
-    final indexed = await File("${directory.path}/indexed.png").writeAsBytes(
-      img.encodePng(
-        img.Image(width: 2049, height: 2048, numChannels: 4, withPalette: true),
-      ),
-    );
-
-    await expectLater(
-      MemoryVideoOpening.decodeBackground(opaque),
-      throwsA(same(decoder.reached)),
-    );
-    expect(decoder.path, opaque.path);
-    expect(await MemoryVideoOpening.decodeBackground(alpha), isNull);
-    expect(await MemoryVideoOpening.decodeBackground(indexed), isNull);
   });
 
   test("resolves files a few at a time", () async {
@@ -422,17 +421,17 @@ void main() {
   });
 }
 
-class _RecordingRustDecoder extends Fake implements EntePhotosRustApi {
-  final reached = StateError("Reached the bounded decoder");
-  String? path;
+class _CaptureDayApi extends Fake implements EntePhotosRustApi {
+  (String?, PlatformInt64?)? input;
 
   @override
-  Future<RustRgbaImage> crateApiImageProcessingApiDecodeToRgba({
-    required String imagePath,
-    required int maxSide,
-  }) async {
-    path = imagePath;
-    throw reached;
+  PlatformInt64? crateApiMetadataApiCaptureDayMicros({
+    String? dateTime,
+    PlatformInt64? creationTime,
+    int? utcOffsetSeconds,
+  }) {
+    input = (dateTime, creationTime);
+    return DateTime.utc(2026, 7, 4).microsecondsSinceEpoch;
   }
 }
 

@@ -22,6 +22,19 @@ pub struct CaptureDateTime {
     pub timestamp_micros: Option<i64>,
 }
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn capture_day_micros(
+    date_time: Option<String>,
+    creation_time: Option<i64>,
+    utc_offset_seconds: Option<i32>,
+) -> Option<i64> {
+    ente_photos::metadata::capture_day_micros(
+        date_time.as_deref(),
+        creation_time,
+        utc_offset_seconds,
+    )
+}
+
 pub fn read_photo_metadata(file_path: String) -> Result<PhotoMetadata, String> {
     let metadata =
         ente_photos::metadata::read_photo_metadata(file_path).map_err(|error| error.to_string())?;
