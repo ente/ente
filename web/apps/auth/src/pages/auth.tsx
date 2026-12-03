@@ -67,11 +67,7 @@ const Page: React.FC = () => {
                 <EmptyState />
             ) : (
                 <Stack
-                    sx={{
-                        flex: 1,
-                        px: { xs: 1.5, sm: 2 },
-                        pt: { xs: 0.5, sm: 2 },
-                    }}
+                    sx={{ flex: 1, px: { xs: 2, sm: 3 }, pt: { xs: 1, sm: 3 } }}
                 >
                     {filteredCodes.length == 0 ? (
                         <Typography
@@ -87,9 +83,10 @@ const Page: React.FC = () => {
                         <Box
                             sx={{
                                 display: "grid",
+                                "--gap": { xs: "12px", sm: "20px" },
                                 gridTemplateColumns:
-                                    "repeat(auto-fill, minmax(min(100%, 320px), 1fr))",
-                                gap: { xs: 1.5, sm: 2 },
+                                    "repeat(auto-fill, minmax(min(100%, max(340px, (100% - 3 * var(--gap)) / 4)), 1fr))",
+                                gap: "var(--gap)",
                             }}
                         >
                             {filteredCodes.map((code) => (
@@ -118,7 +115,8 @@ const Footer: React.FC = () => (
             [theme.breakpoints.down("sm")]: {
                 position: "sticky",
                 bottom: 0,
-                mx: -1.5,
+                zIndex: 3,
+                mx: -2,
                 pt: 6,
                 background: `linear-gradient(to bottom, transparent, ${groundLight} 32px)`,
                 ...theme.applyStyles("dark", {

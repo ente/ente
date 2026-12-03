@@ -54,8 +54,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 minHeight: 0,
                 overflowY: "auto",
                 [theme.breakpoints.up("sm")]: {
-                    mx: 2,
-                    mb: 2,
+                    mx: 3,
+                    mb: 3,
                     borderRadius: "20px",
                     backgroundColor: islandSurfaceLight,
                     ...theme.applyStyles("dark", {
@@ -82,8 +82,8 @@ const TopBar: React.FC<TopBarProps> = ({ searchTerm, onSearchTermChange }) => (
             flexShrink: 0,
             alignItems: "center",
             gap: 1.5,
-            px: { xs: 1.5, sm: 2 },
-            py: { xs: 1.5, sm: "14px" },
+            px: { xs: 2, sm: 3 },
+            py: { xs: 1.5, sm: 2 },
         }}
     >
         <Box
@@ -160,7 +160,7 @@ const SearchField: React.FC<SearchFieldProps> = ({ value, onChange }) => {
                 inputProps={{ "aria-label": t("auth_search_codes") }}
                 sx={{ fontSize: 14, fontWeight: 500 }}
             />
-            {value && (
+            {value ? (
                 <IconButton
                     size="small"
                     aria-label={t("clear_search")}
@@ -172,10 +172,38 @@ const SearchField: React.FC<SearchFieldProps> = ({ value, onChange }) => {
                 >
                     <HugeiconsIcon icon={Cancel01Icon} size={16} />
                 </IconButton>
+            ) : (
+                <Box
+                    component="kbd"
+                    aria-hidden
+                    sx={(theme) => ({
+                        display: { xs: "none", sm: "flex" },
+                        alignItems: "center",
+                        flexShrink: 0,
+                        height: 24,
+                        mr: 0.5,
+                        px: 0.75,
+                        borderRadius: "6px",
+                        fontFamily: "inherit",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        lineHeight: 1,
+                        color: "text.muted",
+                        backgroundColor: islandControlLight,
+                        ...theme.applyStyles("dark", {
+                            backgroundColor: islandControlDark,
+                        }),
+                    })}
+                >
+                    {searchShortcutLabel()}
+                </Box>
             )}
         </Stack>
     );
 };
+
+const searchShortcutLabel = () =>
+    /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 const AccountMenu: React.FC = () => {
     const { logout, showMiniDialog } = useBaseContext();
@@ -191,10 +219,10 @@ const AccountMenu: React.FC = () => {
     const handleLogout = () => {
         close();
         showMiniDialog({
-            title: t("auth_logout_title"),
+            message: t("logout_message"),
             kind: "info",
-            cancel: false,
             continue: { text: t("logout"), color: "critical", action: logout },
+            buttonDirection: "row",
         });
     };
 

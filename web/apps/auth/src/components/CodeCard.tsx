@@ -21,8 +21,6 @@ import {
     islandSurfaceLight,
 } from "./AuthLayout";
 
-const pinnedBackgroundLight = "#f9ecff";
-const pinnedBackgroundDark = "#390c4f";
 const pinnedCardShadow =
     "0 7px 2px #00000008, 0 4px 2px #00000017, 0 1px 1px #00000029, 0 0 1px #0000002e";
 const progressColor = "#722ed1";
@@ -118,15 +116,15 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
             >
                 <CodeValidityBar {...{ code, timeOffset }} />
             </Box>
-            <Stack sx={{ width: "100%", pt: 1.75, pb: 1.75, px: 2 }}>
+            <Stack sx={{ width: "100%", pt: 2.25, pb: 2.25, px: 2.5 }}>
                 <Stack direction="row" sx={{ gap: 1.5, alignItems: "center" }}>
                     <Stack sx={{ flex: 1, minWidth: 0 }}>
                         <Typography
                             noWrap
                             sx={{
-                                fontSize: 14,
+                                fontSize: 16,
                                 fontWeight: 600,
-                                lineHeight: "20px",
+                                lineHeight: "22px",
                                 letterSpacing: "-0.011em",
                             }}
                         >
@@ -135,11 +133,11 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                         <Typography
                             noWrap
                             sx={{
-                                fontSize: 12,
+                                fontSize: 13,
                                 fontWeight: 500,
-                                lineHeight: "16px",
+                                lineHeight: "18px",
                                 color: "text.muted",
-                                minHeight: "16px",
+                                minHeight: "18px",
                             }}
                         >
                             {code.account?.trim() ?? ""}
@@ -150,7 +148,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                 <Stack
                     direction="row"
                     sx={{
-                        mt: 1.25,
+                        mt: 2,
                         gap: 1,
                         flexWrap: "wrap",
                         alignItems: "flex-end",
@@ -161,9 +159,9 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                         sx={{
                             whiteSpace: "nowrap",
                             fontFamily: '"Outfit Variable", Outfit, sans-serif',
-                            fontSize: 26,
+                            fontSize: 32,
                             fontWeight: 700,
-                            lineHeight: "32px",
+                            lineHeight: "38px",
                             fontVariantNumeric: "tabular-nums",
                             letterSpacing: "0.02em",
                         }}
@@ -177,14 +175,14 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                                 gap: 0.5,
                                 alignItems: "center",
                                 color: progressColor,
-                                fontSize: 13,
+                                fontSize: 14,
                                 fontWeight: 600,
-                                pb: "3px",
+                                pb: "4px",
                             }}
                         >
                             <HugeiconsIcon
                                 icon={Tick02Icon}
-                                size={16}
+                                size={18}
                                 strokeWidth={2.5}
                             />
                             {t("copied")}
@@ -193,9 +191,9 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                         <Stack sx={{ ml: "auto", alignItems: "flex-end" }}>
                             <Typography
                                 sx={{
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: 500,
-                                    lineHeight: "14px",
+                                    lineHeight: "16px",
                                     color: "text.faint",
                                 }}
                             >
@@ -204,10 +202,10 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                             <Typography
                                 noWrap
                                 sx={{
-                                    fontSize: 12,
+                                    fontSize: 14,
                                     fontWeight: 500,
                                     color: "text.faint",
-                                    lineHeight: "16px",
+                                    lineHeight: "18px",
                                     fontVariantNumeric: "tabular-nums",
                                 }}
                             >
@@ -233,7 +231,7 @@ const cardSurfaceSx =
         textAlign: "left",
         font: "inherit",
         color: "text.base",
-        borderRadius: "16px",
+        borderRadius: "20px",
         overflow: "hidden",
         backgroundColor: islandSurfaceLight,
         boxShadow: isPinned ? pinnedCardShadow : "none",
@@ -263,18 +261,15 @@ const cardSurfaceSx =
 const PinnedBadge: React.FC = () => (
     <>
         <Box
-            sx={(theme) => ({
+            sx={{
                 position: "absolute",
                 top: 0,
                 right: 0,
                 width: 39,
                 height: 39,
                 clipPath: "polygon(0 0, 100% 0, 100% 100%)",
-                backgroundColor: pinnedBackgroundLight,
-                ...theme.applyStyles("dark", {
-                    backgroundColor: pinnedBackgroundDark,
-                }),
-            })}
+                backgroundColor: progressColor,
+            }}
         />
         <Box
             component="img"
@@ -288,6 +283,7 @@ const PinnedBadge: React.FC = () => (
                 zIndex: 2,
                 width: 12,
                 height: 12,
+                filter: "brightness(0) invert(1)",
                 pointerEvents: "none",
             }}
         />
@@ -308,15 +304,15 @@ const IssuerAvatar: React.FC<{ issuer: string }> = ({ issuer }) => {
             aria-hidden
             sx={{
                 flexShrink: 0,
-                width: 20,
-                height: 20,
+                width: 28,
+                height: 28,
                 borderRadius: "50%",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: color,
                 color: "#fff",
-                fontSize: 11,
+                fontSize: 14,
                 fontWeight: 600,
                 lineHeight: 1,
                 textBox: "trim-both cap alphabetic",
