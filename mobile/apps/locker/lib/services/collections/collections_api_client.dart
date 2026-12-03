@@ -23,7 +23,6 @@ import "package:locker/services/files/sync/metadata_updater_service.dart";
 import 'package:locker/services/files/sync/models/file.dart';
 import 'package:locker/services/files/sync/models/file_magic.dart';
 import 'package:locker/services/trash/models/trash_item_request.dart';
-import "package:locker/src/rust/third_party/ente_frb_lib/collections.dart";
 import "package:locker/utils/crypto_helper.dart";
 import 'package:logging/logging.dart';
 
@@ -550,6 +549,7 @@ class CollectionApiClient {
     Collection collection, {
     bool enableCollect = false,
   }) async {
+    CollectionService.instance.shareableCollectionKey(collection.id);
     final response = await CollectionSharingService.instance.createShareUrl(
       collection.id,
       enableCollect,
@@ -595,21 +595,11 @@ class CollectionApiClient {
     String publicKey,
     CollectionParticipantRole role,
   ) async {
-    final collectionKey = CollectionService.instance.getCollectionKey(
-      collectionID,
-    );
-    final encryptedKey = sealCollectionKey(
-      collectionKey: collectionKey,
-      recipientPublicKey: publicKey,
-    );
-
     final sharees = await CollectionSharingService.instance.share(
       collectionID,
       email,
-      publicKey,
       role.toStringVal(),
-      collectionKey,
-      encryptedKey,
+      CollectionService.instance.sealCollectionKeyFor(collectionID, publicKey),
     );
 
     final collection = CollectionService.instance.getFromCache(collectionID);

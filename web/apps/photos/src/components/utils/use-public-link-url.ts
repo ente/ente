@@ -1,5 +1,7 @@
+import { ensureAuthenticatedSession } from "@/services/authenticated-session";
 import { appendCollectionKeyToShareURL } from "ente-gallery/services/share";
 import type { Collection, PublicURL } from "ente-media/collection";
+import { ensureCollectionKeyShareable } from "ente-new/photos/services/collection";
 import { useEffect, useMemo, useState } from "react";
 
 export const usePublicLinkURL = (
@@ -19,10 +21,13 @@ export const usePublicLinkURL = (
     >();
 
     useEffect(() => {
-        if (!input.url) return;
+        const { url } = input;
+        if (!url) return;
         let cancelled = false;
 
-        void appendCollectionKeyToShareURL(input.url, input.key)
+        void ensureAuthenticatedSession()
+            .then((session) => ensureCollectionKeyShareable(session, input))
+            .then(() => appendCollectionKeyToShareURL(url, input.key))
             .then((url) => {
                 if (input.customDomain) {
                     const customURL = new URL(url);

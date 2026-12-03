@@ -33,7 +33,11 @@ import {
     encryptMagicMetadata,
 } from "ente-media/magic-metadata";
 import { ensureMasterKeyFromSession } from "ente-new/photos/services/account-keys";
-import { sealCollectionKey } from "ente-photos-wasm";
+import {
+    ensureCollectionKeyShareable as ensureKeyShareable,
+    sealCollectionKey,
+    type Session,
+} from "ente-photos-wasm";
 import { batch, splitByPredicate } from "ente-utils/array";
 import { z } from "zod";
 import { batched, type UpdateMagicMetadataRequest } from "./file";
@@ -169,15 +173,26 @@ const postCollections = async (
     return CollectionResponse.parse(await res.json()).collection;
 };
 
-export const getCollectionByID = async (
-    collectionID: number,
-): Promise<Collection> => {
+const getRemoteCollection = async (collectionID: number) => {
     const res = await fetch(await apiURL(`/collections/${collectionID}`), {
         headers: await authenticatedRequestHeaders(),
     });
     ensureOk(res);
-    const { collection } = CollectionResponse.parse(await res.json());
-    return decryptRemoteKeyAndCollection(collection);
+    return CollectionResponse.parse(await res.json()).collection;
+};
+
+export const getCollectionByID = async (
+    collectionID: number,
+): Promise<Collection> =>
+    decryptRemoteKeyAndCollection(await getRemoteCollection(collectionID));
+
+export const ensureCollectionKeyShareable = async (
+    session: Session,
+    { id, key }: Pick<Collection, "id" | "key">,
+) => {
+    const { encryptedName, nameDecryptionNonce } =
+        await getRemoteCollection(id);
+    await ensureKeyShareable(session, key, encryptedName, nameDecryptionNonce);
 };
 
 const CollectionsResponse = z.object({
@@ -1348,12 +1363,22 @@ export const hideFiles = async (files: EnteFile[]) => {
 };
 
 export const shareCollection = async (
+    session: Session,
     collection: Collection,
     withUserEmail: string,
     role: CollectionNewParticipantRole,
 ) => {
     const publicKey = await getPublicKey(withUserEmail);
-    const encryptedKey = await sealCollectionKey(collection.key, publicKey);
+    const { encryptedName, nameDecryptionNonce } = await getRemoteCollection(
+        collection.id,
+    );
+    const encryptedKey = await sealCollectionKey(
+        session,
+        collection.key,
+        encryptedName,
+        nameDecryptionNonce,
+        publicKey,
+    );
 
     ensureOk(
         await fetch(await apiURL("/collections/share"), {
@@ -1388,14 +1413,20 @@ export type CreatePublicURLAttributes = Pick<
 >;
 
 export const createPublicURL = async (
-    collectionID: number,
+    session: Session,
+    collection: Pick<Collection, "id" | "key">,
     attributes?: CreatePublicURLAttributes,
 ): Promise<PublicURL> => {
+    await ensureCollectionKeyShareable(session, collection);
     const enableComment = true;
     const res = await fetch(await apiURL("/collections/share-url"), {
         method: "POST",
         headers: await authenticatedRequestHeaders(),
-        body: JSON.stringify({ collectionID, enableComment, ...attributes }),
+        body: JSON.stringify({
+            collectionID: collection.id,
+            enableComment,
+            ...attributes,
+        }),
     });
     ensureOk(res);
     return z.object({ result: RemotePublicURL }).parse(await res.json()).result;

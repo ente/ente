@@ -2,8 +2,10 @@ import { namedError } from "ente-base/error";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import { apiURL } from "ente-base/origins";
 import type { Collection } from "ente-media/collection";
+import { ensureCollectionKeyShareable } from "ente-new/photos/services/collection";
 import { prepareCastPayload } from "ente-photos-wasm";
 import { z } from "zod";
+import { ensureAuthenticatedSession } from "./authenticated-session";
 
 export const revokeAllCastTokens = async () =>
     ensureOk(
@@ -33,6 +35,10 @@ export const publishCastPayload = async (
         throw namedError("cast_device_not_found", "Unknown device code");
     }
 
+    await ensureCollectionKeyShareable(
+        await ensureAuthenticatedSession(),
+        collection,
+    );
     const { castToken, encryptedPayload } = await prepareCastPayload(
         publicKeys.publicKey,
         publicKeys.pqPublicKey,

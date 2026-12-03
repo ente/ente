@@ -122,10 +122,38 @@ export const openCollectionKey = async (
         keyDecryptionNonce,
     );
 
-export const sealCollectionKey = async (
+export const ensureCollectionKeyShareable = async (
+    session: Session,
     collectionKey: string,
+    encryptedName: string | undefined,
+    nameDecryptionNonce: string | undefined,
+) =>
+    (await wasm()).collectionsEnsureKeyShareable(
+        session,
+        collectionKey,
+        encryptedName,
+        nameDecryptionNonce,
+    );
+
+export const sealCollectionKey = async (
+    session: Session,
+    collectionKey: string,
+    encryptedName: string | undefined,
+    nameDecryptionNonce: string | undefined,
     recipientPublicKey: string,
-) => (await wasm()).collectionsSealKey(collectionKey, recipientPublicKey);
+) =>
+    (await wasm()).collectionsSealKey(
+        session,
+        collectionKey,
+        encryptedName,
+        nameDecryptionNonce,
+        recipientPublicKey,
+    );
+
+export const sealCollectionKeyForSelf = async (
+    session: Session,
+    collectionKey: string,
+) => (await wasm()).collectionsSealKeyForSelf(session, collectionKey);
 
 export const prepareCastPayload = async (
     publicKey: string,
