@@ -50,7 +50,8 @@ func (c *UserController) GetDeleteChallengeToken(ctx *gin.Context) (*ente.Delete
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	encryptedToken, err := crypto.GetEncryptedToken(base64.URLEncoding.EncodeToString([]byte(deleteChallengePrefix+token)), keyAttributes.PublicKey)
+	encryptedChallenge, pqEncryptedChallenge, err := sealForUser(ctx, userID, keyAttributes, crypto.PQInfoAccountDeletionChallenge,
+		base64.URLEncoding.EncodeToString([]byte(deleteChallengePrefix+token)), false)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -59,11 +60,13 @@ func (c *UserController) GetDeleteChallengeToken(ctx *gin.Context) (*ente.Delete
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	return &ente.DeleteChallengeResponse{
-		EncryptedChallenge: &encryptedToken,
-		AllowDelete:        true,
-		Apps:               apps,
-	}, nil
+	response := &ente.DeleteChallengeResponse{AllowDelete: true, Apps: apps}
+	if pqEncryptedChallenge != "" {
+		response.PQEncryptedChallenge = &pqEncryptedChallenge
+	} else {
+		response.EncryptedChallenge = &encryptedChallenge
+	}
+	return response, nil
 }
 
 func (c *UserController) SelfDeleteAccount(ctx *gin.Context, req ente.DeleteAccountRequest) (*ente.DeleteAccountResponse, error) {

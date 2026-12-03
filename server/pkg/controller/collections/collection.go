@@ -52,6 +52,9 @@ func (c *CollectionController) Create(collection ente.Collection, ownerID int64)
 	if err := validateOwnedCollectionKey(collection.EncryptedKey, collection.KeyDecryptionNonce); err != nil {
 		return ente.Collection{}, err
 	}
+	if err := validateKEKCollectionKey(collection.KEKEncryptedKey, collection.KEKKeyDecryptionNonce); err != nil {
+		return ente.Collection{}, err
+	}
 	if err := validateCollectionName(collection.Name, collection.EncryptedName, collection.NameDecryptionNonce); err != nil {
 		return ente.Collection{}, err
 	}
@@ -104,6 +107,13 @@ func (c *CollectionController) GetCollection(ctx *gin.Context, userID int64, cID
 	if resp.Role != nil && *resp.Role != ente.OWNER {
 		collection.MagicMetadata = nil
 		collection.PublicURLs = ente.FilterPublicURLsForRole(collection.PublicURLs, *resp.Role)
+	}
+	if collection.Owner.ID != userID {
+		collections := []ente.Collection{collection}
+		if err := c.shareKeysForReader(userID, auth.AcceptsPQ(ctx), collections); err != nil {
+			return ente.Collection{}, stacktrace.Propagate(err, "")
+		}
+		collection = collections[0]
 	}
 	return collection, nil
 }

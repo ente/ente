@@ -268,6 +268,12 @@ var ErrFileInTrash = ApiError{
 	HttpStatusCode: http.StatusConflict,
 }
 
+var ErrClientUpdateRequired = &ApiError{
+	Code:           ClientUpdateRequired,
+	Message:        "Update the app to continue",
+	HttpStatusCode: http.StatusNotAcceptable,
+}
+
 var ErrLockerRegistrationDisabled = &ApiError{
 	Code:           LockerRegistrationDisabled,
 	Message:        "Locker is restricted to paid users currently",
@@ -334,6 +340,8 @@ const (
 	LinkUnavailable         ErrorCode = "LINK_UNAVAILABLE"
 
 	ActiveRecoverySession ErrorCode = "ACTIVE_RECOVERY_SESSION"
+
+	ClientUpdateRequired ErrorCode = "CLIENT_UPDATE_REQUIRED"
 )
 
 type ApiError struct {

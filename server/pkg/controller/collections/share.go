@@ -21,7 +21,7 @@ import (
 
 func (c *CollectionController) Share(ctx *gin.Context, req ente.AlterShareRequest) ([]ente.CollectionUser, error) {
 	fromUserID := auth.GetUserID(ctx.Request.Header)
-	if err := validateSealedCollectionKey(req.EncryptedKey); err != nil {
+	if err := ente.ValidateSealedKeys(req.EncryptedKey, req.PQEncryptedKey); err != nil {
 		return nil, err
 	}
 	role := ente.VIEWER
@@ -49,6 +49,7 @@ func (c *CollectionController) Share(ctx *gin.Context, req ente.AlterShareReques
 		collection.Owner.ID,
 		toUserID,
 		req.EncryptedKey,
+		req.PQEncryptedKey,
 		role,
 		time.Microseconds(),
 	)
@@ -80,7 +81,7 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 
 	resolvedShares := make([]repo.CollectionShareItem, 0, len(shares))
 	for _, share := range shares {
-		if err := validateSealedCollectionKey(share.EncryptedKey); err != nil {
+		if err := ente.ValidateSealedKeys(share.EncryptedKey, share.PQEncryptedKey); err != nil {
 			return nil, err
 		}
 		role := ente.VIEWER
@@ -101,9 +102,10 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 			return nil, err
 		}
 		resolvedShares = append(resolvedShares, repo.CollectionShareItem{
-			ToUserID:     toUserID,
-			EncryptedKey: share.EncryptedKey,
-			Role:         role,
+			ToUserID:       toUserID,
+			EncryptedKey:   share.EncryptedKey,
+			PQEncryptedKey: share.PQEncryptedKey,
+			Role:           role,
 		})
 	}
 
@@ -235,7 +237,7 @@ func (c *CollectionController) shareCollectionWithUserID(
 	source ente.CollectionShareSource,
 	item ente.BulkCollectionShareItem,
 ) (ente.CollectionShareStatus, bool, error) {
-	if err := validateSealedCollectionKey(item.EncryptedKey); err != nil {
+	if err := ente.ValidateSealedKeys(item.EncryptedKey, item.PQEncryptedKey); err != nil {
 		return "", false, err
 	}
 	collection, err := c.collectionForShareMutation(ctx, item.CollectionID, fromUserID)
@@ -263,6 +265,7 @@ func (c *CollectionController) shareCollectionWithUserID(
 			collection.Owner.ID,
 			toUserID,
 			item.EncryptedKey,
+			item.PQEncryptedKey,
 			item.Role,
 			updationTime,
 		)
@@ -274,6 +277,7 @@ func (c *CollectionController) shareCollectionWithUserID(
 		collection.Owner.ID,
 		toUserID,
 		item.EncryptedKey,
+		item.PQEncryptedKey,
 		item.Role,
 		updationTime,
 	)
@@ -336,7 +340,7 @@ func validateCollectionShareBatch(
 }
 
 func (c *CollectionController) JoinViaLink(ctx *gin.Context, req ente.JoinCollectionViaLinkRequest) error {
-	if err := validateSealedCollectionKey(req.EncryptedKey); err != nil {
+	if err := ente.ValidateSealedKeys(req.EncryptedKey, req.PQEncryptedKey); err != nil {
 		return err
 	}
 	userID := auth.GetUserID(ctx.Request.Header)
@@ -378,7 +382,7 @@ func (c *CollectionController) JoinViaLink(ctx *gin.Context, req ente.JoinCollec
 	if collectionLinkToken.EnableCollect {
 		role = ente.COLLABORATOR
 	}
-	joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey, role, time.Microseconds())
+	joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey, req.PQEncryptedKey, role, time.Microseconds())
 	if joinErr != nil {
 		return stacktrace.Propagate(joinErr, "")
 	}
