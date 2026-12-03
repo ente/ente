@@ -1,15 +1,68 @@
 package crypto_test
 
 import (
+	"crypto/hpke"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
 	"github.com/ente/museum/pkg/utils/crypto"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPQVectorsSharedWithRust(t *testing.T) {
+	data, err := os.ReadFile("../../../../rust/crates/core/tests/data/pq_vectors.json")
+	require.NoError(t, err)
+	var vectors []struct {
+		Statement string `json:"statement"`
+		ID        *int64 `json:"id"`
+		UUID      string `json:"uuid"`
+		Plaintext string `json:"plaintext"`
+		Sealed    string `json:"sealed"`
+	}
+	require.NoError(t, json.Unmarshal(data, &vectors))
+	seed := make([]byte, 32)
+	for i := range seed {
+		seed[i] = byte(i)
+	}
+	key, err := hpke.MLKEM768X25519().NewPrivateKey(seed)
+	require.NoError(t, err)
+
+	infos := []string{
+		crypto.PQInfoCollectionKeyWrapped,
+		crypto.PQInfoRecoveryKeyWrapped,
+		crypto.PQInfoFileLinkSecretWrapped,
+		crypto.PQInfoSessionToken,
+		crypto.PQInfoAccountDeletionChallenge,
+		crypto.PQInfoLegacyKitChallenge,
+	}
+	opened := 0
+	for _, vector := range vectors {
+		if !slices.Contains(infos, vector.Statement) {
+			continue
+		}
+		var aad []byte
+		if vector.ID != nil {
+			aad = crypto.PQAAD(*vector.ID)
+		} else {
+			aad = crypto.PQUUIDAAD(uuid.MustParse(vector.UUID))
+		}
+		plaintext, err := testutil.OpenPQ(key, vector.Sealed, vector.Statement, aad)
+		require.NoError(t, err, vector.Statement)
+		if !strings.HasSuffix(vector.Statement, "-wrapped") {
+			require.Equal(t, vector.Plaintext, base64.StdEncoding.EncodeToString(plaintext))
+		}
+		opened++
+	}
+	require.Equal(t, len(infos), opened)
+}
 
 func TestSealPQOpensOnlyWithItsInfoAndAAD(t *testing.T) {
 	key, publicKey := testutil.PQKeyPair(t)
