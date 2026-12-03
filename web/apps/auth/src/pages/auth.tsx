@@ -1,6 +1,7 @@
-import { AuthLayout } from "@/components/AuthLayout";
+import { AuthLayout, groundDark, groundLight } from "@/components/AuthLayout";
 import { CodeCard } from "@/components/CodeCard";
 import { EmptyState } from "@/components/EmptyState";
+import { GetAppPrompt } from "@/components/GetAppPrompt";
 import { masterKeyFromSession } from "@/services/account-keys";
 import type { Code } from "@/services/code";
 import { getAuthCodesAndTimeOffset } from "@/services/remote";
@@ -8,7 +9,6 @@ import { Box, Stack, Typography } from "@mui/material";
 import { sessionExpiredDialogAttributes } from "ente-accounts/components/utils/dialog";
 import { stashRedirect } from "ente-accounts/services/redirect";
 import { LoadingIndicator } from "ente-base/components/loaders";
-import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
 import { useBaseContext } from "ente-base/context";
 import { isHTTP401Error } from "ente-base/http";
 import log from "ente-base/log";
@@ -67,7 +67,11 @@ const Page: React.FC = () => {
                 <EmptyState />
             ) : (
                 <Stack
-                    sx={{ flex: 1, px: { xs: 2, md: 3 }, pb: { xs: 2, md: 3 } }}
+                    sx={{
+                        flex: 1,
+                        px: { xs: 1.5, sm: 2 },
+                        pt: { xs: 0.5, sm: 2 },
+                    }}
                 >
                     {filteredCodes.length == 0 ? (
                         <Typography
@@ -84,8 +88,8 @@ const Page: React.FC = () => {
                             sx={{
                                 display: "grid",
                                 gridTemplateColumns:
-                                    "repeat(auto-fill, minmax(min(100%, 340px), 1fr))",
-                                gap: 2,
+                                    "repeat(auto-fill, minmax(min(100%, 320px), 1fr))",
+                                gap: { xs: 1.5, sm: 2 },
                             }}
                         >
                             {filteredCodes.map((code) => (
@@ -106,37 +110,23 @@ const Page: React.FC = () => {
 export default Page;
 
 const Footer: React.FC = () => (
-    <Stack
-        sx={{
+    <Box
+        sx={(theme) => ({
             mt: "auto",
             pt: 6,
-            gap: 1.5,
-            alignItems: "center",
-            textAlign: "center",
-        }}
+            pb: { xs: 2, sm: 3 },
+            [theme.breakpoints.down("sm")]: {
+                position: "sticky",
+                bottom: 0,
+                mx: -1.5,
+                pt: 6,
+                background: `linear-gradient(to bottom, transparent, ${groundLight} 32px)`,
+                ...theme.applyStyles("dark", {
+                    background: `linear-gradient(to bottom, transparent, ${groundDark} 32px)`,
+                }),
+            },
+        })}
     >
-        <Typography sx={{ fontSize: 14, fontWeight: 500, color: "text.muted" }}>
-            {t("auth_download_mobile_app")}
-        </Typography>
-        <FocusVisibleButton
-            color="secondary"
-            onClick={() =>
-                window.open(
-                    "https://ente.com/auth/#download-auth",
-                    "_blank",
-                    "noopener",
-                )
-            }
-            sx={{
-                minWidth: 0,
-                height: 36,
-                px: 2,
-                borderRadius: "12px",
-                fontSize: 14,
-                fontWeight: 600,
-            }}
-        >
-            {t("download")}
-        </FocusVisibleButton>
-    </Stack>
+        <GetAppPrompt />
+    </Box>
 );

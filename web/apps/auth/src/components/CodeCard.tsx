@@ -15,7 +15,12 @@ import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton"
 import log from "ente-base/log";
 import { t } from "i18next";
 import React, { useCallback, useEffect, useState } from "react";
-import { islandControlDark, islandControlLight } from "./AuthLayout";
+import {
+    islandControlDark,
+    islandControlLight,
+    islandSurfaceDark,
+    islandSurfaceLight,
+} from "./AuthLayout";
 
 const pinnedBackgroundLight = "#f9ecff";
 const pinnedBackgroundDark = "#390c4f";
@@ -25,25 +30,16 @@ const progressColor = "#722ed1";
 const progressWarningColor = "#ffa500";
 
 const avatarColors = [
-    "#76549a",
-    "#df7861",
-    "#94b49f",
-    "#87a2fb",
-    "#c689c6",
-    "#325288",
-    "#85b4e0",
-    "#c1a3a3",
-    "#426165",
-    "#dd9de2",
-    "#82ab8b",
-    "#9bbbe8",
-    "#8fbebe",
-    "#8ac3a1",
-    "#a8b0f2",
-    "#b0c695",
-    "#e99aad",
-    "#d18484",
-    "#78b5a7",
+    "#f0364c",
+    "#6aa82b",
+    "#d94fb6",
+    "#5048d8",
+    "#8b3ff2",
+    "#2f7ff2",
+    "#16b0c4",
+    "#2ea053",
+    "#f07a2a",
+    "#d9a21b",
 ];
 
 interface CodeCardProps {
@@ -117,13 +113,13 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
             <Box sx={{ height: "3px", width: "100%" }}>
                 {isTimeBased && <CodeValidityBar {...{ code, timeOffset }} />}
             </Box>
-            <Stack sx={{ width: "100%", pt: 2.5, pb: 2.5, px: 2.5 }}>
+            <Stack sx={{ width: "100%", pt: 1.75, pb: 1.75, px: 2 }}>
                 <Stack direction="row" sx={{ gap: 1.5, alignItems: "center" }}>
                     <Stack sx={{ flex: 1, minWidth: 0 }}>
                         <Typography
                             noWrap
                             sx={{
-                                fontSize: 15,
+                                fontSize: 14,
                                 fontWeight: 600,
                                 lineHeight: 1.4,
                                 letterSpacing: "-0.011em",
@@ -134,7 +130,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                         <Typography
                             noWrap
                             sx={{
-                                fontSize: 13,
+                                fontSize: 12,
                                 fontWeight: 500,
                                 color: "text.muted",
                                 minHeight: "1.4em",
@@ -148,7 +144,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                 <Stack
                     direction="row"
                     sx={{
-                        mt: 2,
+                        mt: 1.25,
                         gap: 1,
                         alignItems: "flex-end",
                         justifyContent: "space-between",
@@ -158,8 +154,8 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                         noWrap
                         sx={{
                             fontFamily: '"Outfit Variable", Outfit, sans-serif',
-                            fontSize: { xs: 26, sm: 30 },
-                            fontWeight: 600,
+                            fontSize: 26,
+                            fontWeight: 700,
                             lineHeight: 1.2,
                             fontVariantNumeric: "tabular-nums",
                             letterSpacing: "0.02em",
@@ -191,7 +187,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                             <Stack sx={{ alignItems: "flex-end" }}>
                                 <Typography
                                     sx={{
-                                        fontSize: 12,
+                                        fontSize: 11,
                                         fontWeight: 500,
                                         color: "text.faint",
                                     }}
@@ -201,7 +197,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                                 <Typography
                                     noWrap
                                     sx={{
-                                        fontSize: 14,
+                                        fontSize: 12,
                                         fontWeight: 500,
                                         color: "text.faint",
                                         lineHeight: 1.3,
@@ -233,7 +229,7 @@ const cardSurfaceSx =
         color: "text.base",
         borderRadius: "16px",
         overflow: "hidden",
-        backgroundColor: islandControlLight,
+        backgroundColor: islandSurfaceLight,
         boxShadow: isPinned ? pinnedCardShadow : "none",
         transition:
             "background-color 150ms ease-in-out, box-shadow 150ms ease-in-out",
@@ -241,10 +237,18 @@ const cardSurfaceSx =
             outline: `2px solid ${progressColor}`,
             outlineOffset: "2px",
         },
-        ...(isClickable && { "&:hover": { backgroundColor: "#ececec" } }),
+        ...(isClickable && { "&:hover": { backgroundColor: "#fafafa" } }),
+        [theme.breakpoints.up("sm")]: {
+            backgroundColor: islandControlLight,
+            ...(isClickable && { "&:hover": { backgroundColor: "#ececec" } }),
+        },
         ...theme.applyStyles("dark", {
-            backgroundColor: islandControlDark,
-            ...(isClickable && { "&:hover": { backgroundColor: "#333" } }),
+            backgroundColor: islandSurfaceDark,
+            ...(isClickable && { "&:hover": { backgroundColor: "#262626" } }),
+            [theme.breakpoints.up("sm")]: {
+                backgroundColor: islandControlDark,
+                ...(isClickable && { "&:hover": { backgroundColor: "#333" } }),
+            },
         }),
     });
 
@@ -292,8 +296,8 @@ const IssuerAvatar: React.FC<{ issuer: string }> = ({ issuer }) => {
             aria-hidden
             sx={{
                 flexShrink: 0,
-                width: 24,
-                height: 24,
+                width: 20,
+                height: 20,
                 borderRadius: "50%",
                 display: "flex",
                 alignItems: "center",
@@ -301,7 +305,7 @@ const IssuerAvatar: React.FC<{ issuer: string }> = ({ issuer }) => {
                 backgroundColor: color,
                 color: "#fff",
                 fontFamily: '"Outfit Variable", Outfit, sans-serif',
-                fontSize: 13,
+                fontSize: 11,
                 fontWeight: 600,
                 lineHeight: 1,
             }}
