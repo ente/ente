@@ -62,12 +62,12 @@ Renaming an Ente album does not rename the corresponding folder on your phone. I
 
 ### On mobile
 
-![Album overflow menu on Ente Photos mobile showing Edit details, Sort by, and Pin options](https://docs-assets.ente.com/screenshots/phone-album-overflow-menu.png){width=320px}
-
 - Open the album
 - Tap the overflow menu (three dots) in the top right corner
 - Tap **Edit details**, then type in a new name
 - Tap **Save**
+
+![Album overflow menu on Ente Photos mobile showing Edit details, Sort, and Pin options](https://docs-assets.ente.com/screenshots/phone-album-overflow-menu-v1371.png){width=320px}
 
 ### On web / desktop
 

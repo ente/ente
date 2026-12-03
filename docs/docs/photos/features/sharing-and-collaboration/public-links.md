@@ -74,7 +74,7 @@ See [Edit link settings](#edit-link-settings) for the full steps and [download-c
 
 Public links support powerful customization, security, and control features:
 
-![Allow downloads highlighted in Manage link on Ente Photos mobile and web](https://docs-assets.ente.com/screenshots/duo-album-manage-link-callout.png){width=900px}
+![Allow downloads highlighted in Link settings on Ente Photos mobile and in Manage link on web](https://docs-assets.ente.com/screenshots/duo-album-manage-link-callout.png){width=900px}
 
 ### Album layout
 
