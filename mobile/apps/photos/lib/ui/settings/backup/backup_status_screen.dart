@@ -97,7 +97,7 @@ class _BackupStatusScreenState extends State<BackupStatusScreen> {
   Widget build(BuildContext context) {
     final queue = _items.entries
         .where((entry) => entry.value.status != BackupItemStatus.uploaded)
-        .sorted((a, b) => a.value.status.index.compareTo(b.value.status.index));
+        .sortedBy<num>((entry) => entry.value.status.index);
     final queueIndices = {
       for (var index = 0; index < queue.length; index++)
         queue[index].key: index,

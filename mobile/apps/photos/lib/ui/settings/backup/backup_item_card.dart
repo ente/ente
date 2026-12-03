@@ -3,6 +3,7 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import 'package:flutter/material.dart';
 import "package:logging/logging.dart";
+import "package:photos/core/constants.dart";
 import "package:photos/models/backup/backup_item.dart";
 import "package:photos/models/backup/backup_item_status.dart";
 import "package:photos/module/upload/service/file_uploader.dart";
@@ -56,6 +57,9 @@ class BackupItemCard extends StatelessWidget {
                   key: ValueKey((file.tag, file.updationTime)),
                   shouldShowSyncStatus: false,
                   placeholderColor: colorScheme.fillFaint,
+                  diskLoadDeferDuration: galleryThumbnailDiskLoadDeferDuration,
+                  serverLoadDeferDuration:
+                      galleryThumbnailServerLoadDeferDuration,
                 ),
               ),
             ),
