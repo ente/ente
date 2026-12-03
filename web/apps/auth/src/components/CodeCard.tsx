@@ -18,7 +18,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
     islandControlDark,
     islandControlLight,
-    islandSurfaceDark,
     islandSurfaceLight,
 } from "./AuthLayout";
 
@@ -243,11 +242,13 @@ const cardSurfaceSx =
             ...(isClickable && { "&:hover": { backgroundColor: "#ececec" } }),
         },
         ...theme.applyStyles("dark", {
-            backgroundColor: islandSurfaceDark,
-            ...(isClickable && { "&:hover": { backgroundColor: "#262626" } }),
+            backgroundColor: "#212121",
+            ...(isClickable && { "&:hover": { backgroundColor: "#282828" } }),
             [theme.breakpoints.up("sm")]: {
                 backgroundColor: islandControlDark,
-                ...(isClickable && { "&:hover": { backgroundColor: "#333" } }),
+                ...(isClickable && {
+                    "&:hover": { backgroundColor: "#1b1b1b" },
+                }),
             },
         }),
     });

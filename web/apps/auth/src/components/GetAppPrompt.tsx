@@ -37,8 +37,8 @@ export const GetAppPrompt: React.FC = () => (
                 "&:hover": { backgroundColor: "rgba(0, 0, 0, 0.09)" },
                 "& .MuiButton-startIcon": { mr: 1 },
                 ...theme.applyStyles("dark", {
-                    backgroundColor: "rgba(255, 255, 255, 0.08)",
-                    "&:hover": { backgroundColor: "rgba(255, 255, 255, 0.12)" },
+                    backgroundColor: "#0a0a0a",
+                    "&:hover": { backgroundColor: "#000" },
                 }),
             })}
         >

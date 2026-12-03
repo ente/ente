@@ -34,7 +34,7 @@ export const EmptyState: React.FC = () => (
                     borderRadius: "50%",
                     backgroundColor: "rgba(143, 51, 214, 0.07)",
                     ...theme.applyStyles("dark", {
-                        backgroundColor: "rgba(143, 51, 214, 0.16)",
+                        backgroundColor: "#fcf8ff",
                     }),
                 },
             })}

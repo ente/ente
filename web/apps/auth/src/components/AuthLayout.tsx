@@ -22,9 +22,10 @@ import { t } from "i18next";
 import React, { useEffect, useRef, useState } from "react";
 
 export const islandSurfaceLight = "#fff";
-export const islandSurfaceDark = "#212121";
+const islandSurfaceDark = "#212121";
+const controlDark = "#212121";
 export const islandControlLight = "#f4f4f4";
-export const islandControlDark = "#2b2b2b";
+export const islandControlDark = "#161616";
 export const groundLight = "#f4f4f4";
 export const groundDark = "#161616";
 
@@ -134,9 +135,7 @@ const SearchField: React.FC<SearchFieldProps> = ({ value, onChange }) => {
                 transition: "border-color 150ms ease-in-out",
                 backgroundColor: islandSurfaceLight,
                 "&:focus-within": { borderColor: "stroke.muted" },
-                ...theme.applyStyles("dark", {
-                    backgroundColor: islandSurfaceDark,
-                }),
+                ...theme.applyStyles("dark", { backgroundColor: controlDark }),
             })}
         >
             <Box sx={{ display: "flex", color: "text.muted" }}>
@@ -218,8 +217,8 @@ const AccountMenu: React.FC = () => {
                     backgroundColor: islandSurfaceLight,
                     "&:hover": { backgroundColor: "#ececec" },
                     ...theme.applyStyles("dark", {
-                        backgroundColor: islandSurfaceDark,
-                        "&:hover": { backgroundColor: "#333" },
+                        backgroundColor: controlDark,
+                        "&:hover": { backgroundColor: "#2b2b2b" },
                     }),
                 })}
             >
@@ -247,7 +246,7 @@ const AccountMenu: React.FC = () => {
                             backgroundImage: "none",
                             backgroundColor: islandSurfaceLight,
                             ...theme.applyStyles("dark", {
-                                backgroundColor: islandSurfaceDark,
+                                backgroundColor: "#212121",
                             }),
                         }),
                     },
