@@ -32,12 +32,12 @@ The simplest way to get the embed code is directly from Ente, whether you're on 
 1. Open the album in the Ente app
 2. Tap the share icon
 3. Create a public link (if you haven't already)
-4. Tap "Manage link"
-5. Tap "Copy embed HTML"
+4. Tap **Link settings**
+5. Tap **Copy embed HTML**
 
 This copies ready-to-use iframe code that you can paste directly into your website's HTML.
 
-![Mobile steps 2, 3 and 5: Share icon, then Create public link, then Copy embed HTML highlighted in Link settings on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-embed-copy-html-steps-nc.png){width=560px}
+![Mobile: Share icon, then the Link settings row, then the Link settings screen on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-manage-link-steps-v1371.png){width=560px}
 
 ### Manual method
 
