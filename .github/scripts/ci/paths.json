@@ -112,6 +112,17 @@
         "mobile/**/pubspec.yaml"
     ],
     "repo-lint": null,
+    "rust-apple-test": [
+        ".github/actions/restore-rust-target/**",
+        ".github/workflows/rust-apple-test.yml",
+        "infra/ml/test/ml_indexing/**",
+        "rust/.cargo/config.toml",
+        "rust/Cargo.lock",
+        "rust/Cargo.toml",
+        "rust/crates/assets/**",
+        "rust/crates/image/**",
+        "rust/crates/ml/**"
+    ],
     "rust-cli-test": [
         ".github/actions/restore-rust-target/**",
         ".github/workflows/rust-cli-test.yml",

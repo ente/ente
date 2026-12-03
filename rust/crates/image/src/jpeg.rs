@@ -294,7 +294,7 @@ fn jpeg_error(error: DecodeErrors) -> ImageError {
 
 #[cfg(test)]
 mod tests {
-    use image::{ExtendedColorType, ImageEncoder, codecs::jpeg::JpegEncoder};
+    use image::ExtendedColorType;
     use jpeg_encoder::{ColorType, Encoder, JpegColorType, SamplingFactor};
 
     use super::*;
@@ -307,27 +307,8 @@ mod tests {
         decode_bounded,
         memory_budget::MemoryBudget,
         resample::tests::area_reference,
+        test_support::encode_jpeg,
     };
-
-    fn encode(
-        pixels: &[u8],
-        width: u32,
-        height: u32,
-        color: ExtendedColorType,
-        icc_profile: Option<Vec<u8>>,
-        exif: Option<Vec<u8>>,
-    ) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        let mut encoder = JpegEncoder::new_with_quality(&mut bytes, 90);
-        if let Some(profile) = icc_profile {
-            encoder.set_icc_profile(profile).unwrap();
-        }
-        if let Some(exif) = exif {
-            encoder.set_exif_metadata(exif).unwrap();
-        }
-        encoder.write_image(pixels, width, height, color).unwrap();
-        bytes
-    }
 
     fn encode_layout(
         pixels: &[u8],
@@ -421,7 +402,7 @@ mod tests {
                 (ExtendedColorType::Rgb8, &pixels),
                 (ExtendedColorType::L8, &gray),
             ] {
-                let bytes = encode(data, width, height, color, None, None);
+                let bytes = encode_jpeg(data, width, height, color, None, None);
                 for max_side in [1, 2, 7, 13, 40, 6000] {
                     assert_matches_full_decoder(
                         &bytes,
@@ -436,7 +417,7 @@ mod tests {
     #[test]
     fn sides_longer_than_16384_match_the_full_decoder() {
         for (width, height) in [(16_400, 8), (8, 16_400)] {
-            let bytes = encode(
+            let bytes = encode_jpeg(
                 &rgb(width, height),
                 width,
                 height,
@@ -509,7 +490,7 @@ mod tests {
             encoder.set_sampling_factor(SamplingFactor::F_2_2)
         });
         let mut trailed = bytes.clone();
-        trailed.extend_from_slice(&encode(
+        trailed.extend_from_slice(&encode_jpeg(
             &rgb(5, 5),
             5,
             5,
@@ -550,10 +531,10 @@ mod tests {
                 moxcms::ColorProfile::new_gray_with_gamma(1.8),
             ),
         ] {
-            let bytes = encode(data, 21, 13, color, Some(profile.encode().unwrap()), None);
+            let bytes = encode_jpeg(data, 21, 13, color, Some(profile.encode().unwrap()), None);
             assert_ne!(
                 decode_image_from_bytes(&bytes).unwrap().rgb,
-                decode_image_from_bytes(&encode(data, 21, 13, color, None, None))
+                decode_image_from_bytes(&encode_jpeg(data, 21, 13, color, None, None))
                     .unwrap()
                     .rgb
             );
@@ -566,7 +547,7 @@ mod tests {
         let pixels = rgb(21, 13);
         let profile = moxcms::ColorProfile::new_display_p3().encode().unwrap();
         let downsampled = |profile| {
-            let bytes = encode(&pixels, 21, 13, ExtendedColorType::Rgb8, profile, None);
+            let bytes = encode_jpeg(&pixels, 21, 13, ExtendedColorType::Rgb8, profile, None);
             decode_bounded(ImageInput::Bytes(&bytes), options(5))
                 .unwrap()
                 .image
@@ -584,14 +565,14 @@ mod tests {
         let profile = moxcms::ColorProfile::new_gray_with_gamma(1.8)
             .encode()
             .unwrap();
-        let bytes = encode(&gray, 21, 13, ExtendedColorType::L8, Some(profile), None);
+        let bytes = encode_jpeg(&gray, 21, 13, ExtendedColorType::L8, Some(profile), None);
         assert_matches_full_decoder(&bytes, 5, "gray");
     }
 
     #[test]
     fn profiles_that_expand_when_parsed_are_skipped_within_the_budget() {
         let pixels = rgb(64, 64);
-        let unprofiled = decode_image_from_bytes(&encode(
+        let unprofiled = decode_image_from_bytes(&encode_jpeg(
             &pixels,
             64,
             64,
@@ -608,7 +589,7 @@ mod tests {
             profile_with_tag(&lookup_tables, &lookup_table(96, 4_000)),
             profile_with_tag(&lookup_tables, &lookup_table_with_inputs(96, 4_000)),
         ] {
-            let bytes = encode(
+            let bytes = encode_jpeg(
                 &pixels,
                 64,
                 64,
@@ -634,7 +615,7 @@ mod tests {
         for orientation in 1..=8 {
             let mut exif = b"II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
             exif.extend_from_slice(&[orientation, 0, 0, 0, 0, 0, 0, 0]);
-            let bytes = encode(&pixels, 16, 8, ExtendedColorType::Rgb8, None, Some(exif));
+            let bytes = encode_jpeg(&pixels, 16, 8, ExtendedColorType::Rgb8, None, Some(exif));
             for max_side in [4, 6000] {
                 assert_matches_full_decoder(
                     &bytes,
@@ -649,7 +630,7 @@ mod tests {
     fn path_reads_match_bytes() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("image.png");
-        let bytes = encode(&rgb(33, 18), 33, 18, ExtendedColorType::Rgb8, None, None);
+        let bytes = encode_jpeg(&rgb(33, 18), 33, 18, ExtendedColorType::Rgb8, None, None);
         std::fs::write(&path, &bytes).unwrap();
         let from_path =
             decode_bounded(ImageInput::Path(path.to_str().unwrap()), options(10)).unwrap();
@@ -664,7 +645,7 @@ mod tests {
         let progressive = encode_layout(&pixels, 24, 24, ColorType::Rgb, |encoder| {
             encoder.set_progressive(true)
         });
-        let separate = with_separate_scans(&encode(
+        let separate = with_separate_scans(&encode_jpeg(
             &pixels,
             24,
             24,
@@ -688,7 +669,7 @@ mod tests {
 
     #[test]
     fn jpegs_with_heights_from_dnl_markers_are_rejected() {
-        let bytes = encode(&rgb(16, 16), 16, 16, ExtendedColorType::Rgb8, None, None);
+        let bytes = encode_jpeg(&rgb(16, 16), 16, 16, ExtendedColorType::Rgb8, None, None);
         for width in [16, 7000] {
             let result = decode_bounded(
                 ImageInput::Bytes(&with_dimensions(&bytes, width, 0)),
@@ -721,7 +702,7 @@ mod tests {
     #[test]
     fn separate_scan_jpegs_behind_unusual_header_bytes_are_rejected_before_buffering() {
         let large = with_dimensions(
-            &with_separate_scans(&encode(
+            &with_separate_scans(&encode_jpeg(
                 &rgb(24, 24),
                 24,
                 24,
@@ -752,12 +733,12 @@ mod tests {
 
     #[test]
     fn next_scan_accepts_only_contiguous_header_segments() {
-        let bytes = encode(&rgb(8, 8), 8, 8, ExtendedColorType::Rgb8, None, None);
+        let bytes = encode_jpeg(&rgb(8, 8), 8, 8, ExtendedColorType::Rgb8, None, None);
         let sos = marker(&bytes, 0xda);
         let scan = first_scan(&bytes).unwrap();
         assert_eq!(scan.components, 3);
         assert_eq!(scan.end, sos + 2 + 12);
-        let gray = encode(&[90; 64], 8, 8, ExtendedColorType::L8, None, None);
+        let gray = encode_jpeg(&[90; 64], 8, 8, ExtendedColorType::L8, None, None);
         assert_eq!(first_scan(&gray).unwrap().components, 1);
         let filled =
             first_scan(b"\xff\xd8\xff\xe0\0\x04ab\xff\xff\xda\0\x0a\x02\x01\0\x02\x11\0\x3f\0")
@@ -782,7 +763,7 @@ mod tests {
 
     #[test]
     fn missing_end_markers_decode_like_the_full_decoder() {
-        let bytes = encode(&rgb(40, 70), 40, 70, ExtendedColorType::Rgb8, None, None);
+        let bytes = encode_jpeg(&rgb(40, 70), 40, 70, ExtendedColorType::Rgb8, None, None);
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("image.jpg");
         for length in [bytes.len() - 2, bytes.len() - 1] {
@@ -804,7 +785,7 @@ mod tests {
 
     #[test]
     fn truncated_scans_decode_like_the_full_decoder_given_an_end_marker() {
-        let bytes = encode(&rgb(40, 70), 40, 70, ExtendedColorType::Rgb8, None, None);
+        let bytes = encode_jpeg(&rgb(40, 70), 40, 70, ExtendedColorType::Rgb8, None, None);
         for length in [marker(&bytes, 0xda) + 20, bytes.len() / 2, bytes.len() - 20] {
             let truncated = &bytes[..length];
             let terminated = [truncated, END_OF_IMAGE].concat();
@@ -821,7 +802,7 @@ mod tests {
 
     #[test]
     fn truncated_headers_and_invalid_jpegs_fail() {
-        let bytes = encode(&rgb(40, 70), 40, 70, ExtendedColorType::Rgb8, None, None);
+        let bytes = encode_jpeg(&rgb(40, 70), 40, 70, ExtendedColorType::Rgb8, None, None);
         for length in [3, 20, marker(&bytes, 0xda)] {
             assert!(
                 matches!(
@@ -839,7 +820,7 @@ mod tests {
 
     #[test]
     fn oversized_sources_and_budgets_are_too_large() {
-        let bytes = encode(&rgb(16, 16), 16, 16, ExtendedColorType::Rgb8, None, None);
+        let bytes = encode_jpeg(&rgb(16, 16), 16, 16, ExtendedColorType::Rgb8, None, None);
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("image.jpg");
         let oversized = with_dimensions(&bytes, 22_361, 22_361);
@@ -878,7 +859,7 @@ mod tests {
     #[test]
     fn files_close_to_the_budget_are_rejected_before_reading() {
         let max_memory_bytes = 1024 * 1024;
-        let mut bytes = encode(&rgb(16, 16), 16, 16, ExtendedColorType::Rgb8, None, None);
+        let mut bytes = encode_jpeg(&rgb(16, 16), 16, 16, ExtendedColorType::Rgb8, None, None);
         bytes.resize(max_memory_bytes - END_OF_IMAGE.len(), 0);
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("padded.jpg");
@@ -905,7 +886,7 @@ mod tests {
         let wide = rgb(4000, 40);
         let mut files = [(1, 1, 1), (640, 480, 6000), (1200, 900, 300)]
             .map(|(width, height, max_side)| {
-                let bytes = encode(
+                let bytes = encode_jpeg(
                     &rgb(width, height),
                     width,
                     height,
@@ -958,7 +939,7 @@ mod tests {
         let profile = (0..2 * 1024 * 1024)
             .map(|i| (i * 31 % 251) as u8)
             .collect::<Vec<_>>();
-        let bytes = encode(
+        let bytes = encode_jpeg(
             &[10, 20, 30],
             1,
             1,
@@ -1250,7 +1231,7 @@ mod tests {
         exif.extend_from_slice(&[6, 0, 0, 0, 0, 0, 0, 0]);
         let image = |profile| {
             with_dimensions(
-                &encode(
+                &encode_jpeg(
                     &rgb(16, 16),
                     16,
                     16,
@@ -1304,7 +1285,7 @@ mod tests {
         let profile = eight_bit_lookup_table_profile(9, 0x5a);
         let image = |profile| {
             with_dimensions(
-                &encode(&rgb(16, 16), 16, 16, ExtendedColorType::Rgb8, profile, None),
+                &encode_jpeg(&rgb(16, 16), 16, 16, ExtendedColorType::Rgb8, profile, None),
                 600,
                 9000,
             )
