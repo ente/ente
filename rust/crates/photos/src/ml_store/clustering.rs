@@ -130,6 +130,8 @@ impl MlStore {
         let Some(bucket) = run.next_bucket() else {
             return Ok(None);
         };
+        let assigned_since_start = self.current_assignments(&run.faces[bucket.clone()])?;
+        run.record(bucket.clone(), &assigned_since_start);
         let (clustering, cluster_summaries) = run_at_background_priority(|| {
             let clustering = cluster_incrementally(
                 run.faces[bucket.clone()].to_vec(),
@@ -186,6 +188,20 @@ impl MlStore {
             Err(error) => return Err(error),
         }
         Ok(clustering.assignments)
+    }
+
+    fn current_assignments(&self, faces: &[IncrementalFace]) -> Result<HashMap<String, String>> {
+        let unclustered: Vec<String> = faces
+            .iter()
+            .filter(|face| face.cluster_id.is_none())
+            .map(|face| face.face.face_id.clone())
+            .collect();
+        Ok(self
+            .db
+            .get_face_ids_to_cluster_ids(&unclustered)?
+            .into_iter()
+            .filter_map(|(face_id, cluster_id)| Some((face_id, cluster_id?)))
+            .collect())
     }
 
     fn cluster_means(&self) -> Result<HashMap<String, ClusterMean>> {
@@ -507,6 +523,25 @@ mod tests {
             }]
         );
         assert_eq!(groups(&store), [face_ids(1..=7)]);
+    }
+
+    #[test]
+    fn faces_assigned_after_the_run_started_keep_their_cluster() {
+        let (_directory, store) = open();
+        seed(
+            &store,
+            &(1..=7).map(|file_id| (file_id, 0.0)).collect::<Vec<_>>(),
+        );
+        let mut run = store.start_face_clustering(request(1..=7)).unwrap();
+        run.bucket_size = 4;
+        run.bucket_step = 3;
+
+        assert!(store.cluster_next_bucket(&mut run).unwrap().is_some());
+        assign(&store, &[(1, "manual")]);
+        run_to_end(&store, &mut run);
+
+        assert_eq!(cluster_of(&store, 1).as_deref(), Some("manual"));
+        assert!((2..=7).all(|file_id| cluster_of(&store, file_id).is_some()));
     }
 
     #[test]
