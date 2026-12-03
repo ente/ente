@@ -3,7 +3,7 @@ pub(crate) fn run_at_background_priority<T: Send>(work: impl FnOnce() -> T + Sen
     use std::num::NonZeroUsize;
     use std::sync::OnceLock;
 
-    use ente_core::thread_priority::{self, lower_current_thread_to_background_priority};
+    use ente_core::thread_priority::lower_current_thread_to_background_priority;
     use rayon::{ThreadPool, ThreadPoolBuilder};
 
     const MAX_ML_BACKGROUND_THREADS: usize = 4;
@@ -23,7 +23,7 @@ pub(crate) fn run_at_background_priority<T: Send>(work: impl FnOnce() -> T + Sen
     });
     match pool {
         Some(pool) => pool.install(work),
-        None => thread_priority::run_at_background_priority(work),
+        None => work(),
     }
 }
 
