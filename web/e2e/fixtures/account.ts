@@ -21,8 +21,9 @@ export const createAccount = () => {
 export const signUp = async (
     page: Page,
     account: ReturnType<typeof createAccount>,
+    signupURL = "/signup",
 ) => {
-    await page.goto("/signup");
+    await page.goto(signupURL);
     await page.getByLabel("Email address", { exact: true }).fill(account.email);
     await page.getByLabel("Password", { exact: true }).fill(account.password);
     await page
