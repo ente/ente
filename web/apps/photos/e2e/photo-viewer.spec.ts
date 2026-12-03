@@ -160,7 +160,9 @@ testWithPhotos(
     "wraps keyboard focus inside the Home photo viewer",
     async ({ photoAlbum: { page, thumbnails } }) => {
         await page.setViewportSize({ width: 1280, height: 800 });
-        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await page
+            .getByRole("button", { name: "Go to Home", exact: true })
+            .click();
         const feed = page.getByRole("button", { name: "Feed", exact: true });
         await expect(feed).toBeVisible();
         await thumbnails.first().click();

@@ -4,11 +4,7 @@ import { EntePhotosIcon } from "@/components/sidebar/EnteAppIcon";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { useIsOffline } from "@/components/utils/use-is-offline";
 import { uploadManager } from "@/services/upload-manager";
-import {
-    Home01Icon,
-    Settings01Icon,
-    Upload01Icon,
-} from "@hugeicons/core-free-icons";
+import { Settings01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, Stack, Tooltip, useMediaQuery, useTheme } from "@mui/material";
 import { TranslucentLoadingOverlay } from "ente-base/components/loaders";
@@ -230,46 +226,31 @@ export const PhotosNavigationShell: React.FC<
                         })}
                     </GalleryCornerControlsContext>
                     <Box
-                        sx={(theme) => ({
-                            "--photos-corner-bottom":
-                                "calc(10px + env(safe-area-inset-bottom, 0px))",
-                            [theme.breakpoints.up("sm")]: {
-                                "--photos-corner-bottom":
-                                    "calc(7px + env(safe-area-inset-bottom, 0px))",
-                            },
+                        sx={{
                             position: "absolute",
-                            right: 0,
-                            bottom: 0,
+                            right: {
+                                xs: "calc(16px + env(safe-area-inset-right, 0px))",
+                                sm: "calc(20px + env(safe-area-inset-right, 0px))",
+                            },
+                            bottom: {
+                                xs: "calc(16px + env(safe-area-inset-bottom, 0px))",
+                                sm: "calc(20px + env(safe-area-inset-bottom, 0px))",
+                            },
                             zIndex: "appBar",
                             display: "flex",
-                            p: "10px",
-                            pr: {
-                                xs: "calc(7px + env(safe-area-inset-right, 0px))",
-                                sm: "calc(4px + env(safe-area-inset-right, 0px))",
-                            },
-                            pb: "var(--photos-corner-bottom)",
-                            bgcolor: "var(--photos-gallery-frame)",
-                            borderTopLeftRadius: "20px",
+                            alignItems: "center",
                             pointerEvents: "none",
-                            "&::before, &::after": {
-                                content: '""',
-                                position: "absolute",
-                                width: 16,
-                                height: 16,
-                                background:
-                                    "radial-gradient(circle at top left, transparent 15.5px, var(--photos-gallery-frame) 16px)",
-                            },
-                            "&::before": { right: 0, bottom: "100%" },
-                            "&::after": { right: "100%", bottom: 0 },
-                        })}
+                        }}
                     >
                         <Box
                             ref={setCornerControls}
                             sx={{
                                 position: "absolute",
                                 right: "calc(100% + 8px)",
-                                bottom: "var(--photos-corner-bottom)",
+                                top: "50%",
+                                transform: "translateY(-50%)",
                                 display: "flex",
+                                pointerEvents: "auto",
                             }}
                         />
                         <UploadButton onClick={onUpload} />
@@ -322,7 +303,6 @@ const NormalNavigationRail = ({
                 p: "4px 0",
             }}
         >
-            <HomeButton selected={isHome} />
             <SearchBar
                 isInSearchMode={navigation.overlay?.section === "search"}
                 isSettingsOpen={isSettingsOpen}
@@ -401,52 +381,32 @@ const NormalNavigationRail = ({
     </>
 );
 
-const HomeButton: React.FC<{ selected: boolean }> = ({ selected }) => {
-    const { goHome } = usePhotosNavigation();
-    return (
-        <Tooltip title={ut("Home")} placement="right" disableInteractive>
-            <FocusVisibleButton
-                color="secondary"
-                aria-label={ut("Home")}
-                aria-pressed={selected}
-                onClick={goHome}
-                sx={{
-                    minWidth: 0,
-                    width: 38,
-                    height: 38,
-                    flexShrink: 0,
-                    p: 0,
-                    borderRadius: "12px",
-                    color: "text.base",
-                }}
-            >
-                <HugeiconsIcon
-                    icon={Home01Icon}
-                    strokeWidth={1.8}
-                    fill={selected ? "currentColor" : "none"}
-                />
-            </FocusVisibleButton>
-        </Tooltip>
-    );
-};
-
 const UploadButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
-    <Tooltip title={t("upload")} placement="top" disableInteractive>
-        <FocusVisibleButton
-            color="accent"
-            aria-label={t("upload")}
-            onClick={onClick}
-            disabled={uploadManager.isUploadInProgress()}
-            sx={{
-                minWidth: 0,
-                width: 44,
-                height: 44,
-                p: 0,
-                pointerEvents: "auto",
-                borderRadius: "12px",
-            }}
-        >
-            <HugeiconsIcon icon={Upload01Icon} size={18} strokeWidth={1.8} />
-        </FocusVisibleButton>
-    </Tooltip>
+    <FocusVisibleButton
+        onClick={onClick}
+        disabled={uploadManager.isUploadInProgress()}
+        sx={{
+            minWidth: 0,
+            height: 52,
+            px: "30px",
+            gap: "12px",
+            pointerEvents: "auto",
+            borderRadius: "16px",
+            textTransform: "none",
+            fontSize: "15px",
+            fontWeight: 600,
+            color: "#fff",
+            bgcolor: "#08C225",
+            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.16)",
+            "&:hover": { bgcolor: "#07AE21" },
+            "&.Mui-disabled": {
+                opacity: 1,
+                bgcolor: "#08C225",
+                color: "rgba(255, 255, 255, 0.6)",
+            },
+        }}
+    >
+        <HugeiconsIcon icon={Upload01Icon} size={18} strokeWidth={2} />
+        {t("upload")}
+    </FocusVisibleButton>
 );

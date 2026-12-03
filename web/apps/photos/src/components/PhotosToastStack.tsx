@@ -31,9 +31,10 @@ export const PhotosToastStack = ({
                 sx={
                     hasFloatingUpload
                         ? {
+                              right: { sm: "31px" },
                               bottom: {
                                   xs: "calc(80px + env(safe-area-inset-bottom, 0px))",
-                                  sm: "92px",
+                                  sm: "100px",
                               },
                           }
                         : undefined
