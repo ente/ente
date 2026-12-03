@@ -1,6 +1,16 @@
-use std::{borrow::Cow, fs::File, io::Read};
+use std::{
+    borrow::Cow,
+    fs::File,
+    io::Read,
+    mem,
+    sync::{
+        LazyLock,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use image::{DynamicImage, ImageBuffer, metadata::Orientation};
+use rayon::{ThreadPool, ThreadPoolBuilder};
 use zune_jpeg::{
     JpegDecoder, ScanlineDecodeSession, ScanlineReadStatus,
     errors::DecodeErrors,
@@ -9,8 +19,12 @@ use zune_jpeg::{
 
 use crate::{
     BoundedDecodeOptions, BoundedDecodedImage, Dimensions, ImageError, ImageInput, ImageResult,
-    bounded::{MAX_SOURCE_PIXELS, Placement, oriented_output, target_dimensions, too_large},
+    bounded::{
+        MAX_SOURCE_PIXELS, OrientedOutput, OrientedRows, Placement, oriented_output,
+        target_dimensions, too_large,
+    },
     color_management::IccConverter,
+    memory_budget::MemoryBudget,
     resample::Downsampler,
 };
 
@@ -26,6 +40,23 @@ const DECODER_BYTES_PER_COLUMN: u64 = 1024;
 const METADATA_COPIES: u64 = 16;
 const MARKER_SEARCH_CHUNK: usize = 64;
 const MAX_RESTART_MARKERS: usize = u16::MAX as usize / 8 + 1;
+const CHUNK_ROWS: usize = 64;
+const MAX_FINISHING_TASKS: usize = 4;
+
+static FINISHING_POOL: LazyLock<Option<ThreadPool>> = LazyLock::new(|| {
+    MemoryBudget::suspend(|| {
+        ThreadPoolBuilder::new()
+            .num_threads(1)
+            .thread_name(|_| "jpeg-finishing".to_owned())
+            .build()
+            .ok()
+    })
+});
+
+#[cfg(test)]
+thread_local! {
+    static MOST_FINISHING_TASKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 #[derive(Clone, Copy)]
 struct ScanHeader {
@@ -170,10 +201,10 @@ fn decode_bytes(
     if u64::from(source.width) * u64::from(source.height) > MAX_SOURCE_PIXELS {
         return Err(too_large());
     }
-    let color = match decoder
+    let input_color = decoder
         .input_colorspace()
-        .ok_or_else(|| ImageError::Decode("JPEG headers were not decoded".into()))?
-    {
+        .ok_or_else(|| ImageError::Decode("JPEG headers were not decoded".into()))?;
+    let color = match input_color {
         color @ (ColorSpace::RGB | ColorSpace::RGBA | ColorSpace::Luma | ColorSpace::LumaA) => {
             color
         }
@@ -194,18 +225,33 @@ fn decode_bytes(
         .unwrap_or(Orientation::NoTransforms);
     let profile = decoder.icc_profile();
     let placement = Placement::new(orientation);
+    let spare_bytes = options.max_memory_bytes - required;
+    let band_output = bands::Output {
+        dimensions: &target,
+        placement,
+    };
     if let Some(rgb) = bands::decode(
         bytes,
         scan,
         &source,
-        bands::Output {
-            dimensions: &target,
-            placement,
-        },
+        band_output,
         color,
         profile.as_deref(),
-        options.max_memory_bytes - required,
+        spare_bytes,
     ) {
+        return Ok(placement.image(rgb, &source, &target));
+    }
+    if color == ColorSpace::RGB
+        && target == source
+        && fills_rgb_rows(input_color)
+        && finishing_bytes(&source) <= spare_bytes
+    {
+        let rgb = decode_full_size(
+            &mut decoder.scanline_output(),
+            &source,
+            profile.as_deref(),
+            placement,
+        )?;
         return Ok(placement.image(rgb, &source, &target));
     }
     let downscaled_rgb = color == ColorSpace::RGB && target != source;
@@ -228,6 +274,127 @@ fn decode_bytes(
     let mut pixels = output.finish();
     output_converter.apply_to_rgb8(&mut pixels);
     oriented_output(pixels, source, target, orientation)
+}
+
+fn fills_rgb_rows(input_color: ColorSpace) -> bool {
+    !matches!(input_color, ColorSpace::MultiBand(_))
+}
+
+fn decode_full_size(
+    session: &mut ScanlineDecodeSession<'_, ZCursor<&[u8]>>,
+    source: &Dimensions,
+    profile: Option<&[u8]>,
+    placement: Placement,
+) -> ImageResult<Vec<u8>> {
+    let row_bytes = source.width as usize * 3;
+    let length = row_bytes * source.height as usize;
+    let mut rgb = vec![0; length];
+    let mut transposed = placement.transposes().then(|| vec![0; length]);
+    let mut converter = IccConverter::new(profile);
+    let mut rest = rgb.as_mut_slice();
+    if converter.is_active() || transposed.is_some() {
+        let output = transposed
+            .as_deref_mut()
+            .map(|transposed| OrientedOutput::new(transposed, source, placement));
+        finish_chunks(session, &mut rest, row_bytes, &mut converter, output)?;
+    } else {
+        while next_chunk(session, &mut rest, row_bytes)?.is_some() {}
+    }
+    session.finish().map_err(jpeg_error)?;
+    if let Some(transposed) = transposed {
+        return Ok(transposed);
+    }
+    placement.flip(&mut rgb, source.width as usize, source.height as usize);
+    Ok(rgb)
+}
+
+fn next_chunk<'a>(
+    session: &mut ScanlineDecodeSession<'_, ZCursor<&[u8]>>,
+    rest: &mut &'a mut [u8],
+    row_bytes: usize,
+) -> ImageResult<Option<&'a mut [u8]>> {
+    let mut decoded = 0;
+    while decoded < rest.len() && decoded < CHUNK_ROWS * row_bytes {
+        match session
+            .read_scanlines(&mut rest[decoded..], row_bytes)
+            .map_err(jpeg_error)?
+        {
+            ScanlineReadStatus::RowsProcessed { rows } if rows > 0 => {
+                decoded += rows * row_bytes;
+            }
+            _ => return Err(ended_early()),
+        }
+    }
+    if decoded == 0 {
+        return Ok(None);
+    }
+    let (rows, tail) = mem::take(rest).split_at_mut(decoded);
+    *rest = tail;
+    Ok(Some(rows))
+}
+
+fn finish_chunks(
+    session: &mut ScanlineDecodeSession<'_, ZCursor<&[u8]>>,
+    rest: &mut &mut [u8],
+    row_bytes: usize,
+    converter: &mut IccConverter<'_>,
+    mut output: Option<OrientedOutput<'_>>,
+) -> ImageResult<()> {
+    let Some(pool) = FINISHING_POOL.as_ref() else {
+        while let Some(rows) = next_chunk(session, rest, row_bytes)? {
+            let lines = rows.len() / row_bytes;
+            finish_rows(
+                converter,
+                rows,
+                output.as_mut().map(|output| output.take(lines)),
+            );
+        }
+        return Ok(());
+    };
+    let running = AtomicUsize::new(0);
+    let mut spawn_tasks = false;
+    pool.in_place_scope(|scope| {
+        while let Some(rows) = next_chunk(session, rest, row_bytes)? {
+            let lines = rows.len() / row_bytes;
+            if spawn_tasks && running.load(Ordering::Relaxed) < MAX_FINISHING_TASKS {
+                running.fetch_add(1, Ordering::Relaxed);
+                #[cfg(test)]
+                MOST_FINISHING_TASKS.set(
+                    MOST_FINISHING_TASKS
+                        .get()
+                        .max(running.load(Ordering::Relaxed)),
+                );
+                let running = &running;
+                MemoryBudget::suspend(|| {
+                    let mut converter = converter.clone();
+                    let region = output.as_mut().map(|output| output.take(lines));
+                    scope.spawn(move |_| {
+                        finish_rows(&mut converter, rows, region);
+                        running.fetch_sub(1, Ordering::Relaxed);
+                    });
+                });
+            } else {
+                finish_rows(
+                    converter,
+                    rows,
+                    output.as_mut().map(|output| output.take(lines)),
+                );
+                spawn_tasks = converter.is_active() || output.is_some();
+            }
+        }
+        Ok(())
+    })
+}
+
+fn finish_rows(
+    converter: &mut IccConverter<'_>,
+    rows: &mut [u8],
+    output: Option<OrientedRows<'_>>,
+) {
+    converter.apply_to_rgb8(rows);
+    if let Some(mut output) = output {
+        output.write(0, rows);
+    }
 }
 
 fn decoder_options() -> DecoderOptions {
@@ -276,6 +443,13 @@ fn required_bytes(retained_bytes: u64, source: &Dimensions, target: &Dimensions)
         .saturating_add(Downsampler::bytes(source, target))
         .saturating_add(oriented_copy)
         .saturating_add(DECODER_BYTES + u64::from(source.width) * DECODER_BYTES_PER_COLUMN)
+}
+
+fn finishing_bytes(source: &Dimensions) -> u64 {
+    let width = u64::from(source.width);
+    let chunk_rows = (CHUNK_ROWS + MAX_STRIPE_ROWS) as u64;
+    (MAX_FINISHING_TASKS as u64 + 1)
+        * (chunk_rows * width * 3 + width * size_of::<&mut [[u8; 3]]>() as u64)
 }
 
 fn next_scan(bytes: &[u8], mut offset: usize) -> Option<ScanHeader> {
@@ -1121,6 +1295,186 @@ mod tests {
         );
     }
 
+    fn tall_height() -> u32 {
+        ((MAX_FINISHING_TASKS + 2) * (CHUNK_ROWS + MAX_STRIPE_ROWS)) as u32
+    }
+
+    fn tall_rotated_jpeg(width: u32, icc_profile: Option<Vec<u8>>) -> Vec<u8> {
+        let mut exif = b"II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+        exif.extend_from_slice(&[6, 0, 0, 0, 0, 0, 0, 0]);
+        encode_jpeg(
+            &rgb(width, tall_height()),
+            width,
+            tall_height(),
+            ExtendedColorType::Rgb8,
+            icc_profile,
+            Some(exif),
+        )
+    }
+
+    #[test]
+    fn full_size_decodes_keep_the_admission_threshold() {
+        let profile = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        for (bytes, width, height) in [
+            (plain_64(), 64, 64),
+            (tall_rotated_jpeg(24, Some(profile)), 24, tall_height()),
+        ] {
+            let roomy = decode_bounded(ImageInput::Bytes(&bytes), options(6000)).unwrap();
+            let source = Dimensions { width, height };
+            let retained = METADATA_COPIES * first_scan(&bytes).unwrap().end as u64;
+            let threshold = required_bytes(retained + HEADER_PARSING_BYTES, &source, &source);
+            let decode = |max_memory_bytes| {
+                decode_bounded(
+                    ImageInput::Bytes(&bytes),
+                    BoundedDecodeOptions {
+                        max_memory_bytes,
+                        ..options(6000)
+                    },
+                )
+            };
+            assert!(matches!(
+                decode(threshold - 1),
+                Err(ImageError::TooLarge(_))
+            ));
+            assert_eq!(decode(threshold).unwrap().image.rgb, roomy.image.rgb);
+        }
+    }
+
+    #[test]
+    fn rotated_lookup_table_decodes_at_the_finishing_allowance_match_the_stripes() {
+        let width = 1024;
+        let bytes = tall_rotated_jpeg(width, Some(lookup_table_profile()));
+        let unprofiled = decode_bounded(
+            ImageInput::Bytes(&tall_rotated_jpeg(width, None)),
+            options(6000),
+        )
+        .unwrap();
+        let source = Dimensions {
+            width,
+            height: tall_height(),
+        };
+        let retained = METADATA_COPIES * first_scan(&bytes).unwrap().end as u64;
+        let required = required_bytes(retained + HEADER_PARSING_BYTES, &source, &source);
+        let decode = |max_memory_bytes: u64, context: &str| {
+            let budget = MemoryBudget::new(max_memory_bytes as usize);
+            let decoded = budget
+                .enter(|| {
+                    decode_bounded(
+                        ImageInput::Bytes(&bytes),
+                        BoundedDecodeOptions {
+                            max_memory_bytes,
+                            ..options(6000)
+                        },
+                    )
+                })
+                .unwrap();
+            assert!(!budget.is_exceeded(), "{max_memory_bytes}, {context}");
+            decoded.image.rgb
+        };
+        let stripes = decode(required, "row stripes");
+        assert_ne!(stripes, unprofiled.image.rgb);
+        in_each_decoding_context(|context| {
+            assert_eq!(
+                decode(required + finishing_bytes(&source), context),
+                stripes,
+                "{context}"
+            );
+        });
+    }
+
+    #[test]
+    fn a_finishing_task_fits_its_share_of_the_allowance() {
+        let width = 1024;
+        let rows = CHUNK_ROWS + MAX_STRIPE_ROWS - 1;
+        let source = Dimensions {
+            width,
+            height: rows as u32,
+        };
+        let profile = lookup_table_profile();
+        let mut converter = IccConverter::new(Some(&profile));
+        converter.apply_to_rgb8(&mut rgb(width, 1));
+        assert!(converter.is_active());
+        let mut chunk = rgb(width, source.height);
+        let mut transposed = vec![0; chunk.len()];
+        let mut output = OrientedOutput::new(
+            &mut transposed,
+            &source,
+            Placement::new(Orientation::Rotate90),
+        );
+        let budget = MemoryBudget::new(
+            (finishing_bytes(&source) / (MAX_FINISHING_TASKS as u64 + 1)) as usize,
+        );
+        budget.enter(|| finish_rows(&mut converter.clone(), &mut chunk, Some(output.take(rows))));
+        assert!(!budget.is_exceeded());
+        assert_ne!(chunk, rgb(width, source.height));
+    }
+
+    fn lookup_table_profile() -> Vec<u8> {
+        let lookup_tables = [
+            *b"A2B0", *b"A2B1", *b"A2B2", *b"B2A0", *b"B2A1", *b"B2A2", *b"gamt",
+        ];
+        profile_with_tag(
+            &lookup_tables,
+            &tag(&eight_bit_lookup_table_profile(17, 0x6b), *b"A2B0"),
+        )
+    }
+
+    #[test]
+    fn finishing_tasks_are_capped_while_the_finishing_thread_is_busy() {
+        let bytes = tall_rotated_jpeg(24, None);
+        let most = FINISHING_POOL.as_ref().unwrap().install(|| {
+            MOST_FINISHING_TASKS.set(0);
+            drop(decode_bounded(ImageInput::Bytes(&bytes), options(6000)).unwrap());
+            MOST_FINISHING_TASKS.get()
+        });
+        assert_eq!(most, MAX_FINISHING_TASKS);
+    }
+
+    fn in_each_finishing_context(test: impl Fn(&str) + Sync) {
+        FINISHING_POOL
+            .as_ref()
+            .unwrap()
+            .install(|| test("on the finishing thread"));
+        in_each_decoding_context(test);
+    }
+
+    fn in_each_decoding_context(test: impl Fn(&str) + Sync) {
+        test("on the calling thread");
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(2)
+            .build()
+            .unwrap()
+            .install(|| test("on another pool"));
+    }
+
+    #[test]
+    fn full_size_rows_are_converted_and_oriented_in_chunks() {
+        let (width, height) = (24, tall_height());
+        let pixels = rgb(width, height);
+        let profile = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        for exif_orientation in 1..=8 {
+            for profile in [None, Some(profile.clone())] {
+                let mut exif = b"II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+                exif.extend_from_slice(&[exif_orientation, 0, 0, 0, 0, 0, 0, 0]);
+                let label = format!(
+                    "orientation {exif_orientation}, profile {}",
+                    profile.is_some()
+                );
+                let bytes = encode_jpeg(
+                    &pixels,
+                    width,
+                    height,
+                    ExtendedColorType::Rgb8,
+                    profile,
+                    Some(exif),
+                );
+                in_each_finishing_context(|context| {
+                    assert_matches_full_decoder(&bytes, 6000, &format!("{label}, {context}"))
+                });
+            }
+        }
+    }
+
     #[test]
     fn metadata_after_the_scan_is_not_kept_by_the_decoder() {
         let plain = plain_64();
@@ -1280,6 +1634,79 @@ mod tests {
         let offset = u32::from_be_bytes(entry[4..8].try_into().unwrap()) as usize;
         let size = u32::from_be_bytes(entry[8..12].try_into().unwrap()) as usize;
         profile[offset..offset + size].to_vec()
+    }
+
+    fn two_component_jpeg(width: u16, height: u16, icc_profile: Option<&[u8]>) -> Vec<u8> {
+        let mut jpeg = START_OF_IMAGE.to_vec();
+        if let Some(profile) = icc_profile {
+            jpeg.extend_from_slice(&[0xff, 0xe2]);
+            jpeg.extend_from_slice(&u16::try_from(16 + profile.len()).unwrap().to_be_bytes());
+            jpeg.extend_from_slice(b"ICC_PROFILE\0\x01\x01");
+            jpeg.extend_from_slice(profile);
+        }
+        jpeg.extend_from_slice(&[0xff, 0xdb, 0, 67, 0]);
+        jpeg.extend_from_slice(&[1; 64]);
+        jpeg.extend_from_slice(&[0xff, 0xc0, 0, 14, 8]);
+        jpeg.extend_from_slice(&height.to_be_bytes());
+        jpeg.extend_from_slice(&width.to_be_bytes());
+        jpeg.extend_from_slice(&[2, 1, 0x11, 0, 2, 0x11, 0]);
+        for (class, symbol) in [(0x00, 4), (0x10, 0)] {
+            jpeg.extend_from_slice(&[0xff, 0xc4, 0, 20, class, 1]);
+            jpeg.extend_from_slice(&[0; 15]);
+            jpeg.push(symbol);
+        }
+        jpeg.extend_from_slice(&[0xff, 0xda, 0, 10, 2, 1, 0, 2, 0, 0, 63, 0]);
+        let blocks = usize::from(width / 8) * usize::from(height / 8);
+        for _ in 0..blocks / 2 {
+            jpeg.extend_from_slice(&[0x78, 0x07, 0x80]);
+        }
+        jpeg.extend_from_slice(END_OF_IMAGE);
+        jpeg
+    }
+
+    #[test]
+    fn two_component_jpegs_decode_like_the_row_stripes() {
+        let (width, height) = (32, 40);
+        let profile = lookup_table_profile();
+        let bytes = two_component_jpeg(width, height, Some(&profile));
+        let mut decoder =
+            JpegDecoder::new_with_options(ZCursor::new(&bytes[..]), decoder_options());
+        decoder.decode_headers().unwrap();
+        assert_eq!(
+            decoder.input_colorspace(),
+            Some(ColorSpace::MultiBand(2.try_into().unwrap()))
+        );
+        decoder.set_options(decoder.options().jpeg_set_out_colorspace(ColorSpace::RGB));
+        let mut converter = IccConverter::new(Some(&profile));
+        let mut stripes = Vec::new();
+        decode_rows(
+            &mut decoder.scanline_output(),
+            usize::from(width) * 3,
+            u32::from(height),
+            |_, rows| {
+                stripes.extend_from_slice(&rows_rgb(
+                    rows,
+                    u32::from(width),
+                    ColorSpace::RGB,
+                    &mut converter,
+                )?);
+                Ok(())
+            },
+        )
+        .unwrap();
+        let unconverted = decode_bounded(
+            ImageInput::Bytes(&two_component_jpeg(width, height, None)),
+            options(6000),
+        )
+        .unwrap();
+        assert_ne!(stripes, unconverted.image.rgb);
+        assert_eq!(
+            decode_bounded(ImageInput::Bytes(&bytes), options(6000))
+                .unwrap()
+                .image
+                .rgb,
+            stripes
+        );
     }
 
     #[test]
