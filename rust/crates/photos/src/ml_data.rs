@@ -15,6 +15,7 @@ use crate::ml_db::{
     CLIP_EMBEDDING_DIMENSIONS, CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceRow,
     try_file_id_from_face_id,
 };
+use crate::ml_store::{self, MlStore};
 
 pub const FETCH_LIMIT: usize = 200;
 
@@ -45,6 +46,8 @@ pub enum Error {
     InvalidDiff(&'static str),
     #[error("ML data can be fetched for at most {FETCH_LIMIT} files at once, not {0}")]
     TooManyFiles(usize),
+    #[error("the file key is not available")]
+    MissingKey,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -108,6 +111,26 @@ pub async fn diff(session: &Session, since: i64) -> Result<Page> {
 }
 
 pub async fn fetch(session: &Session, file_ids: &[i64]) -> Result<Fetched> {
+    let file_ids = distinct_ids(file_ids.iter().copied())?;
+    if file_ids.is_empty() {
+        return Ok(Fetched::default());
+    }
+    Ok(http::retry(|| request(session, &file_ids)).await?)
+}
+
+fn distinct_ids(file_ids: impl IntoIterator<Item = i64>) -> Result<Vec<i64>> {
+    let mut seen = HashSet::new();
+    let file_ids: Vec<i64> = file_ids
+        .into_iter()
+        .filter(|file_id| seen.insert(*file_id))
+        .collect();
+    if file_ids.len() > FETCH_LIMIT {
+        return Err(Error::TooManyFiles(file_ids.len()));
+    }
+    Ok(file_ids)
+}
+
+async fn request(session: &Session, file_ids: &[i64]) -> std::result::Result<Fetched, http::Error> {
     #[derive(Deserialize)]
     struct Response {
         data: Option<Vec<Sealed>>,
@@ -116,31 +139,16 @@ pub async fn fetch(session: &Session, file_ids: &[i64]) -> Result<Fetched> {
         #[serde(rename = "errFileIDs")]
         failed: Option<Vec<i64>>,
     }
-    let mut seen = HashSet::new();
-    let file_ids: Vec<i64> = file_ids
-        .iter()
-        .copied()
-        .filter(|file_id| seen.insert(*file_id))
-        .collect();
-    if file_ids.len() > FETCH_LIMIT {
-        return Err(Error::TooManyFiles(file_ids.len()));
-    }
-    if file_ids.is_empty() {
-        return Ok(Fetched::default());
-    }
-    let response: Response = http::retry(|| async {
-        session
-            .api
-            .post("/files/data/fetch")
-            .json(&json!({ "fileIDs": file_ids, "type": DATA_TYPE }))
-            .send()
-            .await?
-            .error_for_code()
-            .await?
-            .json()
-            .await
-    })
-    .await?;
+    let response: Response = session
+        .api
+        .post("/files/data/fetch")
+        .json(&json!({ "fileIDs": file_ids, "type": DATA_TYPE }))
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
     Ok(Fetched {
         found: response.data.unwrap_or_default(),
         missing: response.missing.unwrap_or_default(),
@@ -203,8 +211,97 @@ pub async fn download<'a>(
         }))
 }
 
+pub struct Wanted<'a> {
+    pub file_id: i64,
+    pub key: Option<&'a Key>,
+    pub faces: bool,
+    pub clip: bool,
+}
+
+#[derive(Debug)]
+pub enum Hydrated {
+    Found {
+        stored_faces: bool,
+        stored_clip: bool,
+        json: Option<Vec<u8>>,
+    },
+    Absent,
+    Unavailable,
+    Unreadable(Error),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum HydrateError {
+    #[error(transparent)]
+    Download(#[from] Error),
+    #[error(transparent)]
+    Store(#[from] ml_store::Error),
+}
+
+pub async fn hydrate(
+    session: &Session,
+    store: &MlStore,
+    files: &[Wanted<'_>],
+) -> std::result::Result<Vec<(i64, Hydrated)>, HydrateError> {
+    let file_ids = distinct_ids(files.iter().map(|file| file.file_id))?;
+    if file_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let fetched = request(session, &file_ids).await.map_err(Error::from)?;
+    let mut found: HashMap<i64, Sealed> = fetched
+        .found
+        .into_iter()
+        .map(|sealed| (sealed.file_id, sealed))
+        .collect();
+    let failed: HashSet<i64> = fetched.failed.into_iter().collect();
+    let mut seen = HashSet::new();
+    let mut kept = Vec::new();
+    let mut hydrated = Vec::new();
+    for file in files.iter().filter(|file| seen.insert(file.file_id)) {
+        let outcome = match found.remove(&file.file_id) {
+            Some(sealed) => match file.keep(&sealed) {
+                Ok((data, outcome)) => {
+                    kept.push(data);
+                    outcome
+                }
+                Err(error) => Hydrated::Unreadable(error),
+            },
+            None if failed.contains(&file.file_id) => Hydrated::Unavailable,
+            None => Hydrated::Absent,
+        };
+        hydrated.push((file.file_id, outcome));
+    }
+    store.put_ml_data(&kept)?;
+    Ok(hydrated)
+}
+
+impl Wanted<'_> {
+    fn keep(&self, sealed: &Sealed) -> Result<(MlData, Hydrated)> {
+        let json = sealed.open_json(self.key.ok_or(Error::MissingKey)?)?;
+        let data = MlData::from_json(self.file_id, &json)?;
+        let data = MlData {
+            file_id: data.file_id,
+            faces: data.faces.filter(|_| self.faces),
+            clip: data.clip.filter(|_| self.clip),
+        };
+        let stored_faces = data.faces.is_some();
+        let stored_clip = data.clip.is_some();
+        let complete = (stored_faces || !self.faces) && (stored_clip || !self.clip);
+        let outcome = Hydrated::Found {
+            stored_faces,
+            stored_clip,
+            json: (!complete).then_some(json),
+        };
+        Ok((data, outcome))
+    }
+}
+
 impl Sealed {
     pub fn open(&self, key: &Key) -> Result<MlData> {
+        MlData::from_json(self.file_id, &self.open_json(key)?)
+    }
+
+    fn open_json(&self, key: &Key) -> Result<Vec<u8>> {
         let compressed = blob::decrypt(
             &b64::decode(&self.encrypted_data)?,
             &Header::try_from_slice(&b64::decode(&self.decryption_header)?)?,
@@ -218,7 +315,7 @@ impl Sealed {
         if json.len() > MAX_DATA_BYTES {
             return Err(Error::TooLarge);
         }
-        MlData::from_json(self.file_id, &json)
+        Ok(json)
     }
 }
 
@@ -765,6 +862,21 @@ mod tests {
     }
 
     #[test]
+    fn numbers_parse_to_the_exact_doubles_they_name() {
+        let values: Vec<f64> = (1..=2000)
+            .map(|step| (f64::from(step) * 0.618_033_988_749_894_9).fract())
+            .collect();
+        let mut precise = face("7_a", STRAIGHT);
+        precise["embedding"] = json!(values);
+        precise["score"] = json!(values[0]);
+        let faces = decode(face_data(1, vec![precise]), Value::Null)
+            .faces
+            .unwrap();
+        assert_eq!(faces[0].embedding, values);
+        assert_eq!(faces[0].score, values[0]);
+    }
+
+    #[test]
     fn optional_numbers_fall_back_like_mobile() {
         let mut lenient = face("7_a", STRAIGHT);
         lenient["blur"] = json!("sharp");
@@ -1086,6 +1198,170 @@ mod tests {
             unreachable!()
         };
         assert_eq!(data, &readable.open(&keys[0]).unwrap());
+        fetch.assert_async().await;
+    }
+
+    fn temporary_store() -> (tempfile::TempDir, MlStore) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
+        (directory, store)
+    }
+
+    #[tokio::test]
+    async fn hydrate_stores_wanted_parts_and_returns_json_while_one_is_missing() {
+        let mut server = Server::new_async().await;
+        let session = session(server.url());
+        let (_directory, store) = temporary_store();
+        let key = Key::generate();
+        let both = |file_id: i64| json!({"face": face_data(1, vec![face(&format!("{file_id}_a"), STRAIGHT)]), "clip": clip_data(1)});
+        let old_clip =
+            json!({"face": face_data(1, vec![face("3_a", STRAIGHT)]), "clip": clip_data(0)});
+        let faces_only = json!({"face": face_data(1, vec![face("4_a", STRAIGHT)])});
+        let seal = |file_id: i64, payload: &Value, key: &Key| {
+            sealed_json(&sealed(file_id, &gzip(payload.to_string().as_bytes()), key))
+        };
+        let fetch = server
+            .mock("POST", "/files/data/fetch")
+            .match_body(Matcher::Json(
+                json!({"fileIDs": [1, 2, 3, 4, 5, 6, 7, 8, 9], "type": "mldata"}),
+            ))
+            .with_header("content-type", "application/json")
+            .with_body(
+                json!({
+                    "data": [
+                        seal(1, &both(1), &key),
+                        seal(2, &both(2), &key),
+                        seal(3, &old_clip, &key),
+                        seal(4, &faces_only, &key),
+                        seal(7, &both(7), &Key::generate()),
+                        seal(8, &both(8), &key),
+                    ],
+                    "pendingIndexFileIDs": [5, 9],
+                    "errFileIDs": [6],
+                })
+                .to_string(),
+            )
+            .expect(1)
+            .create_async()
+            .await;
+        let wanted = |file_id, faces, clip| Wanted {
+            file_id,
+            key: Some(&key),
+            faces,
+            clip,
+        };
+        let keyless = |file_id| Wanted {
+            file_id,
+            key: None,
+            faces: true,
+            clip: true,
+        };
+        let files = [
+            wanted(1, true, true),
+            wanted(2, true, false),
+            wanted(3, false, true),
+            wanted(4, true, true),
+            wanted(5, true, true),
+            wanted(6, true, true),
+            wanted(7, true, true),
+            keyless(8),
+            keyless(9),
+            wanted(1, false, false),
+        ];
+
+        let hydrated = hydrate(&session, &store, &files).await.unwrap();
+
+        let summary: Vec<(i64, String)> = hydrated
+            .iter()
+            .map(|(file_id, outcome)| {
+                let kind = match outcome {
+                    Hydrated::Found {
+                        stored_faces,
+                        stored_clip,
+                        json,
+                    } => format!("found {stored_faces} {stored_clip} {}", json.is_some()),
+                    Hydrated::Absent => "absent".to_owned(),
+                    Hydrated::Unavailable => "unavailable".to_owned(),
+                    Hydrated::Unreadable(Error::Crypto(_)) => "unreadable".to_owned(),
+                    Hydrated::Unreadable(Error::MissingKey) => "keyless".to_owned(),
+                    Hydrated::Unreadable(error) => format!("unexpected {error}"),
+                };
+                (*file_id, kind)
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                (1, "found true true false".to_owned()),
+                (2, "found true false false".to_owned()),
+                (3, "found false false true".to_owned()),
+                (4, "found true false true".to_owned()),
+                (5, "absent".to_owned()),
+                (6, "unavailable".to_owned()),
+                (7, "unreadable".to_owned()),
+                (8, "keyless".to_owned()),
+                (9, "absent".to_owned()),
+            ]
+        );
+        let Hydrated::Found {
+            json: Some(json), ..
+        } = &hydrated[2].1
+        else {
+            unreachable!()
+        };
+        assert_eq!(json, old_clip.to_string().as_bytes());
+
+        let mut faces: Vec<i64> = store
+            .db()
+            .face_indexed_file_ids(FACE_ML_VERSION)
+            .unwrap()
+            .into_keys()
+            .collect();
+        faces.sort_unstable();
+        assert_eq!(faces, [1, 2, 4]);
+        let clips: Vec<i64> = store
+            .db()
+            .clip_indexed_file_with_version()
+            .unwrap()
+            .into_keys()
+            .collect();
+        assert_eq!(clips, [1]);
+        fetch.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn hydrate_asks_once_and_stores_nothing_when_the_fetch_fails() {
+        let mut server = Server::new_async().await;
+        let session = session(server.url());
+        let (_directory, store) = temporary_store();
+        let key = Key::generate();
+        let fetch = server
+            .mock("POST", "/files/data/fetch")
+            .with_status(500)
+            .expect(1)
+            .create_async()
+            .await;
+
+        assert!(hydrate(&session, &store, &[]).await.unwrap().is_empty());
+        let files = [Wanted {
+            file_id: 1,
+            key: Some(&key),
+            faces: true,
+            clip: true,
+        }];
+        let error = hydrate(&session, &store, &files).await.unwrap_err();
+
+        assert!(matches!(
+            error,
+            HydrateError::Download(Error::Http(error)) if error.status_code() == Some(500)
+        ));
+        assert!(
+            store
+                .db()
+                .face_indexed_file_ids(FACE_ML_VERSION)
+                .unwrap()
+                .is_empty()
+        );
         fetch.assert_async().await;
     }
 

@@ -1,4 +1,3 @@
-import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:photos/models/ml/face/box.dart";
 import "package:photos/models/ml/face/detection.dart";
 import "package:photos/models/ml/face/dimension.dart";
@@ -76,19 +75,6 @@ class Face {
       error ? -1.0 : 0.0,
       Detection.empty(),
       0.0,
-    );
-  }
-
-  factory Face.fromJson(Map<String, dynamic> json) {
-    final String faceID = json['faceID'] as String;
-    final int fileID = getFileIdFromFaceId<int>(faceID);
-    return Face(
-      faceID,
-      fileID,
-      parseAsDoubleList(json['embedding'] as List),
-      parseIntOrDoubleAsDouble(json['score'])!,
-      Detection.fromJson(json['detection'] as Map<String, dynamic>),
-      parseIntOrDoubleAsDouble(json['blur']) ?? kLapacianDefault,
     );
   }
 
