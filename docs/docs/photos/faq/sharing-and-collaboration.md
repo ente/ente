@@ -76,6 +76,15 @@ Both support the same features: password protection, expiry, device limits, coll
 
 Learn more: [Public links guide](/photos/features/sharing-and-collaboration/public-links)
 
+### Why doesn't Links show all my public links? {#links-view-missing-albums}
+
+**Links** lists quick links, the links you create by selecting photos. On mobile, it also lists shared memory links. Albums you shared with a public link are listed with your shared albums instead:
+
+- **On mobile:** Open the Albums tab and tap **Shared**.
+- **On web/desktop:** Click **Albums** in the navigation rail and select the **Shared** group.
+
+Archived albums don't appear in **Shared**, so check your archived albums too. To turn off an album's link, open the album's share settings and remove the link. See [Delete a link](/photos/features/sharing-and-collaboration/public-links#delete-a-link).
+
 ### Can I use my own domain for public links? {#custom-domains}
 
 Yes! Ente's custom domains feature lets you serve your public album links using your own personalized domain instead of `albums.ente.com`.
@@ -128,6 +137,16 @@ Any new photos backed up to these folders will automatically be shared and synce
 Yes. On iOS or Android, open `Settings > Family`, select a family member, and tap **Share albums**. You can share all the albums you own and enable library sharing to automatically share new albums as you create them.
 
 Hidden albums, albums you previously stopped sharing, and albums shared with you by someone else are not shared automatically. See the [library sharing guide](/photos/features/sharing-and-collaboration/library-sharing) for details.
+
+### How do I share all photos of one person, such as my child, with another Ente account? {#share-person-photos}
+
+Use an album that adds that person's photos automatically, and share the album:
+
+1. In the mobile app, create an album, open its three-dot menu and choose **Auto-add people**.
+2. Select the person and tap **Save**. The album fills with photos of them and keeps adding new matching photos you upload.
+3. [Share the album](#share-with-users) with the other person's Ente account.
+
+The person must be named in People and machine learning must be turned on. Only photos you upload are added automatically. See [Auto-add people to albums](/photos/features/albums-and-organization/auto-add-people).
 
 ## Collaboration
 
