@@ -10,9 +10,7 @@ const (
 	collectionKeyBytes        = 32
 	secretboxMACBytes         = 16
 	secretboxNonceBytes       = 24
-	sealedBoxOverheadBytes    = 48
 	encryptedCollectionKeyLen = collectionKeyBytes + secretboxMACBytes
-	sealedCollectionKeyLen    = collectionKeyBytes + sealedBoxOverheadBytes
 )
 
 func validateOwnedCollectionKey(encryptedKey string, keyDecryptionNonce string) error {
@@ -33,8 +31,11 @@ func validateCollectionName(name, encryptedName, nameDecryptionNonce string) err
 	return ente.ValidateBase64Length(nameDecryptionNonce, secretboxNonceBytes)
 }
 
-func validateSealedCollectionKey(encryptedKey string) error {
-	return ente.ValidateBase64Length(encryptedKey, sealedCollectionKeyLen)
+func validateKEKCollectionKey(encryptedKey string, keyDecryptionNonce string) error {
+	if encryptedKey == "" && keyDecryptionNonce == "" {
+		return nil
+	}
+	return validateOwnedCollectionKey(encryptedKey, keyDecryptionNonce)
 }
 
 func validateCollectionFileItems(files []ente.CollectionFileItem) error {

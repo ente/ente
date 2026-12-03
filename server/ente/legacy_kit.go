@@ -24,7 +24,8 @@ type CreateLegacyKitRequest struct {
 	// Base64(secretbox nonce || MAC || ciphertext) of the user's recovery key.
 	EncryptedRecoveryBlob string `json:"encryptedRecoveryBlob" binding:"required"`
 	// Base64(X25519 public key) derived deterministically from the kit secret.
-	AuthPublicKey string `json:"authPublicKey" binding:"required"`
+	AuthPublicKey   string `json:"authPublicKey"`
+	PQAuthPublicKey string `json:"pqAuthPublicKey"`
 	// Base64(secretbox nonce || MAC || ciphertext) of owner-only part names and
 	// stored share payloads used for listing and downloading cards again.
 	EncryptedOwnerBlob string `json:"encryptedOwnerBlob" binding:"required"`
@@ -69,9 +70,10 @@ type LegacyKitChallengeRequest struct {
 }
 
 type LegacyKitChallengeResponse struct {
-	KitID              uuid.UUID `json:"kitID"`
-	EncryptedChallenge string    `json:"encryptedChallenge"`
-	ExpiresAt          int64     `json:"expiresAt"`
+	KitID                uuid.UUID `json:"kitID"`
+	EncryptedChallenge   string    `json:"encryptedChallenge,omitempty"`
+	PQEncryptedChallenge string    `json:"pqEncryptedChallenge,omitempty"`
+	ExpiresAt            int64     `json:"expiresAt"`
 }
 
 type LegacyKitOpenRecoveryRequest struct {

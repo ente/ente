@@ -51,7 +51,14 @@ func (c *Controller) CreateKit(ctx *gin.Context, userID int64, req ente.CreateLe
 	if err := validateNoticePeriod(*req.NoticePeriodInHours); err != nil {
 		return nil, err
 	}
-	if err := servercrypto.ValidateSealedBoxPublicKey(req.AuthPublicKey); err != nil {
+	if (req.AuthPublicKey == "") == (req.PQAuthPublicKey == "") {
+		return nil, stacktrace.Propagate(ente.NewBadRequestWithMessage("legacy kit needs exactly one auth public key"), "")
+	}
+	validateAuthPublicKey := servercrypto.ValidateSealedBoxPublicKey
+	if req.PQAuthPublicKey != "" {
+		validateAuthPublicKey = servercrypto.ValidatePQPublicKey
+	}
+	if err := validateAuthPublicKey(req.AuthPublicKey + req.PQAuthPublicKey); err != nil {
 		return nil, stacktrace.Propagate(ente.NewBadRequestWithMessage("invalid legacy kit auth public key"), "")
 	}
 	if err := c.Repo.CreateKitWithLimit(ctx, userID, req, maxActiveLegacyKits); err != nil {
@@ -167,7 +174,7 @@ func (c *Controller) GetOwnerRecoverySession(
 	}, nil
 }
 
-func (c *Controller) CreateChallenge(ctx context.Context, req ente.LegacyKitChallengeRequest) (*ente.LegacyKitChallengeResponse, error) {
+func (c *Controller) CreateChallenge(ctx context.Context, req ente.LegacyKitChallengeRequest, acceptsPQ bool) (*ente.LegacyKitChallengeResponse, error) {
 	kit, err := c.Repo.GetKitByID(ctx, req.KitID)
 	if err != nil {
 		return nil, err
@@ -175,11 +182,19 @@ func (c *Controller) CreateChallenge(ctx context.Context, req ente.LegacyKitChal
 	if kit.IsDeleted {
 		return nil, stacktrace.Propagate(ente.ErrNotFound, "legacy kit not found")
 	}
+	if kit.PQAuthPublicKey != "" && !acceptsPQ {
+		return nil, stacktrace.Propagate(ente.ErrClientUpdateRequired, "")
+	}
 	challengeBytes := make([]byte, 32)
 	rand.Read(challengeBytes)
 	challenge := base64.StdEncoding.EncodeToString(challengeBytes)
 	challenge = formatChallenge(req.KitID, challenge)
-	encryptedChallenge, err := servercrypto.GetEncryptedToken(base64.URLEncoding.EncodeToString([]byte(challenge)), kit.AuthPublicKey)
+	var encryptedChallenge, pqEncryptedChallenge string
+	if kit.PQAuthPublicKey != "" {
+		pqEncryptedChallenge, err = servercrypto.SealPQ(kit.PQAuthPublicKey, servercrypto.PQInfoLegacyKitChallenge, servercrypto.PQUUIDAAD(req.KitID), []byte(challenge))
+	} else {
+		encryptedChallenge, err = servercrypto.GetEncryptedToken(base64.URLEncoding.EncodeToString([]byte(challenge)), kit.AuthPublicKey)
+	}
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "failed to seal legacy kit challenge")
 	}
@@ -188,9 +203,10 @@ func (c *Controller) CreateChallenge(ctx context.Context, req ente.LegacyKitChal
 		return nil, err
 	}
 	return &ente.LegacyKitChallengeResponse{
-		KitID:              req.KitID,
-		EncryptedChallenge: encryptedChallenge,
-		ExpiresAt:          expiresAt,
+		KitID:                req.KitID,
+		EncryptedChallenge:   encryptedChallenge,
+		PQEncryptedChallenge: pqEncryptedChallenge,
+		ExpiresAt:            expiresAt,
 	}, nil
 }
 
