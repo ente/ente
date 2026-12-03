@@ -4,7 +4,10 @@ use std::{
     ops::RangeInclusive,
 };
 
-use crate::ml_store::{Index, MlStore, Result};
+use crate::{
+    files::{File, Kind},
+    ml_store::{Index, MlStore, Result},
+};
 
 pub const CLOSE_DISTANCE: f64 = 0.001;
 pub const SIMILAR_DISTANCE: f64 = 0.02;
@@ -53,6 +56,25 @@ pub type People = HashMap<i64, BTreeSet<String>>;
 pub struct Candidate {
     pub file_id: i64,
     pub created_at_micros: i64,
+}
+
+pub fn candidate(
+    file: &File,
+    album_ids: &[i64],
+    hidden_albums: &HashSet<i64>,
+    user_id: i64,
+) -> Option<Candidate> {
+    (file.owner_id == user_id
+        && file.kind != Kind::Video
+        && !in_hidden_album(album_ids, hidden_albums))
+    .then_some(Candidate {
+        file_id: file.id,
+        created_at_micros: file.created_at_micros,
+    })
+}
+
+pub fn in_hidden_album(album_ids: &[i64], hidden_albums: &HashSet<i64>) -> bool {
+    album_ids.iter().any(|id| hidden_albums.contains(id))
 }
 
 type Neighbors = Vec<(i64, f64)>;
@@ -180,7 +202,10 @@ impl Seeds<'_> {
 mod tests {
     use std::collections::HashSet;
 
-    use super::{Candidate, Group, Neighbors, People, Tier, group, groups};
+    use ente_core::crypto::{Header, Key};
+
+    use super::{Candidate, Group, Neighbors, People, Tier, candidate, group, groups};
+    use crate::files::{File, Kind};
     use crate::ml_db::ClipEmbedding;
     use crate::ml_store::{Index, MlStore};
 
@@ -457,5 +482,51 @@ mod tests {
         let found = found.unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].file_ids, [2, 1]);
+    }
+
+    fn photo(id: i64, owner_id: i64, kind: Kind) -> File {
+        File {
+            id,
+            owner_id,
+            updated_at_micros: 0,
+            name: format!("{id}.jpg"),
+            kind,
+            created_at_micros: id * 10,
+            modified_at_micros: None,
+            location: None,
+            caption: None,
+            edited_name: None,
+            edited_time: None,
+            hash: None,
+            date_time: None,
+            offset_time: None,
+            duration_seconds: None,
+            width: None,
+            height: None,
+            size: None,
+            visibility: None,
+            key: Key::generate(),
+            header: Header::try_from_slice(&[0; Header::BYTES]).unwrap(),
+        }
+    }
+
+    #[test]
+    fn candidates_are_own_photos_outside_hidden_albums() {
+        let hidden = HashSet::from([9]);
+        let visible = [1, 2];
+
+        assert_eq!(
+            candidate(&photo(1, 7, Kind::Image), &visible, &hidden, 7),
+            Some(Candidate {
+                file_id: 1,
+                created_at_micros: 10
+            })
+        );
+        for kind in [Kind::LivePhoto, Kind::Unknown] {
+            assert!(candidate(&photo(2, 7, kind), &visible, &hidden, 7).is_some());
+        }
+        assert!(candidate(&photo(3, 7, Kind::Video), &visible, &hidden, 7).is_none());
+        assert!(candidate(&photo(4, 8, Kind::Image), &visible, &hidden, 7).is_none());
+        assert!(candidate(&photo(5, 7, Kind::Image), &[1, 9], &hidden, 7).is_none());
     }
 }

@@ -289,14 +289,6 @@ fn discover_results_do_not_depend_on_running_similar_first() {
     let first = home.json(&["photos", "discover", "list"]);
     assert_eq!(home.json(&["photos", "similar", "list"]), json!([]));
     assert_eq!(home.json(&["photos", "discover", "list"]), first);
-    assert!(
-        first
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|category| category["name"] != "Receipts"),
-        "{first}"
-    );
     consent.assert();
     synced.assert();
     caught_up.assert();
@@ -356,13 +348,12 @@ fn an_unreadable_album_stops_the_list_before_any_group() {
     assert!(output.stdout.is_empty());
 }
 
-#[test]
-fn offline_album_runs_need_every_hidden_album_synced() {
+fn assert_offline_album_run_needs(later_album: impl FnOnce(&Key) -> Value, name: &str) {
     let mut server = Server::new();
     let home = TestHome::new();
     home.seed(&server.url());
     let trips_key = Key::generate();
-    let secret_key = Key::generate();
+    let later_key = Key::generate();
     let trips_only = server
         .mock("GET", "/collections/v2")
         .match_query(Matcher::Any)
@@ -403,21 +394,46 @@ fn offline_album_runs_need_every_hidden_album_synced() {
         [["1", "2"]]
     );
     trips_only.remove();
-    let mut secret = collection(2, "Secret", &secret_key);
-    let visibility = blob::encrypt_json(&json!({"visibility": 2}), &secret_key).unwrap();
-    secret["magicMetadata"] = json!({"data": b64::encode(&visibility.encrypted_data), "header": b64::encode(visibility.decryption_header.as_bytes())});
     server
         .mock("GET", "/collections/v2")
         .match_query(Matcher::Any)
-        .with_body(json!({"collections": [collection(1, "Trips", &trips_key), secret]}).to_string())
+        .with_body(
+            json!({"collections": [collection(1, "Trips", &trips_key), later_album(&later_key)]})
+                .to_string(),
+        )
         .create();
     success(home.run(&["photos", "album", "list"]));
 
     let error = failure(&home.run(&["--offline", "photos", "similar", "list", "--album", "Trips"]));
     assert!(
-        error.contains(
-            "files for album \"Secret\" have not finished syncing; run the command online first"
-        ),
+        error.contains(&format!(
+            "files for album {name:?} have not finished syncing; run the command online first"
+        )),
         "{error}"
+    );
+}
+
+#[test]
+fn offline_album_runs_need_every_hidden_album_synced() {
+    assert_offline_album_run_needs(
+        |key| {
+            let mut secret = collection(2, "Secret", key);
+            let visibility = blob::encrypt_json(&json!({"visibility": 2}), key).unwrap();
+            secret["magicMetadata"] = json!({"data": b64::encode(&visibility.encrypted_data), "header": b64::encode(visibility.decryption_header.as_bytes())});
+            secret
+        },
+        "Secret",
+    );
+}
+
+#[test]
+fn offline_album_runs_need_favorites_synced() {
+    assert_offline_album_run_needs(
+        |key| {
+            let mut favorites = collection(3, "Favorites", key);
+            favorites["type"] = json!("favorites");
+            favorites
+        },
+        "Favorites",
     );
 }

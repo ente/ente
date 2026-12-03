@@ -7,8 +7,8 @@ use anyhow::{Context, Result, ensure};
 use ente_core::Session;
 use ente_photos::{
     collections::{Collection, Kind as AlbumKind, Visibility},
-    files::{File, Kind},
-    similar_images::Candidate,
+    files::File,
+    similar_images::{self, Candidate},
 };
 
 use crate::{
@@ -29,6 +29,7 @@ struct Albums {
 
 struct Scope {
     files: HashMap<i64, File>,
+    candidates: Vec<Candidate>,
     unreadable: HashMap<i64, anyhow::Error>,
     favorites: HashSet<i64>,
 }
@@ -48,23 +49,23 @@ pub async fn list(
         replica.sync_files(session, &albums.hidden).await?;
     }
     if album.is_some() && options.offline {
-        for hidden in &albums.hidden {
+        for needed in albums.hidden.iter().chain(&albums.favorites) {
             ensure!(
-                replica.files_synced_to(hidden.id)?.is_some(),
+                replica.files_synced_to(needed.id)?.is_some(),
                 "files for album {:?} have not finished syncing; run the command online first",
-                hidden.name
+                needed.name
             );
         }
     }
     let scope = scope(replica, album, &albums, session.user_id)?;
-    let candidates: HashSet<i64> = scope.files.keys().copied().collect();
+    let candidate_ids: HashSet<i64> = scope.files.keys().copied().collect();
     cache
-        .download(replica, &candidates, session, options)
+        .download(replica, &candidate_ids, session, options)
         .await?;
     let pending = cache.pending()?;
     let missing = pending
         .iter()
-        .filter(|id| candidates.contains(id) || scope.unreadable.contains_key(id))
+        .filter(|id| candidate_ids.contains(id) || scope.unreadable.contains_key(id))
         .count();
     incomplete |= ml::report_missing(missing, options);
     let indexed = cache.indexed()?;
@@ -75,15 +76,7 @@ pub async fn list(
         }
     }
     let people = people::by_file(replica.db, &mut incomplete)?;
-    let candidates: Vec<Candidate> = scope
-        .files
-        .values()
-        .map(|file| Candidate {
-            file_id: file.id,
-            created_at_micros: file.created_at_micros,
-        })
-        .collect();
-    let groups = cache.similar(&candidates, &people, args.threshold, args.exact)?;
+    let groups = cache.similar(&scope.candidates, &people, args.threshold, args.exact)?;
     let mut views = Vec::with_capacity(groups.len());
     for group in &groups {
         let mut files: Vec<&File> = group
@@ -163,18 +156,23 @@ fn scope(
     }
     let hidden: HashSet<i64> = albums.hidden.iter().map(|album| album.id).collect();
     let mut files = HashMap::new();
+    let mut candidates = Vec::new();
     let mut unreadable = HashMap::new();
     let read = |rows: &mut dyn Iterator<Item = SqliteResult<Entry>>| -> Result<()> {
         for row in rows {
             let entry = row?;
-            if entry.album_ids.iter().any(|id| hidden.contains(id)) {
+            if similar_images::in_hidden_album(&entry.album_ids, &hidden) {
                 continue;
             }
             match entry.file {
-                Ok(file) if file.owner_id == user_id && file.kind != Kind::Video => {
-                    files.insert(file.id, file);
+                Ok(file) => {
+                    if let Some(candidate) =
+                        similar_images::candidate(&file, &entry.album_ids, &hidden, user_id)
+                    {
+                        candidates.push(candidate);
+                        files.insert(file.id, file);
+                    }
                 }
-                Ok(_) => {}
                 Err(error) => {
                     unreadable.insert(entry.id, error);
                 }
@@ -188,6 +186,7 @@ fn scope(
     }
     Ok(Scope {
         files,
+        candidates,
         unreadable,
         favorites,
     })
