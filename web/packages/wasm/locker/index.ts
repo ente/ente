@@ -124,10 +124,10 @@ export const decryptMetadataJSON = async (
     return JSON.parse(new TextDecoder().decode(plaintext));
 };
 
-export const boxSeal = async (
-    dataB64: string,
-    publicKeyB64: string,
-): Promise<string> => (await wasm()).cryptoBoxSeal(dataB64, publicKeyB64);
+export const sealCollectionKey = async (
+    collectionKey: string,
+    recipientPublicKey: string,
+) => (await wasm()).collectionsSealKey(collectionKey, recipientPublicKey);
 
 export const md5Base64 = async (data: Uint8Array) =>
     (await wasm()).cryptoMd5Base64(data);

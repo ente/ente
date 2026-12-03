@@ -40,12 +40,14 @@ import "package:photos/models/files_split.dart";
 import "package:photos/models/metadata/collection_magic.dart";
 import "package:photos/service_locator.dart";
 import 'package:photos/services/app_lifecycle_service.dart';
+import "package:photos/services/authenticated_session.dart";
 import "package:photos/services/favorites_service.dart";
 import 'package:photos/services/memory_share_service.dart';
 import 'package:photos/services/sync/local_sync_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
 import "package:photos/settings/local_settings.dart";
 import "package:photos/src/rust/api/cast_api.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/file_key.dart";
 import 'package:shared_preferences/shared_preferences.dart';
@@ -862,15 +864,15 @@ class CollectionsService {
     String publicKey,
     CollectionParticipantRole role,
   ) async {
-    final encryptedKey = CryptoUtil.sealSync(
-      getCollectionKey(collectionID),
-      CryptoUtil.base642bin(publicKey),
+    final encryptedKey = sealCollectionKey(
+      collectionKey: getCollectionKey(collectionID),
+      recipientPublicKey: publicKey,
     );
     try {
       final sharees = await collectionShareGateway.share(
         collectionID: collectionID,
         email: email,
-        encryptedKey: CryptoUtil.bin2base64(encryptedKey),
+        encryptedKey: encryptedKey,
         role: role.toStringVal(),
       );
       _cacheSharees(_collectionIDToCollections[collectionID]!, sharees);
@@ -898,11 +900,10 @@ class CollectionsService {
       for (final batch in publicKeys.entries.toList().chunks(_shareBatchSize)) {
         final encryptedKeys = <String, String>{};
         for (final entry in batch) {
-          final encryptedKey = CryptoUtil.sealSync(
-            collectionKey,
-            CryptoUtil.base642bin(entry.value),
+          encryptedKeys[entry.key] = sealCollectionKey(
+            collectionKey: collectionKey,
+            recipientPublicKey: entry.value,
           );
-          encryptedKeys[entry.key] = CryptoUtil.bin2base64(encryptedKey);
         }
 
         sharees = await collectionShareGateway.shareBatch(
@@ -944,17 +945,16 @@ class CollectionsService {
     required Map<int, CollectionParticipantRole> roles,
     required CollectionShareSource source,
   }) async {
-    final recipientPublicKey = CryptoUtil.base642bin(publicKey);
     final items = <BulkCollectionShareItem>[];
     for (final entry in roles.entries) {
-      final encryptedKey = CryptoUtil.sealSync(
-        getCollectionKey(entry.key),
-        recipientPublicKey,
+      final encryptedKey = sealCollectionKey(
+        collectionKey: getCollectionKey(entry.key),
+        recipientPublicKey: publicKey,
       );
       items.add(
         BulkCollectionShareItem(
           collectionID: entry.key,
-          encryptedKey: CryptoUtil.bin2base64(encryptedKey),
+          encryptedKey: encryptedKey,
           role: entry.value.toStringVal(),
         ),
       );
@@ -1284,26 +1284,17 @@ class CollectionsService {
       "Compute collection decryption key for ${collection.id} source"
       " $source",
     );
-    final encryptedKey = CryptoUtil.base642bin(collection.encryptedKey);
-    Uint8List? collectionKey;
-    if (collection.owner.id == _config.getUserID()) {
-      if (_config.getKey() == null) {
-        // Possible during AppStore account migration, where SecureStorage
-        // would become inaccessible to the new Developer Account
-        throw Exception("key can not be null");
-      }
-      collectionKey = CryptoUtil.decryptSync(
-        encryptedKey,
-        _config.getKey()!,
-        CryptoUtil.base642bin(collection.keyDecryptionNonce!),
-      );
-    } else {
-      collectionKey = CryptoUtil.openSealSync(
-        encryptedKey,
-        CryptoUtil.base642bin(_config.getKeyAttributes()!.publicKey),
-        _config.getSecretKey()!,
-      );
+    if (_config.getKey() == null) {
+      // Possible during AppStore account migration, where SecureStorage
+      // would become inaccessible to the new Developer Account
+      throw Exception("key can not be null");
     }
+    final collectionKey = openCollectionKey(
+      session: authenticatedSession(),
+      ownerId: collection.owner.id,
+      encryptedKey: collection.encryptedKey,
+      keyDecryptionNonce: collection.keyDecryptionNonce,
+    );
     _cachedKeys[collection.id] = collectionKey;
     return collectionKey;
   }
@@ -1842,15 +1833,13 @@ class CollectionsService {
       throw Exception("Collection key not found");
     }
     final collectionKey = getPublicCollectionKey(collectionID);
-    final encryptedKey = CryptoUtil.sealSync(
-      collectionKey,
-      CryptoUtil.base642bin(
-        Configuration.instance.getKeyAttributes()!.publicKey,
-      ),
+    final encryptedKey = sealCollectionKey(
+      collectionKey: collectionKey,
+      recipientPublicKey: Configuration.instance.getKeyAttributes()!.publicKey,
     );
     await collectionsGateway.joinViaLink(
       collectionID: collectionID,
-      encryptedKey: CryptoUtil.bin2base64(encryptedKey),
+      encryptedKey: encryptedKey,
       headers: publicCollectionHeaders(collectionID),
     );
   }

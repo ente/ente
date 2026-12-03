@@ -1,6 +1,6 @@
 import { ensureLocalUser } from "ente-accounts/services/user";
 import { blobCache } from "ente-base/blob-cache";
-import { boxSeal, encryptBox, generateKey } from "ente-base/crypto";
+import { encryptBox, generateKey } from "ente-base/crypto";
 import { haveWindow } from "ente-base/env";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import { apiURL } from "ente-base/origins";
@@ -33,6 +33,7 @@ import {
     encryptMagicMetadata,
 } from "ente-media/magic-metadata";
 import { ensureMasterKeyFromSession } from "ente-new/photos/services/account-keys";
+import { sealCollectionKey } from "ente-photos-wasm";
 import { batch, splitByPredicate } from "ente-utils/array";
 import { z } from "zod";
 import { batched, type UpdateMagicMetadataRequest } from "./file";
@@ -1352,7 +1353,7 @@ export const shareCollection = async (
     role: CollectionNewParticipantRole,
 ) => {
     const publicKey = await getPublicKey(withUserEmail);
-    const encryptedKey = await boxSeal(collection.key, publicKey);
+    const encryptedKey = await sealCollectionKey(collection.key, publicKey);
 
     ensureOk(
         await fetch(await apiURL("/collections/share"), {

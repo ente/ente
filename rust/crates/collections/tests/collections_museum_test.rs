@@ -1,7 +1,7 @@
 #![cfg(feature = "museum")]
 
 use ente_collections::client;
-use ente_core::{b64, crypto::sealed};
+use ente_core::b64;
 use ente_test_support::{Museum, TestResult, account_fixture, photos_fixture};
 use serde_json::{Value, json};
 
@@ -31,9 +31,9 @@ async fn collections_diff_and_files_diff(museum: &Museum) -> TestResult {
         "UPDATE collections SET name = 'Legacy Plaintext', encrypted_name = NULL, name_decryption_nonce = NULL WHERE collection_id = {legacy_id}"
     ))?;
 
-    let sealed_key = sealed::seal(
-        album_key.as_bytes(),
-        &sharee_session.secret_key.public_key(),
+    let sealed_key = ente_collections::seal_collection_key(
+        &album_key,
+        &b64::encode(sharee_session.secret_key.public_key().as_bytes()),
     )?;
     owner_session
         .api
@@ -41,7 +41,7 @@ async fn collections_diff_and_files_diff(museum: &Museum) -> TestResult {
         .json(&json!({
             "collectionID": album_id,
             "email": sharee.email,
-            "encryptedKey": b64::encode(&sealed_key),
+            "encryptedKey": sealed_key,
             "role": "COLLABORATOR"
         }))
         .send()

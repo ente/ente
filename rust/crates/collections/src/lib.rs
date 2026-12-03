@@ -2,7 +2,7 @@ pub mod client;
 
 use ente_core::{
     Session, b64,
-    crypto::{self, Key, Nonce, sealed, secretbox},
+    crypto::{self, Key, Nonce, PublicKey, sealed, secretbox},
 };
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +35,14 @@ pub fn open_collection_key(
         )?
     };
     Ok(Key::try_from_slice(&key)?)
+}
+
+pub fn seal_collection_key(collection_key: &Key, recipient_public_key: &str) -> Result<String> {
+    let recipient_public_key = PublicKey::try_from_slice(&b64::decode(recipient_public_key)?)?;
+    Ok(b64::encode(&sealed::seal(
+        collection_key.as_bytes(),
+        &recipient_public_key,
+    )?))
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -103,5 +111,16 @@ mod tests {
             open_collection_key(&session, 7, &b64::encode(&encrypted_shared_key), None).unwrap(),
             shared_key,
         );
+
+        let sealed_key = seal_collection_key(
+            &shared_key,
+            &b64::encode(session.secret_key.public_key().as_bytes()),
+        )
+        .unwrap();
+        assert_eq!(
+            open_collection_key(&session, 7, &sealed_key, None).unwrap(),
+            shared_key,
+        );
+        assert!(seal_collection_key(&shared_key, &b64::encode(&[0u8; 31])).is_err());
     }
 }
