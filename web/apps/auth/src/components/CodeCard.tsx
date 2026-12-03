@@ -1,6 +1,6 @@
 import { generateOTPs, type Code } from "@/services/code";
 import { prettyFormatCode } from "@/utils/format";
-import { PinIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
     Box,
@@ -98,19 +98,25 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
     }
 
     const isPinned = !!code.codeDisplay?.pinned;
-    const isTimeBased = code.type != "hotp";
 
     return (
         <ButtonBase
             onClick={copyCode}
             sx={cardSurfaceSx(isPinned, true)}
-            aria-label={[code.issuer, code.account]
+            aria-label={[code.issuer, code.account, prettyFormatCode(otp)]
                 .filter((s) => !!s)
                 .join(", ")}
         >
             {isPinned && <PinnedBadge />}
-            <Box sx={{ height: "3px", width: "100%" }}>
-                {isTimeBased && <CodeValidityBar {...{ code, timeOffset }} />}
+            <Box
+                sx={{
+                    position: "relative",
+                    zIndex: 1,
+                    height: "3px",
+                    width: "100%",
+                }}
+            >
+                <CodeValidityBar {...{ code, timeOffset }} />
             </Box>
             <Stack sx={{ width: "100%", pt: 1.75, pb: 1.75, px: 2 }}>
                 <Stack direction="row" sx={{ gap: 1.5, alignItems: "center" }}>
@@ -120,7 +126,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                             sx={{
                                 fontSize: 14,
                                 fontWeight: 600,
-                                lineHeight: 1.4,
+                                lineHeight: "20px",
                                 letterSpacing: "-0.011em",
                             }}
                         >
@@ -131,8 +137,9 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                             sx={{
                                 fontSize: 12,
                                 fontWeight: 500,
+                                lineHeight: "16px",
                                 color: "text.muted",
-                                minHeight: "1.4em",
+                                minHeight: "16px",
                             }}
                         >
                             {code.account?.trim() ?? ""}
@@ -145,17 +152,18 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                     sx={{
                         mt: 1.25,
                         gap: 1,
+                        flexWrap: "wrap",
                         alignItems: "flex-end",
                         justifyContent: "space-between",
                     }}
                 >
                     <Typography
-                        noWrap
                         sx={{
+                            whiteSpace: "nowrap",
                             fontFamily: '"Outfit Variable", Outfit, sans-serif',
                             fontSize: 26,
                             fontWeight: 700,
-                            lineHeight: 1.2,
+                            lineHeight: "32px",
                             fontVariantNumeric: "tabular-nums",
                             letterSpacing: "0.02em",
                         }}
@@ -182,31 +190,30 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                             {t("copied")}
                         </Stack>
                     ) : (
-                        isTimeBased && (
-                            <Stack sx={{ alignItems: "flex-end" }}>
-                                <Typography
-                                    sx={{
-                                        fontSize: 11,
-                                        fontWeight: 500,
-                                        color: "text.faint",
-                                    }}
-                                >
-                                    {t("auth_next")}
-                                </Typography>
-                                <Typography
-                                    noWrap
-                                    sx={{
-                                        fontSize: 12,
-                                        fontWeight: 500,
-                                        color: "text.faint",
-                                        lineHeight: 1.3,
-                                        fontVariantNumeric: "tabular-nums",
-                                    }}
-                                >
-                                    {prettyFormatCode(nextOTP)}
-                                </Typography>
-                            </Stack>
-                        )
+                        <Stack sx={{ ml: "auto", alignItems: "flex-end" }}>
+                            <Typography
+                                sx={{
+                                    fontSize: 11,
+                                    fontWeight: 500,
+                                    lineHeight: "14px",
+                                    color: "text.faint",
+                                }}
+                            >
+                                {t("auth_next")}
+                            </Typography>
+                            <Typography
+                                noWrap
+                                sx={{
+                                    fontSize: 12,
+                                    fontWeight: 500,
+                                    color: "text.faint",
+                                    lineHeight: "16px",
+                                    fontVariantNumeric: "tabular-nums",
+                                }}
+                            >
+                                {prettyFormatCode(nextOTP)}
+                            </Typography>
+                        </Stack>
                     )}
                 </Stack>
             </Stack>
@@ -270,16 +277,20 @@ const PinnedBadge: React.FC = () => (
             })}
         />
         <Box
+            component="img"
+            src="/images/pin-card.svg"
+            alt=""
+            draggable={false}
             sx={{
                 position: "absolute",
                 top: 6,
                 right: 6,
-                display: "flex",
-                color: "accent.main",
+                zIndex: 2,
+                width: 12,
+                height: 12,
+                pointerEvents: "none",
             }}
-        >
-            <HugeiconsIcon icon={PinIcon} size={14} strokeWidth={2} />
-        </Box>
+        />
     </>
 );
 
@@ -305,10 +316,10 @@ const IssuerAvatar: React.FC<{ issuer: string }> = ({ issuer }) => {
                 justifyContent: "center",
                 backgroundColor: color,
                 color: "#fff",
-                fontFamily: '"Outfit Variable", Outfit, sans-serif',
                 fontSize: 11,
                 fontWeight: 600,
                 lineHeight: 1,
+                textBox: "trim-both cap alphabetic",
             }}
         >
             {title.charAt(0).toUpperCase()}
@@ -325,9 +336,11 @@ const CodeValidityBar: React.FC<CodeValidityBarProps> = ({
     code,
     timeOffset,
 }) => {
-    const [progress, setProgress] = useState(0);
+    const isCounterBased = code.type == "hotp";
+    const [progress, setProgress] = useState(isCounterBased ? 1 : 0);
 
     useEffect(() => {
+        if (isCounterBased) return;
         const periodMs = code.period * 1000;
         const advance = () => {
             const elapsed = (Date.now() + timeOffset) % periodMs;
@@ -336,7 +349,7 @@ const CodeValidityBar: React.FC<CodeValidityBarProps> = ({
         advance();
         const ticker = setInterval(advance, 16);
         return () => clearInterval(ticker);
-    }, [code, timeOffset]);
+    }, [code, timeOffset, isCounterBased]);
 
     return (
         <Box
