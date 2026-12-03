@@ -34,10 +34,18 @@ class LockerDB extends EnteBaseDatabase {
   static const int _collectionPayloadVersion = 1;
   static const int _filePayloadVersion = 1;
   static const int _trashPayloadVersion = 1;
-  static const int _databaseVersion = 2;
+  static const int _databaseVersion = 3;
 
   static final List<Future<void> Function(DatabaseExecutor)> _migrationScripts =
-      [_createOfflineFilesTable];
+      [_createOfflineFilesTable, _refetchCollections];
+
+  static Future<void> _refetchCollections(DatabaseExecutor db) async {
+    await db.delete(
+      _syncTimesTable,
+      where: 'key = ?',
+      whereArgs: ['collection_sync_time'],
+    );
+  }
 
   Future<void> init() async {
     _database = await _initDatabase();
@@ -670,6 +678,8 @@ class LockerDB extends EnteBaseDatabase {
     return {
       'owner_email': collection.owner.email,
       'name': collection.name,
+      'encrypted_name': collection.encryptedName,
+      'name_decryption_nonce': collection.nameDecryptionNonce,
       'attributes_version': collection.attributes.version,
       'attributes_encrypted_path': collection.attributes.encryptedPath,
       'attributes_path_decryption_nonce':
@@ -717,8 +727,8 @@ class LockerDB extends EnteBaseDatabase {
       map['encrypted_key'] as String,
       map['key_decryption_nonce'] as String?,
       payload['name'] as String?,
-      null,
-      null,
+      payload['encrypted_name'] as String?,
+      payload['name_decryption_nonce'] as String?,
       typeFromString(map['type'] as String),
       attributes,
       sharees,

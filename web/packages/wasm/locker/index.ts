@@ -125,9 +125,19 @@ export const decryptMetadataJSON = async (
 };
 
 export const sealCollectionKey = async (
+    session: Session,
     collectionKey: string,
+    encryptedName: string | undefined,
+    nameDecryptionNonce: string | undefined,
     recipientPublicKey: string,
-) => (await wasm()).collectionsSealKey(collectionKey, recipientPublicKey);
+) =>
+    (await wasm()).collectionsSealKey(
+        session,
+        collectionKey,
+        encryptedName,
+        nameDecryptionNonce,
+        recipientPublicKey,
+    );
 
 export const md5Base64 = async (data: Uint8Array) =>
     (await wasm()).cryptoMd5Base64(data);

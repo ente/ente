@@ -854,7 +854,32 @@ class CollectionsService {
       publicKey: publicKey,
       pqPublicKey: pqPublicKey,
       collectionId: collection.id,
-      collectionKey: CryptoUtil.bin2base64(getCollectionKey(collection.id)),
+      collectionKey: CryptoUtil.bin2base64(
+        _shareableCollectionKey(collection.id),
+      ),
+    );
+  }
+
+  Uint8List _shareableCollectionKey(int collectionID) {
+    final collection = _collectionIDToCollections[collectionID];
+    final collectionKey = getCollectionKey(collectionID);
+    ensureCollectionKeyShareable(
+      session: authenticatedSession(),
+      collectionKey: collectionKey,
+      encryptedName: collection?.encryptedName,
+      nameDecryptionNonce: collection?.nameDecryptionNonce,
+    );
+    return collectionKey;
+  }
+
+  String _sealCollectionKey(int collectionID, String recipientPublicKey) {
+    final collection = _collectionIDToCollections[collectionID];
+    return sealCollectionKey(
+      session: authenticatedSession(),
+      collectionKey: getCollectionKey(collectionID),
+      encryptedName: collection?.encryptedName,
+      nameDecryptionNonce: collection?.nameDecryptionNonce,
+      recipientPublicKey: recipientPublicKey,
     );
   }
 
@@ -864,10 +889,7 @@ class CollectionsService {
     String publicKey,
     CollectionParticipantRole role,
   ) async {
-    final encryptedKey = sealCollectionKey(
-      collectionKey: getCollectionKey(collectionID),
-      recipientPublicKey: publicKey,
-    );
+    final encryptedKey = _sealCollectionKey(collectionID, publicKey);
     try {
       final sharees = await collectionShareGateway.share(
         collectionID: collectionID,
@@ -894,15 +916,14 @@ class CollectionsService {
     var sharees = List<User>.from(
       _collectionIDToCollections[collectionID]!.sharees,
     );
-    final collectionKey = getCollectionKey(collectionID);
     final shareRole = role.toStringVal();
     try {
       for (final batch in publicKeys.entries.toList().chunks(_shareBatchSize)) {
         final encryptedKeys = <String, String>{};
         for (final entry in batch) {
-          encryptedKeys[entry.key] = sealCollectionKey(
-            collectionKey: collectionKey,
-            recipientPublicKey: entry.value,
+          encryptedKeys[entry.key] = _sealCollectionKey(
+            collectionID,
+            entry.value,
           );
         }
 
@@ -947,10 +968,7 @@ class CollectionsService {
   }) async {
     final items = <BulkCollectionShareItem>[];
     for (final entry in roles.entries) {
-      final encryptedKey = sealCollectionKey(
-        collectionKey: getCollectionKey(entry.key),
-        recipientPublicKey: publicKey,
-      );
+      final encryptedKey = _sealCollectionKey(entry.key, publicKey);
       items.add(
         BulkCollectionShareItem(
           collectionID: entry.key,
@@ -1224,9 +1242,7 @@ class CollectionsService {
       );
     }
 
-    final String collectionKey = Base58Encode(
-      CollectionsService.instance.getCollectionKey(c.id),
-    );
+    final String collectionKey = Base58Encode(_shareableCollectionKey(c.id));
 
     String finalUrl = publicUrl.toString();
 
@@ -1256,9 +1272,7 @@ class CollectionsService {
       );
     }
 
-    final String collectionKey = Base58Encode(
-      CollectionsService.instance.getCollectionKey(c.id),
-    );
+    final String collectionKey = Base58Encode(_shareableCollectionKey(c.id));
 
     String finalUrl = publicUrl.toString();
 
@@ -1504,6 +1518,7 @@ class CollectionsService {
     bool enableJoin = false,
   }) async {
     try {
+      _shareableCollectionKey(collection.id);
       final publicUrl = await collectionShareGateway.createShareUrl(
         collectionID: collection.id,
         enableCollect: enableCollect,
@@ -1833,9 +1848,9 @@ class CollectionsService {
       throw Exception("Collection key not found");
     }
     final collectionKey = getPublicCollectionKey(collectionID);
-    final encryptedKey = sealCollectionKey(
+    final encryptedKey = sealCollectionKeyForSelf(
+      session: authenticatedSession(),
       collectionKey: collectionKey,
-      recipientPublicKey: Configuration.instance.getKeyAttributes()!.publicKey,
     );
     await collectionsGateway.joinViaLink(
       collectionID: collectionID,

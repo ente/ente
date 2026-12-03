@@ -37,11 +37,63 @@ pub fn open_collection_key(
     Ok(Key::try_from_slice(&key)?)
 }
 
-pub fn seal_collection_key(collection_key: &Key, recipient_public_key: &str) -> Result<String> {
+#[derive(Clone, Copy)]
+pub struct ShareableCollection<'a> {
+    pub key: &'a Key,
+    pub encrypted_name: Option<&'a str>,
+    pub name_decryption_nonce: Option<&'a str>,
+}
+
+pub fn ensure_collection_key_shareable(
+    session: &Session,
+    collection: ShareableCollection<'_>,
+) -> Result<()> {
+    if *collection.key == session.recovery_key
+        || *collection.key == Key::from_bytes(*session.secret_key.as_bytes())
+    {
+        return Err(Error::KeyNotShareable("it is an account key"));
+    }
+    let (Some(encrypted_name), Some(nonce)) = (
+        collection.encrypted_name.filter(|name| !name.is_empty()),
+        collection
+            .name_decryption_nonce
+            .filter(|nonce| !nonce.is_empty()),
+    ) else {
+        return Err(Error::KeyNotShareable("the album has no encrypted name"));
+    };
+    let name = b64::decode(encrypted_name)
+        .ok()
+        .zip(
+            b64::decode(nonce)
+                .ok()
+                .and_then(|nonce| Nonce::try_from_slice(&nonce).ok()),
+        )
+        .and_then(|(name, nonce)| secretbox::decrypt(&name, &nonce, collection.key).ok())
+        .ok_or(Error::KeyNotShareable(
+            "it does not open the album's encrypted name",
+        ))?;
+    String::from_utf8(name)
+        .map_err(|_| Error::KeyNotShareable("the album's encrypted name is not text"))?;
+    Ok(())
+}
+
+pub fn seal_collection_key(
+    session: &Session,
+    collection: ShareableCollection<'_>,
+    recipient_public_key: &str,
+) -> Result<String> {
+    ensure_collection_key_shareable(session, collection)?;
     let recipient_public_key = PublicKey::try_from_slice(&b64::decode(recipient_public_key)?)?;
     Ok(b64::encode(&sealed::seal(
-        collection_key.as_bytes(),
+        collection.key.as_bytes(),
         &recipient_public_key,
+    )?))
+}
+
+pub fn seal_collection_key_for_self(session: &Session, collection_key: &Key) -> Result<String> {
+    Ok(b64::encode(&sealed::seal(
+        collection_key.as_bytes(),
+        &session.secret_key.public_key(),
     )?))
 }
 
@@ -57,6 +109,8 @@ pub enum Error {
     Crypto(#[from] crypto::Error),
     #[error("Owned collection is missing its key decryption nonce")]
     MissingKeyDecryptionNonce,
+    #[error("collection key cannot be shared: {0}")]
+    KeyNotShareable(&'static str),
     #[error("invalid collection {id}: {reason}")]
     InvalidCollection { id: i64, reason: &'static str },
     #[error("file changes did not advance the cursor for collection {0}")]
@@ -72,11 +126,8 @@ mod tests {
     use super::*;
     use ente_core::{crypto::SecretKey, http::ApiConfig};
 
-    #[test]
-    fn opens_owned_and_shared_collection_keys() {
-        let master_key = Key::generate();
-        let secret_key = SecretKey::generate();
-        let session = Session::new(
+    fn session() -> Session {
+        Session::new(
             ApiConfig {
                 origin: "http://localhost".into(),
                 client_package: None,
@@ -85,11 +136,24 @@ mod tests {
                 auth: None,
             },
             42,
-            master_key,
             Key::generate(),
-            secret_key,
+            Key::generate(),
+            SecretKey::generate(),
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    fn encrypted_name(name: &[u8], key: &Key) -> (String, String) {
+        let encrypted = secretbox::encrypt(name, key);
+        (
+            b64::encode(&encrypted.encrypted_data),
+            b64::encode(encrypted.nonce.as_bytes()),
+        )
+    }
+
+    #[test]
+    fn opens_owned_and_shared_collection_keys() {
+        let session = session();
 
         let owned_key = Key::generate();
         let encrypted_owned_key = secretbox::encrypt(owned_key.as_bytes(), &session.master_key);
@@ -112,8 +176,15 @@ mod tests {
             shared_key,
         );
 
+        let (name, nonce) = encrypted_name("Trip".as_bytes(), &shared_key);
+        let collection = ShareableCollection {
+            key: &shared_key,
+            encrypted_name: Some(&name),
+            name_decryption_nonce: Some(&nonce),
+        };
         let sealed_key = seal_collection_key(
-            &shared_key,
+            &session,
+            collection,
             &b64::encode(session.secret_key.public_key().as_bytes()),
         )
         .unwrap();
@@ -121,6 +192,51 @@ mod tests {
             open_collection_key(&session, 7, &sealed_key, None).unwrap(),
             shared_key,
         );
-        assert!(seal_collection_key(&shared_key, &b64::encode(&[0u8; 31])).is_err());
+        assert!(seal_collection_key(&session, collection, &b64::encode(&[0u8; 31])).is_err());
+
+        let sealed_key = seal_collection_key_for_self(&session, &shared_key).unwrap();
+        assert_eq!(
+            open_collection_key(&session, 7, &sealed_key, None).unwrap(),
+            shared_key,
+        );
+    }
+
+    #[test]
+    fn seals_only_a_key_that_opens_the_album_name() {
+        let session = session();
+        let recipient = b64::encode(SecretKey::generate().public_key().as_bytes());
+        let key = Key::generate();
+        let (name, nonce) = encrypted_name("Trip".as_bytes(), &key);
+        let refused = |key: &Key, name: Option<&str>, nonce: Option<&str>| {
+            matches!(
+                seal_collection_key(
+                    &session,
+                    ShareableCollection {
+                        key,
+                        encrypted_name: name,
+                        name_decryption_nonce: nonce,
+                    },
+                    &recipient,
+                ),
+                Err(Error::KeyNotShareable(_))
+            )
+        };
+
+        assert!(!refused(&key, Some(&name), Some(&nonce)));
+
+        let secret_key = Key::from_bytes(*session.secret_key.as_bytes());
+        for account_key in [&session.recovery_key, &secret_key] {
+            let (name, nonce) = encrypted_name("Trip".as_bytes(), account_key);
+            assert!(refused(account_key, Some(&name), Some(&nonce)));
+        }
+
+        assert!(refused(&key, None, None));
+        assert!(refused(&key, Some(""), Some("")));
+        assert!(refused(&key, Some(&name), None));
+        assert!(refused(&Key::generate(), Some(&name), Some(&nonce)));
+        assert!(refused(&key, Some("not base64"), Some(&nonce)));
+
+        let (name, nonce) = encrypted_name(&[0xff, 0xfe], &key);
+        assert!(refused(&key, Some(&name), Some(&nonce)));
     }
 }

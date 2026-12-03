@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:ente_network/network.dart';
@@ -19,9 +18,7 @@ class CollectionSharingService {
   Future<List<User>> share(
     int collectionID,
     String email,
-    String publicKey,
     String role,
-    Uint8List collectionKey,
     String encryptedKey,
   ) async {
     final params = {

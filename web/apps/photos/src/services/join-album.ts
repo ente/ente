@@ -1,4 +1,3 @@
-import { savedKeyAttributes } from "ente-accounts/services/accounts-db";
 import { fromB64 } from "ente-base/crypto";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import {
@@ -7,7 +6,8 @@ import {
 } from "ente-base/join-album";
 import log from "ente-base/log";
 import { apiURL } from "ente-base/origins";
-import { sealCollectionKey } from "ente-photos-wasm";
+import { sealCollectionKeyForSelf } from "ente-photos-wasm";
+import { ensureAuthenticatedSession } from "./authenticated-session";
 
 // libsodium secretbox keys are 32 bytes.
 const collectionKeyBytes = 32;
@@ -47,15 +47,6 @@ export const processPendingAlbumJoin = async (): Promise<number | null> => {
     try {
         const collectionID = context.collectionID;
 
-        const keyAttributes = savedKeyAttributes();
-        if (!keyAttributes) {
-            throw new Error(
-                "Key attributes not found. Please try logging in again.",
-            );
-        }
-
-        const publicKey = keyAttributes.publicKey;
-
         const collectionKeyBytes_ = await fromB64(context.collectionKey);
         if (collectionKeyBytes_.length !== collectionKeyBytes) {
             log.warn("Invalid collection key length in join album context");
@@ -63,9 +54,9 @@ export const processPendingAlbumJoin = async (): Promise<number | null> => {
             return null;
         }
 
-        const encryptedKey = await sealCollectionKey(
+        const encryptedKey = await sealCollectionKeyForSelf(
+            await ensureAuthenticatedSession(),
             context.collectionKey,
-            publicKey,
         );
 
         await joinPublicAlbum(

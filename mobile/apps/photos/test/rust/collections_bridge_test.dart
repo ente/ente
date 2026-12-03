@@ -12,7 +12,7 @@ void main() {
   final library = Platform.environment['ENTE_PHOTOS_FRB_LIBRARY'] ?? '';
 
   test(
-    'opens and seals album keys through the generated Dart bindings',
+    'opens, checks and seals album keys through the generated Dart bindings',
     () async {
       await EntePhotosRust.init(externalLibrary: ExternalLibrary.open(library));
       final session = openTestSession(0);
@@ -29,13 +29,52 @@ void main() {
         collectionKey,
       );
 
+      const encryptedName = '9ElTTtvvrRTmpNo24jd02ybjLuo=';
+      const nameDecryptionNonce = 'mkU0QljroBxLehLNbk79eXQ0YCZvf8Tj';
       final sealed = sealCollectionKey(
+        session: session,
         collectionKey: collectionKey,
+        encryptedName: encryptedName,
+        nameDecryptionNonce: nameDecryptionNonce,
         recipientPublicKey: 'pOCSkrZRwni5dyxWn1+puxPZBrRqtoyd+dwrRAn4ogk=',
       );
       expect(
         openCollectionKey(session: session, ownerId: 2, encryptedKey: sealed),
         collectionKey,
+      );
+      expect(
+        openCollectionKey(
+          session: session,
+          ownerId: 2,
+          encryptedKey: sealCollectionKeyForSelf(
+            session: session,
+            collectionKey: collectionKey,
+          ),
+        ),
+        collectionKey,
+      );
+      ensureCollectionKeyShareable(
+        session: session,
+        collectionKey: collectionKey,
+        encryptedName: encryptedName,
+        nameDecryptionNonce: nameDecryptionNonce,
+      );
+      expect(
+        () => ensureCollectionKeyShareable(
+          session: session,
+          collectionKey: collectionKey,
+        ),
+        throwsA(isA<CollectionsError_KeyNotShareable>()),
+      );
+      expect(
+        () => sealCollectionKey(
+          session: session,
+          collectionKey: Uint8List(32),
+          encryptedName: encryptedName,
+          nameDecryptionNonce: nameDecryptionNonce,
+          recipientPublicKey: 'pOCSkrZRwni5dyxWn1+puxPZBrRqtoyd+dwrRAn4ogk=',
+        ),
+        throwsA(isA<CollectionsError_KeyNotShareable>()),
       );
       expect(
         () => openCollectionKey(

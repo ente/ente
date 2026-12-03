@@ -83,6 +83,64 @@ test("Photos deletion keeps summary fallback and decrypts the challenge in Rust"
     }
 });
 
+test("Photos seals an album key only when it opens the album's name", async () => {
+    const masterKey = await generateKey();
+    const recoveryKey = await generateKey();
+    const input = await sessionKeyAttributes(masterKey, recoveryKey);
+    const session = await photos.openSession({
+        baseUrl: "http://localhost",
+        authToken: "test-token",
+        masterKeyB64: masterKey,
+        ...input,
+    });
+    try {
+        const name = Buffer.from("Trip").toString("base64");
+        const key = await generateKey();
+        const encryptedName = await encryptBox(name, key);
+        const sealed = await photos.sealCollectionKey(
+            session,
+            key,
+            encryptedName.encryptedData,
+            encryptedName.nonce,
+            input.keyAttributes.publicKey,
+        );
+        expect(await photos.openCollectionKey(session, 7, sealed)).toBe(key);
+        expect(
+            await photos.openCollectionKey(
+                session,
+                7,
+                await photos.sealCollectionKeyForSelf(session, key),
+            ),
+        ).toBe(key);
+
+        const forgedName = await encryptBox(name, recoveryKey);
+        for (const [badKey, badName] of [
+            [recoveryKey, forgedName],
+            [await generateKey(), encryptedName],
+        ] as const) {
+            await expect(
+                photos.ensureCollectionKeyShareable(
+                    session,
+                    badKey,
+                    badName.encryptedData,
+                    badName.nonce,
+                ),
+            ).rejects.toMatchObject({ name: "CollectionKeyNotShareable" });
+        }
+        await expect(
+            photos.sealCollectionKey(
+                session,
+                key,
+                undefined,
+                undefined,
+                input.keyAttributes.publicKey,
+            ),
+        ).rejects.toMatchObject({ name: "CollectionKeyNotShareable" });
+    } finally {
+        session.free();
+    }
+});
+
 test("Photos plans and executes duplicate removal in one WASM call", async () => {
     const masterKey = await generateKey();
     const input = await sessionKeyAttributes(masterKey);

@@ -1,6 +1,6 @@
 #![cfg(feature = "museum")]
 
-use ente_collections::client;
+use ente_collections::{Error, ShareableCollection, client, seal_collection_key};
 use ente_core::b64;
 use ente_test_support::{Museum, TestResult, account_fixture, photos_fixture};
 use serde_json::{Value, json};
@@ -12,6 +12,7 @@ fn collections_and_files_diff_against_museum() -> TestResult {
     Museum::run(|museum| {
         tokio::runtime::Runtime::new()?.block_on(async move {
             collections_diff_and_files_diff(museum).await?;
+            sealing_refuses_forged_and_nameless_albums(museum).await?;
             files_diff_equal_timestamp_boundaries(museum).await
         })
     })
@@ -31,8 +32,19 @@ async fn collections_diff_and_files_diff(museum: &Museum) -> TestResult {
         "UPDATE collections SET name = 'Legacy Plaintext', encrypted_name = NULL, name_decryption_nonce = NULL WHERE collection_id = {legacy_id}"
     ))?;
 
-    let sealed_key = ente_collections::seal_collection_key(
-        &album_key,
+    let album = client::diff(&owner_session, 0)
+        .await?
+        .collections
+        .into_iter()
+        .find(|c| c.id == album_id)
+        .ok_or("missing collection to share")?;
+    let sealed_key = seal_collection_key(
+        &owner_session,
+        ShareableCollection {
+            key: &album_key,
+            encrypted_name: album.encrypted_name.as_deref(),
+            name_decryption_nonce: album.name_decryption_nonce.as_deref(),
+        },
         &b64::encode(sharee_session.secret_key.public_key().as_bytes()),
     )?;
     owner_session
@@ -203,6 +215,47 @@ async fn collections_diff_and_files_diff(museum: &Museum) -> TestResult {
         .ok_or("missing deleted collection tombstone")?;
     assert!(deleted_collection.is_deleted());
     assert!(owner_deleted.cursor > owner_cursor);
+    Ok(())
+}
+
+async fn sealing_refuses_forged_and_nameless_albums(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
+    let owner = account_fixture::create_account(endpoint, "sealing-owner").await?;
+    let session = owner.session(endpoint, "ente-collections-e2e")?;
+    let recipient = b64::encode(session.secret_key.public_key().as_bytes());
+
+    let (forged_id, _) = photos_fixture::create_album(&session, "Forged").await?;
+    museum.execute_sql(&format!(
+        "UPDATE collections SET encrypted_key = k.recovery_key_encrypted_with_master_key, key_decryption_nonce = k.recovery_key_decryption_nonce FROM key_attributes k WHERE k.user_id = {} AND collection_id = {forged_id}",
+        owner.user_id
+    ))?;
+    let (nameless_id, _) = photos_fixture::create_album(&session, "Nameless").await?;
+    museum.execute_sql(&format!(
+        "UPDATE collections SET name = 'Nameless', encrypted_name = NULL, name_decryption_nonce = NULL WHERE collection_id = {nameless_id}"
+    ))?;
+
+    let page = client::diff(&session, 0).await?;
+    for (id, opens_as_recovery_key) in [(forged_id, true), (nameless_id, false)] {
+        let collection = page
+            .collections
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or("missing collection")?;
+        let key = collection.open_key(&session)?;
+        assert_eq!(key == session.recovery_key, opens_as_recovery_key);
+        assert!(matches!(
+            seal_collection_key(
+                &session,
+                ShareableCollection {
+                    key: &key,
+                    encrypted_name: collection.encrypted_name.as_deref(),
+                    name_decryption_nonce: collection.name_decryption_nonce.as_deref(),
+                },
+                &recipient,
+            ),
+            Err(Error::KeyNotShareable(_))
+        ));
+    }
     Ok(())
 }
 
