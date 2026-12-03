@@ -23,14 +23,12 @@ class BackupItemCard extends StatefulWidget {
 }
 
 class _BackupItemCardState extends State<BackupItemCard> {
-  String? folderName;
   bool showThumbnail = false;
   final _logger = Logger("BackupItemCard");
 
   @override
   void initState() {
     super.initState();
-    folderName = widget.item.file.deviceFolder ?? '';
 
     Timer(const Duration(milliseconds: 500), () {
       if (mounted) {
@@ -50,17 +48,14 @@ class _BackupItemCardState extends State<BackupItemCard> {
   Widget build(BuildContext context) {
     final colorScheme = getEnteColorScheme(context);
     final hasError = widget.item.error != null;
+    final file = widget.item.file;
 
     return GestureDetector(
       onTap: () {
         routeToPage(
           context,
           DetailPage(
-            DetailPageConfiguration(
-              List.unmodifiable([widget.item.file]),
-              0,
-              "collection",
-            ),
+            DetailPageConfiguration(List.unmodifiable([file]), 0, "collection"),
           ),
           forceCustomPageRoute: true,
         );
@@ -84,7 +79,8 @@ class _BackupItemCardState extends State<BackupItemCard> {
                 borderRadius: BorderRadius.circular(4),
                 child: showThumbnail
                     ? ThumbnailWidget(
-                        widget.item.file,
+                        file,
+                        key: ValueKey((file.tag, file.updationTime)),
                         shouldShowSyncStatus: false,
                       )
                     : Container(color: colorScheme.fillFaint),
@@ -97,7 +93,7 @@ class _BackupItemCardState extends State<BackupItemCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.item.file.displayName,
+                    file.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -110,7 +106,7 @@ class _BackupItemCardState extends State<BackupItemCard> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    folderName ?? "",
+                    file.deviceFolder ?? "",
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
