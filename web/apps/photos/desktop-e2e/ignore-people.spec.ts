@@ -6,7 +6,10 @@ import { expect, rendererURL, test } from "../../../e2e/fixtures/desktop";
 test.describe.configure({ mode: "serial" });
 test.use({ actionTimeout: 15_000 });
 
-const groupPhoto = path.join(__dirname, "fixtures", "people.jpeg");
+const groupPhoto = path.join(
+    __dirname,
+    "../../../../infra/ml/playground/data/people.jpeg",
+);
 
 let page: Page;
 let people: Locator;
