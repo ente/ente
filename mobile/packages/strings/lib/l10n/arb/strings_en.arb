@@ -482,6 +482,7 @@
   "autoUploadFromThisDeviceFolder": "Auto-upload from this device folder",
   "autumnColors": "Autumn splendor",
   "babySmiles": "Baby smiles",
+  "backedUp": "Backed up",
   "backedUpAutomatically": "Backed up automatically",
   "backedUpFolders": "Backed up folders",
   "background": "Background",
@@ -1643,6 +1644,7 @@
     "description": "Fallback message when the Memory Lane cannot be displayed yet"
   },
   "faceThumbnailGenerationFailed": "Unable to generate face thumbnails",
+  "failed": "Failed",
   "failedToApplyCode": "Failed to apply code",
   "failedToCancel": "Failed to cancel",
   "failedToDecrypt2FASExport": "Failed to decrypt 2FAS export",
