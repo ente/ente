@@ -1,5 +1,5 @@
 #[cfg(any(target_os = "android", target_os = "ios"))]
-pub(crate) fn run_ml_at_background_priority<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+pub(crate) fn run_at_background_priority<T: Send>(work: impl FnOnce() -> T + Send) -> T {
     use std::num::NonZeroUsize;
     use std::sync::OnceLock;
 
@@ -28,6 +28,6 @@ pub(crate) fn run_ml_at_background_priority<T: Send>(work: impl FnOnce() -> T + 
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub(crate) fn run_ml_at_background_priority<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+pub(crate) fn run_at_background_priority<T: Send>(work: impl FnOnce() -> T + Send) -> T {
     work()
 }

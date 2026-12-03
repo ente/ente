@@ -2799,6 +2799,7 @@ dependencies = [
  "anyhow",
  "ash",
  "ente-assets",
+ "ente-core",
  "ente-image",
  "fast_image_resize",
  "flate2",
@@ -2940,7 +2941,6 @@ dependencies = [
  "ente-vecdb",
  "flutter_rust_bridge",
  "log",
- "rayon",
  "tempfile",
  "zip",
 ]

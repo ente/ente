@@ -20,9 +20,6 @@ ente-vecdb.workspace = true
 flutter_rust_bridge.workspace = true
 log.workspace = true
 
-[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
-rayon.workspace = true
-
 [lints]
 workspace = true
 
