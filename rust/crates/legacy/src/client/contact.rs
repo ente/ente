@@ -1,7 +1,6 @@
 use ente_core::crypto::{self, sealed};
 use ente_core::{Session, b64};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use super::map_recovery_notice_error;
 use crate::{Error, Result};
@@ -91,12 +90,6 @@ pub async fn public_key(session: &Session, email: &str) -> Result<Option<String>
         .json::<LegacyPublicKeyResponse>()
         .await?;
     Ok(Some(response.public_key))
-}
-
-pub fn verification_id(public_key_b64: &str) -> Result<String> {
-    let public_key = b64::decode(public_key_b64)?;
-    let digest = Sha256::digest(&public_key);
-    ente_accounts::auth::recovery_key_to_mnemonic(digest.as_slice()).map_err(Into::into)
 }
 
 pub async fn add_contact(
