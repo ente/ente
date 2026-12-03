@@ -25,7 +25,7 @@ If something still looks wrong, email [support@ente.com](mailto:support@ente.com
 
 ### Can Ente see the metadata of my photos and videos? {#can-ente-see-metadata}
 
-No. Just like the photos and videos, all metadata (including exif creation time, location, description etc) is also end-to-end encrypted.
+No. Just like the photos and videos, all metadata (including file names, album names, exif creation time, location, description etc) is also end-to-end encrypted.
 
 ### How is my data encrypted? {#data-encryption}
 

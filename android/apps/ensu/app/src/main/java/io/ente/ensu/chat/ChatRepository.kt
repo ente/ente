@@ -196,9 +196,10 @@ class ChatRepository(
         db.createTodo(title, dueAtMs)
     }
 
-    fun updateTodo(todo: TodoItem, title: String, dueAtMs: Long?): TodoItem = withDbRecovery {
-        db.updateTodo(todo.id, todo.version, title, dueAtMs)
-    }
+    fun updateTodo(id: String, version: ULong, title: String, dueAtMs: Long?): TodoItem =
+        withDbRecovery {
+            db.updateTodo(id, version, title, dueAtMs)
+        }
 
     fun setTodoCompleted(todo: TodoItem, completed: Boolean): TodoItem = withDbRecovery {
         db.setTodoCompleted(todo.id, todo.version, completed)

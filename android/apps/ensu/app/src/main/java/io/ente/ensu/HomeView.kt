@@ -20,12 +20,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -403,11 +406,13 @@ fun HomeView(
         if (showLogShareDialog) {
             ModalBottomSheet(
                 onDismissRequest = { showLogShareDialog = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = EnsuColor.backgroundBase(),
             ) {
                 Column(
                     modifier =
                         Modifier.fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = EnsuSpacing.lg.dp, vertical = EnsuSpacing.md.dp),
                     verticalArrangement = Arrangement.spacedBy(EnsuSpacing.md.dp),
                 ) {

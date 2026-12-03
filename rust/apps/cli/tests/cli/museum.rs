@@ -496,9 +496,9 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
                 vec![clip, holiday],
             ),
             (vec!["--sort", "size"], vec![clip, holiday, live, beach]),
-            (vec!["--sort", "created"], vec![live, clip, holiday, beach]),
+            (vec!["--sort", "date"], vec![live, clip, holiday, beach]),
             (
-                vec!["--sort", "created", "--reverse"],
+                vec!["--sort", "date", "--reverse"],
                 vec![beach, holiday, clip, live],
             ),
             (
@@ -660,27 +660,27 @@ fn places_group_files_by_city_and_country() -> TestResult {
         };
         for (args, expected) in [
             (
-                vec!["--place", "LISB", "--sort", "created"],
+                vec!["--place", "LISB", "--sort", "date"],
                 vec![square, tram],
             ),
             (
-                vec!["--place", "lísbon", "--sort", "created"],
+                vec!["--place", "lísbon", "--sort", "date"],
                 vec![square, tram],
             ),
             (vec!["--place", "porto"], vec![bridge]),
             (vec!["--place", "nice"], vec![promenade]),
             (
-                vec!["--place", "ice", "--sort", "created"],
+                vec!["--place", "ice", "--sort", "date"],
                 vec![gondola, promenade],
             ),
             (vec!["--album", "Trips", "--place", "nice"], vec![gondola]),
             (
-                vec!["--country", "portugal", "--sort", "created"],
+                vec!["--country", "portugal", "--sort", "date"],
                 vec![bridge, square, tram],
             ),
             (vec!["--country", "nether"], vec![canal]),
             (
-                vec!["--country", "pt", "--sort", "created"],
+                vec!["--country", "pt", "--sort", "date"],
                 vec![bridge, square, tram],
             ),
             (vec!["--country", "NL"], vec![canal]),
@@ -729,11 +729,11 @@ fn places_group_files_by_city_and_country() -> TestResult {
         );
         assert_eq!(ids(&["--search", "Tram"]), [tram]);
         assert_eq!(
-            ids(&["--place", "lisbon", "--sort", "created"]),
+            ids(&["--place", "lisbon", "--sort", "date"]),
             [square, tram]
         );
         assert_eq!(
-            ids(&["--country", "pt", "--sort", "created"]),
+            ids(&["--country", "pt", "--sort", "date"]),
             [bridge, square, tram]
         );
 
@@ -1562,3 +1562,6 @@ mod duplicates;
 
 #[path = "people_museum.rs"]
 mod people;
+
+#[path = "discover_museum.rs"]
+mod discover;

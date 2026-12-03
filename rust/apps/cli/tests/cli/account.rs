@@ -710,7 +710,7 @@ fn security_settings_and_email_change_across_processes() -> ente_test_support::T
 
         assert_eq!(
             home.json(&["account", "email-mfa", "status"]),
-            json!({"emailMfaEnabled": false, "canDisableEmailMfa": true})
+            json!({"emailMfaEnabled": false})
         );
         assert_eq!(
             home.json(&["account", "email-mfa", "enable"]),
@@ -857,7 +857,7 @@ fn interactive_prompts_from_creation_to_email_change() -> ente_test_support::Tes
         );
         assert_eq!(
             home.json(&["account", "email-mfa", "status"]),
-            json!({"emailMfaEnabled": false, "canDisableEmailMfa": true})
+            json!({"emailMfaEnabled": false})
         );
         assert_eq!(
             home.json(&["photos", "api", "/users/details/v2"])["email"],
@@ -958,7 +958,7 @@ fn accounts_without_srp_set_it_up_from_the_password() -> ente_test_support::Test
                 .spawn()
         };
         let status = ["account", "email-mfa", "status"];
-        let disabled = json!({"emailMfaEnabled": false, "canDisableEmailMfa": true});
+        let disabled = json!({"emailMfaEnabled": false});
 
         let (account, home) = logged_in("cli-no-srp-disable")?;
         let disable = ["account", "email-mfa", "disable", "--yes", "--no-input"];
@@ -974,10 +974,7 @@ fn accounts_without_srp_set_it_up_from_the_password() -> ente_test_support::Test
             error.contains("incorrect password; email verification is still enabled"),
             "{error}"
         );
-        assert_eq!(
-            home.json(&status),
-            json!({"emailMfaEnabled": true, "canDisableEmailMfa": false})
-        );
+        assert_eq!(home.json(&status), json!({"emailMfaEnabled": true}));
         assert_eq!(srp_rows(&account)?, "0");
         success(prompt(&home, &account, &[])?.wait_with_output()?);
         assert_eq!(home.json(&status), disabled);
@@ -1090,7 +1087,8 @@ fn family_usage_reports_the_admin_plan_and_the_member_limit() {
     assert_eq!(usage["family"]["storageBytes"], 210 * GB);
     assert_eq!(
         usage["family"]["members"][2],
-        json!({"email": "new@example.org", "status": "INVITED", "admin": false, "usedBytes": 0, "storageLimitBytes": null})
+        json!({"id": "00000000-0000-4000-8000-00000000000c", "email": "new@example.org", "status": "invited",
+            "admin": false, "usedBytes": 0, "storageLimitBytes": null})
     );
     let plain = String::from_utf8(success(home.run(&["photos", "usage"])).stdout).unwrap();
     assert!(
@@ -1283,6 +1281,31 @@ fn sessions_fail_when_the_server_returns_raw_tokens() {
     }
     sessions.assert();
     revoke.assert();
+}
+
+#[test]
+fn session_list_takes_the_list_limit() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let entry = |token: &str, used: i64| {
+        json!({"token": token, "isCurrent": used == 2, "creationTime": 1, "lastUsedTime": used,
+            "ip": "203.0.113.7", "ua": "ente-cli", "prettyUA": "Other, Other"})
+    };
+    let sessions = server
+        .mock("GET", "/users/sessions")
+        .with_body(json!({"sessions": [entry("th:older", 1), entry("th:newer", 2)]}).to_string())
+        .expect(2)
+        .create();
+    let list = ["account", "session", "list"];
+    let limited = success(home.run(&[&list[..], &["--limit", "1", "--json"]].concat()));
+    let listed: Value = serde_json::from_slice(&limited.stdout).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["id"], "th:newer");
+    assert!(String::from_utf8_lossy(&limited.stderr).contains("Showing first 1"));
+    let all = home.json(&[&list[..], &["--all"]].concat());
+    assert_eq!(all[1]["id"], "th:older");
+    sessions.assert();
 }
 
 #[test]

@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Riunisci i tuoi ricordi",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Crea il mio account",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Concedi l’autorizzazione ad accedere e organizzare le tue foto con il riconoscimento facciale. Tutta l’elaborazione avviene sul tuo dispositivo.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organizza le tue foto e i tuoi video. Tutti i ricordi in un unico posto.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "wallpaper": "Sfondo",
   "setWallpaper": "Imposta sfondo",
   "wallpaperHome": "Schermata Home",
@@ -461,7 +473,6 @@
   "blockLegacyKitRecoveryMessage": "Blocca il tentativo di recupero attuale\nNota che potranno avviare un nuovo tentativo di recupero",
   "blog": "Blog",
   "blurred": "Sfocato",
-  "bothIssuerAndAccountCanNotBeEmpty": "Sia l'emittente che l'account sono obbligatori",
   "bringYourFamilyAlong": "Porta con te la tua famiglia",
   "browseHelpPages": "Consulta la guida",
   "brushColor": "Colore pennello",
@@ -3195,7 +3206,6 @@
   },
   "searchSettings": "Impostazioni di ricerca",
   "secret": "Segreto",
-  "secretCanNotBeEmpty": "La chiave segreta è obbligatoria",
   "security": "Sicurezza",
   "securityDesc": "Crittografia, chiavi di ripristino, blocco app e protezione account",
   "seeAllCollections": "Vedi tutte le raccolte",
@@ -3816,7 +3826,7 @@
   "uncategorizedItemsWillShowUpHere": "Gli elementi non categorizzati verranno visualizzati qui",
   "undo": "Annulla",
   "unhide": "Mostra",
-  "unhideToAlbum": "Non nascondere l'album",
+  "unhideToAlbum": "Mostra nell'album",
   "unhiding": "Rivelando...",
   "unhidingFilesToAlbum": "Mostra i file nell'album",
   "unimportant": "Non importante",

@@ -3,7 +3,8 @@
 ## Testing
 
 - All code must be tested end to end.
-- Unit tests are fine and encouraged for broader coverage, but correctness of a unit in isolation is not enough. `crates/test-support/` allows testing code in `crates/` against a local Ente setup (Museum, object storage, and database). Where UX is involved, exposing the feature through the CLI and driving it in a CLI test is also an option.
+- Unit tests are fine and encouraged for broader coverage, but correctness of a unit in isolation is not enough. Think in flows: every flow a user can reach must be exercised by an end-to-end test. Cases and edges within a flow that is already reached are fine as unit tests.
+- `crates/test-support/` allows testing code in `crates/` against a local Ente setup (Museum, object storage, and database). Where UX is involved, exposing the feature through the CLI and driving it in a CLI test is also an option.
 - If a committed test would need an inordinate amount of scaffolding, manually test the behavior before opening the PR. Clearly communicate what was tested and any remaining gaps to the developer and in the PR.
 
 ## Shared code

@@ -4,6 +4,7 @@ mod api;
 mod args;
 mod auth;
 mod core_db;
+mod dates;
 mod db;
 mod family;
 mod feedback;
@@ -14,6 +15,7 @@ mod output;
 mod password;
 mod paste;
 mod photos;
+mod sizes;
 mod usage;
 mod vault;
 

@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "思い出をひとつにまとめよう",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "アカウントを作成",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "写真へのアクセスを許可すると、顔認識で整理できます。すべての処理はデバイス上で行われます。",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "写真や動画を整理。すべての思い出をひとつの場所に。",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "acceptTrustInvite": "招待を受け入れる",
   "account": "アカウント",
   "accountCredentials": "シークレット",
@@ -242,7 +254,6 @@
   "birthday": "誕生日",
   "birthdays": "誕生日",
   "blog": "ブログ",
-  "bothIssuerAndAccountCanNotBeEmpty": "発行者とアカウントの両方を空欄にはできません",
   "browseHelpPages": "ヘルプを見る",
   "brushColor": "ブラシの色",
   "byAgreeing": "続行すると、 お客様は<terms>サービス規約</terms> および <policy>プライバシーポリシー</policy>に同意したものとします。",
@@ -1916,7 +1927,6 @@
   },
   "searchSettings": "設定を検索",
   "secret": "シークレット",
-  "secretCanNotBeEmpty": "秘密鍵は空欄にできません",
   "security": "セキュリティ",
   "seeAllCollections": "すべてのコレクションを見る",
   "seePublicAlbumLinksInApp": "アプリ内で公開アルバムのリンクを見る",

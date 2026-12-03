@@ -87,7 +87,6 @@
   "backupPasswordCleared": "Passord for sikkerhetskopi tømt",
   "backupPasswordHint": "Din sikkerhetskopi vil krypteres med dette passordet.",
   "blog": "Blogg",
-  "bothIssuerAndAccountCanNotBeEmpty": "Både utsender og konto kan ikke være tomt",
   "cancel": "Avbryt",
   "@cancel": {
     "description": "Cancel button label"
@@ -750,7 +749,6 @@
   "search": "Søk",
   "searchHint": "Søk …",
   "secret": "Hemmelighet",
-  "secretCanNotBeEmpty": "Hemmeligheten kan ikke være tomt",
   "security": "Sikkerhet",
   "selectAll": "Merk alle",
   "selectBackupFolder": "Velg mappe for sikkerhetskopi",

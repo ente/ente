@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Adunați-vă amintirile",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Creați contul meu",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Acordați permisiunea de a accesa și organiza fotografiile cu recunoaștere facială. Toată procesarea are loc pe dispozitivul dvs.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organizați-vă fotografiile și videoclipurile. Toate amintirile într-un singur loc.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "about": "Despre",
   "acceptTrustInvite": "Acceptați invitația",
   "account": "Cont",
@@ -1369,7 +1381,6 @@
       }
     }
   },
-  "secretCanNotBeEmpty": "Secretul nu poate fi gol",
   "security": "Securitate",
   "seeAllCollections": "Vezi toate colectiile",
   "seePublicAlbumLinksInApp": "Vedeți linkurile albumelor publice în aplicație",

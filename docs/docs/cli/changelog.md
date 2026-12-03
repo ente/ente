@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.4.7 - Dec 2026
+
+- Fixed `photos export --adopt` leaving some old `.meta` sidecars behind in large albums on network drives.
+- `account email-mfa status` no longer returns `canDisableEmailMfa` in JSON, since `email-mfa disable` now works for every account.
+- Fixed Photos exports rewriting unchanged metadata files when a network drive reports a different modification time.
+- `account family member set-storage MEMBER SIZE` is now `account family member set-limit MEMBER --storage SIZE`.
+- A family member's `status` in the JSON of `photos usage` and `account family view` is now `admin`, `member` or `invited`, as in the table, instead of `SELF`, `ACCEPTED` or `INVITED`.
+- `admin user list --since` and `admin user update-subscription --expires` now read a date without a time zone in your computer's time zone, not UTC.
+- Fixed `photos file list` treating photo dates as UTC: it now filters, sorts and shows photos by the date and time on their own clock, as the Ente apps do.
+- Browse your files by Discover category, such as screenshots or receipts, with `photos discover list`, and filter `photos file list` by `--discover`.
+- List the people in your photos with `photos person list`, and filter `photos file list` by `--person`.
+- `account session list` now takes `--limit` and `--all`, like other lists, and shows the first 100 sessions by default.
+- Every size option now accepts KB, MB, GB and TB: `--min-size` and `--max-size` gain TB, and storage limits gain KB.
+- `photos file list --sort created` is now `--sort date`.
+- `account login` and `account email-mfa disable` now set up password login (SRP) for older accounts that lack it, so email verification can be turned off from the CLI.
+- `photos usage --json` now includes each family member's `id`, as `account family view` does.
+
 ## v0.4.6 - Nov 2026
 
 - Added `account totp disable`, `account email-mfa` and `account change-email`, and `--purpose change` for `account request-otp`.
@@ -18,7 +35,7 @@
 ## v0.4.3 - Nov 2026
 
 - Photos export adoption now keeps its temporary database in the CLI home, respecting `ENTE_CLI_HOME`.
-- List exact duplicate photos with `photos duplicate list`, preview cleanup, and select groups to move extra copies to trash using the same Rust logic as the web app.
+- List exact duplicate photos with `photos duplicate list`, preview cleanup, and select groups to move extra copies to trash with the same rules as the Ente Photos web app.
 - Added `ente feedback` to send feedback from the CLI.
 - Filter `photos file list` by type, creation date, name or caption words, size, and missing location, and sort it by creation time or size. Files now show their size.
 - Show Photos storage usage, plan status and file count with `photos usage`.
