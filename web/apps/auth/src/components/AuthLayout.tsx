@@ -18,8 +18,8 @@ import { useBaseContext } from "ente-base/context";
 import { t } from "i18next";
 import React, { useEffect, useRef, useState } from "react";
 
-export const islandSurfaceLight = "#fff";
-export const islandSurfaceDark = "#212121";
+const islandSurfaceLight = "#fff";
+const islandSurfaceDark = "#212121";
 export const islandControlLight = "#f4f4f4";
 export const islandControlDark = "#2b2b2b";
 const groundLight = "#f4f4f4";
