@@ -91,12 +91,3 @@ pub fn crypto_decrypt_box_bytes(
         &crypto::Key::try_from_slice(&key)?,
     )?)
 }
-
-#[cfg(feature = "crypto-seal")]
-#[wasm_bindgen(js_name = cryptoBoxSeal)]
-pub fn crypto_box_seal(data_b64: &str, recipient_public_key_b64: &str) -> Result<String, Error> {
-    let data = b64::decode(data_b64)?;
-    let pk = b64::decode(recipient_public_key_b64)?;
-    let sealed = crypto::sealed::seal(&data, &crypto::PublicKey::try_from_slice(&pk)?)?;
-    Ok(b64::encode(&sealed))
-}

@@ -1,5 +1,5 @@
 import { savedKeyAttributes } from "ente-accounts/services/accounts-db";
-import { boxSeal, fromB64 } from "ente-base/crypto";
+import { fromB64 } from "ente-base/crypto";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import {
     clearJoinAlbumContext,
@@ -7,6 +7,7 @@ import {
 } from "ente-base/join-album";
 import log from "ente-base/log";
 import { apiURL } from "ente-base/origins";
+import { sealCollectionKey } from "ente-photos-wasm";
 
 // libsodium secretbox keys are 32 bytes.
 const collectionKeyBytes = 32;
@@ -62,8 +63,10 @@ export const processPendingAlbumJoin = async (): Promise<number | null> => {
             return null;
         }
 
-        // boxSeal accepts the already-base64 collection key.
-        const encryptedKey = await boxSeal(context.collectionKey, publicKey);
+        const encryptedKey = await sealCollectionKey(
+            context.collectionKey,
+            publicKey,
+        );
 
         await joinPublicAlbum(
             context.accessToken,

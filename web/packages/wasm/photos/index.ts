@@ -122,6 +122,11 @@ export const openCollectionKey = async (
         keyDecryptionNonce,
     );
 
+export const sealCollectionKey = async (
+    collectionKey: string,
+    recipientPublicKey: string,
+) => (await wasm()).collectionsSealKey(collectionKey, recipientPublicKey);
+
 export const prepareCastPayload = async (
     publicKey: string,
     pqPublicKey: string | undefined,

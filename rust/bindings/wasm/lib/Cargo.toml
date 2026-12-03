@@ -15,7 +15,6 @@ contacts = [
 crypto = ["dep:serde", "dep:serde-wasm-bindgen", "dep:tsify"]
 crypto-blob = ["crypto"]
 crypto-file = ["crypto-blob", "dep:md-5"]
-crypto-seal = ["crypto"]
 legacy = ["session", "dep:ente-legacy", "dep:wasm-bindgen-futures"]
 location = ["dep:ente-location", "dep:serde", "dep:serde-wasm-bindgen", "dep:tsify"]
 locker = ["session", "dep:ente-locker"]

@@ -4,20 +4,14 @@ import * as legacy from "ente-locker-wasm/legacy";
 import * as photos from "ente-photos-wasm";
 import { deriveKey, encryptBox, generateKey } from "ente-prelogin-wasm";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import {
-    cryptoBoxSeal,
-    lockerPrepareFileLinkPayload,
-} from "../locker/pkg/ente_locker_wasm";
+import { lockerPrepareFileLinkPayload } from "../locker/pkg/ente_locker_wasm";
 
 afterEach(() => vi.unstubAllGlobals());
 
 test("Photos deletion keeps summary fallback and decrypts the challenge in Rust", async () => {
     const masterKey = await generateKey();
     const input = await sessionKeyAttributes(masterKey);
-    const encryptedChallenge = cryptoBoxSeal(
-        Buffer.from("delete-jwtdeletion-jwt").toString("base64"),
-        input.keyAttributes.publicKey,
-    );
+    const encryptedChallenge = sealedToFixturePublicKey.validChallenge;
     const summary = {
         photosAndVideosCount: 12,
         authenticatorCodesCount: 3,
@@ -74,15 +68,11 @@ test("Photos deletion keeps summary fallback and decrypts the challenge in Rust"
                 feedback,
             );
         }
-        for (const plaintext of [
-            "deletion-jwt",
-            "delete-jwt",
-            "auth-token" + "a".repeat(32),
+        for (const substituted of [
+            sealedToFixturePublicKey.tokenWithoutPrefix,
+            sealedToFixturePublicKey.prefixWithoutToken,
+            sealedToFixturePublicKey.authToken,
         ]) {
-            const substituted = cryptoBoxSeal(
-                Buffer.from(plaintext).toString("base64"),
-                input.keyAttributes.publicKey,
-            );
             await expect(
                 photos.deleteAccount(session, substituted, "not_listed"),
             ).rejects.toThrow("Invalid deletion challenge");
@@ -466,6 +456,17 @@ const mockFetch = (
         Object.defineProperty(response, "url", { value: request.url });
         return response;
     });
+
+const sealedToFixturePublicKey = {
+    validChallenge:
+        "YWlZpcld4+t1RiUM6/pYywu54eDDL4giQiyQ0ifAOk+UnmUJFi7N2u4bNYDLUeq4xFf4Cicvbo4Bk/Z58Fxft6csVYIsiA==",
+    tokenWithoutPrefix:
+        "WF6VG8kTSBHQl5ItCXAivZ0bnG349iULTWJ9fFdP8yAKifdWCXdOZu7T991RRgh9X/z9DaQrNfs4ylqK",
+    prefixWithoutToken:
+        "WE3+f/hgUCMihhp1WCr51COnVZ1ZNishevVJic0ualastE2JNbbl4dkjrd+Uc7b6zvdZdfl3CAAj8A==",
+    authToken:
+        "3t0RIDX0QCLUkaTQRyrIJNGvOkum+GsT42NvSSbT4DSd6wmc3/2mJcaV4MRihWqausgm2Cuyj9UMPtpg5g32EmJQsEaaTu6YWLFnekpswx1UtDSeS5Bx/vpk",
+};
 
 const sessionKeyAttributes = async (
     masterKey: string,

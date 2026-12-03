@@ -2,7 +2,7 @@ import type { LockerCollectionParticipant } from "@/types";
 import { getPublicKey } from "ente-accounts/services/user";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import { apiURL } from "ente-base/origins";
-import { boxSeal } from "ente-locker-wasm";
+import { sealCollectionKey } from "ente-locker-wasm";
 import { z } from "zod";
 import {
     getCollectionRecord,
@@ -47,7 +47,7 @@ export const shareCollection = async (
 
     const collectionKey = await decryptCollectionKey(collectionRecord);
     const publicKey = await getPublicKey(email);
-    const encryptedKey = await boxSeal(collectionKey, publicKey);
+    const encryptedKey = await sealCollectionKey(collectionKey, publicKey);
 
     const res = await fetch(await apiURL("/collections/share"), {
         method: "POST",

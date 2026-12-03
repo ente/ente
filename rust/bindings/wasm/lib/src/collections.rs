@@ -29,3 +29,15 @@ pub fn open_key(
         .as_bytes(),
     ))
 }
+
+#[wasm_bindgen(js_name = collectionsSealKey)]
+pub fn seal_key(collection_key: &str, recipient_public_key: &str) -> Result<String, Error> {
+    let collection_key = ente_core::crypto::Key::try_from_slice(
+        &ente_core::b64::decode(collection_key).map_err(ente_collections::Error::from)?,
+    )
+    .map_err(ente_collections::Error::from)?;
+    Ok(ente_collections::seal_collection_key(
+        &collection_key,
+        recipient_public_key,
+    )?)
+}
