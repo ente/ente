@@ -1194,32 +1194,11 @@ func (repo *CollectionRepository) getShareesForCollections(collectionIDs []int64
 }
 
 func (repo *CollectionRepository) GetSharees(cID int64) ([]ente.CollectionUser, error) {
-	rows, err := repo.DB.Query(`
-		SELECT users.user_id, users.encrypted_email, users.email_decryption_nonce, collection_shares.role_type
-		FROM users
-		INNER JOIN collection_shares
-		ON (collection_shares.collection_id = $1 AND collection_shares.to_user_id = users.user_id AND collection_shares.is_deleted = $2 AND users.encrypted_email IS NOT NULL)`,
-		cID, false)
+	shareesByCollection, err := repo.getShareesForCollections([]int64{cID})
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	defer rows.Close()
-
-	users := make([]ente.CollectionUser, 0)
-	for rows.Next() {
-		var user ente.CollectionUser
-		var encryptedEmail, nonce []byte
-		if err := rows.Scan(&user.ID, &encryptedEmail, &nonce, &user.Role); err != nil {
-			return users, stacktrace.Propagate(err, "")
-		}
-		email, err := crypto.Decrypt(encryptedEmail, repo.SecretEncryptionKey, nonce)
-		if err != nil {
-			return users, stacktrace.Propagate(err, "")
-		}
-		user.Email = email
-		users = append(users, user)
-	}
-	return users, nil
+	return shareesByCollection[cID], nil
 }
 
 func convertRowsToFileId(rows *sql.Rows) ([]int64, error) {
