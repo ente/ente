@@ -1,16 +1,23 @@
 import "dart:io";
 import "dart:math";
-import "dart:typed_data";
+import "dart:ui" show Locale, TextDirection;
 
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:image/image.dart" as img;
 import "package:native_video_editor/native_video_editor.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/services/memories/memory_video_exporter.dart";
+import "package:photos/services/memories/memory_video_opening.dart";
+import "package:photos/src/rust/api/image_processing_api.dart"
+    show RustRgbaImage;
+import "package:photos/src/rust/frb_generated.dart"
+    show EntePhotosRust, EntePhotosRustApi;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   const track = MemoryMusicTrack(
     id: "track-1",
     url: "https://example.com/track-1.mp3",
@@ -70,6 +77,7 @@ void main() {
     expect(request.width, 1080);
     expect(request.height, 1920);
     expect(request.crossfade, const Duration(milliseconds: 600));
+    expect(request.videoBitrate, 7_500_000);
     expect(request.items.map((item) => item.type), [
       SlideshowItemType.photo,
       SlideshowItemType.video,
@@ -101,6 +109,69 @@ void main() {
       }
     }
     expect(requests.single.music, isNull);
+  });
+
+  test("prepends and cleans up the blurred photo opening", () async {
+    final red = img.Image(width: 1, height: 1)..setPixelRgb(0, 0, 255, 0, 0);
+    final source = await File(
+      "${directory.path}/local-1",
+    ).writeAsBytes(img.encodePng(red));
+    final exporter = MemoryVideoExporter(
+      resolveFile: (_) async => source,
+      export: (request, {onProgress}) async {
+        requests.add(request);
+        final intro = request.items.first;
+        final image = img.decodePng(await File(intro.path).readAsBytes())!;
+        final corner = image.getPixel(16, 16);
+        expect(corner.r, greaterThan(corner.g + 80));
+        return request.outputPath;
+      },
+      outputDirectory: () => "${directory.path}/",
+    );
+
+    await exporter.export(
+      files: [makeFile(1, FileType.image)],
+      musicTrack: null,
+      muteVideos: false,
+      opening: const MemoryVideoOpening(
+        title: "A weekend away",
+        locale: Locale("en"),
+        textDirection: TextDirection.ltr,
+        dateCaption: "4 Jul 2026",
+      ),
+    );
+
+    final request = requests.single;
+    expect(request.items.first.duration, const Duration(seconds: 2));
+    expect(request.items.last.path, source.path);
+    expect(request.videoBitrate, 7_500_000);
+    expect(await File(request.items.first.path).exists(), isFalse);
+  });
+
+  test("only samples large PNGs as RGB when they are opaque", () async {
+    final decoder = _RecordingRustDecoder();
+    EntePhotosRust.initMock(api: decoder);
+    addTearDown(EntePhotosRust.dispose);
+
+    final opaque = await File(
+      "${directory.path}/opaque.png",
+    ).writeAsBytes(img.encodePng(img.Image(width: 2049, height: 2048)));
+    final alpha = await File("${directory.path}/alpha.png").writeAsBytes(
+      img.encodePng(img.Image(width: 2049, height: 2048, numChannels: 4)),
+    );
+    final indexed = await File("${directory.path}/indexed.png").writeAsBytes(
+      img.encodePng(
+        img.Image(width: 2049, height: 2048, numChannels: 4, withPalette: true),
+      ),
+    );
+
+    await expectLater(
+      MemoryVideoOpening.decodeBackground(opaque),
+      throwsA(same(decoder.reached)),
+    );
+    expect(decoder.path, opaque.path);
+    expect(await MemoryVideoOpening.decodeBackground(alpha), isNull);
+    expect(await MemoryVideoOpening.decodeBackground(indexed), isNull);
   });
 
   test("resolves files a few at a time", () async {
@@ -349,6 +420,20 @@ void main() {
     expect(requests, isEmpty);
     expect(await directory.list().toList(), isEmpty);
   });
+}
+
+class _RecordingRustDecoder extends Fake implements EntePhotosRustApi {
+  final reached = StateError("Reached the bounded decoder");
+  String? path;
+
+  @override
+  Future<RustRgbaImage> crateApiImageProcessingApiDecodeToRgba({
+    required String imagePath,
+    required int maxSide,
+  }) async {
+    path = imagePath;
+    throw reached;
+  }
 }
 
 class _PartialWriteFile extends Fake implements File {

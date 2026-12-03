@@ -358,13 +358,26 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
 
     private func dissolved(_ image: CIImage, elapsed: Double) -> CIImage {
         guard segmentIndex > 0, crossfade > 0, elapsed < crossfade else { return image }
-        return hold.applyingFilter(
-            "CIDissolveTransition",
+        guard elapsed > 0 else { return hold }
+        let amount = smoothstep(elapsed / crossfade)
+        guard case .photo = segments[segmentIndex].item else {
+            return hold.applyingFilter(
+                "CIDissolveTransition",
+                parameters: [
+                    kCIInputTargetImageKey: image,
+                    kCIInputTimeKey: amount,
+                ]
+            )
+        }
+        let mask = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: amount))
+            .cropped(to: frameRect)
+        return image.applyingFilter("CILinearToSRGBToneCurve").applyingFilter(
+            "CIBlendWithAlphaMask",
             parameters: [
-                kCIInputTargetImageKey: image,
-                kCIInputTimeKey: smoothstep(elapsed / crossfade),
+                kCIInputBackgroundImageKey: hold.applyingFilter("CILinearToSRGBToneCurve"),
+                kCIInputMaskImageKey: mask,
             ]
-        )
+        ).applyingFilter("CISRGBToneCurveToLinear")
     }
 
     private func fitted(_ image: CIImage, scale: Double, offset: CGPoint) -> CIImage {

@@ -1,0 +1,1 @@
+- Exported Memories that start with a photo now open with the memory title, the photo's capture date when available, and a blurred preview when the photo can be sampled safely. Photo transitions are smoother and less pixelated.
