@@ -230,46 +230,31 @@ export const PhotosNavigationShell: React.FC<
                         })}
                     </GalleryCornerControlsContext>
                     <Box
-                        sx={(theme) => ({
-                            "--photos-corner-bottom":
-                                "calc(10px + env(safe-area-inset-bottom, 0px))",
-                            [theme.breakpoints.up("sm")]: {
-                                "--photos-corner-bottom":
-                                    "calc(7px + env(safe-area-inset-bottom, 0px))",
-                            },
+                        sx={{
                             position: "absolute",
-                            right: 0,
-                            bottom: 0,
+                            right: {
+                                xs: "calc(16px + env(safe-area-inset-right, 0px))",
+                                sm: "calc(24px + env(safe-area-inset-right, 0px))",
+                            },
+                            bottom: {
+                                xs: "calc(16px + env(safe-area-inset-bottom, 0px))",
+                                sm: "calc(13px + env(safe-area-inset-bottom, 0px))",
+                            },
                             zIndex: "appBar",
                             display: "flex",
-                            p: "10px",
-                            pr: {
-                                xs: "calc(7px + env(safe-area-inset-right, 0px))",
-                                sm: "calc(4px + env(safe-area-inset-right, 0px))",
-                            },
-                            pb: "var(--photos-corner-bottom)",
-                            bgcolor: "var(--photos-gallery-frame)",
-                            borderTopLeftRadius: "20px",
+                            alignItems: "center",
                             pointerEvents: "none",
-                            "&::before, &::after": {
-                                content: '""',
-                                position: "absolute",
-                                width: 16,
-                                height: 16,
-                                background:
-                                    "radial-gradient(circle at top left, transparent 15.5px, var(--photos-gallery-frame) 16px)",
-                            },
-                            "&::before": { right: 0, bottom: "100%" },
-                            "&::after": { right: "100%", bottom: 0 },
-                        })}
+                        }}
                     >
                         <Box
                             ref={setCornerControls}
                             sx={{
                                 position: "absolute",
                                 right: "calc(100% + 8px)",
-                                bottom: "var(--photos-corner-bottom)",
+                                top: "50%",
+                                transform: "translateY(-50%)",
                                 display: "flex",
+                                pointerEvents: "auto",
                             }}
                         />
                         <UploadButton onClick={onUpload} />
@@ -431,22 +416,54 @@ const HomeButton: React.FC<{ selected: boolean }> = ({ selected }) => {
 };
 
 const UploadButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
-    <Tooltip title={t("upload")} placement="top" disableInteractive>
-        <FocusVisibleButton
-            color="accent"
-            aria-label={t("upload")}
-            onClick={onClick}
-            disabled={uploadManager.isUploadInProgress()}
+    <FocusVisibleButton
+        color="secondary"
+        onClick={onClick}
+        disabled={uploadManager.isUploadInProgress()}
+        sx={(theme) => ({
+            minWidth: 0,
+            height: 50,
+            pl: "20px",
+            pr: "24px",
+            gap: "10px",
+            pointerEvents: "auto",
+            borderRadius: "999px",
+            textTransform: "none",
+            fontSize: "16px",
+            fontWeight: 500,
+            letterSpacing: "0.01em",
+            color: "#000",
+            bgcolor: "#fff",
+            border: "1px solid rgba(0, 0, 0, 0.08)",
+            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.12)",
+            "&:hover": { bgcolor: "#F4F4F4" },
+            ...theme.applyStyles("dark", {
+                color: "#fff",
+                bgcolor: "#1F1F1F",
+                border: "1px solid rgba(255, 255, 255, 0.12)",
+                boxShadow: "0 8px 24px rgba(0, 0, 0, 0.5)",
+                "&:hover": { bgcolor: "#2A2A2A" },
+            }),
+        })}
+    >
+        <Box
             sx={{
-                minWidth: 0,
-                width: 44,
-                height: 44,
-                p: 0,
-                pointerEvents: "auto",
-                borderRadius: "12px",
+                width: 28,
+                height: 28,
+                borderRadius: "50%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                bgcolor: "accent.main",
+                color: "accent.contrastText",
+                ".Mui-disabled &": {
+                    bgcolor: "action.disabledBackground",
+                    color: "action.disabled",
+                },
             }}
         >
-            <HugeiconsIcon icon={Upload01Icon} size={18} strokeWidth={1.8} />
-        </FocusVisibleButton>
-    </Tooltip>
+            <HugeiconsIcon icon={Upload01Icon} size={15} strokeWidth={2} />
+        </Box>
+        {t("upload")}
+    </FocusVisibleButton>
 );
