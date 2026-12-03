@@ -61,6 +61,7 @@ class WatchCompanion(context: Context) {
         var connected = false
         var invalidIncoming = false
         suites = emptyList()
+        if (local.snapshot.entries.isNotEmpty()) emit(state(local, connected, invalidIncoming))
         try {
             transport.start { enqueue { if (visible) refresh() } }
             val items = transport.items()
@@ -92,6 +93,10 @@ class WatchCompanion(context: Context) {
         } catch (_: Exception) {
         }
         clearStaleTag(appContext, local.snapshot.entries)
+        emit(state(local, connected, invalidIncoming))
+    }
+
+    private fun state(local: WatchRepository.State, connected: Boolean, invalidIncoming: Boolean): State {
         val message = when {
             invalidIncoming -> Message.syncFailed
             local.enrollment == null && suites.isNotEmpty() -> Message.setup
@@ -101,8 +106,8 @@ class WatchCompanion(context: Context) {
             local.snapshot.entries.isEmpty() -> Message.noAccounts
             else -> Message.ready
         }
-        emit(State(local.snapshot.entries, message, local.enrollment == null && suites.isNotEmpty(),
-            local.enrollment != null || local.receipt != null))
+        return State(local.snapshot.entries, message, local.enrollment == null && suites.isNotEmpty(),
+            local.enrollment != null || local.receipt != null)
     }
 
     private fun failed(error: Exception, storageFailure: Boolean) {

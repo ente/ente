@@ -25,7 +25,7 @@ If something still looks wrong, email [support@ente.com](mailto:support@ente.com
 
 ### Can Ente see the metadata of my photos and videos? {#can-ente-see-metadata}
 
-No. Just like the photos and videos, all metadata (including exif creation time, location, description etc) is also end-to-end encrypted.
+No. Just like the photos and videos, all metadata (including file names, album names, exif creation time, location, description etc) is also end-to-end encrypted.
 
 ### How is my data encrypted? {#data-encryption}
 
@@ -110,7 +110,7 @@ If you previously downloaded your recovery key, search your Downloads folder for
 
 Open `Settings > Account > Recovery key`, enter your password to view your 24-word recovery key, and save it in a secure location. Keep that device signed in while you resolve any access problems.
 
-On the web app or desktop app, open the sidebar and go to `Account > Recovery key`. If your phone will not open the Recovery key screen, sign in at [photos.ente.com](https://photos.ente.com) and get it there.
+On the web app or desktop app, open `Settings > Account > Recovery key`. If your phone will not open the Recovery key screen, sign in at [photos.ente.com](https://photos.ente.com) and get it there.
 
 **If you're logged out of all devices:**
 

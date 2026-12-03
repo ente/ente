@@ -102,12 +102,12 @@ ente photos file list --type video --min-size 500MB
 ```
 
 - `--type` takes `image`, `video` or `livephoto`; repeat it to include several types.
-- `--since` and `--before` compare `createdAt`, which includes dates edited in Ente. `--since` includes the given instant and `--before` excludes it. Both accept `YYYY-MM-DD` (midnight UTC) or RFC 3339 with a timezone, such as `2024-06-01T00:00:00+02:00`.
+- `--since` and `--before` take a date such as `2024-06-01`, a date and time such as `2024-06-01T10:00`, or an RFC 3339 timestamp with a timezone, which is read in your computer's time zone. They compare it with the file's date, shown in the `DATE` column: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone. `--since` includes the given day or time and `--before` excludes it.
 - `--search` finds files where every word occurs in either the name or the caption, ignoring case.
 - `--no-location` keeps files without a location.
-- `--min-size` and `--max-size` keep files whose `sizeBytes` is at least or at most the given size. Both accept KB, MB or GB in powers of 1024, such as `500KB`, `100MB` or `1.5GB`. `sizeBytes` is the size of the stored encrypted file, slightly larger than the original. Files with an unknown size are left out.
+- `--min-size` and `--max-size` keep files whose `sizeBytes` is at least or at most the given size. Both accept KB, MB, GB or TB in powers of 1024, such as `500KB`, `100MB` or `1.5GB`. `sizeBytes` is the size of the stored encrypted file, slightly larger than the original. Files with an unknown size are left out.
 
-A file must match every filter you pass. `--sort created` lists the newest files first and `--sort size` the largest first; add `--reverse` for the opposite order. Files with an unknown size sort as the smallest, and ties keep ID order. Without `--sort`, files are listed by ID.
+A file must match every filter you pass. `--sort date` lists the newest files first and `--sort size` the largest first; add `--reverse` for the opposite order. Files with an unknown size sort as the smallest, and ties keep ID order. Without `--sort`, files are listed by ID.
 
 ## Find and remove duplicates
 
@@ -126,9 +126,9 @@ ente photos duplicate remove 1580559962386999 --yes --no-input
 ente photos duplicate remove --all --dry-run --json
 ```
 
-Group IDs are the smallest file ID in each group. Removal refreshes metadata first; a group ID that no longer exists stops the command. `--dry-run` previews without changes. `--yes` approves removal; `--no-input` disables prompts and requires IDs or `--all`, plus `--yes` unless previewing.
+Group IDs are the smallest file ID in each group. Removal refreshes metadata first; a group ID that no longer exists stops the command. `--all` selects every current group, including those beyond the 100 that `list` shows by default. `--dry-run` previews without changes. `--yes` approves removal; `--no-input` disables prompts and requires IDs or `--all`, plus `--yes` unless previewing.
 
-Duplicates are matched by stored hashes in non-hidden albums you own. Files with any hidden album membership are excluded, even if they also belong to a visible album. The CLI keeps a copy with a caption first, then one with an edited name or date. It preserves album memberships before moving extra copies to Ente's trash. Files are not permanently deleted. If interrupted, list duplicates again before retrying.
+Duplicates are matched by stored hashes among files you own in non-hidden albums you own. Files with any hidden album membership are excluded, even if they also belong to a visible album. The CLI keeps a copy with a caption first, then one with an edited name or date. It preserves album memberships before moving extra copies to Ente's trash. Files are not permanently deleted. If interrupted, list duplicates again before retrying.
 
 With `--json`, `list` returns an array and `remove` returns one object; see [Read as JSON](#read-as-json) for fields. Previews and progress go to stderr.
 
@@ -162,7 +162,24 @@ ente photos file list --person "Ada Lovelace"
 
 `--person` keeps the files of the person with that ID or exact, case-sensitive name; when several people share a name, the CLI lists the candidates and you pick an ID. It combines with the other filters.
 
-People need machine learning to be on for your account; turn it on in the Ente Photos app under `Settings > Machine learning`. The CLI reads the people the Ente apps created and does not recognize faces itself. It checks the setting whenever it refreshes people, and if machine learning is off, it removes the people it synced and stops with an error.
+People need machine learning to be on for your account; turn it on in the Ente Photos app under `Settings > Machine learning`. The CLI reads the people the Ente apps created and does not recognize faces itself. It checks the setting whenever it refreshes people, and if machine learning is off, it removes the people and Discover data it synced and stops with an error.
+
+## Find files with Discover
+
+```sh
+ente photos discover list
+ente photos discover list --album Holidays
+ente photos file list --discover screenshots
+ente photos file list --discover "qr codes" --since 2025-01-01
+```
+
+`discover list` shows the categories from the Discover section of the Ente Photos app that have files, with the number of files in each, most first. The categories are Identity, Screenshots, QR Codes, Receipts, Notes, Memes, Visiting Cards, Babies, Pets, Selfies, Wallpapers, Food, Celebrations, Sunset, Hills and Greenery. As in the app, Identity, Screenshots, QR Codes, Visiting Cards and Wallpapers leave out videos.
+
+`--discover` keeps the files in a category, given by name and ignoring case. It combines with the other filters and keeps the usual order and `--sort`.
+
+Discover uses the machine learning results the Ente apps saved for your files, so a file appears once an Ente app on one of your devices has indexed it. The CLI does not analyze files itself. It covers files you own, including files in hidden albums; files others share with you are not included. Like people, Discover needs machine learning to be on for your account, and if it is off, the CLI removes the people and Discover data it synced and stops with an error.
+
+Each online run downloads the results for the files the CLI has synced. Without `--album`, the first run covers your whole library and can take a while; with `--album`, results for other albums follow once their files are synced, by the CLI or by a later `file list`. After that, runs download only what changed and what is still missing. If a download fails or a file's results cannot be read, the command still lists what it has and tries that file again next time; when the file is among the selected ones, it also reports that the results are incomplete. Files that no Ente app has indexed yet appear in a later run, once their results exist. The CLI keeps the results encrypted in your account's folder in the CLI home. If they cannot be opened or turn out to be damaged, the next online run deletes them and downloads them again.
 
 ## Check storage and file count
 
@@ -182,11 +199,11 @@ Files   339
 Family  none
 ```
 
-`Total` is the plan plus bonuses such as referrals, `Used` and `Files` are what Photos holds, and `Status` says whether the plan is active or expired. In a family the plan and total are the family admin's, and `Family` lists its members, followed by the shared totals and your own limit when the admin has set one.
+`Total` is the plan plus bonuses such as referrals, `Used` and `Files` are what Photos holds, and `Status` says whether the plan is active or expired. In a family the plan and total are the family admin's, and `Family` lists its members, followed by the shared totals and your own limit when the admin has set one. With `--json`, each member has a `status` of `admin`, `member` or `invited`.
 
 ## Read as JSON
 
-Lists return arrays and `view` returns one object. IDs are strings; timestamps are RFC 3339 strings in UTC.
+Lists return arrays and `view` returns one object. IDs are strings; timestamps are RFC 3339 strings in UTC. `dateTime` is the exception: it is on the photo's own clock and has no timezone.
 
 | Command                    | Fields                                                                                                                                                                                                                                                                           |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -198,12 +215,13 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 | `place list`               | `name`, `country`, `countryCode`, `latitude` and `longitude` (the city's position), `fileCount`                                                                                                                                                                                  |
 | `place list --countries`   | `name`, `code`, `fileCount`                                                                                                                                                                                                                                                      |
 | `person list`              | `id`, `name`, `hidden` (boolean), `fileCount`                                                                                                                                                                                                                                    |
-| `usage`                    | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                                     |
+| `discover list`            | `name`, `fileCount`                                                                                                                                                                                                                                                              |
+| `usage`                    | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `id`, `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                               |
 | `export`                   | See [Automation](./automation.md#export-summary)                                                                                                                                                                                                                                 |
 
 ## Read offline
 
-`album list`, `album view`, `file list`, `file view`, `duplicate list`, `place list` and `person list` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicate list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `person list` or `--person`. Export, download, duplicate removal and usage need the network.
+`album list`, `album view`, `file list`, `file view`, `duplicate list`, `place list`, `person list` and `discover list` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicate list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `person list` or `--person`, and Discover an earlier online `discover list` or `--discover`. Export, download, duplicate removal and usage need the network.
 
 ## Limits
 

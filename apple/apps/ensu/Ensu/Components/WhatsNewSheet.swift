@@ -5,12 +5,14 @@ struct WhatsNewSheet: View {
     let onContinue: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
+        VStack(alignment: .leading, spacing: 0) {
             Text("What's new")
-                .font(EnsuTypography.h3Bold)
+                .font(EnsuTypography.h3)
                 .foregroundStyle(EnsuColor.textPrimary)
+                .padding(.vertical, EnsuSpacing.lg)
+                .measuredSheetContent()
 
-            ScrollView {
+            SheetScrollView {
                 VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
                     ForEach(entries, id: \.title) { entry in
                         WhatsNewEntryView(entry: entry)
@@ -20,10 +22,13 @@ struct WhatsNewSheet: View {
             }
 
             PrimaryButton(text: "Continue", action: onContinue)
+                .padding(.vertical, EnsuSpacing.lg)
+                .measuredSheetContent()
         }
-        .padding(EnsuSpacing.lg)
+        .padding(.horizontal, EnsuSpacing.lg)
         .frame(minWidth: 320)
-        .presentationDetents([.medium, .large])
+        .sheetPage(navigationBar: false)
+        .contentSizedSheet()
         .background(EnsuColor.backgroundBase)
     }
 }

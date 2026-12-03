@@ -125,7 +125,7 @@ This option is available in two places:
 - **During signup/login**: On the permissions screen, you can choose to back up only new photos instead of your full library.
 - **In settings**: Open `Settings > Backup > Backup settings` and toggle on **Backup only new photos**.
 
-![Mobile: home with Settings menu (three bars) highlighted, then Backup, then Backup settings, then Backup settings page](https://docs-assets.ente.com/screenshots/phone-settings-backup-backup-settings-path-nc.png){width=560px}
+![Mobile: home with Settings menu (three bars) highlighted, then Backup, then Backup settings, then Backup settings page](https://docs-assets.ente.com/screenshots/phone-settings-backup-backup-settings-path-nc-v1371.png){width=560px}
 
 ### What "new photos" means
 
@@ -148,7 +148,7 @@ When you first enable this setting, Ente may prompt you to select which folders 
 
 To resume backing up all photos (including your existing library), toggle **Backup only new photos** off. Ente will then include all photos from selected folders in the next sync.
 
-![Backup only new photos toggle highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-backup-only-new-photos-callout.png){width=320px}
+![Backup only new photos toggle highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-backup-only-new-photos-v1371-callout.png){width=320px}
 
 ### Use cases
 

@@ -90,7 +90,7 @@ const notesActivityMessages: Partial<
     waitingForChat: "Indexing will resume when chat is idle.",
 };
 
-const compactInlineLinkSx = {
+const compactInlineLinkSx = (theme: Theme) => ({
     border: 0,
     p: 0,
     bgcolor: "transparent",
@@ -100,7 +100,8 @@ const compactInlineLinkSx = {
     fontWeight: 500,
     color: "accent.main",
     cursor: "pointer",
-} as const;
+    ...theme.applyStyles("light", { "&, &:hover": { color: "text.base" } }),
+});
 
 const sourceSwitchSx = (theme: Theme) =>
     theme.applyStyles("light", {

@@ -1,6 +1,10 @@
 package collections
 
-import "github.com/ente/museum/ente"
+import (
+	"encoding/base64"
+
+	"github.com/ente/museum/ente"
+)
 
 const (
 	collectionKeyBytes        = 32
@@ -16,6 +20,17 @@ func validateOwnedCollectionKey(encryptedKey string, keyDecryptionNonce string) 
 		return err
 	}
 	return ente.ValidateBase64Length(keyDecryptionNonce, secretboxNonceBytes)
+}
+
+func validateCollectionName(name, encryptedName, nameDecryptionNonce string) error {
+	if name != "" {
+		return ente.NewBadRequestWithMessage("name must be empty")
+	}
+	decoded, err := base64.StdEncoding.Strict().DecodeString(encryptedName)
+	if err != nil || len(decoded) < secretboxMACBytes || len(encryptedName) != base64.StdEncoding.EncodedLen(len(decoded)) {
+		return ente.NewBadRequestWithMessage("invalid encrypted name")
+	}
+	return ente.ValidateBase64Length(nameDecryptionNonce, secretboxNonceBytes)
 }
 
 func validateSealedCollectionKey(encryptedKey string) error {

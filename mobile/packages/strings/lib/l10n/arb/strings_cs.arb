@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Shromážděte své vzpomínky na jednom místě",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Vytvořit si účet",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Udělte oprávnění k přístupu k fotografiím a jejich uspořádání pomocí rozpoznávání obličejů. Veškeré zpracování probíhá ve vašem zařízení.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Uspořádejte své fotografie a videa. Všechny vzpomínky na jednom místě.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "about": "O aplikaci",
   "acceptTrustInvite": "Přijmout pozvání",
   "account": "Účet",
@@ -312,7 +324,6 @@
   "birthday": "Narozeniny",
   "birthdayJoy": "Narozeninová radost",
   "birthdays": "Narozeniny",
-  "bothIssuerAndAccountCanNotBeEmpty": "Pole vydavatel a účet nesmějí být prázdná",
   "bringYourFamilyAlong": "Přiveďte svou rodinu",
   "browseHelpPages": "Procházet stránky nápovědy",
   "brushColor": "Barva štětce",
@@ -2664,7 +2675,6 @@
   },
   "searchSettings": "Nastavení vyhledávání",
   "secret": "Tajný klíč",
-  "secretCanNotBeEmpty": "Tajný klíč nemůže být prázdný",
   "security": "Zabezpečení",
   "seeAllCollections": "Zobrazit všechny kolekce",
   "seePublicAlbumLinksInApp": "Zobrazit odkazy na veřejná alba v aplikaci",

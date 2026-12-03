@@ -358,6 +358,7 @@ export const AlbumsNavigation = ({
     return (
         <NavigationFrame
             title={title}
+            alignWithRailLogo
             actions={
                 <>
                     <CollectionsSortOptions

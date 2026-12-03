@@ -553,7 +553,6 @@
   "blockLegacyKitRecoveryMessage": "Den aktuellen Wiederherstellungsversuch blockieren. \nHinweis: Es kann ein neuer Versuch gestartet werden.",
   "blog": "Blog",
   "blurred": "Unscharf",
-  "bothIssuerAndAccountCanNotBeEmpty": "Sowohl Aussteller als auch Konto können nicht leer sein",
   "bringYourFamilyAlong": "Bring deine Familie mit",
   "browseHelpPages": "Hilfe-Seiten durchsuchen",
   "brushColor": "Pinselfarbe",
@@ -969,6 +968,63 @@
   "deleteAlbum": "Album löschen",
   "deleteAlbumDialog": "Auch die Fotos (und Videos) in diesem Album aus <bold>allen</bold> anderen Alben löschen, die sie enthalten?",
   "deleteAlbumQuestion": "Dieses Album löschen?",
+  "requireApproval": "Freigabe erfordern",
+  "requireApprovalDescription": "Der Besitzer des Albums und Administratoren prüfen Uploads über öffentliche Links, bevor sie im Album erscheinen.",
+  "turnOffApprovalQuestion": "Freigabe deaktivieren?",
+  "turnOffApprovalWarning": "Neue Uploads werden sofort angezeigt. Uploads, die noch auf eine Prüfung warten, bleiben verborgen, bis du die Freigabe wieder aktivierst.",
+  "turnOffApproval": "Freigabe deaktivieren",
+  "reviewUploads": "Uploads überprüfen",
+  "approve": "Freigeben",
+  "reject": "Ablehnen",
+  "refreshUploads": "Uploads aktualisieren",
+  "noPhotosToReview": "Keine Fotos zum Überprüfen",
+  "newUploadsAppearHere": "Neue Uploads werden hier erscheinen.",
+  "backToAlbum": "Zurück zum Album",
+  "reviewChoices": "Auswahl prüfen",
+  "photosApproved": "Genehmigte Fotos",
+  "photosRejected": "Abgelehnte Fotos",
+  "photosReviewed": "Überprüfte Fotos",
+  "continueReview": "Überprüfung fortsetzen",
+  "approvePhotosQuestion": "{count, plural, one{Ein Foto} other{{count} Fotos}} freigeben?",
+  "approvePhotos": "{count, plural, one{Ein Foto} other{{count} Fotos}} freigeben",
+  "rejectPhotosQuestion": "{count, plural, one{Ein Foto} other{{count} Fotos}} ablehnen?",
+  "rejectPhotos": "{count, plural, one{Ein Foto} other{{count} Fotos}} ablehnen",
+  "finishThisReview": "Diese Prüfung abschließen?",
+  "reviewChoiceCounts": "{approveCount} freigeben, {rejectCount} ablehnen",
+  "@reviewChoiceCounts": {
+    "placeholders": {
+      "approveCount": {
+        "type": "int"
+      },
+      "rejectCount": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewCompletedCounts": "{approveCount} freigegeben, {rejectCount} abgelehnt",
+  "@reviewCompletedCounts": {
+    "placeholders": {
+      "approveCount": {
+        "type": "int"
+      },
+      "rejectCount": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewOwnerTrashRecovery": "Du kannst sie aus dem Papierkorb in der App wiederherstellen.",
+  "reviewAdminTrashRecovery": "Der Besitzer kann sie aus dem Papierkorb in der App wiederherstellen.",
+  "reviewApprovalVisibility": "{count, plural, one{Ein Foto wird} other{{count} Fotos werden}} für alle mit Zugriff auf {albumName} sichtbar sein.",
+  "@reviewApprovalVisibility": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "albumName": {
+        "type": "String"
+      }
+    }
+  },
   "deleteAlbumsDialogBody": "Damit werden alle leeren Alben gelöscht. Dies ist nützlich, wenn du das Durcheinander in deiner Albenliste verringern möchtest.",
   "deleteAll": "Alle löschen",
   "deleteCodeAuthMessage": "Authentifizieren, um Code zu löschen",
@@ -1427,6 +1483,7 @@
   },
   "enterAlbumName": "Albumname eingeben",
   "enterAnEmailAddress": "Gib eine E-Mail-Adresse ein",
+  "enterAnIssuerOrAccount": "Gib einen Aussteller oder Account ein",
   "enterAppLockPassword": "Kennwort für die Anwendungssperre eingeben",
   "@enterAppLockPassword": {
     "description": "Enter App lock password prompt for lock screen"
@@ -1435,6 +1492,7 @@
   "@enterAppLockPin": {
     "description": "Enter App lock PIN prompt for lock screen"
   },
+  "enterASecretKey": "Gib einen geheimen Schlüssel ein",
   "enterAValidEmailAddress": "Gib eine gültige E-Mail-Adresse ein",
   "enterCode": "Code eingeben",
   "enterCodeDescription": "Gib den Code deines Freundes ein, damit sie beide kostenlosen Speicherplatz erhalten",
@@ -1663,7 +1721,7 @@
       }
     }
   },
-  "failedToRefreshStripeSubscription": "Abo konnte nicht verlängert werden",
+  "failedToRefreshStripeSubscription": "Abo konnte nicht aktualisiert werden",
   "failedToRenew": "Erneuern fehlgeschlagen",
   "failedToSaveFilesOffline": "{count, plural, one{{count} Datei konnte nicht offline gespeichert werden} other{{count} Dateien konnten nicht offline gespeichert werden}}",
   "@failedToSaveFilesOffline": {
@@ -2167,6 +2225,7 @@
   "invalidQRCode": "Ungültiger QR-Code",
   "invalidRecoveryKey": "Der eingegebene Wiederherstellungsschlüssel ist ungültig. Bitte stelle sicher, dass er 24 Wörter enthält, und überprüfe die Schreibweise jedes Wortes.\n\nWenn du einen älteren Wiederherstellungscode eingegeben hast, stelle sicher, dass er 64 Zeichen lang ist, und überprüfe jedes Zeichen.",
   "invalidReferralCode": "Ungültiger Code",
+  "invalidSecretKey": "Ungültiger geheimer Schlüssel",
   "invite": "Einladen",
   "inviteLimitReached": "Du hast 5 Einladungen hinzugefügt. Entferne eine, um eine weitere hinzuzufügen",
   "inviteMembers": "Mitglieder einladen",
@@ -4044,7 +4103,6 @@
     }
   },
   "secret": "Geheimnis",
-  "secretCanNotBeEmpty": "Geheimnis darf nicht leer sein",
   "security": "Sicherheit",
   "securityDesc": "Verschlüsselung, Wiederherstellungsschlüssel, Anwendungssperre und Kontoschutz",
   "seeAll": "Alles ansehen",

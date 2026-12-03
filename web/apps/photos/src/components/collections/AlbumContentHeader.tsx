@@ -33,7 +33,7 @@ type AlbumContentHeaderProps = {
     collectionSummary: CollectionSummary | undefined;
     albums: CollectionSummary[];
     activeCollection: Collection | undefined;
-    setFileListHeader: (header: FileListHeaderOrFooter) => void;
+    setFileListHeader: (header: FileListHeaderOrFooter | undefined) => void;
     hasActiveFileSelection: boolean;
 } & Pick<
     CollectionHeaderProps,
@@ -93,6 +93,11 @@ export const AlbumContentHeader: React.FC<AlbumContentHeaderProps> = ({
     const [descriptionHeight, setDescriptionHeight] = useState(0);
 
     useEffect(() => {
+        if (collectionSummary?.id === PseudoCollectionID.all) {
+            setFileListHeader(undefined);
+            return;
+        }
+
         // Pseudo-collections need header actions despite having no Collection.
         const shouldRenderCollectionHeader =
             collectionSummary &&

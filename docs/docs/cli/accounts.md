@@ -104,7 +104,7 @@ The CLI prints a secret to add to your authenticator app, asks for a code from i
 ente account email-mfa enable
 ```
 
-Every later login then asks for a code sent to your email. `ente account email-mfa status` shows the setting, and `ente account email-mfa disable` turns it off after confirmation (`--yes` skips the prompt). Disabling needs password login (SRP). For older accounts that lack it, logging in with your password sets it up, and `disable` asks for your password to set it up first (with `--no-input`, it reads `ENTE_CLI_PASSWORD`).
+Every later login then asks for a code sent to your email. `ente account email-mfa status` shows the setting, and `ente account email-mfa disable` turns it off after confirmation (`--yes` skips the prompt). Disabling needs password login (SRP). For older accounts that lack it, logging in with your password sets it up, and `disable` asks for your password to set it up first (`ENTE_CLI_PASSWORD` supplies it and is required with `--no-input`).
 
 ## Change your email
 
@@ -121,7 +121,7 @@ ente account family create
 ente account family member add bob@example.com
 ```
 
-On a paid plan, this starts a family and emails Bob an invite; up to five other accounts can join and share its storage. `ente account family view` shows members, usage and IDs. `ente account family member set-storage bob@example.com 100GB` caps what a member can use (`--no-limit` removes the cap), `ente account family member remove bob@example.com` removes a member or cancels an invite, and a member leaves with `ente account family leave`; both ask for confirmation unless given `--yes`.
+On a paid plan, this starts a family and emails Bob an invite; up to five other accounts can join and share its storage. `ente account family view` shows members, usage and IDs. `ente account family member set-limit bob@example.com --storage 100GB` caps what a member can use (`--no-limit` removes the cap), `ente account family member remove bob@example.com` removes a member or cancels an invite, and a member leaves with `ente account family leave`; both ask for confirmation unless given `--yes`.
 
 ## Get a token
 
@@ -137,7 +137,7 @@ Prints the saved API token for that app login. It is a secret. With `--json` the
 ente account session list --app photos
 ```
 
-Lists each device logged in to that app, with its ID; `*` marks the CLI's own session. `ente account session revoke <ID>` logs one out after confirmation (`--yes` skips the prompt). The CLI's own session is ended with `ente account logout` instead.
+Lists the devices logged in to that app, with their IDs; `*` marks the CLI's own session. Lists show 100 sessions; use `--all` or `--limit N` to see more. `ente account session revoke <ID>` logs one out after confirmation (`--yes` skips the prompt). The CLI's own session is ended with `ente account logout` instead.
 
 ## Log out
 
@@ -146,6 +146,29 @@ ente account logout --app auth
 ```
 
 Prints `Logged out of Ente Auth for "alice@example.com".` Without `--app`, the CLI logs out of every app and removes the account and its local data: `Logged out of Ente Photos and Ente Auth. Removed account "alice@example.com" from this device.` `ente account logout --local` forgets the account on this computer without contacting the server; it cannot be combined with `--app`.
+
+## Read as JSON
+
+`list` and `session list` return arrays; the other commands return one object, except `family view`, which returns `null` outside a family. IDs are strings; timestamps are RFC 3339 strings in UTC; byte counts are integers.
+
+| Command                                                     | Fields                                                                                                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `list`, `view`, `switch`, `rename`                          | `id`, `name`, `email`, `host`, `apps`, `selected`                                                                                 |
+| `login`, `create`                                           | `account` (the fields of `view`), `app`                                                                                           |
+| `logout`                                                    | `account`, `remoteLogout`, and `app` or `apps`                                                                                    |
+| `request-otp`                                               | `email`, `host`, `app`, `purpose`                                                                                                 |
+| `token`                                                     | `token`                                                                                                                           |
+| `recovery-key`                                              | `recoveryKey`                                                                                                                     |
+| `totp setup`                                                | `secret`                                                                                                                          |
+| `totp status`, `totp enable`, `totp disable`                | `totpEnabled`                                                                                                                     |
+| `email-mfa status`, `email-mfa enable`, `email-mfa disable` | `emailMfaEnabled`                                                                                                                 |
+| `change-email`                                              | `account` (the updated account, with the fields of `view`)                                                                        |
+| `session list`                                              | `id`, `device`, `userAgent`, `ip`, `current`, `createdAt`, `lastUsedAt`                                                           |
+| `session revoke`                                            | `app`, `session` (the revoked session, with the fields of `session list`)                                                         |
+| `family view`                                               | `storageBytes`, `usedBytes`, `expiresAt`, `members` (`id`, `email`, `status`, `admin`, `usedBytes`, nullable `storageLimitBytes`) |
+| `family leave`                                              | `left`                                                                                                                            |
+
+`family create` and the `family member` commands return the same object as `family view`. A member's `status` is `admin`, `member` or `invited`.
 
 ## CLI home
 

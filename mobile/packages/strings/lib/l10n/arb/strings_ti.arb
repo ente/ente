@@ -2,7 +2,6 @@
   "account": "ጸብጻብ",
   "all": "ኩሉ",
   "blog": "ብሎግ",
-  "bothIssuerAndAccountCanNotBeEmpty": "እቲ ኣወሃሃዲ ዀነ እቲ ሕሳብ ባዶ ኪኸውን ኣይክእልን እዩ",
   "changePassword": "ቃለ-ምስጢር ቀያይር",
   "codeIssuerHint": "ኣዋጂ",
   "contactSupport": "ደገፍ ኣድራሻ",
@@ -82,7 +81,6 @@
   "@save": {
     "description": "Label for save button"
   },
-  "secretCanNotBeEmpty": "ምስጢር ባዶ ኪኸውን ኣይክእልን እዩ",
   "security": "ድሕንነት",
   "sessionExpired": "ክፍለ ግዜኡ ኣኺሉ።",
   "@sessionExpired": {

@@ -126,12 +126,13 @@ mod tests {
     use tempfile::TempDir;
 
     use super::fixtures::{
-        BEFORE_NEW_YEAR, NoCities, appear, daily_photos, located, person, photo, request_at,
+        BEFORE_NEW_YEAR, NoCities, appear, daily_photos, located, person, photo, photos_every,
+        request_at,
     };
     use super::library::MICROS_PER_DAY;
     use super::{
-        REWIND_VERSION, RewindColour, RewindCoverageFile, RewindFile, RewindFileType,
-        RewindRequest, RewindState, RewindStatus, RewindVisibility, compute_rewind,
+        Badge, REWIND_VERSION, RewindBadge, RewindColour, RewindCoverageFile, RewindFile,
+        RewindFileType, RewindRequest, RewindState, RewindStatus, RewindVisibility, compute_rewind,
         decode_rewind_state, encode_rewind_request, encode_rewind_state, rewind_has_enough_ml,
     };
     use crate::ml_db::{
@@ -140,6 +141,45 @@ mod tests {
     use crate::ml_store::{CLUSTER_CENTROID_DIMENSIONS, MlStore};
 
     const AFTER_NEW_YEAR: &str = "2027-01-02T10:00:00";
+
+    #[test]
+    fn out_of_office_counts_a_trip_to_the_opposite_side_of_earth() {
+        for last_destination in [(48.85, 2.35), (-40.6041, 175.4)] {
+            let mut files: Vec<_> = daily_photos(1, "2026-03-02T12:00:00", 40)
+                .into_iter()
+                .map(|file| located(file, 40.6041, -4.6))
+                .collect();
+            for (trip, first) in photos_every(100, "2026-06-06T12:00:00", 6, 14)
+                .into_iter()
+                .enumerate()
+            {
+                let (latitude, longitude) = if trip == 5 {
+                    last_destination
+                } else {
+                    (48.85, 2.35)
+                };
+                let mut second = first.clone();
+                second.id += 100;
+                second.creation_time += MICROS_PER_DAY;
+                files.push(located(first, latitude, longitude));
+                files.push(located(second, latitude, longitude));
+            }
+
+            let request = request_at(BEFORE_NEW_YEAR, files);
+            let state = compute_rewind(&request, None, None, None).unwrap();
+            let RewindStatus::Ready { report } = state.status else {
+                panic!("expected a report");
+            };
+            assert_eq!(
+                report.badge,
+                Some(Badge {
+                    id: RewindBadge::OutOfOffice,
+                    value: Some(6),
+                }),
+                "last trip destination: {last_destination:?}",
+            );
+        }
+    }
 
     fn a_day_earlier(request: &RewindRequest) -> RewindRequest {
         let mut earlier = request.clone();

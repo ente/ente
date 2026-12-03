@@ -12,12 +12,12 @@ Use the Ente desktop app to upload photos and videos from your computer or an ex
 1. Download and install the [Ente desktop app](https://ente.com/download/desktop), then sign in.
 2. Click **Upload** and select **Files** or **Folder**. You can also drag and drop files or folders into the app window.
 
-    ![Choose files or a folder from the Ente upload dialog](from-google-photos/google-takeout.png)
+    ![Upload dialog on Ente Photos desktop with Files, Folder, and Google takeout](from-google-photos/google-takeout.png)
 
 3. Choose an album. For folders, choose one album or a separate album for each folder.
 4. Review the media and album counts, then click **Start upload**.
 
-    ![Ready to upload with media and album counts](from-local-hard-disk/upload-ready.webp)
+    ![Ready to upload on Ente Photos desktop with photo and album counts and Start upload](from-local-hard-disk/upload-ready.png)
 
 > [!NOTE]
 >
@@ -39,11 +39,11 @@ Learn more about [folder structure handling](/photos/features/albums-and-organiz
 
 Uploads start as a compact card in the bottom-right corner. Expand it for details.
 
-![Minimized upload progress card in the bottom-right corner](from-local-hard-disk/upload-minimized-progress.webp)
+![Minimized upload progress card in the bottom-right corner on Ente Photos desktop](from-local-hard-disk/upload-minimized-progress.png)
 
 The expanded view opens on **In progress**.
 
-![Files currently being uploaded](from-local-hard-disk/upload-in-progress.webp)
+![File upload on Ente Photos desktop showing files in progress](from-local-hard-disk/upload-in-progress.png)
 
 Use the four sections to review the upload:
 
@@ -56,17 +56,15 @@ Use the four sections to review the upload:
 
 Open **Completed** to see uploaded files.
 
-![Files that completed uploading](from-local-hard-disk/upload-completed-tab.webp)
+![File upload on Ente Photos desktop with the Completed tab selected](from-local-hard-disk/upload-completed-tab.png)
 
 ### Skipped files
 
 **Skipped** groups files by reasons such as **Already on Ente** and **Hidden file**.
 
-![Skipped files grouped by reason](from-local-hard-disk/upload-skipped-tab.webp)
+![File upload on Ente Photos desktop with the Skipped tab listing files already on Ente](from-local-hard-disk/upload-skipped-tab.png)
 
 Select a reason to filter the list.
-
-![A hidden file shown under the skipped reason filter](from-local-hard-disk/upload-skipped-hidden-reason.webp)
 
 Skipped files are not retryable failures.
 
@@ -74,23 +72,23 @@ Skipped files are not retryable failures.
 
 Close an active upload and confirm **Stop uploads**. Completed files remain in Ente and will be skipped if selected again.
 
-![Confirmation shown before stopping an upload](from-local-hard-disk/stop-upload-confirmation.webp)
+![Stop uploads? confirmation on Ente Photos desktop with completed, skipped, and failed counts](from-local-hard-disk/stop-upload-confirmation.png)
 
 After stopping, open a section to review its files.
 
-![Upload details shown after stopping an upload](from-local-hard-disk/stopped-upload-details.webp)
+![Upload details on Ente Photos desktop after stopping an upload](from-local-hard-disk/stopped-upload-details.png)
 
 To continue, select the same files or folders again. Ente uploads only the remaining items.
 
 ## Review a completed upload
 
-When the upload finishes, click **Review items** to inspect skipped or failed files.
+When the upload finishes, the summary shows how many files completed, were skipped, or failed. If any failed, click **Review items** to inspect them.
 
-![Completed upload summary with skipped and failed items](from-local-hard-disk/upload-completion-with-failures.webp)
+![Some uploads failed summary on Ente Photos desktop with Review items](from-local-hard-disk/upload-completion-with-failures.png)
 
 Open **Failed**, then click **Retry failed uploads** to try them again.
 
-![Failed upload details with the retry button](from-local-hard-disk/failed-upload-review.webp)
+![Upload details on Ente Photos desktop with failed files and the Retry failed uploads button](from-local-hard-disk/failed-upload-review.png)
 
 ## Tips for large libraries
 

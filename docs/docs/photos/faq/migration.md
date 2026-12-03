@@ -47,7 +47,7 @@ Google includes duplicate copies of the same photos inside multiple album folder
 
 If any duplicates slip through and you temporarily hit your storage limit, you can clean them up using the desktop app's built-in deduplication tool:
 
-`Desktop app → Settings → Deduplicate files`
+`Desktop app → Settings → Free up space → Duplicates`
 
 This removes exact duplicates while keeping one original safely.
 
@@ -91,7 +91,7 @@ This usually occurs due to a network connectivity issue:
 - Try switching networks (WiFi to mobile data or vice versa)
 - If using VPN, try disabling it temporarily
 - Check if your firewall is blocking Ente's servers
-- On desktop/web, try turning off **Smart routing** in Settings > Preferences > Advanced
+- On desktop/web, try turning off **Smart routing** in `Settings > Preferences > Advanced`
 
 For more check: [Troubleshooting](https://ente.com/help/photos/faq/troubleshooting#desktop-app-issues)
 
@@ -195,7 +195,7 @@ Google Photos and Ente count storage differently:
 - **Older uploads**: Photos from before Google's storage policy change didn't count toward Google's quota but are stored fully in Ente.
 - **Duplicates in Takeout**: Google repeats files across album folders. Ente tries to deduplicate, but some can slip through.
 
-To clean up duplicates after import, use `Desktop app > Settings > Deduplicate files`. See [How do I prevent duplicates while migrating from Google Photos?](#prevent-duplicates-migration).
+To clean up duplicates after import, use `Desktop app > Settings > Free up space > Duplicates`. See [How do I prevent duplicates while migrating from Google Photos?](#prevent-duplicates-migration).
 
 ### Does Google Photos show the full size of my library? {#google-photos-full-size}
 

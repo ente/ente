@@ -53,22 +53,22 @@ Follow the steps below to export the library and import it into Ente. Ente reads
 
 9. Open [the Ente desktop app](https://ente.com/download/), click **Upload**, and select **Google takeout**.
 
-    ![Importing Google Takeout into Ente](google-takeout.png)
+    ![Upload dialog on Ente Photos desktop with Files, Folder, and Google takeout](google-takeout.png)
 
 10. Choose how to select the Takeout:
     - **Unzipped folder (recommended)**: If you have multiple ZIP files, extract them all into one parent folder first. Keep the subfolders exactly as Takeout made them instead of flattening everything into one folder. Ente uses that folder layout to match each photo or video with its metadata. Each photo should sit next to a `.json` file with a similar name. That file holds its date, location, and description. Learn more about [Google Takeout metadata](/photos/faq/metadata-and-editing#google-takeout-metadata).
     - **ZIP files**: Select the downloaded ZIP files directly and Ente will extract them. If Google split a media file and its metadata across different ZIPs, the metadata might not be matched correctly. The unzipped folder is the safer choice.
 
-    ![Choose an unzipped folder or ZIP files for a Google Photos import](google-photos-6.webp)
+    ![Import from Google Photos on Ente Photos desktop with Unzipped folder and ZIP files](google-photos-6.png)
 
 11. Choose where to import your photos:
 
     **If you selected a folder**, decide whether you want to:
     - **Import to existing album** → Pick one of your current albums, or
-    - **Create new album(s)** → Click "Create albums", then:
+    - **Create new album(s)** → Click **New album**, then:
         - If your folder has subfolders: Choose between "Separate albums" (each folder becomes its own album) or "Single album" (everything goes into one album)
 
-            ![Choose a single album or separate albums for nested folders](google-photos-7.webp)
+            ![Multiple folders detected dialog on Ente Photos desktop with A single album and Separate albums](google-photos-7.png)
 
         - If it's a single folder: Just name your new album
 
@@ -77,23 +77,19 @@ Follow the steps below to export the library and import it into Ente. Ente reads
 
 12. Wait while Ente scans the selected files. The **Calculating Files** screen remains visible while Ente counts importable media and albums.
 
-    ![Ente calculating the files and albums in a Google Photos Takeout](takeout-calculating.webp)
-
 13. Review the import summary:
     - The first total combines the photos and videos found.
     - The second total shows how many albums will be created or updated.
     - **Favorites** is enabled by default. Keep it enabled to add items marked as favorites in Google Photos to Ente's Favorites album.
     - **Partner shared photos** is enabled by default. Disable it when the original owner is also importing their library and you want to avoid duplicate copies. Excluded items appear under **Skipped** with the reason **Shared by partner**.
 
-    ![Google Photos import ready with media and album counts and import options](takeout-ready.webp)
+    ![Ready to import on Ente Photos desktop with photo and album counts, the Favorites and Partner shared photos options, and Start import](takeout-ready.png)
 
 14. Click **Start import**. The upload begins as a compact progress card in the bottom-right corner. Expand it to view the current phase and the **In progress**, **Completed**, **Skipped**, and **Failed** sections.
 
-    ![Minimized Google Takeout import progress card in the bottom-right corner](../from-local-hard-disk/upload-minimized-progress.webp)
+    ![Minimized upload progress card in the bottom-right corner on Ente Photos desktop](../from-local-hard-disk/upload-minimized-progress.png)
 
     Ente reads the JSON metadata sidecar files included in the Takeout before uploading the associated photos and videos.
-
-    ![Ente reading Google Takeout JSON sidecar metadata before uploading](upload-reading-metadata.webp)
 
     Learn more about stopping an upload, reviewing skipped or failed items, and retrying failures in [Import from Local Hard Disk](/photos/migration/from-local-hard-disk).
 

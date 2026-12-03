@@ -206,7 +206,10 @@ const App: React.FC<PhotosAppProps> = ({ Component, pageProps }) => {
                     {title}
                 </WindowTitlebar>
             )}
-            <PhotosToastStack notificationProps={notificationProps}>
+            <PhotosToastStack
+                notificationProps={notificationProps}
+                hasFloatingUpload={router.pathname === "/gallery"}
+            >
                 <BaseContext value={baseContext}>
                     <PhotosAppContext value={appContext}>
                         <AuthPageProvider value={authPageConfig}>

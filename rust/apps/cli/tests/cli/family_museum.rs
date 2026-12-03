@@ -44,7 +44,7 @@ fn family_plan_across_accounts() -> TestResult {
             let created = admin_home.json(&["account", "family", "create"]);
             assert_eq!(created["storageBytes"], 200 * GB);
             assert_eq!(created["members"][0]["email"], admin_email);
-            assert_eq!(created["members"][0]["status"], "SELF");
+            assert_eq!(created["members"][0]["status"], "admin");
             let error = failure(&admin_home.run(&["account", "family", "leave", "--yes"]));
             assert!(error.contains("the family admin cannot leave"), "{error}");
 
@@ -54,13 +54,14 @@ fn family_plan_across_accounts() -> TestResult {
                 .as_str()
                 .unwrap()
                 .to_owned();
-            assert_eq!(find(&invited, &member_email)["status"], "INVITED");
+            assert_eq!(find(&invited, &member_email)["status"], "invited");
             let error = failure(&admin_home.run(&[
                 "account",
                 "family",
                 "member",
-                "set-storage",
+                "set-limit",
                 &member_email,
+                "--storage",
                 "1GB",
             ]));
             assert!(error.contains("members who have joined"), "{error}");
@@ -73,7 +74,7 @@ fn family_plan_across_accounts() -> TestResult {
 
             accept(museum, origin, &id).await?;
             let joined = member_home.json(&view);
-            assert_eq!(find(&joined, &member_email)["status"], "ACCEPTED");
+            assert_eq!(find(&joined, &member_email)["status"], "member");
             let plain = String::from_utf8(success(member_home.run(&view)).stdout)?;
             assert!(plain.contains("Storage  200 GB\n"), "{plain}");
             assert!(
@@ -87,18 +88,20 @@ fn family_plan_across_accounts() -> TestResult {
                 "{error}"
             );
 
-            let set_storage = ["account", "family", "member", "set-storage", &id];
-            let limited = admin_home.json(&[set_storage.as_slice(), &["1.5GB"]].concat());
+            let set_limit = ["account", "family", "member", "set-limit", &id];
+            let limited =
+                admin_home.json(&[set_limit.as_slice(), &["--storage", "1.5GB"]].concat());
             assert_eq!(
                 find(&limited, &member_email)["storageLimitBytes"],
                 3 * GB / 2
             );
-            let error = failure(&admin_home.run(&[set_storage.as_slice(), &["1TB"]].concat()));
+            let error =
+                failure(&admin_home.run(&[set_limit.as_slice(), &["--storage", "1TB"]].concat()));
             assert!(
                 error.contains("exceeds the family storage of 200 GB"),
                 "{error}"
             );
-            let unlimited = admin_home.json(&[set_storage.as_slice(), &["--no-limit"]].concat());
+            let unlimited = admin_home.json(&[set_limit.as_slice(), &["--no-limit"]].concat());
             assert_eq!(
                 find(&unlimited, &member_email)["storageLimitBytes"],
                 Value::Null

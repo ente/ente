@@ -355,7 +355,6 @@
   "black": "Kolor czarny",
   "blog": "Blog",
   "blurred": "Rozmycie",
-  "bothIssuerAndAccountCanNotBeEmpty": "Pola wydawca i konto nie mogą być puste",
   "bringYourFamilyAlong": "Przynieś swoją rodzinę",
   "browseHelpPages": "Przeglądaj strony pomocy",
   "brushColor": "Kolor pędzla",
@@ -2381,7 +2380,6 @@
     }
   },
   "secret": "Sekret",
-  "secretCanNotBeEmpty": "Sekret nie może być pusty",
   "security": "Bezpieczeństwo",
   "seeAllCollections": "Zobacz wszystkie kolekcje",
   "seePublicAlbumLinksInApp": "Zobacz publiczne linki do albumów w aplikacji",

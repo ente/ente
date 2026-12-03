@@ -462,6 +462,7 @@ export const _applyPersonSuggestionUpdates = async (
 
     let assignedClusters = [...cgroup.data.assigned];
     let rejectedClusterIDs = await savedRejectedClustersForCGroup(cgroup.id);
+    let previouslyRejectedFaceIDs = cgroup.data.rejectedFaceIDs;
     let newlyRejectedFaceIDs: string[] = [];
 
     let assignUpdateCount = 0;
@@ -473,6 +474,11 @@ export const _applyPersonSuggestionUpdates = async (
     const assign = (clusterID: string) => {
         const cluster = clusterWithID(clusterID);
         assignedClusters.push(cluster);
+        const clusterFaceIDs = new Set(cluster.faces);
+        const isOutsideCluster = (id: string) => !clusterFaceIDs.has(id);
+        previouslyRejectedFaceIDs =
+            previouslyRejectedFaceIDs.filter(isOutsideCluster);
+        newlyRejectedFaceIDs = newlyRejectedFaceIDs.filter(isOutsideCluster);
         assignUpdateCount += 1;
     };
 
@@ -543,7 +549,7 @@ export const _applyPersonSuggestionUpdates = async (
     if (assignUpdateCount > 0 || newlyRejectedFaceIDs.length > 0) {
         const assigned = assignedClusters;
         const rejectedFaceIDs =
-            cgroup.data.rejectedFaceIDs.concat(newlyRejectedFaceIDs);
+            previouslyRejectedFaceIDs.concat(newlyRejectedFaceIDs);
         await updateOrCreateUserEntities(
             "cgroup",
             [

@@ -220,7 +220,6 @@
   "birthday": "Дзень нараджэння",
   "birthdays": "Дні нараджэння",
   "blog": "Блог",
-  "bothIssuerAndAccountCanNotBeEmpty": "І выдавец, і ўліковы запіс не могуць быць пустымі",
   "brushColor": "Колер пэндзля",
   "cachedData": "Даныя ў кэшы",
   "calculating": "Падлік...",
@@ -1772,7 +1771,6 @@
     }
   },
   "secret": "Сакрэт",
-  "secretCanNotBeEmpty": "Сакрэт не можа быць пустым",
   "security": "Бяспека",
   "seePublicAlbumLinksInApp": "Праглядаць публічныя спасылкі на альбомы ў праграме",
   "selectAll": "Выбраць усе",

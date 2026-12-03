@@ -1669,14 +1669,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.0"
-  ml_linalg:
-    dependency: transitive
-    description:
-      name: ml_linalg
-      sha256: abbbd506dc894f8b0394cf5c5d45aab45b7e2a89b86bba9c9b5b8a412b4bec5d
-      url: "https://pub.dev"
-    source: hosted
-    version: "13.12.6"
   mockito:
     dependency: transitive
     description:
@@ -2088,14 +2080,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.1.0"
-  quiver:
-    dependency: transitive
-    description:
-      name: quiver
-      sha256: ea0b925899e64ecdfbf9c7becb60d5b50e706ade44a85b2363be2a22d88117d2
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.2.2"
   random_access_source:
     dependency: transitive
     description:
