@@ -4,7 +4,6 @@ mod filler;
 mod geo;
 mod input;
 mod on_this_day;
-mod opening;
 mod output;
 mod people;
 mod photo;
@@ -18,6 +17,7 @@ mod text_embeddings;
 mod time;
 mod trips;
 mod vectors;
+mod video_opening;
 
 use std::collections::HashSet;
 use std::time::Instant;
@@ -28,13 +28,13 @@ pub use input::{
     PeopleInputs, Period, ShownClipMemory, ShownPerson, ShownSpecial, ShownTrip, TripDetection,
     UnnamedCluster,
 };
-pub use opening::{MemoryVideoOpeningPlan, plan_memory_video_opening};
 pub use output::{
     BaseLocation, BaseMemory, Birthday, ClipMemoryType, Memory, MemoryBoundary, MemoryKind, OneDay,
     PeopleActivity, PeopleMemory, PeopleMemoryType, SmartMemories, Special, SpecialFormat,
     ThenAndNow, TimeMemory, TripMemory,
 };
 pub use store::compute_smart_memories_from_store;
+pub use video_opening::{MemoryVideoOpeningPlan, plan_memory_video_opening};
 
 use clip::ClipHistory;
 use input::PhotoSignals;
