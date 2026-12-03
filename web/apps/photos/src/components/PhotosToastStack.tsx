@@ -31,6 +31,8 @@ export const PhotosToastStack = ({
                 sx={
                     hasFloatingUpload
                         ? {
+                              // Line up with the floating upload pill's right edge.
+                              right: { sm: "35px" },
                               bottom: {
                                   xs: "calc(80px + env(safe-area-inset-bottom, 0px))",
                                   sm: "92px",

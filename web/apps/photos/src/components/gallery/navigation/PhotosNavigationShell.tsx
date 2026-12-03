@@ -437,12 +437,23 @@ const UploadButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
             border: "1px solid rgba(0, 0, 0, 0.08)",
             boxShadow: "0 8px 24px rgba(0, 0, 0, 0.12)",
             "&:hover": { bgcolor: "#F4F4F4" },
+            // Stay solid when disabled; only grey out the label.
+            "&.Mui-disabled": {
+                opacity: 1,
+                bgcolor: "#fff",
+                color: "rgba(0, 0, 0, 0.38)",
+            },
             ...theme.applyStyles("dark", {
                 color: "#fff",
                 bgcolor: "#1F1F1F",
                 border: "1px solid rgba(255, 255, 255, 0.12)",
                 boxShadow: "0 8px 24px rgba(0, 0, 0, 0.5)",
                 "&:hover": { bgcolor: "#2A2A2A" },
+                "&.Mui-disabled": {
+                    opacity: 1,
+                    bgcolor: "#1F1F1F",
+                    color: "rgba(255, 255, 255, 0.38)",
+                },
             }),
         })}
     >
