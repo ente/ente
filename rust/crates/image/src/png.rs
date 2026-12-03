@@ -17,7 +17,6 @@ const MAX_SOURCE_HEIGHT: u32 = 512 * 1024;
 pub(crate) fn decode<R: BufRead + Seek>(
     input: R,
     options: BoundedDecodeOptions,
-    opaque_only: bool,
 ) -> ImageResult<BoundedDecodedImage> {
     let mut decoder = ::png::Decoder::new_with_limits(
         input,
@@ -52,18 +51,8 @@ pub(crate) fn decode<R: BufRead + Seek>(
     if required > options.max_memory_bytes {
         return Err(too_large());
     }
+    let mut output = Downsampler::new(source.clone(), target.clone())?;
     let mut reader = decoder.read_info().map_err(png_error)?;
-    let (color, depth) = reader.output_color_type();
-    if opaque_only
-        && matches!(
-            color,
-            ::png::ColorType::GrayscaleAlpha | ::png::ColorType::Rgba
-        )
-    {
-        return Err(ImageError::Decode(
-            "PNG transparency cannot be sampled as RGB".into(),
-        ));
-    }
     let profile = reader.info().icc_profile.clone();
     let mut converter = IccConverter::new(profile.as_deref());
     let orientation = reader
@@ -72,7 +61,7 @@ pub(crate) fn decode<R: BufRead + Seek>(
         .as_deref()
         .and_then(Orientation::from_exif_chunk)
         .unwrap_or(Orientation::NoTransforms);
-    let mut output = Downsampler::new(source.clone(), target.clone())?;
+    let (color, depth) = reader.output_color_type();
     for y in 0..source.height {
         let row = reader
             .next_row()
@@ -168,7 +157,7 @@ mod tests {
             localized_text, lookup_table, lookup_table_with_inputs, profile_with_tag,
         },
         decode::decode_image_from_bytes,
-        decode_bounded, decode_bounded_opaque,
+        decode_bounded,
         memory_budget::MemoryBudget,
         resample::tests::area_reference,
     };
@@ -448,19 +437,7 @@ mod tests {
                 bounded.image.rgb,
                 area_reference(&full.rgb, 8, 1, &bounded.image.dimensions)
             );
-            assert_eq!(
-                decode_bounded_opaque(ImageInput::Bytes(&bytes), options(4)).is_ok(),
-                color == ::png::ColorType::Grayscale,
-            );
         }
-    }
-
-    #[test]
-    fn opaque_decode_declines_alpha_channels() {
-        let mut info = rgb_info(1, 1, false);
-        info.color_type = ::png::ColorType::Rgba;
-        let bytes = fixture(info, &[200, 20, 10, 0]);
-        assert!(decode_bounded_opaque(ImageInput::Bytes(&bytes), options(1)).is_err());
     }
 
     #[test]

@@ -16,6 +16,7 @@ import "package:photos/module/download/thumbnail.dart";
 import "package:photos/services/memories/memory_music_service.dart";
 import "package:photos/services/memories/memory_video_opening.dart";
 import "package:photos/services/remote_assets_service.dart";
+import "package:photos/src/rust/api/metadata_api.dart";
 import "package:photos/utils/device_info.dart";
 import "package:photos/utils/image_util.dart";
 import "package:uuid/uuid.dart";
@@ -53,7 +54,6 @@ class MemoryVideoExporter {
   static const musicFadeOut = Duration(milliseconds: 1500);
   static const musicDuckedVolume = 0.25;
   static const musicDuckFade = Duration(milliseconds: 500);
-  static const _openingDuration = Duration(seconds: 2);
   static const _defaultVideoBitrate = 4_500_000;
   static const _photoTransitionBitrate = 7_500_000;
   static const _nearScale = 1.15;
@@ -234,55 +234,41 @@ class MemoryVideoExporter {
         duckFade: musicDuckFade,
       );
     }
-    final firstPhotoMotion = items.first.motion;
-    if (opening != null && firstPhotoMotion != null) {
+    SlideshowOpening? openingOverlay;
+    if (opening != null) {
       _throwIfCancelled();
-      final frame = File("${File(outputPath).parent.path}/opening.png");
-      scratchFiles.add(frame);
-      Image? background;
       try {
-        background = await MemoryVideoOpening.decodeBackground(
-          resolvedFiles.first,
+        final firstFile = files.first;
+        final timestamp = firstFile.creationTime;
+        final plan = planMemoryVideoOpening(
+          firstPhotoDurationMs: items.first.duration?.inMilliseconds,
+          dateTime: firstFile.pubMagicMetadata?.dateTime,
+          creationTime: timestamp,
+          utcOffsetSeconds: _utcOffsetSeconds(timestamp),
         );
-      } catch (error, stackTrace) {
-        _logger.warning(
-          "Could not read memory opening backdrop",
-          error,
-          stackTrace,
-        );
-      }
-      try {
-        _throwIfCancelled();
-        await opening.writeTo(
-          frame,
-          width: frameWidth,
-          height: frameHeight,
-          photoMotion: firstPhotoMotion,
-          background: background,
-          dateCaption: MemoryVideoOpening.dateCaptionFor(
-            files.first,
-            opening.locale,
-          ),
-        );
-        items.insert(
-          0,
-          SlideshowItem.photo(
+        if (plan != null) {
+          final frame = File("${File(outputPath).parent.path}/opening.png");
+          scratchFiles.add(frame);
+          await opening.writeTo(
+            frame,
+            width: frameWidth,
+            height: frameHeight,
+            captureDayMicros: plan.captureDayMicros?.toInt(),
+          );
+          openingOverlay = SlideshowOpening(
             path: frame.path,
-            duration: _openingDuration,
-            motion: const SlideshowMotion(
-              startScale: 1,
-              endScale: 1,
-              startOffset: Offset.zero,
-              endOffset: Offset.zero,
-            ),
-          ),
-        );
+            hold: Duration(milliseconds: plan.holdMs),
+            fade: Duration(milliseconds: plan.fadeMs),
+          );
+        }
       } on MemoryVideoExportCancelled {
         rethrow;
       } catch (error, stackTrace) {
-        _logger.warning("Could not render memory opening", error, stackTrace);
-      } finally {
-        background?.dispose();
+        _logger.warning(
+          "Could not render memory opening overlay",
+          error,
+          stackTrace,
+        );
       }
     }
     final hasPhotoTransitions =
@@ -299,6 +285,7 @@ class MemoryVideoExporter {
           : _defaultVideoBitrate,
       items: items,
       music: music,
+      opening: openingOverlay,
     );
     _throwIfCancelled();
     _logger.info(
@@ -355,6 +342,17 @@ class MemoryVideoExporter {
     scratchFiles.add(raster);
     await raster.writeAsBytes(thumbnail, flush: true);
     return raster;
+  }
+
+  static int? _utcOffsetSeconds(int? timestamp) {
+    if (timestamp == null) return null;
+    try {
+      return DateTime.fromMicrosecondsSinceEpoch(
+        timestamp,
+      ).timeZoneOffset.inSeconds;
+    } on ArgumentError {
+      return null;
+    }
   }
 
   SlideshowMotion _motionFor(int index) {

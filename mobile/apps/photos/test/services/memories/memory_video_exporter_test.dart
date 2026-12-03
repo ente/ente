@@ -1,8 +1,9 @@
 import "dart:io";
 import "dart:math";
+import "dart:typed_data" show Uint8List;
 import "dart:ui" show Locale, TextDirection;
 
-import "package:flutter/services.dart";
+import "package:flutter/services.dart" show PlatformException;
 import "package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart"
     show PlatformInt64;
 import "package:flutter_test/flutter_test.dart";
@@ -15,6 +16,7 @@ import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/models/metadata/file_magic.dart" show PubMagicMetadata;
 import "package:photos/services/memories/memory_video_exporter.dart";
 import "package:photos/services/memories/memory_video_opening.dart";
+import "package:photos/src/rust/api/metadata_api.dart";
 import "package:photos/src/rust/frb_generated.dart"
     show EntePhotosRust, EntePhotosRustApi;
 
@@ -113,29 +115,28 @@ void main() {
     expect(requests.single.music, isNull);
   });
 
-  test("prepends and cleans up the blurred photo opening", () async {
-    await initializeDateFormatting("en");
-    const locale = Locale("en");
+  test("renders the title and date and passes the planned opening", () async {
+    await initializeDateFormatting("en_US");
+    const locale = Locale("en", "US");
     const savedDate = "2026-07-04T00:15:00";
     final timestamp = DateTime(2026, 7, 3, 15, 15).microsecondsSinceEpoch;
     final photo = makeFile(1, FileType.image)
       ..creationTime = timestamp
       ..pubMagicMetadata = PubMagicMetadata(dateTime: savedDate);
-    final dateApi = _CaptureDayApi();
-    EntePhotosRust.initMock(api: dateApi);
+    final openingApi = _OpeningPlanApi();
+    EntePhotosRust.initMock(api: openingApi);
     addTearDown(EntePhotosRust.dispose);
-    final red = img.Image(width: 1, height: 1)..setPixelRgb(0, 0, 255, 0, 0);
-    final source = await File(
-      "${directory.path}/local-1",
-    ).writeAsBytes(img.encodePng(red));
     final exporter = MemoryVideoExporter(
-      resolveFile: (_) async => source,
+      resolveFile: (file) async => File("${directory.path}/${file.localID}"),
       export: (request, {onProgress}) async {
         requests.add(request);
-        final intro = request.items.first;
+        final intro = request.opening!;
         final image = img.decodePng(await File(intro.path).readAsBytes())!;
-        final corner = image.getPixel(16, 16);
-        expect(corner.r, greaterThan(corner.g + 80));
+        expect(image.getPixel(16, 16).a, 0);
+        expect(
+          image.getPixel(16, (image.height * 0.65).round()).a,
+          inInclusiveRange(160, 180),
+        );
         var textLines = 0;
         var lastTextRow = -image.height;
         for (var y = image.height ~/ 2; y < image.height * 5 ~/ 6; y += 2) {
@@ -153,24 +154,24 @@ void main() {
       outputDirectory: () => "${directory.path}/",
     );
 
+    const opening = MemoryVideoOpening(
+      title: "Weekend",
+      locale: locale,
+      textDirection: TextDirection.ltr,
+    );
     await exporter.export(
       files: [photo],
       musicTrack: null,
       muteVideos: false,
-      opening: const MemoryVideoOpening(
-        title: "Weekend",
-        locale: locale,
-        textDirection: TextDirection.ltr,
-      ),
+      opening: opening,
     );
 
     final request = requests.single;
-    expect(dateApi.input, (savedDate, timestamp));
-    expect(MemoryVideoOpening.dateCaptionFor(photo, locale), "4 JUL 2026");
-    expect(request.items.first.duration, const Duration(seconds: 2));
-    expect(request.items.last.path, source.path);
-    expect(request.videoBitrate, 7_500_000);
-    expect(await File(request.items.first.path).exists(), isFalse);
+    expect(openingApi.input, (5000, savedDate, timestamp));
+    expect(opening.formatCaptureDay(openingApi.captureDay), "JUL 4, 2026");
+    expect(request.opening!.hold, const Duration(seconds: 2));
+    expect(request.opening!.fade, const Duration(milliseconds: 600));
+    expect(await File(request.opening!.path).exists(), isFalse);
   });
 
   test("resolves files a few at a time", () async {
@@ -421,17 +422,23 @@ void main() {
   });
 }
 
-class _CaptureDayApi extends Fake implements EntePhotosRustApi {
-  (String?, PlatformInt64?)? input;
+class _OpeningPlanApi extends Fake implements EntePhotosRustApi {
+  final captureDay = DateTime.utc(2026, 7, 4).microsecondsSinceEpoch;
+  (int?, String?, PlatformInt64?)? input;
 
   @override
-  PlatformInt64? crateApiMetadataApiCaptureDayMicros({
+  MemoryVideoOpeningPlan? crateApiMetadataApiPlanMemoryVideoOpening({
+    int? firstPhotoDurationMs,
     String? dateTime,
     PlatformInt64? creationTime,
     int? utcOffsetSeconds,
   }) {
-    input = (dateTime, creationTime);
-    return DateTime.utc(2026, 7, 4).microsecondsSinceEpoch;
+    input = (firstPhotoDurationMs, dateTime, creationTime);
+    return MemoryVideoOpeningPlan(
+      holdMs: 2000,
+      fadeMs: 600,
+      captureDayMicros: captureDay,
+    );
   }
 }
 

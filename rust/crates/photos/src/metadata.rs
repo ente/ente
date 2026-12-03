@@ -44,20 +44,6 @@ pub fn photo_local_time(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn capture_day_micros(
-    date_time: Option<&str>,
-    creation_time: Option<i64>,
-    utc_offset_seconds: Option<i32>,
-) -> Option<i64> {
-    const DAY_MICROS: i64 = 86_400_000_000;
-    let timestamp = date_time.and_then(wall_clock_micros).or_else(|| {
-        let creation_time = creation_time.filter(|&timestamp| timestamp != 0)?;
-        creation_time.checked_add(i64::from(utc_offset_seconds?) * 1_000_000)
-    })?;
-    timestamp.checked_sub(timestamp.rem_euclid(DAY_MICROS))
-}
-
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn wall_clock_micros(date_time: &str) -> Option<i64> {
     use ente_exif::DateTime;
 
@@ -66,32 +52,4 @@ pub(crate) fn wall_clock_micros(date_time: &str) -> Option<i64> {
         ..DateTime::parse(date_time)?
     }
     .unix_micros()
-}
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod tests {
-    use super::{capture_day_micros, wall_clock_micros};
-
-    #[test]
-    fn capture_day_preserves_the_recorded_calendar_date() {
-        let midnight = wall_clock_micros("2026-07-04T00:00:00");
-        let creation_time = wall_clock_micros("2026-07-04T01:00:00");
-        let offset = Some(-7 * 3600);
-        let fallback = wall_clock_micros("2026-07-03T00:00:00");
-        assert!(midnight.is_some());
-        for recorded in ["2026-07-04T00:15:00", "2026-07-04T00:15:00.012+09:00"] {
-            assert_eq!(
-                capture_day_micros(Some(recorded), creation_time, offset),
-                midnight
-            );
-        }
-        for invalid in ["2026-07-04", "2026-02-30T00:15:00", "2026-07-04T25:00:00Z"] {
-            assert_eq!(
-                capture_day_micros(Some(invalid), creation_time, offset),
-                fallback
-            );
-        }
-        assert_eq!(capture_day_micros(None, creation_time, offset), fallback);
-        assert_eq!(capture_day_micros(None, None, None), None);
-    }
 }

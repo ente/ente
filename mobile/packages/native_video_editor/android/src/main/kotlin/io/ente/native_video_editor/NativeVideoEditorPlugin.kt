@@ -19,6 +19,7 @@ import io.ente.native_video_editor.core.SlideshowExportRequest
 import io.ente.native_video_editor.core.SlideshowItem
 import io.ente.native_video_editor.core.SlideshowMotion
 import io.ente.native_video_editor.core.SlideshowMusic
+import io.ente.native_video_editor.core.SlideshowOpening
 import io.ente.native_video_editor.core.VideoMetadata
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.BinaryMessenger
@@ -485,6 +486,13 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
                 duckFadeMs = requireNotNull(value["duckFadeMs"] as? Number).toLong()
             )
         }
+        val opening = call.argument<Map<String, Any?>>("opening")?.let { value ->
+            SlideshowOpening(
+                path = requireNotNull(value["path"] as? String),
+                holdMs = requireNotNull(value["holdMs"] as? Number).toLong(),
+                fadeMs = requireNotNull(value["fadeMs"] as? Number).toLong()
+            )
+        }
         SlideshowExportRequest(
             outputPath = requireNotNull(call.argument<String>("outputPath")),
             width = requireNotNull(call.argument<Int>("width")),
@@ -493,7 +501,8 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
             crossfadeMs = requireNotNull(call.argument<Number>("crossfadeMs")).toLong(),
             videoBitrate = requireNotNull(call.argument<Number>("videoBitrate")).toInt(),
             items = items,
-            music = music
+            music = music,
+            opening = opening
         )
     }.getOrNull()
 
