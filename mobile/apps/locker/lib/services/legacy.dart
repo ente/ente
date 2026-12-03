@@ -18,11 +18,13 @@ class LockerLegacyApi implements LegacyApi {
   Future<void> addContact({
     required String email,
     required String publicKey,
+    String? pqPublicKey,
     required int recoveryNoticeInDays,
   }) => contact.addContact(
     session: authenticatedSession(),
     email: email,
     publicKey: publicKey,
+    pqPublicKey: pqPublicKey,
     recoveryNoticeInDays: recoveryNoticeInDays,
   );
 

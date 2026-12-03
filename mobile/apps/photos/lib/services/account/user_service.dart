@@ -49,7 +49,7 @@ class UserService {
   static const kIsEmailMFAEnabled = "is_email_mfa_enabled";
   static const _publicKeyBatchSize = 10;
 
-  final _publicKeyCache = TimedCache<String, String>(
+  final _publicKeyCache = TimedCache<String, PublicKeys>(
     duration: const Duration(seconds: 10),
   );
 
@@ -170,9 +170,9 @@ class UserService {
     await _gateway.sendFeedback(feedback: feedback, type: type);
   }
 
-  Future<String?> getPublicKey(String email) async {
+  Future<PublicKeys?> getPublicKey(String email) async {
     email = email.trim().toLowerCase();
-    final String? cachedPubKey = _publicKeyCache.get(email);
+    final cachedPubKey = _publicKeyCache.get(email);
     if (cachedPubKey != null) {
       return cachedPubKey;
     }
@@ -183,7 +183,9 @@ class UserService {
     return publicKey;
   }
 
-  Future<Map<String, String?>> getPublicKeys(Iterable<String> emails) async {
+  Future<Map<String, PublicKeys?>> getPublicKeys(
+    Iterable<String> emails,
+  ) async {
     final normalizedEmails = <String>[];
     final seen = <String>{};
     for (final email in emails) {
@@ -193,7 +195,7 @@ class UserService {
       }
     }
 
-    final result = <String, String?>{};
+    final result = <String, PublicKeys?>{};
     final uncached = <String>[];
     for (final email in normalizedEmails) {
       final publicKey = _publicKeyCache.get(email);
@@ -209,7 +211,7 @@ class UserService {
       for (var index = 0; index < batch.length; index++) {
         final publicKey = publicKeys[index];
         result[batch[index]] = publicKey;
-        if (publicKey != null && publicKey.isNotEmpty) {
+        if (publicKey != null && publicKey.publicKey.isNotEmpty) {
           _publicKeyCache.set(batch[index], publicKey);
         }
       }
@@ -217,7 +219,7 @@ class UserService {
     return result;
   }
 
-  Future<List<String?>> _getPublicKeyBatch(List<String> emails) async {
+  Future<List<PublicKeys?>> _getPublicKeyBatch(List<String> emails) async {
     try {
       return await _gateway.getPublicKeys(emails);
     } on DioException catch (error) {
@@ -226,7 +228,7 @@ class UserService {
       }
     }
 
-    final publicKeys = <String?>[];
+    final publicKeys = <PublicKeys?>[];
     for (final email in emails) {
       publicKeys.add(await _gateway.getPublicKey(email));
     }

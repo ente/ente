@@ -57,7 +57,9 @@ abstract class BaseConfiguration {
 
   String recoveryKeyToMnemonic(String recoveryKeyHex);
 
-  String verificationId(String publicKey);
+  String verificationId(String publicKey, {String? pqPublicKey});
+
+  String ownVerificationId();
 
   Future<void> init(List<EnteBaseDatabase> dbs) async {
     _databases = dbs;

@@ -3063,6 +3063,7 @@
   "@onlyUploadedFilesCanBeAddedToPerson": {
     "description": "Shown when user tries to manually tag files that are not uploaded yet."
   },
+  "onOlderApps": "On older apps",
   "onTheRoad": "On the road again",
   "onThisDay": "On this day",
   "onThisDayMemories": "On this day memories",

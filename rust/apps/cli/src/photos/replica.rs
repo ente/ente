@@ -62,6 +62,10 @@ impl<R: Serialize> Record<R> {
                 [
                     "encryptedKey",
                     "keyDecryptionNonce",
+                    "kekEncryptedKey",
+                    "kekKeyDecryptionNonce",
+                    "pqEncryptedKey",
+                    "pqWrappedEncryptedKey",
                     "name",
                     "encryptedName",
                     "nameDecryptionNonce",
@@ -155,7 +159,10 @@ impl RecordError for ente_collections::Error {
     fn is_record_failure(&self) -> bool {
         use ente_collections::Error::*;
         match self {
-            Decode(_) | MissingKeyDecryptionNonce | InvalidCollection { .. } => true,
+            Decode(_)
+            | MissingEncryptedKey
+            | MissingKeyDecryptionNonce
+            | InvalidCollection { .. } => true,
             Crypto(error) => decryption_failure(error),
             _ => false,
         }
@@ -221,6 +228,9 @@ impl<'a> Replica<'a> {
     }
 
     pub async fn sync_collections(&mut self, session: &Session) -> Result<()> {
+        if let Some(saved) = ente_accounts::pq::request_pq_key(session).await? {
+            crate::vault::Vault::save_pq_key(&session.master_key, &saved)?;
+        }
         let page = ente_collections::client::diff(session, self.collections_cursor()?.unwrap_or(0))
             .await?;
         let mut changes = Vec::with_capacity(page.collections.len());

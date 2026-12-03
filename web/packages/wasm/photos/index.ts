@@ -5,6 +5,7 @@ import type {
     LocationIndex,
     OpenSessionInput,
     Session,
+    StoredCollectionKey,
     WrappedRootContactKey,
 } from "./pkg/ente_photos_wasm";
 
@@ -12,7 +13,9 @@ export type {
     AccountDeletionSummary,
     LocationCityGroup,
     OpenSessionInput,
+    SealedCollectionKey,
     Session,
+    StoredCollectionKey,
 } from "./pkg/ente_photos_wasm";
 
 const wasm = () => import("./pkg/ente_photos_wasm");
@@ -66,11 +69,10 @@ export const getAccountDeleteChallenge = async (session: Session) =>
 
 export const deleteAccount = async (
     session: Session,
-    encryptedChallenge: string,
+    challenge: string,
     reason: string,
     feedback?: string,
-) =>
-    (await wasm()).deleteAccount(session, encryptedChallenge, reason, feedback);
+) => (await wasm()).deleteAccount(session, challenge, reason, feedback);
 
 export const recoveryKeyMnemonic = async (session: Session) =>
     (await wasm()).authRecoveryKeyMnemonic(session);
@@ -109,27 +111,32 @@ export const contactsGetProfilePicture = async (
         contactID,
     );
 
+export const loadPqKey = async (session: Session, saved: string) =>
+    (await wasm()).loadPqKey(session, saved);
+
+export const requestPqKey = async (session: Session) =>
+    (await wasm()).requestPqKey(session);
+
 export const openCollectionKey = async (
     session: Session,
-    ownerID: number,
-    encryptedKey: string,
-    keyDecryptionNonce?: string,
-) =>
-    (await wasm()).collectionsOpenKey(
-        session,
-        BigInt(ownerID),
-        encryptedKey,
-        keyDecryptionNonce,
-    );
+    stored: StoredCollectionKey,
+) => (await wasm()).collectionsOpenKey(session, stored);
+
+export const lockCollectionKey = async (
+    session: Session,
+    collectionKey: string,
+) => (await wasm()).collectionsLockKey(session, collectionKey);
 
 export const ensureCollectionKeyShareable = async (
     session: Session,
+    collectionID: number,
     collectionKey: string,
     encryptedName: string | undefined,
     nameDecryptionNonce: string | undefined,
 ) =>
     (await wasm()).collectionsEnsureKeyShareable(
         session,
+        BigInt(collectionID),
         collectionKey,
         encryptedName,
         nameDecryptionNonce,
@@ -137,23 +144,33 @@ export const ensureCollectionKeyShareable = async (
 
 export const sealCollectionKey = async (
     session: Session,
+    collectionID: number,
     collectionKey: string,
     encryptedName: string | undefined,
     nameDecryptionNonce: string | undefined,
     recipientPublicKey: string,
+    recipientPqPublicKey: string | undefined,
 ) =>
     (await wasm()).collectionsSealKey(
         session,
+        BigInt(collectionID),
         collectionKey,
         encryptedName,
         nameDecryptionNonce,
         recipientPublicKey,
+        recipientPqPublicKey,
     );
 
 export const sealCollectionKeyForSelf = async (
     session: Session,
+    collectionID: number,
     collectionKey: string,
-) => (await wasm()).collectionsSealKeyForSelf(session, collectionKey);
+) =>
+    (await wasm()).collectionsSealKeyForSelf(
+        session,
+        BigInt(collectionID),
+        collectionKey,
+    );
 
 export const prepareCastPayload = async (
     publicKey: string,

@@ -6,7 +6,7 @@ edition.workspace = true
 account-deletion = ["session", "dep:wasm-bindgen-futures"]
 accounts = ["dep:ente-accounts", "dep:serde", "dep:serde-wasm-bindgen", "dep:tsify"]
 cast = ["dep:ente-cast", "dep:serde", "dep:serde-wasm-bindgen", "dep:tsify"]
-collections = ["session", "dep:ente-collections"]
+collections = ["session", "dep:ente-collections", "dep:wasm-bindgen-futures"]
 contacts = [
     "session",
     "dep:ente-contacts",

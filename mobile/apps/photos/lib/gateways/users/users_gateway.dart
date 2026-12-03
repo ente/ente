@@ -3,6 +3,8 @@ import "package:photos/core/network/endpoint_config.dart";
 import "package:photos/gateways/users/models/set_recovery_key_request.dart";
 import "package:photos/models/user_details.dart";
 
+typedef PublicKeys = ({String publicKey, String? pqPublicKey});
+
 class UsersGateway {
   final Dio _enteDio;
   final Dio _publicDio;
@@ -19,13 +21,18 @@ class UsersGateway {
     );
   }
 
-  Future<String?> getPublicKey(String email) async {
+  Future<PublicKeys?> getPublicKey(String email) async {
     try {
       final response = await _enteDio.get(
         "/users/public-key",
         queryParameters: {"email": email},
       );
-      return response.data["publicKey"] as String?;
+      final publicKey = response.data["publicKey"] as String?;
+      if (publicKey == null) return null;
+      return (
+        publicKey: publicKey,
+        pqPublicKey: response.data["pqPublicKey"] as String?,
+      );
     } on DioException catch (e) {
       if (e.response != null && e.response?.statusCode == 404) {
         return null;
@@ -34,16 +41,24 @@ class UsersGateway {
     }
   }
 
-  Future<List<String>> getPublicKeys(List<String> emails) async {
+  Future<List<PublicKeys>> getPublicKeys(List<String> emails) async {
     final response = await _enteDio.post(
       "/users/public-keys",
       data: {"emails": emails},
     );
     final values = response.data["publicKeys"] as List;
-    if (values.length != emails.length) {
+    final pqValues = response.data["pqPublicKeys"] as List?;
+    if (values.length != emails.length ||
+        (pqValues != null && pqValues.length != emails.length)) {
       throw StateError("Public-key batch response length mismatch");
     }
-    return values.map((value) => value as String).toList();
+    return [
+      for (var index = 0; index < values.length; index++)
+        (
+          publicKey: values[index] as String,
+          pqPublicKey: pqValues?[index] as String?,
+        ),
+    ];
   }
 
   Future<UserDetails> getUserDetails({bool memoryCount = true}) async {

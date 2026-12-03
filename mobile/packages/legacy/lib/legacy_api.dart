@@ -6,6 +6,7 @@ abstract interface class LegacyApi {
   Future<void> addContact({
     required String email,
     required String publicKey,
+    String? pqPublicKey,
     required int recoveryNoticeInDays,
   });
 

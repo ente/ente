@@ -1,7 +1,7 @@
-use ente_core::{b64, crypto::Key};
-use serde::Serialize;
+use ente_core::{b64, crypto::Key, pq};
+use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen as swb;
-use tsify::Tsify;
+use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
 
 use crate::session::Session;
@@ -14,6 +14,8 @@ pub enum Error {
     Crypto(#[from] ente_core::crypto::Error),
     #[error(transparent)]
     Locker(#[from] ente_locker::Error),
+    #[error(transparent)]
+    Input(#[from] tsify::Error),
     #[error(transparent)]
     Serde(#[from] swb::Error),
 }
@@ -53,21 +55,46 @@ pub fn prepare_file_link_payload(
     .map_err(Into::into)
 }
 
+#[derive(Serialize, Deserialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct SealedFileLinkSecret {
+    #[tsify(optional)]
+    encrypted_share_key: Option<String>,
+    #[tsify(optional)]
+    pq_encrypted_share_key: Option<String>,
+    #[tsify(optional)]
+    pq_wrapped_encrypted_share_key: Option<String>,
+}
+
 #[wasm_bindgen(js_name = lockerSealFileLinkSecret)]
-pub fn seal_file_link_secret(session: &Session, fragment: &str) -> Result<String, Error> {
-    Ok(ente_locker::seal_file_link_secret(
-        session.inner(),
-        fragment,
-    )?)
+pub fn seal_file_link_secret(
+    session: &Session,
+    file_id: i64,
+    fragment: &str,
+) -> Result<<SealedFileLinkSecret as Tsify>::JsType, Error> {
+    let sealed = ente_locker::seal_file_link_secret(session.inner(), file_id, fragment)?;
+    Ok(SealedFileLinkSecret {
+        encrypted_share_key: sealed.classical,
+        pq_encrypted_share_key: sealed.pq,
+        pq_wrapped_encrypted_share_key: None,
+    }
+    .into_js()?)
 }
 
 #[wasm_bindgen(js_name = lockerOpenFileLinkSecret)]
 pub fn open_file_link_secret(
     session: &Session,
-    encrypted_share_key: &str,
+    file_id: i64,
+    sealed: Ts<SealedFileLinkSecret>,
 ) -> Result<String, Error> {
+    let sealed = sealed.to_rust()?;
     Ok(ente_locker::open_file_link_secret(
         session.inner(),
-        encrypted_share_key,
+        file_id,
+        pq::SealedCopy {
+            classical: sealed.encrypted_share_key.as_deref(),
+            pq: sealed.pq_encrypted_share_key.as_deref(),
+            pq_wrapped: sealed.pq_wrapped_encrypted_share_key.as_deref(),
+        },
     )?)
 }

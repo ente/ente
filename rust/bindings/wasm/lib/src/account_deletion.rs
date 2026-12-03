@@ -39,16 +39,11 @@ pub async fn get_account_delete_challenge(session: &Session) -> Result<String, E
 #[wasm_bindgen(js_name = deleteAccount)]
 pub async fn delete_account(
     session: &Session,
-    encrypted_challenge: &str,
+    challenge: &str,
     reason: &str,
     feedback: Option<String>,
 ) -> Result<(), Error> {
-    deletion::delete_account(
-        session.inner(),
-        encrypted_challenge,
-        reason,
-        feedback.as_deref(),
-    )
-    .await
-    .map_err(Into::into)
+    deletion::delete_account(session.inner(), challenge, reason, feedback.as_deref())
+        .await
+        .map_err(Into::into)
 }

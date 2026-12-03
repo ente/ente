@@ -2,7 +2,10 @@ import 'dart:io';
 
 import 'package:locker/service_locator.dart';
 import 'package:locker/services/configuration.dart';
+import 'package:locker/src/rust/third_party/ente_frb_lib/collections.dart';
 import 'package:locker/src/rust/third_party/ente_frb_lib/session.dart';
+
+const _pqKeyAttributesKey = 'pq_key_attributes';
 
 Session? _session;
 String? _sessionKey;
@@ -52,10 +55,26 @@ Session authenticatedSession() {
       clientVersion: services.packageInfo.version,
     ),
   );
+  final pqKeyAttributes = services.prefs.getString(_pqKeyAttributesKey);
+  if (pqKeyAttributes != null) {
+    loadPqKey(session: opened, saved: pqKeyAttributes);
+  }
   clearAuthenticatedSession();
   _session = opened;
   _sessionKey = key;
   return opened;
+}
+
+Future<Session> authenticatedSessionForSync() async {
+  final session = authenticatedSession();
+  final pqKeyAttributes = await requestPqKey(session: session);
+  if (pqKeyAttributes != null && identical(session, _session)) {
+    await ServiceLocator.instance.prefs.setString(
+      _pqKeyAttributesKey,
+      pqKeyAttributes,
+    );
+  }
+  return session;
 }
 
 void clearAuthenticatedSession() {

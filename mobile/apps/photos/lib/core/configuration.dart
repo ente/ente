@@ -488,12 +488,12 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
 
   @override
   Future<void> deleteAccount({
-    required String encryptedChallenge,
+    required String challenge,
     required String reason,
     String? feedback,
   }) => account_deletion.deleteAccount(
     session: authenticatedSession(),
-    encryptedChallenge: encryptedChallenge,
+    challenge: challenge,
     reason: reason,
     feedback: feedback,
   );

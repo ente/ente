@@ -10,6 +10,7 @@ import "package:photos/core/errors.dart";
 import "package:photos/core/network/api_response.dart";
 import 'package:photos/db/files_db.dart';
 import 'package:photos/gateways/collections/models/create_request.dart';
+import 'package:photos/gateways/users/users_gateway.dart';
 import 'package:photos/models/button_result.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/file/file.dart';
@@ -209,10 +210,10 @@ class CollectionActions {
 
     try {
       final keys = await UserService.instance.getPublicKeys(emails);
-      final publicKeys = <String, String>{};
+      final publicKeys = <String, PublicKeys>{};
       for (final entry in keys.entries) {
         final publicKey = entry.value;
-        if (publicKey == null || publicKey.isEmpty) {
+        if (publicKey == null || publicKey.publicKey.isEmpty) {
           return AddEmailToCollectionResult.failure(
             failure: AddEmailToCollectionFailure.noAccount,
             email: entry.key,
@@ -275,7 +276,7 @@ class CollectionActions {
         email: email,
       );
     }
-    String? publicKey;
+    PublicKeys? publicKey;
     try {
       publicKey = await UserService.instance.getPublicKey(email);
     } catch (e) {
@@ -286,7 +287,7 @@ class CollectionActions {
         error: e,
       );
     }
-    if (publicKey == null || publicKey == '') {
+    if (publicKey == null || publicKey.publicKey == '') {
       return AddEmailToCollectionResult.failure(
         failure: AddEmailToCollectionFailure.noAccount,
         email: email,

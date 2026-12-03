@@ -1,34 +1,96 @@
 use ente_collections::ShareableCollection;
-use ente_core::crypto::Key;
+use ente_core::{crypto::Key, pq};
+use serde::{Deserialize, Serialize};
+use serde_wasm_bindgen as swb;
+use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
 
 use crate::session::Session;
 
 #[derive(Debug, thiserror::Error)]
-#[error(transparent)]
-pub struct Error(#[from] ente_collections::Error);
+pub enum Error {
+    #[error(transparent)]
+    Collections(#[from] ente_collections::Error),
+    #[error(transparent)]
+    Accounts(#[from] ente_accounts::Error),
+    #[error(transparent)]
+    Input(#[from] tsify::Error),
+    #[error(transparent)]
+    Serde(#[from] swb::Error),
+}
+
+impl From<ente_core::crypto::Error> for Error {
+    fn from(error: ente_core::crypto::Error) -> Self {
+        Self::Collections(error.into())
+    }
+}
 
 impl From<Error> for JsValue {
     fn from(error: Error) -> Self {
-        let name = matches!(error.0, ente_collections::Error::KeyNotShareable(_))
-            .then_some("CollectionKeyNotShareable");
+        let name = matches!(
+            error,
+            Error::Collections(ente_collections::Error::KeyNotShareable(_))
+        )
+        .then_some("CollectionKeyNotShareable");
         crate::js_error(&error, name)
     }
 }
 
-#[wasm_bindgen(js_name = collectionsOpenKey)]
-pub fn open_key(
-    session: &Session,
+#[wasm_bindgen(js_name = loadPqKey)]
+pub fn load_pq_key(session: &Session, saved: &str) -> Result<(), Error> {
+    Ok(ente_accounts::pq::load_pq_key(session.inner(), saved)?)
+}
+
+#[wasm_bindgen(js_name = requestPqKey)]
+pub async fn request_pq_key(session: &Session) -> Result<Option<String>, Error> {
+    Ok(ente_accounts::pq::request_pq_key(session.inner()).await?)
+}
+
+#[wasm_bindgen]
+impl Session {
+    #[wasm_bindgen(getter, js_name = acceptsPq)]
+    pub fn accepts_pq(&self) -> bool {
+        self.inner().accepts_pq()
+    }
+}
+
+#[derive(Deserialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredCollectionKey {
+    #[serde(rename = "collectionID")]
+    collection_id: i64,
+    #[serde(rename = "ownerID")]
     owner_id: i64,
-    encrypted_key: &str,
+    #[tsify(optional)]
+    encrypted_key: Option<String>,
+    #[tsify(optional)]
     key_decryption_nonce: Option<String>,
-) -> Result<String, Error> {
+    #[tsify(optional)]
+    kek_encrypted_key: Option<String>,
+    #[tsify(optional)]
+    kek_key_decryption_nonce: Option<String>,
+    #[tsify(optional)]
+    pq_encrypted_key: Option<String>,
+    #[tsify(optional)]
+    pq_wrapped_encrypted_key: Option<String>,
+}
+
+#[wasm_bindgen(js_name = collectionsOpenKey)]
+pub fn open_key(session: &Session, stored: Ts<StoredCollectionKey>) -> Result<String, Error> {
+    let stored = stored.to_rust()?;
     Ok(ente_core::b64::encode(
         ente_collections::open_collection_key(
             session.inner(),
-            owner_id,
-            encrypted_key,
-            key_decryption_nonce.as_deref(),
+            ente_collections::StoredCollectionKey {
+                collection_id: stored.collection_id,
+                owner_id: stored.owner_id,
+                encrypted_key: stored.encrypted_key.as_deref(),
+                key_decryption_nonce: stored.key_decryption_nonce.as_deref(),
+                kek_encrypted_key: stored.kek_encrypted_key.as_deref(),
+                kek_key_decryption_nonce: stored.kek_key_decryption_nonce.as_deref(),
+                pq_encrypted_key: stored.pq_encrypted_key.as_deref(),
+                pq_wrapped_encrypted_key: stored.pq_wrapped_encrypted_key.as_deref(),
+            },
         )?
         .as_bytes(),
     ))
@@ -37,13 +99,37 @@ pub fn open_key(
 fn key(collection_key: &str) -> Result<Key, Error> {
     Ok(Key::try_from_slice(
         &ente_core::b64::decode(collection_key).map_err(ente_collections::Error::from)?,
-    )
-    .map_err(ente_collections::Error::from)?)
+    )?)
+}
+
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct LockedCollectionKey {
+    encrypted_key: String,
+    key_decryption_nonce: String,
+    kek_encrypted_key: String,
+    kek_key_decryption_nonce: String,
+}
+
+#[wasm_bindgen(js_name = collectionsLockKey)]
+pub fn lock_key(
+    session: &Session,
+    collection_key: &str,
+) -> Result<<LockedCollectionKey as Tsify>::JsType, Error> {
+    let locked = ente_collections::lock_collection_key(session.inner(), &key(collection_key)?)?;
+    Ok(LockedCollectionKey {
+        encrypted_key: locked.encrypted_key,
+        key_decryption_nonce: locked.key_decryption_nonce,
+        kek_encrypted_key: locked.kek_encrypted_key,
+        kek_key_decryption_nonce: locked.kek_key_decryption_nonce,
+    }
+    .into_js()?)
 }
 
 #[wasm_bindgen(js_name = collectionsEnsureKeyShareable)]
 pub fn ensure_key_shareable(
     session: &Session,
+    collection_id: i64,
     collection_key: &str,
     encrypted_name: Option<String>,
     name_decryption_nonce: Option<String>,
@@ -51,6 +137,7 @@ pub fn ensure_key_shareable(
     Ok(ente_collections::ensure_collection_key_shareable(
         session.inner(),
         ShareableCollection {
+            id: collection_id,
             key: &key(collection_key)?,
             encrypted_name: encrypted_name.as_deref(),
             name_decryption_nonce: name_decryption_nonce.as_deref(),
@@ -58,10 +145,32 @@ pub fn ensure_key_shareable(
     )?)
 }
 
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct SealedCollectionKey {
+    #[tsify(optional)]
+    encrypted_key: Option<String>,
+    #[tsify(optional)]
+    pq_encrypted_key: Option<String>,
+}
+
+fn sealed(sealed: pq::SealedCopies) -> Result<<SealedCollectionKey as Tsify>::JsType, Error> {
+    Ok(SealedCollectionKey {
+        encrypted_key: sealed.classical,
+        pq_encrypted_key: sealed.pq,
+    }
+    .into_js()?)
+}
+
 #[wasm_bindgen(js_name = collectionsSealKeyForSelf)]
-pub fn seal_key_for_self(session: &Session, collection_key: &str) -> Result<String, Error> {
-    Ok(ente_collections::seal_collection_key_for_self(
+pub fn seal_key_for_self(
+    session: &Session,
+    collection_id: i64,
+    collection_key: &str,
+) -> Result<<SealedCollectionKey as Tsify>::JsType, Error> {
+    sealed(ente_collections::seal_collection_key_for_self(
         session.inner(),
+        collection_id,
         &key(collection_key)?,
     )?)
 }
@@ -69,18 +178,21 @@ pub fn seal_key_for_self(session: &Session, collection_key: &str) -> Result<Stri
 #[wasm_bindgen(js_name = collectionsSealKey)]
 pub fn seal_key(
     session: &Session,
+    collection_id: i64,
     collection_key: &str,
     encrypted_name: Option<String>,
     name_decryption_nonce: Option<String>,
     recipient_public_key: &str,
-) -> Result<String, Error> {
-    Ok(ente_collections::seal_collection_key(
+    recipient_pq_public_key: Option<String>,
+) -> Result<<SealedCollectionKey as Tsify>::JsType, Error> {
+    sealed(ente_collections::seal_collection_key(
         session.inner(),
         ShareableCollection {
+            id: collection_id,
             key: &key(collection_key)?,
             encrypted_name: encrypted_name.as_deref(),
             name_decryption_nonce: name_decryption_nonce.as_deref(),
         },
-        recipient_public_key,
+        &pq::Recipient::new(recipient_public_key, recipient_pq_public_key.as_deref())?,
     )?)
 }

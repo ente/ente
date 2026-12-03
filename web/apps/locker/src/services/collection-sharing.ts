@@ -1,5 +1,5 @@
 import type { LockerCollectionParticipant } from "@/types";
-import { getPublicKey } from "ente-accounts/services/user";
+import { getPublicKeys } from "ente-accounts/services/user";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import { apiURL } from "ente-base/origins";
 import { sealCollectionKey } from "ente-locker-wasm";
@@ -47,13 +47,15 @@ export const shareCollection = async (
     }
 
     const session = await ensureAuthenticatedSession();
-    const publicKey = await getPublicKey(email);
-    const encryptedKey = await sealCollectionKey(
+    const { publicKey, pqPublicKey } = await getPublicKeys(email);
+    const sealedKey = await sealCollectionKey(
         session,
+        collectionID,
         await openCollectionKeyForRecord(session, collectionRecord),
         collectionRecord.encryptedName,
         collectionRecord.nameDecryptionNonce,
         publicKey,
+        pqPublicKey,
     );
 
     const res = await fetch(await apiURL("/collections/share"), {
@@ -66,7 +68,7 @@ export const shareCollection = async (
             collectionID,
             email,
             role: "VIEWER",
-            encryptedKey,
+            ...sealedKey,
         }),
     });
     ensureOk(res);

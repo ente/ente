@@ -97,13 +97,17 @@ export const RemoteKeyAttributes = z.object({
 export const ensureSavedKeyAttributes = (): KeyAttributes =>
     ensureExpectedLoggedInValue(savedKeyAttributes());
 
-export const getPublicKey = async (email: string) => {
+export const getPublicKeys = async (email: string) => {
     const res = await fetch(await apiURL("/users/public-key", { email }), {
         headers: await authenticatedRequestHeaders(),
     });
     ensureOk(res);
-    return z.object({ publicKey: z.string() }).parse(await res.json())
-        .publicKey;
+    return z
+        .object({
+            publicKey: z.string(),
+            pqPublicKey: z.string().nullish().transform(nullToUndefined),
+        })
+        .parse(await res.json());
 };
 
 export const getTwoFactorStatus = async () => {

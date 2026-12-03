@@ -110,7 +110,7 @@ export const useCollectionActions = ({
             if (!masterKey) {
                 throw new Error("No master key");
             }
-            return createCollectionAPI(name, masterKey);
+            return createCollectionAPI(name);
         },
         [masterKey],
     );
@@ -191,7 +191,7 @@ export const useCollectionActions = ({
                 if (!masterKey) {
                     throw new Error("Missing master key");
                 }
-                await deleteCollectionKeepingFiles(collection, masterKey);
+                await deleteCollectionKeepingFiles(collection);
             } else {
                 await deleteCollectionAPI(collection.id, { keepFiles: true });
             }

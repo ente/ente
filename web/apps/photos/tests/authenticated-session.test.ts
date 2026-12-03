@@ -3,21 +3,24 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 const {
     apiOrigin,
-    bindCollectionKeyOpener,
-    generateKey,
+    bindCollectionSession,
     keyAttributes,
+    loadPqKey,
     masterKeyFromSession,
-    openCollectionKey,
     openSession,
+    requestPqKey,
     savedAuthToken,
-    unbindCollectionKeyOpener,
+    savedPqKeyAttributes,
+    savePqKeyAttributes,
+    unbindCollectionSession,
 } = vi.hoisted(() => ({
     apiOrigin: vi.fn<() => Promise<string>>(),
-    bindCollectionKeyOpener:
+    bindCollectionSession:
         vi.fn<
-            typeof import("ente-new/photos/services/collection").bindCollectionKeyOpener
+            typeof import("ente-new/photos/services/collection").bindCollectionSession
         >(),
-    generateKey: vi.fn<typeof import("ente-photos-wasm").generateKey>(),
+    loadPqKey: vi.fn<typeof import("ente-photos-wasm").loadPqKey>(),
+    requestPqKey: vi.fn<typeof import("ente-photos-wasm").requestPqKey>(),
     keyAttributes: {
         publicKey: "public-key",
         encryptedSecretKey: "encrypted-secret-key",
@@ -26,11 +29,11 @@ const {
         recoveryKeyDecryptionNonce: "recovery-key-nonce",
     },
     masterKeyFromSession: vi.fn<() => Promise<string | undefined>>(),
-    openCollectionKey:
-        vi.fn<typeof import("ente-photos-wasm").openCollectionKey>(),
     openSession: vi.fn<typeof import("ente-photos-wasm").openSession>(),
     savedAuthToken: vi.fn<() => Promise<string | undefined>>(),
-    unbindCollectionKeyOpener: vi.fn(),
+    savedPqKeyAttributes: vi.fn<() => string | undefined>(),
+    savePqKeyAttributes: vi.fn<(pqKeyAttributes: string) => void>(),
+    unbindCollectionSession: vi.fn(),
 }));
 
 vi.mock("ente-base/app", () => ({
@@ -39,6 +42,10 @@ vi.mock("ente-base/app", () => ({
     isDesktop: false,
 }));
 vi.mock("ente-base/origins", () => ({ apiOrigin }));
+vi.mock("ente-accounts/services/accounts-db", () => ({
+    savedPqKeyAttributes,
+    savePqKeyAttributes,
+}));
 vi.mock("ente-accounts/services/user", () => ({
     ensureLocalUser: () => ({ id: 1 }),
     ensureSavedKeyAttributes: () => keyAttributes,
@@ -48,14 +55,10 @@ vi.mock("ente-new/photos/services/account-keys", () => ({
 }));
 vi.mock("ente-base/token", () => ({ savedAuthToken }));
 vi.mock("ente-new/photos/services/collection", () => ({
-    bindCollectionKeyOpener,
-    unbindCollectionKeyOpener,
+    bindCollectionSession,
+    unbindCollectionSession,
 }));
-vi.mock("ente-photos-wasm", () => ({
-    generateKey,
-    openCollectionKey,
-    openSession,
-}));
+vi.mock("ente-photos-wasm", () => ({ loadPqKey, openSession, requestPqKey }));
 
 let sessions: typeof import("../src/services/authenticated-session");
 
@@ -72,6 +75,7 @@ const mockSession = () =>
     ({
         free: vi.fn(),
         updateAuthToken: vi.fn(),
+        acceptsPq: false,
         [Symbol.dispose]: vi.fn(),
     }) satisfies Session;
 
@@ -108,57 +112,54 @@ test("concurrent opens share a session and retain the latest token", async () =>
     expect(openSession).toHaveBeenCalledTimes(2);
 });
 
-test("collection keys reuse the opened session without reading browser storage", async () => {
+test("the opened session is bound to the collection service", async () => {
     const session = mockSession();
     openSession.mockResolvedValue(session);
     await sessions.ensureAuthenticatedSession();
-    const opener = bindCollectionKeyOpener.mock.calls[0]![0];
-    vi.clearAllMocks();
-
-    openCollectionKey.mockResolvedValue("collection-key");
-    for (const ownerID of [1, 2]) {
-        await expect(
-            opener({ ownerID, encryptedKey: "encrypted-key" }),
-        ).resolves.toBe("collection-key");
-        expect(openCollectionKey).toHaveBeenLastCalledWith(
-            session,
-            ownerID,
-            "encrypted-key",
-            undefined,
-        );
-    }
-    expect(savedAuthToken).not.toHaveBeenCalled();
-    expect(apiOrigin).not.toHaveBeenCalled();
-    expect(masterKeyFromSession).not.toHaveBeenCalled();
-    expect(openSession).not.toHaveBeenCalled();
+    expect(bindCollectionSession).toHaveBeenCalledExactlyOnceWith(session);
 });
 
-test("failed initialization leaves the collection opener unbound and can be retried", async () => {
+test("failed initialization leaves the collection service unbound and can be retried", async () => {
     const error = new Error("WASM download failed");
     const session = mockSession();
     openSession.mockRejectedValueOnce(error).mockResolvedValueOnce(session);
 
     const opening = sessions.openAuthenticatedSession(1, "token", "key");
     await expect(opening).rejects.toBe(error);
-    expect(bindCollectionKeyOpener).not.toHaveBeenCalled();
+    expect(bindCollectionSession).not.toHaveBeenCalled();
 
     await sessions.ensureAuthenticatedSession();
-    const opener = bindCollectionKeyOpener.mock.calls[0]![0];
-
-    openCollectionKey.mockResolvedValue("collection-key");
-    await expect(
-        opener({
-            ownerID: 1,
-            encryptedKey: "encrypted-key",
-            keyDecryptionNonce: "nonce",
-        }),
-    ).resolves.toBe("collection-key");
+    expect(bindCollectionSession).toHaveBeenCalledExactlyOnceWith(session);
     expect(openSession).toHaveBeenCalledTimes(2);
-    expect(openCollectionKey).toHaveBeenCalledWith(
+});
+
+test("the PQ key a sync obtains is saved and read from storage when a session opens", async () => {
+    const session = mockSession();
+    openSession.mockResolvedValue(session);
+
+    await sessions.ensureAuthenticatedSessionForSync();
+    requestPqKey.mockImplementationOnce(() => {
+        sessions.clearAuthenticatedSession();
+        return Promise.resolve("previous-account-pq-key-attributes");
+    });
+    await expect(sessions.ensureAuthenticatedSessionForSync()).rejects.toThrow(
+        "Authenticated session was cleared",
+    );
+    expect(savePqKeyAttributes).not.toHaveBeenCalled();
+
+    requestPqKey.mockResolvedValueOnce("pq-key-attributes");
+    await sessions.ensureAuthenticatedSessionForSync();
+    expect(savePqKeyAttributes).toHaveBeenCalledExactlyOnceWith(
+        "pq-key-attributes",
+    );
+    expect(loadPqKey).not.toHaveBeenCalled();
+
+    savedPqKeyAttributes.mockReturnValue("pq-key-attributes");
+    sessions.clearAuthenticatedSession();
+    await sessions.ensureAuthenticatedSession();
+    expect(loadPqKey).toHaveBeenCalledExactlyOnceWith(
         session,
-        1,
-        "encrypted-key",
-        "nonce",
+        "pq-key-attributes",
     );
 });
 
@@ -201,11 +202,11 @@ test("clearing during initialization disposes its eventual handle", async () => 
     await Promise.resolve();
 
     sessions.clearAuthenticatedSession();
-    expect(unbindCollectionKeyOpener).toHaveBeenCalledOnce();
+    expect(unbindCollectionSession).toHaveBeenCalledOnce();
     ready.resolve(session);
     await expect(opening).rejects.toThrow("Authenticated session was cleared");
     expect(session.free).toHaveBeenCalledTimes(1);
-    expect(bindCollectionKeyOpener).not.toHaveBeenCalled();
+    expect(bindCollectionSession).not.toHaveBeenCalled();
 });
 
 test.each(["resolve", "reject"])(
@@ -235,7 +236,7 @@ test.each(["resolve", "reject"])(
             outcome === "resolve" ? 1 : 0,
         );
         expect(next.free).not.toHaveBeenCalled();
-        expect(bindCollectionKeyOpener).toHaveBeenCalledOnce();
+        expect(bindCollectionSession).toHaveBeenCalledOnce();
         expect(
             await sessions.openAuthenticatedSession(2, "new-token", "key"),
         ).toBe(next);

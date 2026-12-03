@@ -44,7 +44,11 @@ vi.mock("ente-accounts/services/logout", () => ({
     accountLogout,
     logoutClearStateAgain: vi.fn(),
 }));
-vi.mock("ente-locker-wasm", () => ({ openSession }));
+vi.mock("ente-locker-wasm", () => ({
+    loadPqKey: vi.fn(),
+    openSession,
+    requestPqKey: vi.fn(),
+}));
 vi.mock("../src/services/locker-db", () => ({ clearLockerDB: vi.fn() }));
 
 afterEach(() => vi.unstubAllGlobals());

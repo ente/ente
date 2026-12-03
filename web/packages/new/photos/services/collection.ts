@@ -32,9 +32,10 @@ import {
     createMagicMetadata,
     encryptMagicMetadata,
 } from "ente-media/magic-metadata";
-import { ensureMasterKeyFromSession } from "ente-new/photos/services/account-keys";
 import {
     ensureCollectionKeyShareable as ensureKeyShareable,
+    lockCollectionKey,
+    openCollectionKey,
     sealCollectionKey,
     type Session,
 } from "ente-photos-wasm";
@@ -52,7 +53,7 @@ import {
     savedCollections,
     savedCollectionsUpdationTime,
 } from "./photos-fdb";
-import { getPublicKey } from "./user";
+import { getPublicKeys } from "./user";
 
 const uncategorizedCollectionName = "Uncategorized";
 const defaultHiddenCollectionName = ".hidden";
@@ -60,21 +61,23 @@ export const defaultHiddenCollectionUserFacingName = "Hidden";
 const favoritesCollectionName = "Favorites";
 const copyRequestBatchSize = 100;
 
-export type OpenCollectionKey = (input: {
-    ownerID: number;
-    encryptedKey: string;
-    keyDecryptionNonce?: string;
-}) => Promise<string>;
+let boundSession: Session | undefined;
 
-let collectionKeyOpener: OpenCollectionKey | undefined;
-
-export const bindCollectionKeyOpener = (opener: OpenCollectionKey) => {
-    collectionKeyOpener = opener;
+export const bindCollectionSession = (session: Session) => {
+    boundSession = session;
 };
 
-export const unbindCollectionKeyOpener = () => {
-    collectionKeyOpener = undefined;
+export const unbindCollectionSession = () => {
+    boundSession = undefined;
 };
+
+const collectionSession = () => {
+    if (!boundSession) throw new Error("Collection session is not bound");
+    return boundSession;
+};
+
+const pqMarker = (): Record<string, boolean> =>
+    collectionSession().acceptsPq ? { pq: true } : {};
 
 export const createAlbum = (albumName: string) =>
     createCollection(albumName, "album");
@@ -97,8 +100,10 @@ const createCollection = async (
     magicMetadataData?: CollectionPrivateMagicMetadataData,
 ): Promise<Collection> => {
     const collectionKey = await generateKey();
-    const { encryptedData: encryptedKey, nonce: keyDecryptionNonce } =
-        await encryptBox(collectionKey, await ensureMasterKeyFromSession());
+    const lockedKey = await lockCollectionKey(
+        collectionSession(),
+        collectionKey,
+    );
     const { encryptedData: encryptedName, nonce: nameDecryptionNonce } =
         await encryptBox(new TextEncoder().encode(name), collectionKey);
     const magicMetadata = magicMetadataData
@@ -109,8 +114,7 @@ const createCollection = async (
         : undefined;
 
     const remoteCollection = await postCollections({
-        encryptedKey,
-        keyDecryptionNonce,
+        ...lockedKey,
         encryptedName,
         nameDecryptionNonce,
         type,
@@ -146,18 +150,17 @@ export const collectionDecryptionError = (
     return error;
 };
 
-const decryptCollectionKey = async (
-    collection: RemoteCollection,
-): Promise<string> => {
-    if (!collectionKeyOpener) {
-        throw new Error("Collection key opener is not bound");
-    }
-    return collectionKeyOpener({
+const decryptCollectionKey = (collection: RemoteCollection) =>
+    openCollectionKey(collectionSession(), {
+        collectionID: collection.id,
         ownerID: collection.owner.id,
         encryptedKey: collection.encryptedKey,
         keyDecryptionNonce: collection.keyDecryptionNonce,
+        kekEncryptedKey: collection.kekEncryptedKey,
+        kekKeyDecryptionNonce: collection.kekKeyDecryptionNonce,
+        pqEncryptedKey: collection.pqEncryptedKey,
+        pqWrappedEncryptedKey: collection.pqWrappedEncryptedKey,
     });
-};
 
 const CollectionResponse = z.object({ collection: RemoteCollection });
 
@@ -174,9 +177,10 @@ const postCollections = async (
 };
 
 const getRemoteCollection = async (collectionID: number) => {
-    const res = await fetch(await apiURL(`/collections/${collectionID}`), {
-        headers: await authenticatedRequestHeaders(),
-    });
+    const res = await fetch(
+        await apiURL(`/collections/${collectionID}`, pqMarker()),
+        { headers: await authenticatedRequestHeaders() },
+    );
     ensureOk(res);
     return CollectionResponse.parse(await res.json()).collection;
 };
@@ -192,7 +196,13 @@ export const ensureCollectionKeyShareable = async (
 ) => {
     const { encryptedName, nameDecryptionNonce } =
         await getRemoteCollection(id);
-    await ensureKeyShareable(session, key, encryptedName, nameDecryptionNonce);
+    await ensureKeyShareable(
+        session,
+        id,
+        key,
+        encryptedName,
+        nameDecryptionNonce,
+    );
 };
 
 const CollectionsResponse = z.object({
@@ -235,9 +245,10 @@ export const pullCollections = async (): Promise<Collection[]> => {
 const getCollections = async (
     sinceTime: number,
 ): Promise<CollectionChange[]> => {
-    const res = await fetch(await apiURL("/collections/v2", { sinceTime }), {
-        headers: await authenticatedRequestHeaders(),
-    });
+    const res = await fetch(
+        await apiURL("/collections/v2", { sinceTime, ...pqMarker() }),
+        { headers: await authenticatedRequestHeaders() },
+    );
     ensureOk(res);
     const { collections } = CollectionsResponse.parse(await res.json());
     return Promise.all(
@@ -1368,16 +1379,18 @@ export const shareCollection = async (
     withUserEmail: string,
     role: CollectionNewParticipantRole,
 ) => {
-    const publicKey = await getPublicKey(withUserEmail);
+    const { publicKey, pqPublicKey } = await getPublicKeys(withUserEmail);
     const { encryptedName, nameDecryptionNonce } = await getRemoteCollection(
         collection.id,
     );
-    const encryptedKey = await sealCollectionKey(
+    const sealedKey = await sealCollectionKey(
         session,
+        collection.id,
         collection.key,
         encryptedName,
         nameDecryptionNonce,
         publicKey,
+        pqPublicKey,
     );
 
     ensureOk(
@@ -1388,7 +1401,7 @@ export const shareCollection = async (
                 collectionID: collection.id,
                 email: withUserEmail,
                 role,
-                encryptedKey,
+                ...sealedKey,
             }),
         }),
     );

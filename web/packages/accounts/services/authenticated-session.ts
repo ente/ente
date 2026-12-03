@@ -1,6 +1,7 @@
 import { clientPackageName, desktopAppVersion, isDesktop } from "ente-base/app";
 import { apiOrigin } from "ente-base/origins";
 import { savedAuthToken } from "ente-base/token";
+import { savedPqKeyAttributes, savePqKeyAttributes } from "./accounts-db";
 import { ensureLocalUser, ensureSavedKeyAttributes } from "./user";
 
 interface Session {
@@ -22,6 +23,10 @@ export const createAuthenticatedSessionCache = <T extends Session>(
     openSession: (input: SessionInput) => Promise<T>,
     masterKeyFromSession: () => Promise<string | undefined>,
     onOpen?: (session: T) => void,
+    pqKey?: {
+        load: (session: T, saved: string) => Promise<void>;
+        request: (session: T) => Promise<string | undefined>;
+    },
 ) => {
     let current: { key: string; opening: Promise<T> } | undefined;
     let generation = 0;
@@ -46,7 +51,7 @@ export const createAuthenticatedSessionCache = <T extends Session>(
                     throw new Error("Authenticated session was cleared");
                 }
                 if (!masterKey) throw new Error("Missing current master key");
-                return openSession({
+                const session = await openSession({
                     baseUrl,
                     authToken,
                     userID,
@@ -55,6 +60,11 @@ export const createAuthenticatedSessionCache = <T extends Session>(
                     clientPackage: clientPackageName,
                     clientVersion: isDesktop ? desktopAppVersion : undefined,
                 });
+                const pqKeyAttributes = pqKey && savedPqKeyAttributes();
+                if (pqKeyAttributes) {
+                    await pqKey.load(session, pqKeyAttributes);
+                }
+                return session;
             })()
                 .then((session) => {
                     if (current?.opening !== opening) {
@@ -91,9 +101,21 @@ export const createAuthenticatedSessionCache = <T extends Session>(
         return open(userID, authToken);
     };
 
+    const ensureForSync = async () => {
+        const session = await ensure();
+        const startedGeneration = generation;
+        const pqKeyAttributes = await pqKey?.request(session);
+        if (startedGeneration !== generation) {
+            throw new Error("Authenticated session was cleared");
+        }
+        if (pqKeyAttributes) savePqKeyAttributes(pqKeyAttributes);
+        return session;
+    };
+
     return {
         open,
         ensure,
+        ensureForSync,
         clear: () => {
             generation++;
             // In-flight calls may still borrow the handle; wasm-bindgen finalizes it.

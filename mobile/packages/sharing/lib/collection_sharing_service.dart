@@ -18,13 +18,15 @@ class CollectionSharingService {
   Future<List<User>> share(
     int collectionID,
     String email,
-    String role,
-    String encryptedKey,
-  ) async {
+    String role, {
+    String? encryptedKey,
+    String? pqEncryptedKey,
+  }) async {
     final params = {
       'collectionID': collectionID,
       'email': email,
-      'encryptedKey': encryptedKey,
+      'encryptedKey': ?encryptedKey,
+      'pqEncryptedKey': ?pqEncryptedKey,
       'role': role,
     };
 
