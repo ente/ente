@@ -219,10 +219,10 @@ const AccountMenu: React.FC = () => {
     const handleLogout = () => {
         close();
         showMiniDialog({
-            title: t("auth_logout_title"),
+            message: t("logout_message"),
             kind: "info",
-            cancel: false,
             continue: { text: t("logout"), color: "critical", action: logout },
+            buttonDirection: "row",
         });
     };
 
