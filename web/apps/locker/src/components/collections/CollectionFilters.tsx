@@ -5,6 +5,8 @@ import { Menu } from "@mui/material";
 import { t } from "i18next";
 import React from "react";
 
+const countFormatter = new Intl.NumberFormat();
+
 interface CollectionFilterMenuProps {
     anchorEl: HTMLElement | null;
     onClose: () => void;
@@ -36,9 +38,7 @@ export const CollectionFilterMenu: React.FC<CollectionFilterMenuProps> = ({
                 key={collection.id}
                 onClick={() => onToggleCollection(collection.id)}
                 selected={selectedCollectionIDs.includes(collection.id)}
-                secondary={new Intl.NumberFormat().format(
-                    collection.items.length,
-                )}
+                secondary={countFormatter.format(collection.items.length)}
             >
                 {collection.name}
             </LockerMenuOption>

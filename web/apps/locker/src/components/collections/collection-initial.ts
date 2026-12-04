@@ -1,6 +1,12 @@
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const segmenter =
+    typeof Intl !== "undefined" && "Segmenter" in Intl
+        ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+        : undefined;
 
 export const collectionInitial = (name: string) => {
-    const first = segmenter.segment(name.trim())[Symbol.iterator]().next();
-    return first.done ? "?" : first.value.segment;
+    const trimmed = name.trim();
+    const first = segmenter
+        ? segmenter.segment(trimmed)[Symbol.iterator]().next().value?.segment
+        : Array.from(trimmed)[0];
+    return first ?? "?";
 };

@@ -19,7 +19,7 @@ export const ItemsSection: React.FC<{
     selectedItemIDSet?: Set<number>;
     onToggleItemSelection?: (item: LockerItem) => void;
     onStartSelection?: (item: LockerItem) => void;
-    emptyState: React.ReactNode;
+    emptyState?: React.ReactNode;
 }> = ({
     items,
     isTrashView,
@@ -57,7 +57,7 @@ export const ItemsSection: React.FC<{
                         item={item}
                         isTrashView={isTrashView}
                         isIncomingShared={!isOwnedByCurrentUser}
-                        onClick={() => onSelectItem(item)}
+                        onClick={onSelectItem}
                         onEdit={
                             onEditItem && isOwnedByCurrentUser
                                 ? onEditItem
@@ -78,11 +78,7 @@ export const ItemsSection: React.FC<{
                                 : undefined
                         }
                         onPermanentlyDelete={onPermanentlyDelete}
-                        onRestore={
-                            isTrashView
-                                ? (trashItem) => onRequestRestore(trashItem)
-                                : undefined
-                        }
+                        onRestore={isTrashView ? onRequestRestore : undefined}
                         onShareLink={
                             onShareLink &&
                             canShareLockerFileLink(item, currentUserID)

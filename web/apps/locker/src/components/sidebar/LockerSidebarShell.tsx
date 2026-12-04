@@ -10,15 +10,16 @@ import {
 import type { ModalVisibilityProps } from "ente-base/components/utils/modal";
 import { t } from "i18next";
 import React, { useContext } from "react";
-import { lockerIslandControl, lockerIslandSurface } from "../../styles/tokens";
+import {
+    lockerBodyFont,
+    lockerIslandControl,
+    lockerIslandSurface,
+} from "../../styles/tokens";
 import {
     LockerSettingsDepthContext,
     LockerSettingsPanelContext,
 } from "./locker-settings-context";
 import { sidebarBackgroundSx, textBaseSx } from "./locker-sidebar-styles";
-
-const settingsFont =
-    '"Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
 export const LockerSidebarDrawer: React.FC<
     DrawerProps & { island?: boolean }
@@ -205,7 +206,7 @@ export const LockerSidebarTitlebar: React.FC<LockerSidebarTitlebarProps> = ({
                     flex: 1,
                     minWidth: 0,
                     pl: hideBackButton ? "16px" : 0,
-                    fontFamily: settingsFont,
+                    fontFamily: lockerBodyFont,
                     fontSize: "18px",
                     lineHeight: "24px",
                     fontWeight: 600,

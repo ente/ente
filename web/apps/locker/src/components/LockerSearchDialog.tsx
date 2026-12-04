@@ -1,8 +1,8 @@
 import { typeDisplayName } from "@/components/create-item/item-form-fields-utils";
 import { lockerItemIcon } from "@/components/items/locker-item-icons";
 import { lockerColorSx } from "@/styles/tokens";
-import type { LockerCollection, LockerItem, LockerItemType } from "@/types";
-import { getItemTitle } from "@/types";
+import type { LockerCollection, LockerItem } from "@/types";
+import { getItemTitle, lockerItemTypeOrder, mergeLockerItems } from "@/types";
 import {
     Cancel01Icon,
     Folder01Icon,
@@ -37,14 +37,6 @@ interface LockerSearchDialogProps {
 
 const maxResults = 50;
 
-const itemTypeOrder: LockerItemType[] = [
-    "file",
-    "note",
-    "accountCredential",
-    "emergencyContact",
-    "physicalRecord",
-];
-
 interface SearchGroup {
     key: string;
     label: string;
@@ -73,19 +65,17 @@ export const LockerSearchDialog: React.FC<LockerSearchDialogProps> = ({
         }
     }, [open]);
 
-    const allItems = useMemo(() => {
-        const byID = new Map<number, LockerItem>();
-        for (const collection of collections) {
-            for (const item of collection.items) {
-                if (!byID.has(item.id)) byID.set(item.id, item);
-            }
-        }
-        return [...byID.values()].sort(
-            (a, b) =>
-                (b.updatedAt ?? b.createdAt ?? 0) -
-                (a.updatedAt ?? a.createdAt ?? 0),
-        );
-    }, [collections]);
+    const allItems = useMemo(
+        () =>
+            open
+                ? mergeLockerItems(collections).sort(
+                      (a, b) =>
+                          (b.updatedAt ?? b.createdAt ?? 0) -
+                          (a.updatedAt ?? a.createdAt ?? 0),
+                  )
+                : [],
+        [open, collections],
+    );
 
     const collectionNamesByID = useMemo(
         () => new Map(collections.map((c) => [c.id, c.name])),
@@ -111,7 +101,7 @@ export const LockerSearchDialog: React.FC<LockerSearchDialogProps> = ({
                     ),
             )
             .map((item) => ({ kind: "item", item }));
-        return [...matchedCollections, ...matchedItems].slice(0, maxResults);
+        return [...matchedCollections, ...matchedItems];
     }, [allItems, collections, query]);
 
     const allGroups = useMemo(() => {
@@ -123,7 +113,7 @@ export const LockerSearchDialog: React.FC<LockerSearchDialogProps> = ({
         }
         return [
             { key: "collections", label: t("collections") },
-            ...itemTypeOrder.map((type) => ({
+            ...lockerItemTypeOrder.map((type) => ({
                 key: type,
                 label: typeDisplayName(type),
             })),
@@ -141,13 +131,20 @@ export const LockerSearchDialog: React.FC<LockerSearchDialogProps> = ({
         let index = 0;
         return allGroups
             .filter((g) => activeCategory == "all" || g.key == activeCategory)
-            .map((g) => ({
-                ...g,
-                results: g.results.map((result) => ({
-                    result,
-                    index: index++,
-                })),
-            }));
+            .map((g) => {
+                const capped = g.results.slice(
+                    0,
+                    Math.max(0, maxResults - index),
+                );
+                return {
+                    ...g,
+                    results: capped.map((result) => ({
+                        result,
+                        index: index++,
+                    })),
+                };
+            })
+            .filter((g) => g.results.length > 0);
     }, [allGroups, activeCategory]);
 
     const orderedResults = useMemo(

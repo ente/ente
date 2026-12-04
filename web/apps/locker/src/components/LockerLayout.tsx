@@ -9,12 +9,12 @@ import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton"
 import { t } from "i18next";
 import React from "react";
 
-import { lockerGround } from "../styles/tokens";
+import { lockerColors, lockerGround } from "../styles/tokens";
 
 export type LockerRailSection = "home" | "collections";
 
 interface LockerLayoutProps extends React.PropsWithChildren {
-    activeSection: LockerRailSection | undefined;
+    activeSection: LockerRailSection;
     onSelectSection: (section: LockerRailSection) => void;
     onOpenSettings: () => void;
     onOpenSearch?: () => void;
@@ -58,7 +58,7 @@ export const LockerLayout: React.FC<LockerLayoutProps> = ({
 );
 
 interface NavigationRailProps {
-    activeSection: LockerRailSection | undefined;
+    activeSection: LockerRailSection;
     onSelectSection: (section: LockerRailSection) => void;
     onOpenSettings: () => void;
     onOpenSearch?: () => void;
@@ -84,7 +84,7 @@ const NavigationRail: React.FC<NavigationRailProps> = ({
                 bgcolor: "transparent",
                 color: "text.base",
                 "&:hover": { bgcolor: "fill.fainter" },
-                '&[aria-pressed="true"]': { color: "#1071ff" },
+                '&[aria-pressed="true"]': { color: lockerColors.primary.light },
                 "& > svg": { width: 24, height: 24 },
             },
         }}

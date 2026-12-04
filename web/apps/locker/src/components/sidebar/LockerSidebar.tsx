@@ -35,10 +35,13 @@ import {
     familyColor,
     h1Sx,
     largeSx,
+    lockerPaperHoverMix,
     usageBarSx,
     usageCardSx,
     usageMutedSx,
 } from "./locker-sidebar-styles";
+
+const countFormatter = new Intl.NumberFormat();
 
 const legendItems = [
     { key: "usageYou", color: "accent.main" },
@@ -127,10 +130,8 @@ const LockerSidebarContent: React.FC<LockerSidebarProps> = ({
     const familyProgress = showFamilyBreakup
         ? Math.min((userDetails.lockerFamilyFileCount ?? 0) / maxFileCount, 1)
         : 0;
-    const formattedUsed = new Intl.NumberFormat().format(
-        userDetails?.fileCount ?? 0,
-    );
-    const formattedMax = new Intl.NumberFormat().format(maxFileCount);
+    const formattedUsed = countFormatter.format(userDetails?.fileCount ?? 0);
+    const formattedMax = countFormatter.format(maxFileCount);
 
     const wide = useMediaQuery((theme: Theme) => theme.breakpoints.up("md"));
     const [panel, setPanel] = useState<HTMLDivElement | null>(null);
@@ -214,7 +215,7 @@ const LockerSidebarContent: React.FC<LockerSidebarProps> = ({
                 overflowY: "auto",
                 overscrollBehavior: "contain",
                 p: "0 12px 24px",
-                "&&& .MuiButton-root:hover": { bgcolor: activeRowColor },
+                "&&& .MuiButton-root:hover": { bgcolor: lockerPaperHoverMix },
             }}
         >
             {userDetails && (
@@ -472,9 +473,6 @@ const LockerSidebarContent: React.FC<LockerSidebarProps> = ({
     );
 };
 
-const activeRowColor =
-    "color-mix(in srgb, var(--mui-palette-text-base) 8%, var(--mui-palette-background-paper))";
-
 const activeRowSx = (active: boolean) => ({
-    "&&&& > *": active ? { bgcolor: activeRowColor } : {},
+    "&&&& > *": active ? { bgcolor: lockerPaperHoverMix } : {},
 });

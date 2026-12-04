@@ -2,8 +2,17 @@ import {
     LockerMenuOption,
     LockerOverflowMenu,
 } from "@/components/ui/LockerMenu";
+import { LockerSlideFromRight } from "@/components/ui/LockerSlideFromRight";
 import { downloadLockerFile } from "@/services/download";
-import { lockerColorSx, lockerIslandSx } from "@/styles/tokens";
+import { lockerSideSheetPaperSx, lockerSideSheetRootSx } from "@/styles/dialog";
+import {
+    lockerColorSx,
+    lockerHeadingFont,
+    lockerIslandSx,
+    lockerTextBodyBoldSx,
+    lockerTextH2Sx,
+    lockerTextMiniSx,
+} from "@/styles/tokens";
 import type {
     AccountCredentialData,
     EmergencyContactData,
@@ -40,7 +49,6 @@ import {
     Dialog,
     Divider,
     IconButton,
-    Slide,
     Snackbar,
     Stack,
     Tooltip,
@@ -48,29 +56,11 @@ import {
     useMediaQuery,
     type Theme,
 } from "@mui/material";
-import type { TransitionProps } from "@mui/material/transitions";
 import { formattedDateTime } from "ente-base/i18n-date";
 import log from "ente-base/log";
 import { t } from "i18next";
 import React, { useCallback, useState } from "react";
 import { typeDisplayName } from "../create-item/item-form-fields-utils";
-
-const SlideFromRight = React.forwardRef<
-    unknown,
-    TransitionProps & { children: React.ReactElement }
->((props, ref) => <Slide direction="left" ref={ref} {...props} />);
-
-const textStyles = {
-    display2: {
-        fontFamily: '"Outfit Variable", sans-serif',
-        fontSize: "24px",
-        lineHeight: "32px",
-        fontWeight: 600,
-    },
-    bodyBold: { fontSize: "14px", lineHeight: "20px", fontWeight: 600 },
-    body: { fontSize: "14px", lineHeight: "20px", fontWeight: 500 },
-    mini: { fontSize: "12px", lineHeight: "16px", fontWeight: 500 },
-};
 
 interface ItemDetailViewProps {
     item: LockerItem | null;
@@ -79,7 +69,6 @@ interface ItemDetailViewProps {
     onEdit?: (item: LockerItem) => void;
     onDelete?: (item: LockerItem) => void;
     onDeleteDisabledHint?: string;
-    isTrashView?: boolean;
     onShareLink?: (item: LockerItem) => void;
 }
 
@@ -90,7 +79,6 @@ export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
     onEdit,
     onDelete,
     onDeleteDisabledHint,
-    isTrashView,
     onShareLink,
 }) => {
     const sideSheet = useMediaQuery((theme: Theme) =>
@@ -147,9 +135,8 @@ export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
         }
     }, [downloading, item]);
 
-    const actionCount = isTrashView
-        ? 0
-        : Number(!!onEdit) + Number(!!(onDelete || onDeleteDisabledHint));
+    const actionCount =
+        Number(!!onEdit) + Number(!!(onDelete || onDeleteDisabledHint));
 
     const title = item ? getItemTitle(item) : "";
 
@@ -162,22 +149,16 @@ export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
                 <Typography
                     component="h2"
                     sx={{
-                        ...textStyles.display2,
+                        fontFamily: lockerHeadingFont,
                         fontSize: "20px",
                         lineHeight: "28px",
+                        fontWeight: 600,
                         overflowWrap: "anywhere",
                     }}
                 >
                     {title}
                 </Typography>
-                <Typography
-                    sx={{
-                        fontSize: 12,
-                        lineHeight: "16px",
-                        fontWeight: 500,
-                        color: "text.muted",
-                    }}
-                >
+                <Typography sx={{ ...lockerTextMiniSx, color: "text.muted" }}>
                     {typeDisplayName(item.type)}
                 </Typography>
             </Stack>
@@ -356,7 +337,7 @@ export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
                                 variant="contained"
                                 color="accent"
                                 sx={{
-                                    ...textStyles.bodyBold,
+                                    ...lockerTextBodyBoldSx,
                                     minHeight: 52,
                                     borderRadius: "16px",
                                 }}
@@ -395,7 +376,7 @@ export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
                                 variant="contained"
                                 color="secondary"
                                 sx={(theme) => ({
-                                    ...textStyles.bodyBold,
+                                    ...lockerTextBodyBoldSx,
                                     minHeight: 52,
                                     borderRadius: "16px",
                                     ...lockerColorSx(theme, {
@@ -431,32 +412,16 @@ export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
             fullScreen={!sideSheet}
             open={item !== null}
             onClose={onClose}
-            slots={{ transition: sideSheet ? SlideFromRight : undefined }}
-            sx={
-                sideSheet
-                    ? {
-                          "& .MuiBackdrop-root": {
-                              backgroundColor: "rgba(0 0 0 / 0.3)",
-                          },
-                          "& .MuiDialog-container": {
-                              alignItems: "stretch",
-                              justifyContent: "flex-end",
-                          },
-                      }
-                    : undefined
-            }
+            slots={{ transition: sideSheet ? LockerSlideFromRight : undefined }}
+            sx={sideSheet ? lockerSideSheetRootSx : undefined}
             slotProps={{
                 paper: {
                     sx: (theme) => ({
                         backgroundImage: "none",
                         ...(sideSheet
                             ? {
-                                  width: "min(calc(100% - 22px), 425px)",
-                                  maxWidth: "none",
-                                  maxHeight: "none",
-                                  m: "11px",
+                                  ...lockerSideSheetPaperSx,
                                   p: 0,
-                                  borderRadius: "20px",
                                   overflow: "hidden",
                                   backgroundColor: "transparent",
                               }
@@ -552,10 +517,7 @@ const DetailSection: React.FC<React.PropsWithChildren<{ title: string }>> = ({
 }) => (
     <Stack component="section" sx={{ gap: "20px", minWidth: 0 }}>
         <Divider sx={{ borderColor: "stroke.faint" }} />
-        <Typography
-            component="h3"
-            sx={{ fontSize: 18, lineHeight: "24px", fontWeight: 600 }}
-        >
+        <Typography component="h3" sx={lockerTextH2Sx}>
             {title}
         </Typography>
         {children}

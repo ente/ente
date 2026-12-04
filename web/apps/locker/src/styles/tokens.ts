@@ -23,7 +23,7 @@ export const lockerColors = {
     specialWhite: { light: "#ffffff", dark: "#ffffff" },
 } as const;
 
-export const lockerColorVar = (
+const lockerColorVar = (
     role: keyof typeof lockerColors,
     mode: "light" | "dark",
 ) => `var(--locker-${role}, ${lockerColors[role][mode]})`;
@@ -63,7 +63,10 @@ export const lockerColorSx = (
     return { ...darkValues, ...theme.applyStyles("light", lightValues) };
 };
 
-export const lockerContentMaxWidth = 700;
+export const lockerBodyFont =
+    '"Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+export const lockerHeadingFont = '"Outfit Variable", Outfit, sans-serif';
 
 export const lockerTextBodySx = {
     fontSize: "14px",

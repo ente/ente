@@ -7,7 +7,6 @@ import {
     bodySx,
     miniSx,
     rowSurfaceSx,
-    selectedRowSx,
     textBaseSx,
     textLightSx,
     warningSx,
@@ -19,10 +18,8 @@ interface LockerSidebarCardButtonProps {
     label: React.ReactNode;
     onClick: () => void;
     endIcon?: React.ReactNode;
-    selected?: boolean;
     color?: "warning";
     subtitle?: string;
-    half?: boolean;
     disabled?: boolean;
 }
 
@@ -34,10 +31,8 @@ export const LockerSidebarCardButton: React.FC<
     label,
     onClick,
     endIcon,
-    selected = false,
     color,
     subtitle,
-    half,
     disabled = false,
 }) => (
     <Box
@@ -67,8 +62,6 @@ export const LockerSidebarCardButton: React.FC<
                     outlineOffset: 2,
                 },
             },
-            ...(half ? [{ flex: 1, minWidth: 0 }] : []),
-            ...(selected ? [selectedRowSx] : []),
         ]}
     >
         {(iconNode || icon) && (
@@ -83,7 +76,6 @@ export const LockerSidebarCardButton: React.FC<
                         placeItems: "center",
                     },
                     ...(color === "warning" ? [warningSx] : []),
-                    ...(selected ? [{ "&&": { color: "accent.main" } }] : []),
                 ]}
             >
                 {iconNode ?? (
@@ -105,9 +97,6 @@ export const LockerSidebarCardButton: React.FC<
                     textBaseSx,
                     { fontFamily: "inherit" },
                     ...(color === "warning" ? [warningSx] : []),
-                    ...(selected
-                        ? [{ "&&": { color: "accent.main" }, fontWeight: 600 }]
-                        : []),
                 ]}
             >
                 {label}
@@ -132,7 +121,7 @@ export const LockerSidebarCardButton: React.FC<
                 </Typography>
             )}
         </Box>
-        {!half && endIcon && (
+        {endIcon && (
             <Box
                 sx={[
                     {
@@ -142,7 +131,6 @@ export const LockerSidebarCardButton: React.FC<
                         color: "#969696",
                         "& svg": { fontSize: 24 },
                     },
-                    ...(selected ? [{ "&&": { color: "accent.main" } }] : []),
                 ]}
             >
                 {endIcon}

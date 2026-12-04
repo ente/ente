@@ -17,7 +17,7 @@ import {
     lockerTextLargeSx,
     lockerTextMiniSx,
 } from "@/styles/tokens";
-import type { LockerCollection, LockerItem, LockerItemType } from "@/types";
+import type { LockerCollection, LockerItem } from "@/types";
 import {
     canEditCollection,
     canLeaveCollection,
@@ -25,6 +25,8 @@ import {
     canShareLockerFileLink,
     getItemTitle,
     isLockerItemOwner,
+    lockerItemTypeOrder,
+    mergeLockerItems,
     restoreTargetLockerCollections,
     sortLockerCollections,
 } from "@/types";
@@ -44,17 +46,10 @@ import { savedLocalUser } from "ente-accounts/services/accounts-db";
 import log from "ente-base/log";
 import { t } from "i18next";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { lockerThinScrollbarSx } from "../create-item/create-item-dialog-styles";
 import { typeDisplayName } from "../create-item/item-form-fields-utils";
 import { useFileLink } from "./use-file-link";
 import { useItemSelection } from "./use-item-selection";
-
-const homeItemTypeOrder: LockerItemType[] = [
-    "file",
-    "note",
-    "accountCredential",
-    "emergencyContact",
-    "physicalRecord",
-];
 
 const uniqueCollectionsByID = (collections: LockerCollection[]) => {
     const seen = new Set<number>();
@@ -94,9 +89,9 @@ interface ItemListProps {
     openItemID?: number | null;
     onOpenItemHandled?: () => void;
     onNavigateBack?: () => void;
-    onSelectTrash?: () => void;
-    collectionsPanelOpen?: boolean;
-    onCloseCollectionsPanel?: () => void;
+    onSelectTrash: () => void;
+    collectionsPanelOpen: boolean;
+    onCloseCollectionsPanel: () => void;
 }
 
 export const ItemList: React.FC<ItemListProps> = ({
@@ -121,7 +116,7 @@ export const ItemList: React.FC<ItemListProps> = ({
     onOpenItemHandled,
     onNavigateBack,
     onSelectTrash,
-    collectionsPanelOpen = false,
+    collectionsPanelOpen,
     onCloseCollectionsPanel,
 }) => {
     const currentUserID = savedLocalUser()?.id;
@@ -151,30 +146,10 @@ export const ItemList: React.FC<ItemListProps> = ({
             ),
         [collections, currentUserID],
     );
-    const allItems = useMemo(() => {
-        const itemsByID = new Map<number, LockerItem>();
-        for (const collection of collections) {
-            for (const item of collection.items) {
-                const existing = itemsByID.get(item.id);
-                if (!existing) {
-                    itemsByID.set(item.id, item);
-                    continue;
-                }
-
-                itemsByID.set(item.id, {
-                    ...existing,
-                    ownerID: existing.ownerID ?? item.ownerID,
-                    collectionIDs: Array.from(
-                        new Set([
-                            ...existing.collectionIDs,
-                            ...item.collectionIDs,
-                        ]),
-                    ),
-                });
-            }
-        }
-        return [...itemsByID.values()];
-    }, [collections]);
+    const allItems = useMemo(
+        () => mergeLockerItems(collections),
+        [collections],
+    );
     const allItemsByID = useMemo(
         () => new Map(allItems.map((item) => [item.id, item])),
         [allItems],
@@ -255,9 +230,22 @@ export const ItemList: React.FC<ItemListProps> = ({
 
     useEffect(() => {
         if (openItemID == null) return;
+        const item = allItemsByID.get(openItemID);
+        if (
+            item &&
+            !homeSelectedCollectionIDs.every((id) =>
+                item.collectionIDs.includes(id),
+            )
+        )
+            setHomeSelectedCollectionIDs([]);
         setSelectedItemID(openItemID);
         onOpenItemHandled?.();
-    }, [openItemID, onOpenItemHandled]);
+    }, [
+        openItemID,
+        onOpenItemHandled,
+        allItemsByID,
+        homeSelectedCollectionIDs,
+    ]);
 
     const sortedItems = useMemo(
         () =>
@@ -281,7 +269,7 @@ export const ItemList: React.FC<ItemListProps> = ({
     }, [homeSelectedCollectionIDs, isHomeView, sortedItems]);
     const homeItemGroups = useMemo(
         () =>
-            homeItemTypeOrder.flatMap((type) => {
+            lockerItemTypeOrder.flatMap((type) => {
                 const items = homeFilteredItems.filter(
                     (item) => item.type === type,
                 );
@@ -289,12 +277,10 @@ export const ItemList: React.FC<ItemListProps> = ({
             }),
         [homeFilteredItems],
     );
-    const visibleItems = useMemo(() => {
-        if (isCollectionsView) {
-            return [];
-        }
-        return isHomeView ? homeFilteredItems : sortedItems;
-    }, [homeFilteredItems, isCollectionsView, isHomeView, sortedItems]);
+    const visibleItems = useMemo(
+        () => (isCollectionsView ? [] : homeFilteredItems),
+        [homeFilteredItems, isCollectionsView],
+    );
     useEffect(() => {
         if (isCollectionsView || !selectedItem) return;
         if (!visibleItems.some((item) => item.id == selectedItem.id)) {
@@ -302,6 +288,14 @@ export const ItemList: React.FC<ItemListProps> = ({
         }
     }, [isCollectionsView, selectedItem, visibleItems]);
     const closeItemDetail = useCallback(() => setSelectedItemID(null), []);
+    const selectItem = useCallback(
+        (item: LockerItem) => setSelectedItemID(item.id),
+        [],
+    );
+    const requestRestore = useCallback(
+        (item: LockerItem) => setRestoreItemID(item.id),
+        [],
+    );
     const clearBulkDownloadProgress = useCallback(
         () => setBulkDownloadProgress(null),
         [],
@@ -434,8 +428,11 @@ export const ItemList: React.FC<ItemListProps> = ({
         stopSelectionMode,
     ]);
 
-    React.useEffect(() => {
-        if (!isHomeView) setHomeSelectedCollectionIDs([]);
+    useEffect(() => {
+        if (!isHomeView)
+            setHomeSelectedCollectionIDs((current) =>
+                current.length ? [] : current,
+            );
     }, [isHomeView]);
     const createCollectionAction = onCreateCollection ? (
         <Tooltip title={t("createCollectionButton")}>
@@ -476,7 +473,7 @@ export const ItemList: React.FC<ItemListProps> = ({
         >
             <CollectionsPanel
                 open={collectionsPanelOpen}
-                onClose={() => onCloseCollectionsPanel?.()}
+                onClose={onCloseCollectionsPanel}
                 collections={displayCollections}
                 selectedCollectionID={selectedCollectionID}
                 onSelectCollection={(collectionID) => {
@@ -499,13 +496,10 @@ export const ItemList: React.FC<ItemListProps> = ({
                 }}
                 onClearFilter={clearHomeCollectionSelection}
                 trashActive={isTrashView}
-                onSelectTrash={
-                    onSelectTrash &&
-                    (() => {
-                        setSelectedItemID(null);
-                        onSelectTrash();
-                    })
-                }
+                onSelectTrash={() => {
+                    setSelectedItemID(null);
+                    onSelectTrash();
+                }}
             />
             <Stack
                 sx={(theme) => ({
@@ -524,19 +518,7 @@ export const ItemList: React.FC<ItemListProps> = ({
                         overflowY: "auto",
                         overscrollBehavior: "contain",
                         WebkitOverflowScrolling: "touch",
-                        scrollbarWidth: "thin",
-                        scrollbarColor: `${theme.vars.palette.fill.muted} transparent`,
-                        "&::-webkit-scrollbar": { width: 6 },
-                        "&::-webkit-scrollbar-track": {
-                            background: "transparent",
-                        },
-                        "&::-webkit-scrollbar-thumb": {
-                            borderRadius: "999px",
-                            backgroundColor: theme.vars.palette.fill.muted,
-                        },
-                        "&::-webkit-scrollbar-thumb:hover": {
-                            backgroundColor: theme.vars.palette.stroke.muted,
-                        },
+                        ...lockerThinScrollbarSx(theme),
                         ...lockerColorSx(theme, {
                             backgroundColor: "backgroundBase",
                         }),
@@ -556,57 +538,29 @@ export const ItemList: React.FC<ItemListProps> = ({
                     >
                         {isHomeView &&
                             (homeItemGroups.length == 0 ? (
-                                <ItemsSection
-                                    items={homeFilteredItems}
-                                    isTrashView={false}
-                                    onEditItem={onEditItem}
-                                    onDeleteItem={onDeleteItem}
-                                    onPermanentlyDelete={onPermanentlyDelete}
-                                    onRequestRestore={(item) => {
-                                        setRestoreItemID(item.id);
-                                    }}
-                                    onSelectItem={(item) =>
-                                        setSelectedItemID(item.id)
-                                    }
-                                    currentUserID={currentUserID}
-                                    onShareLink={openFileLinkDialog}
-                                    selectionMode={selectionMode}
-                                    selectedItemIDSet={selectedItemIDSet}
-                                    onToggleItemSelection={toggleItemSelection}
-                                    onStartSelection={
-                                        canBulkSelectVisibleItems
-                                            ? startSelectionModeForItem
-                                            : undefined
-                                    }
-                                    emptyState={
-                                        <EmptyState
-                                            image={
-                                                homeSelectedCollectionIDs.length >
-                                                0
-                                                    ? {
-                                                          src: "/images/no-results.svg",
-                                                      }
-                                                    : undefined
-                                            }
-                                            title={
-                                                homeSelectedCollectionIDs.length >
-                                                0
-                                                    ? t("noResults")
-                                                    : t("homeLockerEmptyTitle")
-                                            }
-                                            subtitle={
-                                                homeSelectedCollectionIDs.length >
-                                                0
-                                                    ? t(
-                                                          "noItemsMatchSelectedFilters",
-                                                      )
-                                                    : t(
-                                                          "homeLockerEmptySubtitle",
-                                                      )
-                                            }
-                                        />
-                                    }
-                                />
+                                <Box>
+                                    <EmptyState
+                                        image={
+                                            homeSelectedCollectionIDs.length > 0
+                                                ? {
+                                                      src: "/images/no-results.svg",
+                                                  }
+                                                : undefined
+                                        }
+                                        title={
+                                            homeSelectedCollectionIDs.length > 0
+                                                ? t("noResults")
+                                                : t("homeLockerEmptyTitle")
+                                        }
+                                        subtitle={
+                                            homeSelectedCollectionIDs.length > 0
+                                                ? t(
+                                                      "noItemsMatchSelectedFilters",
+                                                  )
+                                                : t("homeLockerEmptySubtitle")
+                                        }
+                                    />
+                                </Box>
                             ) : (
                                 homeItemGroups.map((group) => (
                                     <Box
@@ -633,12 +587,8 @@ export const ItemList: React.FC<ItemListProps> = ({
                                             onPermanentlyDelete={
                                                 onPermanentlyDelete
                                             }
-                                            onRequestRestore={(item) => {
-                                                setRestoreItemID(item.id);
-                                            }}
-                                            onSelectItem={(item) =>
-                                                setSelectedItemID(item.id)
-                                            }
+                                            onRequestRestore={requestRestore}
+                                            onSelectItem={selectItem}
                                             currentUserID={currentUserID}
                                             onShareLink={openFileLinkDialog}
                                             selectionMode={selectionMode}
@@ -653,42 +603,12 @@ export const ItemList: React.FC<ItemListProps> = ({
                                                     ? startSelectionModeForItem
                                                     : undefined
                                             }
-                                            emptyState={
-                                                <EmptyState
-                                                    image={
-                                                        homeSelectedCollectionIDs.length >
-                                                        0
-                                                            ? {
-                                                                  src: "/images/no-results.svg",
-                                                              }
-                                                            : undefined
-                                                    }
-                                                    title={
-                                                        homeSelectedCollectionIDs.length >
-                                                        0
-                                                            ? t("noResults")
-                                                            : t(
-                                                                  "homeLockerEmptyTitle",
-                                                              )
-                                                    }
-                                                    subtitle={
-                                                        homeSelectedCollectionIDs.length >
-                                                        0
-                                                            ? t(
-                                                                  "noItemsMatchSelectedFilters",
-                                                              )
-                                                            : t(
-                                                                  "homeLockerEmptySubtitle",
-                                                              )
-                                                    }
-                                                />
-                                            }
                                         />
                                     </Box>
                                 ))
                             ))}
 
-                        {!isHomeView && isCollectionsView && (
+                        {isCollectionsView && (
                             <>
                                 <SectionHeader
                                     title={t("collections")}
@@ -878,12 +798,8 @@ export const ItemList: React.FC<ItemListProps> = ({
                                     onEditItem={onEditItem}
                                     onDeleteItem={onDeleteItem}
                                     onPermanentlyDelete={onPermanentlyDelete}
-                                    onRequestRestore={(item) => {
-                                        setRestoreItemID(item.id);
-                                    }}
-                                    onSelectItem={(item) =>
-                                        setSelectedItemID(item.id)
-                                    }
+                                    onRequestRestore={requestRestore}
+                                    onSelectItem={selectItem}
                                     currentUserID={currentUserID}
                                     onShareLink={
                                         isTrashView
@@ -971,7 +887,6 @@ export const ItemList: React.FC<ItemListProps> = ({
                         ? t("actionNotSupportedForSharedFiles", { count: 1 })
                         : undefined
                 }
-                isTrashView={isTrashView}
                 onShareLink={
                     !isTrashView &&
                     selectedItem &&

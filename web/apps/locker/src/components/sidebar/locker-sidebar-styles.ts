@@ -37,20 +37,8 @@ export const titlebarActionButtonSx: SxProps<Theme> = [
 ];
 
 export const warningSx = { "&&": { color: "#f63a3a" } };
-export const selectedRowSx = (theme: Theme) => ({
-    "&&": {
-        backgroundColor: "rgba(16,113,255,.12)",
-        boxShadow: `inset 0 0 0 1px ${theme.vars.palette.accent.main}`,
-    },
-    "&&:hover": { backgroundColor: "rgba(16,113,255,.16)" },
-    "&&:active": { backgroundColor: "rgba(16,113,255,.18)" },
-});
-export const display2Sx = {
-    fontFamily: "'Outfit Variable', Inter, system-ui, sans-serif",
-    fontSize: 24,
-    lineHeight: "32px",
-    fontWeight: 600,
-};
+export const lockerPaperHoverMix =
+    "color-mix(in srgb, var(--mui-palette-text-base) 8%, var(--mui-palette-background-paper))";
 export const h1Sx = { fontSize: 20, lineHeight: "28px", fontWeight: 700 };
 export const largeSx = { fontSize: 16, lineHeight: "20px", fontWeight: 600 };
 export const bodySx = { fontSize: 14, lineHeight: "20px", fontWeight: 500 };

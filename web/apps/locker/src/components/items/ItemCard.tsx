@@ -38,7 +38,7 @@ import {
 
 interface ItemCardProps {
     item: LockerItem;
-    onClick: () => void;
+    onClick: (item: LockerItem) => void;
     isTrashView?: boolean;
     isIncomingShared?: boolean;
     onEdit?: (item: LockerItem) => void;
@@ -176,7 +176,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
                         void handleDownload();
                         return;
                     }
-                    onClick();
+                    onClick(item);
                 }}
                 sx={(theme) => ({
                     display: "flex",

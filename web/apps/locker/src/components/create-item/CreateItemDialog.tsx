@@ -18,12 +18,18 @@ import {
     lockerItemIconConfig,
 } from "@/components/items/locker-item-icons";
 import { LockerConfirmDialog } from "@/components/ui/LockerConfirmDialog";
+import { LockerSlideFromRight } from "@/components/ui/LockerSlideFromRight";
 import type { LockerUploadLimitState } from "@/services/locker-limits";
+import { lockerSideSheetPaperSx, lockerSideSheetRootSx } from "@/styles/dialog";
 import {
     lockerHeaderIconButtonSx,
     lockerPrimaryButtonSx,
 } from "@/styles/fields";
-import { lockerIslandControl, lockerIslandSx } from "@/styles/tokens";
+import {
+    lockerHeadingFont,
+    lockerIslandControl,
+    lockerIslandSx,
+} from "@/styles/tokens";
 import type {
     LockerCollection,
     LockerItemType,
@@ -45,13 +51,11 @@ import {
     Fade,
     IconButton,
     Link,
-    Slide,
     Stack,
     Typography,
     useMediaQuery,
     useTheme,
 } from "@mui/material";
-import type { TransitionProps } from "@mui/material/transitions";
 import { LoadingButton } from "ente-base/components/mui/LoadingButton";
 import { t } from "i18next";
 import React, { type ComponentProps, useRef } from "react";
@@ -62,11 +66,6 @@ import {
     useCreateItemDialogState,
 } from "./use-create-item-dialog-state";
 import type { LockerUploadCallbacks } from "./use-upload-queue";
-
-const SlideFromRight = React.forwardRef<
-    unknown,
-    TransitionProps & { children: React.ReactElement }
->((props, ref) => <Slide direction="left" ref={ref} {...props} />);
 
 const CREATABLE_TYPES: {
     type: CreateOption;
@@ -235,18 +234,10 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                     "& .MuiDialog-container": { alignItems: "flex-end" },
                 },
                 ...(isSideSheet && {
-                    [theme.breakpoints.up("sm")]: {
-                        "& .MuiBackdrop-root": {
-                            backgroundColor: "rgba(0 0 0 / 0.3)",
-                        },
-                        "& .MuiDialog-container": {
-                            alignItems: "stretch",
-                            justifyContent: "flex-end",
-                        },
-                    },
+                    [theme.breakpoints.up("sm")]: lockerSideSheetRootSx,
                 }),
             })}
-            slots={{ transition: isSideSheet ? SlideFromRight : Fade }}
+            slots={{ transition: isSideSheet ? LockerSlideFromRight : Fade }}
             slotProps={{
                 paper: {
                     sx: (theme) => ({
@@ -269,12 +260,8 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                         },
                         ...(isSideSheet && {
                             [theme.breakpoints.up("sm")]: {
-                                margin: "11px",
-                                width: "min(calc(100% - 22px), 425px)",
-                                maxWidth: "none",
-                                maxHeight: "none",
+                                ...lockerSideSheetPaperSx,
                                 height: "calc(100% - 22px)",
-                                borderRadius: "20px",
                                 padding: "28px",
                                 paddingTop: "24px",
                                 ...lockerIslandSx(theme),
@@ -321,7 +308,7 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                         minWidth: 0,
                         ...(isSideSheet
                             ? {
-                                  fontFamily: '"Outfit Variable", sans-serif',
+                                  fontFamily: lockerHeadingFont,
                                   fontSize: 20,
                                   lineHeight: "28px",
                               }

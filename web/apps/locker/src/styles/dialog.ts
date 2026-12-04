@@ -30,3 +30,19 @@ export const lockerSheetPaperSx = (theme: Theme) => ({
 export const lockerSheetContainerSx = {
     alignItems: { xs: "flex-end", sm: "center" },
 };
+
+export const lockerSideSheetRootSx = {
+    "& .MuiBackdrop-root": { backgroundColor: "rgba(0 0 0 / 0.3)" },
+    "& .MuiDialog-container": {
+        alignItems: "stretch",
+        justifyContent: "flex-end",
+    },
+};
+
+export const lockerSideSheetPaperSx = {
+    width: "min(calc(100% - 22px), 425px)",
+    maxWidth: "none",
+    maxHeight: "none",
+    margin: "11px",
+    borderRadius: "20px",
+};

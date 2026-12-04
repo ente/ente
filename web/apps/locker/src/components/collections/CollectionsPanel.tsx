@@ -1,3 +1,4 @@
+import { lockerColors, lockerHeadingFont } from "@/styles/tokens";
 import type { LockerCollection } from "@/types";
 import {
     canEditCollection,
@@ -11,7 +12,6 @@ import {
     Link01Icon,
     PlusSignIcon,
     Search01Icon,
-    StarIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
@@ -48,12 +48,39 @@ interface CollectionsPanelProps {
     onLeaveCollection?: (collection: LockerCollection) => void;
     onRenameCollection?: (collection: LockerCollection) => void;
     onDeleteCollection?: (collectionID: number) => void;
-    filterCollectionIDs?: number[];
-    onToggleFilter?: (collectionID: number) => void;
-    onClearFilter?: () => void;
-    trashActive?: boolean;
-    onSelectTrash?: () => void;
+    filterCollectionIDs: number[];
+    onToggleFilter: (collectionID: number) => void;
+    onClearFilter: () => void;
+    trashActive: boolean;
+    onSelectTrash: () => void;
 }
+
+const panelRowSx = (mobile: boolean) => (theme: Theme) => ({
+    display: "flex",
+    justifyContent: "flex-start",
+    width: "100%",
+    height: mobile ? 44 : 48,
+    px: "16px",
+    borderRadius: "12px",
+    color: "text.base",
+    textAlign: "left",
+    '&[aria-current="true"]': { bgcolor: "var(--panel-surface)" },
+    '&:hover:not([aria-current="true"])': { bgcolor: "var(--panel-row-hover)" },
+    "&.Mui-focusVisible": {
+        outline: "2px solid",
+        outlineColor: theme.vars.palette.stroke.base,
+        outlineOffset: -2,
+    },
+});
+
+const panelRowLabelSx = (mobile: boolean) => ({
+    flex: 1,
+    minWidth: 0,
+    fontFamily: '"Inter Variable", Inter, sans-serif',
+    fontSize: mobile ? 13 : 14,
+    fontWeight: 500,
+    lineHeight: "20px",
+});
 
 export const CollectionsPanel: React.FC<CollectionsPanelProps> = (props) => {
     const { open, onClose } = props;
@@ -134,10 +161,10 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
     onLeaveCollection,
     onRenameCollection,
     onDeleteCollection,
-    filterCollectionIDs = [],
+    filterCollectionIDs,
     onToggleFilter,
     onClearFilter,
-    trashActive = false,
+    trashActive,
     onSelectTrash,
 }) => {
     const titleID = useId();
@@ -172,19 +199,15 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                 active: collection.id == selectedCollectionID,
                 onClick: () => handleSelect(collection.id),
             })),
-        ...(onSelectTrash
-            ? [
-                  {
-                      key: "trash",
-                      label: t("trash"),
-                      active: trashActive,
-                      onClick: () => {
-                          onSelectTrash();
-                          if (mobile) onClose();
-                      },
-                  },
-              ]
-            : []),
+        {
+            key: "trash",
+            label: t("trash"),
+            active: trashActive,
+            onClick: () => {
+                onSelectTrash();
+                if (mobile) onClose();
+            },
+        },
     ].filter(({ label }) => matchesQuery(label));
 
     return (
@@ -234,7 +257,7 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                     sx={{
                         flex: 1,
                         minWidth: 0,
-                        fontFamily: '"Outfit Variable", Outfit, sans-serif',
+                        fontFamily: lockerHeadingFont,
                         fontSize: mobile ? 20 : 24,
                         fontWeight: 600,
                         lineHeight: mobile ? "26px" : "32px",
@@ -242,7 +265,7 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                 >
                     {t("collections")}
                 </Typography>
-                {onToggleFilter && collections.length > 0 && (
+                {collections.length > 0 && (
                     <Tooltip title={t("seeAllCollections")}>
                         <IconButton
                             aria-label={t("seeAllCollections")}
@@ -255,9 +278,14 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                                     ? {
                                           "&&": {
                                               color: "#fff",
-                                              bgcolor: "#1071ff",
+                                              bgcolor:
+                                                  lockerColors.primary.light,
                                           },
-                                          "&&:hover": { bgcolor: "#0e5fd9" },
+                                          "&&:hover": {
+                                              bgcolor:
+                                                  lockerColors.primaryDark
+                                                      .light,
+                                          },
                                       }
                                     : undefined
                             }
@@ -359,16 +387,14 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                     </IconButton>
                 )}
             </Stack>
-            {onToggleFilter && (
-                <CollectionFilterMenu
-                    anchorEl={filterAnchorEl}
-                    onClose={() => setFilterAnchorEl(null)}
-                    collections={collections}
-                    selectedCollectionIDs={filterCollectionIDs}
-                    onToggleCollection={onToggleFilter}
-                    onClearSelection={() => onClearFilter?.()}
-                />
-            )}
+            <CollectionFilterMenu
+                anchorEl={filterAnchorEl}
+                onClose={() => setFilterAnchorEl(null)}
+                collections={collections}
+                selectedCollectionIDs={filterCollectionIDs}
+                onToggleCollection={onToggleFilter}
+                onClearSelection={onClearFilter}
+            />
             <Stack
                 sx={{
                     flex: 1,
@@ -442,41 +468,9 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                         key={key}
                         aria-current={active ? "true" : undefined}
                         onClick={onClick}
-                        sx={(theme) => ({
-                            display: "flex",
-                            flexShrink: 0,
-                            justifyContent: "flex-start",
-                            width: "100%",
-                            height: mobile ? 44 : 48,
-                            px: "16px",
-                            borderRadius: "12px",
-                            color: "text.base",
-                            textAlign: "left",
-                            '&[aria-current="true"]': {
-                                bgcolor: "var(--panel-surface)",
-                            },
-                            '&:hover:not([aria-current="true"])': {
-                                bgcolor: "var(--panel-row-hover)",
-                            },
-                            "&.Mui-focusVisible": {
-                                outline: "2px solid",
-                                outlineColor: theme.vars.palette.stroke.base,
-                                outlineOffset: -2,
-                            },
-                        })}
+                        sx={[panelRowSx(mobile), { flexShrink: 0 }]}
                     >
-                        <Typography
-                            noWrap
-                            sx={{
-                                flex: 1,
-                                minWidth: 0,
-                                fontFamily:
-                                    '"Inter Variable", Inter, sans-serif',
-                                fontSize: mobile ? 13 : 14,
-                                fontWeight: 500,
-                                lineHeight: "20px",
-                            }}
-                        >
+                        <Typography noWrap sx={panelRowLabelSx(mobile)}>
                             {label}
                         </Typography>
                     </ButtonBase>
@@ -526,29 +520,7 @@ const CollectionRow: React.FC<{
             <ButtonBase
                 aria-current={active ? "true" : undefined}
                 onClick={onClick}
-                sx={(theme) => ({
-                    display: "flex",
-                    justifyContent: "flex-start",
-                    gap: "12px",
-                    width: "100%",
-                    height: mobile ? 44 : 48,
-                    pl: "16px",
-                    pr: "16px",
-                    borderRadius: "12px",
-                    color: "text.base",
-                    textAlign: "left",
-                    '&[aria-current="true"]': {
-                        bgcolor: "var(--panel-surface)",
-                    },
-                    '&:hover:not([aria-current="true"])': {
-                        bgcolor: "var(--panel-row-hover)",
-                    },
-                    "&.Mui-focusVisible": {
-                        outline: "2px solid",
-                        outlineColor: theme.vars.palette.stroke.base,
-                        outlineOffset: -2,
-                    },
-                })}
+                sx={[panelRowSx(mobile), { gap: "12px" }]}
             >
                 <Box
                     aria-hidden
@@ -564,28 +536,12 @@ const CollectionRow: React.FC<{
                         lineHeight: 1,
                         textTransform: "uppercase",
                         bgcolor: "var(--panel-surface)",
-                        color: isImportantCollection(collection)
-                            ? "#1071ff"
-                            : "text.base",
+                        color: "text.base",
                     }}
                 >
-                    {isImportantCollection(collection) ? (
-                        <HugeiconsIcon icon={StarIcon} size={14} />
-                    ) : (
-                        collectionInitial(collection.name)
-                    )}
+                    {collectionInitial(collection.name)}
                 </Box>
-                <Typography
-                    noWrap
-                    sx={{
-                        flex: 1,
-                        minWidth: 0,
-                        fontFamily: '"Inter Variable", Inter, sans-serif',
-                        fontSize: mobile ? 13 : 14,
-                        fontWeight: 500,
-                        lineHeight: "20px",
-                    }}
-                >
+                <Typography noWrap sx={panelRowLabelSx(mobile)}>
                     {collection.name}
                 </Typography>
                 {collection.isShared && (
@@ -593,7 +549,7 @@ const CollectionRow: React.FC<{
                         aria-hidden
                         sx={{
                             display: "flex",
-                            color: "#969696",
+                            color: lockerColors.textLighter.light,
                             flexShrink: 0,
                         }}
                     >
@@ -609,7 +565,7 @@ const CollectionRow: React.FC<{
                         transition: "opacity 120ms",
                         fontSize: 12,
                         lineHeight: "16px",
-                        color: "#969696",
+                        color: lockerColors.textLighter.light,
                     }}
                 >
                     {collection.items.length}

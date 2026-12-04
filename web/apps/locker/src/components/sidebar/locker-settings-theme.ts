@@ -1,11 +1,8 @@
+import { lockerBodyFont, lockerHeadingFont } from "@/styles/tokens";
 import type { CSSObject, Theme } from "@mui/material/styles";
+import { lockerPaperHoverMix } from "./locker-sidebar-styles";
 
-const inter =
-    '"Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-
-const sidebarHeadingFont = '"Outfit Variable", Outfit, sans-serif';
-
-export const lockerSettingsStyles = (theme: Theme): CSSObject => {
+const lockerSettingsStyles = (theme: Theme): CSSObject => {
     return {
         "--mui-palette-background-default": "#F4F4F4",
         "--mui-palette-background-paper": "#FFFFFF",
@@ -49,7 +46,7 @@ export const lockerSettingsStyles = (theme: Theme): CSSObject => {
             "--mui-palette-secondary-main": "#161616",
             "--mui-palette-secondary-dark": "#0A0A0A",
         }),
-        fontFamily: inter,
+        fontFamily: lockerBodyFont,
         "& .MuiTypography-h3:not([data-sidebar-subscription] *)": {
             fontSize: "18px",
             lineHeight: "24px",
@@ -65,10 +62,7 @@ export const lockerSettingsStyles = (theme: Theme): CSSObject => {
         },
         "& .MuiInputBase-root": { fontSize: "14px" },
         "& .MuiInputBase-input::placeholder": { color: "#969696", opacity: 1 },
-        "& .MuiIconButton-root:hover": {
-            backgroundColor:
-                "color-mix(in srgb, var(--mui-palette-text-base) 8%, var(--mui-palette-background-paper))",
-        },
+        "& .MuiIconButton-root:hover": { backgroundColor: lockerPaperHoverMix },
         "& .MuiSwitch-root": {
             "--mui-palette-fill-muted":
                 theme.colorSchemes.light?.palette.fill.muted,
@@ -98,17 +92,17 @@ export const lockerSettingsTheme = (theme: Theme): Theme => {
         ...theme,
         typography: {
             ...theme.typography,
-            fontFamily: inter,
+            fontFamily: lockerBodyFont,
             fontWeightRegular: 400,
             fontWeightMedium: 500,
             h2: {
                 ...theme.typography.h2,
-                fontFamily: sidebarHeadingFont,
+                fontFamily: lockerHeadingFont,
                 fontSize: "24px",
                 lineHeight: "32px",
                 fontWeight: 600,
             },
-            h3: { ...theme.typography.h3, fontFamily: inter },
+            h3: { ...theme.typography.h3, fontFamily: lockerBodyFont },
             h5: {
                 ...theme.typography.h5,
                 fontSize: "18px",
@@ -116,7 +110,7 @@ export const lockerSettingsTheme = (theme: Theme): Theme => {
             },
             body: {
                 ...theme.typography.body,
-                fontFamily: inter,
+                fontFamily: lockerBodyFont,
                 fontSize: "14px",
                 fontWeight: 400,
             },

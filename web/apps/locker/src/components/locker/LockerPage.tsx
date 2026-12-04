@@ -24,7 +24,15 @@ import { fetchCollectionSharees } from "@/services/collection-sharing";
 import { lockerColorSx, lockerIslandSx } from "@/styles/tokens";
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Box, Button, Fab, Snackbar, Stack, Typography } from "@mui/material";
+import {
+    Box,
+    Button,
+    Fab,
+    Snackbar,
+    Stack,
+    Typography,
+    useTheme,
+} from "@mui/material";
 import { LoadingIndicator } from "ente-base/components/loaders";
 import { useBaseContext } from "ente-base/context";
 import { t } from "i18next";
@@ -41,11 +49,22 @@ export const LockerPage: React.FC = () => {
     const [pendingOpenItemID, setPendingOpenItemID] = useState<number | null>(
         null,
     );
+    const theme = useTheme();
+    const desktopMediaQuery = `(min-width: ${theme.breakpoints.values.md}px)`;
     const [collectionsPanelOpen, setCollectionsPanelOpen] = useState(
         () =>
             typeof window != "undefined" &&
-            window.matchMedia("(min-width: 900px)").matches,
+            window.matchMedia(desktopMediaQuery).matches,
     );
+
+    useEffect(() => {
+        const mq = window.matchMedia(desktopMediaQuery);
+        const onChange = (e: MediaQueryListEvent) => {
+            if (!e.matches) setCollectionsPanelOpen(false);
+        };
+        mq.addEventListener("change", onChange);
+        return () => mq.removeEventListener("change", onChange);
+    }, [desktopMediaQuery]);
 
     useEffect(() => {
         if (sidebarOpen) return;
@@ -71,10 +90,19 @@ export const LockerPage: React.FC = () => {
         handleSelectTrash,
         isCollectionRoutePending,
         isCollectionsView,
+        isHomeView,
         isTrashView,
         navigateHome,
         selectedCollectionID,
     } = useLockerNavigation({ router, onAfterNavigate: closeSidebar });
+
+    useEffect(() => {
+        if (
+            selectedCollectionID !== null &&
+            !window.matchMedia(desktopMediaQuery).matches
+        )
+            setCollectionsPanelOpen(false);
+    }, [selectedCollectionID, desktopMediaQuery]);
 
     const {
         collections,
@@ -180,10 +208,9 @@ export const LockerPage: React.FC = () => {
         trashLastUpdatedAt,
     });
 
-    const activeSection: LockerRailSection =
-        isTrashView || isCollectionsView || selectedCollectionID !== null
-            ? "collections"
-            : "home";
+    const activeSection: LockerRailSection = isHomeView
+        ? "home"
+        : "collections";
 
     const handleSelectSection = (section: LockerRailSection) => {
         switch (section) {
@@ -203,21 +230,10 @@ export const LockerPage: React.FC = () => {
     };
 
     useEffect(() => {
-        if (
-            pendingOpenItemID === null ||
-            isTrashView ||
-            isCollectionsView ||
-            selectedCollectionID !== null
-        )
-            return;
+        if (pendingOpenItemID === null || !isHomeView) return;
         setOpenItemID(pendingOpenItemID);
         setPendingOpenItemID(null);
-    }, [
-        pendingOpenItemID,
-        isTrashView,
-        isCollectionsView,
-        selectedCollectionID,
-    ]);
+    }, [pendingOpenItemID, isHomeView]);
 
     const sharedCollection =
         shareCollectionID === null
