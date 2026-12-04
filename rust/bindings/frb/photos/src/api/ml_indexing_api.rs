@@ -160,6 +160,10 @@ pub fn release_ml_runtime() {
     indexing::release_ml_runtime();
 }
 
+pub fn release_clip_text_model() {
+    indexing::release_clip_text_model();
+}
+
 pub async fn analyze_image_rust(
     req: AnalyzeImageRequest,
 ) -> Result<AnalyzeImageResult, RustMlError> {

@@ -78,6 +78,10 @@ pub fn release_ml_runtime() {
     runtime::release_runtime();
 }
 
+pub fn release_clip_text_model() {
+    runtime::release_clip_text();
+}
+
 pub fn analyze_image(req: AnalyzeImageRequest) -> MlResult<AnalyzeImageResult> {
     let context = AnalysisContext {
         file_id: req.file_id,

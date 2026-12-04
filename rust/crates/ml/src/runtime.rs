@@ -158,6 +158,10 @@ impl MlRuntime {
             self.model(model).release_residency();
         }
     }
+
+    fn release_clip_text(&self) {
+        self.model(Model::ClipText).release_residency();
+    }
 }
 
 impl<'a> MlRuntimeView<'a> {
@@ -217,6 +221,10 @@ pub(crate) fn with_runtime<R>(
 
 pub(crate) fn release_runtime() {
     GLOBAL_RUNTIME.release_indexing_models();
+}
+
+pub(crate) fn release_clip_text() {
+    GLOBAL_RUNTIME.release_clip_text();
 }
 
 #[cfg(test)]
@@ -283,6 +291,37 @@ mod tests {
                 session_loaded: false,
                 has_load_state: false,
             }
+        );
+    }
+
+    #[test]
+    fn release_clip_text_unloads_only_clip_text() {
+        let runtime = MlRuntime::new();
+        runtime.configure_requested_models(&ModelPaths {
+            face_detection: "face.onnx".to_string(),
+            clip_text: "clip_text.onnx".to_string(),
+            ..ModelPaths::default()
+        });
+        for model in [Model::ClipText, Model::FaceDetection] {
+            runtime
+                .model(model)
+                .lock_session()
+                .as_mut()
+                .unwrap()
+                .initialize_load_state();
+        }
+
+        runtime.release_clip_text();
+
+        assert_eq!(
+            runtime.model(Model::ClipText).snapshot(),
+            unloaded_snapshot("clip_text.onnx")
+        );
+        assert!(
+            runtime
+                .model(Model::FaceDetection)
+                .snapshot()
+                .has_load_state
         );
     }
 
