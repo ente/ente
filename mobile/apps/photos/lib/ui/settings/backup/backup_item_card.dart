@@ -87,23 +87,39 @@ class BackupItemCard extends StatelessWidget {
             child: _statusLine(context),
           ),
         ),
-        trailing: SizedBox.square(
-          dimension: IconSizes.large,
-          child: item.status == BackupItemStatus.retry
-              ? IconButtonComponent(
-                  icon: const HugeIcon(
-                    icon: HugeIcons.strokeRoundedRefresh,
-                    size: IconSizes.small,
-                  ),
-                  shouldSurfaceExecutionStates: false,
-                  tooltip: context.strings.retry,
-                  onTap: () {
-                    unawaited(
-                      FileUploader.instance.upload(file, item.collectionID),
-                    );
-                  },
-                )
-              : null,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (item.status == BackupItemStatus.retry)
+              IconButtonComponent(
+                icon: const HugeIcon(
+                  icon: HugeIcons.strokeRoundedAlertCircle,
+                  size: IconSizes.small,
+                ),
+                size: 48,
+                shouldSurfaceExecutionStates: false,
+                tooltip: context.strings.backupFailed,
+                onTap: () => _showFailureDetails(context),
+              ),
+            SizedBox.square(
+              dimension: IconSizes.large,
+              child: item.status == BackupItemStatus.retry
+                  ? IconButtonComponent(
+                      icon: const HugeIcon(
+                        icon: HugeIcons.strokeRoundedRefresh,
+                        size: IconSizes.small,
+                      ),
+                      shouldSurfaceExecutionStates: false,
+                      tooltip: context.strings.retry,
+                      onTap: () {
+                        unawaited(
+                          FileUploader.instance.upload(file, item.collectionID),
+                        );
+                      },
+                    )
+                  : null,
+            ),
+          ],
         ),
       ),
     );
@@ -120,17 +136,10 @@ class BackupItemCard extends StatelessWidget {
           iconColor: colors.primary,
         );
       case BackupItemStatus.retry:
-        return Semantics(
-          button: true,
-          child: InkWell(
-            onTap: () => _showFailureDetails(context),
-            borderRadius: BorderRadius.circular(Radii.xs),
-            child: _StatusLabel(
-              label: context.strings.failed,
-              icon: HugeIcons.strokeRoundedAlert02,
-              iconColor: colors.caution,
-            ),
-          ),
+        return _StatusLabel(
+          label: context.strings.failed,
+          icon: HugeIcons.strokeRoundedAlert02,
+          iconColor: colors.caution,
         );
       case BackupItemStatus.uploading:
         return _UploadProgressBar(progressPercent: item.progressPercent);
