@@ -28,7 +28,6 @@ permissions:
 
 jobs:
     rust-workspace:
-        # For rust-lint.yml and rust-test.yml.
         if: github.event_name != 'push'
         runs-on: ubuntu-latest
         defaults:
@@ -100,7 +99,6 @@ jobs:
                   GITHUB_TOKEN: ${{ github.token }}
 
     rust-apple:
-        # For rust-apple-test.yml.
         if: github.event_name != 'push'
         runs-on: macos-latest
         defaults:
@@ -145,7 +143,6 @@ jobs:
             - run: cargo test --locked -p ente-image -p ente-ml --features ente-ml/apple-decoder,ente-ml/ml-assets
 
     rust-cli:
-        # For rust-cli-test.yml.
         if: github.event_name != 'push'
         strategy:
             matrix:
@@ -187,7 +184,6 @@ jobs:
                   path: rust/target
 
     rust-flutter:
-        # For mobile-lint.yml.
         runs-on: ubuntu-latest
         defaults:
             run:
@@ -276,7 +272,6 @@ jobs:
               working-directory: mobile
 
     web:
-        # For web-lint.yml and web-e2e.yml.
         if: github.event_name != 'push'
         runs-on: ubuntu-latest
         defaults:
@@ -347,7 +342,6 @@ jobs:
                   path: rust/target
 
     photos-desktop-ensu-android:
-        # For desktop-lint.yml and android-lint.yml.
         if: github.event_name != 'push'
         runs-on: ubuntu-latest
         steps:
@@ -422,7 +416,6 @@ jobs:
                   path: rust/target
 
     ensu-ios:
-        # For apple-lint.yml.
         if: github.event_name != 'push'
         runs-on: macos-latest
         steps:
@@ -461,7 +454,6 @@ jobs:
                   path: rust/target
 
     go-server:
-        # For server-lint.yml.
         if: github.event_name != 'push'
         runs-on: ubuntu-latest
         defaults:
