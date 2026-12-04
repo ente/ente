@@ -26,16 +26,18 @@ final LRUMap<String, Uint8List?> _faceCropThumbnailCache = LRUMap(100);
 
 final LRUMap<String, String> _personOrClusterIdToCachedFaceID = LRUMap(2000);
 
-TaskQueue _queueFullFileFaceGenerations = TaskQueue<String>(
-  maxConcurrentTasks: 5,
-  taskTimeout: const Duration(minutes: 1),
-  maxQueueSize: 100,
-);
-TaskQueue _queueThumbnailFaceGenerations = TaskQueue<String>(
-  maxConcurrentTasks: 5,
-  taskTimeout: const Duration(minutes: 1),
-  maxQueueSize: 100,
-);
+TaskQueue<String, Map<String, Uint8List>?> _queueFullFileFaceGenerations =
+    TaskQueue<String, Map<String, Uint8List>?>(
+      maxConcurrentTasks: 5,
+      taskTimeout: const Duration(minutes: 1),
+      maxQueueSize: 100,
+    );
+TaskQueue<String, Map<String, Uint8List>?> _queueThumbnailFaceGenerations =
+    TaskQueue<String, Map<String, Uint8List>?>(
+      maxConcurrentTasks: 5,
+      taskTimeout: const Duration(minutes: 1),
+      maxQueueSize: 100,
+    );
 
 Uint8List? checkInMemoryCachedCropForPersonOrClusterID(
   String personOrClusterID,
@@ -318,11 +320,24 @@ Future<Uint8List?> precomputeClusterFaceCrop(
   }
 }
 
+String _buildFaceCropTaskId(
+  String baseId,
+  Iterable<String> faceIDs, {
+  required bool useFullFile,
+}) {
+  final suffix = useFullFile ? "-full" : "-thumbnail";
+  final sortedFaceIDs = faceIDs.toList()..sort();
+  return "$baseId$suffix:${sortedFaceIDs.join(",")}";
+}
+
 void checkStopTryingToGenerateFaceThumbnails(
   int fileID, {
+  required String faceID,
   bool useFullFile = true,
 }) {
-  final taskId = [fileID, useFullFile ? "-full" : "-thumbnail"].join();
+  final taskId = _buildFaceCropTaskId(fileID.toString(), [
+    faceID,
+  ], useFullFile: useFullFile);
   if (useFullFile) {
     _queueFullFileFaceGenerations.removeTask(taskId);
   } else {
@@ -335,48 +350,51 @@ Future<Map<String, Uint8List>?> _getFaceCropsUsingHeapPriorityQueue(
   Map<String, FaceBox> faceBoxeMap, {
   bool useFullFile = true,
 }) async {
-  late final TaskQueue relevantTaskQueue;
+  late final TaskQueue<String, Map<String, Uint8List>?> relevantTaskQueue;
   late final String taskId;
   if (useFullFile) {
     relevantTaskQueue = _queueFullFileFaceGenerations;
-    taskId = await _faceCropTaskId(file, useFullFile: true);
+    taskId = await _faceCropTaskId(file, faceBoxeMap.keys, useFullFile: true);
   } else {
     relevantTaskQueue = _queueThumbnailFaceGenerations;
-    taskId = await _faceCropTaskId(file, useFullFile: false);
+    taskId = await _faceCropTaskId(file, faceBoxeMap.keys, useFullFile: false);
   }
 
-  Map<String, Uint8List>? faceCrops;
-  await relevantTaskQueue.addTask(taskId, () async {
-    faceCrops = await _getFaceCrops(
-      file,
-      faceBoxeMap,
-      useFullFile: useFullFile,
-    );
-  });
-  return faceCrops;
+  return relevantTaskQueue.runTask(
+    taskId,
+    () => _getFaceCrops(file, faceBoxeMap, useFullFile: useFullFile),
+  );
 }
 
 Future<String> _faceCropTaskId(
-  EnteFile file, {
+  EnteFile file,
+  Iterable<String> faceIDs, {
   required bool useFullFile,
 }) async {
-  final suffix = useFullFile ? "-full" : "-thumbnail";
   if (isLocalGalleryMode) {
     final localId = file.localID;
     if (localId != null && localId.isNotEmpty) {
       final localIntId = await OfflineFilesDB.instance.getOrCreateLocalIntId(
         localId,
       );
-      return "$localIntId$suffix";
+      return _buildFaceCropTaskId(
+        localIntId.toString(),
+        faceIDs,
+        useFullFile: useFullFile,
+      );
     }
-    return "${file.hashCode}$suffix";
+    return _buildFaceCropTaskId(
+      file.hashCode.toString(),
+      faceIDs,
+      useFullFile: useFullFile,
+    );
   }
   final baseId =
       file.uploadedFileID?.toString() ??
       file.generatedID?.toString() ??
       file.localID ??
       file.hashCode.toString();
-  return "$baseId${useFullFile ? "-full" : "-thumbnail"}";
+  return _buildFaceCropTaskId(baseId, faceIDs, useFullFile: useFullFile);
 }
 
 Future<Map<String, Uint8List>?> _getFaceCrops(
