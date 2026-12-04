@@ -4,13 +4,13 @@ import {
     bindCollectionSession,
     unbindCollectionSession,
 } from "ente-new/photos/services/collection";
-import { loadPqKey, openSession, requestPqKey } from "ente-photos-wasm";
+import { openSession, requestPqKey } from "ente-photos-wasm";
 
 const sessions = createAuthenticatedSessionCache(
     openSession,
     masterKeyFromSession,
     bindCollectionSession,
-    { load: loadPqKey, request: requestPqKey },
+    requestPqKey,
 );
 
 export const openAuthenticatedSession = sessions.open;

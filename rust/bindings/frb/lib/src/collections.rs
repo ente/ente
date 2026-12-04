@@ -2,7 +2,7 @@ use ente_collections::ShareableCollection;
 use ente_core::{crypto::Key, pq};
 use flutter_rust_bridge::frb;
 
-use crate::session::{Session, SessionError};
+use crate::session::Session;
 
 #[frb(non_opaque)]
 pub enum CollectionsError {
@@ -24,20 +24,6 @@ impl From<ente_core::crypto::Error> for CollectionsError {
     fn from(error: ente_core::crypto::Error) -> Self {
         ente_collections::Error::from(error).into()
     }
-}
-
-#[frb(sync)]
-pub fn load_pq_key(session: &Session, saved: &str) -> Result<(), SessionError> {
-    Ok(ente_accounts::pq::load_pq_key(session.as_ref(), saved)?)
-}
-
-pub async fn request_pq_key(session: &Session) -> Result<Option<String>, SessionError> {
-    Ok(ente_accounts::pq::request_pq_key(session.as_ref()).await?)
-}
-
-#[frb(sync)]
-pub fn accepts_pq(session: &Session) -> bool {
-    session.as_ref().accepts_pq()
 }
 
 #[frb(non_opaque)]

@@ -6,7 +6,6 @@ import {
     notifyUnsupportedSharedFavoritesDialogAttributes,
     trashFilesDialogAttributes,
 } from "@/components/utils/dialog-attributes";
-import { ensureAuthenticatedSession } from "@/services/authenticated-session";
 import {
     selectedFavoriteCount as countSelectedFavorites,
     getSelectedFiles,
@@ -157,7 +156,6 @@ export const useSelectedFileOperations = ({
                             ownedSelectedFiles,
                         );
                         const publicURL = await createPublicURL(
-                            await ensureAuthenticatedSession(),
                             quickLinkCollection,
                             { enableJoin: false },
                         );

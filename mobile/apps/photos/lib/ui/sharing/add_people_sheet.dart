@@ -8,6 +8,7 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:photos/core/configuration.dart";
+import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/models/api/collection/user.dart";
 import "package:photos/models/collection/collection.dart";
 import "package:photos/services/account/user_service.dart";
@@ -33,12 +34,24 @@ Future<bool> showAddPeopleSheet(
     return false;
   }
   final selected = <UserSuggestion>[];
+  final publicKeys = <String, PublicKeys>{};
+  Future<PublicKeys?> lookupPublicKey(String email) async {
+    email = normalizedSharingEmail(email);
+    final keys =
+        publicKeys[email] ?? await UserService.instance.getPublicKey(email);
+    if (keys == null || keys.publicKey.isEmpty) return keys;
+    return publicKeys.putIfAbsent(email, () => keys);
+  }
+
   late CollectionParticipantRole role;
   while (true) {
     final shouldContinue = await showBottomSheetComponent<bool>(
       context: context,
-      builder: (sheetContext) =>
-          _AddPeopleSheet(collections: collections, selected: selected),
+      builder: (sheetContext) => _AddPeopleSheet(
+        collections: collections,
+        selected: selected,
+        lookupPublicKey: lookupPublicKey,
+      ),
     );
     if (shouldContinue != true || !context.mounted) {
       return false;
@@ -47,6 +60,7 @@ Future<bool> showAddPeopleSheet(
       context,
       selected: selected,
       initialRole: CollectionParticipantRole.viewer,
+      lookupPublicKey: lookupPublicKey,
     );
     if (!context.mounted) {
       return false;
@@ -66,6 +80,7 @@ Future<bool> showAddPeopleSheet(
         collections,
         selected.map((person) => normalizedSharingEmail(person.email)).toSet(),
         role,
+        lookedUpKeys: publicKeys,
       );
       if (!result.succeeded) failure = result;
       return result.succeeded;
@@ -90,10 +105,15 @@ bool _canSharePublicLink(Collection collection, int currentUserID) {
 }
 
 class _AddPeopleSheet extends StatefulWidget {
-  const _AddPeopleSheet({required this.collections, required this.selected});
+  const _AddPeopleSheet({
+    required this.collections,
+    required this.selected,
+    required this.lookupPublicKey,
+  });
 
   final List<Collection> collections;
   final List<UserSuggestion> selected;
+  final Future<PublicKeys?> Function(String) lookupPublicKey;
 
   @override
   State<_AddPeopleSheet> createState() => _AddPeopleSheetState();
@@ -169,6 +189,7 @@ class _AddPeopleSheetState extends State<_AddPeopleSheet> {
                     context,
                     self: false,
                     email: suggestion.email,
+                    lookupPublicKey: widget.lookupPublicKey,
                   ),
                 ),
                 _EmailField(
@@ -199,6 +220,7 @@ class _AddPeopleSheetState extends State<_AddPeopleSheet> {
                     contacts: availableContacts,
                     scrollController: _contactsScrollController,
                     onToggle: _toggleSuggestion,
+                    lookupPublicKey: widget.lookupPublicKey,
                   ),
                 ],
               ],
@@ -247,7 +269,7 @@ class _AddPeopleSheetState extends State<_AddPeopleSheet> {
     }
     setState(() => _emailHasNoAccount = false);
     try {
-      final publicKey = await UserService.instance.getPublicKey(email);
+      final publicKey = await widget.lookupPublicKey(email);
       if (!mounted) {
         return;
       }
@@ -484,6 +506,7 @@ class _ContactSuggestions extends StatefulWidget {
     required this.contacts,
     required this.scrollController,
     required this.onToggle,
+    required this.lookupPublicKey,
   });
 
   static double rowExtent(BuildContext context) {
@@ -501,6 +524,7 @@ class _ContactSuggestions extends StatefulWidget {
   final List<UserSuggestion> contacts;
   final ScrollController scrollController;
   final ValueChanged<UserSuggestion> onToggle;
+  final Future<PublicKeys?> Function(String) lookupPublicKey;
 
   @override
   State<_ContactSuggestions> createState() => _ContactSuggestionsState();
@@ -580,6 +604,7 @@ class _ContactSuggestionsState extends State<_ContactSuggestions> {
                           context,
                           self: false,
                           email: contact.email,
+                          lookupPublicKey: widget.lookupPublicKey,
                         ),
                       ),
                     );

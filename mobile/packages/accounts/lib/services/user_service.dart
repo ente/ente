@@ -305,7 +305,7 @@ class UserService {
         return;
       } else {
         Widget page;
-        if (_config.getEncryptedToken() != null) {
+        if (_config.hasEncryptedToken()) {
           await unlockAccount(
             userPassword,
             _config.getKeyAttributes()!,
@@ -378,7 +378,7 @@ class UserService {
         page = TwoFactorAuthenticationPage(twoFASessionID);
       } else {
         await _saveConfiguration(response.toMap());
-        if (_config.getEncryptedToken() != null) {
+        if (_config.hasEncryptedToken()) {
           if (isResettingPasswordScreen) {
             page = RecoveryPage(_config, _homePage);
           } else {
@@ -548,9 +548,8 @@ class UserService {
           id: _config.getUserID()!,
           keyAttributes: accountsKeyAttributes(attributes.toMap()),
           encryptedToken: _config.getEncryptedToken(),
-          token: _config.getEncryptedToken() == null
-              ? _config.getToken()
-              : null,
+          pqEncryptedToken: _config.getPqEncryptedToken(),
+          token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         password: password,
         keyEncryptionKey: keyEncryptionKey,
@@ -609,7 +608,7 @@ class UserService {
       );
     } else {
       await _saveConfiguration(response.toMap());
-      if (_config.getEncryptedToken() != null) {
+      if (_config.hasEncryptedToken()) {
         await unlockAccount(
           userPassword,
           _config.getKeyAttributes()!,
@@ -665,9 +664,8 @@ class UserService {
             _config.getKeyAttributes()!.toMap(),
           ),
           encryptedToken: _config.getEncryptedToken(),
-          token: _config.getEncryptedToken() == null
-              ? _config.getToken()
-              : null,
+          pqEncryptedToken: _config.getPqEncryptedToken(),
+          token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         recoveryKey: recoveryKey,
       ),
@@ -944,15 +942,20 @@ class UserService {
 
   Future<void> _saveConfiguration(Map responseData) async {
     await _config.setUserID(responseData["id"]);
-    if (responseData["encryptedToken"] != null) {
-      await _config.setEncryptedToken(responseData["encryptedToken"]);
+    final isSignUp =
+        responseData["encryptedToken"] == null &&
+        responseData["pqEncryptedToken"] == null;
+    if (isSignUp) {
+      await _config.setToken(responseData["token"]);
+    } else {
+      await _config.setEncryptedToken(
+        responseData["encryptedToken"],
+        responseData["pqEncryptedToken"],
+      );
       await _config.setKeyAttributes(
         KeyAttributes.fromMap(responseData["keyAttributes"]),
       );
-    } else {
-      await _config.setToken(responseData["token"]);
     }
-    final isSignUp = responseData["encryptedToken"] == null;
     unawaited(autoAttributeSource(isSignUp: isSignUp));
   }
 

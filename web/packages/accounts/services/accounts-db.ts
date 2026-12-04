@@ -21,6 +21,7 @@ export interface PartialLocalUser {
     email?: string;
     token?: string;
     encryptedToken?: string;
+    pqEncryptedToken?: string;
     isTwoFactorEnabled?: boolean;
     twoFactorSessionID?: string;
     passkeySessionID?: string;
@@ -31,6 +32,7 @@ const PartialLocalUser = z.object({
     email: z.string().nullish().transform(nullToUndefined),
     token: z.string().nullish().transform(nullToUndefined),
     encryptedToken: z.string().nullish().transform(nullToUndefined),
+    pqEncryptedToken: z.string().nullish().transform(nullToUndefined),
     isTwoFactorEnabled: z.boolean().nullish().transform(nullToUndefined),
     twoFactorSessionID: z.string().nullish().transform(nullToUndefined),
     passkeySessionID: z.string().nullish().transform(nullToUndefined),
@@ -84,12 +86,6 @@ export const savedKeyAttributes = (): KeyAttributes | undefined => {
 
 export const saveKeyAttributes = (keyAttributes: KeyAttributes) =>
     localStorage.setItem("keyAttributes", JSON.stringify(keyAttributes));
-
-export const savedPqKeyAttributes = () =>
-    localStorage.getItem("pqKeyAttributes") ?? undefined;
-
-export const savePqKeyAttributes = (pqKeyAttributes: string) =>
-    localStorage.setItem("pqKeyAttributes", pqKeyAttributes);
 
 // Unlike the "keyAttributes" entry, which can get overwritten by locally
 // generated interactive key attributes, the "originalKeyAttributes" entry

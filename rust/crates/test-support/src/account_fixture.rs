@@ -145,6 +145,7 @@ async fn signup_without_srp(
         recovery_key_decryption_nonce: Some(b64::encode(
             encrypted_recovery_with_master.nonce.as_bytes(),
         )),
+        pq_key_attributes: None,
     };
     client
         .set_user_key_attributes(key_attributes.clone())

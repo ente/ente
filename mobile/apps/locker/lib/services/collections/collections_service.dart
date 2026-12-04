@@ -756,11 +756,13 @@ class CollectionService {
     return collectionKey;
   }
 
-  SealedCollectionKey sealCollectionKeyFor(
+  Future<SealedCollectionKey> sealCollectionKeyFor(
     int collectionID,
     PublicKeys recipient,
-  ) {
-    final collection = _collectionIDToCollections[collectionID]!;
+  ) async {
+    final collection = await _apiClient.withEncryptedName(
+      _collectionIDToCollections[collectionID]!,
+    );
     return sealCollectionKey(
       session: authenticatedSession(),
       collectionId: collectionID,
@@ -840,8 +842,10 @@ class CollectionService {
     return suggestions;
   }
 
-  Uint8List shareableCollectionKey(int collectionID) {
-    final collection = _collectionIDToCollections[collectionID]!;
+  Future<Uint8List> shareableCollectionKey(int collectionID) async {
+    final collection = await _apiClient.withEncryptedName(
+      _collectionIDToCollections[collectionID]!,
+    );
     final collectionKey = CryptoHelper.instance.getCollectionKey(collection);
     ensureCollectionKeyShareable(
       session: authenticatedSession(),
@@ -853,11 +857,13 @@ class CollectionService {
     return collectionKey;
   }
 
-  String getPublicUrl(Collection c) {
+  Future<String> getPublicUrl(Collection c) async {
     final PublicURL url = c.publicURLs.firstOrNull!;
     final Uri publicUrl = Uri.parse(url.url);
 
-    final String collectionKey = Base58Encode(shareableCollectionKey(c.id));
+    final String collectionKey = Base58Encode(
+      await shareableCollectionKey(c.id),
+    );
     final String urlValue = "${publicUrl.toString()}#$collectionKey";
     return urlValue;
   }

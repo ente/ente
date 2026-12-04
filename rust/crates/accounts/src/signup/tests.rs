@@ -198,7 +198,7 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
         .await;
 
     let verify_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({
             "email": email,
             "ott": "123456",

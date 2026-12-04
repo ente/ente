@@ -106,7 +106,7 @@ pub async fn login(args: LoginArgs, options: &Options) -> Result<(State, usize)>
                 "authenticated identity does not match the saved account"
             );
         }
-        let (mut identity, session) = saved_keys(&mut authenticated)?;
+        let (identity, session) = saved_keys(&mut authenticated)?;
         let index = if let Some(index) = existing {
             ensure!(
                 expected.is_some() || args.name.is_none(),
@@ -114,7 +114,6 @@ pub async fn login(args: LoginArgs, options: &Options) -> Result<(State, usize)>
             );
             let account = &mut vault.state.accounts[index];
             account.email = email;
-            identity.pq_key_attributes = account.identity.pq_key_attributes.take();
             account.identity = identity;
             if let Some(previous) = account.sessions.insert(app, session) {
                 previous_sessions.push((app, previous));
@@ -226,7 +225,7 @@ pub(crate) fn saved_keys(
             master_key: std::mem::take(&mut authenticated.secrets.master_key),
             recovery_key: auth::recovery_key_from_mnemonic_or_hex(&recovery_key)?.into_vec(),
             secret_key: std::mem::take(&mut authenticated.secrets.secret_key),
-            pq_key_attributes: None,
+            pq_key_attributes: authenticated.key_attributes.pq_key_attributes.take(),
         },
         StoredSession {
             token: std::mem::take(&mut authenticated.secrets.token),

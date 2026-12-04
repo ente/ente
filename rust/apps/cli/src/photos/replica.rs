@@ -229,9 +229,6 @@ impl<'a> Replica<'a> {
     }
 
     pub async fn sync_collections(&mut self, session: &Session) -> Result<()> {
-        if let Some(saved) = ente_accounts::pq::request_pq_key(session).await? {
-            crate::vault::Vault::save_pq_key(&session.master_key, &saved)?;
-        }
         let page = ente_collections::client::diff(session, self.collections_cursor()?.unwrap_or(0))
             .await?;
         let mut changes = Vec::with_capacity(page.collections.len());

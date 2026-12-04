@@ -1,12 +1,12 @@
 import { createAuthenticatedSessionCache } from "ente-accounts/services/authenticated-session";
-import { loadPqKey, openSession, requestPqKey } from "ente-locker-wasm";
+import { openSession, requestPqKey } from "ente-locker-wasm";
 import { masterKeyFromSession } from "./account-keys";
 
 const sessions = createAuthenticatedSessionCache(
     openSession,
     masterKeyFromSession,
     undefined,
-    { load: loadPqKey, request: requestPqKey },
+    requestPqKey,
 );
 
 export const openAuthenticatedSession = sessions.open;

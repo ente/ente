@@ -3,8 +3,8 @@ import "package:locker/services/collections/collections_service.dart";
 import "package:locker/services/files/links/links_client.dart";
 import "package:locker/services/files/links/models/shareable_link.dart";
 import "package:locker/services/files/sync/models/file.dart";
-import "package:locker/src/rust/third_party/ente_frb_lib/collections.dart";
 import "package:locker/src/rust/third_party/ente_frb_lib/locker.dart";
+import "package:locker/src/rust/third_party/ente_frb_lib/session.dart";
 
 class LinksService {
   LinksService._();

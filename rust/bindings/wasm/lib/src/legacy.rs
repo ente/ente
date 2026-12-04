@@ -311,9 +311,10 @@ pub async fn legacy_reject_recovery(
 pub async fn legacy_change_password(
     session: &Session,
     recovery_id: String,
+    user_id: i64,
     new_password: String,
 ) -> Result<(), Error> {
-    ente_legacy::change_password(session.inner(), &recovery_id, &new_password)
+    ente_legacy::change_password(session.inner(), &recovery_id, user_id, &new_password)
         .await
         .map_err(Into::into)
 }

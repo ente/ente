@@ -190,8 +190,9 @@ class CollectionActions {
   Future<AddEmailToCollectionResult> addEmailsToCollections(
     List<Collection> collections,
     Set<String> emails,
-    CollectionParticipantRole role,
-  ) async {
+    CollectionParticipantRole role, {
+    Map<String, PublicKeys> lookedUpKeys = const {},
+  }) async {
     final ownEmail = Configuration.instance.getEmail()?.trim().toLowerCase();
     for (final email in emails) {
       if (!isValidEmail(email)) {
@@ -208,9 +209,14 @@ class CollectionActions {
       }
     }
 
+    final publicKeys = <String, PublicKeys>{};
     try {
-      final keys = await UserService.instance.getPublicKeys(emails);
-      final publicKeys = <String, PublicKeys>{};
+      final keys = {
+        ...await UserService.instance.getPublicKeys(
+          emails.where((email) => !lookedUpKeys.containsKey(email)),
+        ),
+        for (final email in emails) email: ?lookedUpKeys[email],
+      };
       for (final entry in keys.entries) {
         final publicKey = entry.value;
         if (publicKey == null || publicKey.publicKey.isEmpty) {
@@ -243,7 +249,12 @@ class CollectionActions {
         for (final collection in collections) {
           for (final email in emails) {
             if (!collectionNeedsShare(collection, email)) continue;
-            final result = await addEmailToCollection(collection, email, role);
+            final result = await addEmailToCollection(
+              collection,
+              email,
+              role,
+              publicKey: publicKeys[email],
+            );
             if (!result.succeeded) firstFailure ??= result;
           }
         }
@@ -263,8 +274,9 @@ class CollectionActions {
   Future<AddEmailToCollectionResult> addEmailToCollection(
     Collection collection,
     String email,
-    CollectionParticipantRole role,
-  ) async {
+    CollectionParticipantRole role, {
+    PublicKeys? publicKey,
+  }) async {
     if (!isValidEmail(email)) {
       return AddEmailToCollectionResult.failure(
         failure: AddEmailToCollectionFailure.invalidEmail,
@@ -276,9 +288,8 @@ class CollectionActions {
         email: email,
       );
     }
-    PublicKeys? publicKey;
     try {
-      publicKey = await UserService.instance.getPublicKey(email);
+      publicKey ??= await UserService.instance.getPublicKey(email);
     } catch (e) {
       logger.severe("Failed to get public key", e);
       return AddEmailToCollectionResult.failure(

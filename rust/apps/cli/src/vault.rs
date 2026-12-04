@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail, ensure};
 use ente_core::{
     b64,
     crypto::{Key, blob},
+    pq,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -73,7 +74,8 @@ pub struct AccountKeys {
     pub recovery_key: Vec<u8>,
     pub secret_key: Vec<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pq_key_attributes: Option<String>,
+    #[zeroize(skip)]
+    pub pq_key_attributes: Option<pq::KeyAttributes>,
 }
 
 #[derive(Serialize, Deserialize, ZeroizeOnDrop)]
@@ -104,11 +106,11 @@ impl Vault {
         })
     }
 
-    pub fn save_pq_key(master_key: &Key, saved: &str) -> Result<()> {
+    pub fn save_pq_key(master_key: &Key, saved: pq::KeyAttributes) -> Result<()> {
         let mut vault = Self::open()?;
         for account in &mut vault.state.accounts {
             if account.identity.master_key == master_key.as_bytes() {
-                account.identity.pq_key_attributes = Some(saved.into());
+                account.identity.pq_key_attributes = Some(saved.clone());
             }
         }
         vault.save()

@@ -65,11 +65,9 @@ const saveQueryCredentialsAndNavigateTo = async (
         ),
     );
 
-    const { id, keyAttributes, encryptedToken } = decodedResponse;
-
-    await resetSavedLocalUserTokens(id, encryptedToken);
+    await resetSavedLocalUserTokens(decodedResponse);
     updateSavedLocalUser({ passkeySessionID: undefined });
-    saveKeyAttributes(keyAttributes);
+    saveKeyAttributes(decodedResponse.keyAttributes);
 
     return unstashRedirect() ?? "/credentials";
 };

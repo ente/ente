@@ -38,10 +38,9 @@ vi.mock("ente-accounts/services/user", () => ({
     ensureSavedKeyAttributes: () => keyAttributes,
 }));
 vi.mock("ente-accounts/services/accounts-db", () => ({
-    savedPqKeyAttributes: () => undefined,
+    saveKeyAttributes: vi.fn(),
 }));
 vi.mock("ente-locker-wasm", () => ({
-    loadPqKey: vi.fn(),
     requestPqKey: vi.fn(),
     generateKey,
     openSession: openLocker,

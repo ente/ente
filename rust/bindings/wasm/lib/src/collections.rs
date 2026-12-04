@@ -12,8 +12,6 @@ pub enum Error {
     #[error(transparent)]
     Collections(#[from] ente_collections::Error),
     #[error(transparent)]
-    Accounts(#[from] ente_accounts::Error),
-    #[error(transparent)]
     Input(#[from] tsify::Error),
     #[error(transparent)]
     Serde(#[from] swb::Error),
@@ -33,24 +31,6 @@ impl From<Error> for JsValue {
         )
         .then_some("CollectionKeyNotShareable");
         crate::js_error(&error, name)
-    }
-}
-
-#[wasm_bindgen(js_name = loadPqKey)]
-pub fn load_pq_key(session: &Session, saved: &str) -> Result<(), Error> {
-    Ok(ente_accounts::pq::load_pq_key(session.inner(), saved)?)
-}
-
-#[wasm_bindgen(js_name = requestPqKey)]
-pub async fn request_pq_key(session: &Session) -> Result<Option<String>, Error> {
-    Ok(ente_accounts::pq::request_pq_key(session.inner()).await?)
-}
-
-#[wasm_bindgen]
-impl Session {
-    #[wasm_bindgen(getter, js_name = acceptsPq)]
-    pub fn accepts_pq(&self) -> bool {
-        self.inner().accepts_pq()
     }
 }
 

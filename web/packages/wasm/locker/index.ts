@@ -21,9 +21,6 @@ export const openSession = async (input: OpenSessionInput): Promise<Session> =>
 export const recoveryKeyMnemonic = async (session: Session) =>
     (await wasm()).authRecoveryKeyMnemonic(session);
 
-export const loadPqKey = async (session: Session, saved: string) =>
-    (await wasm()).loadPqKey(session, saved);
-
 export const requestPqKey = async (session: Session) =>
     (await wasm()).requestPqKey(session);
 

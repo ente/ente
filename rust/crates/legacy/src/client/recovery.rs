@@ -74,15 +74,12 @@ pub async fn approve_recovery(
     .await
 }
 
-pub async fn recovery_bundle(session: &Session, recovery_id: &str) -> Result<LegacyRecoveryBundle> {
+pub async fn recovery_bundle(
+    session: &Session,
+    recovery_id: &str,
+    user_id: i64,
+) -> Result<LegacyRecoveryBundle> {
     let response = recovery_info(session, recovery_id).await?;
-    let owner_id = super::info(session)
-        .await?
-        .others_recovery_session
-        .iter()
-        .find(|recovery| recovery.id == recovery_id)
-        .map(|recovery| recovery.user.id)
-        .ok_or_else(|| Error::InvalidInput("recovery session not found".into()))?;
     let recovery_key = Key::try_from_slice(&session.open_sealed(
         pq::SealedCopy {
             classical: response.encrypted_key.as_deref(),
@@ -90,7 +87,7 @@ pub async fn recovery_bundle(session: &Session, recovery_id: &str) -> Result<Leg
             pq_wrapped: response.pq_wrapped_encrypted_key.as_deref(),
         },
         pq::RECOVERY_KEY,
-        &pq::aad(owner_id),
+        &pq::aad(user_id),
     )?)?;
 
     Ok(LegacyRecoveryBundle {
@@ -102,9 +99,10 @@ pub async fn recovery_bundle(session: &Session, recovery_id: &str) -> Result<Leg
 pub async fn change_password(
     session: &Session,
     recovery_id: &str,
+    user_id: i64,
     new_password: &str,
 ) -> Result<()> {
-    let bundle = recovery_bundle(session, recovery_id).await?;
+    let bundle = recovery_bundle(session, recovery_id, user_id).await?;
     let target_master_key =
         decrypt_master_key_with_recovery_key(&bundle.user_key_attributes, &bundle.recovery_key)?;
     let (updated_key_attrs, login_key) = auth::generate_key_attributes_for_new_password(

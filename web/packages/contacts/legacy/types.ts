@@ -90,6 +90,7 @@ export interface LegacyModule<Session> {
     changePassword: (
         session: Session,
         recoveryID: string,
+        userID: number,
         newPassword: string,
     ) => Promise<void>;
 }

@@ -55,7 +55,7 @@ class VerifyIdentitySheet extends StatefulWidget {
 }
 
 class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
-  late final _verificationIDs = _getVerificationIDs();
+  late final _verificationID = _getVerificationID();
 
   @override
   Widget build(BuildContext context) {
@@ -68,12 +68,12 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
         ? context.strings.someoneSharingAlbumsWithYouShouldSeeTheSameId
         : context.strings.howToViewShareeVerificationID;
 
-    return FutureBuilder<({String id, String classicalID})>(
-      future: _verificationIDs,
+    return FutureBuilder<String>(
+      future: _verificationID,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          final verificationIDs = snapshot.data!;
-          if (verificationIDs.id.isEmpty) {
+          final verificationID = snapshot.data!;
+          if (verificationID.isEmpty) {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -100,25 +100,8 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
                   style: textStyle.small.copyWith(color: colorScheme.textMuted),
                 ),
                 const SizedBox(height: 20),
-                _verificationIDWidget(context, verificationIDs.id),
+                _verificationIDWidget(context, verificationID),
                 const SizedBox(height: 20),
-                if (verificationIDs.classicalID != verificationIDs.id) ...[
-                  Text(
-                    context.strings.onOlderApps,
-                    style: textStyle.mini.copyWith(
-                      color: colorScheme.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    verificationIDs.classicalID,
-                    style: textStyle.mini.copyWith(
-                      color: colorScheme.textMuted,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
                 Text(
                   bottomText,
                   style: textStyle.small.copyWith(color: colorScheme.textMuted),
@@ -141,22 +124,14 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
     );
   }
 
-  Future<({String id, String classicalID})> _getVerificationIDs() async {
-    final config = widget.config;
-    if (widget.self) {
-      return (
-        id: config.ownVerificationId(),
-        classicalID: config.verificationId(
-          config.getKeyAttributes()!.publicKey,
-        ),
-      );
-    }
+  Future<String> _getVerificationID() async {
+    if (widget.self) return widget.config.ownVerificationId();
     final lookup = widget.lookupPublicKey ?? UserService.instance.getPublicKey;
     final keys = await lookup(widget.email);
-    if (keys == null) return (id: "", classicalID: "");
-    return (
-      id: config.verificationId(keys.publicKey, pqPublicKey: keys.pqPublicKey),
-      classicalID: config.verificationId(keys.publicKey),
+    if (keys == null) return "";
+    return widget.config.verificationId(
+      keys.publicKey,
+      pqPublicKey: keys.pqPublicKey,
     );
   }
 

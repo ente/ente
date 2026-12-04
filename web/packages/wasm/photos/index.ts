@@ -111,9 +111,6 @@ export const contactsGetProfilePicture = async (
         contactID,
     );
 
-export const loadPqKey = async (session: Session, saved: string) =>
-    (await wasm()).loadPqKey(session, saved);
-
 export const requestPqKey = async (session: Session) =>
     (await wasm()).requestPqKey(session);
 

@@ -46,6 +46,7 @@ abstract interface class LegacyApi {
 
   Future<void> changePassword({
     required String recoveryId,
+    required int userId,
     required String newPassword,
   });
 

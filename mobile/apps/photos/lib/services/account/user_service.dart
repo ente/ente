@@ -353,7 +353,7 @@ class UserService {
           (route) => route.isFirst,
         );
       } else {
-        if (Configuration.instance.getEncryptedToken() != null) {
+        if (Configuration.instance.hasEncryptedToken()) {
           await unlockAccount(
             userPassword,
             Configuration.instance.getKeyAttributes()!,
@@ -413,7 +413,7 @@ class UserService {
         page = TwoFactorAuthenticationPage(twoFASessionID);
       } else {
         await _saveConfiguration(response.toMap());
-        if (Configuration.instance.getEncryptedToken() != null) {
+        if (Configuration.instance.hasEncryptedToken()) {
           if (isResettingPasswordScreen) {
             page = RecoveryPage(isForgotPassword: isForgotPassword);
           } else {
@@ -569,9 +569,8 @@ class UserService {
           id: _config.getUserID()!,
           keyAttributes: accountsKeyAttributes(attributes.toMap()),
           encryptedToken: _config.getEncryptedToken(),
-          token: _config.getEncryptedToken() == null
-              ? _config.getToken()
-              : null,
+          pqEncryptedToken: _config.getPqEncryptedToken(),
+          token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         password: password,
         keyEncryptionKey: keyEncryptionKey,
@@ -629,7 +628,7 @@ class UserService {
       );
     } else {
       await _saveConfiguration(response.toMap());
-      if (Configuration.instance.getEncryptedToken() != null) {
+      if (Configuration.instance.hasEncryptedToken()) {
         await unlockAccount(
           userPassword,
           Configuration.instance.getKeyAttributes()!,
@@ -690,9 +689,8 @@ class UserService {
             _config.getKeyAttributes()!.toMap(),
           ),
           encryptedToken: _config.getEncryptedToken(),
-          token: _config.getEncryptedToken() == null
-              ? _config.getToken()
-              : null,
+          pqEncryptedToken: _config.getPqEncryptedToken(),
+          token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         recoveryKey: recoveryKey,
       ),
@@ -1105,17 +1103,20 @@ class UserService {
 
   Future<void> _saveConfiguration(Map responseData) async {
     await Configuration.instance.setUserID(responseData["id"]);
-    if (responseData["encryptedToken"] != null) {
+    final isSignUp =
+        responseData["encryptedToken"] == null &&
+        responseData["pqEncryptedToken"] == null;
+    if (isSignUp) {
+      await Configuration.instance.setToken(responseData["token"]);
+    } else {
       await Configuration.instance.setEncryptedToken(
         responseData["encryptedToken"],
+        responseData["pqEncryptedToken"],
       );
       await Configuration.instance.setKeyAttributes(
         KeyAttributes.fromMap(responseData["keyAttributes"]),
       );
-    } else {
-      await Configuration.instance.setToken(responseData["token"]);
     }
-    final isSignUp = responseData["encryptedToken"] == null;
     unawaited(installSourceService.autoAttributeSource(isSignUp: isSignUp));
 
     // Initialize shared feed cutoff at login; feed path keeps the same fallback.

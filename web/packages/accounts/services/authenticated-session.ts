@@ -1,8 +1,12 @@
 import { clientPackageName, desktopAppVersion, isDesktop } from "ente-base/app";
 import { apiOrigin } from "ente-base/origins";
 import { savedAuthToken } from "ente-base/token";
-import { savedPqKeyAttributes, savePqKeyAttributes } from "./accounts-db";
-import { ensureLocalUser, ensureSavedKeyAttributes } from "./user";
+import { saveKeyAttributes } from "./accounts-db";
+import {
+    ensureLocalUser,
+    ensureSavedKeyAttributes,
+    type KeyAttributes,
+} from "./user";
 
 interface Session {
     free(): void;
@@ -14,7 +18,7 @@ interface SessionInput {
     authToken: string;
     userID: number;
     masterKeyB64: string;
-    keyAttributes: ReturnType<typeof ensureSavedKeyAttributes>;
+    keyAttributes: KeyAttributes;
     clientPackage: string;
     clientVersion: string | undefined;
 }
@@ -23,10 +27,7 @@ export const createAuthenticatedSessionCache = <T extends Session>(
     openSession: (input: SessionInput) => Promise<T>,
     masterKeyFromSession: () => Promise<string | undefined>,
     onOpen?: (session: T) => void,
-    pqKey?: {
-        load: (session: T, saved: string) => Promise<void>;
-        request: (session: T) => Promise<string | undefined>;
-    },
+    requestPqKey?: (session: T) => Promise<KeyAttributes["pqKeyAttributes"]>,
 ) => {
     let current: { key: string; opening: Promise<T> } | undefined;
     let generation = 0;
@@ -51,7 +52,7 @@ export const createAuthenticatedSessionCache = <T extends Session>(
                     throw new Error("Authenticated session was cleared");
                 }
                 if (!masterKey) throw new Error("Missing current master key");
-                const session = await openSession({
+                return openSession({
                     baseUrl,
                     authToken,
                     userID,
@@ -60,11 +61,6 @@ export const createAuthenticatedSessionCache = <T extends Session>(
                     clientPackage: clientPackageName,
                     clientVersion: isDesktop ? desktopAppVersion : undefined,
                 });
-                const pqKeyAttributes = pqKey && savedPqKeyAttributes();
-                if (pqKeyAttributes) {
-                    await pqKey.load(session, pqKeyAttributes);
-                }
-                return session;
             })()
                 .then((session) => {
                     if (current?.opening !== opening) {
@@ -103,12 +99,17 @@ export const createAuthenticatedSessionCache = <T extends Session>(
 
     const ensureForSync = async () => {
         const session = await ensure();
-        const startedGeneration = generation;
-        const pqKeyAttributes = await pqKey?.request(session);
-        if (startedGeneration !== generation) {
+        const entry = current;
+        const pqKeyAttributes = await requestPqKey?.(session);
+        if (current !== entry) {
             throw new Error("Authenticated session was cleared");
         }
-        if (pqKeyAttributes) savePqKeyAttributes(pqKeyAttributes);
+        if (pqKeyAttributes) {
+            saveKeyAttributes({
+                ...ensureSavedKeyAttributes(),
+                pqKeyAttributes,
+            });
+        }
         return session;
     };
 

@@ -5,7 +5,6 @@ import type { RemotePullOpts } from "@/components/gallery";
 import { PublicLinkField } from "@/components/share/PublicLinkField";
 import { sidebarStyles, sidebarTheme } from "@/components/sidebar/theme";
 import { usePublicLinkURL } from "@/components/utils/use-public-link-url";
-import { ensureAuthenticatedSession } from "@/services/authenticated-session";
 import { avatarTextColor } from "@/services/avatar";
 import AddIcon from "@mui/icons-material/Add";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
@@ -965,12 +964,7 @@ const AddParticipant: React.FC<AddParticipantProps> = ({
 
         for (const email of emails) {
             try {
-                await shareCollection(
-                    await ensureAuthenticatedSession(),
-                    collection,
-                    email,
-                    role,
-                );
+                await shareCollection(collection, email, role);
             } catch (e) {
                 if (isHTTPErrorWithStatus(e, 402)) {
                     setEmailFieldError(t("sharing_disabled_for_free_accounts"));
@@ -1563,12 +1557,7 @@ const ManageParticipant: React.FC<ManageParticipantProps> = ({
         selectedEmail: string,
         newRole: CollectionNewParticipantRole,
     ) => {
-        await shareCollection(
-            await ensureAuthenticatedSession(),
-            collection,
-            selectedEmail,
-            newRole,
-        );
+        await shareCollection(collection, selectedEmail, newRole);
         participant!.role = newRole;
         await onRemotePull({ silent: true });
     };
@@ -1771,11 +1760,10 @@ const EnablePublicShareOptions: React.FC<EnablePublicShareOptionsProps> = ({
 
         void (async () => {
             try {
-                const publicURL = await createPublicURL(
-                    await ensureAuthenticatedSession(),
-                    collection,
-                    { enableJoin: false, ...attributes },
-                );
+                const publicURL = await createPublicURL(collection, {
+                    enableJoin: false,
+                    ...attributes,
+                });
                 setPending("");
                 setPublicURL(publicURL);
                 void onRemotePull({ silent: true });

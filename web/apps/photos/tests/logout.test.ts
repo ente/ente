@@ -31,7 +31,6 @@ vi.mock("ente-base/log", () => ({
 }));
 vi.mock("ente-photos-wasm", () => ({
     generateKey,
-    loadPqKey: vi.fn(),
     openSession,
     requestPqKey: vi.fn(),
 }));

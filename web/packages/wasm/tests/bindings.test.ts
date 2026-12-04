@@ -162,15 +162,21 @@ test("Photos seals an album key only when it opens the album's name", async () =
     }
 });
 
-test("Photos gets its PQ key once and reopens it from the saved value", async () => {
+test("Photos gets its PQ key once and reopens it from the key attributes", async () => {
     const masterKey = await generateKey();
     const input = await sessionKeyAttributes(masterKey);
-    const open = () =>
+    const open = (
+        pqKeyAttributes?: Awaited<ReturnType<typeof photos.requestPqKey>>,
+    ) =>
         photos.openSession({
             baseUrl: "http://localhost",
             authToken: "test-token",
             masterKeyB64: masterKey,
-            ...input,
+            userID: input.userID,
+            keyAttributes: {
+                ...input.keyAttributes,
+                ...(pqKeyAttributes && { pqKeyAttributes }),
+            },
         });
     let museumHasPqKeys = false;
     mockFetch(async (request) => {
@@ -181,7 +187,7 @@ test("Photos gets its PQ key once and reopens it from the saved value", async ()
     });
     const beforeMuseumUpdate = await open();
     const session = await open();
-    const relaunched = await open();
+    let relaunched: Awaited<ReturnType<typeof open>> | undefined;
     try {
         expect(await photos.requestPqKey(beforeMuseumUpdate)).toBeUndefined();
         museumHasPqKeys = true;
@@ -191,7 +197,7 @@ test("Photos gets its PQ key once and reopens it from the saved value", async ()
         expect(session.acceptsPq).toBe(true);
 
         vi.unstubAllGlobals();
-        await photos.loadPqKey(relaunched, saved!);
+        relaunched = await open(saved);
         const key = await generateKey();
         const sealed = await photos.sealCollectionKeyForSelf(session, 9, key);
         expect(sealed.encryptedKey).toBeDefined();
@@ -205,7 +211,7 @@ test("Photos gets its PQ key once and reopens it from the saved value", async ()
     } finally {
         beforeMuseumUpdate.free();
         session.free();
-        relaunched.free();
+        relaunched?.free();
     }
 });
 
