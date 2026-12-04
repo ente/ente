@@ -259,9 +259,12 @@ impl MlDb {
         Ok(faces)
     }
 
-    pub(crate) fn for_each_face_id(&self, mut visit: impl FnMut(i64, String)) -> Result<()> {
-        self.read_each("SELECT file_id, face_id FROM faces", (), |row| {
-            visit(row.get(0)?, row.get(1)?);
+    pub(crate) fn for_each_face_id_and_score(
+        &self,
+        mut visit: impl FnMut(i64, String, f64),
+    ) -> Result<()> {
+        self.read_each("SELECT file_id, face_id, score FROM faces", (), |row| {
+            visit(row.get(0)?, row.get(1)?, row.get(2)?);
             Ok(())
         })
     }
