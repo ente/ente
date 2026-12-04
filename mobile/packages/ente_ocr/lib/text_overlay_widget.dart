@@ -1,8 +1,8 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:ente_ui/ocr/text_detection.dart' show CharacterBox, TextBlock;
-import 'package:ente_ui/ocr/text_reading_order.dart';
+import 'package:ente_ocr/text_detection.dart' show CharacterBox, TextBlock;
+import 'package:ente_ocr/text_reading_order.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';

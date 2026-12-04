@@ -1,4 +1,4 @@
-export "package:ente_ui/ocr/text_detection.dart";
+export "package:ente_ocr/text_detection.dart";
 
 enum OcrModelComponent { detector, recognizer }
 
