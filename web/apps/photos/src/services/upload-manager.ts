@@ -702,7 +702,7 @@ const tryParseMetadataItem = async (
     const metadata =
         extension == "json"
             ? await tryParseTakeoutMetadataJSON(uploadItem!)
-            : extension == "xmp" && settingsSnapshot().isInternalUser
+            : extension == "xmp"
               ? await tryParseXMPSidecar(uploadItem!)
               : undefined;
     if (!metadata) return undefined;

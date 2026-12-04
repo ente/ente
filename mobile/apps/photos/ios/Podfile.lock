@@ -452,7 +452,7 @@ SPEC CHECKSUMS:
   ente_mail: f0569c7ea17e8324ef28f36a93c49fa1f3de724f
   ente_notification_uniffi: 51004b2f6928f8fa748c870298e3788b046ae59e
   ente_panorama_viewer: 16357cfb314c3f3f6abc0374ce17bfe371e528c2
-  ente_photos_frb: c693c36243f0f65df25e7674552879cc74588fea
+  ente_photos_frb: 065eb421e6f92f33b175fcab58f819e27e333df4
   ente_photos_platform: 08757c7e4977863732f75ce0f85cc6144600e3d2
   ente_qr: 86beaf5d2644705db9b565b32dd8b82c05fb36af
   ente_screen_brightness: 7dd13c361508ee6098a2578908ebf35e9f567e28

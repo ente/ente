@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ente_auth/models/authenticator/auth_entity.dart';
 import 'package:ente_auth/models/authenticator/local_auth_entity.dart';
+import 'package:ente_auth/src/rust/api/sync_api.dart';
 import 'package:ente_auth/utils/directory_utils.dart';
 import 'package:ente_base/ente_base.dart';
 import 'package:flutter/foundation.dart';
@@ -103,22 +103,22 @@ class AuthenticatorDB extends EnteBaseDatabase {
     final db = await database;
     final batch = db.batch();
     for (final entity in authEntities) {
-      batch.rawInsert(
-        '''
-        INSERT OR REPLACE INTO $entityTable
-          (_generatedID, id, encryptedData, header, createdAt, updatedAt, shouldSync)
-        VALUES ((SELECT _generatedID FROM $entityTable WHERE id = ?),
-                ?, ?, ?, ?, ?, 0)
-      ''',
-        [
-          entity.id,
-          entity.id,
-          entity.encryptedData,
-          entity.header,
-          entity.createdAt,
-          entity.updatedAt,
-        ],
+      final row = {
+        'encryptedData': entity.encryptedData,
+        'header': entity.header,
+        'createdAt': entity.createdAt,
+        'updatedAt': entity.updatedAt,
+      };
+      batch.update(
+        entityTable,
+        row,
+        where: 'id = ? AND shouldSync = 0',
+        whereArgs: [entity.id],
       );
+      batch.insert(entityTable, {
+        'id': entity.id,
+        ...row,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
     }
     await batch.commit(noResult: true);
   }

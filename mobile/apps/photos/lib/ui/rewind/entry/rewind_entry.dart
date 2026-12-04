@@ -43,6 +43,7 @@ class RewindEntry {
     await rewindService.revalidate();
     final story = rewindService.story.value;
     if (story == null || !context.mounted) return;
+    memoriesCacheService.onMemoriesOpened();
     final progress = rewindService.progress;
     final resume = !progress.completed;
     unawaited(rewindService.markOpened());

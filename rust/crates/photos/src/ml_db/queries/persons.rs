@@ -118,39 +118,6 @@ impl MlDb {
         self.read_grouped("SELECT person_id, cluster_id FROM cluster_person", ())
     }
 
-    pub fn get_face_id_to_person_id_for_faces(
-        &self,
-        face_ids: &[String],
-    ) -> Result<HashMap<String, String>> {
-        self.read_chunked_in(
-            r#"
-                SELECT face_id, person_id
-                FROM cluster_person
-                INNER JOIN face_clusters
-                    ON cluster_person.cluster_id = face_clusters.cluster_id
-                WHERE face_id IN ({})
-                "#,
-            face_ids,
-            pair,
-        )
-    }
-
-    pub fn get_cluster_id_to_face_ids_for_person(
-        &self,
-        person_id: &str,
-    ) -> Result<HashMap<String, HashSet<String>>> {
-        self.read_grouped(
-            r#"
-                SELECT face_clusters.cluster_id, face_id
-                FROM cluster_person
-                INNER JOIN face_clusters
-                    ON cluster_person.cluster_id = face_clusters.cluster_id
-                WHERE person_id = ?
-                "#,
-            [person_id],
-        )
-    }
-
     pub fn get_face_ids_for_person(&self, person_id: &str) -> Result<HashSet<String>> {
         self.read_column(
             r#"
@@ -381,9 +348,6 @@ pub(in crate::ml_db) mod tests {
             &cases![
                 "cluster persons": map([("c1", "p1"), ("c2", "p1"), ("c3", "p2")]) =>
                     |db| db.get_cluster_id_to_person_id(),
-                "face persons": map([("1_0", "p1"), ("3_0", "p2")]) =>
-                    |db| db.get_face_id_to_person_id_for_faces(&strings(["1_0", "3_0", "4_0", "7_0"])),
-                "no face persons": map([]) => |db| db.get_face_id_to_person_id_for_faces(&[]),
             ],
         );
         check(
@@ -391,8 +355,6 @@ pub(in crate::ml_db) mod tests {
             &cases![
                 "person clusters": grouped([("p1", &["c1", "c2"]), ("p2", &["c3"])]) =>
                     |db| db.get_person_to_cluster_ids(),
-                "p1 cluster faces": grouped([("c1", &["1_0", "2_0"]), ("c2", &["1_1"])]) =>
-                    |db| db.get_cluster_id_to_face_ids_for_person("p1"),
                 "rejected suggestions": grouped([
                     ("p1", &["c3"]), ("p2", &["c3", "c1"]), ("p3", &["c2"]),
                 ]) => |db| db.get_person_to_rejected_suggestions(),

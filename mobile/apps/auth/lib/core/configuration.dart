@@ -150,6 +150,10 @@ class Configuration extends BaseConfiguration
       recovery.recoveryKeyToMnemonic(recoveryKeyHex: recoveryKeyHex);
 
   @override
+  String verificationId(String publicKey) =>
+      recovery.verificationId(publicKey: publicKey);
+
+  @override
   Future<void> logout({bool autoLogout = false}) async {
     clearAuthenticatedSession();
     await WatchService.clearBeforeLogout();

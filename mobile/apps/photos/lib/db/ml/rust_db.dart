@@ -1,5 +1,3 @@
-import "dart:typed_data" hide Int64List;
-
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import "package:logging/logging.dart";
 import "package:path/path.dart" show join;
@@ -7,23 +5,19 @@ import "package:path_provider/path_provider.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/common/base.dart";
 import "package:photos/db/ml/base.dart";
-import "package:photos/db/ml/clip_vector_db.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/db/ml/ml_exclusive_operation.dart";
 import "package:photos/db/ml/rust_db_model_mappers.dart" as mappers;
-import "package:photos/db/ml/usearch_clip_vector_db.dart";
-import "package:photos/db/ml/usearch_cluster_centroid_vector_db.dart";
 import "package:photos/events/embedding_updated_event.dart";
 import "package:photos/models/ml/clip.dart";
 import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
 import "package:photos/models/ml/ml_versions.dart";
-import "package:photos/models/ml/vector.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/services/authenticated_session.dart";
 import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/services/machine_learning/ml_process_lock.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust;
-import "package:photos/utils/ml_util.dart";
 
 class RustMLDataDB implements IMLDataDB<int> {
   static final Logger _logger = Logger("MLDataDB");
@@ -32,26 +26,14 @@ class RustMLDataDB implements IMLDataDB<int> {
       "cluster_centroid_vector_db_migration_in_progress";
 
   final String _databaseName;
-  final UsearchClipVectorDB _dartClipVectorDB;
-  final UsearchClusterCentroidVectorDB _dartClusterCentroidVectorDB;
 
-  RustMLDataDB._privateConstructor({
-    String databaseName = "ente.ml.db",
-    UsearchClipVectorDB? dartClipVectorDB,
-    UsearchClusterCentroidVectorDB? dartClusterCentroidVectorDB,
-  }) : _databaseName = databaseName,
-       _dartClipVectorDB = dartClipVectorDB ?? UsearchClipVectorDB.instance,
-       _dartClusterCentroidVectorDB =
-           dartClusterCentroidVectorDB ??
-           UsearchClusterCentroidVectorDB.instance;
+  RustMLDataDB._privateConstructor({String databaseName = "ente.ml.db"})
+    : _databaseName = databaseName;
 
   static final RustMLDataDB instance = RustMLDataDB._privateConstructor();
   static final RustMLDataDB localGalleryInstance =
       RustMLDataDB._privateConstructor(
         databaseName: MLDataDB.localGalleryDatabaseName,
-        dartClipVectorDB: UsearchClipVectorDB.localGalleryInstance,
-        dartClusterCentroidVectorDB:
-            UsearchClusterCentroidVectorDB.localGalleryInstance,
       );
 
   Future<rust.MlStore>? _dbFuture;
@@ -72,15 +54,11 @@ class RustMLDataDB implements IMLDataDB<int> {
     final documentsDirectory = await getApplicationDocumentsDirectory();
     final String path = join(documentsDirectory.path, _databaseName);
     _logger.info("Opening rust ML DB access: DB path $path");
-    final rust.MlStore store;
     try {
-      store = await rust.MlStore.open(path: path);
+      return await rust.MlStore.open(path: path);
     } on rust.MlDbError_Downgrade catch (e) {
       throw DatabaseDowngradeError(e.message);
     }
-    await _dartClipVectorDB.invalidateMigrationState();
-    await _dartClusterCentroidVectorDB.invalidateMigrationState();
-    return store;
   }
 
   Future<rust.FillState> fillState(rust.Index index) async =>
@@ -177,12 +155,6 @@ class RustMLDataDB implements IMLDataDB<int> {
       (await store).faceIndexedFileIds(minimumMlVersion: minimumMlVersion);
 
   @override
-  Future<int> getFaceIndexedFileCount({
-    int minimumMlVersion = faceMlVersion,
-  }) async =>
-      (await store).getFaceIndexedFileCount(minimumMlVersion: minimumMlVersion);
-
-  @override
   Future<Map<String, int>> clusterIdToFaceCount() async =>
       (await store).clusterIdToFaceCount();
 
@@ -251,17 +223,6 @@ class RustMLDataDB implements IMLDataDB<int> {
   }
 
   @override
-  Future<Map<int, List<FaceWithoutEmbedding>>>
-  getFileIDsToFacesWithoutEmbedding() async {
-    final db = await store;
-    final rows = await db.getFileIdsToFacesWithoutEmbedding();
-    return rows.map(
-      (fileID, faces) =>
-          MapEntry(fileID, faces.map(mappers.toFaceWithoutEmbedding).toList()),
-    );
-  }
-
-  @override
   Future<Map<String, Iterable<String>>> getClusterToFaceIDs(
     Set<String> clusterIDs,
   ) async => (await store).getClusterToFaceIds(clusterIds: clusterIDs);
@@ -269,10 +230,6 @@ class RustMLDataDB implements IMLDataDB<int> {
   @override
   Future<String?> getClusterIDForFaceID(String faceID) async =>
       (await store).getClusterIdForFaceId(faceId: faceID);
-
-  @override
-  Future<Map<String, Iterable<String>>> getAllClusterIdToFaceIDs() async =>
-      (await store).getAllClusterIdToFaceIds();
 
   @override
   Future<Iterable<String>> getFaceIDsForCluster(String clusterID) async =>
@@ -295,17 +252,6 @@ class RustMLDataDB implements IMLDataDB<int> {
   @override
   Future<Map<String, Set<String>>> getPersonToClusterIDs() async =>
       (await store).getPersonToClusterIds();
-
-  @override
-  Future<Map<String, String>> getFaceIdToPersonIdForFaces(
-    Iterable<String> faceIDs,
-  ) async =>
-      (await store).getFaceIdToPersonIdForFaces(faceIds: faceIDs.toList());
-
-  @override
-  Future<Map<String, Set<String>>> getClusterIdToFaceIdsForPerson(
-    String personID,
-  ) async => (await store).getClusterIdToFaceIdsForPerson(personId: personID);
 
   @override
   Future<Set<String>> getFaceIDsForPerson(String personID) async =>
@@ -347,13 +293,6 @@ class RustMLDataDB implements IMLDataDB<int> {
       (await store).removePerson(personId: personID);
 
   @override
-  Future<int> getTotalFaceCount() async => (await store).getTotalFaceCount();
-
-  @override
-  Future<int> getErroredFaceCount() async =>
-      (await store).getErroredFaceCount();
-
-  @override
   Future<Set<int>> getErroredFileIDs() async {
     final db = await store;
     final fileIDs = await db.getErroredFileIds();
@@ -378,24 +317,6 @@ class RustMLDataDB implements IMLDataDB<int> {
   @override
   Future<void> deleteFaceIndexForFiles(List<int> fileIDs) async => (await store)
       .deleteFaceIndexForFiles(fileIds: Int64List.fromList(fileIDs));
-
-  @override
-  Future<void> deleteUnclusteredFaceIndexForFiles(List<int> fileIDs) async =>
-      (await store).deleteUnclusteredFaceIndexForFiles(
-        fileIds: Int64List.fromList(fileIDs),
-      );
-
-  @override
-  Future<int> getClusteredOrFacelessFileCount() async =>
-      (await store).getClusteredOrFacelessFileCount();
-
-  @override
-  Future<double> getClusteredToIndexableFilesRatio() async {
-    final int indexableFiles = await getIndexableFileCount();
-    final int clusteredFiles = await getClusteredOrFacelessFileCount();
-
-    return clusteredFiles / indexableFiles;
-  }
 
   @override
   Future<int> getUnclusteredFaceCount() async =>
@@ -461,23 +382,6 @@ class RustMLDataDB implements IMLDataDB<int> {
     Set<String> clusterIDs,
   ) async =>
       (await store).getFileIdToClusterIdSetForCluster(clusterIds: clusterIDs);
-
-  @override
-  Future<void> clusterSummaryUpdate(
-    Map<String, (Uint8List, int)> summary,
-  ) async {
-    if (summary.isEmpty) return;
-    try {
-      await (await store).clusterSummaryUpdate(
-        summary: summary.map(
-          (clusterID, value) =>
-              MapEntry(clusterID, mappers.toClusterSummaryRow(value)),
-        ),
-      );
-    } on rust.MlDbError_Index catch (e, s) {
-      _logClusterCentroidIndexWriteFailure("clusterSummaryUpdate", e, s);
-    }
-  }
 
   @override
   Future<void> deleteClusterSummary(String clusterID) async {
@@ -556,18 +460,6 @@ class RustMLDataDB implements IMLDataDB<int> {
   }
 
   @override
-  Future<List<EmbeddingVector>> getAllClipVectors() async {
-    final db = await store;
-    final rows = await db.getAllClipVectors();
-    return rows
-        .where(
-          (row) => row.embedding.length == ClipVectorDB.embeddingDimensions,
-        )
-        .map(mappers.toEmbeddingVector)
-        .toList();
-  }
-
-  @override
   Future<Map<int, int>> clipIndexedFileWithVersion() async =>
       (await store).clipIndexedFileWithVersion();
 
@@ -583,18 +475,10 @@ class RustMLDataDB implements IMLDataDB<int> {
     return rows.map(mappers.toClipEmbedding).toList();
   }
 
-  @override
   Future<int> getClipIndexedFileCount({
     int minimumMlVersion = clipMlVersion,
   }) async =>
       (await store).getClipIndexedFileCount(minimumMlVersion: minimumMlVersion);
-
-  @override
-  Future<int> getClipVectorizableFileCount({
-    int minimumMlVersion = clipMlVersion,
-  }) async => (await store).getClipVectorizableFileCount(
-    minimumMlVersion: minimumMlVersion,
-  );
 
   @override
   Future<Map<int, int>> petIndexedFileIds({
@@ -619,6 +503,25 @@ class RustMLDataDB implements IMLDataDB<int> {
   }
 
   @override
+  Future<List<rust.HydratedFile>> hydrate(
+    List<rust.HydrationRequest> files,
+  ) async {
+    if (files.isEmpty) return [];
+    final hydrated = await (await store).hydrate(
+      session: authenticatedSession(),
+      files: files,
+    );
+    final storedClip = hydrated.any(
+      (file) => switch (file.hydration) {
+        rust.Hydration_Found(:final storedClip) => storedClip,
+        _ => false,
+      },
+    );
+    if (storedClip) Bus.instance.fire(EmbeddingUpdatedEvent());
+    return hydrated;
+  }
+
+  @override
   Future<void> deleteClipEmbeddings(List<int> fileIDs) async {
     await (await store).deleteClip(fileIds: Int64List.fromList(fileIDs));
     Bus.instance.fire(EmbeddingUpdatedEvent());
@@ -629,19 +532,6 @@ class RustMLDataDB implements IMLDataDB<int> {
     await (await store).deleteAllClip();
     Bus.instance.fire(EmbeddingUpdatedEvent());
   }
-
-  @override
-  Future<void> putRepeatedTextEmbeddingCache(
-    String query,
-    List<double> embedding,
-  ) async => (await store).putRepeatedTextEmbeddingCache(
-    query: query,
-    embedding: embedding,
-  );
-
-  @override
-  Future<List<double>?> getRepeatedTextEmbeddingCache(String query) async =>
-      (await store).getRepeatedTextEmbeddingCache(query: query);
 
   @override
   Future<void> putFaceIdCachedForPersonOrCluster(

@@ -38,6 +38,7 @@ Jump to a category:
 - [Why is the latest version not available on F-Droid?](/photos/faq/account-creation#fdroid-delay)
 - [How can I manually setup Ente Photos installation with Obtainium?](/photos/faq/account-creation#manual-obtanium)
 - [How do I update to the latest version?](/photos/faq/account-creation#update-latest)
+- [How do I change the app's language?](/photos/faq/account-creation#change-app-language)
 - [Why is my language not an option in Ente?](/photos/faq/account-creation#language-not-available)
 
 ### Multi-Device Setup
@@ -70,6 +71,7 @@ Jump to a category:
 
 - [How do I change an album's cover or description?](/photos/faq/albums-and-organization#edit-album-details)
 - [Why does an album show a blank cover?](/photos/faq/albums-and-organization#album-cover-missing)
+- [How do I remove a photo from an album without deleting it?](/photos/faq/albums-and-organization#remove-from-album)
 - [Can I sort my home timeline oldest first?](/photos/faq/albums-and-organization#timeline-sort)
 - [Can I sort my albums by the date of the photos in them?](/photos/faq/albums-and-organization#sort-albums-list)
 - [Can Ente albums be nested?](/photos/faq/albums-and-organization#nested-albums)
@@ -302,6 +304,7 @@ Jump to a category:
 - [How do I enable face recognition?](/photos/faq/search-and-discovery#enable-face-recognition)
 - [Does face recognition or Magic search include photos from albums shared with me?](/photos/faq/search-and-discovery#ml-shared-albums)
 - [Can I merge or de-merge persons recognized by the app?](/photos/faq/search-and-discovery#merge-persons)
+- [Why is the same person split into several groups?](/photos/faq/search-and-discovery#same-person-several-groups)
 - [How can I remove an incorrectly grouped face from a person?](/photos/faq/search-and-discovery#remove-incorrect-face)
 - [How do I change the cover for a recognized person?](/photos/faq/search-and-discovery#change-person-cover)
 - [Can I tell the app to ignore certain recognized person?](/photos/faq/search-and-discovery#ignore-person)
@@ -457,6 +460,7 @@ Jump to a category:
 - [How can I update my payment method?](/photos/faq/storage-and-plans#update-payment)
 - [Why did I get an "Ente account on hold" email?](/photos/faq/storage-and-plans#account-on-hold)
 - [How can I cancel my subscription?](/photos/faq/storage-and-plans#cancel-subscription)
+- [I cancelled my plan or it expired. How do I go back to the free plan?](/photos/faq/storage-and-plans#return-to-free-plan)
 
 ## Troubleshooting
 
@@ -574,6 +578,7 @@ Jump to a category:
 
 - [What are the different ways to share in Ente?](/photos/faq/sharing-and-collaboration#sharing-methods)
 - [What's the difference between public links and quick links?](/photos/faq/sharing-and-collaboration#link-types)
+- [Why doesn't Links show all my public links?](/photos/faq/sharing-and-collaboration#links-view-missing-albums)
 - [Can I use my own domain for public links?](/photos/faq/sharing-and-collaboration#custom-domains)
 - [Do Trip albums work with custom domains?](/photos/faq/sharing-and-collaboration#trip-custom-domains)
 

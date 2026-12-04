@@ -120,10 +120,8 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
                     children: [
                       _buildMLControlsCard(context),
                       const SizedBox(height: 8),
-                      if (MLDataDB.isRustBackend) ...[
-                        _buildVectorIndexCard(context),
-                        const SizedBox(height: 8),
-                      ],
+                      _buildVectorIndexCard(context),
+                      const SizedBox(height: 8),
                       _buildThresholdsCard(context),
                       const SizedBox(height: 8),
                       _buildMLActionsCard(context),
@@ -682,18 +680,17 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
           trailingIconIsMuted: true,
           onTap: () async => _onResetAllLocalClip(context),
         ),
-        if (MLDataDB.isRustBackend)
-          for (final index in rust.Index.values)
-            MenuItemWidgetNew(
-              title: "Rebuild ${_vectorIndexTitle(index).toLowerCase()}",
-              leadingIconWidget: _buildIconWidget(
-                context,
-                _vectorIndexIcon(index),
-              ),
-              trailingIcon: Icons.chevron_right_outlined,
-              trailingIconIsMuted: true,
-              onTap: () async => _onRebuildVectorIndex(context, index),
+        for (final index in rust.Index.values)
+          MenuItemWidgetNew(
+            title: "Rebuild ${_vectorIndexTitle(index).toLowerCase()}",
+            leadingIconWidget: _buildIconWidget(
+              context,
+              _vectorIndexIcon(index),
             ),
+            trailingIcon: Icons.chevron_right_outlined,
+            trailingIconIsMuted: true,
+            onTap: () async => _onRebuildVectorIndex(context, index),
+          ),
       ],
     );
   }

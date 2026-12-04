@@ -498,7 +498,6 @@
   "blockLegacyKitRecoveryMessage": "Blockera det aktuella återställningsförsöket\nObservera att ett nytt återställningsförsök kan påbörjas",
   "blog": "Blogg",
   "blurred": "Oskarp",
-  "bothIssuerAndAccountCanNotBeEmpty": "Både utgivare och konto kan inte vara tomma",
   "bringYourFamilyAlong": "Ta med din familj",
   "browseHelpPages": "Bläddra i hjälpsidor",
   "brushColor": "Penselfärg",
@@ -3908,7 +3907,6 @@
     }
   },
   "secret": "Säkerhetsnyckel",
-  "secretCanNotBeEmpty": "Secret kan inte vara tomt",
   "security": "Säkerhet",
   "securityDesc": "Kryptering, återställningsnycklar, applås och kontoskydd",
   "seeAllCollections": "Se alla samlingar",

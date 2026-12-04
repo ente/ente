@@ -57,7 +57,8 @@
         "lint": "node scripts/lint.mjs",
         "lint:fix": "node scripts/lint.mjs --fix",
         "test": "npm run test --workspace ente-wasm-tests && npm run test --workspace ente-prelogin-wasm && npm run test --workspace ente-locker-wasm && npm run test --workspace ente-paste-wasm && npm run test --workspace ente-contacts && npm run test --workspace ensu && npm run test --workspace locker && npm run test --workspace paste && npm run test --workspace photos && npm run test --workspace space && npm run test --workspace photobook",
-        "test:e2e": "cargo run --locked --manifest-path ../rust/Cargo.toml -p ente-test-support --bin with-museum -- node e2e/run.ts"
+        "test:e2e": "cargo run --locked --manifest-path ../rust/Cargo.toml -p ente-test-support --bin with-museum -- node e2e/run.ts",
+        "test:e2e:desktop": "cargo run --locked --manifest-path ../rust/Cargo.toml -p ente-test-support --bin with-museum -- node e2e/run-desktop.ts"
     },
     "overrides": {
         "@types/react": "19.3.0",

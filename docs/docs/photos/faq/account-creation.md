@@ -75,11 +75,21 @@ Alternatively, you can follow these manual steps:
 - **PlayStore, AppStore, F-Droid**: The stores handle updates based on your auto-update settings
 - **GitHub/Obtanium**: You'll get a notification to update and can download the latest APK
 
-**Desktop app:** You'll get an in-app notification to update. Ente desktop includes auto-update functionality - whenever updates are deployed, the app will automatically download and install them.
+**Desktop app:** The macOS and Windows apps and the Linux AppImage can notify you about updates and install them. If you installed Ente through Flatpak or a Linux package (`.deb`, `.rpm`, or `.pacman`), update it through that package channel or install a newer package.
+
+To check an app with built-in updates right away, choose **Ente Photos > Check for Updates...** from the app's menu bar. If no update is offered, download the latest version from [ente.com/download/desktop](https://ente.com/download/desktop) and install it.
 
 Update the app on each device that needs it, using its existing distribution channel first. If uploads report that the upload API is no longer supported, follow the [specific troubleshooting steps](/photos/faq/troubleshooting#unsupported-upload-api).
 
 On Android, changing distribution channels may install a separate app and require signing in and setting up backup again. See [Android installation](/photos/getting-started/installation#android) before switching.
+
+### How do I change the app's language? {#change-app-language}
+
+**On mobile:** Open `Settings > Appearance > Language` and choose your language.
+
+**On web and desktop:** Open `Settings > Preferences > Language` and choose your language.
+
+If your language isn't in the list, see [Why is my language not an option in Ente?](#language-not-available).
 
 ### Why is my language not an option in Ente? {#language-not-available}
 
@@ -128,7 +138,7 @@ If you received a "New login to your Ente account" email, see [Why did I get a "
 ### How do I log out of Ente Photos? {#logout}
 
 - **Mobile:** Open Settings, scroll to the bottom and tap **Logout**, then confirm.
-- **Web/Desktop:** Open the sidebar, scroll to the bottom and click **Logout**, then confirm.
+- **Web/Desktop:** Open **Settings**, scroll to the bottom of the list and click **Logout**, then confirm.
 
 Logging out does not delete your account or your backed-up photos. You can log in again at any time with your email and password.
 

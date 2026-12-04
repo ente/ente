@@ -30,7 +30,7 @@ pub use input::{
 pub use output::{
     BaseLocation, BaseMemory, Birthday, ClipMemoryType, Memory, MemoryBoundary, MemoryKind, OneDay,
     PeopleActivity, PeopleMemory, PeopleMemoryType, SmartMemories, Special, SpecialFormat,
-    ThenAndNow, TimeMemory, TripMemory,
+    ThenAndNow, TimeMemory, TripMemory, TripName,
 };
 pub use store::compute_smart_memories_from_store;
 

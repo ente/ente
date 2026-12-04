@@ -22,9 +22,7 @@ const testWithPhotos = test.extend<{
             })
             .click();
 
-        await page
-            .getByRole("button", { name: "Show navigation panel" })
-            .click();
+        await page.getByRole("button", { name: "Albums", exact: true }).click();
         const albums = page.getByRole("navigation", { name: "Albums" });
         await albums.getByRole("button", { name: "New album" }).click();
         const newAlbum = page.getByRole("dialog", { name: "New album" });
@@ -162,7 +160,9 @@ testWithPhotos(
     "wraps keyboard focus inside the Home photo viewer",
     async ({ photoAlbum: { page, thumbnails } }) => {
         await page.setViewportSize({ width: 1280, height: 800 });
-        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await page
+            .getByRole("button", { name: "Go to Home", exact: true })
+            .click();
         const feed = page.getByRole("button", { name: "Feed", exact: true });
         await expect(feed).toBeVisible();
         await thumbnails.first().click();

@@ -32,6 +32,7 @@ import {
     reconstructPeopleState,
     type CGroupPerson,
     type PeopleState,
+    type Person,
     type PersonSuggestionUpdates,
 } from "./people";
 import { MLWorker } from "./worker";
@@ -478,6 +479,51 @@ export const pinCGroup = async (cgroup: CGroup) =>
 
 export const unpinCGroup = async (cgroup: CGroup) =>
     setCGroupPinned(cgroup, false);
+
+const setCGroupHidden = async (cgroup: CGroup, isHidden: boolean) => {
+    await updateOrCreateUserEntities(
+        "cgroup",
+        [{ ...cgroup, data: { ...cgroup.data, isHidden } }],
+        await ensureMasterKeyFromSession(),
+    );
+    return mlSync("set-cgroup-hidden");
+};
+
+export const ignoreCGroup = async (cgroup: CGroup) =>
+    setCGroupHidden(cgroup, true);
+
+export const ignorePeople = async (people: Person[]) => {
+    const masterKey = await ensureMasterKeyFromSession();
+    const cgroups = people.flatMap((p) =>
+        p.type == "cgroup"
+            ? [{ ...p.cgroup, data: { ...p.cgroup.data, isHidden: true } }]
+            : [],
+    );
+    await updateOrCreateUserEntities("cgroup", cgroups, masterKey);
+    for (const p of people) {
+        if (p.type != "cluster") continue;
+        await addUserEntity(
+            "cgroup",
+            {
+                name: "",
+                assigned: [p.cluster],
+                isHidden: true,
+                isPinned: false,
+                hideFromMemories: false,
+            },
+            masterKey,
+        );
+    }
+    return mlSync("ignore-people");
+};
+
+export const unignoreCGroup = async (cgroup: CGroup) => {
+    const name = cgroup.data.name?.trim();
+    if (name && name != "(hidden)" && name != "(ignored)") {
+        return setCGroupHidden(cgroup, false);
+    }
+    return deleteCGroup(cgroup);
+};
 
 export interface ManualPersonAssignmentResult {
     addedFileIDs: number[];

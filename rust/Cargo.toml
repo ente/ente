@@ -106,6 +106,7 @@ image = "0.25.10"
 jpeg-encoder = "0.7.1"
 js-sys = "0.3.102"
 keyring = { version = "3.6.3", default-features = false }
+libc = "0.2.191"
 log = "0.4.34"
 md-5 = "0.11.0"
 mockito = "1.7.2"

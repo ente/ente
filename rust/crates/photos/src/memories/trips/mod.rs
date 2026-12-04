@@ -10,7 +10,10 @@ use ente_location::Coordinate;
 
 use super::MAX_MEMORY_ITEMS;
 use super::calendar::{LocalDate, MICROS_PER_DAY};
-use super::geo::{Cluster, Located, cluster_by_location, mean_location, two_decimals};
+use super::geo::{
+    Cluster, Located, cluster_by_location, is_within_radius_km, mean_location, two_decimals,
+};
+use super::output::TripName;
 use super::photo::Photo;
 use super::places::Places;
 
@@ -43,7 +46,7 @@ struct Trip<'p> {
     members: Vec<Located<'p>>,
     capped_members: Vec<Located<'p>>,
     location: Coordinate,
-    location_name: Option<String>,
+    name: Option<TripName>,
     first: &'p Photo,
     last: &'p Photo,
     key: String,
@@ -69,7 +72,7 @@ impl<'p> Trip<'p> {
             members,
             capped_members,
             location,
-            location_name: None,
+            name: None,
             first,
             last,
             key,
@@ -102,7 +105,9 @@ pub(super) fn analyze<'p>(members: &[Located<'p>], now: i64, places: &Places) ->
     }
     let mut trips = merge_nearby_trips(trips);
     for trip in &mut trips {
-        trip.location_name = places.trip_name(&trip.members, &base_countries);
+        trip.name = places
+            .trip_name(&trip.members, &base_countries)
+            .map(TripName::Place);
     }
     TripAnalysis { bases, trips }
 }
@@ -123,7 +128,7 @@ fn valid_trip<'p>(cluster: Cluster<'p>, bases: &[Base]) -> Option<Trip<'p>> {
 fn is_near_any_base(location: Coordinate, bases: &[Base]) -> bool {
     bases
         .iter()
-        .any(|base| location.is_within_radius_km(base.location, BASE_OVERLAP_RADIUS_KM))
+        .any(|base| is_within_radius_km(location, base.location, BASE_OVERLAP_RADIUS_KM))
 }
 
 fn segment_away_from_bases<'p>(members: &[Located<'p>], bases: &[Base]) -> Vec<Vec<Located<'p>>> {
@@ -245,7 +250,7 @@ mod tests {
     use crate::memories::tests::{located_file, micros, period};
     use crate::memories::{
         BaseMemory, CachedTrip, CityLookup, MemoriesRequest, Memory, MemoryFile, MemoryKind,
-        ShownTrip, SmartMemories, TripDetection, TripMemory, compute_all_trip_memories,
+        ShownTrip, SmartMemories, TripDetection, TripMemory, TripName, compute_all_trip_memories,
         compute_smart_memories,
     };
 
@@ -256,6 +261,8 @@ mod tests {
     const MARSEILLE: (f64, f64) = (43.2965, 5.3698);
     const ROME: (f64, f64) = (41.9028, 12.4964);
     const LISBON: (f64, f64) = (38.7223, -9.1393);
+    const TAVEUNI_WEST: (f64, f64) = (-16.80, 179.99);
+    const TAVEUNI_EAST: (f64, f64) = (-16.80, -179.98);
     const NOW: &str = "2026-10-29T09:00:00";
     const HOUR: i64 = MICROS_PER_DAY / 24;
 
@@ -411,7 +418,7 @@ mod tests {
         let memories = &result.periods[0];
         assert_eq!(trip_keys(memories), [ROME_KEY, PARIS_KEY]);
         let rome = trips(memories)[0];
-        assert_eq!((rome.year, rome.location_name.as_deref()), (2024, None));
+        assert_eq!((rome.year, rome.name.as_ref()), (2024, None));
         let rome_memory = memories
             .iter()
             .find(|memory| matches!(&memory.kind, MemoryKind::Trip(trip) if trip.key == ROME_KEY))
@@ -710,7 +717,7 @@ mod tests {
 
         let trips = trips(&memories);
         assert_eq!(trips.len(), 1);
-        assert_eq!(trips[0].location_name.as_deref(), Some("Lyon"));
+        assert_eq!(trips[0].name, Some(TripName::Place("Lyon".to_owned())));
     }
 
     #[test]
@@ -736,13 +743,11 @@ mod tests {
                 ..MemoriesRequest::default()
             }
         };
-        let name = |request: &MemoriesRequest| {
-            trips(&legacy(request, Some(&cities)))[0]
-                .location_name
-                .clone()
-        };
+        let name =
+            |request: &MemoriesRequest| trips(&legacy(request, Some(&cities)))[0].name.clone();
+        let place = |name: &str| Some(TripName::Place(name.to_owned()));
 
-        assert_eq!(name(&tour(AMSTERDAM)).as_deref(), Some("France"));
+        assert_eq!(name(&tour(AMSTERDAM)), place("France"));
         assert_eq!(name(&tour(BORDEAUX)), None);
 
         let paris = stay(1, "2025-03-10T08:00:00", 24, PARIS);
@@ -753,7 +758,7 @@ mod tests {
             surface_all: true,
             ..MemoriesRequest::default()
         };
-        assert_eq!(name(&request).as_deref(), Some("Paris"));
+        assert_eq!(name(&request), place("Paris"));
     }
 
     #[test]
@@ -782,5 +787,23 @@ mod tests {
                 .iter()
                 .any(|memory| matches!(memory.kind, MemoryKind::Base(_)))
         );
+    }
+
+    #[test]
+    fn photos_across_the_date_line_from_home_are_not_a_trip() {
+        let across_the_line = stay(1, "2025-03-10T08:00:00", 24, TAVEUNI_EAST);
+        for (home_place, expected_keys) in [
+            (TAVEUNI_WEST, vec![]),
+            (AMSTERDAM, vec!["trip_-16.80_-179.98_20157_20161"]),
+        ] {
+            let mut files = home(home_place, &[&across_the_line]);
+            files.extend(across_the_line.clone());
+            let request = MemoriesRequest {
+                files,
+                ..MemoriesRequest::default()
+            };
+
+            assert_eq!(trip_keys(&legacy(&request, None)), expected_keys);
+        }
     }
 }

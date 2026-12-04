@@ -5,7 +5,7 @@ mod recovery;
 pub use contact::{
     LegacyContactRecord, LegacyContactState, LegacyInfo, LegacyRecoverySession,
     LegacyRecoveryStatus, LegacyUser, add_contact, info, public_key, update_contact,
-    update_recovery_notice, verification_id,
+    update_recovery_notice,
 };
 pub use kit::{
     block_kit_recovery, create_kit, delete_kit, download_kit_shares, kit_recovery_session, kits,

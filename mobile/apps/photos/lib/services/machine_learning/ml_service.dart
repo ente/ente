@@ -5,7 +5,6 @@ import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:flutter/foundation.dart" show kDebugMode;
 import "package:flutter/widgets.dart" show AppLifecycleState, WidgetsBinding;
 import "package:logging/logging.dart";
-import "package:photo_manager/photo_manager.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/base.dart";
@@ -1044,17 +1043,11 @@ class MLService {
       return false;
     }
     try {
-      if (await permissionService.getPermissionState() !=
-          PermissionState.authorized) {
-        return false;
-      }
       if (await LocalMediaClient.instance.assetExists(localID) != false) {
         _logger.info("Retaining localID $localID: absence is not confirmed");
         return false;
       }
-      if (await permissionService.getPermissionState() !=
-              PermissionState.authorized ||
-          !isLocalGalleryMode ||
+      if (!isLocalGalleryMode ||
           file.localID != localID ||
           (file.uploadedFileID != null && file.uploadedFileID != -1)) {
         return false;

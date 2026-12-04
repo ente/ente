@@ -1,4 +1,3 @@
-import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:photos/models/ml/face/face.dart";
 
 const _faceKey = 'face';
@@ -10,17 +9,7 @@ enum DataType {
   final String value;
   const DataType(this.value);
 
-  static DataType fromString(String type) {
-    return DataType.values.firstWhere(
-      (e) => e.value == type,
-      orElse: () {
-        throw Exception('Unknown type: $type');
-      },
-    );
-  }
-
   String toJson() => value;
-  static DataType fromJson(String json) => DataType.fromString(json);
 }
 
 class FileDataEntity {
@@ -43,14 +32,6 @@ class FileDataEntity {
     }
   }
 
-  factory FileDataEntity.fromRemote(
-    int fileID,
-    String type,
-    Map<String, dynamic> json,
-  ) {
-    return FileDataEntity(fileID, json, DataType.fromString(type));
-  }
-
   static FileDataEntity empty(int fileID, DataType type) {
     final Map<String, dynamic> json = {};
     return FileDataEntity(fileID, json, type);
@@ -69,22 +50,6 @@ class FileDataEntity {
   bool get hasFace => remoteRawData[_faceKey] != null;
 
   bool get hasClip => remoteRawData[_clipKey] != null;
-
-  RemoteFaceEmbedding? get faceEmbedding => remoteRawData[_faceKey] != null
-      ? RemoteFaceEmbedding.fromJson(
-          remoteRawData[_faceKey] as Map<String, dynamic>,
-        )
-      : null;
-
-  RemoteClipEmbedding? getClipEmbeddingIfCompatible(int minClipMlVersion) {
-    final clipData = remoteRawData[_clipKey];
-    if (clipData == null) return null;
-
-    final clipEmbedding = RemoteClipEmbedding.fromJson(
-      clipData as Map<String, dynamic>,
-    );
-    return clipEmbedding.version >= minClipMlVersion ? clipEmbedding : null;
-  }
 }
 
 class RemoteFaceEmbedding {
@@ -114,19 +79,6 @@ class RemoteFaceEmbedding {
     'width': width,
     if (flags != 0) 'flags': flags,
   };
-
-  factory RemoteFaceEmbedding.fromJson(Map<String, dynamic> json) {
-    return RemoteFaceEmbedding(
-      List<Face>.from(
-        json['faces'].map((x) => Face.fromJson(x as Map<String, dynamic>)),
-      ),
-      json['version'] as int,
-      client: json['client'] as String,
-      height: json['height'] as int,
-      width: json['width'] as int,
-      flags: (json['flags'] as int?) ?? 0,
-    );
-  }
 }
 
 class RemoteClipEmbedding {
@@ -150,15 +102,6 @@ class RemoteClipEmbedding {
     'client': client,
     if (flags != 0) 'flags': flags,
   };
-
-  factory RemoteClipEmbedding.fromJson(Map<String, dynamic> json) {
-    return RemoteClipEmbedding(
-      parseAsDoubleList(json['embedding'] as List),
-      version: json['version'] as int,
-      client: json['client'] as String,
-      flags: (json['flags'] as int?) ?? 0,
-    );
-  }
 }
 
 class FDStatus {

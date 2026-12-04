@@ -6,7 +6,6 @@ import "package:photos/models/ml/face/detection.dart";
 import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
 import "package:photos/models/ml/ml_versions.dart";
-import "package:photos/models/ml/vector.dart";
 import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust;
 
@@ -68,14 +67,6 @@ ClipEmbedding toClipEmbedding(rust.ClipEmbedding row) {
     embedding: row.embedding,
     version: row.version,
   );
-}
-
-EmbeddingVector toEmbeddingVector(rust.EmbeddingVector vector) {
-  return EmbeddingVector(fileID: vector.fileId, embedding: vector.embedding);
-}
-
-rust.ClusterSummary toClusterSummaryRow((Uint8List, int) summary) {
-  return rust.ClusterSummary(avg: summary.$1, count: summary.$2);
 }
 
 rust.FdStatus toFdStatusRow(FDStatus status) {

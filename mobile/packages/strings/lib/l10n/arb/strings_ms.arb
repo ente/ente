@@ -1,7 +1,6 @@
 {
   "account": "Akaun",
   "all": "Semua",
-  "bothIssuerAndAccountCanNotBeEmpty": "Kedua-dua pengeluar dan akaun tidak boleh kosong",
   "codeIssuerHint": "Pengeluar",
   "contactSupport": "Hubungi sokongan",
   "@contactSupport": {
@@ -79,7 +78,6 @@
   },
   "scanAQrCode": "Imbas kod QR",
   "secret": "Rahsia",
-  "secretCanNotBeEmpty": "Rahsia tidak boleh kosong",
   "sendLogsDescription": "Ini akan menghantar merentas log untuk membantu kami nyahpepijat isu anda. Walaupun kami mengambil langkah berjaga-jaga untuk memastikan maklumat sensitif tidak dilog, kami menggalakkan anda melihat log ini sebelum berkongsinya.",
   "sessionExpired": "Sesi tamat tempoh",
   "@sessionExpired": {

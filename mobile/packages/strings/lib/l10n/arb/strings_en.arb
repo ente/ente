@@ -561,7 +561,6 @@
   "blockLegacyKitRecoveryMessage": "Block the current recovery attempt\nNote that they can start a new recovery attempt",
   "blog": "Blog",
   "blurred": "Blurred",
-  "bothIssuerAndAccountCanNotBeEmpty": "Both issuer and account can not be empty",
   "bringYourFamilyAlong": "Bring your family along",
   "browseHelpPages": "Browse help pages",
   "brushColor": "Brush color",
@@ -977,6 +976,36 @@
   "deleteAlbum": "Delete album",
   "deleteAlbumDialog": "Also delete the photos (and videos) present in this album from <bold>all</bold> other albums they are part of?",
   "deleteAlbumQuestion": "Delete this album?",
+  "requireApproval": "Require approval",
+  "requireApprovalDescription": "The album owner and admins review public-link uploads",
+  "turnOffApprovalQuestion": "Turn off approval?",
+  "turnOffApprovalWarning": "New uploads will appear right away. Uploads still waiting for review stay hidden until you turn approval on again.",
+  "turnOffApproval": "Turn off approval",
+  "reviewUploads": "Review uploads",
+  "approve": "Approve",
+  "reject": "Reject",
+  "refreshUploads": "Refresh uploads",
+  "noPhotosToReview": "No photos to review",
+  "newUploadsAppearHere": "New uploads will appear here.",
+  "backToAlbum": "Back to album",
+  "reviewChoices": "Review choices",
+  "photosApproved": "Photos approved",
+  "photosRejected": "Photos rejected",
+  "photosReviewed": "Photos reviewed",
+  "continueReview": "Continue review",
+  "approvePhotosQuestion": "Approve {count, plural, one{1 photo} other{{count} photos}}?",
+  "approvePhotos": "Approve {count, plural, one{1 photo} other{{count} photos}}",
+  "rejectPhotosQuestion": "Reject {count, plural, one{1 photo} other{{count} photos}}?",
+  "rejectPhotos": "Reject {count, plural, one{1 photo} other{{count} photos}}",
+  "finishThisReview": "Finish this review?",
+  "reviewChoiceCounts": "{approveCount} to approve, {rejectCount} to reject",
+  "@reviewChoiceCounts": {"placeholders": {"approveCount": {"type": "int"}, "rejectCount": {"type": "int"}}},
+  "reviewCompletedCounts": "{approveCount} approved, {rejectCount} rejected",
+  "@reviewCompletedCounts": {"placeholders": {"approveCount": {"type": "int"}, "rejectCount": {"type": "int"}}},
+  "reviewOwnerTrashRecovery": "You can restore them from Trash in the app.",
+  "reviewAdminTrashRecovery": "The owner can restore them from Trash in the app.",
+  "reviewApprovalVisibility": "{count, plural, one{1 photo} other{{count} photos}} will be visible to everyone with access to {albumName}.",
+  "@reviewApprovalVisibility": {"placeholders": {"count": {"type": "int"}, "albumName": {"type": "String"}}},
   "deleteAlbumsDialogBody": "This will delete all empty albums. This is useful when you want to reduce the clutter in your album list.",
   "deleteAll": "Delete all",
   "deleteCodeAuthMessage": "Authenticate to delete code",
@@ -1435,6 +1464,7 @@
   },
   "enterAlbumName": "Enter album name",
   "enterAnEmailAddress": "Enter an email address",
+  "enterAnIssuerOrAccount": "Enter an issuer or account",
   "enterAppLockPassword": "Enter app lock password",
   "@enterAppLockPassword": {
     "description": "Enter App lock password prompt for lock screen"
@@ -1443,6 +1473,7 @@
   "@enterAppLockPin": {
     "description": "Enter App lock PIN prompt for lock screen"
   },
+  "enterASecretKey": "Enter a secret key",
   "enterAValidEmailAddress": "Enter a valid email address",
   "enterCode": "Enter code",
   "enterCodeDescription": "Enter the code provided by your friend to claim free storage for both of you",
@@ -2175,6 +2206,7 @@
   "invalidQRCode": "Invalid QR code",
   "invalidRecoveryKey": "The recovery key you entered is not valid. Please make sure it contains 24 words, and check the spelling of each.\n\nIf you entered an older recovery code, make sure it is 64 characters long, and check each of them.",
   "invalidReferralCode": "Invalid code",
+  "invalidSecretKey": "Invalid secret key",
   "invite": "Invite",
   "inviteLimitReached": "You've added 5 invites. Remove one to add another",
   "inviteMembers": "Invite members",
@@ -2514,7 +2546,7 @@
       }
     }
   },
-  "loadMessage3": "We keep 3 copies of your data, one in an underground fallout shelter",
+  "loadMessage3": "We keep 2 copies of your data, in 2 different countries",
   "loadMessage4": "All our apps are open source",
   "loadMessage5": "Our source code and cryptography have been externally audited",
   "loadMessage6": "You can share links to your albums with your loved ones",
@@ -2990,7 +3022,7 @@
   "offlineFacesBannerSubtitle": "Sign up to tag people and easily find them later.",
   "offlineFacesBannerTitle": "Want to save these faces?",
   "offlineHomeSignupBannerAction": "Back up now",
-  "offlineHomeSignupBannerDescription": "Encrypted backups across 3 locations to keep your memories safe.",
+  "offlineHomeSignupBannerDescription": "Encrypted backups across 2 locations to keep your memories safe.",
   "offlineHomeSignupBannerTitle": "Protect your memories forever",
   "offlineKeyUnavailableMessage": "Ente Auth cannot access the key for your offline codes.",
   "offlineModeWarning": "You have chosen to proceed without backups. Please take manual backups to make sure your codes are safe.",
@@ -4052,7 +4084,6 @@
     }
   },
   "secret": "Secret",
-  "secretCanNotBeEmpty": "Secret can not be empty",
   "security": "Security",
   "securityDesc": "Encryption, recovery keys, app lock, and account protection",
   "seeAll": "See all",
@@ -4784,6 +4815,14 @@
   "@tripInYear": {
     "placeholders": {
       "year": {}
+    }
+  },
+  "tripLocationPair": "{firstLocation} & {secondLocation}",
+  "@tripLocationPair": {
+    "description": "Two place names joined for a trip memory title, used as the location in 'Trip to {location}'",
+    "placeholders": {
+      "firstLocation": {},
+      "secondLocation": {}
     }
   },
   "tripToLocation": "Trip to {location}",

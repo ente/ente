@@ -66,7 +66,7 @@ Your recovery key is the only way to recover your account if you forget your pas
 
 Do not skip this step! Without your recovery key, losing your password means permanently losing access to your photos.
 
-![Recovery key save screen on Ente Photos mobile and web with key frosted](https://docs-assets.ente.com/screenshots/duo-signup-recovery-key.png){width=900px}
+![Recovery key screen on Ente Photos mobile and web with the key blurred](https://docs-assets.ente.com/screenshots/duo-signup-recovery-key.png){width=900px}
 
 ### Choose between free and paid plans {#choose-plan}
 
@@ -74,9 +74,11 @@ The final step of account creation is choosing your plan. Ente offers a generous
 
 You can start with the free plan and upgrade anytime as your storage needs to grow. Paid plans offer more storage and additional features like the ability to create public links with no device limit and create family plans.
 
+On web and desktop, pick a paid plan, or click **Continue with 10 GB plan** to stay on the free plan. Use **Monthly** and **Yearly** at the top to compare prices.
+
 Once you've made your choice, your account setup is complete and you're ready to start backing up your photos!
 
-![Choose your plan screen on Ente Photos mobile and web including free plan](https://docs-assets.ente.com/screenshots/duo-signup-choose-plan.png){width=900px}
+![Choose your plan on Ente Photos mobile and the plan picker on Ente Photos web with the free 10 GB plan, yearly prices, and Continue with 10 GB plan](https://docs-assets.ente.com/screenshots/duo-signup-choose-plan.png){width=900px}
 
 ## Logging in on other devices
 

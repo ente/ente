@@ -109,6 +109,9 @@ class _TestConfiguration extends BaseConfiguration {
       throw UnimplementedError();
 
   @override
+  String verificationId(String publicKey) => throw UnimplementedError();
+
+  @override
   String? getEmail() => 'me@test.test';
 
   @override

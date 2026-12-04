@@ -9,11 +9,11 @@ With Ente Cast, you can play a slideshow of your favourite albums on your Google
 
 ## Get Started
 
-1. Open Ente on the web or on your mobile device.
+1. Open Ente on the web, desktop, or your mobile device.
 2. Select the album you want to play on your large screen device.
 3. Click "Play album on TV"/"Cast album" in the album menu.
 
-    On the web, you can find this option in the three dots menu on the right hand side.
+    On web and desktop, you can find this option in the album's overflow menu (three dots) at the top right.
 
 <div align="center">
 
@@ -27,7 +27,7 @@ With Ente Cast, you can play a slideshow of your favourite albums on your Google
 
     <div align="center">
 
-    ![Pair with PIN highlighted on the Cast pairing options on Ente Photos web](https://docs-assets.ente.com/screenshots/web-cast-pairing-options.png){width=720px}
+    ![Play album on TV dialog on Ente Photos with Auto pair and Pair with PIN, and Pair with PIN highlighted](https://docs-assets.ente.com/screenshots/web-cast-pairing-options.png){width=720px}
 
     </div>
 

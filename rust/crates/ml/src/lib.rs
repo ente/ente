@@ -1,4 +1,5 @@
 pub mod assets;
+mod background_priority;
 mod clip;
 mod cv;
 mod decode;
@@ -17,5 +18,3 @@ mod preprocess;
 mod runtime;
 pub mod scan;
 pub mod types;
-#[cfg(feature = "usearch")]
-pub mod vector_db;

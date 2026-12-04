@@ -17,13 +17,13 @@ Embedding works per album, not per file. To embed one video/image, put it in its
 
 The simplest way to get the embed code is directly from Ente, whether you're on web or mobile:
 
-**On web:**
+**On web/desktop:**
 
-1. Open the album in [photos.ente.com](https://photos.ente.com)
-2. Open the album's sharing settings
-3. Create a public link (if you haven't already)
-4. Open the link settings ("Manage link")
-5. Click the "Copy embed HTML" button
+1. Open the album in the desktop app or [photos.ente.com](https://photos.ente.com)
+2. Click the share icon
+3. Click **Create public link** (if you haven't already)
+4. Click **Manage link**
+5. Click **Copy embed HTML**
 
 ![Copy embed HTML highlighted in the manage link panel on Ente Photos web](https://docs-assets.ente.com/screenshots/web-embed-copy-html-callout.png){width=720px}
 
@@ -32,12 +32,12 @@ The simplest way to get the embed code is directly from Ente, whether you're on 
 1. Open the album in the Ente app
 2. Tap the share icon
 3. Create a public link (if you haven't already)
-4. Tap "Manage link"
-5. Tap "Copy embed HTML"
+4. Tap **Link settings**
+5. Tap **Copy embed HTML**
 
 This copies ready-to-use iframe code that you can paste directly into your website's HTML.
 
-![Mobile steps 2, 3 and 5: Share icon, then Create public link, then Copy embed HTML highlighted in Link settings on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-embed-copy-html-steps-nc.png){width=560px}
+![Mobile: Share icon, then the Link settings row, then the Link settings screen on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-manage-link-steps-v1371.png){width=560px}
 
 ### Manual method
 

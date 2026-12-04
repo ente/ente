@@ -458,7 +458,8 @@ fn apply_standard_exif_orientation_from_bytes(
     image: DynamicImage,
     image_bytes: &[u8],
 ) -> DynamicImage {
-    match read_exif_orientation_from_bytes(image_bytes) {
+    let orientation = read_exif_orientation(&mut BufReader::new(Cursor::new(image_bytes)));
+    match orientation {
         Some(orientation) => apply_exif_orientation_dynamic(image, orientation),
         None => image,
     }
@@ -466,19 +467,11 @@ fn apply_standard_exif_orientation_from_bytes(
 
 fn read_exif_orientation_from_path(image_path: &str) -> Option<u8> {
     let file = File::open(image_path).ok()?;
-    let mut reader = BufReader::new(file);
-    let exif = ExifReader::new().read_from_container(&mut reader).ok()?;
-
-    exif.get_field(ExifTag::Orientation, In::PRIMARY)
-        .and_then(|field| field.value.get_uint(0))
-        .and_then(|value| u8::try_from(value).ok())
-        .filter(|value| (1..=8).contains(value))
+    read_exif_orientation(&mut BufReader::new(file))
 }
 
-fn read_exif_orientation_from_bytes(image_bytes: &[u8]) -> Option<u8> {
-    let mut reader = BufReader::new(Cursor::new(image_bytes));
-    let exif = ExifReader::new().read_from_container(&mut reader).ok()?;
-
+fn read_exif_orientation(reader: &mut (impl BufRead + Seek)) -> Option<u8> {
+    let exif = ExifReader::new().read_from_container(reader).ok()?;
     exif.get_field(ExifTag::Orientation, In::PRIMARY)
         .and_then(|field| field.value.get_uint(0))
         .and_then(|value| u8::try_from(value).ok())
@@ -535,8 +528,9 @@ mod tests {
     };
 
     use super::{
-        bytes_look_like_heif, decode_image_from_bytes, decode_image_from_path,
-        decode_tiff_from_bytes, ensure_within_decode_pixel_cap, init_image_decoders,
+        bytes_look_like_heif, decode_bytes_with_image_crate, decode_image_from_bytes,
+        decode_image_from_path, decode_tiff_from_bytes, ensure_within_decode_pixel_cap,
+        init_image_decoders, orient_decoded_image, orient_decoded_image_from_bytes,
         should_attempt_tiff_fallback,
     };
     use crate::ImageError;
@@ -898,6 +892,39 @@ mod tests {
         assert_eq!(decoded.dimensions.width, 1);
         assert_eq!(decoded.dimensions.height, 2);
         assert_eq!(decoded.rgb, vec![255, 0, 0, 0, 255, 0]);
+    }
+
+    #[test]
+    fn orientation_fallback_reads_exif_from_path_and_bytes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("image.png");
+        let pixels = [255, 0, 0, 0, 255, 0];
+        for (orientation, dimensions) in [(Some(6), (1, 2)), (Some(262), (2, 1)), (None, (2, 1))] {
+            let mut encoded = Vec::new();
+            let mut encoder = PngEncoder::new(&mut encoded);
+            if let Some(orientation) = orientation {
+                encoder
+                    .set_exif_metadata(exif_orientation(orientation))
+                    .unwrap();
+            }
+            encoder
+                .write_image(&pixels, 2, 1, ColorType::Rgb8.into())
+                .unwrap();
+            std::fs::write(&path, &encoded).unwrap();
+
+            let image = decode_bytes_with_image_crate(&encoded).unwrap().image;
+            let from_path = orient_decoded_image(
+                image.clone(),
+                path.to_str().unwrap(),
+                Some(ImageFormat::Png),
+                None,
+            );
+            let from_bytes = orient_decoded_image_from_bytes(image, &encoded, None);
+            for oriented in [from_path, from_bytes] {
+                assert_eq!((oriented.width(), oriented.height()), dimensions);
+                assert_eq!(oriented.into_rgb8().into_raw(), pixels);
+            }
+        }
     }
 
     #[test]

@@ -806,10 +806,6 @@ mod tests {
         store.fill_cluster_centroid_index(false).unwrap();
         store
             .db()
-            .put_repeated_text_embedding_cache("dog", &[0.5])
-            .unwrap();
-        store
-            .db()
             .put_face_id_cached_for_person_or_cluster("p1", "1_0")
             .unwrap();
         let connection = Connection::open(&path).unwrap();
@@ -820,7 +816,9 @@ mod tests {
              INSERT INTO pet_bodies (file_id, pet_body_id, detection, species, score)
              VALUES (1, 'pet_body', '{}', 1, 0.9);
              INSERT INTO pet_face_vector_id_map (pet_face_id) VALUES ('pet_face');
-             INSERT INTO pet_body_vector_id_map (pet_body_id) VALUES ('pet_body');",
+             INSERT INTO pet_body_vector_id_map (pet_body_id) VALUES ('pet_body');
+             INSERT INTO text_embeddings_cache (text_query, embedding, ml_version, created_at)
+             VALUES ('dog', x'00', 1, 1);",
             )
             .unwrap();
         let pet_rows = || {
@@ -874,13 +872,12 @@ mod tests {
         assert_eq!(reopened.db().count_clip_rows().unwrap(), 0);
         assert_eq!(reopened.db().count_cluster_summaries().unwrap(), 0);
         assert_eq!(pet_rows(), 0);
-        assert_eq!(
-            reopened
-                .db()
-                .get_repeated_text_embedding_cache("dog")
-                .unwrap(),
-            Some(vec![0.5])
-        );
+        let text_cache_rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM text_embeddings_cache", (), |row| {
+                Ok(row.get(0)?)
+            })
+            .unwrap();
+        assert_eq!(text_cache_rows, 1);
         assert_eq!(
             reopened
                 .db()

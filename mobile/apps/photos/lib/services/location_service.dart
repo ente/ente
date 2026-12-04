@@ -20,21 +20,6 @@ import "package:photos/services/native_country_locales.dart";
 import "package:photos/src/rust/api/location_api.dart" as rust;
 import "package:photos/utils/rust_isolate_util.dart";
 
-class CitySearchIndex {
-  final Map<EnteFile, City> assignments;
-
-  const CitySearchIndex(this.assignments);
-
-  Map<City, List<EnteFile>> match(List<EnteFile> files) {
-    final results = <City, List<EnteFile>>{};
-    for (final file in files) {
-      final city = assignments[file];
-      if (city != null) results.putIfAbsent(city, () => []).add(file);
-    }
-    return results;
-  }
-}
-
 class LocationService {
   final Logger _logger = Logger((LocationService).toString());
   final Computer _computer = Computer.shared();
@@ -146,17 +131,6 @@ class LocationService {
     final index = await _loadIndex();
     if (index == null) return [];
     return (await index.cities()).map(_city).toList();
-  }
-
-  Future<CitySearchIndex> getCitySearchIndex(
-    Iterable<EnteFile> allFiles,
-  ) async {
-    final files = allFiles.toList();
-    final groups = await getFilesInCity(files, '');
-    return CitySearchIndex({
-      for (final group in groups.entries)
-        for (final file in group.value) file: group.key,
-    });
   }
 
   City _city(rust.LocationCity city) => City(
@@ -388,11 +362,6 @@ bool isFileInsideLocationTag(
     center: _coordinate(centerPoint),
     radiusKm: radius,
   );
-}
-
-// Returns kilometers.
-double calculateDistance(Location point1, Location point2) {
-  return rust.distanceKm(from: _coordinate(point1), to: _coordinate(point2));
 }
 
 List<EnteFile> filesInsideLocationTag(

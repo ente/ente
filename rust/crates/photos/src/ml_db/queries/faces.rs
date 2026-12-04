@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use super::helpers::{MAX_SQL_BIND_PARAMS_PER_QUERY, bind_placeholders, group_into, pair};
+use super::helpers::{MAX_SQL_BIND_PARAMS_PER_QUERY, bind_placeholders, pair};
 use crate::db::{self, Params, Row, ToSql, params_from_iter};
 
 use super::clip::CLIP_ML_VERSION;
@@ -116,13 +116,6 @@ impl MlDb {
             "SELECT file_id, ml_version FROM faces WHERE ml_version >= ?",
             [minimum_ml_version],
             pair,
-        )
-    }
-
-    pub fn get_face_indexed_file_count(&self, minimum_ml_version: i64) -> Result<i64> {
-        self.read_value(
-            "SELECT COUNT(DISTINCT file_id) as count FROM faces WHERE ml_version >= ?",
-            [minimum_ml_version],
         )
     }
 
@@ -266,19 +259,6 @@ impl MlDb {
         Ok(faces)
     }
 
-    pub fn get_file_ids_to_faces_without_embedding(
-        &self,
-    ) -> Result<HashMap<i64, Vec<FaceWithoutEmbedding>>> {
-        let faces: Vec<FaceWithoutEmbedding> = self.read_all(
-            &format!("SELECT {FACE_WITHOUT_EMBEDDING_COLUMNS} FROM faces"),
-            (),
-            read_face_without_embedding,
-        )?;
-        Ok(group_into(
-            faces.into_iter().map(|face| (face.file_id, face)),
-        ))
-    }
-
     pub(crate) fn for_each_face_id(&self, mut visit: impl FnMut(i64, String)) -> Result<()> {
         self.read_each("SELECT file_id, face_id FROM faces", (), |row| {
             visit(row.get(0)?, row.get(1)?);
@@ -367,15 +347,12 @@ impl MlDb {
         Ok(result)
     }
 
+    #[cfg(test)]
     pub fn get_total_face_count(&self) -> Result<i64> {
         self.read_value(
             "SELECT COUNT(*) as count FROM faces WHERE score > ? AND blur > ?",
             (MINIMUM_QUALITY_FACE_SCORE, LAPLACIAN_HARD_THRESHOLD),
         )
-    }
-
-    pub fn get_errored_face_count(&self) -> Result<i64> {
-        self.read_value("SELECT COUNT(*) as count FROM faces WHERE score < 0", ())
     }
 
     pub fn get_errored_file_ids(&self) -> Result<HashSet<i64>> {
@@ -464,26 +441,6 @@ impl MlDb {
                 "#,
             file_ids,
         )
-    }
-
-    pub fn get_clustered_or_faceless_file_count(&self) -> Result<i64> {
-        let clustered_face_ids: Vec<String> =
-            self.read_column("SELECT face_id FROM face_clusters", ())?;
-        let clustered_file_ids = clustered_face_ids
-            .iter()
-            .map(|face_id| file_id_from_face_id(face_id))
-            .collect::<Result<HashSet<i64>>>()?;
-
-        let bad_file_ids: HashSet<i64> = self.read_column(
-            "SELECT DISTINCT file_id FROM faces WHERE score <= ? OR blur <= ?",
-            (MINIMUM_QUALITY_FACE_SCORE, LAPLACIAN_HARD_THRESHOLD),
-        )?;
-        let good_file_ids: HashSet<i64> = self.read_column(
-            "SELECT DISTINCT file_id FROM faces WHERE score > ? AND blur > ?",
-            (MINIMUM_QUALITY_FACE_SCORE, LAPLACIAN_HARD_THRESHOLD),
-        )?;
-        let truly_faceless_files = bad_file_ids.difference(&good_file_ids).count();
-        Ok((clustered_file_ids.len() + truly_faceless_files) as i64)
     }
 
     pub fn get_unclustered_face_count(&self) -> Result<i64> {
@@ -746,11 +703,7 @@ pub(in crate::ml_db) mod tests {
             &db,
             &cases![
                 "total faces": 9 => |db| db.get_total_face_count(),
-                "errored faces": 1 => |db| db.get_errored_face_count(),
-                "face files": 9 => |db| db.get_face_indexed_file_count(1),
-                "face files v0": 10 => |db| db.get_face_indexed_file_count(0),
                 "unclustered faces": 2 => |db| db.get_unclustered_face_count(),
-                "clustered or faceless files": 8 => |db| db.get_clustered_or_faceless_file_count(),
             ],
         );
     }
@@ -823,13 +776,9 @@ pub(in crate::ml_db) mod tests {
         );
         assert!(db.get_faces_for_given_file_id(99).unwrap().is_empty());
 
-        let without_embedding = db.get_file_ids_to_faces_without_embedding().unwrap();
-        assert_eq!(without_embedding.len(), 10);
-        assert_eq!(without_embedding[&6].len(), 2);
-        let blurry = without_embedding[&6]
-            .iter()
-            .find(|face| face.face_id == "6_0")
-            .unwrap();
+        let file_six = db.get_faces_for_given_file_id(6).unwrap();
+        assert_eq!(file_six.len(), 2);
+        let blurry = file_six.iter().find(|face| face.face_id == "6_0").unwrap();
         assert_eq!((blurry.file_id, blurry.score, blurry.blur), (6, 0.9, 5.0));
         assert_eq!(blurry.detection_json, "{\"index\":0}");
     }
@@ -1067,8 +1016,9 @@ pub(in crate::ml_db) mod tests {
 
         db.delete_face_index_for_files(&[]).unwrap();
         db.delete_face_index_for_files(&[1, 2]).unwrap();
-        assert_eq!(db.get_face_indexed_file_count(1).unwrap(), 6);
         assert!(db.get_faces_for_given_file_id(1).unwrap().is_empty());
+        assert!(db.get_faces_for_given_file_id(2).unwrap().is_empty());
+        assert_eq!(db.face_indexed_file_ids(1).unwrap().len(), 6);
     }
 
     #[test]

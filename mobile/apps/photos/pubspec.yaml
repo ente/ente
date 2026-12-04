@@ -16,7 +16,6 @@ dependencies:
   audio_session: 0.2.2
   backup_exclusion:
     path: ../../packages/backup_exclusion
-  bip39: 1.0.6
   camera: 0.12.1
   collection: 1.19.1
   computer: # logged task name in verbose in fork
@@ -145,7 +144,6 @@ dependencies:
   media_kit_libs_video: 1.0.7
   media_kit_video: 2.0.0
   mesh_gradient: 1.3.8
-  ml_linalg: 13.12.6
   modal_bottom_sheet: 3.0.0
   motionphoto:
     git:
@@ -170,7 +168,6 @@ dependencies:
   photo_manager_image_provider: 2.2.0
   pinput: 5.0.2
   pro_image_editor: 13.3.1
-  protobuf: 4.2.0
   random_access_source: 4.3.1
   receive_sharing_intent: # pub.dev is behind
     git:
