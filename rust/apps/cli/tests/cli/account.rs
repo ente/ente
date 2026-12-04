@@ -1252,6 +1252,25 @@ fn usage_marks_an_expired_plan() {
 }
 
 #[test]
+fn verification_id_fails_when_the_login_has_ended() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    seed_sessions(
+        &home,
+        &server.url(),
+        json!({"photos": {"token": [0xfb, 0xef]}}),
+    );
+    let ended = server
+        .mock("PUT", "/users/pq-key")
+        .with_status(401)
+        .create();
+    let output = home.run(&["account", "verification-id"]);
+    assert!(failure(&output).contains("this login has ended"));
+    assert!(output.stdout.is_empty());
+    ended.assert();
+}
+
+#[test]
 fn sessions_fail_when_the_server_returns_raw_tokens() {
     let mut server = mockito::Server::new();
     let home = TestHome::new();

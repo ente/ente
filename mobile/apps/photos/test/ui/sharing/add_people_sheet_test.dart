@@ -77,7 +77,7 @@ void main() {
 
   test('a share seals to the keys the sheet looked up', () async {
     final collections = _RecordingCollectionsService();
-    const PublicKeys keys = (publicKey: 'shown', pqPublicKey: null);
+    const PublicKeys keys = (publicKey: 'shown', pqPublicKey: 'shownPq');
     final result = await CollectionActions(collections).addEmailsToCollections(
       [librarySharingTestAlbum(1)],
       {'friend@example.com'},

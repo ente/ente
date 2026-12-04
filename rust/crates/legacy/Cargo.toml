@@ -18,7 +18,7 @@ uuid = { workspace = true, features = ["v4", "js"] }
 ente-test-support.workspace = true
 hmac.workspace = true
 sha1.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 zeroize.workspace = true
 
 [lints]

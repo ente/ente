@@ -20,7 +20,6 @@ import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/models/api/collection/user.dart";
 import 'package:photos/models/user_details.dart';
 import "package:photos/service_locator.dart";
-import "package:photos/services/authenticated_session.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart'
@@ -726,7 +725,6 @@ class UserService {
       );
       await _gateway.setRecoveryKey(setRecoveryKeyRequest);
       await _config.setKeyAttributes(keyAttributes);
-      clearAuthenticatedSession();
     } catch (e) {
       _logger.severe(e);
       rethrow;

@@ -1,3 +1,8 @@
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM key_attributes WHERE pq_public_key IS NOT NULL) THEN
+        RAISE EXCEPTION 'Cannot roll back while accounts have PQ keys';
+    END IF;
+END $$;
 ALTER TABLE legacy_kit
     DROP CONSTRAINT legacy_kit_has_auth_public_key,
     DROP COLUMN pq_auth_public_key,

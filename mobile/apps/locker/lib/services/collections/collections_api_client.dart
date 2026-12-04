@@ -581,7 +581,11 @@ class CollectionApiClient {
     );
 
     collection.publicURLs.add(PublicURL.fromMap(response.data["result"]));
-    await _updateCollectionInDB(collection);
+    await _updateCollectionInDB(
+      CollectionService.instance
+          .getFromCache(collection.id)!
+          .copyWith(publicURLs: collection.publicURLs),
+    );
     _logger.info("Firing CollectionsUpdatedEvent: share_url_created");
     Bus.instance.fire(CollectionsUpdatedEvent("share_url_created"));
     unawaited(CollectionService.instance.sync());
@@ -590,7 +594,11 @@ class CollectionApiClient {
   Future<void> disableShareUrl(Collection collection) async {
     await CollectionSharingService.instance.disableShareUrl(collection.id);
     collection.publicURLs.clear();
-    await _updateCollectionInDB(collection);
+    await _updateCollectionInDB(
+      CollectionService.instance
+          .getFromCache(collection.id)!
+          .copyWith(publicURLs: collection.publicURLs),
+    );
     _logger.info("Firing CollectionsUpdatedEvent: share_url_disabled");
     Bus.instance.fire(CollectionsUpdatedEvent("share_url_disabled"));
     unawaited(CollectionService.instance.sync());
@@ -608,7 +616,11 @@ class CollectionApiClient {
     );
     collection.publicURLs.clear();
     collection.publicURLs.add(PublicURL.fromMap(response.data["result"]));
-    await _updateCollectionInDB(collection);
+    await _updateCollectionInDB(
+      CollectionService.instance
+          .getFromCache(collection.id)!
+          .copyWith(publicURLs: collection.publicURLs),
+    );
     _logger.info("Firing CollectionsUpdatedEvent: share_url_updated");
     Bus.instance.fire(CollectionsUpdatedEvent("share_url_updated"));
     unawaited(CollectionService.instance.sync());

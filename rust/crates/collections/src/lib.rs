@@ -115,17 +115,8 @@ pub fn ensure_collection_key_shareable(
     ) else {
         return Err(Error::KeyNotShareable("the album has no encrypted name"));
     };
-    let name = b64::decode(encrypted_name)
-        .ok()
-        .zip(
-            b64::decode(nonce)
-                .ok()
-                .and_then(|nonce| Nonce::try_from_slice(&nonce).ok()),
-        )
-        .and_then(|(name, nonce)| secretbox::decrypt(&name, &nonce, collection.key).ok())
-        .ok_or(Error::KeyNotShareable(
-            "it does not open the album's encrypted name",
-        ))?;
+    let name = open_locked(encrypted_name, nonce, collection.key)
+        .map_err(|_| Error::KeyNotShareable("it does not open the album's encrypted name"))?;
     String::from_utf8(name)
         .map_err(|_| Error::KeyNotShareable("the album's encrypted name is not text"))?;
     Ok(())
@@ -220,17 +211,6 @@ mod tests {
         )
     }
 
-    fn recipient(session: &Session) -> pq::Recipient {
-        pq::Recipient::new(
-            &b64::encode(session.secret_key.public_key().as_bytes()),
-            session
-                .pq_secret_key()
-                .map(|key| b64::encode(key.public_key().as_bytes()))
-                .as_deref(),
-        )
-        .unwrap()
-    }
-
     #[test]
     fn opens_owned_and_shared_collection_keys() {
         let session = session();
@@ -282,7 +262,7 @@ mod tests {
             }
         }
 
-        let copies = seal_collection_key(&session, collection, &recipient(&session)).unwrap();
+        let copies = seal_collection_key(&session, collection, &session.recipient()).unwrap();
         assert!(copies.pq.is_none());
         assert_eq!(
             open_collection_key(&session, shared(&copies)).unwrap(),
@@ -290,7 +270,7 @@ mod tests {
         );
 
         session.set_pq_secret_key(Some(hpke::SecretKey::generate()));
-        let copies = seal_collection_key(&session, collection, &recipient(&session)).unwrap();
+        let copies = seal_collection_key(&session, collection, &session.recipient()).unwrap();
         assert!(copies.classical.is_some());
         assert_eq!(
             open_collection_key(&session, shared(&copies)).unwrap(),
@@ -318,7 +298,7 @@ mod tests {
     #[test]
     fn seals_only_a_key_that_opens_the_album_name() {
         let session = session();
-        let recipient = recipient(&session);
+        let recipient = session.recipient();
         let key = Key::generate();
         let (name, nonce) = encrypted_name("Trip".as_bytes(), &key);
         let refused = |key: &Key, name: Option<&str>, nonce: Option<&str>| {
