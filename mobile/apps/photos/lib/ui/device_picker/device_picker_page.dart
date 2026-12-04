@@ -1,5 +1,4 @@
 import "dart:async";
-import "dart:math" as math;
 
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
@@ -14,6 +13,7 @@ import "package:photos/models/selected_files.dart";
 import "package:photos/module/metadata/local_file.dart";
 import "package:photos/ui/components/bottom_action_bar/action_bar_widget.dart";
 import "package:photos/ui/components/collection_share_badge.dart";
+import "package:photos/ui/components/progress_button.dart";
 import "package:photos/ui/components/selection_preview_button.dart";
 import "package:photos/ui/components/thumbnail_list_item.dart";
 import "package:photos/ui/device_picker/device_media_library.dart";
@@ -605,9 +605,6 @@ class PickerAddButton extends StatelessWidget {
   final String? progressLabel;
   final double? progress;
 
-  static final _progressInset =
-      Radii.button - math.sqrt(Spacing.xs * (2 * Radii.button - Spacing.xs));
-
   @override
   Widget build(BuildContext context) => Center(
     heightFactor: 1,
@@ -620,41 +617,13 @@ class PickerAddButton extends StatelessWidget {
           Spacing.xl,
           Spacing.sm,
         ),
-        child: Stack(
-          children: [
-            ButtonComponent(
-              label: progressLabel ?? label ?? context.strings.addSelected,
-              variant: progressLabel == null
-                  ? ButtonComponentVariant.primary
-                  : ButtonComponentVariant.neutral,
-              isDisabled: isDisabled && progressLabel == null,
-              isBusy: progressLabel != null,
-              onTap: onTap,
-              shouldSurfaceExecutionStates: progressLabel == null,
-              shouldShowSuccessState: false,
-            ),
-            if (progressLabel != null)
-              Positioned.fill(
-                child: ClipRRect(
-                  borderRadius: Radii.buttonBorder,
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: _progressInset),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: Spacing.xs,
-                        color: context.componentColors.primaryDark,
-                        backgroundColor: Colors.transparent,
-                        borderRadius: BorderRadius.zero,
-                        trackGap: 0,
-                        stopIndicatorRadius: 0,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+        child: ProgressButton(
+          label: label ?? context.strings.addSelected,
+          isDisabled: isDisabled,
+          onTap: onTap,
+          shouldShowSuccessState: false,
+          progressLabel: progressLabel,
+          progress: progress,
         ),
       ),
     ),
