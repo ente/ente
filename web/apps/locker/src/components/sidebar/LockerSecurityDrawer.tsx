@@ -8,6 +8,7 @@ import { LockerAuthenticateUser } from "../auth/LockerAuthenticateUser";
 import { LockerSessionsDrawer } from "./LockerSessionsDrawer";
 import { LockerSidebarCardButton } from "./LockerSidebarCardButton";
 import {
+    LockerNestedSettingsLevel,
     LockerTitledNestedSidebarDrawer,
     type LockerNestedSidebarDrawerVisibilityProps,
 } from "./LockerSidebarShell";
@@ -77,16 +78,18 @@ export const LockerSecurityDrawer: React.FC<
                     onClick={() => setAuthenticatedAction("activeSessions")}
                 />
             </LockerTitledNestedSidebarDrawer>
-            <LockerSessionsDrawer
-                open={isSessionsOpen}
-                onClose={() => setIsSessionsOpen(false)}
-                onRootClose={handleRootClose}
-            />
-            <LockerTwoFactorDrawer
-                open={isTwoFactorOpen}
-                onClose={() => setIsTwoFactorOpen(false)}
-                onRootClose={handleRootClose}
-            />
+            <LockerNestedSettingsLevel>
+                <LockerSessionsDrawer
+                    open={isSessionsOpen}
+                    onClose={() => setIsSessionsOpen(false)}
+                    onRootClose={handleRootClose}
+                />
+                <LockerTwoFactorDrawer
+                    open={isTwoFactorOpen}
+                    onClose={() => setIsTwoFactorOpen(false)}
+                    onRootClose={handleRootClose}
+                />
+            </LockerNestedSettingsLevel>
             <LockerAuthenticateUser
                 open={!!authenticatedAction}
                 onClose={() => setAuthenticatedAction(undefined)}

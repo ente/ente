@@ -58,7 +58,7 @@ export const LockerSidebarDrawer: React.FC<
                                 border: 0,
                                 scrollbarWidth: "thin",
                                 "&&": { padding: 0 },
-                                backgroundColor: "transparent",
+                                backgroundColor: "background.paper2",
                             },
                             paperSlotProps?.sx as never,
                         ],
@@ -245,5 +245,16 @@ export const LockerTitledNestedSidebarDrawer: React.FC<
                 </LockerSettingsDepthContext.Provider>
             </Stack>
         </LockerNestedSidebarDrawer>
+    );
+};
+
+export const LockerNestedSettingsLevel: React.FC<React.PropsWithChildren> = ({
+    children,
+}) => {
+    const depth = useContext(LockerSettingsDepthContext);
+    return (
+        <LockerSettingsDepthContext.Provider value={depth + 1}>
+            {children}
+        </LockerSettingsDepthContext.Provider>
     );
 };

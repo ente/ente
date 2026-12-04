@@ -6,6 +6,7 @@ import { LockerAuthenticateUser } from "../auth/LockerAuthenticateUser";
 import { LockerRecoveryKeyDrawer } from "./LockerRecoveryKeyDrawer";
 import { LockerSidebarCardButton } from "./LockerSidebarCardButton";
 import {
+    LockerNestedSettingsLevel,
     LockerTitledNestedSidebarDrawer,
     type LockerNestedSidebarDrawerVisibilityProps,
 } from "./LockerSidebarShell";
@@ -90,11 +91,13 @@ export const LockerAccountDrawer: React.FC<
                 onAuthenticate={handleAuthenticatedAction}
             />
 
-            <LockerRecoveryKeyDrawer
-                open={isRecoveryKeyOpen}
-                onClose={() => setIsRecoveryKeyOpen(false)}
-                onRootClose={handleRootClose}
-            />
+            <LockerNestedSettingsLevel>
+                <LockerRecoveryKeyDrawer
+                    open={isRecoveryKeyOpen}
+                    onClose={() => setIsRecoveryKeyOpen(false)}
+                    onRootClose={handleRootClose}
+                />
+            </LockerNestedSettingsLevel>
         </>
     );
 };

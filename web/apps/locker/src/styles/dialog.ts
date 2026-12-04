@@ -2,7 +2,7 @@ import type { Theme } from "@mui/material";
 import { lockerColorSx, lockerShadowFloating } from "./tokens";
 
 export const lockerMenuPaperSx = (theme: Theme) => ({
-    width: 180,
+    minWidth: 180,
     borderRadius: "16px",
     padding: "6px",
     boxShadow: lockerShadowFloating,
