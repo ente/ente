@@ -184,6 +184,9 @@ func (c *FileLinkController) mapRowToFileUrl(ctx *gin.Context, row *ente.FileLin
 	url := c.FileLinkRepo.FileLink(app, row.Token)
 
 	shareKey := crypto.SealedCopy{Classical: stringOrEmpty(row.EncryptedShareKey)}
+	if row.IsDisabled && auth.AcceptsPQ(ctx) {
+		shareKey.Classical = ""
+	}
 	if !row.IsDisabled {
 		var err error
 		shareKey, err = crypto.SealedCopyForReader(

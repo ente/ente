@@ -34,6 +34,9 @@ func (c *CollectionController) GetSharedWith(userID int64, sinceTime int64, app 
 
 func shareKeyForReader(collection *ente.Collection, acceptsPQ bool, readerPQPublicKey func() (string, error)) error {
 	if collection.IsDeleted {
+		if acceptsPQ {
+			collection.EncryptedKey = ""
+		}
 		collection.PQEncryptedKey = ""
 		return nil
 	}

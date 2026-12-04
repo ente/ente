@@ -76,6 +76,8 @@ func TestShareStoresAndServesClassicalAndPQCopies(t *testing.T) {
 	requireStored(classical, pq)
 
 	unshare()
+	requireServed(false, classical, "")
+	requireServed(true, "", "")
 	share(otherClassical, "", ente.VIEWER)
 	requireStored(otherClassical, "")
 	requireServed(false, otherClassical, "")
