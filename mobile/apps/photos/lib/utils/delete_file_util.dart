@@ -57,8 +57,9 @@ _tryTrashOrDeleteFiles(List<String> assetIDs) async {
       }
       return (deletedIDs: <String>{}, trashedIDs: trashedIDs);
     }
-    final removedIDs = (await PhotoManager.editor.deleteWithIds(assetIDs))
-        .toSet();
+    final removedIDs = (await PhotoManager.editor.deleteWithIds(
+      assetIDs,
+    )).toSet();
     return Platform.isAndroid
         ? (deletedIDs: removedIDs, trashedIDs: <String>{})
         : (deletedIDs: <String>{}, trashedIDs: removedIDs);
@@ -834,9 +835,9 @@ Future<LocalDeletionResult> _deleteAndCheckpointSharedMediaFiles(
   if (requestedIDs.isEmpty) {
     return const LocalDeletionResult(status: LocalDeletionStatus.completed);
   }
-  final deletedIDs = (await _tryDeleteSharedMediaFiles(requestedIDs.toList()))
-      .toSet()
-      .intersection(requestedIDs);
+  final deletedIDs = (await _tryDeleteSharedMediaFiles(
+    requestedIDs.toList(),
+  )).toSet().intersection(requestedIDs);
   try {
     await _checkpointRemovedLocalIDs(deletedIDs);
   } catch (e, s) {
@@ -1129,8 +1130,9 @@ Future<void> _runDeleteAction(
     Navigator.of(context).pop(ButtonResult(action));
   } catch (error) {
     if (context.mounted) {
-      Navigator.of(context)
-          .pop(ButtonResult(ButtonAction.error, _toException(error)));
+      Navigator.of(
+        context,
+      ).pop(ButtonResult(ButtonAction.error, _toException(error)));
     }
     rethrow;
   }
