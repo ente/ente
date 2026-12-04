@@ -138,9 +138,12 @@ Future<File?> downloadAndDecrypt(
 
   final startTime = DateTime.now().millisecondsSinceEpoch;
 
+  final bool usedResumableDownload =
+      forceResumableDownload ||
+      downloadManager.enableResumableDownload(file.fileSize);
+
   try {
-    if (forceResumableDownload ||
-        downloadManager.enableResumableDownload(file.fileSize)) {
+    if (usedResumableDownload) {
       final DownloadResult result = await downloadManager.download(
         file.uploadedFileID!,
         file.displayName,
@@ -218,6 +221,17 @@ Future<File?> downloadAndDecrypt(
       );
     } catch (error, stackTrace) {
       fakeProgress?.stop();
+      if (isDeviceStorageFullError(error)) {
+        if (!usedResumableDownload) {
+          final encryptedArtifact = File(encryptedFilePath);
+          if (await encryptedArtifact.exists()) {
+            try {
+              await encryptedArtifact.delete();
+            } catch (_) {}
+          }
+        }
+        rethrow;
+      }
       final metadata = await _fileMetadataForLogging(file, encryptedFilePath);
       _logger.severe(
         'Critical: $logPrefix failed to decrypt, ${metadata.log}',

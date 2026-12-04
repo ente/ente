@@ -88,6 +88,9 @@ class DownloadManager {
         );
         _updateTask(updatedTask);
         final result = DownloadResult(updatedTask, false);
+        if (identical(_completers[fileId], completer)) {
+          _completers.remove(fileId);
+        }
         completer.complete(result);
         return result;
       } else {
@@ -95,6 +98,9 @@ class DownloadManager {
           'Download already completed for ${task.filename} (${task.bytesDownloaded}/${task.totalBytes} bytes)',
         );
         final result = DownloadResult(task, true);
+        if (identical(_completers[fileId], completer)) {
+          _completers.remove(fileId);
+        }
         completer.complete(result);
         return result;
       }
