@@ -42,6 +42,29 @@ class MLModelDownloadService {
         (onlyIndexingModels || _areNonIndexingModelsDownloaded);
   }
 
+  Future<bool> syncDownloadStateFromDisk({
+    required bool onlyIndexingModels,
+  }) async {
+    final assetsDir = await getAssetsDirectory();
+    _areIndexingModelsDownloaded = await rust_ml.areMlModelsDownloaded(
+      assetsDir: assetsDir,
+      runFaces: true,
+      runClip: true,
+      runPets: _shouldDownloadPetModels,
+      includeClipText: false,
+    );
+    if (!onlyIndexingModels) {
+      _areNonIndexingModelsDownloaded = await rust_ml.areMlModelsDownloaded(
+        assetsDir: assetsDir,
+        runFaces: false,
+        runClip: false,
+        runPets: false,
+        includeClipText: true,
+      );
+    }
+    return areModelsDownloaded(onlyIndexingModels: onlyIndexingModels);
+  }
+
   void invalidateModelDownloadCache({bool includeNonIndexingModels = false}) {
     _areIndexingModelsDownloaded = false;
     if (includeNonIndexingModels) {
@@ -66,9 +89,6 @@ class MLModelDownloadService {
     required bool onlyIndexingModels,
   }) async {
     return _downloadModelLock.synchronized(() async {
-      if (areModelsDownloaded(onlyIndexingModels: onlyIndexingModels)) {
-        return;
-      }
       if (!hasGrantedMLConsent) {
         _logger.info("Skipping ML model download because ML consent is off");
         await _cancelModelDownloadRetry();
@@ -79,6 +99,12 @@ class MLModelDownloadService {
           "Skipping ML model download because local indexing is disabled",
         );
         await _cancelModelDownloadRetry();
+        return;
+      }
+      if (await syncDownloadStateFromDisk(
+        onlyIndexingModels: onlyIndexingModels,
+      )) {
+        await _cancelModelDownloadRetryIfComplete();
         return;
       }
       final goodInternet = isLocalGalleryMode || await canUseHighBandwidth();

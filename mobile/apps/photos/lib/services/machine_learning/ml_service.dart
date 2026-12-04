@@ -769,7 +769,6 @@ class MLService {
       _logger.severe("indexAllImages failed", e, s);
     } finally {
       await MLIndexingRuntime.instance.releaseRustRuntime();
-      MLModelDownloadService.instance.invalidateModelDownloadCache();
     }
   }
 

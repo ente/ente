@@ -41,25 +41,18 @@ class _MachineLearningSettingsPageState
   bool _hasAcknowledgedMLConsent = false;
   bool _isEnabling = false;
   bool _mlDecryptionRecordsReady = false;
+  bool _isCheckingModelsOnDisk = true;
 
   @override
   void initState() {
     super.initState();
     unawaited(_pruneMlDecryptionRecords());
+    unawaited(_checkModelsOnDisk());
     wakeLockService.updateWakeLock(
       enable: true,
       wakeLockFor: WakeLockFor.machineLearningSettingsScreen,
     );
     computeController.forceOverrideML(turnOn: true);
-    if (!MLModelDownloadService.instance.areModelsDownloaded(
-      onlyIndexingModels: false,
-    )) {
-      _timer = Timer.periodic(const Duration(seconds: 10), (timer) {
-        if (mounted) {
-          setState(() {});
-        }
-      });
-    }
     _advancedOptionsTimer = Timer.periodic(const Duration(seconds: 7), (timer) {
       _titleTapCount = 0;
     });
@@ -98,6 +91,39 @@ class _MachineLearningSettingsPageState
       }
     }
   }
+
+  Future<void> _checkModelsOnDisk() async {
+    try {
+      await MLModelDownloadService.instance.syncDownloadStateFromDisk(
+        onlyIndexingModels: false,
+      );
+    } catch (error, stackTrace) {
+      _logger.warning("Failed to check ML models on disk", error, stackTrace);
+    }
+    if (!mounted) {
+      return;
+    }
+    if (!MLModelDownloadService.instance.areModelsDownloaded(
+      onlyIndexingModels: false,
+    )) {
+      _timer = Timer.periodic(const Duration(seconds: 10), (timer) {
+        if (mounted) {
+          setState(() {});
+        }
+      });
+    }
+    _isCheckingModelsOnDisk = false;
+    if (!_showsStatus) {
+      setState(() {});
+    }
+  }
+
+  bool get _showsStatus =>
+      _isCheckingModelsOnDisk ||
+      MLModelDownloadService.instance.areModelsDownloaded(
+        onlyIndexingModels: true,
+      ) ||
+      !localSettings.isMLLocalIndexingEnabled;
 
   @override
   void dispose() {
@@ -307,10 +333,7 @@ class _MachineLearningSettingsPageState
           ),
         ),
         const SizedBox(height: 12),
-        MLModelDownloadService.instance.areModelsDownloaded(
-                  onlyIndexingModels: true,
-                ) ||
-                !localSettings.isMLLocalIndexingEnabled
+        _showsStatus
             ? MLStatusWidget(showDecryptionWarning: _mlDecryptionRecordsReady)
             : const ModelLoadingState(),
       ],
@@ -346,7 +369,7 @@ class _ModelLoadingStateState extends State<ModelLoadingState> {
       } else if (model == "face-embedding") {
         title = "Face Embedding Model";
       }
-      if (title.isNotEmpty) {
+      if (title.isNotEmpty && event.$3 > 0) {
         _progressMap[title] = (event.$2, event.$3);
         setState(() {});
       }
@@ -415,9 +438,7 @@ class _ModelLoadingStateState extends State<ModelLoadingState> {
                 size: IconSizes.small,
               ),
               trailing: Text(
-                entry.value.$2 > 0
-                    ? '${(entry.value.$1 * 100) ~/ entry.value.$2}%'
-                    : '0%',
+                '${(entry.value.$1 * 100) ~/ entry.value.$2}%',
                 style: TextStyles.mini.copyWith(color: colors.textLight),
               ),
             ),
