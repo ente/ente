@@ -122,10 +122,18 @@ class _MachineLearningSettingsPageState
     if (!hasGrantedMLConsent || !localSettings.isMLLocalIndexingEnabled) {
       return;
     }
-    final canDownload = isLocalGalleryMode || await canUseHighBandwidth();
-    if (canDownload && mounted) {
-      MLModelDownloadService.instance.triggerModelsDownload(
-        onlyIndexingModels: false,
+    try {
+      final canDownload = isLocalGalleryMode || await canUseHighBandwidth();
+      if (canDownload && mounted) {
+        MLModelDownloadService.instance.triggerModelsDownload(
+          onlyIndexingModels: false,
+        );
+      }
+    } catch (error, stackTrace) {
+      _logger.warning(
+        "Failed to check connectivity for ML model download",
+        error,
+        stackTrace,
       );
     }
   }
