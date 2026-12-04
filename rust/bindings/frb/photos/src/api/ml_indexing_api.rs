@@ -263,6 +263,22 @@ pub async fn preload_ml_models(
     }
 }
 
+pub fn are_ml_models_downloaded(
+    assets_dir: String,
+    run_faces: bool,
+    run_clip: bool,
+    run_pets: bool,
+    include_clip_text: bool,
+) -> bool {
+    assets::are_mobile_models_downloaded(
+        &AssetStore::new(&assets_dir),
+        run_faces,
+        run_clip,
+        run_pets,
+        include_clip_text,
+    )
+}
+
 pub fn is_clip_text_downloaded(assets_dir: String, include_vocab: bool) -> bool {
     assets::is_clip_text_available(
         &AssetStore::new(&assets_dir),

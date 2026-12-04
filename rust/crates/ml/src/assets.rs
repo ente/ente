@@ -154,6 +154,19 @@ pub async fn ensure_mobile_models(
         .await
 }
 
+pub fn are_mobile_models_downloaded(
+    store: &AssetStore,
+    run_faces: bool,
+    run_clip: bool,
+    run_pets: bool,
+    include_clip_text: bool,
+) -> bool {
+    indexing_assets(run_faces, run_clip, run_pets)
+        .into_iter()
+        .chain(include_clip_text.then(clip_text_asset))
+        .all(|asset| store.is_downloaded(&asset))
+}
+
 pub fn is_clip_text_available(store: &AssetStore, legacy_dir: &Path, include_vocab: bool) -> bool {
     let spec = model_asset_spec(Model::ClipText);
     let files = if include_vocab {
@@ -739,6 +752,39 @@ mod tests {
                 assert!(!path.exists());
             }
         }
+    }
+
+    #[test]
+    fn mobile_models_are_downloaded_only_when_every_requested_file_is_published() {
+        let root = TempDir::new().unwrap();
+        let store = AssetStore::new(root.path());
+        assert!(!are_mobile_models_downloaded(
+            &store, true, true, false, false
+        ));
+        for model in models::selected_indexing_models(true, true, false) {
+            fs::create_dir_all(store.asset_dir(&model_asset(model))).unwrap();
+            fs::write(model_path(&store, model), b"published").unwrap();
+        }
+        assert!(are_mobile_models_downloaded(
+            &store, true, true, false, false
+        ));
+        assert!(!are_mobile_models_downloaded(
+            &store, true, true, true, false
+        ));
+        assert!(!are_mobile_models_downloaded(
+            &store, true, true, false, true
+        ));
+
+        let clip_text = clip_text_paths(&store);
+        fs::create_dir_all(clip_text.model.parent().unwrap()).unwrap();
+        fs::write(&clip_text.model, b"published").unwrap();
+        assert!(!are_mobile_models_downloaded(
+            &store, false, false, false, true
+        ));
+        fs::write(&clip_text.vocab, b"published").unwrap();
+        assert!(are_mobile_models_downloaded(
+            &store, true, true, false, true
+        ));
     }
 
     #[tokio::test]
