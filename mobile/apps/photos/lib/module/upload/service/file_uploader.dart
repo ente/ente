@@ -52,7 +52,6 @@ import "package:uuid/uuid.dart";
 class FileUploader {
   static const kMaximumConcurrentUploads = 4;
   static const kMaximumConcurrentVideoUploads = 2;
-  static const kMaxFileSize10Gib = 10737418240;
   static const kMaxFileSize20Gib = 21474836480;
   static const kBlockedUploadsPollFrequency = Duration(seconds: 2);
   static const _longRunningUploadThreshold = Duration(minutes: 50);
@@ -902,16 +901,13 @@ class FileUploader {
         throw StorageLimitExceededError();
       }
       final estimatedEncryptedSize = CryptoUtil.estimateEncryptedSize(fileSize);
-      final maxFileSize = flagService.flags.internalUser
-          ? kMaxFileSize20Gib
-          : kMaxFileSize10Gib;
-      if (estimatedEncryptedSize > maxFileSize) {
+      if (estimatedEncryptedSize > kMaxFileSize20Gib) {
         _logger.warning(
-          'Encrypted file size exceeds $maxFileSize sourceSize $fileSize '
+          'Encrypted file size exceeds $kMaxFileSize20Gib sourceSize $fileSize '
           'estimatedEncryptedSize $estimatedEncryptedSize',
         );
         throw InvalidFileError(
-          'encrypted file size above $maxFileSize',
+          'encrypted file size above $kMaxFileSize20Gib',
           InvalidReason.tooLargeFile,
         );
       }
