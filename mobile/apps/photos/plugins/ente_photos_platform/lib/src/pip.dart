@@ -20,7 +20,7 @@ typedef PipRestoreHandler = FutureOr<bool> Function(PipRestore restore);
 class EntePip {
   EntePip._();
 
-  static const _channel = MethodChannel("io.ente.photos/pip");
+  static const _channel = MethodChannel("io.ente.photos.platform/pip");
   static Future<bool>? _isSupported;
   static bool _isListening = false;
 
@@ -151,7 +151,11 @@ class EntePip {
         if (await handler(restore)) return true;
       } catch (e, s) {
         FlutterError.reportError(
-          FlutterErrorDetails(exception: e, stack: s, library: "ente_pip"),
+          FlutterErrorDetails(
+            exception: e,
+            stack: s,
+            library: "ente_photos_platform",
+          ),
         );
       }
     }

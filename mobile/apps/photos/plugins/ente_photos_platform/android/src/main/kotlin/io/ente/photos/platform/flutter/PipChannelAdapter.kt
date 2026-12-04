@@ -1,4 +1,4 @@
-package io.ente.photos.pip
+package io.ente.photos.platform.flutter
 
 import android.app.Activity
 import android.app.AppOpsManager
@@ -13,47 +13,40 @@ import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import io.ente.photos.platform.pip.PipActivity
+import io.ente.photos.platform.pip.PipOwner
+import io.ente.photos.platform.pip.PipVideo
 import io.flutter.embedding.engine.plugins.FlutterPlugin
-import io.flutter.embedding.engine.plugins.activity.ActivityAware
-import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
-class EntePipPlugin :
-    FlutterPlugin,
-    ActivityAware,
-    MethodChannel.MethodCallHandler {
+@android.annotation.TargetApi(26)
+internal class PipChannelAdapter :
+    MethodChannel.MethodCallHandler,
+    PipOwner {
     private lateinit var context: Context
     private lateinit var channel: MethodChannel
     private var activity: Activity? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+    fun attach(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
-        channel = MethodChannel(binding.binaryMessenger, CHANNEL)
+        channel = MethodChannel(binding.binaryMessenger, METHOD_CHANNEL)
         channel.setMethodCallHandler(this)
     }
 
-    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+    fun attachActivity(activity: Activity) {
+        this.activity = activity
+    }
+
+    fun detachActivity() {
+        activity = null
+    }
+
+    fun detach() {
         channel.setMethodCallHandler(null)
         PipActivity.release(this)
-    }
-
-    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
-        activity = binding.activity
-    }
-
-    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
-        activity = binding.activity
-    }
-
-    override fun onDetachedFromActivityForConfigChanges() {
-        activity = null
-    }
-
-    override fun onDetachedFromActivity() {
-        activity = null
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -121,11 +114,11 @@ class EntePipPlugin :
         )
     }
 
-    internal fun reportHeld(paths: List<String>) {
+    override fun reportHeld(paths: List<String>) {
         channel.invokeMethod("held", mapOf("paths" to paths))
     }
 
-    internal fun restore(
+    override fun restore(
         path: String,
         positionMs: Long,
         isPlaying: Boolean,
@@ -156,7 +149,7 @@ class EntePipPlugin :
     }
 
     private companion object {
-        const val CHANNEL = "io.ente.photos/pip"
+        const val METHOD_CHANNEL = "io.ente.photos.platform/pip"
         const val RESTORE_TIMEOUT_MS = 2_000L
     }
 }

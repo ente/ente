@@ -1,14 +1,14 @@
 import "dart:async";
 import "dart:io";
 
-import "package:ente_pip/ente_pip.dart";
+import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel("io.ente.photos/pip");
+  const channel = MethodChannel("io.ente.photos.platform/pip");
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<MethodCall> calls;
@@ -41,7 +41,7 @@ void main() {
       return null;
     });
     await nativeHolds([]);
-    tempDir = Directory.systemTemp.createTempSync("ente_pip_test");
+    tempDir = Directory.systemTemp.createTempSync("pip_test");
   });
 
   tearDown(() {
