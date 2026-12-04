@@ -82,6 +82,7 @@ fn rejects_invalid_or_non_secret_records_before_derivation() {
         ("legacyPinHash", config["hash"].clone()),
         ("method", "device".into()),
         ("method", Value::Null),
+        ("pinLength", 0.into()),
     ] {
         let mut invalid = config.clone();
         invalid[field] = value;
