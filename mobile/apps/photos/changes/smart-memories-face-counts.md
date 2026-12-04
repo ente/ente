@@ -1,1 +1,0 @@
-- Fixed Smart Memories giving extra weight to photos when face analysis found no faces or failed.
