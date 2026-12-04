@@ -71,8 +71,7 @@ impl Person {
         let wire = WirePerson::deserialize(Value::Object(object))?;
         let name = wire.name.unwrap_or_default();
         Ok(Self {
-            hidden: wire.is_hidden.unwrap_or_default()
-                || matches!(name.as_str(), "" | "(hidden)" | "(ignored)"),
+            hidden: wire.is_hidden.unwrap_or_default() || is_placeholder_name(&name),
             name,
             hidden_from_memories: wire.hide_from_memories.unwrap_or_default(),
             email: wire.email,
@@ -80,6 +79,10 @@ impl Person {
             rejected_face_ids: wire.rejected_face_ids.unwrap_or_default(),
             manually_assigned: wire.manually_assigned,
         })
+    }
+
+    pub fn is_named(&self) -> bool {
+        !is_placeholder_name(&self.name)
     }
 
     pub fn file_ids(&self) -> BTreeSet<i64> {
@@ -95,10 +98,37 @@ impl Person {
     }
 }
 
+fn is_placeholder_name(name: &str) -> bool {
+    matches!(name, "" | "(hidden)" | "(ignored)")
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct PersonLinks {
     pub face_clusters: HashMap<String, String>,
     pub cluster_people: HashMap<String, String>,
+}
+
+impl PersonLinks {
+    pub fn person_id(&self, face_id: &str) -> Option<&str> {
+        self.cluster_people
+            .get(self.face_clusters.get(face_id)?)
+            .map(String::as_str)
+    }
+
+    fn face_people(&self) -> HashMap<i64, BTreeSet<String>> {
+        let mut by_file: HashMap<i64, BTreeSet<String>> = HashMap::new();
+        for face_id in self.face_clusters.keys() {
+            if let (Some(file_id), Some(person_id)) =
+                (try_file_id_from_face_id(face_id), self.person_id(face_id))
+            {
+                by_file
+                    .entry(file_id)
+                    .or_default()
+                    .insert(person_id.to_owned());
+            }
+        }
+        by_file
+    }
 }
 
 pub fn person_links<'a>(
@@ -142,17 +172,17 @@ pub fn person_links<'a>(
 pub fn face_people<'a>(
     people: impl IntoIterator<Item = (&'a str, i64, &'a Person)>,
 ) -> HashMap<i64, BTreeSet<String>> {
-    let links = person_links(people);
-    let mut by_file: HashMap<i64, BTreeSet<String>> = HashMap::new();
-    for (face_id, cluster_id) in &links.face_clusters {
-        if let (Some(file_id), Some(person_id)) = (
-            try_file_id_from_face_id(face_id),
-            links.cluster_people.get(cluster_id),
-        ) {
-            by_file
-                .entry(file_id)
-                .or_default()
-                .insert(person_id.clone());
+    person_links(people).face_people()
+}
+
+pub fn file_people<'a>(
+    links: &PersonLinks,
+    people: impl IntoIterator<Item = (&'a str, i64, &'a Person)>,
+) -> HashMap<i64, BTreeSet<String>> {
+    let mut by_file = links.face_people();
+    for (id, _, person) in people {
+        for &file_id in &person.manually_assigned {
+            by_file.entry(file_id).or_default().insert(id.to_owned());
         }
     }
     by_file
@@ -504,6 +534,21 @@ mod tests {
     }
 
     #[test]
+    fn only_real_names_count_as_named_whether_hidden_or_not() {
+        for (value, named) in [
+            (json!({"name": "Ada"}), true),
+            (json!({"name": "Ada", "isHidden": true}), true),
+            (json!({"name": " (hidden)"}), true),
+            (json!({"name": "", "isHidden": true}), false),
+            (json!({}), false),
+            (json!({"name": "(hidden)"}), false),
+            (json!({"name": "(ignored)"}), false),
+        ] {
+            assert_eq!(person(value.clone()).is_named(), named, "{value}");
+        }
+    }
+
+    #[test]
     fn files_come_from_assigned_faces_minus_rejected_plus_manual() {
         let parsed = person(json!({
             "name": "Ada",
@@ -551,6 +596,40 @@ mod tests {
         assert_eq!(names(14), ["grace"]);
         assert_eq!(names(15), ["alan"]);
         assert_eq!(names(16), ["alan"]);
+    }
+
+    #[test]
+    fn file_people_add_manual_assignments_to_face_people() {
+        let ada = person(json!({
+            "name": "Ada",
+            "assigned": [{"id": "c1", "faces": ["10_a", "11_a"]}],
+            "rejectedFaceIDs": ["11_a"],
+            "manuallyAssigned": [11, 12],
+        }));
+        let grace = person(json!({
+            "name": "Grace",
+            "assigned": [{"id": "c2", "faces": ["10_a", "12_b"]}],
+            "manuallyAssigned": [13],
+        }));
+        let people = [("ada", 1, &ada), ("grace", 5, &grace)];
+        let links = person_links(people);
+        let by_file = file_people(&links, people);
+        let names = |file_id: i64| {
+            by_file
+                .get(&file_id)
+                .map(|ids| ids.iter().map(String::as_str).collect::<Vec<_>>())
+                .unwrap_or_default()
+        };
+
+        assert_eq!(names(10), ["ada"]);
+        assert_eq!(names(11), ["ada"]);
+        assert_eq!(names(12), ["ada", "grace"]);
+        assert_eq!(names(13), ["grace"]);
+        assert!(names(14).is_empty());
+        assert_eq!(links.person_id("10_a"), Some("ada"));
+        assert_eq!(links.person_id("11_a"), None);
+        assert_eq!(links.person_id("12_b"), Some("grace"));
+        assert_eq!(links.person_id("14_a"), None);
     }
 
     #[test]

@@ -97,25 +97,27 @@ pub(crate) enum StoredVector {
     I8 { scale: f32, values: Vec<i8> },
 }
 
+pub fn quantize_i8(values: &[f32]) -> (f32, Vec<i8>) {
+    let finite = values.iter().all(|value| value.is_finite());
+    let max_abs = values
+        .iter()
+        .fold(0.0f32, |acc, value| acc.max(value.abs()));
+    let scale = if finite { max_abs / I8_LIMIT } else { f32::NAN };
+    let quantized = if scale > 0.0 {
+        values
+            .iter()
+            .map(|value| (value / scale).round().clamp(-I8_LIMIT, I8_LIMIT) as i8)
+            .collect()
+    } else {
+        vec![0; values.len()]
+    };
+    (scale, quantized)
+}
+
 impl StoredVector {
     pub(crate) fn quantize(values: &[f32]) -> Self {
-        let finite = values.iter().all(|value| value.is_finite());
-        let max_abs = values
-            .iter()
-            .fold(0.0f32, |acc, value| acc.max(value.abs()));
-        let scale = if finite { max_abs / I8_LIMIT } else { f32::NAN };
-        let quantized = if scale > 0.0 {
-            values
-                .iter()
-                .map(|value| (value / scale).round().clamp(-I8_LIMIT, I8_LIMIT) as i8)
-                .collect()
-        } else {
-            vec![0; values.len()]
-        };
-        Self::I8 {
-            scale,
-            values: quantized,
-        }
+        let (scale, values) = quantize_i8(values);
+        Self::I8 { scale, values }
     }
 
     pub(crate) fn as_payload(&self) -> VectorPayload<'_> {

@@ -254,6 +254,47 @@ With `--json`, `rewind` returns `year`, `mlCoverage` and `chapters`. Each chapte
 
 Dates are `YYYY-MM-DD`. A face ID starts with the ID of the file the face is in. `photoCount` counts photos and videos. `colour.percent` is the share of the year's photos that have CLIP colour scores, leaving out videos, hidden files and junk albums, whose main colour is `colour`.
 
+## Export machine learning data
+
+```sh
+ente photos ml export > ml.jsonl
+ente photos ml export --album Holidays --embeddings > holidays.jsonl
+ente photos ml export --embeddings fp32 > ml.jsonl
+```
+
+`ml export` writes the faces and people the Ente apps found in your photos and videos, and on request their embeddings, to stdout as JSON Lines: one JSON object per file, ordered by file ID. A file has a line when it has face or CLIP results or people assigned to it. Messages go to stderr, including how many files and faces were exported. A line looks like this, spread over several lines here for reading:
+
+```json
+{
+    "fileId": "1042",
+    "people": [{ "id": "cgroup_1", "name": "Ada", "hidden": false }],
+    "faces": [
+        {
+            "faceId": "1042_41000_22000_53000_38000",
+            "person": { "id": "cgroup_1", "name": "Ada", "hidden": false },
+            "box": { "x": 0.41, "y": 0.22, "width": 0.12, "height": 0.16 },
+            "landmarks": [
+                { "x": 0.44, "y": 0.26 },
+                { "x": 0.49, "y": 0.26 },
+                { "x": 0.47, "y": 0.3 },
+                { "x": 0.45, "y": 0.33 },
+                { "x": 0.49, "y": 0.33 }
+            ],
+            "score": 0.92,
+            "blur": 143.2
+        }
+    ]
+}
+```
+
+- `fileId` is the file's ID, as `file list` shows it and as `ente.fileID` in the metadata files of `photos export`.
+- `people` lists the named people assigned to the file in Ente Photos, through one of its faces or by hand, with `id`, `name` and `hidden` as in `person list`. People you hid or ignored in the app keep their name and have `hidden` set to `true`.
+- `faces` lists the faces the Ente apps detected: `faceId`, `person` (`null` when the face is not assigned to a named person), `box` (`x`, `y`, `width`, `height`), `landmarks` (`x`, `y` of the eyes, the nose and the corners of the mouth), the detection `score` and `blur`, where lower values mean a blurrier face. Coordinates are fractions of the image's width and height, measured from the top left. `faces` is `[]` when no face was found and `null` when the file has no usable face results.
+
+`--embeddings` adds an `embedding` to each face and a `clip` object with an `embedding` to each line, or `"clip":null` without CLIP results. Face embeddings are what the Ente apps compare to recognize people, and CLIP embeddings what magic search compares with your search text. By default each embedding is int8: an object with `scale` and `values`, integers from -127 to 127 that approximate the original when multiplied by `scale`. `--embeddings fp32` writes each embedding as an array of numbers instead, about three times larger.
+
+Like Discover, `ml export` uses the machine learning results the Ente apps saved and downloads them the same way, reads the people saved in Ente Photos, and needs machine learning to be on for your account. It covers files you own, including files in hidden albums; files others share with you are not included. Faces are linked only to people with a name; groups of faces you have not named are not included. If a file cannot be read, the server could not return its results, or they cannot be converted to the export format, the CLI reports that file; it also reports person records it cannot read. If selected files are still missing after a failed download request, it reports how many. In each case it still writes the other files and exits with an error; later runs try failed downloads again. If people cannot be refreshed, the command stops before writing anything.
+
 ## Check storage and file count
 
 ```sh
@@ -291,12 +332,13 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 | `discover list`            | `name`, `fileCount`                                                                                                                                                                                                                                                                           |
 | `similar list`             | `tier` (`close`, `similar`, `related`), `distance`, `sizeBytes`, `files` (`id`, `name`, `createdAt`, `favorite`; nullable `sizeBytes`). `distance` is the largest distance between the photo the group was formed around and the others; `sizeBytes` is the total for the files in the group. |
 | `rewind`                   | `year`, `mlCoverage` (nullable), `chapters`; see [Summarize a year with Rewind](#summarize-a-year-with-rewind)                                                                                                                                                                                |
+| `ml export`                | JSON Lines on stdout; see [Export machine learning data](#export-machine-learning-data)                                                                                                                                                                                                       |
 | `usage`                    | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `id`, `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                                            |
 | `export`                   | See [Automation](./automation.md#export-summary)                                                                                                                                                                                                                                              |
 
 ## Read offline
 
-`album list`, `album view`, `file list`, `file view`, `duplicate list`, `place list`, `person list`, `discover list`, `similar list` and `rewind` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicate list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `person list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `person list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. Export, download, duplicate removal and usage need the network.
+`album list`, `album view`, `file list`, `file view`, `duplicate list`, `place list`, `person list`, `discover list`, `similar list`, `ml export` and `rewind` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicate list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `person list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `person list` and `discover list` sync together. `ml export` needs the people and machine learning data that an earlier online `ml export` synced, or that `person list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. Export, download, duplicate removal and usage need the network.
 
 ## Limits
 
