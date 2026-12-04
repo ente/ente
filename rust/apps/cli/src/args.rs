@@ -947,16 +947,19 @@ Examples:
 
 const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
 Computes the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your files.
-Covers the files you own, by the date they were taken in this device's time zone; set TZ to use another.
+Covers the files you own. A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone; set TZ to use another zone.
 Totals count every file from the year; picks come only from files that are neither hidden nor archived.
 Each chapter appears only when the year has enough photos for it, as in the app.
 Colour, people and some badges use the machine learning results the Ente apps saved; the CLI does not analyze files itself.
 When machine learning is off for your account, those chapters are left out, and the people and machine learning data synced to this device are removed.
 People chapters cover the people you named in the app, leaving out you, the person linked to your account email.
-Places and tour need the location data the CLI downloads on first use.
-Records that cannot be read, or machine learning data that could not be downloaded, make the report incomplete; later runs try them again.
-With --json, returns an object. Fields: year (integer); mlCoverage (share of the year's files with machine learning results, null when it is off);
-chapters (object). Each chapter is null when it does not appear. File IDs are strings, best first; dates are YYYY-MM-DD.
+Places and tour need the location data the CLI downloads on first use; without it, they are left out.
+Rewind stops if the details of an album cannot be read, because the album could be hidden, or if file metadata or the machine learning status
+cannot be refreshed. Unreadable files or person records, a failed people refresh, machine learning results that could not be downloaded for some
+files, and missing location data make the report incomplete: it is still printed and the command exits with an error; later runs try again.
+With --json, returns an object. Fields: year (integer); mlCoverage (share of the year's photos and videos with both face and CLIP results,
+null when machine learning is off or its data is not on this device); chapters (object). Each chapter is null when it does not appear.
+File IDs are strings, best first; dates are YYYY-MM-DD.
 Chapters: totals, colour, places, spots, busiestDay, favourites, weeklyHabit, badge, scrapbook, finale, tour, peopleRace, newFaces.
 
 Examples:
@@ -968,7 +971,7 @@ pub struct RewindArgs {
     #[arg(
         long,
         value_name = "YEAR",
-        value_parser = clap::value_parser!(i32).range(1970..=9999),
+        value_parser = clap::value_parser!(i32).range(1..=9998),
         help = "Year to summarize; defaults to the current year, or the previous year until January 17"
     )]
     pub year: Option<i32>,

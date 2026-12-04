@@ -1,14 +1,15 @@
-use std::{collections::HashMap, fmt::Debug};
+use std::collections::HashMap;
 
 use anyhow::{Context, Result, ensure};
 use chrono::{Datelike, Local, NaiveDate, Offset};
 use ente_core::Session;
 use ente_photos::{
     collections::Collection,
+    memories::CityLookup,
     people::person_links,
     rewind::{
-        self, NewFaces, PeopleRace, Places, RewindAlbums, RewindFile, RewindReport, RewindRequest,
-        RewindState, RewindStatus, Tour, WeeklyHabit, rewind_people,
+        self, NewFaces, PeopleRace, Places, RewindAlbums, RewindBadge, RewindColour, RewindFile,
+        RewindReport, RewindRequest, RewindState, RewindStatus, Tour, WeeklyHabit, rewind_people,
     },
 };
 use serde::Serialize;
@@ -40,12 +41,14 @@ const LAST_DAY_OF_PREVIOUS_SEASON: u32 = 17;
 pub async fn report(
     args: &RewindArgs,
     email: &str,
+    people_refresh_failed: bool,
     cache: Option<&mut ml::Cache>,
     session: &Session,
     replica: &mut Replica<'_>,
     options: &Options,
 ) -> Result<()> {
     let (_, mut incomplete) = sync_files(None, session, replica, options).await?;
+    incomplete |= people_refresh_failed;
     let now = Local::now();
     let year = args.year.unwrap_or_else(|| default_year(now.date_naive()));
     let album_roles = RewindAlbums::new(session.user_id, &albums(replica)?);
@@ -71,7 +74,15 @@ pub async fn report(
         me_person_id,
         just_clustered: true,
     };
-    let cities = places::open(options.offline).await?;
+    let index = match places::open(options.offline).await {
+        Ok(index) => Some(index),
+        Err(error) => {
+            eprintln!("places and tour are left out: {error:#}");
+            incomplete = true;
+            None
+        }
+    };
+    let cities = index.as_ref().map(|index| index as &dyn CityLookup);
     let state = match cache {
         Some(cache) => {
             let scope = request.files.iter().map(|file| file.id).collect();
@@ -79,9 +90,9 @@ pub async fn report(
             let missing = cache.pending()?.intersection(&scope).count();
             incomplete |= ml::report_missing(missing, options);
             let links = person_links(records.iter().map(Record::entry));
-            cache.rewind(&request, &links, &cities)?
+            cache.rewind(&request, &links, cities)?
         }
-        None => rewind::compute_rewind(&request, None, Some(&cities), None)?,
+        None => rewind::compute_rewind(&request, None, cities, None)?,
     };
     let names: HashMap<&str, &str> = records
         .iter()
@@ -313,6 +324,23 @@ impl RewindView {
     }
 
     fn write(&self) -> Result<()> {
+        let chapters = self.chapters.fields();
+        if chapters.is_empty() {
+            println!("Nothing to show for {}.", self.year);
+            return Ok(());
+        }
+        let mut fields = vec![("Year", self.year.to_string())];
+        fields.extend(chapters);
+        fields.extend(
+            self.ml_coverage
+                .map(|coverage| ("ML coverage", format!("{:.0}%", coverage * 100.0))),
+        );
+        output::write_fields(&fields)
+    }
+}
+
+impl Chapters {
+    fn fields(&self) -> Vec<(&'static str, String)> {
         let Chapters {
             totals,
             colour,
@@ -327,9 +355,9 @@ impl RewindView {
             tour,
             people_race,
             new_faces,
-        } = &self.chapters;
+        } = self;
         let photos = |count: u32| format!("{count} photos");
-        let chapters: Vec<(&str, String)> = [
+        [
             (
                 "Files",
                 totals.as_ref().map(|totals| match totals.top_percent {
@@ -376,8 +404,8 @@ impl RewindView {
                 "Weekly habit",
                 weekly_habit.as_ref().map(|habit| {
                     format!(
-                        "{} at {:02}:00 ({}% of photos)",
-                        habit.weekday, habit.hour, habit.percent
+                        "{} ({}% of photos and videos, excluding hidden files and junk albums), mostly at {:02}:00",
+                        habit.weekday, habit.percent, habit.hour
                     )
                 }),
             ),
@@ -432,28 +460,15 @@ impl RewindView {
                         .iter()
                         .map(|face| escape_controls(&face.name))
                         .collect();
-                    names.join(", ")
+                    format!("{} ({})", new_faces.count, names.join(", "))
                 }),
             ),
         ]
         .into_iter()
         .filter_map(|(name, value)| value.map(|value| (name, value)))
-        .collect();
-        if chapters.is_empty() {
-            println!("Nothing to show for {}.", self.year);
-            return Ok(());
-        }
-        let mut fields = vec![("Year", self.year.to_string())];
-        fields.extend(chapters);
-        fields.extend(
-            self.ml_coverage
-                .map(|coverage| ("ML coverage", format!("{:.0}%", coverage * 100.0))),
-        );
-        output::write_fields(&fields)
+        .collect()
     }
-}
 
-impl Chapters {
     fn new(report: &RewindReport, year: i32, names: &HashMap<&str, &str>) -> Self {
         let date = |month: u32, day: u32| format!("{year:04}-{month:02}-{day:02}");
         let name = |person_id: &str| names.get(person_id).copied().unwrap_or_default().to_owned();
@@ -464,7 +479,7 @@ impl Chapters {
                 file_ids: ids(&totals.file_ids),
             }),
             colour: report.colour.as_ref().map(|colour| ColourView {
-                colour: camel_case(colour.colour),
+                colour: colour_name(colour.colour).to_owned(),
                 percent: colour.percent,
                 file_ids: ids(&colour.file_ids),
             }),
@@ -485,7 +500,7 @@ impl Chapters {
             }),
             weekly_habit: report.weekly_habit.as_ref().map(weekly_habit_view),
             badge: report.badge.map(|badge| BadgeView {
-                id: camel_case(badge.id),
+                id: badge_name(badge.id).to_owned(),
                 value: badge.value,
             }),
             scrapbook: report.scrapbook.as_ref().map(|scrapbook| PicksView {
@@ -595,19 +610,53 @@ fn ids(ids: &[i64]) -> Vec<String> {
     ids.iter().map(i64::to_string).collect()
 }
 
-fn camel_case(value: impl Debug) -> String {
-    let name = format!("{value:?}");
-    let mut chars = name.chars();
-    chars
-        .next()
-        .map(|first| first.to_ascii_lowercase().to_string() + chars.as_str())
-        .unwrap_or_default()
+fn colour_name(colour: RewindColour) -> &'static str {
+    match colour {
+        RewindColour::CherryBomb => "cherryBomb",
+        RewindColour::TangerinePop => "tangerinePop",
+        RewindColour::LemonDrop => "lemonDrop",
+        RewindColour::Pistachio => "pistachio",
+        RewindColour::BerryBlue => "berryBlue",
+        RewindColour::LavenderFizz => "lavenderFizz",
+        RewindColour::Bubblegum => "bubblegum",
+        RewindColour::HotCocoa => "hotCocoa",
+        RewindColour::Marshmallow => "marshmallow",
+        RewindColour::MidnightCola => "midnightCola",
+    }
+}
+
+fn badge_name(badge: RewindBadge) -> &'static str {
+    match badge {
+        RewindBadge::SunChaser => "sunChaser",
+        RewindBadge::ConsistencyChamp => "consistencyChamp",
+        RewindBadge::UnpaidPhotographer => "unpaidPhotographer",
+        RewindBadge::MainCharacter => "mainCharacter",
+        RewindBadge::EarlyBird => "earlyBird",
+        RewindBadge::NightOwl => "nightOwl",
+        RewindBadge::WeekendStar => "weekendStar",
+        RewindBadge::Pawparazzi => "pawparazzi",
+        RewindBadge::Foodie => "foodie",
+        RewindBadge::PlantParent => "plantParent",
+        RewindBadge::BuildingBuff => "buildingBuff",
+        RewindBadge::ScreenshotCollector => "screenshotCollector",
+        RewindBadge::HobbyHopper => "hobbyHopper",
+        RewindBadge::IndoorKid => "indoorKid",
+        RewindBadge::OutOfOffice => "outOfOffice",
+        RewindBadge::FullThrottle => "fullThrottle",
+        RewindBadge::EventHopper => "eventHopper",
+        RewindBadge::AlwaysRolling => "alwaysRolling",
+        RewindBadge::FitCheck => "fitCheck",
+        RewindBadge::ArtLover => "artLover",
+        RewindBadge::LimitedEdition => "limitedEdition",
+        RewindBadge::HappySnapper => "happySnapper",
+        RewindBadge::OpeningCredits => "openingCredits",
+        RewindBadge::GuestStar => "guestStar",
+        RewindBadge::MixedBag => "mixedBag",
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use ente_photos::rewind::{RewindBadge, RewindColour};
-
     use super::*;
 
     #[test]
@@ -620,8 +669,46 @@ mod tests {
     }
 
     #[test]
-    fn enum_names_are_camel_case() {
-        assert_eq!(camel_case(RewindColour::BerryBlue), "berryBlue");
-        assert_eq!(camel_case(RewindBadge::OutOfOffice), "outOfOffice");
+    fn text_lines_name_the_weekday_share_and_the_new_face_count() {
+        let chapters = Chapters {
+            weekly_habit: Some(WeeklyHabitView {
+                weekday: "saturday",
+                hour: 11,
+                percent: 24,
+                hour_file_ids: Vec::new(),
+                file_ids: Vec::new(),
+            }),
+            new_faces: Some(NewFacesView {
+                count: 14,
+                faces: ["Ada", "Grace"]
+                    .map(|name| NewFaceView {
+                        person_id: name.to_lowercase(),
+                        name: name.to_owned(),
+                        face_ids: Vec::new(),
+                        file_ids: Vec::new(),
+                    })
+                    .into(),
+            }),
+            ..Chapters::default()
+        };
+        assert_eq!(
+            chapters.fields(),
+            [
+                (
+                    "Weekly habit",
+                    "saturday (24% of photos and videos, excluding hidden files and junk albums), mostly at 11:00".to_owned()
+                ),
+                ("New faces", "14 (Ada, Grace)".to_owned()),
+            ]
+        );
+        assert!(Chapters::default().fields().is_empty());
+    }
+
+    #[test]
+    fn colour_and_badge_names_are_camel_case() {
+        assert_eq!(colour_name(RewindColour::BerryBlue), "berryBlue");
+        assert_eq!(colour_name(RewindColour::MidnightCola), "midnightCola");
+        assert_eq!(badge_name(RewindBadge::OutOfOffice), "outOfOffice");
+        assert_eq!(badge_name(RewindBadge::MixedBag), "mixedBag");
     }
 }

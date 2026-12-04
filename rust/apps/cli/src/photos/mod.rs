@@ -57,6 +57,9 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
     let session = api::session(&account, App::Photos)?;
     let ml_optional = matches!(command, PhotosCommand::Rewind(_));
     let mut ml_used = !options.offline || !ml_optional || ml::exists(&home.path);
+    if !ml_used {
+        eprintln!("no local machine learning data; Rewind leaves out the chapters that need it");
+    }
     if !options.offline
         && (needs_people(&command) || needs_ml(&command))
         && !ml_consent::granted(&session).await?
@@ -64,23 +67,36 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         let removed = ml::remove(&home.path);
         let forgotten =
             db::open(&home.path, &account.db_key, true).and_then(|mut db| people::forget(&mut db));
-        for cleaned in [removed, forgotten] {
-            if let Err(error) = cleaned {
-                eprintln!("{error:#}");
-            }
+        let failures: Vec<_> = [removed, forgotten]
+            .into_iter()
+            .filter_map(Result::err)
+            .collect();
+        for error in &failures {
+            eprintln!("{error:#}");
         }
         ensure!(
             ml_optional,
             "machine learning is off for this account; turn it on in the Ente Photos app under Settings > Machine learning to {}",
             consent_purpose(&command)
         );
+        ensure!(
+            failures.is_empty(),
+            "machine learning is off for this account, but the people and machine learning data on this device could not be removed"
+        );
         ml_used = false;
     }
     let people_needed = ml_used && needs_people(&command);
     let ml_needed = ml_used && needs_ml(&command);
     let mut db = db::open(&home.path, &account.db_key, !options.offline)?;
+    let mut people_refresh_failed = false;
     if people_needed {
-        people::sync(&mut db, &session, options).await?;
+        match people::sync(&mut db, &session, options).await {
+            Err(error) if ml_optional && !options.offline => {
+                eprintln!("cannot refresh people: {error:#}");
+                people_refresh_failed = true;
+            }
+            synced => synced?,
+        }
     }
     let mut cache = if ml_needed {
         Some(ml::sync(&home.path, &account.db_key, &session, options).await?)
@@ -152,6 +168,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
             rewind::report(
                 &args,
                 &account.email,
+                people_refresh_failed,
                 cache.as_mut(),
                 &session,
                 &mut replica,

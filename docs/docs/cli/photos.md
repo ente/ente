@@ -209,9 +209,12 @@ Colour        berryBlue (31% of photos)
 Places        Lisbon, Porto, Amsterdam (2140 km)
 Busiest day   2025-06-14 (182 photos)
 Favourites    96 photos
-Weekly habit  saturday at 11:00 (24% of photos)
+Weekly habit  saturday (24% of photos and videos, excluding hidden files and junk albums), mostly at 11:00
 Badge         sunChaser (64)
+Scrapbook     12 picks
+Finale        12 picks
 People race   Ada (412), Grace (380), Alan (122)
+New faces     2 (Grace, Alan)
 ML coverage   98%
 ```
 
@@ -221,16 +224,16 @@ A chapter appears only when the year has enough photos for it, as in the app:
 
 - `totals`: how many files you took that year and, for large libraries, how that compares with other Ente users.
 - `colour`: the colour that stands out most in your photos.
-- `places` and `tour`: the cities you took photos in, the distance between them and the stops along the way. Like `place list`, these need the location data the CLI downloads on first use.
+- `places` and `tour`: the cities you took photos in, the distance between them and the stops along the way. Like `place list`, these need the location data the CLI downloads on first use; if it cannot be loaded, Rewind leaves them out and reports the result as incomplete.
 - `spots`: places you kept returning to.
-- `busiestDay`, `favourites` and `weeklyHabit`: the day with the most photos, your favorites, and the weekday and hour you take the most photos. `hourFileIds` are picked from that hour, `fileIds` from the rest of that weekday.
+- `busiestDay`, `favourites` and `weeklyHabit`: the day with the most photos, your favorites, and the weekday you take the most photos on with its busiest hour. `percent` is that weekday's share of the photos and videos you took that year, leaving out hidden files and files in junk albums such as screenshots or WhatsApp. `hourFileIds` holds up to three picks from that hour and `fileIds` the further picks from that weekday, which can include the same hour.
 - `badge`: one badge, such as `earlyBird`, with a number when the badge has one.
 - `scrapbook` and `finale`: the best photos across the year and the best of your favorites.
 - `peopleRace` and `newFaces`: the three people in the most photos, with running totals by month, and the people you first photographed that year.
 
-Rewind covers files you own, by the date they were taken in this device's time zone; set `TZ` to use another. `totals` counts every file, but picks come only from photos and videos that are neither hidden nor archived.
+Rewind covers files you own, by the file's date as `file list` shows it: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone; set `TZ` to use another zone. `totals` counts every file, but picks come only from photos and videos that are neither hidden nor archived.
 
-`colour`, the people chapters and some badges use the machine learning results the Ente apps saved, downloaded as for Discover. `mlCoverage` is the share of the year's files that have results; the app waits until it reaches 90% before showing those chapters. If machine learning is off for your account, Rewind leaves those chapters out, removes the people and machine learning data the CLI synced, and reports the rest. People chapters cover the people you named in Ente Photos; you, the person linked to your account email, are left out of them. Groups of faces you have not named, and likes on shared photos, are not included.
+`colour`, the people chapters and some badges use the machine learning results the Ente apps saved, downloaded as for Discover. `mlCoverage` is the share of the year's photos and videos that have both face and CLIP results; `colour`, `peopleRace` and the badges use whatever results exist, so they can change as the Ente apps index more files; `newFaces` also needs results for 90% of your photos and videos from earlier years. `mlCoverage` is `null` when machine learning is off for your account or, offline, when its data is not on this device. If machine learning is off, Rewind leaves those chapters out, removes the people and machine learning data the CLI synced, and reports the rest. If the people cannot be refreshed, Rewind uses the people synced earlier and reports the result as incomplete. If the details of an album cannot be read, Rewind stops, as `similar list` does, because the album could be hidden. People chapters cover the people you named in Ente Photos; you, the person linked to your account email, are left out of them. Groups of faces you have not named, and likes on shared photos, are not included.
 
 With `--json`, `rewind` returns `year`, `mlCoverage` and `chapters`. Each chapter is `null` when it does not appear:
 

@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
+use futures_util::StreamExt;
 use reqwest::Method;
 
 use super::{
@@ -274,6 +275,25 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
             String::from_utf8(empty.stdout).unwrap(),
             "Nothing to show for 2023.\n"
         );
+        assert!(failure(&home.run(&["photos", "rewind", "--year", "9999"])).contains("1..=9998"));
+
+        api(Method::POST, &origin, &owner, "/user-entity/entity")
+            .json(&json!({
+                "type": "cgroup",
+                "encryptedData": b64::encode(&[7u8; 64]),
+                "header": b64::encode(&[9u8; 24]),
+            }))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        let stale_people = home.run(&["photos", "rewind", "--year", "2025", "--json"]);
+        assert!(failure(&stale_people).contains("cannot refresh people"));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&stale_people.stdout).unwrap(),
+            report
+        );
 
         set_consent(&origin, &owner, false).await;
         let without_ml = home.json(&["photos", "rewind", "--year", "2025"]);
@@ -286,6 +306,95 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
             home.json(&["--offline", "photos", "rewind", "--year", "2025"]),
             without_ml
         );
+
+        let fresh = TestHome::new();
+        login(&fresh, "photos", &email, &["--host", &origin]);
+        fresh.json(&["photos", "file", "list"]);
+        let unplaced = fresh.run(&["--offline", "photos", "rewind", "--year", "2025", "--json"]);
+        let errors = failure(&unplaced);
+        assert!(
+            errors.contains("no local machine learning data"),
+            "{errors}"
+        );
+        assert!(
+            errors.contains("places and tour are left out: location data has not been downloaded"),
+            "{errors}"
+        );
+        assert_eq!(
+            serde_json::from_slice::<Value>(&unplaced.stdout).unwrap(),
+            without_ml
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn rewind_names_only_people_first_photographed_that_year_as_new_faces() -> TestResult {
+    Museum::run_async(|origin| async move {
+        let email = format!("rewind-new-faces-{}@example.org", Uuid::new_v4());
+        let owner = create_account(&origin, &email).await;
+        let home = TestHome::new();
+        login(&home, "photos", &email, &["--host", &origin]);
+        set_consent(&origin, &owner, true).await;
+        let (album, album_key) = create_album(&origin, &owner, "Year", "album").await;
+        let (returning, newcomer) = (ADA, GRACE);
+        let captures = (0..100)
+            .map(|index| {
+                (
+                    micros(2025, 3, 1 + index % 10, index / 10),
+                    vec![returning, newcomer],
+                )
+            })
+            .chain([(micros(2024, 6, 1, 0), vec![returning])]);
+        let files: Vec<(i64, Vec<usize>)> =
+            futures_util::stream::iter(captures.into_iter().enumerate())
+                .map(|(position, (created, people))| {
+                    let (origin, owner, album_key) = (&origin, &owner, &album_key);
+                    async move {
+                        let metadata = json!({"title": format!("{position}.jpg"), "fileType": 0, "creationTime": created});
+                        let (id, key) = upload_fixture(
+                            origin,
+                            owner,
+                            album,
+                            album_key,
+                            &[position as u8; 64],
+                            metadata,
+                        )
+                        .await;
+                        save_ml(origin, owner, id, &key, position, &people).await;
+                        (id, people)
+                    }
+                })
+                .buffer_unordered(8)
+                .collect()
+                .await;
+        let people_key = create_people_key(&origin, &owner).await;
+        let mut newcomer_id = String::new();
+        for (name, person) in [("Ada", returning), ("Grace", newcomer)] {
+            let faces: Vec<String> = files
+                .iter()
+                .filter(|(_, people)| people.contains(&person))
+                .map(|(id, _)| face_id(*id, person))
+                .collect();
+            let data = json!({
+                "name": name,
+                "assigned": [{"id": format!("cluster-{person}"), "faces": faces}],
+            });
+            let id = save_person(&origin, &owner, &people_key, None, &data).await;
+            if person == newcomer {
+                newcomer_id = id;
+            }
+        }
+
+        let report = home.json(&["photos", "rewind", "--year", "2025"]);
+        assert_eq!(report["mlCoverage"], 1.0);
+        let new_faces = &report["chapters"]["newFaces"];
+        assert_eq!(new_faces["count"], 1, "{report}");
+        let faces = new_faces["faces"].as_array().unwrap();
+        assert_eq!(faces.len(), 1, "{report}");
+        assert_eq!(faces[0]["name"], "Grace");
+        assert_eq!(faces[0]["personId"], newcomer_id.as_str());
+        assert!(!faces[0]["faceIds"].as_array().unwrap().is_empty());
         Ok(())
     })
 }

@@ -295,7 +295,7 @@ fn discover_results_do_not_depend_on_running_similar_first() {
     downloaded.assert();
 }
 
-fn people_without_records(server: &mut Server) {
+pub(super) fn people_without_records(server: &mut Server) {
     server
         .mock("GET", "/user-entity/entity/diff")
         .match_query(Matcher::Any)

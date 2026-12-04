@@ -67,6 +67,9 @@ Your data in Ente and exported files are untouched. If you have an existing Phot
 - `cannot update the machine learning index`: the downloaded results were saved, but the search index could not take them. The next Discover or `similar list` run rebuilds the index; if that also fails, Discover searches the downloaded results directly.
 - `cannot list similar photos: album 123 is unavailable`: the CLI cannot read that album's details, so it cannot tell whether the album is hidden and does not list similar photos. Run `album list` to see the error for that album.
 - `cannot compute Rewind: album 123 is unavailable`: as for similar photos, the CLI cannot tell whether that album is hidden, so it does not report Rewind. Run `album list` to see the error for that album.
+- `places and tour are left out`: Rewind could not load the location data, so it reports the other chapters and exits with an error. Run it online, with access to `assets.ente.com`, to download the data.
+- `cannot refresh people`: Rewind reports with the people synced earlier and exits with an error; the next run tries again.
+- `machine learning is off for this account, but the people and machine learning data on this device could not be removed`: Rewind stops instead of reporting. Check that the CLI home is writable and run it again to remove the data.
 - `cannot open the local machine learning data; run the command online to download it again` and `the local machine learning data is damaged; run the command online to download it again`: run the command online. It deletes the local machine learning data and downloads it again.
 - `download requires network access` and `export requires network access; remove --offline`: these commands always need the network.
 

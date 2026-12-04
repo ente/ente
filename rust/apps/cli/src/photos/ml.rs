@@ -138,7 +138,7 @@ impl Cache {
         &self,
         request: &RewindRequest,
         links: &PersonLinks,
-        cities: &dyn CityLookup,
+        cities: Option<&dyn CityLookup>,
     ) -> Result<RewindState> {
         let db = self.store.db();
         self.checked(db.reset_cluster_tables(false))?;
@@ -148,7 +148,7 @@ impl Cache {
         self.checked(rewind::compute_rewind(
             request,
             Some(&self.store),
-            Some(cities),
+            cities,
             None,
         ))
     }
