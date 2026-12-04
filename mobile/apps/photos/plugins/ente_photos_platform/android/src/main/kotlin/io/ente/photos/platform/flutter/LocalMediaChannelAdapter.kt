@@ -40,9 +40,9 @@ internal class LocalMediaChannelAdapter :
 
     fun attach(binding: FlutterPlugin.FlutterPluginBinding) {
         isClosed = false
-        val contentResolver = binding.applicationContext.contentResolver
-        queryService = LocalMediaQueryService(contentResolver)
-        mutationService = LocalMediaMutationService(contentResolver)
+        val appContext = binding.applicationContext
+        queryService = LocalMediaQueryService(appContext)
+        mutationService = LocalMediaMutationService(appContext.contentResolver)
         methodChannel = MethodChannel(binding.binaryMessenger, METHOD_CHANNEL)
         methodChannel.setMethodCallHandler(this)
     }
