@@ -163,6 +163,10 @@ impl Placement {
         }
     }
 
+    pub(crate) fn transposes(self) -> bool {
+        self.transpose
+    }
+
     pub(crate) fn flip(self, rgb: &mut [u8], width: usize, height: usize) {
         let pixels = rgb.as_chunks_mut::<3>().0;
         match (self.reverse_rows, self.reverse_columns) {
