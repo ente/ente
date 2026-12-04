@@ -6,77 +6,87 @@ import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import java.util.concurrent.TimeUnit
 
-internal class DataLayer(private val context: Context) {
-    data class Item(val node: String, val path: String, val data: ByteArray)
+class DataLayer(private val context: Context) {
+    class Item(val node: String, val path: String, val data: ByteArray)
     private var client: DataClient? = null
     private var localNode: String? = null
-    private val sent = mutableMapOf<String, ByteArray>()
-    private val deleted = mutableSetOf<String>()
-    private var listener: DataClient.OnDataChangedListener? = null
+    private var published: MutableMap<String, ByteArray>? = null
+    private var detach: (() -> Unit)? = null
 
-    fun start(changed: () -> Unit) {
+    fun start(changed: (() -> Unit)? = null) {
         if (client != null) return
-        requireWatch(GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) ==
-            ConnectionResult.SUCCESS, "watchUnavailable")
+        check(GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS)
         val candidate = Wearable.getDataClient(context)
         GoogleApiAvailability.getInstance().checkApiAvailability(candidate).waitFor()
-        localNode = Wearable.getNodeClient(context).localNode.waitFor().id
-        val observer = DataClient.OnDataChangedListener { changed() }
-        candidate.addListener(observer).waitFor()
+        val node = Wearable.getNodeClient(context).localNode.waitFor().id
+        if (changed != null) {
+            val capabilities = Wearable.getCapabilityClient(context)
+            val data = DataClient.OnDataChangedListener { events ->
+                if (events.any { it.dataItem.uri.host != node && it.dataItem.uri.path?.startsWith(ROOT) == true }) {
+                    changed()
+                }
+            }
+            val peers = CapabilityClient.OnCapabilityChangedListener { changed() }
+            candidate.addListener(data).waitFor()
+            capabilities.addListener(peers, CAPABILITY).waitFor()
+            detach = {
+                candidate.removeListener(data)
+                capabilities.removeListener(peers)
+            }
+        }
+        localNode = node
         client = candidate
-        listener = observer
     }
 
     fun stop() {
-        val active = client
-        listener?.let { active?.removeListener(it) }
-        listener = null
+        detach?.invoke()
+        detach = null
         client = null
-        sent.clear()
-        deleted.clear()
+        published = null
     }
 
     fun items(): List<Item> {
-        val buffer = (client ?: throw WatchException("watchUnavailable")).dataItems.waitFor()
-        return try {
+        val buffer = checkNotNull(client).dataItems.waitFor()
+        val items = try {
             buffer.mapNotNull { item ->
                 val node = item.uri.host
                 val path = item.uri.path
                 val data = item.data
-                if (node == null || node == localNode || path == null || data == null ||
-                    !path.startsWith(ROOT)) null else Item(node, path, data.copyOf())
+                if (node == null || path == null || data == null || !path.startsWith(ROOT)) null
+                else Item(node, path, data.copyOf())
             }
         } finally { buffer.release() }
+        published = items.filter { it.node == localNode }.associateTo(mutableMapOf()) { it.path to it.data }
+        return items.filter { it.node != localNode }
     }
 
     fun connectedNodes(): Set<String> = Wearable.getNodeClient(context).connectedNodes.waitFor()
         .map { it.id }.toSet()
 
     fun put(path: String, data: ByteArray) {
-        if (sent[path]?.contentEquals(data) == true) return
-        (client ?: throw WatchException("watchUnavailable"))
-            .putDataItem(PutDataRequest.create(path).setData(data).setUrgent()).waitFor()
-        sent[path] = data.copyOf()
-        deleted.remove(path)
+        if (published?.get(path)?.contentEquals(data) == true) return
+        checkNotNull(client).putDataItem(PutDataRequest.create(path).setData(data).setUrgent()).waitFor()
+        published?.set(path, data.copyOf())
     }
 
     fun delete(path: String) {
-        if (path in deleted) return
+        if (published?.containsKey(path) == false) return
         val uri = Uri.Builder().scheme("wear").authority(localNode).path(path).build()
-        (client ?: throw WatchException("watchUnavailable")).deleteDataItems(uri).waitFor()
-        sent.remove(path)
-        deleted.add(path)
+        checkNotNull(client).deleteDataItems(uri).waitFor()
+        published?.remove(path)
     }
 
     companion object {
-        const val ROOT = "/auth/v1/"
-        const val CAPABILITIES = ROOT + "phone"
-        const val STATUS = ROOT + "watch"
+        const val ROOT = "/auth/v2/"
+        const val PHONE = ROOT + "phone"
+        const val WATCH = ROOT + "watch"
+        const val CAPABILITY = "ente_auth_watch_sync"
         fun snapshot(id: String) = ROOT + "snapshot/" + id
     }
 }

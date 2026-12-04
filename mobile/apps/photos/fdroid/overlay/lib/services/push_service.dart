@@ -7,5 +7,9 @@ class PushService {
 
   Future<void> init({BackgroundPushHandler? onBackgroundPush}) async {}
 
+  static bool get canRefreshPushRegistration => false;
+
+  Future<bool> refreshPushRegistration() async => false;
+
   static bool shouldSync(Object message) => false;
 }

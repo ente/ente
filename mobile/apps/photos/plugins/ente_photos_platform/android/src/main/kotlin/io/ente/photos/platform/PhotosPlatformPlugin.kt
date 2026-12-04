@@ -4,6 +4,7 @@ import io.ente.photos.platform.flutter.CountryNamesChannelAdapter
 import io.ente.photos.platform.flutter.DeviceHealthChannelAdapter
 import io.ente.photos.platform.flutter.DeviceTrashChannelAdapter
 import io.ente.photos.platform.flutter.LocalMediaChannelAdapter
+import io.ente.photos.platform.flutter.PipChannelAdapter
 import io.ente.photos.platform.flutter.ProcessLockChannelAdapter
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -14,6 +15,7 @@ class PhotosPlatformPlugin : FlutterPlugin, ActivityAware {
     private val deviceHealthAdapter = DeviceHealthChannelAdapter()
     private val deviceTrashAdapter = DeviceTrashChannelAdapter()
     private val localMediaAdapter = LocalMediaChannelAdapter()
+    private val pipAdapter = PipChannelAdapter()
     private val processLockAdapter = ProcessLockChannelAdapter()
     private var activityBinding: ActivityPluginBinding? = null
 
@@ -22,6 +24,7 @@ class PhotosPlatformPlugin : FlutterPlugin, ActivityAware {
         deviceHealthAdapter.attach(binding)
         deviceTrashAdapter.attach(binding)
         localMediaAdapter.attach(binding)
+        pipAdapter.attach(binding)
         processLockAdapter.attach(binding)
     }
 
@@ -31,6 +34,7 @@ class PhotosPlatformPlugin : FlutterPlugin, ActivityAware {
         deviceHealthAdapter.detach()
         deviceTrashAdapter.detach()
         localMediaAdapter.detach()
+        pipAdapter.detach()
         processLockAdapter.detach()
     }
 
@@ -55,11 +59,13 @@ class PhotosPlatformPlugin : FlutterPlugin, ActivityAware {
         activityBinding = binding
         binding.addActivityResultListener(localMediaAdapter)
         localMediaAdapter.attachActivity(binding.activity)
+        pipAdapter.attachActivity(binding.activity)
     }
 
     private fun detachActivity(forConfigChanges: Boolean) {
         activityBinding?.removeActivityResultListener(localMediaAdapter)
         activityBinding = null
         localMediaAdapter.detachActivity(forConfigChanges = forConfigChanges)
+        pipAdapter.detachActivity()
     }
 }

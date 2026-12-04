@@ -4,6 +4,7 @@ use ente_core::crypto::Key;
 use ente_frb_lib::session::Session;
 use ente_photos::discover;
 pub use ente_photos::discover::DiscoverQuery;
+use ente_photos::ml_commit;
 use ente_photos::ml_data;
 use ente_photos::ml_db;
 pub use ente_photos::ml_db::{ClipEmbedding, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo};
@@ -14,6 +15,7 @@ pub use ente_photos::ml_store::{
 };
 use flutter_rust_bridge::frb;
 
+use super::ml_indexing_api::MlAnalysis;
 use super::vecdb_api::{
     VecDbKeyMatches, VecDbMatch, VecDbStats, to_api_key_matches, to_api_matches, to_api_stats,
 };
@@ -68,6 +70,17 @@ impl From<ml_data::HydrateError> for MlDbError {
     }
 }
 
+impl From<ml_commit::Error> for MlDbError {
+    fn from(error: ml_commit::Error) -> Self {
+        match error {
+            ml_commit::Error::Store(error) => Self::from(error),
+            other => Self::Other {
+                message: ente_core::error::chain(&other),
+            },
+        }
+    }
+}
+
 pub struct HydrationRequest {
     pub file_id: i64,
     pub key: Option<Vec<u8>>,
@@ -112,6 +125,20 @@ impl From<ml_data::Hydrated> for Hydration {
 pub struct HydratedFile {
     pub file_id: i64,
     pub hydration: Hydration,
+}
+
+pub struct StoredParts {
+    pub faces: bool,
+    pub clip: bool,
+}
+
+impl From<&MlAnalysis> for StoredParts {
+    fn from(analysis: &MlAnalysis) -> Self {
+        Self {
+            faces: analysis.indexed.faces.is_some(),
+            clip: analysis.indexed.clip.is_some(),
+        }
+    }
 }
 
 #[frb(mirror(FaceRow))]
@@ -376,6 +403,33 @@ impl MlStore {
                 hydration: hydrated.into(),
             })
             .collect())
+    }
+
+    pub async fn commit_analysis(
+        &self,
+        session: &Session,
+        analysis: &MlAnalysis,
+        key: Vec<u8>,
+        remote_json: Option<Vec<u8>>,
+        client: String,
+        flags: i64,
+    ) -> Result<StoredParts, MlDbError> {
+        let key = Key::try_from_slice(&key).map_err(|error| MlDbError::Other {
+            message: ente_core::error::chain(&error),
+        })?;
+        let upload = ml_commit::Upload {
+            key: &key,
+            existing: remote_json.as_deref(),
+            client: &client,
+            flags,
+        };
+        ml_commit::commit(session.as_ref(), &self.inner, &analysis.indexed, &upload).await?;
+        Ok(analysis.into())
+    }
+
+    pub fn store_analysis(&self, analysis: &MlAnalysis) -> Result<StoredParts, MlDbError> {
+        ml_commit::store_locally(&self.inner, &analysis.indexed)?;
+        Ok(analysis.into())
     }
 
     pub fn delete_clip(&self, file_ids: Vec<i64>) -> Result<(), MlDbError> {

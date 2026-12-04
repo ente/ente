@@ -145,39 +145,6 @@ class FaceDetectionRelative extends Detection {
     );
   }
 
-  String toFaceID({required int fileID}) {
-    assert(
-      (xMinBox >= 0 && xMinBox <= 1) &&
-          (yMinBox >= 0 && yMinBox <= 1) &&
-          (xMaxBox >= 0 && xMaxBox <= 1) &&
-          (yMaxBox >= 0 && yMaxBox <= 1),
-      "Bounding box values must be in the range [0, 1]",
-    );
-
-    final String xMin = xMinBox
-        .clamp(0.0, 0.999999)
-        .toStringAsFixed(5)
-        .substring(2);
-    final String yMin = yMinBox
-        .clamp(0.0, 0.999999)
-        .toStringAsFixed(5)
-        .substring(2);
-    final String xMax = xMaxBox
-        .clamp(0.0, 0.999999)
-        .toStringAsFixed(5)
-        .substring(2);
-    final String yMax = yMaxBox
-        .clamp(0.0, 0.999999)
-        .toStringAsFixed(5)
-        .substring(2);
-
-    final String rawID = "${xMin}_${yMin}_${xMax}_$yMax";
-
-    final faceID = fileID.toString() + '_' + rawID.toString();
-
-    return faceID;
-  }
-
   @override
   String toString() {
     return 'FaceDetectionRelative( with relative coordinates: \n score: $score \n Box: xMinBox: $xMinBox, yMinBox: $yMinBox, xMaxBox: $xMaxBox, yMaxBox: $yMaxBox, \n Keypoints: leftEye: $leftEye, rightEye: $rightEye, nose: $nose, leftMouth: $leftMouth, rightMouth: $rightMouth \n )';
