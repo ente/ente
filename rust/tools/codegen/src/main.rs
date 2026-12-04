@@ -500,6 +500,7 @@ fn generate_bindings(
         format: false,
         crate_filter: Some(uniffi_crate.crate_name.to_owned()),
         metadata_no_deps: false,
+        ..GenerateOptions::default()
     });
 
     env::set_current_dir(&previous_dir).map_err(|error| {
