@@ -177,6 +177,7 @@ class _SubscriptionHelpPageState extends State<SubscriptionHelpPage> {
                       ),
                       ButtonComponent(
                         label: l10n.viewAllHelpTopics,
+                        wrapLabel: true,
                         variant: ButtonComponentVariant.secondary,
                         shouldSurfaceExecutionStates: false,
                         onTap: () =>

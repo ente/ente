@@ -50,6 +50,26 @@ void main() {
     expect(label.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets("subscription help shows the full localized empty-state action", (
+    tester,
+  ) async {
+    await _showHelp(tester, const Locale("tr"));
+    await tester.enterText(find.byType(TextField), "zzzzzz");
+    await tester.pumpAndSettle();
+
+    final page = tester.element(find.byType(SubscriptionHelpPage));
+    final label = find.text(page.strings.viewAllHelpTopics);
+    await tester.ensureVisible(label);
+    await tester.pumpAndSettle();
+
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: label, matching: find.byType(RichText)),
+    );
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(label.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _showHelp(WidgetTester tester, Locale locale) async {
