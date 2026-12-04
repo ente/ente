@@ -94,9 +94,7 @@ class _MachineLearningSettingsPageState
 
   Future<void> _checkModelsOnDisk() async {
     try {
-      await MLModelDownloadService.instance.syncDownloadStateFromDisk(
-        onlyIndexingModels: false,
-      );
+      await MLModelDownloadService.instance.syncDownloadStateFromDisk();
     } catch (error, stackTrace) {
       _logger.warning("Failed to check ML models on disk", error, stackTrace);
     }
@@ -106,8 +104,10 @@ class _MachineLearningSettingsPageState
     if (!MLModelDownloadService.instance.areModelsDownloaded(
       onlyIndexingModels: false,
     )) {
+      unawaited(_fetchMissingModels());
       _timer = Timer.periodic(const Duration(seconds: 10), (timer) {
         if (mounted) {
+          unawaited(_fetchMissingModels());
           setState(() {});
         }
       });
@@ -115,6 +115,18 @@ class _MachineLearningSettingsPageState
     _isCheckingModelsOnDisk = false;
     if (!_showsStatus) {
       setState(() {});
+    }
+  }
+
+  Future<void> _fetchMissingModels() async {
+    if (!hasGrantedMLConsent || !localSettings.isMLLocalIndexingEnabled) {
+      return;
+    }
+    final canDownload = isLocalGalleryMode || await canUseHighBandwidth();
+    if (canDownload && mounted) {
+      MLModelDownloadService.instance.triggerModelsDownload(
+        onlyIndexingModels: false,
+      );
     }
   }
 

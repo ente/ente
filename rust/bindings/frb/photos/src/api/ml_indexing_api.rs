@@ -218,44 +218,26 @@ pub fn tokenize_clip_text_rust(text: String, vocab_path: String) -> Result<Vec<i
 #[cfg(any(feature = "flutter", frb_expand))]
 pub async fn preload_ml_models(
     assets_dir: String,
-    run_faces: bool,
-    run_clip: bool,
+    indexing: bool,
+    clip_text: bool,
     run_pets: bool,
-    include_clip_text: bool,
     progress: StreamSink<ModelDownloadEvent>,
 ) {
-    let store = AssetStore::new(&assets_dir);
-    let mut selected = assets::indexing_assets(run_faces, run_clip, run_pets);
-    let mut labels = Vec::new();
-    if run_faces {
-        labels.extend(["face-detection", "face-embedding"]);
-    }
-    if run_clip {
-        labels.push("clip-image");
-    }
-    if run_pets {
-        labels.extend([
-            "pet-face-detection",
-            "pet-body-detection",
-            "pet-face-embedding-dog",
-            "pet-face-embedding-cat",
-            "pet-body-embedding-dog",
-            "pet-body-embedding-cat",
-        ]);
-    }
-    if include_clip_text {
-        selected.push(assets::clip_text_asset());
-        labels.push("clip-text");
-    }
-    if let Err(error) =
-        assets::ensure_mobile_models(&store, Path::new(&assets_dir), &selected, |update| {
+    if let Err(error) = assets::download_mobile_models(
+        &AssetStore::new(&assets_dir),
+        Path::new(&assets_dir),
+        indexing,
+        clip_text,
+        run_pets,
+        |update| {
             let _ = progress.add(ModelDownloadEvent::Progress {
-                model: labels[update.asset_index].to_string(),
-                downloaded_bytes: update.asset_progress.downloaded_bytes,
-                total_bytes: update.asset_progress.total_bytes,
+                model: update.model.to_string(),
+                downloaded_bytes: update.downloaded_bytes,
+                total_bytes: update.total_bytes,
             });
-        })
-        .await
+        },
+    )
+    .await
     {
         let _ = progress.add(ModelDownloadEvent::Failed {
             error: error.into(),
@@ -263,20 +245,18 @@ pub async fn preload_ml_models(
     }
 }
 
-pub fn are_ml_models_downloaded(
-    assets_dir: String,
-    run_faces: bool,
-    run_clip: bool,
-    run_pets: bool,
-    include_clip_text: bool,
-) -> bool {
-    assets::are_mobile_models_downloaded(
-        &AssetStore::new(&assets_dir),
-        run_faces,
-        run_clip,
-        run_pets,
-        include_clip_text,
-    )
+#[derive(Clone, Copy, Debug)]
+pub struct MlModelReadiness {
+    pub indexing: bool,
+    pub clip_text: bool,
+}
+
+pub fn ml_model_readiness(assets_dir: String, run_pets: bool) -> MlModelReadiness {
+    let readiness = assets::mobile_model_readiness(&AssetStore::new(&assets_dir), run_pets);
+    MlModelReadiness {
+        indexing: readiness.indexing,
+        clip_text: readiness.clip_text,
+    }
 }
 
 pub fn is_clip_text_downloaded(assets_dir: String, include_vocab: bool) -> bool {
