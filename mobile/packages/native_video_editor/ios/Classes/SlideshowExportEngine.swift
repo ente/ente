@@ -16,6 +16,12 @@ public final class SlideshowExportEngine: Sendable {
             let opening = try request.opening.map {
                 try loadOpening($0.url, width: request.width, height: request.height)
             }
+            let ending: SlideshowEndingSource?
+            if let endingURL = request.endingURL {
+                ending = try await SlideshowEndingSource.prepare(url: endingURL, request: request)
+            } else {
+                ending = nil
+            }
             let timeline = try await SlideshowTimeline.prepare(request)
             let session = try VideoWriterSession(
                 settings: VideoWriterSettings(
@@ -36,9 +42,14 @@ public final class SlideshowExportEngine: Sendable {
             try await session.run(
                 frames: {
                     SlideshowFrameProducer(
-                        request: request, timeline: timeline, pool: $0, opening: opening)
+                        request: request, timeline: timeline, pool: $0, opening: opening, ending: ending)
                 },
-                audio: { try SlideshowAudioProducer(timeline: timeline) }
+                audio: {
+                    try SlideshowAudioProducer(
+                        timeline: timeline,
+                        endingDuration: Double(ending?.frameCount ?? 0) / Double(request.frameRate)
+                    )
+                }
             )
             let outputSize =
                 (try? request.outputURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
@@ -56,6 +67,36 @@ public final class SlideshowExportEngine: Sendable {
         } catch {
             try? FileManager.default.removeItem(at: request.outputURL)
             throw VideoEditorError.export("Failed to export slideshow", error)
+        }
+    }
+
+    public func renderPhotoEnd(
+        _ item: SlideshowItem,
+        outputURL: URL,
+        width: Int,
+        height: Int,
+        frameRate: Int
+    ) async throws {
+        guard case .photo(let inputURL, let durationMs, let motion) = item,
+            inputURL.isFileURL, outputURL.isFileURL,
+            inputURL.standardizedFileURL.resolvingSymlinksInPath()
+                != outputURL.standardizedFileURL.resolvingSymlinksInPath(),
+            (try? inputURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+            durationMs > 0, width > 0, height > 0, width % 2 == 0, height % 2 == 0,
+            (1...60).contains(frameRate)
+        else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow photo ending request")
+        }
+        try Task.checkCancellation()
+        let canvas = SlideshowCanvas(width: width, height: height, frameRate: frameRate)
+        let duration = Double(durationMs) / 1_000
+        let photo = try canvas.loadPhoto(inputURL, motion: motion, duration: duration)
+        let png = try canvas.photoEndPNG(photo, duration: duration)
+        try Task.checkCancellation()
+        try png.write(to: outputURL, options: .atomic)
+        if Task.isCancelled {
+            try? FileManager.default.removeItem(at: outputURL)
+            throw CancellationError()
         }
     }
 
@@ -203,16 +244,82 @@ private func smoothstep(_ value: Double) -> Double {
     return t * t * (3 - 2 * t)
 }
 
+private final class SlideshowEndingSource: @unchecked Sendable {
+    private let reader: AVAssetReader
+    private let output: AVAssetReaderTrackOutput
+    private let width: Int
+    private let height: Int
+    private let encodedFrameCount: Int
+    private var consumedFrames = 0
+
+    var frameCount: Int { encodedFrameCount + 1 }
+
+    static func prepare(url: URL, request: SlideshowExportRequest) async throws -> SlideshowEndingSource {
+        let asset = AVURLAsset(url: url)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        guard tracks.count == 1, audio.isEmpty, let track = tracks.first,
+            try await track.load(.naturalSize) == CGSize(width: request.width, height: request.height),
+            try await track.load(.preferredTransform).isIdentity,
+            abs(try await track.load(.nominalFrameRate) - Float(request.frameRate)) < 0.01
+        else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow ending track")
+        }
+        let duration = try await track.load(.timeRange).duration.seconds
+        guard let encodedFrameCount = Int(exactly: (duration * Double(request.frameRate)).rounded()),
+            encodedFrameCount > 0, encodedFrameCount < Int.max
+        else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow ending duration")
+        }
+        return try SlideshowEndingSource(
+            asset: asset, track: track, width: request.width, height: request.height,
+            encodedFrameCount: encodedFrameCount
+        )
+    }
+
+    private init(
+        asset: AVAsset, track: AVAssetTrack, width: Int, height: Int, encodedFrameCount: Int
+    ) throws {
+        reader = try AVAssetReader(asset: asset)
+        output = AVAssetReaderTrackOutput(
+            track: track,
+            outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+            ]
+        )
+        self.width = width
+        self.height = height
+        self.encodedFrameCount = encodedFrameCount
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else {
+            throw VideoEditorError.composition("Cannot read slideshow ending frames")
+        }
+        reader.add(output)
+        guard reader.startReading() else {
+            throw VideoEditorError.composition("Failed to read slideshow ending frames", reader.error)
+        }
+    }
+
+    func next() throws -> CVPixelBuffer? {
+        if consumedFrames == encodedFrameCount {
+            guard output.copyNextSampleBuffer() == nil, reader.status == .completed else {
+                throw VideoEditorError.composition("Unexpected slideshow ending frame count", reader.error)
+            }
+            return nil
+        }
+        guard let sample = output.copyNextSampleBuffer(),
+            let buffer = CMSampleBufferGetImageBuffer(sample),
+            CVPixelBufferGetWidth(buffer) == width, CVPixelBufferGetHeight(buffer) == height
+        else {
+            throw VideoEditorError.composition("Invalid slideshow ending frame", reader.error)
+        }
+        consumedFrames += 1
+        return buffer
+    }
+}
+
 private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked Sendable {
     typealias Frame = VideoWriterFrame
-
-    private struct PhotoState {
-        let image: CIImage
-        let background: CIImage
-        let motion: SlideshowMotion
-        let frameCount: Int
-        var frameIndex = 0
-    }
 
     private struct VideoState {
         let reader: AVAssetReader
@@ -223,21 +330,21 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
     }
 
     private static let timescale: CMTimeScale = 1_000_000
-    private static let backgroundSampleSize = 32
-
     private let request: SlideshowExportRequest
     private let segments: [SlideshowSegment]
     private let pool: CVPixelBufferPool
-    private let context = CIContext(options: [.cacheIntermediates: false])
-    private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
-    private let frameRect: CGRect
+    private let canvas: SlideshowCanvas
+    private var frameRect: CGRect { canvas.frameRect }
     private let crossfade: Double
     private let frameInterval: Double
     private let estimatedFrames: Double
+    private let ending: SlideshowEndingSource?
+    private var finalPhotoFrame: Frame?
+    private var endingFrameIndex: Int64 = 0
     private var segmentIndex = 0
     private var hold: CIImage
     private var opening: CIImage?
-    private var photo: PhotoState?
+    private var photo: SlideshowCanvas.PhotoState?
     private var video: VideoState?
     private var framesWritten = 0
     private var reportedProgress = 0.0
@@ -247,17 +354,21 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
         request: SlideshowExportRequest,
         timeline: SlideshowTimeline,
         pool: CVPixelBufferPool,
-        opening: CIImage?
+        opening: CIImage?,
+        ending: SlideshowEndingSource?
     ) {
         self.request = request
         segments = timeline.segments
         self.pool = pool
-        frameRect = CGRect(x: 0, y: 0, width: request.width, height: request.height)
+        canvas = SlideshowCanvas(width: request.width, height: request.height, frameRate: request.frameRate)
         crossfade = Double(request.crossfadeMs) / 1000
         frameInterval = 1 / Double(request.frameRate)
-        estimatedFrames = max(1, timeline.duration * Double(request.frameRate))
-        hold = CIImage(color: .black).cropped(to: frameRect)
+        estimatedFrames =
+            max(1, timeline.duration * Double(request.frameRate))
+            + Double(ending?.frameCount ?? 0)
+        hold = CIImage(color: .black).cropped(to: canvas.frameRect)
         self.opening = opening
+        self.ending = ending
     }
 
     func takeProgressUpdate() -> Double? {
@@ -284,54 +395,49 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
             }
             segmentIndex += 1
         }
-        return nil
+        return try nextEndingFrame()
+    }
+
+    private func nextEndingFrame() throws -> Frame? {
+        guard let ending else { return nil }
+        guard let finalPhotoFrame else {
+            throw VideoEditorError.composition("Slideshow ending requires a final photo frame")
+        }
+        let buffer = endingFrameIndex == 0 ? finalPhotoFrame.buffer : try ending.next()
+        guard let buffer else { return nil }
+        endingFrameIndex += 1
+        framesWritten += 1
+        let delay = CMTime(value: endingFrameIndex, timescale: CMTimeScale(request.frameRate))
+        return Frame(buffer: buffer, time: CMTimeAdd(finalPhotoFrame.time, delay))
     }
 
     private func nextPhotoFrame(_ segment: SlideshowSegment) throws -> Frame? {
         guard case .photo(let url, _, let motion) = segment.item else { return nil }
         if photo == nil {
-            let maxScale = max(motion.startScale, motion.endScale)
-            let maxPixelSize = Int(
-                (Double(max(request.width, request.height)) * maxScale).rounded(.up))
-            let image = try loadImage(url, maxPixelSize: maxPixelSize)
-            let background = try renderHold(
-                blurredBackground(
-                    try loadImage(url, maxPixelSize: Self.backgroundSampleSize)))
-            photo = PhotoState(
-                image: image,
-                background: background,
-                motion: motion,
-                frameCount: max(1, Int((segment.duration * Double(request.frameRate)).rounded()))
-            )
+            photo = try canvas.loadPhoto(url, motion: motion, duration: segment.duration)
         }
         guard var state = photo, state.frameIndex < state.frameCount else {
             photo = nil
             return nil
         }
         let elapsed = Double(state.frameIndex) * frameInterval
-        let progress = smoothstep(elapsed / segment.duration)
-        let scale = state.motion.startScale
-            + (state.motion.endScale - state.motion.startScale) * progress
-        let offset = CGPoint(
-            x: state.motion.startOffset.x
-                + (state.motion.endOffset.x - state.motion.startOffset.x) * progress,
-            y: state.motion.startOffset.y
-                + (state.motion.endOffset.y - state.motion.startOffset.y) * progress
-        )
-        let composite = fitted(state.image, scale: scale, offset: offset)
-            .composited(over: state.background)
+        let composite = canvas.photoFrame(state, elapsed: elapsed, duration: segment.duration)
         let image =
             segmentIndex == 0
             ? withOpening(composite, elapsed: elapsed)
             : dissolved(composite, elapsed: elapsed)
-        let buffer = try render(image)
+        let frame = Frame(buffer: try render(image), time: time(segment.start + elapsed))
         state.frameIndex += 1
         if state.frameIndex == state.frameCount {
-            hold = try renderHold(composite)
+            if ending != nil, segmentIndex == segments.count - 1 {
+                finalPhotoFrame = frame
+            } else {
+                hold = try canvas.renderHold(composite)
+            }
             opening = nil
         }
         photo = state
-        return Frame(buffer: buffer, time: time(segment.start + elapsed))
+        return frame
     }
 
     private func nextVideoFrame(_ segment: SlideshowSegment) throws -> Frame? {
@@ -385,7 +491,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
             throw VideoEditorError.composition("Failed to decode slideshow video", state.reader.error)
         }
         if let lastImage = state.lastImage {
-            hold = try renderHold(lastImage)
+            hold = try canvas.renderHold(lastImage)
         }
         video = nil
         return nil
@@ -436,41 +542,19 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
             .applyingFilter("CISRGBToneCurveToLinear")
     }
 
-    private func fitted(_ image: CIImage, scale: Double, offset: CGPoint) -> CIImage {
-        let extent = image.extent
-        let totalScale = containScale(for: extent) * scale
-        let transform = CGAffineTransform(
-            translationX: frameRect.midX + offset.x * frameRect.width,
-            y: frameRect.midY - offset.y * frameRect.height
-        )
-        .scaledBy(x: totalScale, y: totalScale)
-        .translatedBy(x: -extent.midX, y: -extent.midY)
-        return image.transformed(by: transform).cropped(to: frameRect)
-    }
-
     private func contained(_ image: CIImage) -> CIImage {
-        fitted(image, scale: 1, offset: .zero)
-    }
-
-    private func containScale(for extent: CGRect) -> CGFloat {
-        min(frameRect.width / extent.width, frameRect.height / extent.height)
+        canvas.fitted(image, scale: 1, offset: .zero)
     }
 
     private func videoBackground(for frame: CIImage) throws -> CIImage {
         let extent = frame.extent
-        let scale = containScale(for: extent)
+        let scale = canvas.containScale(for: extent)
         guard
             frameRect.width - extent.width * scale >= 1
                 || frameRect.height - extent.height * scale >= 1
         else { return CIImage(color: .black).cropped(to: frameRect) }
-        return try renderHold(blurredBackground(shrunk(frame, to: Self.backgroundSampleSize)))
-    }
-
-    private func blurredBackground(_ sample: CIImage) -> CIImage {
-        covered(sample)
-            .clampedToExtent()
-            .applyingGaussianBlur(sigma: 24)
-            .cropped(to: frameRect)
+        return try canvas.renderHold(
+            canvas.blurredBackground(shrunk(frame, to: SlideshowCanvas.backgroundSampleSize)))
     }
 
     private func shrunk(_ image: CIImage, to maxPixelSize: Int) -> CIImage {
@@ -486,6 +570,111 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
                 ]
             )
             .cropped(to: image.extent.applying(CGAffineTransform(scaleX: scale, y: scale)).integral)
+    }
+
+    private func render(_ image: CIImage) throws -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
+        guard status == kCVReturnSuccess, let buffer else {
+            throw VideoEditorError.export("Failed to allocate slideshow frame")
+        }
+        canvas.render(image, to: buffer)
+        return buffer
+    }
+
+    private func time(_ seconds: Double) -> CMTime {
+        CMTime(seconds: seconds, preferredTimescale: Self.timescale)
+    }
+}
+
+private struct SlideshowCanvas {
+    static let backgroundSampleSize = 32
+
+    struct PhotoState {
+        let image: CIImage
+        let background: CIImage
+        let motion: SlideshowMotion
+        let frameCount: Int
+        var frameIndex = 0
+    }
+
+    let frameRect: CGRect
+    private let frameRate: Int
+    private let context = CIContext(options: [.cacheIntermediates: false])
+    private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
+
+    init(width: Int, height: Int, frameRate: Int) {
+        frameRect = CGRect(x: 0, y: 0, width: width, height: height)
+        self.frameRate = frameRate
+    }
+
+    func loadPhoto(_ url: URL, motion: SlideshowMotion, duration: Double) throws -> PhotoState {
+        let maxScale = max(motion.startScale, motion.endScale)
+        guard let maxPixelSize = Int(exactly: (Double(max(frameRect.width, frameRect.height)) * maxScale).rounded(.up)),
+            maxPixelSize > 0
+        else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow photo size")
+        }
+        let image = try loadImage(url, maxPixelSize: maxPixelSize)
+        let background = try renderHold(
+            blurredBackground(try loadImage(url, maxPixelSize: Self.backgroundSampleSize)))
+        return PhotoState(
+            image: image,
+            background: background,
+            motion: motion,
+            frameCount: max(1, Int((duration * Double(frameRate)).rounded()))
+        )
+    }
+
+    func photoFrame(_ state: PhotoState, elapsed: Double, duration: Double) -> CIImage {
+        let progress = smoothstep(elapsed / duration)
+        let scale =
+            state.motion.startScale
+            + (state.motion.endScale - state.motion.startScale) * progress
+        let offset = CGPoint(
+            x: state.motion.startOffset.x
+                + (state.motion.endOffset.x - state.motion.startOffset.x) * progress,
+            y: state.motion.startOffset.y
+                + (state.motion.endOffset.y - state.motion.startOffset.y) * progress
+        )
+        return fitted(state.image, scale: scale, offset: offset)
+            .composited(over: state.background)
+    }
+
+    func photoEndPNG(_ state: PhotoState, duration: Double) throws -> Data {
+        guard let colorSpace else {
+            throw VideoEditorError.export("Cannot create slideshow photo ending color space")
+        }
+        let elapsed = Double(state.frameCount - 1) * (1 / Double(frameRate))
+        let buffer = try renderedBuffer(photoFrame(state, elapsed: elapsed, duration: duration))
+        let image = CIImage(cvPixelBuffer: buffer, options: [.colorSpace: colorSpace])
+        guard let png = context.pngRepresentation(of: image, format: .RGBA8, colorSpace: colorSpace) else {
+            throw VideoEditorError.frameWrite("Failed to render slideshow photo ending")
+        }
+        return png
+    }
+
+    func fitted(_ image: CIImage, scale: Double, offset: CGPoint) -> CIImage {
+        let extent = image.extent
+        let totalScale = containScale(for: extent) * scale
+        let transform = CGAffineTransform(
+            translationX: frameRect.midX + offset.x * frameRect.width,
+            y: frameRect.midY - offset.y * frameRect.height
+        )
+        .scaledBy(x: totalScale, y: totalScale)
+        .translatedBy(x: -extent.midX, y: -extent.midY)
+        return image.transformed(by: transform).cropped(to: frameRect)
+    }
+
+    func containScale(for extent: CGRect) -> CGFloat {
+        min(frameRect.width / extent.width, frameRect.height / extent.height)
+    }
+
+    func blurredBackground(_ sample: CIImage) -> CIImage {
+        covered(sample)
+            .clampedToExtent()
+            .applyingGaussianBlur(sigma: 24)
+            .cropped(to: frameRect)
     }
 
     private func covered(_ image: CIImage) -> CIImage {
@@ -515,22 +704,20 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
         return CIImage(cgImage: cgImage)
     }
 
-    private func render(_ image: CIImage) throws -> CVPixelBuffer {
-        var buffer: CVPixelBuffer?
-        let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
-        guard status == kCVReturnSuccess, let buffer else {
-            throw VideoEditorError.export("Failed to allocate slideshow frame")
-        }
+    func render(_ image: CIImage, to buffer: CVPixelBuffer) {
         context.render(image, to: buffer, bounds: frameRect, colorSpace: colorSpace)
-        return buffer
     }
 
-    private func renderHold(_ image: CIImage) throws -> CIImage {
+    func renderHold(_ image: CIImage) throws -> CIImage {
+        CIImage(cvPixelBuffer: try renderedBuffer(image))
+    }
+
+    private func renderedBuffer(_ image: CIImage) throws -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
         let status = CVPixelBufferCreate(
             kCFAllocatorDefault,
-            request.width,
-            request.height,
+            Int(frameRect.width),
+            Int(frameRect.height),
             kCVPixelFormatType_32BGRA,
             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary,
             &buffer
@@ -538,12 +725,8 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
         guard status == kCVReturnSuccess, let buffer else {
             throw VideoEditorError.export("Failed to allocate slideshow transition frame")
         }
-        context.render(image, to: buffer, bounds: frameRect, colorSpace: colorSpace)
-        return CIImage(cvPixelBuffer: buffer)
-    }
-
-    private func time(_ seconds: Double) -> CMTime {
-        CMTime(seconds: seconds, preferredTimescale: Self.timescale)
+        render(image, to: buffer)
+        return buffer
     }
 }
 
@@ -569,9 +752,12 @@ private final class SlideshowAudioProducer: VideoWriterAudioSource, @unchecked S
     private var videoReaderIndex: Int?
     private var position: Int64 = 0
 
-    init(timeline: SlideshowTimeline) throws {
+    init(timeline: SlideshowTimeline, endingDuration: Double) throws {
         let sampleRate = Double(Self.sampleRate)
-        let totalFrames = Int64((timeline.duration * sampleRate).rounded())
+        let duration = timeline.duration + (timeline.music == nil ? 0 : endingDuration)
+        guard let totalFrames = Int64(exactly: (duration * sampleRate).rounded()) else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow audio duration")
+        }
         let audibleSegments = timeline.segments.filter(\.playsVideoAudio)
         let videoAudio: [VideoAudio] = audibleSegments.compactMap { segment in
             guard let video = segment.video, let track = video.audioTrack else { return nil }
