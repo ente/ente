@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:math" as math;
 
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
@@ -604,6 +605,9 @@ class PickerAddButton extends StatelessWidget {
   final String? progressLabel;
   final double? progress;
 
+  static final _progressInset =
+      Radii.button - math.sqrt(Spacing.xs * (2 * Radii.button - Spacing.xs));
+
   @override
   Widget build(BuildContext context) => Center(
     heightFactor: 1,
@@ -630,15 +634,24 @@ class PickerAddButton extends StatelessWidget {
               shouldShowSuccessState: false,
             ),
             if (progressLabel != null)
-              Positioned(
-                left: Radii.button,
-                right: Radii.button,
-                bottom: 0,
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: Spacing.xs,
-                  color: context.componentColors.primaryDark,
-                  backgroundColor: Colors.transparent,
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: Radii.buttonBorder,
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: _progressInset),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: Spacing.xs,
+                        color: context.componentColors.primaryDark,
+                        backgroundColor: Colors.transparent,
+                        borderRadius: BorderRadius.zero,
+                        trackGap: 0,
+                        stopIndicatorRadius: 0,
+                      ),
+                    ),
+                  ),
                 ),
               ),
           ],
