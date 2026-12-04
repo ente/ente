@@ -125,7 +125,7 @@ impl Envelope {
             kind,
         })
         .map_err(|_| Error::InvalidData)?;
-        let ciphertext = hpke::seal(&compressed, &enrollment.hpke_key()?, &info(&header))
+        let ciphertext = hpke::seal(&compressed, &enrollment.hpke_key()?, CONTEXT, &header)
             .map_err(|_| Error::InvalidData)?;
         let length = u16::try_from(header.len()).map_err(|_| Error::InvalidData)?;
         let mut data = Vec::with_capacity(2 + header.len() + ciphertext.len());
@@ -143,7 +143,8 @@ impl Envelope {
             hpke::open(
                 &self.data[self.header_end..],
                 &secret(secret_key)?,
-                &info(&self.data[2..self.header_end]),
+                CONTEXT,
+                &self.data[2..self.header_end],
             )
             .map_err(|_| Error::InvalidData)?,
         );
@@ -177,10 +178,6 @@ impl Envelope {
     fn digest(&self) -> Vec<u8> {
         Sha256::digest(&self.data).to_vec()
     }
-}
-
-fn info(header: &[u8]) -> Vec<u8> {
-    [CONTEXT, header].concat()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,6 +231,10 @@ mod tests {
         assert_eq!(decoded.open(&secret_key).unwrap(), snapshot);
         assert_eq!(decoded.revision(), 3);
         assert_eq!(decoded.header.enrollment, enrollment.id());
+
+        let header = &decoded.data[2..decoded.header_end];
+        let ciphertext = &decoded.data[decoded.header_end..];
+        assert!(hpke::open(ciphertext, &secret(&secret_key).unwrap(), CONTEXT, header).is_ok());
     }
 
     #[test]
