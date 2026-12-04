@@ -75,7 +75,7 @@ const StorageOverflowAboveSubscriptionLimit = int64(1024 * 1024 * 50)
 
 const MaxFileSize = int64(1024 * 1024 * 1024 * 10)
 
-const InternalUserMaxFileSize = int64(1024 * 1024 * 1024 * 20)
+const PhotosMaxFileSize = int64(1024 * 1024 * 1024 * 20)
 
 const MaxUploadURLsLimit = 50
 
@@ -84,24 +84,11 @@ const (
 	DeletedObjectQueueLock = "deleted_objects_queue_lock"
 )
 
-func (c *FileController) isFileSizeAllowed(ctx context.Context, userID int64, fileSize int64, app ente.App) (bool, error) {
+func isFileSizeAllowed(fileSize int64, app ente.App) bool {
 	if fileSize <= MaxFileSize {
-		return true, nil
+		return true
 	}
-	if fileSize > InternalUserMaxFileSize {
-		return false, nil
-	}
-	if app != ente.Photos {
-		return false, nil
-	}
-	value, err := c.RemoteStoreRepo.GetValue(ctx, userID, string(ente.IsInternalUser))
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, stacktrace.Propagate(err, "failed to get internal user flag")
-	}
-	return value == "true", nil
+	return app == ente.Photos && fileSize <= PhotosMaxFileSize
 }
 
 func (c *FileController) validateFileCreateOrUpdateReq(userID int64, file ente.File, app ente.App) error {
@@ -203,11 +190,7 @@ func (c *FileController) create(ctx *gin.Context, userID int64, file ente.File, 
 	}
 	fileSize := fileObject.size
 	thumbnailSize := thumbnailObject.size
-	isFileSizeAllowed, err := c.isFileSizeAllowed(ctx, userID, fileSize, app)
-	if err != nil {
-		return file, stacktrace.Propagate(err, "")
-	}
-	if !isFileSizeAllowed {
+	if !isFileSizeAllowed(fileSize, app) {
 		return file, stacktrace.Propagate(ente.ErrFileTooLarge, "")
 	}
 
@@ -317,11 +300,7 @@ func (c *FileController) Update(ctx context.Context, userID int64, file ente.Fil
 	if file.File.ObjectKey == existingFileObjectKey && fileSize != oldFileSize {
 		return response, ente.ErrFileUploadConflict
 	}
-	isFileSizeAllowed, err := c.isFileSizeAllowed(ctx, userID, fileSize, app)
-	if err != nil {
-		return response, stacktrace.Propagate(err, "")
-	}
-	if !isFileSizeAllowed {
+	if !isFileSizeAllowed(fileSize, app) {
 		return response, stacktrace.Propagate(ente.ErrFileTooLarge, "")
 	}
 	if file.File.Size != 0 && file.File.Size != fileSize {
@@ -419,11 +398,7 @@ func (c *FileController) GetUploadURLWithMetadata(ctx context.Context, userID in
 	if req.ContentLength <= 0 {
 		return ente.UploadURL{}, stacktrace.Propagate(ente.ErrBadRequest, "contentLength must be greater than 0")
 	}
-	isFileSizeAllowed, err := c.isFileSizeAllowed(ctx, userID, req.ContentLength, app)
-	if err != nil {
-		return ente.UploadURL{}, stacktrace.Propagate(err, "")
-	}
-	if !isFileSizeAllowed {
+	if !isFileSizeAllowed(req.ContentLength, app) {
 		return ente.UploadURL{}, stacktrace.Propagate(ente.ErrBadRequest, "contentLength exceeds max file size %d", MaxFileSize)
 	}
 	checksum, err := ente.NormalizeMD5(req.ContentMD5)
@@ -1188,11 +1163,7 @@ func (c *FileController) GetMultipartUploadURLWithMetadata(ctx context.Context, 
 	if req.ContentLength <= 0 {
 		return ente.MultipartUploadURLs{}, stacktrace.Propagate(ente.ErrBadRequest, "contentLength must be greater than 0")
 	}
-	isFileSizeAllowed, err := c.isFileSizeAllowed(ctx, userID, req.ContentLength, app)
-	if err != nil {
-		return ente.MultipartUploadURLs{}, stacktrace.Propagate(err, "")
-	}
-	if !isFileSizeAllowed {
+	if !isFileSizeAllowed(req.ContentLength, app) {
 		return ente.MultipartUploadURLs{}, stacktrace.Propagate(ente.ErrBadRequest, "contentLength exceeds max file size %d", MaxFileSize)
 	}
 	if req.PartMD5s != nil && len(req.PartMD5s) == 0 {
