@@ -1,5 +1,5 @@
 name: ente_pip
-description: iOS Picture-in-Picture playback for Ente Photos videos.
+description: Picture-in-Picture playback for Ente Photos videos.
 
 resolution: workspace
 environment:
@@ -18,5 +18,8 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
+      android:
+        package: io.ente.photos.pip
+        pluginClass: EntePipPlugin
       ios:
         pluginClass: EntePipPlugin

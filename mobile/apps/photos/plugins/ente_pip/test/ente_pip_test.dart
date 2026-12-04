@@ -241,7 +241,7 @@ void main() {
     expect(await EntePip.invokeIsSupported(), isFalse);
   });
 
-  test("isSupported is false outside iOS", () async {
+  test("isSupported is false outside iOS and Android", () async {
     expect(await EntePip.isSupported(), isFalse);
     expect(calls, isEmpty);
   });
