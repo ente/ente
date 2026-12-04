@@ -189,6 +189,7 @@ fn generate_frb(target: FrbTarget) -> Result<(), DynError> {
             "active_sessions",
             "contacts",
             "legacy",
+            "lock",
         ] {
             if *app == "auth" && matches!(name, "contacts" | "legacy") {
                 continue;
@@ -421,7 +422,8 @@ fn repo_root() -> Result<PathBuf, DynError> {
 }
 
 fn target_dir() -> Result<PathBuf, DynError> {
-    Ok(rust_root()?.join("target"))
+    let target = env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
+    Ok(rust_root()?.join(target))
 }
 
 fn build_host_library(crate_dir: &Path) -> Result<(), DynError> {

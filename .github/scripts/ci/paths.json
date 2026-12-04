@@ -96,6 +96,7 @@
         "rust/crates/legacy/**",
         "rust/crates/live-photo/**",
         "rust/crates/location/**",
+        "rust/crates/lock/**",
         "rust/crates/locker/**",
         "rust/crates/ml/**",
         "rust/crates/photos/**",

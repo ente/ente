@@ -49,6 +49,8 @@ PODS:
     - Flutter
   - ente_screen_cover (0.0.1):
     - Flutter
+  - ente_secure_storage (0.0.1):
+    - Flutter
   - file_picker (0.0.1):
     - DKImagePickerController/PhotoGallery
     - Flutter
@@ -135,6 +137,7 @@ DEPENDENCIES:
   - ente_qr (from `.symlinks/plugins/ente_qr/ios`)
   - ente_qr_scanner (from `.symlinks/plugins/ente_qr_scanner/ios`)
   - ente_screen_cover (from `.symlinks/plugins/ente_screen_cover/ios`)
+  - ente_secure_storage (from `.symlinks/plugins/ente_secure_storage/ios`)
   - file_picker (from `.symlinks/plugins/file_picker/ios`)
   - file_saver (from `.symlinks/plugins/file_saver/ios`)
   - Flutter (from `Flutter`)
@@ -186,6 +189,8 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/ente_qr_scanner/ios"
   ente_screen_cover:
     :path: ".symlinks/plugins/ente_screen_cover/ios"
+  ente_secure_storage:
+    :path: ".symlinks/plugins/ente_secure_storage/ios"
   file_picker:
     :path: ".symlinks/plugins/file_picker/ios"
   file_saver:
@@ -240,6 +245,7 @@ SPEC CHECKSUMS:
   ente_qr: 86beaf5d2644705db9b565b32dd8b82c05fb36af
   ente_qr_scanner: 91ee1a2245149fb91f00b5b688285a7c94bb9caa
   ente_screen_cover: 6792566774f1c83939f9c1d03ed0a1f1ded45ae4
+  ente_secure_storage: f130d898a5a6b2e13286b58aa0d583a4ad679ba8
   file_picker: a0560bc09d61de87f12d246fc47d2119e6ef37be
   file_saver: 6cdbcddd690cb02b0c1a0c225b37cd805c2bf8b6
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47

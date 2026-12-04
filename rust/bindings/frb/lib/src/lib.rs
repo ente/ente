@@ -5,6 +5,7 @@ pub mod active_sessions;
 pub mod contacts;
 #[cfg(feature = "legacy")]
 pub mod legacy;
+pub mod lock;
 #[cfg(feature = "locker")]
 pub mod locker;
 pub mod recovery;

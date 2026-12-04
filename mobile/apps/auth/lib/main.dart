@@ -160,7 +160,6 @@ Future<void> _runInForeground() async {
         debugShowCheckedModeBanner: false,
         lockScreen: LockScreen(configuration),
         onLockStateChanged: WatchService.appLockChanged,
-        enabled: await LockScreenSettings.instance.shouldShowLockScreen(),
         locale: locale,
         lightTheme: lightThemeData,
         darkTheme: darkThemeData,
@@ -170,7 +169,6 @@ Future<void> _runInForeground() async {
           ...StringsLocalizations.localizationsDelegates,
         ],
         supportedLocales: appSupportedLocales,
-        backgroundLockLatency: const Duration(seconds: 0),
       ),
     );
   });
@@ -227,7 +225,6 @@ Future<void> _init() async {
   await IconUtils.instance.init();
   await LockScreenSettings.instance.init(
     Configuration.instance,
-    hasOptedForOfflineMode: Configuration.instance.hasOptedForOfflineMode(),
     hideAppContentDefault: true,
   );
   if (shouldAllowAuthScreenCapture) {

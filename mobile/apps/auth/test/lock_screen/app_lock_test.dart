@@ -1,24 +1,54 @@
 import 'dart:ui' as ui;
 
+import 'package:ente_auth/core/configuration.dart';
+import 'package:ente_lock_screen/boot_clock.dart';
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_lock_screen/ui/app_lock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/rust.dart';
+
 void main() {
   group('lifecycle content visibility', () {
+    setUpAll(initializeTestRust);
     setUp(() async {
-      SharedPreferences.setMockInitialValues({
-        LockScreenSettings.keyHasMigratedLockScreenChanges: true,
-        LockScreenSettings.autoLockTime: 5000,
-      });
-      await LockScreenSettings.instance.init(
-        _OfflineHost(),
-        hasOptedForOfflineMode: true,
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      await LockScreenSettings.instance.init(_OfflineHost());
+      await LockScreenSettings.instance.shouldShowLockScreen();
+    });
+
+    testWidgets('enabling a saved lock takes effect in the running app', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _buildAppLock(ThemeMode.light, lockScreen: const Text('Locked')),
       );
+      await LockScreenSettings.instance.useDeviceLock();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(seconds: 6));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Locked'), findsOneWidget);
+    });
+
+    testWidgets('removing the lock cancels a pending background lock', (
+      tester,
+    ) async {
+      await LockScreenSettings.instance.useDeviceLock();
+      await _pumpUnlockedApp(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await LockScreenSettings.instance.removeLock();
+      await tester.pump(const Duration(seconds: 6));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock'), findsNothing);
+      expect(await _paintedColor(tester), _sensitiveColor);
     });
 
     testWidgets('iOS covers interruptions without locking the session', (
@@ -68,7 +98,71 @@ void main() {
         }
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
     }
-  });
+
+    for (final (name, pauses, succeeded, locks) in const [
+      ('a failed one locks after a long pause', [6000], false, true),
+      ('a successful one forgives a long pause', [6000], true, false),
+      ('short pauses do not add up', [3000, 3000], false, false),
+    ]) {
+      testWidgets('in-app authentication: $name', (tester) async {
+        var now = 0;
+        LockScreenSettings.instance.clock = () => now;
+        addTearDown(() => LockScreenSettings.instance.clock = bootClockMillis);
+        await _pumpUnlockedApp(tester);
+        final appLock = AppLock.of(
+          tester.element(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is ColoredBox && widget.color == _sensitiveColor,
+            ),
+          ),
+        )!;
+
+        expect(appLock.suspendForAuthentication(), isTrue);
+        expect(appLock.suspendForAuthentication(), isFalse);
+        for (final pause in pauses) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+          await tester.pump();
+          now += pause;
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pump();
+          now += 10000;
+        }
+        expect(find.text('Unlock'), findsNothing);
+        appLock.resumeAfterAuthentication(succeeded: succeeded);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unlock'), locks ? findsOneWidget : findsNothing);
+      });
+    }
+
+    testWidgets('in-app authentication: a success while paused still locks', (
+      tester,
+    ) async {
+      await _pumpUnlockedApp(tester);
+      final appLock = AppLock.of(
+        tester.element(
+          find.byWidgetPredicate(
+            (widget) => widget is ColoredBox && widget.color == _sensitiveColor,
+          ),
+        ),
+      )!;
+
+      appLock.suspendForAuthentication();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      appLock.resumeAfterAuthentication(succeeded: true);
+      await tester.pump(const Duration(seconds: 6));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unlock'), findsOneWidget);
+    });
+  }, skip: rustTestSkipReason);
 
   testWidgets('updates theme mode after startup', (tester) async {
     await tester.pumpWidget(
@@ -190,7 +284,13 @@ Future<Color?> _paintedColor(WidgetTester tester) => tester.runAsync(() async {
   return color;
 });
 
-class _OfflineHost implements LockScreenHost {
+class _OfflineHost extends Fake implements LockScreenHost {
+  @override
+  LockScreenData get lockScreenData => const LockScreenData();
+
+  @override
+  LockPolicy get lockPolicy => Configuration.instance.lockPolicy;
+
   @override
   bool isLoggedIn() => false;
 

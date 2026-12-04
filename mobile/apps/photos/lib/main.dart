@@ -178,11 +178,7 @@ Future<void> _runInForeground(
               context.strings.authToViewYourMemories,
           onLogout: (context) => UserService.instance.logout(context),
         ),
-        enabled:
-            await LockScreenSettings.instance.shouldShowLockScreen(
-              isAppLaunch: true,
-            ) ||
-            localSettings.isOnGuestView(),
+        forceLockOnLaunch: localSettings.isOnGuestView,
         onUnlock: () {
           unawaited(localSettings.setOnGuestView(false));
           Bus.instance.fire(GuestViewEvent(false, false));
@@ -507,8 +503,6 @@ Future<void> _init(
     registerCryptoApi(const PhotosCryptoApiAdapter());
     await LockScreenSettings.instance.init(
       Configuration.instance,
-      useLegacyHashFallback: true,
-      hasOptedForOfflineMode: isLocalGalleryMode,
       appLogoAsset: 'assets/ente-branding.svg',
       appLogoHeight: 18,
     );

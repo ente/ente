@@ -38,6 +38,7 @@ members = [
     "crates/legacy",
     "crates/live-photo",
     "crates/location",
+    "crates/lock",
     "crates/locker",
     "crates/ml",
     "crates/paste",
@@ -78,6 +79,7 @@ ente-image = { path = "crates/image" }
 ente-legacy = { path = "crates/legacy" }
 ente-live-photo = { path = "crates/live-photo" }
 ente-location = { path = "crates/location" }
+ente-lock = { path = "crates/lock" }
 ente-locker = { path = "crates/locker" }
 ente-ml = { path = "crates/ml" }
 ente-paste = { path = "crates/paste" }

@@ -88,7 +88,6 @@ Future<void> _runInForeground() async {
         builder: (args) =>
             App(locale: locale, savedThemeMode: adaptiveThemeMode),
         lockScreen: LockScreen(Configuration.instance),
-        enabled: await LockScreenSettings.instance.shouldShowLockScreen(),
         locale: locale,
         lightTheme: components.ComponentTheme.themeForApp(
           components.ComponentApp.locker,
