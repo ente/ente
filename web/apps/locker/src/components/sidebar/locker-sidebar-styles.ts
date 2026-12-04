@@ -26,7 +26,7 @@ export const textLightSx = (theme: Theme) => ({
     color: "#666666",
     ...theme.applyStyles("dark", { color: "#999999" }),
 });
-export const iconColorSx = (theme: Theme) => ({
+const iconColorSx = (theme: Theme) => ({
     color: "rgba(0,0,0,.75)",
     ...theme.applyStyles("dark", { color: "#ffffff" }),
 });
