@@ -1568,3 +1568,6 @@ mod discover;
 
 #[path = "similar_museum.rs"]
 mod similar;
+
+#[path = "rewind_museum.rs"]
+mod rewind;

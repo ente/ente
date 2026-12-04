@@ -139,19 +139,39 @@ pub fn file_ids(db: &Db, selector: &str) -> Result<BTreeSet<i64>> {
     Ok(person.file_ids())
 }
 
+pub struct Record {
+    pub id: String,
+    pub updated_at: i64,
+    pub person: Person,
+}
+
 pub fn by_file(db: &Db, incomplete: &mut bool) -> Result<People> {
-    let entries = read(db)?;
-    let mut readable = Vec::new();
-    for entry in &entries {
-        match &entry.person {
-            Ok(person) => readable.push((entry.id.as_str(), entry.updated_at, person)),
+    let records = records(db, incomplete)?;
+    Ok(people::face_people(records.iter().map(Record::entry)))
+}
+
+pub fn records(db: &Db, incomplete: &mut bool) -> Result<Vec<Record>> {
+    let mut records = Vec::new();
+    for entry in read(db)? {
+        match entry.person {
+            Ok(person) => records.push(Record {
+                id: entry.id,
+                updated_at: entry.updated_at,
+                person,
+            }),
             Err(error) => {
                 eprintln!("person {}: {error:#}", escape_controls(&entry.id));
                 *incomplete = true;
             }
         }
     }
-    Ok(people::face_people(readable))
+    Ok(records)
+}
+
+impl Record {
+    pub fn entry(&self) -> (&str, i64, &Person) {
+        (&self.id, self.updated_at, &self.person)
+    }
 }
 
 fn read(db: &Db) -> Result<Vec<Entry>> {

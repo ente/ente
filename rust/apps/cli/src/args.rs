@@ -507,6 +507,9 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: SimilarCommand,
     },
+    #[command(about = "Summarize a year of your photos, as Ente Rewind does")]
+    #[command(after_long_help = REWIND_HELP)]
+    Rewind(RewindArgs),
 }
 
 #[derive(Args)]
@@ -941,6 +944,35 @@ Each file has id, name, createdAt (strings); sizeBytes (integer, null when unkno
 Examples:
   ente photos similar list
   ente photos similar list --threshold 0.02 --sort recent";
+
+const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
+Computes the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your files.
+Covers the files you own, by the date they were taken in this device's time zone; set TZ to use another.
+Totals count every file from the year; picks come only from files that are neither hidden nor archived.
+Each chapter appears only when the year has enough photos for it, as in the app.
+Colour, people and some badges use the machine learning results the Ente apps saved; the CLI does not analyze files itself.
+When machine learning is off for your account, those chapters are left out, and the people and machine learning data synced to this device are removed.
+People chapters cover the people you named in the app, leaving out you, the person linked to your account email.
+Places and tour need the location data the CLI downloads on first use.
+Records that cannot be read, or machine learning data that could not be downloaded, make the report incomplete; later runs try them again.
+With --json, returns an object. Fields: year (integer); mlCoverage (share of the year's files with machine learning results, null when it is off);
+chapters (object). Each chapter is null when it does not appear. File IDs are strings, best first; dates are YYYY-MM-DD.
+Chapters: totals, colour, places, spots, busiestDay, favourites, weeklyHabit, badge, scrapbook, finale, tour, peopleRace, newFaces.
+
+Examples:
+  ente photos rewind
+  ente photos rewind --year 2025 --json";
+
+#[derive(Args)]
+pub struct RewindArgs {
+    #[arg(
+        long,
+        value_name = "YEAR",
+        value_parser = clap::value_parser!(i32).range(1970..=9999),
+        help = "Year to summarize; defaults to the current year, or the previous year until January 17"
+    )]
+    pub year: Option<i32>,
+}
 
 #[derive(Subcommand)]
 pub enum SimilarCommand {

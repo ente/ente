@@ -13,6 +13,8 @@ pub struct Collection {
     pub kind: Kind,
     pub visibility: Visibility,
     pub owner_id: i64,
+    pub has_sharees: bool,
+    pub has_public_link: bool,
     pub updated_at_micros: i64,
 }
 
@@ -139,8 +141,18 @@ pub fn interpret(
         kind,
         visibility,
         owner_id: remote.owner.id,
+        has_sharees: has_entries(remote, "sharees"),
+        has_public_link: has_entries(remote, "publicURLs"),
         updated_at_micros: remote.updation_time,
     })
+}
+
+fn has_entries(remote: &RemoteCollection, field: &str) -> bool {
+    remote
+        .extra
+        .get(field)
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|entries| !entries.is_empty())
 }
 
 #[derive(Default, Deserialize)]
@@ -153,4 +165,56 @@ struct PrivateMetadata {
 #[derive(Default, Deserialize)]
 struct ShareeMetadata {
     visibility: Option<u8>,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn sharing(extra: serde_json::Value) -> (bool, bool) {
+        let mut remote = json!({
+            "id": 1,
+            "owner": {"id": 7},
+            "encryptedKey": "k",
+            "type": "album",
+            "updationTime": 5,
+        });
+        remote
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let documents = Documents {
+            original: b"Trip".to_vec(),
+            public: None,
+            private: None,
+            shared: None,
+        };
+        let album = interpret(
+            &serde_json::from_value(remote).unwrap(),
+            &Key::generate(),
+            &documents,
+            7,
+        )
+        .unwrap();
+        (album.has_sharees, album.has_public_link)
+    }
+
+    #[test]
+    fn sharees_and_public_links_count_only_when_present() {
+        assert_eq!(sharing(json!({})), (false, false));
+        assert_eq!(
+            sharing(json!({"sharees": [], "publicURLs": []})),
+            (false, false)
+        );
+        assert_eq!(
+            sharing(json!({"sharees": [{"id": 8}], "publicURLs": null})),
+            (true, false)
+        );
+        assert_eq!(
+            sharing(json!({"sharees": {}, "publicURLs": [{"url": "https://example.org"}]})),
+            (false, true)
+        );
+    }
 }

@@ -195,6 +195,62 @@ Groups are sorted by total size; use `--sort recent` to put the group with the n
 
 Similar photos cover photos you own, not videos. As in the app, a photo in any hidden album is left out, even if it is also in a visible album, so `--album` with a hidden album lists nothing. If the details of one of your albums cannot be read, `similar list` stops, because it cannot tell whether that album is hidden. With `--offline` and `--album`, an earlier online run must have synced your hidden albums. Like Discover, the CLI uses the machine learning results the Ente apps saved and downloads them the same way, reads the people saved in Ente Photos, and needs machine learning to be on for your account.
 
+## Summarize a year with Rewind
+
+```sh
+ente photos rewind
+ente photos rewind --year 2025 --json
+```
+
+```
+Year          2025
+Files         5210 (top 10% of Ente users)
+Colour        berryBlue (31% of photos)
+Places        Lisbon, Porto, Amsterdam (2140 km)
+Busiest day   2025-06-14 (182 photos)
+Favourites    96 photos
+Weekly habit  saturday at 11:00 (24% of photos)
+Badge         sunChaser (64)
+People race   Ada (412), Grace (380), Alan (122)
+ML coverage   98%
+```
+
+`rewind` computes the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, so that you or an agent can build your own recap from them. It prints one line per chapter; `--json` returns every chapter with the IDs of its picked files, best first. Without `--year`, it covers the current year, or the previous year until January 17. The CLI does not write the story or render images; use `file download` to fetch the picked files.
+
+A chapter appears only when the year has enough photos for it, as in the app:
+
+- `totals`: how many files you took that year and, for large libraries, how that compares with other Ente users.
+- `colour`: the colour that stands out most in your photos.
+- `places` and `tour`: the cities you took photos in, the distance between them and the stops along the way. Like `place list`, these need the location data the CLI downloads on first use.
+- `spots`: places you kept returning to.
+- `busiestDay`, `favourites` and `weeklyHabit`: the day with the most photos, your favorites, and the weekday and hour you take the most photos. `hourFileIds` are picked from that hour, `fileIds` from the rest of that weekday.
+- `badge`: one badge, such as `earlyBird`, with a number when the badge has one.
+- `scrapbook` and `finale`: the best photos across the year and the best of your favorites.
+- `peopleRace` and `newFaces`: the three people in the most photos, with running totals by month, and the people you first photographed that year.
+
+Rewind covers files you own, by the date they were taken in this device's time zone; set `TZ` to use another. `totals` counts every file, but picks come only from photos and videos that are neither hidden nor archived.
+
+`colour`, the people chapters and some badges use the machine learning results the Ente apps saved, downloaded as for Discover. `mlCoverage` is the share of the year's files that have results; the app waits until it reaches 90% before showing those chapters. If machine learning is off for your account, Rewind leaves those chapters out, removes the people and machine learning data the CLI synced, and reports the rest. People chapters cover the people you named in Ente Photos; you, the person linked to your account email, are left out of them. Groups of faces you have not named, and likes on shared photos, are not included.
+
+With `--json`, `rewind` returns `year`, `mlCoverage` and `chapters`. Each chapter is `null` when it does not appear:
+
+| Chapter               | Fields                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| `totals`              | `files`, `topPercent` (nullable), `fileIds`                                        |
+| `colour`              | `colour` (such as `berryBlue`), `percent`, `fileIds`                               |
+| `places`              | `distanceKm`, `cities` (`name`, `country`, `photoCount`, `fileIds`)                |
+| `spots`               | `spotCount`, `photoCount`, `fileIds`                                               |
+| `busiestDay`          | `date`, `photoCount`, `fileIds`                                                    |
+| `favourites`          | `photoCount`, `fileIds`                                                            |
+| `weeklyHabit`         | `weekday` (such as `monday`), `hour`, `percent`, `hourFileIds`, `fileIds`          |
+| `badge`               | `id`, `value` (nullable)                                                           |
+| `scrapbook`, `finale` | `fileIds`                                                                          |
+| `tour`                | `cityCount`, `countryCount`, `stops` (`city`, `countryCode`, `date`, `photoCount`) |
+| `peopleRace`          | `people` (`personId`, `name`, `photoCount`, `monthlyCounts`, `faceIds`, `fileIds`) |
+| `newFaces`            | `count`, `faces` (`personId`, `name`, `faceIds`, `fileIds`)                        |
+
+Dates are `YYYY-MM-DD`. A face ID starts with the ID of the file the face is in.
+
 ## Check storage and file count
 
 ```sh
@@ -231,12 +287,13 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 | `person list`              | `id`, `name`, `hidden` (boolean), `fileCount`                                                                                                                                                                                                                                                 |
 | `discover list`            | `name`, `fileCount`                                                                                                                                                                                                                                                                           |
 | `similar list`             | `tier` (`close`, `similar`, `related`), `distance`, `sizeBytes`, `files` (`id`, `name`, `createdAt`, `favorite`; nullable `sizeBytes`). `distance` is the largest distance between the photo the group was formed around and the others; `sizeBytes` is the total for the files in the group. |
+| `rewind`                   | `year`, `mlCoverage` (nullable), `chapters`; see [Summarize a year with Rewind](#summarize-a-year-with-rewind)                                                                                                                                                                                |
 | `usage`                    | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `id`, `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                                            |
 | `export`                   | See [Automation](./automation.md#export-summary)                                                                                                                                                                                                                                              |
 
 ## Read offline
 
-`album list`, `album view`, `file list`, `file view`, `duplicate list`, `place list`, `person list`, `discover list` and `similar list` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicate list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `person list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `person list` and `discover list` sync together. Export, download, duplicate removal and usage need the network.
+`album list`, `album view`, `file list`, `file view`, `duplicate list`, `place list`, `person list`, `discover list`, `similar list` and `rewind` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicate list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `person list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `person list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. Export, download, duplicate removal and usage need the network.
 
 ## Limits
 
