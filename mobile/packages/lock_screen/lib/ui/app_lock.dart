@@ -96,11 +96,12 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     }
   }
 
-  void _start(bool enabled) {
-    _lockedAtLaunch = enabled;
+  void _start(bool enabled, {bool? lockedOnLaunch}) {
+    final locked = lockedOnLaunch ?? enabled;
+    _lockedAtLaunch = locked;
     _enabled = enabled;
-    _phase = enabled ? _LockPhase.lockedOnLaunch : _LockPhase.unlocked;
-    widget.onLockStateChanged?.call(enabled);
+    _phase = locked ? _LockPhase.lockedOnLaunch : _LockPhase.unlocked;
+    widget.onLockStateChanged?.call(locked);
   }
 
   Future<void> _retry({Future<void> Function()? logout}) async {
@@ -126,7 +127,11 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
       final enabled = await LockScreenSettings.instance.shouldShowLockScreen();
       if (!mounted) return;
       setState(
-        () => _start(enabled || (widget.forceLockOnLaunch?.call() ?? false)),
+        () => _start(
+          enabled,
+          lockedOnLaunch:
+              enabled || (widget.forceLockOnLaunch?.call() ?? false),
+        ),
       );
     } catch (error, stack) {
       Logger('AppLock').warning('Could not load the app lock', error, stack);

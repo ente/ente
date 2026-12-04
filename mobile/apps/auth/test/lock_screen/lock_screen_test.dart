@@ -460,22 +460,45 @@ void _tests() {
     expect(find.text('Signed out'), findsOneWidget);
   });
 
-  testWidgets('guest view locks after reading an otherwise disabled lock', (
-    tester,
-  ) async {
-    FlutterSecureStorage.setMockInitialValues({});
-    await tester.runAsync(() => settings.init(account));
-    await tester.pumpWidget(
-      app(
-        forceLockOnLaunch: () => true,
-        content: (_) => const Text('Guest content'),
-        lockScreen: const Text('Locked'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Locked'), findsOneWidget);
-    expect(find.text('Guest content'), findsNothing);
-  });
+  testWidgets(
+    'guest view locks on launch without keeping background lock enabled',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      await tester.runAsync(() => settings.init(account));
+      await tester.pumpWidget(
+        app(
+          forceLockOnLaunch: () => true,
+          content: (_) => const Text('Guest content'),
+          lockScreen: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => AppLock.of(context)!.didUnlock(),
+              child: const Text('Unlock'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock'), findsOneWidget);
+      expect(find.text('Guest content'), findsNothing);
+
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock'), findsNothing);
+      expect(find.text('Guest content'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      now += 6000;
+      await tester.pump(const Duration(seconds: 6));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock'), findsNothing);
+      expect(find.text('Guest content'), findsOneWidget);
+      expect(
+        find.byKey(appLockContentObscurerKey, skipOffstage: false),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets('startup keeps content hidden until a retry reads the lock', (
     tester,
