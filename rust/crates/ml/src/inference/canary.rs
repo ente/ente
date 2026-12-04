@@ -1,18 +1,5 @@
-#[cfg(all(
-    not(target_os = "windows"),
-    any(target_os = "android", target_os = "linux", test)
-))]
+#[cfg(not(target_os = "windows"))]
 use std::fs::File;
-#[cfg(target_os = "android")]
-use std::sync::OnceLock;
-#[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
-use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
@@ -21,13 +8,9 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-// Bump to retry quarantined devices after major ONNX Runtime or Dawn changes.
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
+// Keep the on-disk filename prefix stable so previously quarantined devices
+// stay quarantined across upgrades; bump to retry quarantined devices after
+// major runtime or driver changes.
 const CANARY_FILE_PREFIX: &str = ".ente-webgpu-canary-v1.";
 
 #[cfg(any(
@@ -38,214 +21,83 @@ const CANARY_FILE_PREFIX: &str = ".ente-webgpu-canary-v1.";
 ))]
 const MAX_CONSECUTIVE_FAILURES: u32 = 3;
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
 static ACTIVE_CANARIES: Mutex<BTreeMap<PathBuf, u32>> = Mutex::new(BTreeMap::new());
 
 #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
-static WEBGPU_ENABLED: AtomicBool = AtomicBool::new(false);
-
-pub(super) fn set_enabled(enabled: bool) {
-    #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
-    WEBGPU_ENABLED.store(enabled, Ordering::Relaxed);
-    #[cfg(not(any(target_os = "android", target_os = "linux", target_os = "windows")))]
-    let _ = enabled;
-}
-
-// Adapter probing touches Vulkan and therefore happens after arming, not here.
-#[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
-pub(super) fn attempt_permitted(model_path: &str) -> bool {
-    WEBGPU_ENABLED.load(Ordering::Relaxed)
-        && canary_dir(model_path).is_some_and(|dir| !quarantined(&dir))
-}
-
-// Chromium's `gpu/config/webgpu_blocklist_impl.cc` Android 12+ policy as of
-// 2026-07, minus ARM; revisit with pinned ONNX Runtime or Dawn upgrades.
-// Leaving out ARM is temporary: Mali GPUs fail or hang on WebGPU inference
-// with the current ONNX Runtime (ente/ente#14485). Add ARM back once ONNX
-// Runtime fixes WebGPU on Mali, and bump CANARY_FILE_PREFIX so quarantined
-// devices retry.
-#[cfg(any(target_os = "android", test))]
-const ALLOWLISTED_VULKAN_VENDOR_IDS: [u32; 2] = [
-    0x5143, // Qualcomm (Adreno)
-    0x8086, // Intel
-];
-
-// Dawn chooses independently, so every enumerated adapter must be allowlisted.
-#[cfg(any(target_os = "android", test))]
-fn vendors_allowlisted(vendor_ids: &[u32]) -> bool {
-    !vendor_ids.is_empty()
-        && vendor_ids
-            .iter()
-            .all(|vendor_id| ALLOWLISTED_VULKAN_VENDOR_IDS.contains(vendor_id))
-}
-
-#[cfg(target_os = "android")]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum AdapterCheck {
-    Allowed,
-    Denied,
-    // Probe failures count toward quarantine; policy denials do not.
-    Failed,
-}
-
-// Must run inside an armed canary because this is the first Vulkan driver
-// access.
-#[cfg(target_os = "android")]
-pub(super) fn check_adapter() -> AdapterCheck {
-    static VERDICT: OnceLock<AdapterCheck> = OnceLock::new();
-    *VERDICT.get_or_init(|| match probe_vulkan_vendor_ids() {
-        Ok(vendor_ids) => {
-            let allowed = vendors_allowlisted(&vendor_ids);
-            log::info!(
-                "Vulkan adapter vendor IDs {vendor_ids:#06x?}; WebGPU allowlisted: {allowed}"
-            );
-            if allowed {
-                AdapterCheck::Allowed
-            } else {
-                AdapterCheck::Denied
-            }
-        }
-        Err(error) => {
-            log::warn!("Vulkan adapter probe failed: {error}");
-            AdapterCheck::Failed
-        }
-    })
-}
-
-#[cfg(target_os = "android")]
-#[expect(
-    unsafe_code,
-    reason = "Probe Vulkan device vendors through ash's unsafe API"
-)]
-fn probe_vulkan_vendor_ids() -> Result<Vec<u32>, String> {
-    use ash::vk;
-
-    // SAFETY: loads Android's system Vulkan loader and keeps it alive through
-    // instance destruction.
-    let entry = unsafe { ash::Entry::load() }
-        .map_err(|error| format!("loading Vulkan loader failed: {error}"))?;
-    // SAFETY: the default Vulkan 1.0 instance description is valid.
-    let instance = unsafe { entry.create_instance(&vk::InstanceCreateInfo::default(), None) }
-        .map_err(|error| format!("creating Vulkan instance failed: {error}"))?;
-    // SAFETY: `instance` is live and is destroyed below before returning.
-    let vendor_ids = unsafe { instance.enumerate_physical_devices() }
-        .map(|devices| {
-            devices
-                .iter()
-                // SAFETY: each handle was just enumerated from `instance`.
-                .map(|&device| unsafe { instance.get_physical_device_properties(device) }.vendor_id)
-                .collect::<Vec<u32>>()
-        })
-        .map_err(|error| format!("enumerating Vulkan devices failed: {error}"));
-    // SAFETY: created above, no child objects outlive it.
-    unsafe { instance.destroy_instance(None) };
-    vendor_ids
+pub(crate) fn allowed_for_model(model_path: &str) -> bool {
+    canary_dir(model_path).is_some_and(|dir| !quarantined(&dir))
 }
 
 // Dropping without disarming intentionally preserves the failed-attempt record.
 #[derive(Debug)]
-pub(super) struct ArmedCanary {
-    #[cfg(any(
-        target_os = "android",
-        target_os = "linux",
-        target_os = "windows",
-        test
-    ))]
+pub(crate) struct ArmedCanary {
     path: PathBuf,
-    #[cfg(any(
-        target_os = "android",
-        target_os = "linux",
-        target_os = "windows",
-        test
-    ))]
+    label: &'static str,
     active: bool,
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
-pub(super) fn arm_canary(model_path: &str, model_namespace: &str) -> io::Result<ArmedCanary> {
+pub(crate) fn arm_canary(
+    model_path: &str,
+    model_namespace: &str,
+    label: &'static str,
+) -> io::Result<ArmedCanary> {
     let dir = canary_dir(model_path).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "cannot derive WebGPU canary directory from model path",
+            format!("cannot derive {label} canary directory from model path"),
         )
     })?;
     let path = dir.join(format!("{CANARY_FILE_PREFIX}{model_namespace}"));
     let mut active = ACTIVE_CANARIES
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    let failures = read_failure_count(&path)?;
-    persist_failure_count(&path, failures.saturating_add(1))?;
+    let failures = read_failure_count(&path, label)?;
+    persist_failure_count(&path, failures.saturating_add(1), label)?;
     *active.entry(path.clone()).or_default() += 1;
-    Ok(ArmedCanary { path, active: true })
+    Ok(ArmedCanary {
+        path,
+        label,
+        active: true,
+    })
 }
 
 impl ArmedCanary {
-    pub(super) fn defer(self) {
-        #[cfg(any(
-            target_os = "android",
-            target_os = "linux",
-            target_os = "windows",
-            test
-        ))]
-        {
-            let mut canary = self;
-            let mut active = ACTIVE_CANARIES
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            canary.active = false;
-            retire_canary(&mut active, &canary.path);
-            let result = read_failure_count(&canary.path).and_then(|failures| {
-                update_failure_count(&canary.path, failures.saturating_sub(1))
-            });
-            if let Err(error) = result {
-                log::warn!(
-                    "failed to defer WebGPU crash canary at '{}': {error}",
-                    canary.path.display()
-                );
-            }
+    pub(crate) fn defer(self) {
+        let mut canary = self;
+        let mut active = ACTIVE_CANARIES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        canary.active = false;
+        retire_canary(&mut active, &canary.path);
+        let result = read_failure_count(&canary.path, canary.label).and_then(|failures| {
+            update_failure_count(&canary.path, failures.saturating_sub(1), canary.label)
+        });
+        if let Err(error) = result {
+            log::warn!(
+                "failed to defer {} crash canary at '{}': {error}",
+                canary.label,
+                canary.path.display()
+            );
         }
     }
 
-    pub(super) fn disarm(self) {
-        #[cfg(any(
-            target_os = "android",
-            target_os = "linux",
-            target_os = "windows",
-            test
-        ))]
-        {
-            let mut canary = self;
-            let mut active = ACTIVE_CANARIES
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            canary.active = false;
-            let remaining = retire_canary(&mut active, &canary.path);
-            if let Err(error) = update_failure_count(&canary.path, remaining) {
-                log::warn!(
-                    "failed to disarm WebGPU crash canary at '{}': {error}",
-                    canary.path.display()
-                );
-            }
+    pub(crate) fn disarm(self) {
+        let mut canary = self;
+        let mut active = ACTIVE_CANARIES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        canary.active = false;
+        let remaining = retire_canary(&mut active, &canary.path);
+        if let Err(error) = update_failure_count(&canary.path, remaining, canary.label) {
+            log::warn!(
+                "failed to disarm {} crash canary at '{}': {error}",
+                canary.label,
+                canary.path.display()
+            );
         }
     }
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
 impl Drop for ArmedCanary {
     fn drop(&mut self) {
         if self.active {
@@ -257,12 +109,6 @@ impl Drop for ArmedCanary {
     }
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
 fn retire_canary(active: &mut BTreeMap<PathBuf, u32>, path: &Path) -> u32 {
     let Some(count) = active.get_mut(path) else {
         return 0;
@@ -275,26 +121,14 @@ fn retire_canary(active: &mut BTreeMap<PathBuf, u32>, path: &Path) -> u32 {
     remaining
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
-fn update_failure_count(path: &Path, failures: u32) -> io::Result<()> {
+fn update_failure_count(path: &Path, failures: u32, label: &'static str) -> io::Result<()> {
     if failures == 0 {
-        remove_file_durably(path)
+        remove_file_durably(path, label)
     } else {
-        persist_failure_count(path, failures)
+        persist_failure_count(path, failures, label)
     }
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
 fn canary_dir(model_path: &str) -> Option<PathBuf> {
     if model_path.trim().is_empty() {
         return None;
@@ -338,7 +172,7 @@ fn quarantined(dir: &Path) -> bool {
             return true;
         };
         if is_canary(&entry) {
-            match read_failure_count(&entry.path()) {
+            match read_failure_count(&entry.path(), "canary") {
                 Ok(count) => failures = failures.saturating_add(count),
                 Err(_) => return true,
             }
@@ -369,20 +203,14 @@ fn legacy_model_quarantined(model_dir: &Path) -> bool {
         Ok(entry) => {
             is_canary(&entry)
                 && !matches!(
-                    read_failure_count(&entry.path()),
+                    read_failure_count(&entry.path(), "canary"),
                     Ok(failures) if failures < MAX_CONSECUTIVE_FAILURES
                 )
         }
     })
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
-fn read_failure_count(path: &Path) -> io::Result<u32> {
+fn read_failure_count(path: &Path, label: &'static str) -> io::Result<u32> {
     let contents = match fs::read_to_string(path) {
         Ok(contents) => contents,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
@@ -391,18 +219,12 @@ fn read_failure_count(path: &Path) -> io::Result<u32> {
     contents.trim().parse::<u32>().map_err(|_| {
         io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("invalid WebGPU canary contents at '{}'", path.display()),
+            format!("invalid {label} canary contents at '{}'", path.display()),
         )
     })
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
-fn persist_failure_count(path: &Path, failures: u32) -> io::Result<()> {
+fn persist_failure_count(path: &Path, failures: u32, label: &'static str) -> io::Result<()> {
     let mut file = OpenOptions::new()
         .create(true)
         .truncate(true)
@@ -410,34 +232,22 @@ fn persist_failure_count(path: &Path, failures: u32) -> io::Result<()> {
         .open(path)?;
     file.write_all(format!("{failures}\n").as_bytes())?;
     file.sync_all()?;
-    sync_parent(path)
+    sync_parent(path, label)
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
-fn remove_file_durably(path: &Path) -> io::Result<()> {
+fn remove_file_durably(path: &Path, label: &'static str) -> io::Result<()> {
     match fs::remove_file(path) {
-        Ok(()) => sync_parent(path),
+        Ok(()) => sync_parent(path, label),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
     }
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
-fn sync_parent(path: &Path) -> io::Result<()> {
+fn sync_parent(path: &Path, label: &'static str) -> io::Result<()> {
     let parent = path.parent().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "WebGPU canary path has no parent directory",
+            format!("{label} canary path has no parent directory"),
         )
     })?;
     // std cannot fsync directories on Windows.
@@ -452,43 +262,14 @@ fn sync_parent(path: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_CONSECUTIVE_FAILURES, arm_canary, quarantined, vendors_allowlisted};
+    use super::{MAX_CONSECUTIVE_FAILURES, quarantined};
 
-    #[test]
-    fn allowlists_qualcomm_and_intel() {
-        assert!(vendors_allowlisted(&[0x5143]), "Qualcomm");
-        assert!(vendors_allowlisted(&[0x8086]), "Intel");
+    fn arm_canary(model_path: &str, model_namespace: &str) -> std::io::Result<super::ArmedCanary> {
+        super::arm_canary(model_path, model_namespace, "WebGPU")
     }
 
-    #[test]
-    fn denies_arm_mali_and_immortalis() {
-        assert!(!vendors_allowlisted(&[0x13B5]));
-    }
-
-    #[test]
-    fn denies_vendors_chromium_does_not_ship_webgpu_to_on_android_12() {
-        assert!(!vendors_allowlisted(&[0x1010]), "Imagination/PowerVR");
-        assert!(!vendors_allowlisted(&[0x144D]), "Samsung Xclipse");
-        assert!(!vendors_allowlisted(&[0x10DE]), "NVIDIA");
-        assert!(!vendors_allowlisted(&[0x1AE0]), "Google SwiftShader");
-        assert!(!vendors_allowlisted(&[0x10005]), "Mesa llvmpipe");
-        assert!(!vendors_allowlisted(&[0]));
-    }
-
-    #[test]
-    fn denies_when_any_adapter_is_not_allowlisted() {
-        assert!(!vendors_allowlisted(&[0x5143, 0x1AE0]));
-        assert!(!vendors_allowlisted(&[0x1010, 0x13B5]));
-    }
-
-    #[test]
-    fn allows_when_every_adapter_is_allowlisted() {
-        assert!(vendors_allowlisted(&[0x5143, 0x8086]));
-    }
-
-    #[test]
-    fn denies_when_no_adapters_are_enumerated() {
-        assert!(!vendors_allowlisted(&[]));
+    fn read_failure_count(path: &std::path::Path) -> std::io::Result<u32> {
+        super::read_failure_count(path, "WebGPU")
     }
 
     fn model_path(dir: &std::path::Path) -> String {
@@ -545,7 +326,7 @@ mod tests {
             assert!(!quarantined(dir.path()));
             arm_canary(&model, "ocr-detection").unwrap().defer();
             let canary = arm_canary(&model, "ocr-detection").unwrap();
-            assert_eq!(super::read_failure_count(&canary.path).unwrap(), attempt);
+            assert_eq!(read_failure_count(&canary.path).unwrap(), attempt);
             drop(canary);
         }
 
@@ -566,7 +347,7 @@ mod tests {
 
             inference.disarm();
 
-            assert_eq!(super::read_failure_count(&path).unwrap(), 1);
+            assert_eq!(read_failure_count(&path).unwrap(), 1);
             preload.defer();
             assert!(!path.exists());
             assert!(!quarantined(dir.path()));
@@ -585,12 +366,12 @@ mod tests {
 
         preload.defer();
 
-        assert_eq!(super::read_failure_count(&path).unwrap(), 1);
+        assert_eq!(read_failure_count(&path).unwrap(), 1);
         let newest = arm_canary(&model, "ocr-detection").unwrap();
         newer.disarm();
-        assert_eq!(super::read_failure_count(&path).unwrap(), 1);
+        assert_eq!(read_failure_count(&path).unwrap(), 1);
         drop(newest);
-        assert_eq!(super::read_failure_count(&path).unwrap(), 1);
+        assert_eq!(read_failure_count(&path).unwrap(), 1);
     }
 
     #[test]
@@ -608,10 +389,7 @@ mod tests {
             preload.defer();
             drop(inference);
 
-            assert_eq!(
-                super::read_failure_count(&path).unwrap(),
-                prior_failures + 1
-            );
+            assert_eq!(read_failure_count(&path).unwrap(), prior_failures + 1);
             assert_eq!(quarantined(dir.path()), prior_failures == 2);
         }
     }
@@ -631,7 +409,7 @@ mod tests {
             first.defer();
             second.defer();
 
-            assert_eq!(super::read_failure_count(&path).unwrap(), prior_failures);
+            assert_eq!(read_failure_count(&path).unwrap(), prior_failures);
             assert!(!quarantined(dir.path()));
         }
     }
@@ -647,7 +425,7 @@ mod tests {
         first.disarm();
         drop(second);
 
-        assert_eq!(super::read_failure_count(&path).unwrap(), 1);
+        assert_eq!(read_failure_count(&path).unwrap(), 1);
         arm_canary(&model, "ocr-detection").unwrap().disarm();
         assert!(!path.exists());
     }
@@ -835,5 +613,37 @@ mod tests {
         .unwrap();
 
         assert!(quarantined(dir.path()));
+    }
+
+    #[test]
+    fn arming_and_corrupt_canary_errors_use_backend_label() {
+        let missing_dir_err = super::arm_canary("bad.onnx", "clip-image", "WebGPU").unwrap_err();
+        assert!(
+            missing_dir_err
+                .to_string()
+                .contains("cannot derive WebGPU canary directory")
+        );
+
+        let neutral_err = super::arm_canary("bad.onnx", "clip-image", "accelerator").unwrap_err();
+        assert!(
+            neutral_err
+                .to_string()
+                .contains("cannot derive accelerator canary directory")
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let model = model_path(dir.path());
+        std::fs::write(
+            dir.path()
+                .join(format!("{}clip-image", super::CANARY_FILE_PREFIX)),
+            b"not a number",
+        )
+        .unwrap();
+        let corrupt_err = arm_canary(&model, "clip-image").unwrap_err();
+        assert!(
+            corrupt_err
+                .to_string()
+                .contains("invalid WebGPU canary contents")
+        );
     }
 }

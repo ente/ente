@@ -1,4 +1,4 @@
-use crate::{onnx, preprocess::YOLO_INPUT_SIZE};
+use crate::{inference::FloatTensorData, preprocess::YOLO_INPUT_SIZE};
 
 pub(crate) const MAX_DETECTIONS_PER_IMAGE: usize = 100;
 
@@ -8,7 +8,7 @@ pub(crate) struct YoloOutputRow<T> {
     start: usize,
 }
 
-impl<T: onnx::FloatTensorData> YoloOutputRow<T> {
+impl<T: FloatTensorData> YoloOutputRow<T> {
     pub(crate) fn new(output: T, start: usize) -> Self {
         Self { output, start }
     }

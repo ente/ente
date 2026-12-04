@@ -9,7 +9,7 @@ use super::tensor::{BgrNormalization, write_bgr_planes};
 use crate::cv;
 use crate::cv::image::{Contour, ImageU8};
 use crate::error::{MlError, MlResult};
-use crate::onnx::SessionRunError;
+use crate::inference::SessionRunError;
 
 const MAX_INPUT_SIDE: i32 = 960;
 const INPUT_STRIDE: i32 = 32;

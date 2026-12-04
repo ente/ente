@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use ort::value::ValueType;
-
-use crate::{clip, onnx};
+use crate::{
+    clip,
+    inference::{self, BackendSession, DefaultSession},
+};
 
 pub use super::GoldenMetric;
 use super::data::GOLDEN_ENTRIES;
@@ -62,12 +63,14 @@ pub fn measure_zero_golden_separation(model_path: &str) -> Result<ZeroGoldenSepa
         .map_err(|error| format!("{model_file}: preparing golden input: {error}"))?;
     let zero_input = golden_input.zeroed();
 
-    let zero_output = onnx::run_golden_tensor(&mut session, entry.input_shape, &zero_input)
+    let zero_output = session
+        .run_golden(entry.input_shape, &zero_input)
         .map_err(|error| format!("{model_file}: zero-input CPU inference failed: {error}"))?;
     super::validate_output(entry, &zero_output)
         .map_err(|error| format!("{model_file}: invalid zero-input output: {error}"))?;
 
-    let golden_output = onnx::run_golden_tensor(&mut session, entry.input_shape, &golden_input)
+    let golden_output = session
+        .run_golden(entry.input_shape, &golden_input)
         .map_err(|error| format!("{model_file}: golden CPU inference failed: {error}"))?;
     let golden_distance = super::compare_output(entry, &golden_output)
         .map_err(|error| format!("{model_file}: golden output rejected: {error}"))?;
@@ -128,7 +131,7 @@ pub fn verify_goldens_against_pins(pins: &[PinnedModel]) -> Vec<String> {
 fn render_entry(spec: &GoldenModelSpec) -> Result<String, String> {
     let file_name = model_file_name(&spec.model_path)?;
     let mut session = build_cpu_session(&spec.model_path)?;
-    let input_shape = static_input_shape(&mut session, file_name)?;
+    let input_shape = session.static_input_shape(file_name)?;
     let element_count: i64 = input_shape.iter().product();
     let element_count = usize::try_from(element_count)
         .map_err(|_| format!("{file_name}: invalid input shape {input_shape:?}"))?;
@@ -155,7 +158,8 @@ fn render_entry(spec: &GoldenModelSpec) -> Result<String, String> {
         }
     };
 
-    let output = onnx::run_golden_tensor(&mut session, &input_shape, &prepared_input)
+    let output = session
+        .run_golden(&input_shape, &prepared_input)
         .map_err(|error| format!("{file_name}: CPU inference failed: {error}"))?;
     if output.is_empty() {
         return Err(format!("{file_name}: model produced an empty output"));
@@ -195,31 +199,9 @@ fn model_file_name(model_path: &str) -> Result<&str, String> {
         .ok_or_else(|| format!("cannot derive model file name from '{model_path}'"))
 }
 
-fn build_cpu_session(model_path: &str) -> Result<ort::session::Session, String> {
-    onnx::build_cpu_session(model_path)
+fn build_cpu_session(model_path: &str) -> Result<DefaultSession, String> {
+    inference::build_cpu_session(model_path)
         .map_err(|error| format!("building CPU session for '{model_path}': {error}"))
-}
-
-// Golden inputs require a fully static shape so device and generator tensors
-// match.
-fn static_input_shape(
-    session: &mut ort::session::Session,
-    file_name: &str,
-) -> Result<Vec<i64>, String> {
-    let input = session
-        .inputs()
-        .first()
-        .ok_or_else(|| format!("{file_name}: model has no inputs"))?;
-    let ValueType::Tensor { shape, .. } = input.dtype() else {
-        return Err(format!("{file_name}: first input is not a tensor"));
-    };
-    if shape.iter().any(|&dim| dim <= 0) {
-        return Err(format!(
-            "{file_name}: input shape {shape:?} has dynamic dimensions; golden self-tests \
-             require static input shapes"
-        ));
-    }
-    Ok(shape.to_vec())
 }
 
 #[cfg(test)]
