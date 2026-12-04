@@ -22,7 +22,7 @@ pub use cluster_averages::MeanSuggestion;
 pub use clustering::{
     ClusteredBucket, FaceClusteringPlan, FaceClusteringRequest, FaceClusteringRun,
 };
-pub use ente_vecdb::{KeyMatches, Match, SearchParams, Stats, VecDbError};
+pub use ente_vecdb::{KeyMatches, Match, SearchParams, Stats, VecDbError, quantize_i8};
 pub use face_distances::{FaceDistance, MedianQuery, MedianSuggestion, PersonFaces};
 pub use fill::{FillOutcome, FillReport};
 pub use index::{CLUSTER_CENTROID_DIMENSIONS, Index};

@@ -2,6 +2,7 @@ mod discover;
 mod duplicates;
 mod export;
 pub mod ml;
+mod ml_export;
 pub mod people;
 mod places;
 pub mod replica;
@@ -24,8 +25,8 @@ use serde_json::json;
 use crate::{
     api,
     args::{
-        AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType, Options,
-        PersonCommand, PhotosCommand, PlaceCommand, SimilarCommand,
+        AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType, MlCommand,
+        Options, PersonCommand, PhotosCommand, PlaceCommand, SimilarCommand,
     },
     core_db::SqliteResult,
     db, home,
@@ -164,6 +165,20 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
             )
             .await
         }
+        PhotosCommand::Ml { album, command } => {
+            let Some(cache) = cache.as_mut() else {
+                unreachable!()
+            };
+            export_ml(
+                command,
+                album.as_deref(),
+                cache,
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
+        }
         PhotosCommand::Rewind(args) => {
             rewind::report(
                 &args,
@@ -182,6 +197,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
 fn consent_purpose(command: &PhotosCommand) -> &'static str {
     match command {
         PhotosCommand::Similar { .. } => "find similar photos",
+        PhotosCommand::Ml { .. } => "export machine learning data",
         _ if needs_ml(command) => "use Discover",
         _ => "see people",
     }
@@ -191,6 +207,7 @@ fn needs_ml(command: &PhotosCommand) -> bool {
     match command {
         PhotosCommand::Discover { .. }
         | PhotosCommand::Similar { .. }
+        | PhotosCommand::Ml { .. }
         | PhotosCommand::Rewind(_) => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },
@@ -202,9 +219,10 @@ fn needs_ml(command: &PhotosCommand) -> bool {
 
 fn needs_people(command: &PhotosCommand) -> bool {
     match command {
-        PhotosCommand::Person { .. } | PhotosCommand::Similar { .. } | PhotosCommand::Rewind(_) => {
-            true
-        }
+        PhotosCommand::Person { .. }
+        | PhotosCommand::Similar { .. }
+        | PhotosCommand::Ml { .. }
+        | PhotosCommand::Rewind(_) => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },
             ..
@@ -525,6 +543,22 @@ async fn similar(
     let (album_id, incomplete) = sync_files(album, session, replica, options).await?;
     let SimilarCommand::List(args) = command;
     similar::list(
+        &args, album_id, incomplete, cache, session, replica, options,
+    )
+    .await
+}
+
+async fn export_ml(
+    command: MlCommand,
+    album: Option<&str>,
+    cache: &mut ml::Cache,
+    session: &Session,
+    replica: &mut Replica<'_>,
+    options: &Options,
+) -> Result<()> {
+    let (album_id, incomplete) = sync_files(album, session, replica, options).await?;
+    let MlCommand::Export(args) = command;
+    ml_export::run(
         &args, album_id, incomplete, cache, session, replica, options,
     )
     .await

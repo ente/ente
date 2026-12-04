@@ -14,6 +14,7 @@ use ente_photos::{
     discover::{self, DiscoverQuery},
     memories::CityLookup,
     ml_data::{self, FETCH_LIMIT, MlData, Outcome},
+    ml_db::{CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceRow},
     ml_store::{self, Index, MlStore, VecDbError},
     people::PersonLinks,
     rewind::{self, RewindRequest, RewindState},
@@ -180,6 +181,27 @@ impl Cache {
     pub fn indexed(&self) -> Result<HashSet<i64>> {
         let indexed = self.store.db().clip_indexed_file_with_version();
         Ok(self.checked(indexed)?.into_keys().collect())
+    }
+
+    pub fn face_indexed(&self) -> Result<HashSet<i64>> {
+        let indexed = self.store.db().face_indexed_file_ids(FACE_ML_VERSION);
+        Ok(self.checked(indexed)?.into_keys().collect())
+    }
+
+    pub fn faces(&self, file_ids: &[i64]) -> Result<Vec<FaceRow>> {
+        let faces = self
+            .store
+            .db()
+            .get_faces_for_file_ids(file_ids, FACE_ML_VERSION);
+        self.checked(faces)
+    }
+
+    pub fn clip(&self, file_ids: &[i64]) -> Result<Vec<ClipEmbedding>> {
+        let embeddings = self
+            .store
+            .db()
+            .get_clip_embeddings_for_file_ids_from_version(file_ids, CLIP_ML_VERSION);
+        self.checked(embeddings)
     }
 
     pub async fn download(
