@@ -232,7 +232,8 @@ mod tests {
         assert_eq!(decoded.revision(), 3);
         assert_eq!(decoded.header.enrollment, enrollment.id());
 
-        let (header, ciphertext) = decoded.data[2..].split_at(decoded.header_end - 2);
+        let header = &decoded.data[2..decoded.header_end];
+        let ciphertext = &decoded.data[decoded.header_end..];
         assert!(hpke::open(ciphertext, &secret(&secret_key).unwrap(), CONTEXT, header).is_ok());
     }
 
