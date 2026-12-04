@@ -183,7 +183,7 @@ impl<'a> MlRuntimeView<'a> {
 fn default_execution_mode(model: Model) -> onnx::ExecutionMode {
     match model {
         Model::FaceDetection | Model::FaceEmbedding | Model::ClipImage => {
-            onnx::ExecutionMode::PlatformDefault
+            onnx::ExecutionMode::GpuPreferred
         }
         // Accelerators heavily partition the quantized CLIP text graph.
         Model::ClipText => onnx::ExecutionMode::CpuOnly,
