@@ -130,7 +130,7 @@ pub async fn ensure_clip_text(
     Ok(clip_text_paths(store))
 }
 
-pub async fn ensure_mobile_models(
+async fn ensure_mobile_models(
     store: &AssetStore,
     legacy_dir: &Path,
     assets: &[Asset],
@@ -154,17 +154,53 @@ pub async fn ensure_mobile_models(
         .await
 }
 
-pub fn are_mobile_models_downloaded(
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MobileModelReadiness {
+    pub indexing: bool,
+    pub clip_text: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MobileModelProgress {
+    pub model: &'static str,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+}
+
+fn mobile_models(indexing: bool, clip_text: bool, run_pets: bool) -> Vec<Model> {
+    models::selected_indexing_models(indexing, indexing, indexing && run_pets)
+        .chain(clip_text.then_some(Model::ClipText))
+        .collect()
+}
+
+pub fn mobile_model_readiness(store: &AssetStore, run_pets: bool) -> MobileModelReadiness {
+    let is_downloaded = |model| store.is_downloaded(&model_asset(model));
+    MobileModelReadiness {
+        indexing: mobile_models(true, false, run_pets)
+            .into_iter()
+            .all(is_downloaded),
+        clip_text: is_downloaded(Model::ClipText),
+    }
+}
+
+pub async fn download_mobile_models(
     store: &AssetStore,
-    run_faces: bool,
-    run_clip: bool,
+    legacy_dir: &Path,
+    indexing: bool,
+    clip_text: bool,
     run_pets: bool,
-    include_clip_text: bool,
-) -> bool {
-    indexing_assets(run_faces, run_clip, run_pets)
-        .into_iter()
-        .chain(include_clip_text.then(clip_text_asset))
-        .all(|asset| store.is_downloaded(&asset))
+    mut on_progress: impl FnMut(MobileModelProgress) + Send,
+) -> Result<(), DownloadError> {
+    let models = mobile_models(indexing, clip_text, run_pets);
+    let assets: Vec<Asset> = models.iter().map(|&model| model_asset(model)).collect();
+    ensure_mobile_models(store, legacy_dir, &assets, |update| {
+        on_progress(MobileModelProgress {
+            model: models[update.asset_index].namespace(),
+            downloaded_bytes: update.asset_progress.downloaded_bytes,
+            total_bytes: update.asset_progress.total_bytes,
+        });
+    })
+    .await
 }
 
 pub fn is_clip_text_available(store: &AssetStore, legacy_dir: &Path, include_vocab: bool) -> bool {
@@ -754,37 +790,104 @@ mod tests {
         }
     }
 
+    fn publish_mobile_models(store: &AssetStore, models: impl IntoIterator<Item = Model>) {
+        for model in models {
+            let asset = model_asset(model);
+            fs::create_dir_all(store.asset_dir(&asset)).unwrap();
+            for file in model_asset_spec(model).files {
+                fs::write(store.file_path(&asset, file.name).unwrap(), b"published").unwrap();
+            }
+        }
+    }
+
     #[test]
-    fn mobile_models_are_downloaded_only_when_every_requested_file_is_published() {
+    fn mobile_model_readiness_requires_every_file_of_each_group() {
         let root = TempDir::new().unwrap();
         let store = AssetStore::new(root.path());
-        assert!(!are_mobile_models_downloaded(
-            &store, true, true, false, false
-        ));
-        for model in models::selected_indexing_models(true, true, false) {
-            fs::create_dir_all(store.asset_dir(&model_asset(model))).unwrap();
-            fs::write(model_path(&store, model), b"published").unwrap();
-        }
-        assert!(are_mobile_models_downloaded(
-            &store, true, true, false, false
-        ));
-        assert!(!are_mobile_models_downloaded(
-            &store, true, true, true, false
-        ));
-        assert!(!are_mobile_models_downloaded(
-            &store, true, true, false, true
-        ));
+        let not_ready = MobileModelReadiness {
+            indexing: false,
+            clip_text: false,
+        };
+        assert_eq!(mobile_model_readiness(&store, false), not_ready);
+
+        publish_mobile_models(&store, models::selected_indexing_models(true, true, false));
+        let indexing_only = MobileModelReadiness {
+            indexing: true,
+            clip_text: false,
+        };
+        assert_eq!(mobile_model_readiness(&store, false), indexing_only);
+        assert_eq!(mobile_model_readiness(&store, true), not_ready);
 
         let clip_text = clip_text_paths(&store);
         fs::create_dir_all(clip_text.model.parent().unwrap()).unwrap();
         fs::write(&clip_text.model, b"published").unwrap();
-        assert!(!are_mobile_models_downloaded(
-            &store, false, false, false, true
-        ));
+        assert_eq!(mobile_model_readiness(&store, false), indexing_only);
         fs::write(&clip_text.vocab, b"published").unwrap();
-        assert!(are_mobile_models_downloaded(
-            &store, true, true, false, true
-        ));
+        let all_ready = MobileModelReadiness {
+            indexing: true,
+            clip_text: true,
+        };
+        assert_eq!(mobile_model_readiness(&store, false), all_ready);
+        assert_eq!(
+            mobile_model_readiness(&store, true),
+            MobileModelReadiness {
+                indexing: false,
+                clip_text: true,
+            }
+        );
+
+        publish_mobile_models(&store, models::selected_indexing_models(false, false, true));
+        assert_eq!(mobile_model_readiness(&store, true), all_ready);
+    }
+
+    #[tokio::test]
+    async fn mobile_download_reports_progress_for_each_selected_model() {
+        let root = TempDir::new().unwrap();
+        let store = AssetStore::new(root.path());
+        publish_mobile_models(&store, Model::ALL);
+        let downloaded = |indexing, clip_text, run_pets| {
+            let store = &store;
+            let legacy_dir = root.path();
+            async move {
+                let mut models = Vec::new();
+                download_mobile_models(
+                    store,
+                    legacy_dir,
+                    indexing,
+                    clip_text,
+                    run_pets,
+                    |update| {
+                        if !models.contains(&update.model) {
+                            models.push(update.model);
+                        }
+                    },
+                )
+                .await
+                .unwrap();
+                models
+            }
+        };
+
+        assert_eq!(
+            downloaded(true, false, false).await,
+            ["face-detection", "face-embedding", "clip-image"]
+        );
+        assert_eq!(downloaded(false, true, true).await, ["clip-text"]);
+        assert_eq!(
+            downloaded(true, true, true).await,
+            [
+                "face-detection",
+                "face-embedding",
+                "clip-image",
+                "pet-face-detection",
+                "pet-body-detection",
+                "pet-face-embedding-dog",
+                "pet-face-embedding-cat",
+                "pet-body-embedding-dog",
+                "pet-body-embedding-cat",
+                "clip-text",
+            ]
+        );
     }
 
     #[tokio::test]

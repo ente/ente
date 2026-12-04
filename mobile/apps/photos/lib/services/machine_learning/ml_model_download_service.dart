@@ -42,27 +42,17 @@ class MLModelDownloadService {
         (onlyIndexingModels || _areNonIndexingModelsDownloaded);
   }
 
-  Future<bool> syncDownloadStateFromDisk({
-    required bool onlyIndexingModels,
-  }) async {
-    final assetsDir = await getAssetsDirectory();
-    _areIndexingModelsDownloaded = await rust_ml.areMlModelsDownloaded(
-      assetsDir: assetsDir,
-      runFaces: true,
-      runClip: true,
+  Future<rust_ml.MlModelReadiness> _readModelReadinessFromDisk() async {
+    return rust_ml.mlModelReadiness(
+      assetsDir: await getAssetsDirectory(),
       runPets: _shouldDownloadPetModels,
-      includeClipText: false,
     );
-    if (!onlyIndexingModels) {
-      _areNonIndexingModelsDownloaded = await rust_ml.areMlModelsDownloaded(
-        assetsDir: assetsDir,
-        runFaces: false,
-        runClip: false,
-        runPets: false,
-        includeClipText: true,
-      );
-    }
-    return areModelsDownloaded(onlyIndexingModels: onlyIndexingModels);
+  }
+
+  Future<void> syncDownloadStateFromDisk() async {
+    final readiness = await _readModelReadinessFromDisk();
+    _areIndexingModelsDownloaded = readiness.indexing;
+    _areNonIndexingModelsDownloaded = readiness.clipText;
   }
 
   void invalidateModelDownloadCache({bool includeNonIndexingModels = false}) {
@@ -88,6 +78,13 @@ class MLModelDownloadService {
   Future<void> ensureModelsDownloaded({
     required bool onlyIndexingModels,
   }) async {
+    if (onlyIndexingModels) {
+      final readiness = await _readModelReadinessFromDisk();
+      if (readiness.indexing) {
+        _areIndexingModelsDownloaded = true;
+        return;
+      }
+    }
     return _downloadModelLock.synchronized(() async {
       if (!hasGrantedMLConsent) {
         _logger.info("Skipping ML model download because ML consent is off");
@@ -101,9 +98,8 @@ class MLModelDownloadService {
         await _cancelModelDownloadRetry();
         return;
       }
-      if (await syncDownloadStateFromDisk(
-        onlyIndexingModels: onlyIndexingModels,
-      )) {
+      await syncDownloadStateFromDisk();
+      if (areModelsDownloaded(onlyIndexingModels: onlyIndexingModels)) {
         await _cancelModelDownloadRetryIfComplete();
         return;
       }
@@ -128,10 +124,9 @@ class MLModelDownloadService {
       try {
         await for (final update in rust_ml.preloadMlModels(
           assetsDir: await getAssetsDirectory(),
-          runFaces: downloadIndexing,
-          runClip: downloadIndexing,
-          runPets: downloadIndexing && _shouldDownloadPetModels,
-          includeClipText: downloadText,
+          indexing: downloadIndexing,
+          clipText: downloadText,
+          runPets: _shouldDownloadPetModels,
         )) {
           switch (update) {
             case rust_ml.ModelDownloadEvent_Progress():
