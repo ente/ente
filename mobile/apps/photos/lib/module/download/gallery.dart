@@ -98,13 +98,43 @@ Future<void> downloadToGallery(
     );
   }
   return _galleryDownloadsInProgress[fileID] ??=
-      _downloadToGallery(
+      _downloadToGalleryUnlessSaved(
         file,
         forceResumableDownload: forceResumableDownload,
-        persistToFilesDB: persistToFilesDB,
       ).whenComplete(() {
         _galleryDownloadsInProgress.remove(fileID);
       });
+}
+
+Future<void> _downloadToGalleryUnlessSaved(
+  EnteFile file, {
+  required bool forceResumableDownload,
+}) async {
+  if (await _isSavedOnDevice(file)) {
+    _logger.info(
+      "Skipping gallery download of ${file.uploadedFileID}, already saved",
+    );
+    return;
+  }
+  await _downloadToGallery(
+    file,
+    forceResumableDownload: forceResumableDownload,
+    persistToFilesDB: true,
+  );
+}
+
+Future<bool> _isSavedOnDevice(EnteFile file) async {
+  final uploadedFileID = file.uploadedFileID;
+  final collectionID = file.collectionID;
+  if (uploadedFileID == null || collectionID == null) {
+    return false;
+  }
+  final savedFile = await FilesDB.instance.getUploadedFile(
+    uploadedFileID,
+    collectionID,
+  );
+  final asset = await savedFile?.getAsset;
+  return asset != null && await asset.exists;
 }
 
 Future<void> _downloadToGallery(
