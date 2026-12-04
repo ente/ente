@@ -9,13 +9,13 @@ export const fillDarkSx = (theme: Theme) => ({
     ...theme.applyStyles("dark", { backgroundColor: "#0a0a0a" }),
 });
 export const rowSurfaceSx = (theme: Theme) => ({
-    backgroundColor: "#ffffff",
-    "&:hover": { backgroundColor: "#eaeaea" },
-    "&:active": { backgroundColor: "#dedede" },
+    backgroundColor: "var(--locker-row, #ffffff)",
+    "&:hover": { backgroundColor: "var(--locker-row-hover, #eaeaea)" },
+    "&:active": { backgroundColor: "var(--locker-row-active, #dedede)" },
     ...theme.applyStyles("dark", {
-        backgroundColor: "#212121",
-        "&:hover": { backgroundColor: "#292929" },
-        "&:active": { backgroundColor: "#141414" },
+        backgroundColor: "var(--locker-row, #212121)",
+        "&:hover": { backgroundColor: "var(--locker-row-hover, #292929)" },
+        "&:active": { backgroundColor: "var(--locker-row-active, #141414)" },
     }),
 });
 export const textBaseSx = (theme: Theme) => ({
@@ -26,7 +26,7 @@ export const textLightSx = (theme: Theme) => ({
     color: "#666666",
     ...theme.applyStyles("dark", { color: "#999999" }),
 });
-export const iconColorSx = (theme: Theme) => ({
+const iconColorSx = (theme: Theme) => ({
     color: "rgba(0,0,0,.75)",
     ...theme.applyStyles("dark", { color: "#ffffff" }),
 });
@@ -37,20 +37,8 @@ export const titlebarActionButtonSx: SxProps<Theme> = [
 ];
 
 export const warningSx = { "&&": { color: "#f63a3a" } };
-export const selectedRowSx = (theme: Theme) => ({
-    "&&": {
-        backgroundColor: "rgba(16,113,255,.12)",
-        boxShadow: `inset 0 0 0 1px ${theme.vars.palette.accent.main}`,
-    },
-    "&&:hover": { backgroundColor: "rgba(16,113,255,.16)" },
-    "&&:active": { backgroundColor: "rgba(16,113,255,.18)" },
-});
-export const display2Sx = {
-    fontFamily: "'Outfit Variable', Inter, system-ui, sans-serif",
-    fontSize: 24,
-    lineHeight: "32px",
-    fontWeight: 600,
-};
+export const lockerPaperHoverMix =
+    "color-mix(in srgb, var(--mui-palette-text-base) 8%, var(--mui-palette-background-paper))";
 export const h1Sx = { fontSize: 20, lineHeight: "28px", fontWeight: 700 };
 export const largeSx = { fontSize: 16, lineHeight: "20px", fontWeight: 600 };
 export const bodySx = { fontSize: 14, lineHeight: "20px", fontWeight: 500 };

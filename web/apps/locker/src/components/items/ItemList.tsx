@@ -1,6 +1,6 @@
-import { CollectionFilters } from "@/components/collections/CollectionFilters";
 import { CollectionGrid } from "@/components/collections/CollectionGrid";
 import { CollectionHeaderMenu } from "@/components/collections/CollectionHeaderMenu";
+import { CollectionsPanel } from "@/components/collections/CollectionsPanel";
 import { CreateCollectionDialog } from "@/components/collections/CreateCollectionDialog";
 import { RenameCollectionDialog } from "@/components/collections/RenameCollectionDialog";
 import { ItemDetailView } from "@/components/items/ItemDetailView";
@@ -12,7 +12,7 @@ import { LockerConfirmDialog } from "@/components/ui/LockerConfirmDialog";
 import { downloadLockerFile } from "@/services/download";
 import {
     lockerColorSx,
-    lockerContentMaxWidth,
+    lockerIslandSx,
     lockerTextDisplay2Sx,
     lockerTextLargeSx,
     lockerTextMiniSx,
@@ -25,6 +25,8 @@ import {
     canShareLockerFileLink,
     getItemTitle,
     isLockerItemOwner,
+    lockerItemTypeOrder,
+    mergeLockerItems,
     restoreTargetLockerCollections,
     sortLockerCollections,
 } from "@/types";
@@ -44,6 +46,8 @@ import { savedLocalUser } from "ente-accounts/services/accounts-db";
 import log from "ente-base/log";
 import { t } from "i18next";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { lockerThinScrollbarSx } from "../create-item/create-item-dialog-styles";
+import { typeDisplayName } from "../create-item/item-form-fields-utils";
 import { useFileLink } from "./use-file-link";
 import { useItemSelection } from "./use-item-selection";
 
@@ -82,8 +86,12 @@ interface ItemListProps {
     onCreateCollection?: (name: string) => Promise<number>;
     onShareCollection?: (collection: LockerCollection) => void;
     onLeaveCollection?: (collection: LockerCollection) => void;
-    searchTerm: string;
+    openItemID?: number | null;
+    onOpenItemHandled?: () => void;
     onNavigateBack?: () => void;
+    onSelectTrash: () => void;
+    collectionsPanelOpen: boolean;
+    onCloseCollectionsPanel: () => void;
 }
 
 export const ItemList: React.FC<ItemListProps> = ({
@@ -104,8 +112,12 @@ export const ItemList: React.FC<ItemListProps> = ({
     onCreateCollection,
     onShareCollection,
     onLeaveCollection,
-    searchTerm,
+    openItemID,
+    onOpenItemHandled,
     onNavigateBack,
+    onSelectTrash,
+    collectionsPanelOpen,
+    onCloseCollectionsPanel,
 }) => {
     const currentUserID = savedLocalUser()?.id;
     const [selectedItemID, setSelectedItemID] = useState<number | null>(null);
@@ -134,30 +146,10 @@ export const ItemList: React.FC<ItemListProps> = ({
             ),
         [collections, currentUserID],
     );
-    const allItems = useMemo(() => {
-        const itemsByID = new Map<number, LockerItem>();
-        for (const collection of collections) {
-            for (const item of collection.items) {
-                const existing = itemsByID.get(item.id);
-                if (!existing) {
-                    itemsByID.set(item.id, item);
-                    continue;
-                }
-
-                itemsByID.set(item.id, {
-                    ...existing,
-                    ownerID: existing.ownerID ?? item.ownerID,
-                    collectionIDs: Array.from(
-                        new Set([
-                            ...existing.collectionIDs,
-                            ...item.collectionIDs,
-                        ]),
-                    ),
-                });
-            }
-        }
-        return [...itemsByID.values()];
-    }, [collections]);
+    const allItems = useMemo(
+        () => mergeLockerItems(collections),
+        [collections],
+    );
     const allItemsByID = useMemo(
         () => new Map(allItems.map((item) => [item.id, item])),
         [allItems],
@@ -219,16 +211,10 @@ export const ItemList: React.FC<ItemListProps> = ({
         shareActiveFileLink,
         deleteActiveFileLink,
     } = useFileLink({ allItemsByID, currentUserID, setFeedbackMessage });
-    const trimmedSearch = searchTerm.trim();
-    const searchQuery = trimmedSearch.toLowerCase();
-    const searchActive = searchQuery.length > 0;
     const isHomeView =
-        !searchActive &&
-        !isTrashView &&
-        !isCollectionsView &&
-        selectedCollectionID === null;
+        !isTrashView && !isCollectionsView && selectedCollectionID === null;
 
-    const searchBaseItems = useMemo(() => {
+    const filteredItems = useMemo(() => {
         if (isTrashView) {
             return trashItems ?? [];
         }
@@ -238,35 +224,28 @@ export const ItemList: React.FC<ItemListProps> = ({
         return allItems;
     }, [allItems, isTrashView, selectedCollection, trashItems]);
 
-    const filteredItems = useMemo(() => {
-        if (!searchActive) {
-            return searchBaseItems;
-        }
+    useEffect(() => {
+        setSelectedItemID(null);
+    }, [isTrashView, isCollectionsView, selectedCollectionID]);
 
-        return searchBaseItems.filter((item) => {
-            if (getItemTitle(item).toLowerCase().includes(searchQuery)) {
-                return true;
-            }
-
-            return Object.values(
-                item.data as unknown as Record<string, unknown>,
-            ).some(
-                (value) =>
-                    typeof value === "string" &&
-                    value.toLowerCase().includes(searchQuery),
-            );
-        });
-    }, [searchActive, searchBaseItems, searchQuery]);
-
-    const filteredCollections = useMemo(() => {
-        if (!searchActive || isTrashView) {
-            return [];
-        }
-
-        return displayCollections.filter((collection) =>
-            collection.name.toLowerCase().includes(searchQuery),
-        );
-    }, [displayCollections, isTrashView, searchActive, searchQuery]);
+    useEffect(() => {
+        if (openItemID == null) return;
+        const item = allItemsByID.get(openItemID);
+        if (
+            item &&
+            !homeSelectedCollectionIDs.every((id) =>
+                item.collectionIDs.includes(id),
+            )
+        )
+            setHomeSelectedCollectionIDs([]);
+        setSelectedItemID(openItemID);
+        onOpenItemHandled?.();
+    }, [
+        openItemID,
+        onOpenItemHandled,
+        allItemsByID,
+        homeSelectedCollectionIDs,
+    ]);
 
     const sortedItems = useMemo(
         () =>
@@ -288,49 +267,35 @@ export const ItemList: React.FC<ItemListProps> = ({
             ),
         );
     }, [homeSelectedCollectionIDs, isHomeView, sortedItems]);
-    const orderedHomeCollections = useMemo(() => {
-        if (!isHomeView || homeSelectedCollectionIDs.length === 0) {
-            return displayCollections;
-        }
-
-        const selectedCollectionIDSet = new Set(homeSelectedCollectionIDs);
-        const availableCollectionIDs = new Set<number>();
-        for (const item of homeFilteredItems) {
-            for (const collectionID of item.collectionIDs) {
-                availableCollectionIDs.add(collectionID);
-            }
-        }
-        for (const collectionID of homeSelectedCollectionIDs) {
-            availableCollectionIDs.add(collectionID);
-        }
-
-        const selectedCollections = displayCollections.filter((collection) =>
-            selectedCollectionIDSet.has(collection.id),
-        );
-        const remainingCollections = displayCollections.filter(
-            (collection) =>
-                availableCollectionIDs.has(collection.id) &&
-                !selectedCollectionIDSet.has(collection.id),
-        );
-
-        return [...selectedCollections, ...remainingCollections];
-    }, [
-        displayCollections,
-        homeFilteredItems,
-        homeSelectedCollectionIDs,
-        isHomeView,
-    ]);
-    const dropdownHomeCollections = useMemo(
-        () => displayCollections,
-        [displayCollections],
+    const homeItemGroups = useMemo(
+        () =>
+            lockerItemTypeOrder.flatMap((type) => {
+                const items = homeFilteredItems.filter(
+                    (item) => item.type === type,
+                );
+                return items.length > 0 ? [{ type, items }] : [];
+            }),
+        [homeFilteredItems],
     );
-    const visibleItems = useMemo(() => {
-        if (isCollectionsView) {
-            return [];
+    const visibleItems = useMemo(
+        () => (isCollectionsView ? [] : homeFilteredItems),
+        [homeFilteredItems, isCollectionsView],
+    );
+    useEffect(() => {
+        if (isCollectionsView || !selectedItem) return;
+        if (!visibleItems.some((item) => item.id == selectedItem.id)) {
+            setSelectedItemID(null);
         }
-        return isHomeView ? homeFilteredItems : sortedItems;
-    }, [homeFilteredItems, isCollectionsView, isHomeView, sortedItems]);
+    }, [isCollectionsView, selectedItem, visibleItems]);
     const closeItemDetail = useCallback(() => setSelectedItemID(null), []);
+    const selectItem = useCallback(
+        (item: LockerItem) => setSelectedItemID(item.id),
+        [],
+    );
+    const requestRestore = useCallback(
+        (item: LockerItem) => setRestoreItemID(item.id),
+        [],
+    );
     const clearBulkDownloadProgress = useCallback(
         () => setBulkDownloadProgress(null),
         [],
@@ -463,88 +428,125 @@ export const ItemList: React.FC<ItemListProps> = ({
         stopSelectionMode,
     ]);
 
-    React.useEffect(() => {
-        if (!isHomeView && homeSelectedCollectionIDs.length > 0) {
-            setHomeSelectedCollectionIDs([]);
-        }
-    }, [homeSelectedCollectionIDs.length, isHomeView]);
+    useEffect(() => {
+        if (!isHomeView)
+            setHomeSelectedCollectionIDs((current) =>
+                current.length ? [] : current,
+            );
+    }, [isHomeView]);
+    const createCollectionAction = onCreateCollection ? (
+        <Tooltip title={t("createCollectionButton")}>
+            <IconButton
+                aria-label={t("createCollectionButton")}
+                onClick={() => {
+                    setCreateCollectionOpen(true);
+                }}
+                sx={(theme) => ({
+                    width: 36,
+                    height: 36,
+                    borderRadius: "12px",
+                    padding: 0,
+                    ...lockerColorSx(theme, {
+                        backgroundColor: "fillLight",
+                        color: "iconColor",
+                    }),
+                    "&:hover": {
+                        ...lockerColorSx(theme, {
+                            backgroundColor: "fillDark",
+                        }),
+                    },
+                })}
+            >
+                <HugeiconsIcon
+                    icon={PlusSignIcon}
+                    size={18}
+                    strokeWidth={1.5}
+                />
+            </IconButton>
+        </Tooltip>
+    ) : undefined;
+
     return (
         <Stack
+            direction="row"
             sx={{ flex: 1, minHeight: 0, overflow: "hidden", height: "100%" }}
         >
-            <Box
+            <CollectionsPanel
+                open={collectionsPanelOpen}
+                onClose={onCloseCollectionsPanel}
+                collections={displayCollections}
+                selectedCollectionID={selectedCollectionID}
+                onSelectCollection={(collectionID) => {
+                    setSelectedItemID(null);
+                    onSelectCollection(collectionID);
+                }}
+                onCreateCollection={
+                    onCreateCollection
+                        ? () => setCreateCollectionOpen(true)
+                        : undefined
+                }
+                onShareCollection={onShareCollection}
+                onLeaveCollection={onLeaveCollection}
+                onRenameCollection={setRenameCollection}
+                onDeleteCollection={onDeleteCollection}
+                filterCollectionIDs={homeSelectedCollectionIDs}
+                onToggleFilter={(collectionID) => {
+                    if (!isHomeView) onSelectCollection(null);
+                    toggleHomeCollection(collectionID);
+                }}
+                onClearFilter={clearHomeCollectionSelection}
+                trashActive={isTrashView}
+                onSelectTrash={() => {
+                    setSelectedItemID(null);
+                    onSelectTrash();
+                }}
+            />
+            <Stack
                 sx={(theme) => ({
                     flex: 1,
+                    minWidth: 0,
                     minHeight: 0,
-                    overflowY: "auto",
-                    overscrollBehavior: "contain",
-                    WebkitOverflowScrolling: "touch",
-                    scrollbarWidth: "thin",
-                    scrollbarColor: `${theme.vars.palette.fill.muted} transparent`,
-                    "&::-webkit-scrollbar": { width: 6 },
-                    "&::-webkit-scrollbar-track": { background: "transparent" },
-                    "&::-webkit-scrollbar-thumb": {
-                        borderRadius: "999px",
-                        backgroundColor: theme.vars.palette.fill.muted,
-                    },
-                    "&::-webkit-scrollbar-thumb:hover": {
-                        backgroundColor: theme.vars.palette.stroke.muted,
-                    },
-                    ...lockerColorSx(theme, {
-                        backgroundColor: "backgroundBase",
-                    }),
+                    overflow: "hidden",
+                    borderRadius: "20px",
+                    ...lockerIslandSx(theme),
                 })}
             >
                 <Box
                     sx={(theme) => ({
-                        px: 2,
-                        pt: 2,
-                        pb: isTrashView
-                            ? 3
-                            : "calc(env(safe-area-inset-bottom) + 120px)",
+                        flex: 1,
+                        minHeight: 0,
+                        overflowY: "auto",
+                        overscrollBehavior: "contain",
+                        WebkitOverflowScrolling: "touch",
+                        ...lockerThinScrollbarSx(theme),
                         ...lockerColorSx(theme, {
                             backgroundColor: "backgroundBase",
                         }),
                     })}
                 >
-                    <CollectionFilters
-                        showFilters={
-                            isHomeView && displayCollections.length > 0
-                        }
-                        orderedHomeCollections={orderedHomeCollections}
-                        dropdownHomeCollections={dropdownHomeCollections}
-                        homeSelectedCollectionIDs={homeSelectedCollectionIDs}
-                        toggleHomeCollection={toggleHomeCollection}
-                        clearHomeCollectionSelection={
-                            clearHomeCollectionSelection
-                        }
-                    />
-                    {isHomeView && (
-                        <>
-                            <ItemsSection
-                                items={homeFilteredItems}
-                                isTrashView={false}
-                                onEditItem={onEditItem}
-                                onDeleteItem={onDeleteItem}
-                                onPermanentlyDelete={onPermanentlyDelete}
-                                onRequestRestore={(item) => {
-                                    setRestoreItemID(item.id);
-                                }}
-                                onSelectItem={(item) =>
-                                    setSelectedItemID(item.id)
-                                }
-                                currentUserID={currentUserID}
-                                onShareLink={openFileLinkDialog}
-                                selectionMode={selectionMode}
-                                selectedItemIDSet={selectedItemIDSet}
-                                onToggleItemSelection={toggleItemSelection}
-                                onStartSelection={
-                                    canBulkSelectVisibleItems
-                                        ? startSelectionModeForItem
-                                        : undefined
-                                }
-                                emptyState={
+                    <Box
+                        sx={(theme) => ({
+                            px: { xs: 2, sm: 3 },
+                            pt: isHomeView ? "16px" : { xs: 2, sm: 3 },
+                            pb: isTrashView
+                                ? 3
+                                : "calc(env(safe-area-inset-bottom) + 120px)",
+                            ...lockerColorSx(theme, {
+                                backgroundColor: "backgroundBase",
+                            }),
+                        })}
+                    >
+                        {isHomeView &&
+                            (homeItemGroups.length == 0 ? (
+                                <Box>
                                     <EmptyState
+                                        image={
+                                            homeSelectedCollectionIDs.length > 0
+                                                ? {
+                                                      src: "/images/no-results.svg",
+                                                  }
+                                                : undefined
+                                        }
                                         title={
                                             homeSelectedCollectionIDs.length > 0
                                                 ? t("noResults")
@@ -558,334 +560,285 @@ export const ItemList: React.FC<ItemListProps> = ({
                                                 : t("homeLockerEmptySubtitle")
                                         }
                                     />
-                                }
-                            />
-                        </>
-                    )}
-
-                    {!isHomeView && isCollectionsView && !searchActive && (
-                        <>
-                            <SectionHeader
-                                title={t("collections")}
-                                countLabel={t("lockerCollectionsCount", {
-                                    count: displayCollections.length,
-                                })}
-                                onBack={onNavigateBack}
-                                action={
-                                    onCreateCollection ? (
-                                        <Tooltip
-                                            title={t("createCollectionButton")}
-                                        >
-                                            <IconButton
-                                                aria-label={t(
-                                                    "createCollectionButton",
-                                                )}
-                                                onClick={() => {
-                                                    setCreateCollectionOpen(
-                                                        true,
-                                                    );
-                                                }}
-                                                sx={(theme) => ({
-                                                    width: 36,
-                                                    height: 36,
-                                                    borderRadius: "12px",
-                                                    padding: 0,
-                                                    ...lockerColorSx(theme, {
-                                                        backgroundColor:
-                                                            "fillLight",
-                                                        color: "iconColor",
-                                                    }),
-                                                    "&:hover": {
-                                                        ...lockerColorSx(
-                                                            theme,
-                                                            {
-                                                                backgroundColor:
-                                                                    "fillDark",
-                                                            },
-                                                        ),
-                                                    },
-                                                })}
-                                            >
-                                                <HugeiconsIcon
-                                                    icon={PlusSignIcon}
-                                                    size={18}
-                                                    strokeWidth={1.5}
-                                                />
-                                            </IconButton>
-                                        </Tooltip>
-                                    ) : undefined
-                                }
-                            />
-
-                            {displayCollections.length > 0 ? (
-                                <Box sx={{ mt: 1.25 }}>
-                                    <CollectionGrid
-                                        collections={displayCollections}
-                                        onSelectCollection={onSelectCollection}
-                                        onShareCollection={onShareCollection}
-                                        onLeaveCollection={onLeaveCollection}
-                                        onRequestRenameCollection={(
-                                            collection,
-                                        ) => {
-                                            setRenameCollection(collection);
-                                        }}
-                                        onDeleteCollection={onDeleteCollection}
-                                    />
                                 </Box>
                             ) : (
-                                <EmptyState
-                                    image={{ src: "/images/empty_state.png" }}
-                                    title={t("noCollections")}
-                                />
-                            )}
-                        </>
-                    )}
-
-                    {!isHomeView && searchActive && (
-                        <>
-                            {filteredCollections.length > 0 && (
-                                <>
-                                    <SectionHeader
-                                        title={t("collections")}
-                                        countLabel={t(
-                                            "lockerCollectionsCount",
-                                            {
-                                                count: filteredCollections.length,
-                                            },
-                                        )}
-                                    />
-                                    <CollectionGrid
-                                        collections={filteredCollections}
-                                        onSelectCollection={onSelectCollection}
-                                        onShareCollection={onShareCollection}
-                                        onLeaveCollection={onLeaveCollection}
-                                        onRequestRenameCollection={(
-                                            collection,
-                                        ) => {
-                                            setRenameCollection(collection);
-                                        }}
-                                        onDeleteCollection={onDeleteCollection}
-                                    />
-                                </>
-                            )}
-
-                            <SectionHeader
-                                title={t("results")}
-                                countLabel={t("lockerItemsCount", {
-                                    count: sortedItems.length,
-                                })}
-                            />
-
-                            <ItemsSection
-                                items={sortedItems}
-                                isTrashView={isTrashView}
-                                onEditItem={onEditItem}
-                                onDeleteItem={onDeleteItem}
-                                onPermanentlyDelete={onPermanentlyDelete}
-                                onRequestRestore={(item) => {
-                                    setRestoreItemID(item.id);
-                                }}
-                                onSelectItem={(item) =>
-                                    setSelectedItemID(item.id)
-                                }
-                                currentUserID={currentUserID}
-                                onShareLink={openFileLinkDialog}
-                                selectionMode={selectionMode}
-                                selectedItemIDSet={selectedItemIDSet}
-                                onToggleItemSelection={toggleItemSelection}
-                                onStartSelection={
-                                    canBulkSelectVisibleItems
-                                        ? startSelectionModeForItem
-                                        : undefined
-                                }
-                                emptyState={
-                                    <EmptyState
-                                        title={t("searchEmptyTitle")}
-                                        subtitle={t("searchEverywhereEmpty")}
-                                    />
-                                }
-                            />
-                        </>
-                    )}
-
-                    {!isHomeView && !isCollectionsView && !searchActive && (
-                        <>
-                            <SectionHeader
-                                title={
-                                    isTrashView
-                                        ? t("trash")
-                                        : (selectedCollection?.name ??
-                                          t("allItems"))
-                                }
-                                countLabel={
-                                    isTrashView && sortedItems.length === 0
-                                        ? undefined
-                                        : t("lockerItemsCount", {
-                                              count: sortedItems.length,
-                                          })
-                                }
-                                onBack={onNavigateBack}
-                                action={
-                                    <Stack
-                                        direction="row"
-                                        sx={{ alignItems: "center", gap: 1 }}
+                                homeItemGroups.map((group) => (
+                                    <Box
+                                        key={group.type}
+                                        component="section"
+                                        sx={{ mb: 4 }}
                                     >
-                                        {isTrashView &&
-                                            sortedItems.length > 0 &&
-                                            onEmptyTrash && (
-                                                <Tooltip
-                                                    title={t("empty_trash")}
-                                                >
-                                                    <IconButton
-                                                        aria-label={t(
-                                                            "empty_trash",
-                                                        )}
-                                                        onClick={onEmptyTrash}
-                                                        sx={(theme) => ({
-                                                            width: 36,
-                                                            height: 36,
-                                                            borderRadius:
-                                                                "12px",
-                                                            padding: 0,
-                                                            ...lockerColorSx(
-                                                                theme,
-                                                                {
-                                                                    backgroundColor:
-                                                                        "fillLight",
-                                                                    color: "warning",
-                                                                },
-                                                            ),
-                                                            "&:hover": {
+                                        <Typography
+                                            component="h2"
+                                            sx={{
+                                                mb: 1.5,
+                                                fontSize: 18,
+                                                lineHeight: "32px",
+                                                fontWeight: 600,
+                                            }}
+                                        >
+                                            {typeDisplayName(group.type)}
+                                        </Typography>
+                                        <ItemsSection
+                                            items={group.items}
+                                            isTrashView={false}
+                                            onEditItem={onEditItem}
+                                            onDeleteItem={onDeleteItem}
+                                            onPermanentlyDelete={
+                                                onPermanentlyDelete
+                                            }
+                                            onRequestRestore={requestRestore}
+                                            onSelectItem={selectItem}
+                                            currentUserID={currentUserID}
+                                            onShareLink={openFileLinkDialog}
+                                            selectionMode={selectionMode}
+                                            selectedItemIDSet={
+                                                selectedItemIDSet
+                                            }
+                                            onToggleItemSelection={
+                                                toggleItemSelection
+                                            }
+                                            onStartSelection={
+                                                canBulkSelectVisibleItems
+                                                    ? startSelectionModeForItem
+                                                    : undefined
+                                            }
+                                        />
+                                    </Box>
+                                ))
+                            ))}
+
+                        {isCollectionsView && (
+                            <>
+                                <SectionHeader
+                                    title={t("collections")}
+                                    countLabel={t("lockerCollectionsCount", {
+                                        count: displayCollections.length,
+                                    })}
+                                    onBack={onNavigateBack}
+                                    action={createCollectionAction}
+                                />
+
+                                {displayCollections.length > 0 ? (
+                                    <Box sx={{ mt: 1.25 }}>
+                                        <CollectionGrid
+                                            collections={displayCollections}
+                                            onSelectCollection={
+                                                onSelectCollection
+                                            }
+                                            onShareCollection={
+                                                onShareCollection
+                                            }
+                                            onLeaveCollection={
+                                                onLeaveCollection
+                                            }
+                                            onRequestRenameCollection={(
+                                                collection,
+                                            ) => {
+                                                setRenameCollection(collection);
+                                            }}
+                                            onDeleteCollection={
+                                                onDeleteCollection
+                                            }
+                                        />
+                                    </Box>
+                                ) : (
+                                    <EmptyState
+                                        image={{
+                                            src: "/images/empty_state.png",
+                                        }}
+                                        title={t("noCollections")}
+                                    />
+                                )}
+                            </>
+                        )}
+
+                        {!isHomeView && !isCollectionsView && (
+                            <>
+                                <SectionHeader
+                                    title={
+                                        isTrashView
+                                            ? t("trash")
+                                            : (selectedCollection?.name ??
+                                              t("allItems"))
+                                    }
+                                    countLabel={
+                                        isTrashView && sortedItems.length === 0
+                                            ? undefined
+                                            : t("lockerItemsCount", {
+                                                  count: sortedItems.length,
+                                              })
+                                    }
+                                    onBack={onNavigateBack}
+                                    action={
+                                        <Stack
+                                            direction="row"
+                                            sx={{
+                                                alignItems: "center",
+                                                gap: 1,
+                                            }}
+                                        >
+                                            {isTrashView &&
+                                                sortedItems.length > 0 &&
+                                                onEmptyTrash && (
+                                                    <Tooltip
+                                                        title={t("empty_trash")}
+                                                    >
+                                                        <IconButton
+                                                            aria-label={t(
+                                                                "empty_trash",
+                                                            )}
+                                                            onClick={
+                                                                onEmptyTrash
+                                                            }
+                                                            sx={(theme) => ({
+                                                                width: 36,
+                                                                height: 36,
+                                                                borderRadius:
+                                                                    "12px",
+                                                                padding: 0,
                                                                 ...lockerColorSx(
                                                                     theme,
                                                                     {
                                                                         backgroundColor:
-                                                                            "fillDark",
+                                                                            "fillLight",
+                                                                        color: "warning",
                                                                     },
                                                                 ),
-                                                            },
-                                                        })}
+                                                                "&:hover": {
+                                                                    ...lockerColorSx(
+                                                                        theme,
+                                                                        {
+                                                                            backgroundColor:
+                                                                                "fillDark",
+                                                                        },
+                                                                    ),
+                                                                },
+                                                            })}
+                                                        >
+                                                            <HugeiconsIcon
+                                                                icon={
+                                                                    Delete02Icon
+                                                                }
+                                                                size={18}
+                                                                strokeWidth={
+                                                                    1.5
+                                                                }
+                                                            />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                )}
+                                            {selectedCollection &&
+                                                canShareSelectedCollection &&
+                                                onShareCollection && (
+                                                    <Tooltip
+                                                        title={t("sharedWith")}
                                                     >
-                                                        <HugeiconsIcon
-                                                            icon={Delete02Icon}
-                                                            size={18}
-                                                            strokeWidth={1.5}
-                                                        />
-                                                    </IconButton>
-                                                </Tooltip>
+                                                        <IconButton
+                                                            color="secondary"
+                                                            onClick={() =>
+                                                                onShareCollection(
+                                                                    selectedCollection,
+                                                                )
+                                                            }
+                                                            sx={{
+                                                                color: "text.muted",
+                                                            }}
+                                                        >
+                                                            <ShareOutlinedIcon />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                )}
+                                            {(canEditSelectedCollection ||
+                                                canLeaveSelectedCollection) && (
+                                                <CollectionHeaderMenu
+                                                    onShare={
+                                                        canShareSelectedCollection &&
+                                                        onShareCollection
+                                                            ? handleShareSelectedCollection
+                                                            : undefined
+                                                    }
+                                                    onRename={
+                                                        canEditSelectedCollection &&
+                                                        onRenameCollection
+                                                            ? () => {
+                                                                  setRenameCollection(
+                                                                      selectedCollection,
+                                                                  );
+                                                              }
+                                                            : undefined
+                                                    }
+                                                    onDelete={
+                                                        canEditSelectedCollection &&
+                                                        onDeleteCollection
+                                                            ? () =>
+                                                                  onDeleteCollection(
+                                                                      selectedCollection.id,
+                                                                  )
+                                                            : undefined
+                                                    }
+                                                    onLeave={
+                                                        onLeaveCollection &&
+                                                        canLeaveSelectedCollection
+                                                            ? () =>
+                                                                  onLeaveCollection(
+                                                                      selectedCollection,
+                                                                  )
+                                                            : undefined
+                                                    }
+                                                />
                                             )}
-                                        {selectedCollection &&
-                                            canShareSelectedCollection &&
-                                            onShareCollection && (
-                                                <Tooltip
-                                                    title={t("sharedWith")}
-                                                >
-                                                    <IconButton
-                                                        color="secondary"
-                                                        onClick={() =>
-                                                            onShareCollection(
-                                                                selectedCollection,
-                                                            )
-                                                        }
-                                                        sx={{
-                                                            color: "text.muted",
-                                                        }}
-                                                    >
-                                                        <ShareOutlinedIcon />
-                                                    </IconButton>
-                                                </Tooltip>
-                                            )}
-                                        {(canEditSelectedCollection ||
-                                            canLeaveSelectedCollection) && (
-                                            <CollectionHeaderMenu
-                                                onShare={
-                                                    canShareSelectedCollection &&
-                                                    onShareCollection
-                                                        ? handleShareSelectedCollection
-                                                        : undefined
-                                                }
-                                                onRename={
-                                                    canEditSelectedCollection &&
-                                                    onRenameCollection
-                                                        ? () => {
-                                                              setRenameCollection(
-                                                                  selectedCollection,
-                                                              );
-                                                          }
-                                                        : undefined
-                                                }
-                                                onDelete={
-                                                    canEditSelectedCollection &&
-                                                    onDeleteCollection
-                                                        ? () =>
-                                                              onDeleteCollection(
-                                                                  selectedCollection.id,
-                                                              )
-                                                        : undefined
-                                                }
-                                                onLeave={
-                                                    onLeaveCollection &&
-                                                    canLeaveSelectedCollection
-                                                        ? () =>
-                                                              onLeaveCollection(
-                                                                  selectedCollection,
-                                                              )
-                                                        : undefined
-                                                }
-                                            />
-                                        )}
-                                    </Stack>
-                                }
-                            />
+                                        </Stack>
+                                    }
+                                />
 
-                            <ItemsSection
-                                items={sortedItems}
-                                isTrashView={isTrashView}
-                                onEditItem={onEditItem}
-                                onDeleteItem={onDeleteItem}
-                                onPermanentlyDelete={onPermanentlyDelete}
-                                onRequestRestore={(item) => {
-                                    setRestoreItemID(item.id);
-                                }}
-                                onSelectItem={(item) =>
-                                    setSelectedItemID(item.id)
-                                }
-                                currentUserID={currentUserID}
-                                onShareLink={
-                                    isTrashView ? undefined : openFileLinkDialog
-                                }
-                                selectionMode={selectionMode}
-                                selectedItemIDSet={selectedItemIDSet}
-                                onToggleItemSelection={toggleItemSelection}
-                                onStartSelection={
-                                    canBulkSelectVisibleItems
-                                        ? startSelectionModeForItem
-                                        : undefined
-                                }
-                                emptyState={
-                                    isTrashView ? (
-                                        <EmptyState
-                                            image={{
-                                                src: "/images/empty_state.png",
-                                            }}
-                                            title={t("yourTrashIsEmpty")}
-                                        />
-                                    ) : (
-                                        <EmptyState
-                                            title={t(
-                                                "collectionEmptyStateTitle",
-                                            )}
-                                            subtitle={t(
-                                                "collectionEmptyStateSubtitle",
-                                            )}
-                                        />
-                                    )
-                                }
-                            />
-                        </>
-                    )}
+                                <ItemsSection
+                                    items={sortedItems}
+                                    isTrashView={isTrashView}
+                                    onEditItem={onEditItem}
+                                    onDeleteItem={onDeleteItem}
+                                    onPermanentlyDelete={onPermanentlyDelete}
+                                    onRequestRestore={requestRestore}
+                                    onSelectItem={selectItem}
+                                    currentUserID={currentUserID}
+                                    onShareLink={
+                                        isTrashView
+                                            ? undefined
+                                            : openFileLinkDialog
+                                    }
+                                    selectionMode={selectionMode}
+                                    selectedItemIDSet={selectedItemIDSet}
+                                    onToggleItemSelection={toggleItemSelection}
+                                    onStartSelection={
+                                        canBulkSelectVisibleItems
+                                            ? startSelectionModeForItem
+                                            : undefined
+                                    }
+                                    emptyState={
+                                        isTrashView ? (
+                                            <EmptyState
+                                                image={{
+                                                    src: "/images/empty_state.png",
+                                                }}
+                                                title={t("yourTrashIsEmpty")}
+                                            />
+                                        ) : (
+                                            <EmptyState
+                                                title={t(
+                                                    "collectionEmptyStateTitle",
+                                                )}
+                                                subtitle={t(
+                                                    "collectionEmptyStateSubtitle",
+                                                )}
+                                            />
+                                        )
+                                    }
+                                />
+                            </>
+                        )}
+                    </Box>
                 </Box>
-            </Box>
+            </Stack>
 
             {selectionMode && canBulkSelectVisibleItems && (
                 <SelectionActionBar
@@ -913,10 +866,7 @@ export const ItemList: React.FC<ItemListProps> = ({
                     !isTrashView &&
                     selectedItem &&
                     isLockerItemOwner(selectedItem, currentUserID)
-                        ? (item) => {
-                              setSelectedItemID(null);
-                              onEditItem(item);
-                          }
+                        ? onEditItem
                         : undefined
                 }
                 onDelete={
@@ -937,7 +887,6 @@ export const ItemList: React.FC<ItemListProps> = ({
                         ? t("actionNotSupportedForSharedFiles", { count: 1 })
                         : undefined
                 }
-                isTrashView={isTrashView}
                 onShareLink={
                     !isTrashView &&
                     selectedItem &&
@@ -1012,19 +961,13 @@ const SectionHeader: React.FC<{
 }> = ({ title, countLabel, action, onBack }) =>
     onBack ? (
         <Stack
-            sx={{
-                gap: 2,
-                maxWidth: lockerContentMaxWidth,
-                mx: "auto",
-                mt: 1,
-                mb: 2.25,
-            }}
+            direction="row"
+            sx={{ alignItems: "center", gap: 1.5, mt: 1, mb: 2.25 }}
         >
             <IconButton
                 aria-label="Back"
                 onClick={onBack}
                 sx={(theme) => ({
-                    alignSelf: "flex-start",
                     width: 36,
                     height: 36,
                     flexShrink: 0,
@@ -1043,32 +986,26 @@ const SectionHeader: React.FC<{
             >
                 <ArrowBackRoundedIcon sx={{ fontSize: 18 }} />
             </IconButton>
-            <Stack
-                direction="row"
-                sx={{
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 2,
-                }}
-            >
-                <Box sx={{ minWidth: 0 }}>
-                    <Typography sx={{ ...lockerTextDisplay2Sx, minWidth: 0 }}>
-                        {title}
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography
+                    noWrap
+                    sx={{ ...lockerTextDisplay2Sx, minWidth: 0 }}
+                >
+                    {title}
+                </Typography>
+                {countLabel && (
+                    <Typography
+                        sx={(theme) => ({
+                            ...lockerTextMiniSx,
+                            mt: 0.25,
+                            ...lockerColorSx(theme, { color: "textLight" }),
+                        })}
+                    >
+                        {countLabel}
                     </Typography>
-                    {countLabel && (
-                        <Typography
-                            sx={(theme) => ({
-                                ...lockerTextMiniSx,
-                                mt: 1,
-                                ...lockerColorSx(theme, { color: "textLight" }),
-                            })}
-                        >
-                            {countLabel}
-                        </Typography>
-                    )}
-                </Box>
-                {action}
-            </Stack>
+                )}
+            </Box>
+            {action}
         </Stack>
     ) : (
         <Stack
@@ -1077,8 +1014,6 @@ const SectionHeader: React.FC<{
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 2,
-                maxWidth: lockerContentMaxWidth,
-                mx: "auto",
                 mt: 1,
                 mb: 2.25,
             }}
@@ -1108,13 +1043,23 @@ const EmptyState: React.FC<{
     subtitle?: string;
     image?: { src: string; alt?: string };
 }> = ({ title, subtitle, image }) => (
-    <Box sx={{ textAlign: "center", py: 8 }}>
+    <Box
+        sx={{
+            textAlign: "center",
+            py: 6,
+            minHeight: "calc(100dvh - 320px)",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+        }}
+    >
         {image && (
             <img
                 src={image.src}
                 alt={image.alt ?? ""}
                 style={{
-                    height: 112,
+                    height: 180,
                     width: "auto",
                     display: "block",
                     margin: "0 auto",
@@ -1122,7 +1067,15 @@ const EmptyState: React.FC<{
             />
         )}
         {image ? (
-            <Typography sx={{ ...lockerTextLargeSx, mt: 2.5, mb: 0.5 }}>
+            <Typography
+                sx={{
+                    ...lockerTextLargeSx,
+                    fontSize: 22,
+                    lineHeight: "28px",
+                    mt: 3,
+                    mb: 0.75,
+                }}
+            >
                 {title}
             </Typography>
         ) : (

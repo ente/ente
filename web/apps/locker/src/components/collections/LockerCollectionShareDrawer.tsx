@@ -325,7 +325,12 @@ export const LockerCollectionShareDrawer: React.FC<
 
     return (
         <>
-            <LockerSidebarDrawer anchor="right" open={open} onClose={onClose}>
+            <LockerSidebarDrawer
+                anchor="right"
+                island
+                open={open}
+                onClose={onClose}
+            >
                 <Stack sx={{ height: "100%", minHeight: 0 }}>
                     <LockerSidebarTitlebar
                         title={collection.name}

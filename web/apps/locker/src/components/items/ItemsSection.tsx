@@ -1,8 +1,7 @@
 import { ItemCard } from "@/components/items/ItemCard";
-import { lockerContentMaxWidth } from "@/styles/tokens";
 import type { LockerItem } from "@/types";
 import { canShareLockerFileLink, isLockerItemOwner } from "@/types";
-import { Box, Stack } from "@mui/material";
+import { Box } from "@mui/material";
 import { t } from "i18next";
 import React from "react";
 
@@ -20,7 +19,7 @@ export const ItemsSection: React.FC<{
     selectedItemIDSet?: Set<number>;
     onToggleItemSelection?: (item: LockerItem) => void;
     onStartSelection?: (item: LockerItem) => void;
-    emptyState: React.ReactNode;
+    emptyState?: React.ReactNode;
 }> = ({
     items,
     isTrashView,
@@ -38,8 +37,14 @@ export const ItemsSection: React.FC<{
     emptyState,
 }) =>
     items.length > 0 ? (
-        <Stack
-            sx={{ maxWidth: lockerContentMaxWidth, mx: "auto", gap: 1, mt: 0 }}
+        <Box
+            sx={{
+                display: "grid",
+                "--gap": { xs: "10px", sm: "12px" },
+                gridTemplateColumns:
+                    "repeat(auto-fill, minmax(min(100%, max(280px, (100% - 3 * var(--gap)) / 4)), 1fr))",
+                gap: "var(--gap)",
+            }}
         >
             {items.map((item) => {
                 const isOwnedByCurrentUser = isLockerItemOwner(
@@ -52,7 +57,7 @@ export const ItemsSection: React.FC<{
                         item={item}
                         isTrashView={isTrashView}
                         isIncomingShared={!isOwnedByCurrentUser}
-                        onClick={() => onSelectItem(item)}
+                        onClick={onSelectItem}
                         onEdit={
                             onEditItem && isOwnedByCurrentUser
                                 ? onEditItem
@@ -73,11 +78,7 @@ export const ItemsSection: React.FC<{
                                 : undefined
                         }
                         onPermanentlyDelete={onPermanentlyDelete}
-                        onRestore={
-                            isTrashView
-                                ? (trashItem) => onRequestRestore(trashItem)
-                                : undefined
-                        }
+                        onRestore={isTrashView ? onRequestRestore : undefined}
                         onShareLink={
                             onShareLink &&
                             canShareLockerFileLink(item, currentUserID)
@@ -92,9 +93,7 @@ export const ItemsSection: React.FC<{
                     />
                 );
             })}
-        </Stack>
-    ) : (
-        <Box sx={{ maxWidth: lockerContentMaxWidth, mx: "auto" }}>
-            {emptyState}
         </Box>
+    ) : (
+        <Box>{emptyState}</Box>
     );

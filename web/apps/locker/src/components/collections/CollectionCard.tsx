@@ -5,12 +5,13 @@ import {
 } from "@/styles/tokens";
 import type { LockerCollection } from "@/types";
 import { isImportantCollection } from "@/types";
-import { Link01Icon, StarIcon, Wallet05Icon } from "@hugeicons/core-free-icons";
+import { Link01Icon, StarIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, ButtonBase, Stack, Typography } from "@mui/material";
 import { t } from "i18next";
 import React from "react";
 
+import { collectionInitial } from "./collection-initial";
 import { CollectionContextMenu } from "./CollectionContextMenu";
 
 export const CollectionCard: React.FC<{
@@ -31,16 +32,12 @@ export const CollectionCard: React.FC<{
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 1.5,
-                pl: 1.5,
+                pl: 2,
                 pr: 0,
-                py: 1.5,
+                py: "18px",
                 borderRadius: "20px",
-                border: "1.5px solid",
-                transition: "background-color 0.15s, border-color 0.15s",
-                ...lockerColorSx(theme, {
-                    backgroundColor: "fillLight",
-                    borderColor: "fillLight",
-                }),
+                transition: "background-color 0.15s",
+                ...lockerColorSx(theme, { backgroundColor: "fillLight" }),
                 "&:hover": {
                     ...lockerColorSx(theme, { backgroundColor: "fillHover" }),
                 },
@@ -56,10 +53,10 @@ export const CollectionCard: React.FC<{
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        width: 40,
-                        height: 40,
+                        width: 44,
+                        height: 44,
                         flexShrink: 0,
-                        borderRadius: "12px",
+                        borderRadius: "14px",
                         ...lockerColorSx(theme, {
                             backgroundColor: "backgroundBase",
                         }),
@@ -79,18 +76,18 @@ export const CollectionCard: React.FC<{
                             />
                         </Box>
                     ) : (
-                        <Box
+                        <Typography
+                            aria-hidden
                             sx={(theme) => ({
-                                display: "flex",
+                                fontSize: 18,
+                                fontWeight: 600,
+                                lineHeight: 1,
+                                textTransform: "uppercase",
                                 ...lockerColorSx(theme, { color: "textBase" }),
                             })}
                         >
-                            <HugeiconsIcon
-                                icon={Wallet05Icon}
-                                size={24}
-                                strokeWidth={1.5}
-                            />
-                        </Box>
+                            {collectionInitial(collection.name)}
+                        </Typography>
                     )}
                     {collection.isShared && <SharedCollectionBadge />}
                 </Box>

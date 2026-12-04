@@ -7,9 +7,14 @@ const fixture = {
     buffer: Buffer.from("Locker upload test\n"),
 };
 
+const collectionsPanel = (page: Page) =>
+    page.getByRole("navigation", { name: "Collections", exact: true });
+
 async function createCollection(page: Page, name: string) {
     await page.goto("/collections");
-    await page.getByRole("button", { name: "Create collection" }).click();
+    await collectionsPanel(page)
+        .getByRole("button", { name: "Create collection" })
+        .click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Enter collection name").fill(name);
     await dialog.getByRole("button", { name: "Create collection" }).click();
@@ -39,7 +44,7 @@ async function saveUpload(page: Page) {
 
 async function openCollection(page: Page, name: string) {
     await page.goto("/collections");
-    await page.getByText(name, { exact: true }).click();
+    await collectionsPanel(page).getByText(name, { exact: true }).click();
     await expect(page).toHaveURL(/\/collection\?id=\d+/);
 }
 
@@ -140,7 +145,7 @@ test("a dropped Uncategorized folder uses the existing system collection", async
     await page.goto(systemCollectionURL);
     await expect(page.getByText(name, { exact: true })).toBeVisible();
     await page.goto("/collections");
-    await expect(page.getByText("Uncategorized", { exact: true })).toHaveCount(
-        1,
-    );
+    await expect(
+        collectionsPanel(page).getByText("Uncategorized", { exact: true }),
+    ).toHaveCount(1);
 });

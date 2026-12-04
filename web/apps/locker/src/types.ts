@@ -7,6 +7,14 @@ export type LockerItemType =
     | "emergencyContact"
     | "file";
 
+export const lockerItemTypeOrder: LockerItemType[] = [
+    "file",
+    "note",
+    "accountCredential",
+    "emergencyContact",
+    "physicalRecord",
+];
+
 export type LockerCollectionParticipantRole =
     "VIEWER" | "COLLABORATOR" | "ADMIN" | "OWNER";
 
@@ -145,12 +153,40 @@ export const sortLockerCollections = (collections: LockerCollection[]) =>
     [...collections].sort((a, b) => {
         if (isImportantCollection(a) && !isImportantCollection(b)) return -1;
         if (!isImportantCollection(a) && isImportantCollection(b)) return 1;
+        if (isUncategorizedCollection(a) && !isUncategorizedCollection(b))
+            return -1;
+        if (!isUncategorizedCollection(a) && isUncategorizedCollection(b))
+            return 1;
         const aHasItems = a.items.length > 0;
         const bHasItems = b.items.length > 0;
         if (aHasItems && !bHasItems) return -1;
         if (!aHasItems && bHasItems) return 1;
         return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
     });
+
+export const mergeLockerItems = (
+    collections: LockerCollection[],
+): LockerItem[] => {
+    const itemsByID = new Map<number, LockerItem>();
+    for (const collection of collections) {
+        for (const item of collection.items) {
+            const existing = itemsByID.get(item.id);
+            if (!existing) {
+                itemsByID.set(item.id, item);
+                continue;
+            }
+
+            itemsByID.set(item.id, {
+                ...existing,
+                ownerID: existing.ownerID ?? item.ownerID,
+                collectionIDs: Array.from(
+                    new Set([...existing.collectionIDs, ...item.collectionIDs]),
+                ),
+            });
+        }
+    }
+    return [...itemsByID.values()];
+};
 
 export const restoreTargetLockerCollections = (
     collections: LockerCollection[],

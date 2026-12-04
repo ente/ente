@@ -110,11 +110,7 @@ test("adds a trusted contact using the key shown during verification", async ({
 });
 
 const openLegacy = async (page: Page, password: string) => {
-    await page
-        .getByAltText("Locker", { exact: true })
-        .locator("..")
-        .getByRole("button")
-        .click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByText("Legacy", { exact: true }).click();
     await page
         .getByRole("dialog")
