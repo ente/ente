@@ -86,16 +86,6 @@ func (h *AdminHandler) SubscribeMail(c *gin.Context) {
 	c.Status(http.StatusOK)
 }
 
-func (h *AdminHandler) UnsubscribeMail(c *gin.Context) {
-	email := c.Query("email")
-	err := h.MailingListsController.Unsubscribe(email)
-	if err != nil {
-		handler.Error(c, stacktrace.Propagate(err, ""))
-		return
-	}
-	c.Status(http.StatusOK)
-}
-
 func (h *AdminHandler) GetUsers(c *gin.Context) {
 	if !h.UserRepo.IsLikelySelfHosted() {
 		c.AbortWithStatus(http.StatusNotFound)
