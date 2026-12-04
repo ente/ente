@@ -1,7 +1,7 @@
 import { typeDisplayName } from "@/components/create-item/item-form-fields-utils";
 import { lockerItemIcon } from "@/components/items/locker-item-icons";
 import { lockerColorSx } from "@/styles/tokens";
-import type { LockerCollection, LockerItem } from "@/types";
+import type { LockerCollection, LockerItem, LockerItemType } from "@/types";
 import { getItemTitle } from "@/types";
 import {
     Cancel01Icon,
@@ -16,10 +16,12 @@ import {
     IconButton,
     InputBase,
     Stack,
+    Tab,
+    Tabs,
     Typography,
 } from "@mui/material";
 import { t } from "i18next";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 
 type SearchResult =
     | { kind: "collection"; collection: LockerCollection }
@@ -35,6 +37,20 @@ interface LockerSearchDialogProps {
 
 const maxResults = 50;
 
+const itemTypeOrder: LockerItemType[] = [
+    "file",
+    "note",
+    "accountCredential",
+    "emergencyContact",
+    "physicalRecord",
+];
+
+interface SearchGroup {
+    key: string;
+    label: string;
+    results: { result: SearchResult; index: number }[];
+}
+
 export const LockerSearchDialog: React.FC<LockerSearchDialogProps> = ({
     open,
     onClose,
@@ -46,11 +62,14 @@ export const LockerSearchDialog: React.FC<LockerSearchDialogProps> = ({
     const listRef = useRef<HTMLDivElement>(null);
     const [query, setQuery] = useState("");
     const [highlighted, setHighlighted] = useState(0);
+    const [category, setCategory] = useState("all");
+    const tabsID = useId();
 
     useEffect(() => {
         if (open) {
             setQuery("");
             setHighlighted(0);
+            setCategory("all");
         }
     }, [open]);
 
@@ -95,9 +114,50 @@ export const LockerSearchDialog: React.FC<LockerSearchDialogProps> = ({
         return [...matchedCollections, ...matchedItems].slice(0, maxResults);
     }, [allItems, collections, query]);
 
+    const allGroups = useMemo(() => {
+        const buckets = new Map<string, SearchResult[]>();
+        for (const result of results) {
+            const key =
+                result.kind == "collection" ? "collections" : result.item.type;
+            buckets.set(key, [...(buckets.get(key) ?? []), result]);
+        }
+        return [
+            { key: "collections", label: t("collections") },
+            ...itemTypeOrder.map((type) => ({
+                key: type,
+                label: typeDisplayName(type),
+            })),
+        ].flatMap(({ key, label }) => {
+            const bucket = buckets.get(key);
+            return bucket ? [{ key, label, results: bucket }] : [];
+        });
+    }, [results]);
+
+    const activeCategory = allGroups.some((g) => g.key == category)
+        ? category
+        : "all";
+
+    const groups = useMemo<SearchGroup[]>(() => {
+        let index = 0;
+        return allGroups
+            .filter((g) => activeCategory == "all" || g.key == activeCategory)
+            .map((g) => ({
+                ...g,
+                results: g.results.map((result) => ({
+                    result,
+                    index: index++,
+                })),
+            }));
+    }, [allGroups, activeCategory]);
+
+    const orderedResults = useMemo(
+        () => groups.flatMap((group) => group.results.map((r) => r.result)),
+        [groups],
+    );
+
     useEffect(() => {
         setHighlighted(0);
-    }, [query]);
+    }, [query, activeCategory]);
 
     useEffect(() => {
         listRef.current
@@ -115,13 +175,13 @@ export const LockerSearchDialog: React.FC<LockerSearchDialogProps> = ({
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (e.key == "ArrowDown") {
             e.preventDefault();
-            setHighlighted((i) => Math.min(i + 1, results.length - 1));
+            setHighlighted((i) => Math.min(i + 1, orderedResults.length - 1));
         } else if (e.key == "ArrowUp") {
             e.preventDefault();
             setHighlighted((i) => Math.max(i - 1, 0));
         } else if (e.key == "Enter") {
             e.preventDefault();
-            choose(results[highlighted]);
+            choose(orderedResults[highlighted]);
         }
     };
 
@@ -208,14 +268,83 @@ export const LockerSearchDialog: React.FC<LockerSearchDialogProps> = ({
                     </IconButton>
                 )}
             </Stack>
+            {query.trim() && allGroups.length > 0 && (
+                <Tabs
+                    value={activeCategory}
+                    onChange={(_, value: string) => {
+                        setCategory(value);
+                        inputRef.current?.focus();
+                    }}
+                    variant="scrollable"
+                    scrollButtons="auto"
+                    aria-label={t("search_results")}
+                    sx={{
+                        flexShrink: 0,
+                        minHeight: 36,
+                        mt: 1,
+                        px: 1.5,
+                        borderBottom: "1px solid",
+                        borderColor: "stroke.faint",
+                        "& .MuiTabs-indicator": { bgcolor: "text.base" },
+                        "& .MuiTab-root": {
+                            minWidth: 0,
+                            minHeight: 36,
+                            p: 0,
+                            mr: "24px",
+                            fontSize: 14,
+                            textTransform: "none",
+                            color: "text.muted",
+                        },
+                        "& .MuiTab-root.Mui-selected": {
+                            color: "text.base",
+                            fontWeight: 600,
+                        },
+                    }}
+                >
+                    {[
+                        { key: "all", label: t("all"), count: results.length },
+                        ...allGroups.map((g) => ({
+                            key: g.key,
+                            label: g.label,
+                            count: g.results.length,
+                        })),
+                    ].map(({ key, label, count }) => (
+                        <Tab
+                            key={key}
+                            value={key}
+                            id={`${tabsID}-${key}`}
+                            aria-controls={`${tabsID}-results`}
+                            label={
+                                <Stack
+                                    direction="row"
+                                    sx={{ alignItems: "baseline", gap: 0.5 }}
+                                >
+                                    {label}
+                                    <Typography
+                                        component="span"
+                                        variant="mini"
+                                        sx={{ color: "text.muted" }}
+                                    >
+                                        {count}
+                                    </Typography>
+                                </Stack>
+                            }
+                        />
+                    ))}
+                </Tabs>
+            )}
             <Box
                 ref={listRef}
+                id={`${tabsID}-results`}
                 role="listbox"
                 sx={{
                     flex: 1,
                     minHeight: 0,
+                    maxHeight: "clamp(160px, calc(100dvh - 300px), 440px)",
                     overflowY: "auto",
-                    mt: query.trim() ? 1 : 0,
+                    overscrollBehavior: "contain",
+                    scrollbarWidth: "thin",
+                    mt: query.trim() ? 1.5 : 0,
                 }}
             >
                 {!query.trim() ? null : results.length == 0 ? (
@@ -231,97 +360,136 @@ export const LockerSearchDialog: React.FC<LockerSearchDialogProps> = ({
                         </Typography>
                     </Stack>
                 ) : (
-                    results.map((result, index) => {
-                        const isItem = result.kind == "item";
-                        const title = isItem
-                            ? getItemTitle(result.item)
-                            : result.collection.name;
-                        const subtitle = isItem
-                            ? [
-                                  typeDisplayName(result.item.type),
-                                  ...result.item.collectionIDs.flatMap(
-                                      (id) => collectionNamesByID.get(id) ?? [],
-                                  ),
-                              ].join(" · ")
-                            : t("lockerItemsCount", {
-                                  count: result.collection.items.length,
-                              });
-                        return (
-                            <ButtonBase
-                                key={
-                                    isItem
-                                        ? `i-${result.item.id}`
-                                        : `c-${result.collection.id}`
-                                }
-                                data-index={index}
-                                role="option"
-                                aria-selected={index == highlighted}
-                                onMouseMove={() => setHighlighted(index)}
-                                onClick={() => choose(result)}
-                                sx={(theme) => ({
-                                    width: "100%",
-                                    justifyContent: "flex-start",
-                                    textAlign: "left",
-                                    gap: 1.5,
-                                    px: 1.5,
-                                    py: 1,
-                                    borderRadius: "12px",
-                                    ...(index == highlighted &&
-                                        lockerColorSx(theme, {
-                                            backgroundColor: "fillLight",
-                                        })),
-                                })}
+                    <Stack sx={{ gap: "16px", py: "4px" }}>
+                        {groups.map((group) => (
+                            <Stack
+                                key={group.key}
+                                role="group"
+                                aria-label={group.label}
+                                sx={{ gap: "4px" }}
                             >
-                                <Box
-                                    sx={(theme) => ({
-                                        width: 36,
-                                        height: 36,
-                                        flexShrink: 0,
-                                        display: "grid",
-                                        placeItems: "center",
-                                        borderRadius: "10px",
-                                        ...lockerColorSx(theme, {
-                                            backgroundColor: "fillDark",
-                                        }),
-                                    })}
-                                >
-                                    {isItem ? (
-                                        lockerItemIcon(result.item.type, {
-                                            fileName:
-                                                result.item.type == "file"
-                                                    ? title
-                                                    : undefined,
-                                            size: 18,
-                                        })
-                                    ) : (
-                                        <HugeiconsIcon
-                                            icon={Folder01Icon}
-                                            size={18}
-                                            strokeWidth={1.8}
-                                        />
-                                    )}
-                                </Box>
-                                <Box sx={{ minWidth: 0 }}>
+                                {activeCategory == "all" && (
                                     <Typography
-                                        noWrap
-                                        sx={{ fontSize: 14, fontWeight: 600 }}
-                                    >
-                                        {title}
-                                    </Typography>
-                                    <Typography
-                                        noWrap
                                         sx={{
-                                            fontSize: 12,
-                                            fontWeight: 500,
+                                            px: 1.5,
+                                            pb: "4px",
+                                            fontSize: 13,
+                                            fontWeight: 600,
                                             color: "text.muted",
                                         }}
                                     >
-                                        {subtitle}
+                                        {group.label}
                                     </Typography>
-                                </Box>
-                            </ButtonBase>
-                        );
-                    })
+                                )}
+                                {group.results.map(({ result, index }) => {
+                                    const isItem = result.kind == "item";
+                                    const title = isItem
+                                        ? getItemTitle(result.item)
+                                        : result.collection.name;
+                                    const subtitle = isItem
+                                        ? result.item.collectionIDs
+                                              .flatMap(
+                                                  (id) =>
+                                                      collectionNamesByID.get(
+                                                          id,
+                                                      ) ?? [],
+                                              )
+                                              .join(" · ")
+                                        : t("lockerItemsCount", {
+                                              count: result.collection.items
+                                                  .length,
+                                          });
+                                    return (
+                                        <ButtonBase
+                                            key={
+                                                isItem
+                                                    ? `i-${result.item.id}`
+                                                    : `c-${result.collection.id}`
+                                            }
+                                            data-index={index}
+                                            role="option"
+                                            aria-selected={index == highlighted}
+                                            onMouseMove={() =>
+                                                setHighlighted(index)
+                                            }
+                                            onClick={() => choose(result)}
+                                            sx={(theme) => ({
+                                                width: "100%",
+                                                justifyContent: "flex-start",
+                                                textAlign: "left",
+                                                gap: 1.5,
+                                                px: 1.5,
+                                                py: 1,
+                                                borderRadius: "12px",
+                                                ...(index == highlighted &&
+                                                    lockerColorSx(theme, {
+                                                        backgroundColor:
+                                                            "fillLight",
+                                                    })),
+                                            })}
+                                        >
+                                            <Box
+                                                sx={(theme) => ({
+                                                    width: 36,
+                                                    height: 36,
+                                                    flexShrink: 0,
+                                                    display: "grid",
+                                                    placeItems: "center",
+                                                    borderRadius: "10px",
+                                                    ...lockerColorSx(theme, {
+                                                        backgroundColor:
+                                                            "fillDark",
+                                                    }),
+                                                })}
+                                            >
+                                                {isItem ? (
+                                                    lockerItemIcon(
+                                                        result.item.type,
+                                                        {
+                                                            fileName:
+                                                                result.item
+                                                                    .type ==
+                                                                "file"
+                                                                    ? title
+                                                                    : undefined,
+                                                            size: 18,
+                                                        },
+                                                    )
+                                                ) : (
+                                                    <HugeiconsIcon
+                                                        icon={Folder01Icon}
+                                                        size={18}
+                                                        strokeWidth={1.8}
+                                                    />
+                                                )}
+                                            </Box>
+                                            <Box sx={{ minWidth: 0 }}>
+                                                <Typography
+                                                    noWrap
+                                                    sx={{
+                                                        fontSize: 14,
+                                                        fontWeight: 600,
+                                                    }}
+                                                >
+                                                    {title}
+                                                </Typography>
+                                                <Typography
+                                                    noWrap
+                                                    sx={{
+                                                        fontSize: 12,
+                                                        fontWeight: 500,
+                                                        color: "text.muted",
+                                                    }}
+                                                >
+                                                    {subtitle}
+                                                </Typography>
+                                            </Box>
+                                        </ButtonBase>
+                                    );
+                                })}
+                            </Stack>
+                        ))}
+                    </Stack>
                 )}
             </Box>
         </Dialog>

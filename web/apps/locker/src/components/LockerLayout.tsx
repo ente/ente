@@ -1,6 +1,5 @@
 import {
-    Delete02Icon,
-    Folder01Icon,
+    DashboardSquare01Icon,
     Search01Icon,
     Settings01Icon,
 } from "@hugeicons/core-free-icons";
@@ -12,13 +11,13 @@ import React from "react";
 
 import { lockerGround } from "../styles/tokens";
 
-export type LockerRailSection = "home" | "collections" | "trash";
+export type LockerRailSection = "home" | "collections";
 
 interface LockerLayoutProps extends React.PropsWithChildren {
     activeSection: LockerRailSection | undefined;
     onSelectSection: (section: LockerRailSection) => void;
     onOpenSettings: () => void;
-    onOpenSearch: () => void;
+    onOpenSearch?: () => void;
     containerProps?: React.HTMLAttributes<HTMLDivElement>;
 }
 
@@ -62,13 +61,8 @@ interface NavigationRailProps {
     activeSection: LockerRailSection | undefined;
     onSelectSection: (section: LockerRailSection) => void;
     onOpenSettings: () => void;
-    onOpenSearch: () => void;
+    onOpenSearch?: () => void;
 }
-
-const railSections = [
-    { id: "collections", icon: Folder01Icon, label: () => t("collections") },
-    { id: "trash", icon: Delete02Icon, label: () => t("trash") },
-] as const;
 
 const NavigationRail: React.FC<NavigationRailProps> = ({
     activeSection,
@@ -122,48 +116,52 @@ const NavigationRail: React.FC<NavigationRailProps> = ({
                 width: "100%",
                 alignItems: "center",
                 gap: "20px",
+                overflowY: "auto",
+                scrollbarWidth: "none",
+                mt: "-4px",
+                p: "4px 0",
             }}
         >
+            {onOpenSearch && (
+                <Tooltip
+                    title={`${t("search")} (${searchShortcutLabel()})`}
+                    placement="right"
+                    disableInteractive
+                >
+                    <FocusVisibleButton
+                        color="secondary"
+                        aria-label={t("search")}
+                        aria-haspopup="dialog"
+                        onClick={onOpenSearch}
+                        sx={railButtonSx}
+                    >
+                        <HugeiconsIcon icon={Search01Icon} strokeWidth={1.8} />
+                    </FocusVisibleButton>
+                </Tooltip>
+            )}
             <Tooltip
-                title={`${t("search")} (${searchShortcutLabel()})`}
+                title={t("collections")}
                 placement="right"
                 disableInteractive
             >
                 <FocusVisibleButton
                     color="secondary"
-                    aria-label={t("search")}
-                    aria-haspopup="dialog"
-                    onClick={onOpenSearch}
+                    aria-label={t("collections")}
+                    aria-pressed={activeSection == "collections"}
+                    onClick={() => onSelectSection("collections")}
                     sx={railButtonSx}
                 >
-                    <HugeiconsIcon icon={Search01Icon} strokeWidth={1.8} />
+                    <HugeiconsIcon
+                        icon={DashboardSquare01Icon}
+                        strokeWidth={1.8}
+                        fill={
+                            activeSection == "collections"
+                                ? "currentColor"
+                                : "none"
+                        }
+                    />
                 </FocusVisibleButton>
             </Tooltip>
-            {railSections.map(({ id, icon, label }) => {
-                const selected = activeSection == id;
-                return (
-                    <Tooltip
-                        key={id}
-                        title={label()}
-                        placement="right"
-                        disableInteractive
-                    >
-                        <FocusVisibleButton
-                            color="secondary"
-                            aria-label={label()}
-                            aria-pressed={selected}
-                            onClick={() => onSelectSection(id)}
-                            sx={railButtonSx}
-                        >
-                            <HugeiconsIcon
-                                icon={icon}
-                                strokeWidth={1.8}
-                                fill={selected ? "currentColor" : "none"}
-                            />
-                        </FocusVisibleButton>
-                    </Tooltip>
-                );
-            })}
         </Stack>
         <Tooltip title={t("settings")} placement="right" disableInteractive>
             <FocusVisibleButton

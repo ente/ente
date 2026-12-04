@@ -23,6 +23,7 @@ import {
     lockerHeaderIconButtonSx,
     lockerPrimaryButtonSx,
 } from "@/styles/fields";
+import { lockerIslandControl, lockerIslandSx } from "@/styles/tokens";
 import type {
     LockerCollection,
     LockerItemType,
@@ -269,9 +270,20 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                         ...(isSideSheet && {
                             [theme.breakpoints.up("sm")]: {
                                 margin: "11px",
+                                width: "min(calc(100% - 22px), 425px)",
+                                maxWidth: "none",
                                 maxHeight: "none",
                                 height: "calc(100% - 22px)",
                                 borderRadius: "20px",
+                                padding: "28px",
+                                paddingTop: "24px",
+                                ...lockerIslandSx(theme),
+                                "--mui-palette-background-paper":
+                                    lockerIslandControl.dark,
+                                ...theme.applyStyles("light", {
+                                    "--mui-palette-background-paper":
+                                        lockerIslandControl.light,
+                                }),
                             },
                         }),
                     }),
@@ -307,8 +319,13 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                     sx={{
                         flex: 1,
                         minWidth: 0,
-                        fontSize: 18,
-                        lineHeight: "24px",
+                        ...(isSideSheet
+                            ? {
+                                  fontFamily: '"Outfit Variable", sans-serif',
+                                  fontSize: 20,
+                                  lineHeight: "28px",
+                              }
+                            : { fontSize: 18, lineHeight: "24px" }),
                         fontWeight: 600,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
@@ -329,12 +346,26 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                     onClick={handleClose}
                     disabled={saving || uploading}
                     aria-label={t("close")}
-                    sx={lockerHeaderIconButtonSx}
+                    sx={
+                        isSideSheet
+                            ? (theme) => ({
+                                  width: 38,
+                                  height: 38,
+                                  p: 0,
+                                  flexShrink: 0,
+                                  borderRadius: "12px",
+                                  color: "text.base",
+                                  "&:hover": {
+                                      backgroundColor: `color-mix(in srgb, ${theme.vars.palette.text.base} 8%, transparent)`,
+                                  },
+                              })
+                            : lockerHeaderIconButtonSx
+                    }
                 >
                     <HugeiconsIcon
                         icon={Cancel01Icon}
-                        size={18}
-                        strokeWidth={1.5}
+                        size={isSideSheet ? 20 : 18}
+                        strokeWidth={isSideSheet ? 1.8 : 1.5}
                     />
                 </IconButton>
             </Box>

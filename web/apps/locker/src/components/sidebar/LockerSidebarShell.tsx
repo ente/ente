@@ -134,8 +134,10 @@ export type LockerNestedSidebarDrawerVisibilityProps = ModalVisibilityProps & {
 const LockerNestedSidebarDrawer: React.FC<
     LockerNestedSidebarDrawerVisibilityProps & DrawerProps
 > = ({ onClose, onRootClose, ...rest }) => {
+    const inPanel = !!useContext(LockerSettingsPanelContext);
+    const depth = useContext(LockerSettingsDepthContext);
     const handleClose: DrawerProps["onClose"] = (_, reason) => {
-        if (reason == "backdropClick") {
+        if (reason == "backdropClick" || (inPanel && depth == 0)) {
             onClose();
             onRootClose();
         } else {
@@ -181,7 +183,7 @@ export const LockerSidebarTitlebar: React.FC<LockerSidebarTitlebarProps> = ({
             minHeight: 48,
             px: "8px",
             pt: hideBackButton ? "24px" : "12px",
-            pb: "8px",
+            pb: hideBackButton ? "26px" : "8px",
         }}
     >
         {!hideBackButton && (
@@ -202,7 +204,7 @@ export const LockerSidebarTitlebar: React.FC<LockerSidebarTitlebarProps> = ({
                 {
                     flex: 1,
                     minWidth: 0,
-                    pl: hideBackButton ? "8px" : 0,
+                    pl: hideBackButton ? "16px" : 0,
                     fontFamily: settingsFont,
                     fontSize: "18px",
                     lineHeight: "24px",

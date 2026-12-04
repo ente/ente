@@ -52,12 +52,10 @@ interface ItemCardProps {
     selected?: boolean;
     onToggleSelection?: (item: LockerItem) => void;
     onLongPressSelect?: (item: LockerItem) => void;
-    active?: boolean;
 }
 
 export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
     item,
-    active,
     onClick,
     isTrashView,
     isIncomingShared,
@@ -186,15 +184,13 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
                     textAlign: "left",
                     borderRadius: "20px",
                     overflow: "hidden",
-                    p: 1.5,
-                    gap: 1.5,
+                    px: 2,
+                    py: "18px",
+                    gap: 1.75,
                     alignItems: "center",
                     ...lockerColorSx(theme, { backgroundColor: "fillLight" }),
                     transition: "background-color 0.15s",
                     opacity: selectionMode && !selectable ? 0.58 : 1,
-                    boxShadow: active
-                        ? `inset 0 0 0 1px color-mix(in srgb, ${lockerColors.primary.light} 35%, transparent), inset 0 0 14px color-mix(in srgb, ${lockerColors.primary.light} 18%, transparent)`
-                        : "none",
                     "&:hover": {
                         ...lockerColorSx(theme, {
                             backgroundColor: "fillHover",
@@ -231,10 +227,10 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        width: 40,
-                        height: 40,
+                        width: 44,
+                        height: 44,
                         flexShrink: 0,
-                        borderRadius: "12px",
+                        borderRadius: "14px",
                         ...lockerColorSx(theme, {
                             backgroundColor: "backgroundBase",
                         }),

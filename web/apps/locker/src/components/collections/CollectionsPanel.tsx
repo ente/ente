@@ -30,7 +30,7 @@ import {
 } from "@mui/material";
 import { savedLocalUser } from "ente-accounts/services/accounts-db";
 import { t } from "i18next";
-import React, { useId, useMemo, useRef, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import { collectionInitial } from "./collection-initial";
 import { CollectionContextMenu } from "./CollectionContextMenu";
 import { CollectionFilterMenu } from "./CollectionFilters";
@@ -145,38 +145,33 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
         null,
     );
     const filterActive = filterCollectionIDs.length > 0;
+    const currentUserID = savedLocalUser()?.id;
     const searchInputRef = useRef<HTMLInputElement>(null);
     const [query, setQuery] = useState("");
-    const currentUserID = savedLocalUser()?.id;
-
     const normalizedQuery = query.trim().toLowerCase();
-    const filtered = useMemo(
-        () =>
-            collections.filter(
-                (c) =>
-                    !isUncategorizedCollection(c) &&
-                    c.name.toLowerCase().includes(normalizedQuery),
-            ),
-        [collections, normalizedQuery],
-    );
+    const matchesQuery = (label: string) =>
+        label.toLowerCase().includes(normalizedQuery);
 
     const handleSelect = (collectionID: number) => {
         onSelectCollection(collectionID);
         if (mobile) onClose();
     };
 
-    const uncategorized = collections.find(isUncategorizedCollection);
+    const isShortcut = (collection: LockerCollection) =>
+        isImportantCollection(collection) ||
+        isUncategorizedCollection(collection);
+    const listed = collections.filter(
+        (c) => !isShortcut(c) && matchesQuery(c.name),
+    );
     const shortcuts = [
-        ...(uncategorized
-            ? [
-                  {
-                      key: "uncategorized",
-                      label: uncategorized.name,
-                      active: uncategorized.id == selectedCollectionID,
-                      onClick: () => handleSelect(uncategorized.id),
-                  },
-              ]
-            : []),
+        ...collections
+            .filter(isShortcut)
+            .map((collection) => ({
+                key: `collection-${collection.id}`,
+                label: collection.name,
+                active: collection.id == selectedCollectionID,
+                onClick: () => handleSelect(collection.id),
+            })),
         ...(onSelectTrash
             ? [
                   {
@@ -190,26 +185,22 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                   },
               ]
             : []),
-    ].filter(({ label }) => label.toLowerCase().includes(normalizedQuery));
+    ].filter(({ label }) => matchesQuery(label));
 
     return (
         <Stack
             component="nav"
             aria-labelledby={titleID}
-            onKeyDown={(event) => {
-                if (event.key == "Escape" && query) {
-                    event.stopPropagation();
-                    setQuery("");
-                }
-            }}
             sx={(theme) => ({
                 "--panel-surface": "#FFFFFF",
                 "--panel-hover":
                     "color-mix(in srgb, var(--mui-palette-text-base) 8%, var(--panel-surface))",
+                "--panel-row-hover":
+                    "color-mix(in srgb, var(--mui-palette-text-base) 4%, transparent)",
                 height: "100%",
                 minHeight: 0,
                 px: mobile ? "12px" : "16px",
-                pt: mobile ? "14px" : "3px",
+                pt: mobile ? "14px" : "13px",
                 pb: mobile ? "14px" : 0,
                 gap: "16px",
                 borderLeft: mobile ? 0 : "2.5px solid",
@@ -308,7 +299,6 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                     gap: "10px",
                     px: "16px",
                     borderRadius: "12px",
-                    bgcolor: "var(--panel-surface)",
                     border: "1px solid",
                     borderColor: "stroke.faint",
                     "&:focus-within": {
@@ -328,10 +318,16 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                 <InputBase
                     inputRef={searchInputRef}
                     fullWidth
-                    placeholder={t("searchHint")}
-                    inputProps={{ "aria-label": t("searchHint") }}
+                    placeholder={t("searchCollections")}
+                    inputProps={{ "aria-label": t("searchCollections") }}
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                        if (event.key == "Escape" && query) {
+                            event.stopPropagation();
+                            setQuery("");
+                        }
+                    }}
                     sx={{
                         fontSize: mobile ? 13 : 14,
                         fontWeight: 500,
@@ -350,7 +346,14 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                             setQuery("");
                             searchInputRef.current?.focus();
                         }}
-                        sx={{ color: "text.muted" }}
+                        sx={{
+                            "&&": {
+                                width: 28,
+                                height: 28,
+                                bgcolor: "transparent",
+                            },
+                            color: "text.muted",
+                        }}
                     >
                         <HugeiconsIcon icon={Cancel01Icon} size={16} />
                     </IconButton>
@@ -377,18 +380,18 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                     pb: 2,
                 }}
             >
-                {filtered.length == 0 && shortcuts.length == 0 ? (
+                {listed.length == 0 && shortcuts.length == 0 ? (
                     <Typography
                         role="status"
                         variant="small"
                         sx={{ color: "text.muted", textAlign: "center", py: 4 }}
                     >
-                        {query.trim()
+                        {normalizedQuery
                             ? t("searchEmptyTitle")
                             : t("noCollections")}
                     </Typography>
                 ) : (
-                    filtered.map((collection) => (
+                    listed.map((collection) => (
                         <CollectionRow
                             key={collection.id}
                             collection={collection}
@@ -422,7 +425,7 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                         />
                     ))
                 )}
-                {filtered.length > 0 && shortcuts.length > 0 && (
+                {listed.length > 0 && shortcuts.length > 0 && (
                     <Divider
                         sx={{
                             flexShrink: 0,
@@ -440,11 +443,40 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
                         aria-current={active ? "true" : undefined}
                         onClick={onClick}
                         sx={(theme) => ({
-                            ...rowButtonSx(theme, mobile),
-                            pr: "16px",
+                            display: "flex",
+                            flexShrink: 0,
+                            justifyContent: "flex-start",
+                            width: "100%",
+                            height: mobile ? 44 : 48,
+                            px: "16px",
+                            borderRadius: "12px",
+                            color: "text.base",
+                            textAlign: "left",
+                            '&[aria-current="true"]': {
+                                bgcolor: "var(--panel-surface)",
+                            },
+                            '&:hover:not([aria-current="true"])': {
+                                bgcolor: "var(--panel-row-hover)",
+                            },
+                            "&.Mui-focusVisible": {
+                                outline: "2px solid",
+                                outlineColor: theme.vars.palette.stroke.base,
+                                outlineOffset: -2,
+                            },
                         })}
                     >
-                        <Typography noWrap sx={rowLabelSx(mobile)}>
+                        <Typography
+                            noWrap
+                            sx={{
+                                flex: 1,
+                                minWidth: 0,
+                                fontFamily:
+                                    '"Inter Variable", Inter, sans-serif',
+                                fontSize: mobile ? 13 : 14,
+                                fontWeight: 500,
+                                lineHeight: "20px",
+                            }}
+                        >
                             {label}
                         </Typography>
                     </ButtonBase>
@@ -453,35 +485,6 @@ const PanelContent: React.FC<CollectionsPanelProps & { mobile: boolean }> = ({
         </Stack>
     );
 };
-
-const rowButtonSx = (theme: Theme, mobile: boolean) => ({
-    display: "flex",
-    flexShrink: 0,
-    justifyContent: "flex-start",
-    gap: "12px",
-    width: "100%",
-    height: mobile ? 44 : 48,
-    pl: "16px",
-    borderRadius: "12px",
-    color: "text.base",
-    textAlign: "left",
-    '&[aria-current="true"]': { bgcolor: "var(--panel-surface)" },
-    "&:hover": { bgcolor: "var(--panel-hover)" },
-    "&.Mui-focusVisible": {
-        outline: "2px solid",
-        outlineColor: theme.vars.palette.stroke.base,
-        outlineOffset: -2,
-    },
-});
-
-const rowLabelSx = (mobile: boolean) => ({
-    flex: 1,
-    minWidth: 0,
-    fontFamily: '"Inter Variable", Inter, sans-serif',
-    fontSize: mobile ? 13 : 14,
-    fontWeight: 500,
-    lineHeight: "20px",
-});
 
 const CollectionRow: React.FC<{
     collection: LockerCollection;
@@ -537,7 +540,9 @@ const CollectionRow: React.FC<{
                     '&[aria-current="true"]': {
                         bgcolor: "var(--panel-surface)",
                     },
-                    "&:hover": { bgcolor: "var(--panel-hover)" },
+                    '&:hover:not([aria-current="true"])': {
+                        bgcolor: "var(--panel-row-hover)",
+                    },
                     "&.Mui-focusVisible": {
                         outline: "2px solid",
                         outlineColor: theme.vars.palette.stroke.base,

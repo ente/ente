@@ -145,6 +145,10 @@ export const sortLockerCollections = (collections: LockerCollection[]) =>
     [...collections].sort((a, b) => {
         if (isImportantCollection(a) && !isImportantCollection(b)) return -1;
         if (!isImportantCollection(a) && isImportantCollection(b)) return 1;
+        if (isUncategorizedCollection(a) && !isUncategorizedCollection(b))
+            return -1;
+        if (!isUncategorizedCollection(a) && isUncategorizedCollection(b))
+            return 1;
         const aHasItems = a.items.length > 0;
         const bHasItems = b.items.length > 0;
         if (aHasItems && !bHasItems) return -1;

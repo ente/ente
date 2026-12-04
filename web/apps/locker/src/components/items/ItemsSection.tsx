@@ -1,5 +1,4 @@
 import { ItemCard } from "@/components/items/ItemCard";
-import { lockerGridMaxWidth } from "@/styles/tokens";
 import type { LockerItem } from "@/types";
 import { canShareLockerFileLink, isLockerItemOwner } from "@/types";
 import { Box } from "@mui/material";
@@ -21,7 +20,6 @@ export const ItemsSection: React.FC<{
     onToggleItemSelection?: (item: LockerItem) => void;
     onStartSelection?: (item: LockerItem) => void;
     emptyState: React.ReactNode;
-    activeItemID?: number | null;
 }> = ({
     items,
     isTrashView,
@@ -37,16 +35,15 @@ export const ItemsSection: React.FC<{
     onToggleItemSelection,
     onStartSelection,
     emptyState,
-    activeItemID,
 }) =>
     items.length > 0 ? (
         <Box
             sx={{
-                maxWidth: lockerGridMaxWidth,
-                mx: "auto",
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-                gap: 1.25,
+                "--gap": { xs: "10px", sm: "12px" },
+                gridTemplateColumns:
+                    "repeat(auto-fill, minmax(min(100%, max(280px, (100% - 3 * var(--gap)) / 4)), 1fr))",
+                gap: "var(--gap)",
             }}
         >
             {items.map((item) => {
@@ -60,7 +57,6 @@ export const ItemsSection: React.FC<{
                         item={item}
                         isTrashView={isTrashView}
                         isIncomingShared={!isOwnedByCurrentUser}
-                        active={item.id === activeItemID}
                         onClick={() => onSelectItem(item)}
                         onEdit={
                             onEditItem && isOwnedByCurrentUser
@@ -103,5 +99,5 @@ export const ItemsSection: React.FC<{
             })}
         </Box>
     ) : (
-        <Box sx={{ maxWidth: lockerGridMaxWidth }}>{emptyState}</Box>
+        <Box>{emptyState}</Box>
     );

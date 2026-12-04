@@ -65,8 +65,6 @@ export const lockerColorSx = (
 
 export const lockerContentMaxWidth = 700;
 
-export const lockerGridMaxWidth = 1400;
-
 export const lockerTextBodySx = {
     fontSize: "14px",
     lineHeight: "20px",

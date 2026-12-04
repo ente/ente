@@ -12,13 +12,12 @@ import { LockerConfirmDialog } from "@/components/ui/LockerConfirmDialog";
 import { downloadLockerFile } from "@/services/download";
 import {
     lockerColorSx,
-    lockerGridMaxWidth,
     lockerIslandSx,
     lockerTextDisplay2Sx,
     lockerTextLargeSx,
     lockerTextMiniSx,
 } from "@/styles/tokens";
-import type { LockerCollection, LockerItem } from "@/types";
+import type { LockerCollection, LockerItem, LockerItemType } from "@/types";
 import {
     canEditCollection,
     canLeaveCollection,
@@ -40,15 +39,22 @@ import {
     Stack,
     Tooltip,
     Typography,
-    useMediaQuery,
-    type Theme,
 } from "@mui/material";
 import { savedLocalUser } from "ente-accounts/services/accounts-db";
 import log from "ente-base/log";
 import { t } from "i18next";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { typeDisplayName } from "../create-item/item-form-fields-utils";
 import { useFileLink } from "./use-file-link";
 import { useItemSelection } from "./use-item-selection";
+
+const homeItemTypeOrder: LockerItemType[] = [
+    "file",
+    "note",
+    "accountCredential",
+    "emergencyContact",
+    "physicalRecord",
+];
 
 const uniqueCollectionsByID = (collections: LockerCollection[]) => {
     const seen = new Set<number>();
@@ -88,9 +94,9 @@ interface ItemListProps {
     openItemID?: number | null;
     onOpenItemHandled?: () => void;
     onNavigateBack?: () => void;
+    onSelectTrash?: () => void;
     collectionsPanelOpen?: boolean;
     onCloseCollectionsPanel?: () => void;
-    onSelectTrash?: () => void;
 }
 
 export const ItemList: React.FC<ItemListProps> = ({
@@ -114,11 +120,10 @@ export const ItemList: React.FC<ItemListProps> = ({
     openItemID,
     onOpenItemHandled,
     onNavigateBack,
+    onSelectTrash,
     collectionsPanelOpen = false,
     onCloseCollectionsPanel,
-    onSelectTrash,
 }) => {
-    const isWide = useMediaQuery((theme: Theme) => theme.breakpoints.up("md"));
     const currentUserID = savedLocalUser()?.id;
     const [selectedItemID, setSelectedItemID] = useState<number | null>(null);
     const [restoreItemID, setRestoreItemID] = useState<number | null>(null);
@@ -245,6 +250,10 @@ export const ItemList: React.FC<ItemListProps> = ({
     }, [allItems, isTrashView, selectedCollection, trashItems]);
 
     useEffect(() => {
+        setSelectedItemID(null);
+    }, [isTrashView, isCollectionsView, selectedCollectionID]);
+
+    useEffect(() => {
         if (openItemID == null) return;
         setSelectedItemID(openItemID);
         onOpenItemHandled?.();
@@ -270,20 +279,28 @@ export const ItemList: React.FC<ItemListProps> = ({
             ),
         );
     }, [homeSelectedCollectionIDs, isHomeView, sortedItems]);
-    const showHomeCollections =
-        isHomeView && homeSelectedCollectionIDs.length === 0;
+    const homeItemGroups = useMemo(
+        () =>
+            homeItemTypeOrder.flatMap((type) => {
+                const items = homeFilteredItems.filter(
+                    (item) => item.type === type,
+                );
+                return items.length > 0 ? [{ type, items }] : [];
+            }),
+        [homeFilteredItems],
+    );
     const visibleItems = useMemo(() => {
-        if (isCollectionsView || showHomeCollections) {
+        if (isCollectionsView) {
             return [];
         }
         return isHomeView ? homeFilteredItems : sortedItems;
-    }, [
-        homeFilteredItems,
-        isCollectionsView,
-        isHomeView,
-        showHomeCollections,
-        sortedItems,
-    ]);
+    }, [homeFilteredItems, isCollectionsView, isHomeView, sortedItems]);
+    useEffect(() => {
+        if (isCollectionsView || !selectedItem) return;
+        if (!visibleItems.some((item) => item.id == selectedItem.id)) {
+            setSelectedItemID(null);
+        }
+    }, [isCollectionsView, selectedItem, visibleItems]);
     const closeItemDetail = useCallback(() => setSelectedItemID(null), []);
     const clearBulkDownloadProgress = useCallback(
         () => setBulkDownloadProgress(null),
@@ -420,9 +437,6 @@ export const ItemList: React.FC<ItemListProps> = ({
     React.useEffect(() => {
         if (!isHomeView) setHomeSelectedCollectionIDs([]);
     }, [isHomeView]);
-    const showsItemList = !showHomeCollections && !isCollectionsView;
-    const isSplit = isWide && selectedItem !== null && showsItemList;
-    const isDetailOnly = isWide && selectedItem !== null && !showsItemList;
     const createCollectionAction = onCreateCollection ? (
         <Tooltip title={t("createCollectionButton")}>
             <IconButton
@@ -454,16 +468,6 @@ export const ItemList: React.FC<ItemListProps> = ({
             </IconButton>
         </Tooltip>
     ) : undefined;
-    const collectionGrid = (
-        <CollectionGrid
-            collections={displayCollections}
-            onSelectCollection={onSelectCollection}
-            onShareCollection={onShareCollection}
-            onLeaveCollection={onLeaveCollection}
-            onRequestRenameCollection={setRenameCollection}
-            onDeleteCollection={onDeleteCollection}
-        />
-    );
 
     return (
         <Stack
@@ -471,13 +475,14 @@ export const ItemList: React.FC<ItemListProps> = ({
             sx={{ flex: 1, minHeight: 0, overflow: "hidden", height: "100%" }}
         >
             <CollectionsPanel
-                open={
-                    collectionsPanelOpen && !(isWide && selectedItem !== null)
-                }
+                open={collectionsPanelOpen}
                 onClose={() => onCloseCollectionsPanel?.()}
                 collections={displayCollections}
                 selectedCollectionID={selectedCollectionID}
-                onSelectCollection={onSelectCollection}
+                onSelectCollection={(collectionID) => {
+                    setSelectedItemID(null);
+                    onSelectCollection(collectionID);
+                }}
                 onCreateCollection={
                     onCreateCollection
                         ? () => setCreateCollectionOpen(true)
@@ -494,19 +499,22 @@ export const ItemList: React.FC<ItemListProps> = ({
                 }}
                 onClearFilter={clearHomeCollectionSelection}
                 trashActive={isTrashView}
-                onSelectTrash={onSelectTrash}
+                onSelectTrash={
+                    onSelectTrash &&
+                    (() => {
+                        setSelectedItemID(null);
+                        onSelectTrash();
+                    })
+                }
             />
             <Stack
                 sx={(theme) => ({
-                    display: isDetailOnly ? "none" : "flex",
-                    flex: isSplit ? "0 0 360px" : 1,
-                    mr: isSplit ? "11px" : 0,
+                    flex: 1,
                     minWidth: 0,
                     minHeight: 0,
                     overflow: "hidden",
-                    ...(isSplit
-                        ? {}
-                        : { borderRadius: "20px", ...lockerIslandSx(theme) }),
+                    borderRadius: "20px",
+                    ...lockerIslandSx(theme),
                 })}
             >
                 <Box
@@ -536,8 +544,8 @@ export const ItemList: React.FC<ItemListProps> = ({
                 >
                     <Box
                         sx={(theme) => ({
-                            px: isSplit ? 0 : { xs: 2, sm: 3 },
-                            pt: isSplit ? 0 : { xs: 2, sm: 3 },
+                            px: { xs: 2, sm: 3 },
+                            pt: isHomeView ? "16px" : { xs: 2, sm: 3 },
                             pb: isTrashView
                                 ? 3
                                 : "calc(env(safe-area-inset-bottom) + 120px)",
@@ -546,28 +554,9 @@ export const ItemList: React.FC<ItemListProps> = ({
                             }),
                         })}
                     >
-                        {showHomeCollections && (
-                            <>
-                                <SectionHeader
-                                    title={t("collections")}
-                                    action={createCollectionAction}
-                                />
-                                {displayCollections.length > 0 ? (
-                                    collectionGrid
-                                ) : (
-                                    <EmptyState
-                                        title={t("homeLockerEmptyTitle")}
-                                        subtitle={t("homeLockerEmptySubtitle")}
-                                    />
-                                )}
-                            </>
-                        )}
-                        {isHomeView && !showHomeCollections && (
-                            <>
+                        {isHomeView &&
+                            (homeItemGroups.length == 0 ? (
                                 <ItemsSection
-                                    activeItemID={
-                                        isSplit ? selectedItemID : null
-                                    }
                                     items={homeFilteredItems}
                                     isTrashView={false}
                                     onEditItem={onEditItem}
@@ -618,8 +607,86 @@ export const ItemList: React.FC<ItemListProps> = ({
                                         />
                                     }
                                 />
-                            </>
-                        )}
+                            ) : (
+                                homeItemGroups.map((group) => (
+                                    <Box
+                                        key={group.type}
+                                        component="section"
+                                        sx={{ mb: 4 }}
+                                    >
+                                        <Typography
+                                            component="h2"
+                                            sx={{
+                                                mb: 1.5,
+                                                fontSize: 18,
+                                                lineHeight: "32px",
+                                                fontWeight: 600,
+                                            }}
+                                        >
+                                            {typeDisplayName(group.type)}
+                                        </Typography>
+                                        <ItemsSection
+                                            items={group.items}
+                                            isTrashView={false}
+                                            onEditItem={onEditItem}
+                                            onDeleteItem={onDeleteItem}
+                                            onPermanentlyDelete={
+                                                onPermanentlyDelete
+                                            }
+                                            onRequestRestore={(item) => {
+                                                setRestoreItemID(item.id);
+                                            }}
+                                            onSelectItem={(item) =>
+                                                setSelectedItemID(item.id)
+                                            }
+                                            currentUserID={currentUserID}
+                                            onShareLink={openFileLinkDialog}
+                                            selectionMode={selectionMode}
+                                            selectedItemIDSet={
+                                                selectedItemIDSet
+                                            }
+                                            onToggleItemSelection={
+                                                toggleItemSelection
+                                            }
+                                            onStartSelection={
+                                                canBulkSelectVisibleItems
+                                                    ? startSelectionModeForItem
+                                                    : undefined
+                                            }
+                                            emptyState={
+                                                <EmptyState
+                                                    image={
+                                                        homeSelectedCollectionIDs.length >
+                                                        0
+                                                            ? {
+                                                                  src: "/images/no-results.svg",
+                                                              }
+                                                            : undefined
+                                                    }
+                                                    title={
+                                                        homeSelectedCollectionIDs.length >
+                                                        0
+                                                            ? t("noResults")
+                                                            : t(
+                                                                  "homeLockerEmptyTitle",
+                                                              )
+                                                    }
+                                                    subtitle={
+                                                        homeSelectedCollectionIDs.length >
+                                                        0
+                                                            ? t(
+                                                                  "noItemsMatchSelectedFilters",
+                                                              )
+                                                            : t(
+                                                                  "homeLockerEmptySubtitle",
+                                                              )
+                                                    }
+                                                />
+                                            }
+                                        />
+                                    </Box>
+                                ))
+                            ))}
 
                         {!isHomeView && isCollectionsView && (
                             <>
@@ -806,9 +873,6 @@ export const ItemList: React.FC<ItemListProps> = ({
                                 />
 
                                 <ItemsSection
-                                    activeItemID={
-                                        isSplit ? selectedItemID : null
-                                    }
                                     items={sortedItems}
                                     isTrashView={isTrashView}
                                     onEditItem={onEditItem}
@@ -878,7 +942,6 @@ export const ItemList: React.FC<ItemListProps> = ({
             )}
 
             <ItemDetailView
-                variant={isSplit || isDetailOnly ? "panel" : "dialog"}
                 item={selectedItem}
                 collectionNames={selectedItemCollectionNames}
                 onClose={() => setSelectedItemID(null)}
@@ -984,14 +1047,7 @@ const SectionHeader: React.FC<{
     onBack ? (
         <Stack
             direction="row"
-            sx={{
-                alignItems: "center",
-                gap: 1.5,
-                maxWidth: lockerGridMaxWidth,
-                mx: "auto",
-                mt: 1,
-                mb: 2.25,
-            }}
+            sx={{ alignItems: "center", gap: 1.5, mt: 1, mb: 2.25 }}
         >
             <IconButton
                 aria-label="Back"
@@ -1043,8 +1099,6 @@ const SectionHeader: React.FC<{
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 2,
-                maxWidth: lockerGridMaxWidth,
-                mx: "auto",
                 mt: 1,
                 mb: 2.25,
             }}

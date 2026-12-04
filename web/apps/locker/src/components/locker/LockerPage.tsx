@@ -38,7 +38,14 @@ export const LockerPage: React.FC = () => {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
     const [openItemID, setOpenItemID] = useState<number | null>(null);
-    const [collectionsPanelOpen, setCollectionsPanelOpen] = useState(false);
+    const [pendingOpenItemID, setPendingOpenItemID] = useState<number | null>(
+        null,
+    );
+    const [collectionsPanelOpen, setCollectionsPanelOpen] = useState(
+        () =>
+            typeof window != "undefined" &&
+            window.matchMedia("(min-width: 900px)").matches,
+    );
 
     useEffect(() => {
         if (sidebarOpen) return;
@@ -60,6 +67,7 @@ export const LockerPage: React.FC = () => {
     const {
         handleNavigateBack,
         handleSelectCollection,
+        handleSelectCollections,
         handleSelectTrash,
         isCollectionRoutePending,
         isCollectionsView,
@@ -172,13 +180,10 @@ export const LockerPage: React.FC = () => {
         trashLastUpdatedAt,
     });
 
-    const activeSection: LockerRailSection = isTrashView
-        ? "trash"
-        : collectionsPanelOpen ||
-            isCollectionsView ||
-            selectedCollectionID !== null
-          ? "collections"
-          : "home";
+    const activeSection: LockerRailSection =
+        isTrashView || isCollectionsView || selectedCollectionID !== null
+            ? "collections"
+            : "home";
 
     const handleSelectSection = (section: LockerRailSection) => {
         switch (section) {
@@ -187,14 +192,32 @@ export const LockerPage: React.FC = () => {
                 navigateHome();
                 break;
             case "collections":
-                setCollectionsPanelOpen((open) => !open);
-                break;
-            case "trash":
-                setCollectionsPanelOpen(false);
-                handleSelectTrash();
+                if (isCollectionsView) {
+                    setCollectionsPanelOpen((open) => !open);
+                } else {
+                    setCollectionsPanelOpen(true);
+                    handleSelectCollections();
+                }
                 break;
         }
     };
+
+    useEffect(() => {
+        if (
+            pendingOpenItemID === null ||
+            isTrashView ||
+            isCollectionsView ||
+            selectedCollectionID !== null
+        )
+            return;
+        setOpenItemID(pendingOpenItemID);
+        setPendingOpenItemID(null);
+    }, [
+        pendingOpenItemID,
+        isTrashView,
+        isCollectionsView,
+        selectedCollectionID,
+    ]);
 
     const sharedCollection =
         shareCollectionID === null
@@ -215,7 +238,6 @@ export const LockerPage: React.FC = () => {
                 activeSection={activeSection}
                 onSelectSection={handleSelectSection}
                 onOpenSettings={() => setSidebarOpen(true)}
-                onOpenSearch={() => setSearchOpen(true)}
             >
                 <Box
                     sx={(theme) => ({
@@ -307,7 +329,19 @@ export const LockerPage: React.FC = () => {
                 open={searchOpen}
                 onClose={() => setSearchOpen(false)}
                 collections={collections}
-                onSelectItem={(item) => setOpenItemID(item.id)}
+                onSelectItem={(item) => {
+                    const inCurrentView =
+                        !isTrashView &&
+                        !isCollectionsView &&
+                        (selectedCollectionID === null ||
+                            item.collectionIDs.includes(selectedCollectionID));
+                    if (inCurrentView) {
+                        setOpenItemID(item.id);
+                    } else {
+                        setPendingOpenItemID(item.id);
+                        navigateHome();
+                    }
+                }}
                 onSelectCollection={handleSelectCollection}
             />
             <LockerSidebar
