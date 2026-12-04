@@ -19,13 +19,6 @@ class WatchState {
     this.vaultEpoch,
   });
 
-  factory WatchState.fromMap(Map<Object?, Object?> value) => WatchState(
-    phase: WatchPhase.values.byName(value['phase']! as String),
-    enrollmentID: value['enrollmentID'] as String?,
-    requestID: value['requestID'] as String?,
-    vaultEpoch: value['vaultEpoch'] as String?,
-  );
-
   final WatchPhase phase;
   final String? enrollmentID;
   final String? requestID;

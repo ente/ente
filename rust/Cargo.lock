@@ -2414,6 +2414,7 @@ dependencies = [
  "cbc 0.2.1",
  "ente-core",
  "ente-test-support",
+ "flate2",
  "hex",
  "hmac 0.13.0",
  "pbkdf2",
@@ -2446,6 +2447,16 @@ name = "ente-auth-wasm"
 version = "0.0.0"
 dependencies = [
  "ente-wasm-lib",
+]
+
+[[package]]
+name = "ente-auth-watch-uniffi"
+version = "0.0.0"
+dependencies = [
+ "ente-auth",
+ "thiserror 2.0.21",
+ "uniffi",
+ "zeroize",
 ]
 
 [[package]]

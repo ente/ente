@@ -10,4 +10,5 @@ Pod::Spec.new do |s|
   s.platforms = { :ios => '15.0', :watchos => '10.0' }
   s.swift_version = '6.0'
   s.static_framework = true
+  s.watchos.dependency 'ente_auth_watch_uniffi'
 end

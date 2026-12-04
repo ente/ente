@@ -1,18 +1,14 @@
 import Foundation
 
-struct SnapshotFile: Sendable {
+struct DeviceFile {
   let url: URL
 
-  func read() throws -> Envelope? {
-    do {
-      return try Envelope.decode(Data(contentsOf: url))
-    } catch CocoaError.fileReadNoSuchFile {
-      return nil
-    }
+  func read() throws -> Data? {
+    do { return try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return nil }
   }
 
-  func write(_ envelope: Envelope) throws {
-    try writeDeviceFile(envelope.data, to: url)
+  func write(_ data: Data) throws {
+    try writeDeviceFile(data, to: url)
   }
 
   func remove() throws {
