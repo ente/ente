@@ -1,11 +1,13 @@
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::io::Read;
+use std::io::{Read, Write};
 
 use ente_core::crypto::{self, Header, Key, blob};
 use ente_core::{Session, b64, http};
+use flate2::Compression;
 use flate2::read::MultiGzDecoder;
+use flate2::write::GzEncoder;
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -22,7 +24,7 @@ pub const FETCH_LIMIT: usize = 200;
 const DATA_TYPE: &str = "mldata";
 const DIFF_PAGE_SIZE: usize = 5000;
 const FETCH_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_DATA_BYTES: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_DATA_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PART_VALUES: usize = 100_000;
 const DEFAULT_BLUR: f64 = 10_000.0;
 const NO_FACE_DETECTION: &str =
@@ -36,6 +38,8 @@ pub enum Error {
     Crypto(#[from] crypto::Error),
     #[error(transparent)]
     Base64(#[from] b64::DecodeError),
+    #[error("ML data could not be compressed: {0}")]
+    Compress(std::io::Error),
     #[error("ML data could not be decompressed: {0}")]
     Decompress(std::io::Error),
     #[error("ML data is larger than {MAX_DATA_BYTES} bytes")]
@@ -116,6 +120,27 @@ pub async fn fetch(session: &Session, file_ids: &[i64]) -> Result<Fetched> {
         return Ok(Fetched::default());
     }
     Ok(http::retry(|| request(session, &file_ids)).await?)
+}
+
+pub async fn put(session: &Session, file_id: i64, key: &Key, json: &[u8]) -> Result<()> {
+    if json.len() > MAX_DATA_BYTES {
+        return Err(Error::TooLarge);
+    }
+    let sealed = Sealed::seal(file_id, key, json)?;
+    session
+        .api
+        .put("/files/data")
+        .json(&json!({
+            "fileID": sealed.file_id,
+            "type": DATA_TYPE,
+            "encryptedData": sealed.encrypted_data,
+            "decryptionHeader": sealed.decryption_header,
+        }))
+        .send()
+        .await?
+        .error_for_code()
+        .await?;
+    Ok(())
 }
 
 fn distinct_ids(file_ids: impl IntoIterator<Item = i64>) -> Result<Vec<i64>> {
@@ -322,7 +347,18 @@ impl Sealed {
         MlData::from_json(self.file_id, &self.open_json(key)?)
     }
 
-    fn open_json(&self, key: &Key) -> Result<Vec<u8>> {
+    fn seal(file_id: i64, key: &Key, json: &[u8]) -> Result<Self> {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(json).map_err(Error::Compress)?;
+        let encrypted = blob::encrypt(&encoder.finish().map_err(Error::Compress)?, key)?;
+        Ok(Self {
+            file_id,
+            encrypted_data: b64::encode(&encrypted.encrypted_data),
+            decryption_header: b64::encode(encrypted.decryption_header.as_bytes()),
+        })
+    }
+
+    pub(crate) fn open_json(&self, key: &Key) -> Result<Vec<u8>> {
         let compressed = blob::decrypt(
             &b64::decode(&self.encrypted_data)?,
             &Header::try_from_slice(&b64::decode(&self.decryption_header)?)?,
@@ -669,14 +705,12 @@ fn clip_embedding(file_id: i64, clip: &Value) -> Option<ClipEmbedding> {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::io::Write;
+pub(crate) mod tests {
+    use std::sync::{Arc, Mutex};
 
     use ente_core::crypto::SecretKey;
     use ente_core::http::{ApiConfig, Auth};
-    use flate2::Compression;
-    use flate2::write::GzEncoder;
-    use mockito::{Matcher, Server};
+    use mockito::{Matcher, Mock, Server};
 
     use super::*;
 
@@ -1134,7 +1168,7 @@ mod tests {
         ));
     }
 
-    fn session(origin: String) -> Session {
+    pub(crate) fn session(origin: String) -> Session {
         Session::new(
             ApiConfig {
                 origin,
@@ -1158,6 +1192,65 @@ mod tests {
             "encryptedData": sealed.encrypted_data,
             "decryptionHeader": sealed.decryption_header,
         })
+    }
+
+    pub(crate) async fn mock_put(
+        server: &mut Server,
+        file_id: i64,
+        hits: usize,
+    ) -> (Mock, Arc<Mutex<Vec<u8>>>) {
+        let body = Arc::new(Mutex::new(Vec::new()));
+        let captured = Arc::clone(&body);
+        let mock = server
+            .mock("PUT", "/files/data")
+            .match_body(Matcher::PartialJson(
+                json!({"fileID": file_id, "type": "mldata"}),
+            ))
+            .with_body_from_request(move |request| {
+                *captured.lock().unwrap() = request.body().unwrap().clone();
+                Vec::new()
+            })
+            .expect(hits)
+            .create_async()
+            .await;
+        (mock, body)
+    }
+
+    pub(crate) fn uploaded(body: &Mutex<Vec<u8>>) -> Sealed {
+        serde_json::from_slice(&body.lock().unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn put_uploads_the_json_sealed_with_the_file_key() {
+        let mut server = Server::new_async().await;
+        let session = session(server.url());
+        let key = Key::generate();
+        let (upload, body) = mock_put(&mut server, 7, 1).await;
+        let json = br#"{"clip":{"version":1}}"#;
+
+        put(&session, 7, &key, json).await.unwrap();
+
+        upload.assert_async().await;
+        let sealed = uploaded(&body);
+        assert_eq!(sealed.file_id, 7);
+        assert_eq!(sealed.open_json(&key).unwrap(), json);
+        assert!(sealed.open_json(&Key::generate()).is_err());
+    }
+
+    #[tokio::test]
+    async fn put_refuses_json_that_hydration_would_reject_as_too_large() {
+        let mut server = Server::new_async().await;
+        let session = session(server.url());
+        let key = Key::generate();
+        let (upload, _) = mock_put(&mut server, 7, 1).await;
+
+        put(&session, 7, &key, &vec![b' '; MAX_DATA_BYTES])
+            .await
+            .unwrap();
+        let refused = put(&session, 7, &key, &vec![b' '; MAX_DATA_BYTES + 1]).await;
+
+        assert!(matches!(refused, Err(Error::TooLarge)));
+        upload.assert_async().await;
     }
 
     #[tokio::test]
@@ -1222,7 +1315,7 @@ mod tests {
         fetch.assert_async().await;
     }
 
-    fn temporary_store() -> (tempfile::TempDir, MlStore) {
+    pub(crate) fn temporary_store() -> (tempfile::TempDir, MlStore) {
         let directory = tempfile::tempdir().unwrap();
         let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
         (directory, store)

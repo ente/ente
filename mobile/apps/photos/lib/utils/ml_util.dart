@@ -1,4 +1,3 @@
-import "dart:convert" show jsonDecode, utf8;
 import "dart:io" show File, Platform;
 import "dart:math" as math show min;
 import "dart:typed_data" show Uint8List;
@@ -16,7 +15,6 @@ import "package:photos/events/local_photos_updated_event.dart";
 import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
-import "package:photos/models/ml/face/dimension.dart";
 import "package:photos/models/ml/ml_typedefs.dart";
 import "package:photos/models/ml/ml_versions.dart";
 import "package:photos/module/download/file.dart";
@@ -59,7 +57,7 @@ class FileMLInstruction {
   bool shouldRunFaces;
   bool shouldRunClip;
   bool shouldRunPets;
-  FileDataEntity? existingRemoteFileML;
+  Uint8List? existingRemoteMLJson;
   bool remoteMLStateKnown = false;
 
   FileMLInstruction({
@@ -666,13 +664,7 @@ Future<List<FileMLInstruction>> hydrateRemoteMLDataForInstructions(
         instruction.remoteMLStateKnown = true;
         if (storedFaces) instruction.shouldRunFaces = false;
         if (storedClip) instruction.shouldRunClip = false;
-        if (json != null) {
-          instruction.existingRemoteFileML = FileDataEntity(
-            file.fileId,
-            jsonDecode(utf8.decode(json)) as Map<String, dynamic>,
-            DataType.mlData,
-          );
-        }
+        if (json != null) instruction.existingRemoteMLJson = json;
       case rust_db.Hydration_Absent():
         absent++;
         instruction.remoteMLStateKnown = true;
@@ -781,9 +773,9 @@ Future<MLResult> analyzeImageRust({
     await rust_ml.setMlExecutionConfig(enableWebgpu: enableWebGpu);
 
     final fileFormat = getExtension(imagePath);
-    rust_ml.AnalyzeImageResult rustResult;
+    rust_ml.MlAnalysis analysis;
     try {
-      rustResult = await rust_ml.analyzeImageRust(
+      analysis = await rust_ml.analyzeImageRust(
         req: rust_ml.AnalyzeImageRequest(
           fileId: enteFileID,
           imagePath: imagePath,
@@ -814,110 +806,12 @@ Future<MLResult> analyzeImageRust({
       rethrow;
     }
 
-    final result = MLResult.fromEnteFileID(
-      enteFileID,
-      remoteFlags:
-          mlIndexFlagRuntimeRust |
-          (rustResult.usedCoreml ? mlIndexFlagCoreML : 0) |
-          (rustResult.usedWebgpu ? mlIndexFlagWebGPU : 0),
-    );
-    result.decodedImageSize = Dimensions(
-      width: rustResult.decodedImageSize.width,
-      height: rustResult.decodedImageSize.height,
-    );
-
-    // Null means the pipeline did not run; an empty result would overwrite
-    // remote embeddings.
-    if (!runFaces) result.faces = null;
-
-    if (runFaces) {
-      final rustFaces = rustResult.faces ?? const <rust_ml.RustFaceResult>[];
-      result.faces = rustFaces
-          .map((face) {
-            final detection = FaceDetectionRelative(
-              score: face.detection.score,
-              box: face.detection.boxXyxy.toList(growable: false),
-              allKeypoints: face.detection.allKeypoints
-                  .map((point) => point.toList(growable: false))
-                  .toList(growable: false),
-            );
-            final alignment = AlignmentResult(
-              affineMatrix: face.alignment.affineMatrix
-                  .map((row) => row.toList(growable: false))
-                  .toList(growable: false),
-              center: face.alignment.center.toList(growable: false),
-              size: face.alignment.size,
-              rotation: face.alignment.rotation,
-            );
-            return FaceResult(
-              fileId: enteFileID,
-              faceId: face.faceId,
-              detection: detection,
-              blurValue: face.blurValue,
-              alignment: alignment,
-              embedding: face.embedding,
-            );
-          })
-          .toList(growable: false);
+    try {
+      return _mlResult(analysis, enteFileID: enteFileID, runPets: runPets);
+    } catch (_) {
+      analysis.dispose();
+      rethrow;
     }
-
-    if (runClip) {
-      final rustClip = rustResult.clip;
-      if (rustClip == null) {
-        throw Exception("RustMLMissingClipOutput: clip output was null");
-      }
-      result.clip = ClipResult(
-        fileID: enteFileID,
-        embedding: rustClip.embedding,
-      );
-    }
-
-    if (runPets) {
-      if (rustResult.petFaces != null) {
-        result.petFaces = rustResult.petFaces!
-            .map((face) {
-              final detection = FaceDetectionRelative(
-                score: face.detection.score,
-                box: face.detection.boxXyxy.toList(growable: false),
-                allKeypoints: face.detection.keypoints
-                    .map((point) => point.toList(growable: false))
-                    .toList(growable: false),
-              );
-              final alignment = AlignmentResult(
-                // Rust already aligned pet faces; no Dart matrix is needed.
-                affineMatrix: const [],
-                center: face.alignment.center.toList(growable: false),
-                size: face.alignment.cropSize,
-                rotation: face.alignment.angle,
-              );
-              return PetFaceResult(
-                fileId: enteFileID,
-                petFaceId: face.petFaceId,
-                detection: detection,
-                alignment: alignment,
-                species: face.species,
-                embedding: Embedding.from(face.faceEmbedding),
-              );
-            })
-            .toList(growable: false);
-      }
-
-      if (rustResult.petBodies != null) {
-        result.petBodies = rustResult.petBodies!
-            .map((body) {
-              return PetBodyResult(
-                boxXyxy: body.boxXyxy.toList(growable: false),
-                score: body.score,
-                cocoClass: body.cocoClass,
-                petBodyId: body.petBodyId,
-                embedding: Embedding.from(body.bodyEmbedding),
-              );
-            })
-            .toList(growable: false);
-      }
-    }
-
-    return result;
   } catch (e, s) {
     if (e is ModelDownloadNetworkException ||
         e is RustCorruptModelException ||
@@ -927,6 +821,72 @@ Future<MLResult> analyzeImageRust({
     _logger.severe("Could not analyze image with Rust pipeline", e, s);
     rethrow;
   }
+}
+
+MLResult _mlResult(
+  rust_ml.MlAnalysis analysis, {
+  required int enteFileID,
+  required bool runPets,
+}) {
+  final result = MLResult(
+    fileId: enteFileID,
+    analysis: analysis,
+    facesRan: analysis.facesRan(),
+    clipRan: analysis.clipRan(),
+    remoteFlags:
+        mlIndexFlagRuntimeRust |
+        (analysis.usedCoreml() ? mlIndexFlagCoreML : 0) |
+        (analysis.usedWebgpu() ? mlIndexFlagWebGPU : 0),
+  );
+
+  if (runPets) {
+    final petFaces = analysis.petFaces();
+    if (petFaces != null) {
+      result.petFaces = petFaces
+          .map((face) {
+            final detection = FaceDetectionRelative(
+              score: face.detection.score,
+              box: face.detection.boxXyxy.toList(growable: false),
+              allKeypoints: face.detection.keypoints
+                  .map((point) => point.toList(growable: false))
+                  .toList(growable: false),
+            );
+            final alignment = AlignmentResult(
+              // Rust already aligned pet faces; no Dart matrix is needed.
+              affineMatrix: const [],
+              center: face.alignment.center.toList(growable: false),
+              size: face.alignment.cropSize,
+              rotation: face.alignment.angle,
+            );
+            return PetFaceResult(
+              fileId: enteFileID,
+              petFaceId: face.petFaceId,
+              detection: detection,
+              alignment: alignment,
+              species: face.species,
+              embedding: Embedding.from(face.faceEmbedding),
+            );
+          })
+          .toList(growable: false);
+    }
+
+    final petBodies = analysis.petBodies();
+    if (petBodies != null) {
+      result.petBodies = petBodies
+          .map((body) {
+            return PetBodyResult(
+              boxXyxy: body.boxXyxy.toList(growable: false),
+              score: body.score,
+              cocoClass: body.cocoClass,
+              petBodyId: body.petBodyId,
+              embedding: Embedding.from(body.bodyEmbedding),
+            );
+          })
+          .toList(growable: false);
+    }
+  }
+
+  return result;
 }
 
 bool isExpectedMlSkipError(Object error) {

@@ -32,11 +32,6 @@ class FileDataEntity {
     }
   }
 
-  static FileDataEntity empty(int fileID, DataType type) {
-    final Map<String, dynamic> json = {};
-    return FileDataEntity(fileID, json, type);
-  }
-
   void putFace(RemoteFaceEmbedding faceEmbedding) {
     assert(type == DataType.mlData, 'Invalid type ${type.value}');
     remoteRawData[_faceKey] = faceEmbedding.toJson();
