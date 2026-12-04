@@ -51,6 +51,8 @@ pub struct RemotePerson {
 pub struct Person {
     pub name: String,
     pub hidden: bool,
+    pub hidden_from_memories: bool,
+    pub email: Option<String>,
     pub clusters: Vec<Cluster>,
     pub rejected_face_ids: Vec<String>,
     pub manually_assigned: Vec<i64>,
@@ -72,6 +74,8 @@ impl Person {
             hidden: wire.is_hidden.unwrap_or_default()
                 || matches!(name.as_str(), "" | "(hidden)" | "(ignored)"),
             name,
+            hidden_from_memories: wire.hide_from_memories.unwrap_or_default(),
+            email: wire.email,
             clusters: wire.assigned,
             rejected_face_ids: wire.rejected_face_ids.unwrap_or_default(),
             manually_assigned: wire.manually_assigned,
@@ -91,42 +95,64 @@ impl Person {
     }
 }
 
-pub fn face_people<'a>(
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct PersonLinks {
+    pub face_clusters: HashMap<String, String>,
+    pub cluster_people: HashMap<String, String>,
+}
+
+pub fn person_links<'a>(
     people: impl IntoIterator<Item = (&'a str, i64, &'a Person)>,
-) -> HashMap<i64, BTreeSet<String>> {
+) -> PersonLinks {
     let mut people: Vec<_> = people.into_iter().collect();
     people.sort_by_key(|&(id, updated_at, _)| (updated_at, id));
-    let mut face_clusters: HashMap<&str, &str> = HashMap::new();
-    let mut cluster_people: HashMap<&str, &str> = HashMap::new();
+    let mut links = PersonLinks::default();
     let mut rejected: HashMap<&str, HashSet<&str>> = HashMap::new();
     for &(id, _, person) in &people {
         for cluster in &person.clusters {
             for face_id in &cluster.face_ids {
-                face_clusters.entry(face_id).or_insert(&cluster.id);
+                links
+                    .face_clusters
+                    .entry(face_id.clone())
+                    .or_insert_with(|| cluster.id.clone());
             }
-            cluster_people.insert(&cluster.id, id);
+            links
+                .cluster_people
+                .insert(cluster.id.clone(), id.to_owned());
         }
         rejected
             .entry(id)
             .or_default()
             .extend(person.rejected_face_ids.iter().map(String::as_str));
     }
+    let PersonLinks {
+        face_clusters,
+        cluster_people,
+    } = &mut links;
+    face_clusters.retain(|face_id, cluster_id| {
+        cluster_people.get(cluster_id).is_some_and(|person_id| {
+            !rejected
+                .get(person_id.as_str())
+                .is_some_and(|faces| faces.contains(face_id.as_str()))
+        })
+    });
+    links
+}
+
+pub fn face_people<'a>(
+    people: impl IntoIterator<Item = (&'a str, i64, &'a Person)>,
+) -> HashMap<i64, BTreeSet<String>> {
+    let links = person_links(people);
     let mut by_file: HashMap<i64, BTreeSet<String>> = HashMap::new();
-    for (face_id, cluster_id) in face_clusters {
-        let Some(&person_id) = cluster_people.get(cluster_id) else {
-            continue;
-        };
-        if rejected
-            .get(person_id)
-            .is_some_and(|faces| faces.contains(face_id))
-        {
-            continue;
-        }
-        if let Some(file_id) = try_file_id_from_face_id(face_id) {
+    for (face_id, cluster_id) in &links.face_clusters {
+        if let (Some(file_id), Some(person_id)) = (
+            try_file_id_from_face_id(face_id),
+            links.cluster_people.get(cluster_id),
+        ) {
             by_file
                 .entry(file_id)
                 .or_default()
-                .insert(person_id.to_owned());
+                .insert(person_id.clone());
         }
     }
     by_file
@@ -147,6 +173,9 @@ struct WirePerson {
     name: Option<String>,
     #[serde(rename = "isHidden")]
     is_hidden: Option<bool>,
+    #[serde(rename = "hideFromMemories")]
+    hide_from_memories: Option<bool>,
+    email: Option<String>,
     #[serde(default, deserialize_with = "deserialize_clusters")]
     assigned: Vec<Cluster>,
     #[serde(rename = "rejectedFaceIDs")]
@@ -365,6 +394,8 @@ mod tests {
         let parsed = person(json!({
             "name": "Ada",
             "isHidden": true,
+            "hideFromMemories": true,
+            "email": "ada@example.org",
             "assigned": [{"id": "c1", "faces": ["10_a", "11_b"]}],
             "rejectedFaceIDs": ["11_b"],
             "manuallyAssigned": [12],
@@ -376,6 +407,8 @@ mod tests {
             Person {
                 name: "Ada".to_owned(),
                 hidden: true,
+                hidden_from_memories: true,
+                email: Some("ada@example.org".to_owned()),
                 clusters: vec![Cluster {
                     id: "c1".to_owned(),
                     face_ids: vec!["10_a".to_owned(), "11_b".to_owned()],
@@ -390,13 +423,15 @@ mod tests {
     fn missing_and_null_fields_take_their_defaults() {
         for value in [
             json!({}),
-            json!({"name": null, "isHidden": null, "assigned": null, "rejectedFaceIDs": null, "manuallyAssigned": null}),
+            json!({"name": null, "isHidden": null, "hideFromMemories": null, "email": null, "assigned": null, "rejectedFaceIDs": null, "manuallyAssigned": null}),
         ] {
             assert_eq!(
                 person(value),
                 Person {
                     name: String::new(),
                     hidden: true,
+                    hidden_from_memories: false,
+                    email: None,
                     clusters: Vec::new(),
                     rejected_face_ids: Vec::new(),
                     manually_assigned: Vec::new(),
@@ -437,6 +472,8 @@ mod tests {
         for value in [
             json!({"name": 3}),
             json!({"isHidden": "yes"}),
+            json!({"hideFromMemories": "yes"}),
+            json!({"email": 3}),
             json!({"rejectedFaceIDs": [1]}),
             json!({"assigned": [{"id": 1, "faces": []}]}),
             json!({"assigned": [{"id": "c1", "faces": [1]}]}),
@@ -514,6 +551,40 @@ mod tests {
         assert_eq!(names(14), ["grace"]);
         assert_eq!(names(15), ["alan"]);
         assert_eq!(names(16), ["alan"]);
+    }
+
+    #[test]
+    fn person_links_keep_the_first_face_claim_and_the_last_cluster_claim() {
+        let ada = person(json!({
+            "assigned": [{"id": "c1", "faces": ["10_a", "11_a", "12_a"]}],
+            "rejectedFaceIDs": ["12_a", "15_a"],
+        }));
+        let grace = person(json!({
+            "assigned": [{"id": "c2", "faces": ["10_a", "14_a"]}, {"id": "c3", "faces": ["15_a"]}],
+            "rejectedFaceIDs": ["11_a"],
+        }));
+        let alan = person(json!({"assigned": [{"id": "c3", "faces": ["16_a"]}]}));
+        let links = person_links([("grace", 5, &grace), ("alan", 9, &alan), ("ada", 1, &ada)]);
+        let owned = |pairs: &[(&str, &str)]| {
+            pairs
+                .iter()
+                .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+                .collect::<HashMap<_, _>>()
+        };
+
+        assert_eq!(
+            links,
+            PersonLinks {
+                face_clusters: owned(&[
+                    ("10_a", "c1"),
+                    ("11_a", "c1"),
+                    ("14_a", "c2"),
+                    ("15_a", "c3"),
+                    ("16_a", "c3"),
+                ]),
+                cluster_people: owned(&[("c1", "ada"), ("c2", "grace"), ("c3", "alan")]),
+            }
+        );
     }
 
     #[test]

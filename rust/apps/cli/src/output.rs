@@ -1003,7 +1003,7 @@ fn apps(account: &AccountView<'_>) -> String {
     }
 }
 
-fn write_fields(fields: &[(&str, String)]) -> Result<()> {
+pub fn write_fields(fields: &[(&str, String)]) -> Result<()> {
     let width = fields
         .iter()
         .map(|(name, _)| measure_text_width(name))

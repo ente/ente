@@ -40,6 +40,8 @@ impl Catalog {
                         collections::Visibility::Visible
                     },
                     owner_id: self.user + i64::from(shared),
+                    has_sharees: false,
+                    has_public_link: false,
                     updated_at_micros: 100,
                 },
                 Documents {

@@ -66,7 +66,7 @@ pub(super) fn encrypted_clip(key: &Key, embedding: &[f32]) -> Value {
     )
 }
 
-fn encrypted_ml_data(key: &Key, data: &Value) -> Value {
+pub(super) fn encrypted_ml_data(key: &Key, data: &Value) -> Value {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(data.to_string().as_bytes()).unwrap();
     let encrypted = blob::encrypt(&encoder.finish().unwrap(), key).unwrap();
@@ -191,7 +191,7 @@ fn removals(updated_at: RangeInclusive<i64>) -> Vec<Value> {
     updated_at.map(|n| status(n, n, true)).collect()
 }
 
-fn ml_directory(home: &TestHome) -> PathBuf {
+pub(super) fn ml_directory(home: &TestHome) -> PathBuf {
     fs::read_dir(home.dir.path().join("accounts"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
