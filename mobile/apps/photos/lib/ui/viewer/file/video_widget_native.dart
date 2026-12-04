@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:io";
 
+import "package:ente_pip/ente_pip.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
@@ -32,6 +33,8 @@ import "package:photos/ui/actions/file/file_actions.dart";
 import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/viewer/file/native_video_player_controls/play_pause_button.dart";
 import "package:photos/ui/viewer/file/native_video_player_controls/seek_bar.dart";
+import "package:photos/ui/viewer/file/pip/pip_action.dart";
+import "package:photos/ui/viewer/file/pip/pip_session.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 import "package:photos/ui/viewer/file/video_control/gallery_video_controls.dart";
 import "package:photos/ui/viewer/file/video_double_tap_seek.dart";
@@ -54,6 +57,7 @@ class VideoWidgetNative extends StatefulWidget {
   final bool selectedPreview;
   final ValueNotifier<double> playbackSpeed;
   final Function({required int memoryDuration})? onFinalFileLoad;
+  final VideoPipController? pipController;
 
   const VideoWidgetNative(
     this.file, {
@@ -68,6 +72,7 @@ class VideoWidgetNative extends StatefulWidget {
     this.onFinalFileLoad,
     required this.selectedPreview,
     required this.playbackSpeed,
+    this.pipController,
   });
 
   @override
@@ -88,7 +93,10 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   String? duration;
   double? aspectRatio;
   final _isPlaybackReady = ValueNotifier(false);
-  bool _shouldClearCache = false;
+
+  String? _temporaryCopy;
+  bool _isPipSupported = false;
+  PipRestore? _pipResume;
   bool _isCompletelyVisible = false;
   final _showControls = ValueNotifier(true);
   final _isSeeking = ValueNotifier(false);
@@ -114,6 +122,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
       'initState for ${widget.file.generatedID} with tag ${widget.file.tag} and name ${widget.file.displayName}',
     );
     super.initState();
+    _pipResume = PipSession.resumeFor(widget.file)?.restore;
     widget.playbackSpeed.addListener(_onPlaybackSpeedChanged);
     _seekController = VideoSeekController(
       seek: (target) async {
@@ -194,6 +203,16 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
       enable: true,
       wakeLockFor: WakeLockFor.videoPlayback,
     );
+
+    if (!widget.isFromMemories) {
+      EntePip.isSupported().then((isSupported) {
+        if (!isSupported || !mounted) return;
+        _isPipSupported = true;
+        EntePip.addRestoreHandler(_handlePipRestore);
+        _isPlaybackReady.addListener(_publishPipState);
+        _publishPipState();
+      });
+    }
   }
 
   @override
@@ -204,6 +223,11 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     }
     if (oldWidget.isAudioMutedOverride != widget.isAudioMutedOverride) {
       unawaited(_applyVolume());
+    }
+    if (oldWidget.pipController != widget.pipController ||
+        oldWidget.selectedPreview != widget.selectedPreview) {
+      oldWidget.pipController?.clear(this);
+      _publishPipState();
     }
   }
 
@@ -291,7 +315,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
             }
             _setFilePathForNativePlayer(file.path, update);
             if (Platform.isIOS) {
-              _shouldClearCache = true;
+              _useTemporaryCopy(file.path);
             }
           });
         }
@@ -327,17 +351,14 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     }
 
     //https://github.com/fluttercandies/flutter_photo_manager/blob/8afba2745ebaac6af8af75de9cbded9157bc2690/README.md#clear-caches
-    if (_shouldClearCache) {
+    final temporaryCopy = _temporaryCopy;
+    if (temporaryCopy != null) {
       _logger.info("Clearing cache");
-      final file = File(_filePath!);
-
-      // Avoid an observed PathNotFoundException.
-      if (file.existsSync()) {
-        file.delete().then((value) {
-          _logger.info("Cache cleared");
-        });
-      }
+      EntePip.deleteWhenUnused(temporaryCopy);
     }
+    EntePip.removeRestoreHandler(_handlePipRestore);
+    _isPlaybackReady.removeListener(_publishPipState);
+    widget.pipController?.clear(this);
     _streamSwitchedSubscription?.cancel();
     _guestViewEventSubscription.cancel();
     pauseVideoSubscription.cancel();
@@ -555,6 +576,85 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     );
   }
 
+  // The viewer's progressive stream server stops when the viewer closes.
+  void _publishPipState() {
+    final pipController = widget.pipController;
+    if (pipController == null || !_isPipSupported) return;
+    if (widget.isFromMemories ||
+        widget.selectedPreview ||
+        _isProgressiveSource) {
+      pipController.clear(this);
+      return;
+    }
+    pipController.update(
+      this,
+      VideoPipState(
+        canStart: _isPlaybackReady.value && _filePath != null,
+        onStart: () => unawaited(_startPip()),
+      ),
+    );
+  }
+
+  Future<void> _startPip() async {
+    final controller = _controller;
+    final path = _filePath;
+    if (controller == null || path == null) return;
+
+    final wasPlaying = controller.playbackStatus == PlaybackStatus.playing;
+    PipSession.willStart();
+    final speed = widget.playbackSpeed.value;
+    // Called before any await, so dispose() can't delete the file meanwhile.
+    final start = EntePip.start(
+      path: path,
+      position: controller.playbackPosition,
+      muted: widget.isAudioMutedOverride ?? localSettings.isMuted(),
+      speed: speed,
+      loop: localSettings.shouldLoopVideo(),
+    );
+    final pause = controller.pause().catchError((Object e) {
+      _logger.info("Could not pause before picture in picture: $e");
+    });
+    try {
+      final result = await start;
+      await pause;
+      switch (result) {
+        case PipStartResult.started:
+          PipSession.started(
+            widget.file,
+            path,
+            isPreview: widget.selectedPreview,
+            speed: speed,
+          );
+        case PipStartResult.closed:
+          if (mounted && wasPlaying) await _syncPlayback();
+        case PipStartResult.replaced:
+          break;
+      }
+    } catch (e, s) {
+      _logger.warning("Could not start picture in picture", e, s);
+      await pause;
+      if (!mounted) return;
+      showShortToast(context, context.strings.couldNotStartPictureInPicture);
+      if (wasPlaying) await _syncPlayback();
+    }
+  }
+
+  bool _handlePipRestore(PipRestore restore) {
+    final controller = _controller;
+    if (!mounted || controller == null) return false;
+    return PipSession.handOver(
+      context,
+      restore,
+      isShowingVideo: restore.path == _filePath && widget.isActive,
+      seek: controller.seekTo,
+      play: () {
+        _showControls.value = true;
+        return _syncPlayback();
+      },
+      pause: controller.pause,
+    );
+  }
+
   void _stopPlaybackBeforeDismiss() {
     _controller?.pause();
     _controller?.stop().ignore();
@@ -699,10 +799,26 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     }
     await _applyVolume();
     await _controller?.setPlaybackSpeed(widget.playbackSpeed.value);
-    await _syncPlayback();
+    final pipResume = _pipResume;
+    if (pipResume == null) await _syncPlayback();
     final durationInSeconds = durationToSeconds(duration) ?? 10;
     widget.onFinalFileLoad?.call(memoryDuration: durationInSeconds);
     _isPlaybackReady.value = true;
+    if (pipResume != null) await _resumeFromPip(pipResume);
+  }
+
+  // The controls only reflect seeks and pauses that happen after they are built.
+  Future<void> _resumeFromPip(PipRestore resume) async {
+    await WidgetsBinding.instance.endOfFrame;
+    _pipResume = null;
+    try {
+      await _controller?.seekTo(resume.position);
+      await (resume.isPlaying ? _syncPlayback() : _controller?.pause());
+    } catch (e) {
+      _logger.info("Could not continue from picture in picture: $e");
+    }
+    PipSession.resumed(resume);
+    unawaited(EntePip.finishRestore());
   }
 
   void _onPlaybackEnded() async {
@@ -729,7 +845,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   Future<void> _syncPlayback() async {
     final controller = _controller;
     if (controller == null) return;
-    if (widget.isActive) {
+    if (widget.isActive && _pipResume == null) {
       await controller.play();
     } else {
       await controller.pause();
@@ -927,6 +1043,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     setState(() {
       _filePath = url;
     });
+    _publishPipState();
     _setAspectRatioFromVideoProps().then((_) {
       if (!mounted) return;
       setState(() {});
@@ -935,6 +1052,14 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     if (update) {
       setVideoSource();
     }
+  }
+
+  void _useTemporaryCopy(String path) {
+    final previous = _temporaryCopy;
+    if (previous == path) return;
+    _temporaryCopy = path;
+    EntePip.useFile(path);
+    if (previous != null) EntePip.deleteWhenUnused(previous);
   }
 
   Future<void> _setAspectRatioFromVideoProps() async {
