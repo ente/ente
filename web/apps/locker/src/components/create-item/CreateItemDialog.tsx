@@ -18,18 +18,11 @@ import {
     lockerItemIconConfig,
 } from "@/components/items/locker-item-icons";
 import { LockerConfirmDialog } from "@/components/ui/LockerConfirmDialog";
-import { LockerSlideFromRight } from "@/components/ui/LockerSlideFromRight";
 import type { LockerUploadLimitState } from "@/services/locker-limits";
-import { lockerSideSheetPaperSx, lockerSideSheetRootSx } from "@/styles/dialog";
 import {
     lockerHeaderIconButtonSx,
     lockerPrimaryButtonSx,
 } from "@/styles/fields";
-import {
-    lockerHeadingFont,
-    lockerIslandControl,
-    lockerIslandSx,
-} from "@/styles/tokens";
 import type {
     LockerCollection,
     LockerItemType,
@@ -48,13 +41,10 @@ import {
     Dialog,
     DialogContent,
     DialogTitle,
-    Fade,
     IconButton,
     Link,
     Stack,
     Typography,
-    useMediaQuery,
-    useTheme,
 } from "@mui/material";
 import { LoadingButton } from "ente-base/components/mui/LoadingButton";
 import { t } from "i18next";
@@ -212,9 +202,6 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
         );
     };
 
-    const isWide = useMediaQuery(useTheme().breakpoints.up("sm"));
-    const isSideSheet = isEditMode && isWide;
-
     return (
         <Dialog
             open={open}
@@ -233,11 +220,7 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                 [theme.breakpoints.down("sm")]: {
                     "& .MuiDialog-container": { alignItems: "flex-end" },
                 },
-                ...(isSideSheet && {
-                    [theme.breakpoints.up("sm")]: lockerSideSheetRootSx,
-                }),
             })}
-            slots={{ transition: isSideSheet ? LockerSlideFromRight : Fade }}
             slotProps={{
                 paper: {
                     sx: (theme) => ({
@@ -258,21 +241,6 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                                 "max(34px, env(safe-area-inset-bottom))",
                             maxHeight: "90vh",
                         },
-                        ...(isSideSheet && {
-                            [theme.breakpoints.up("sm")]: {
-                                ...lockerSideSheetPaperSx,
-                                height: "calc(100% - 22px)",
-                                padding: "28px",
-                                paddingTop: "24px",
-                                ...lockerIslandSx(theme),
-                                "--mui-palette-background-paper":
-                                    lockerIslandControl.dark,
-                                ...theme.applyStyles("light", {
-                                    "--mui-palette-background-paper":
-                                        lockerIslandControl.light,
-                                }),
-                            },
-                        }),
                     }),
                 },
             }}
@@ -306,13 +274,8 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                     sx={{
                         flex: 1,
                         minWidth: 0,
-                        ...(isSideSheet
-                            ? {
-                                  fontFamily: lockerHeadingFont,
-                                  fontSize: 20,
-                                  lineHeight: "28px",
-                              }
-                            : { fontSize: 18, lineHeight: "24px" }),
+                        fontSize: 18,
+                        lineHeight: "24px",
                         fontWeight: 600,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
@@ -333,26 +296,12 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                     onClick={handleClose}
                     disabled={saving || uploading}
                     aria-label={t("close")}
-                    sx={
-                        isSideSheet
-                            ? (theme) => ({
-                                  width: 38,
-                                  height: 38,
-                                  p: 0,
-                                  flexShrink: 0,
-                                  borderRadius: "12px",
-                                  color: "text.base",
-                                  "&:hover": {
-                                      backgroundColor: `color-mix(in srgb, ${theme.vars.palette.text.base} 8%, transparent)`,
-                                  },
-                              })
-                            : lockerHeaderIconButtonSx
-                    }
+                    sx={lockerHeaderIconButtonSx}
                 >
                     <HugeiconsIcon
                         icon={Cancel01Icon}
-                        size={isSideSheet ? 20 : 18}
-                        strokeWidth={isSideSheet ? 1.8 : 1.5}
+                        size={18}
+                        strokeWidth={1.5}
                     />
                 </IconButton>
             </Box>

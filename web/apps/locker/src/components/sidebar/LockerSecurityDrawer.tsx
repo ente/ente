@@ -1,4 +1,9 @@
 import { recoveryKeyMnemonic } from "@/services/recovery-key";
+import {
+    ComputerPhoneSyncIcon,
+    Key01Icon,
+    SecurityCheckIcon,
+} from "@hugeicons/core-free-icons";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { openAccountsManagePasskeysPage } from "ente-accounts/services/passkey";
 import { useBaseContext } from "ente-base/context";
@@ -8,7 +13,6 @@ import { LockerAuthenticateUser } from "../auth/LockerAuthenticateUser";
 import { LockerSessionsDrawer } from "./LockerSessionsDrawer";
 import { LockerSidebarCardButton } from "./LockerSidebarCardButton";
 import {
-    LockerNestedSettingsLevel,
     LockerTitledNestedSidebarDrawer,
     type LockerNestedSidebarDrawerVisibilityProps,
 } from "./LockerSidebarShell";
@@ -63,33 +67,34 @@ export const LockerSecurityDrawer: React.FC<
                 title={t("security")}
             >
                 <LockerSidebarCardButton
+                    icon={SecurityCheckIcon}
                     label={t("two_factor")}
                     endIcon={<ChevronRightIcon />}
                     onClick={() => setIsTwoFactorOpen(true)}
                 />
                 <LockerSidebarCardButton
+                    icon={Key01Icon}
                     label={t("passkeys")}
                     endIcon={<ChevronRightIcon />}
                     onClick={handleOpenPasskeys}
                 />
                 <LockerSidebarCardButton
+                    icon={ComputerPhoneSyncIcon}
                     label={t("active_sessions")}
                     endIcon={<ChevronRightIcon />}
                     onClick={() => setAuthenticatedAction("activeSessions")}
                 />
             </LockerTitledNestedSidebarDrawer>
-            <LockerNestedSettingsLevel>
-                <LockerSessionsDrawer
-                    open={isSessionsOpen}
-                    onClose={() => setIsSessionsOpen(false)}
-                    onRootClose={handleRootClose}
-                />
-                <LockerTwoFactorDrawer
-                    open={isTwoFactorOpen}
-                    onClose={() => setIsTwoFactorOpen(false)}
-                    onRootClose={handleRootClose}
-                />
-            </LockerNestedSettingsLevel>
+            <LockerSessionsDrawer
+                open={isSessionsOpen}
+                onClose={() => setIsSessionsOpen(false)}
+                onRootClose={handleRootClose}
+            />
+            <LockerTwoFactorDrawer
+                open={isTwoFactorOpen}
+                onClose={() => setIsTwoFactorOpen(false)}
+                onRootClose={handleRootClose}
+            />
             <LockerAuthenticateUser
                 open={!!authenticatedAction}
                 onClose={() => setAuthenticatedAction(undefined)}

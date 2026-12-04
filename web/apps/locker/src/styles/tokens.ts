@@ -23,26 +23,6 @@ export const lockerColors = {
     specialWhite: { light: "#ffffff", dark: "#ffffff" },
 } as const;
 
-const lockerColorVar = (
-    role: keyof typeof lockerColors,
-    mode: "light" | "dark",
-) => `var(--locker-${role}, ${lockerColors[role][mode]})`;
-
-export const lockerGround = { light: "#f4f4f4", dark: "#161616" };
-export const lockerIslandSurface = { light: "#ffffff", dark: "#212121" };
-export const lockerIslandControl = { light: "#f4f4f4", dark: "#161616" };
-
-export const lockerIslandSx = (theme: Theme) => ({
-    "--locker-backgroundBase": lockerIslandSurface.dark,
-    "--locker-fillLight": lockerIslandControl.dark,
-    backgroundColor: lockerIslandSurface.dark,
-    ...theme.applyStyles("light", {
-        "--locker-backgroundBase": lockerIslandSurface.light,
-        "--locker-fillLight": lockerIslandControl.light,
-        backgroundColor: lockerIslandSurface.light,
-    }),
-});
-
 export const lockerShadowFloating = "0px 12px 24px rgba(0, 0, 0, 0.14)";
 
 export const lockerColorSx = (
@@ -57,16 +37,13 @@ export const lockerColorSx = (
     const darkValues: Record<string, string> = {};
     const lightValues: Record<string, string> = {};
     for (const [prop, role] of Object.entries(colors)) {
-        darkValues[prop] = lockerColorVar(role, "dark");
-        lightValues[prop] = lockerColorVar(role, "light");
+        darkValues[prop] = lockerColors[role].dark;
+        lightValues[prop] = lockerColors[role].light;
     }
     return { ...darkValues, ...theme.applyStyles("light", lightValues) };
 };
 
-export const lockerBodyFont =
-    '"Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-
-export const lockerHeadingFont = '"Outfit Variable", Outfit, sans-serif';
+export const lockerContentMaxWidth = 700;
 
 export const lockerTextBodySx = {
     fontSize: "14px",

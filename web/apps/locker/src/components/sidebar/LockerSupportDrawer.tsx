@@ -1,3 +1,14 @@
+import {
+    Bug01Icon,
+    FavouriteIcon,
+    File01Icon,
+    HelpCircleIcon,
+    Idea01Icon,
+    Rocket01Icon,
+    SecurityCheckIcon,
+    Wallet05Icon,
+    Wrench01Icon,
+} from "@hugeicons/core-free-icons";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { Box } from "@mui/material";
 import log from "ente-base/log";
@@ -20,12 +31,12 @@ import {
 } from "./LockerSidebarShell";
 
 const helpTopics = [
-    { key: "getting_started", slug: "getting-started" },
-    { key: "information_types", slug: "information-types" },
-    { key: "organization", slug: "organization" },
-    { key: "legacy", slug: "legacy" },
-    { key: "security", slug: "security" },
-    { key: "troubleshooting", slug: "troubleshooting" },
+    { icon: Rocket01Icon, key: "getting_started", slug: "getting-started" },
+    { icon: File01Icon, key: "information_types", slug: "information-types" },
+    { icon: Wallet05Icon, key: "organization", slug: "organization" },
+    { icon: FavouriteIcon, key: "legacy", slug: "legacy" },
+    { icon: SecurityCheckIcon, key: "security", slug: "security" },
+    { icon: Wrench01Icon, key: "troubleshooting", slug: "troubleshooting" },
 ] as const;
 
 export const LockerSupportDrawer: React.FC<
@@ -80,16 +91,19 @@ export const LockerSupportDrawer: React.FC<
                 {t("get_in_touch")}
             </LockerSidebarSectionTitle>
             <LockerSidebarCardButton
+                icon={HelpCircleIcon}
                 label={t("ask_a_question")}
                 endIcon={<ChevronRightIcon />}
                 onClick={handleSupport}
             />
             <LockerSidebarCardButton
+                icon={Idea01Icon}
                 label={t("request_a_feature")}
                 endIcon={<ChevronRightIcon />}
                 onClick={handleRequestFeature}
             />
             <LockerSidebarCardButton
+                icon={Bug01Icon}
                 label={t("report_an_issue")}
                 endIcon={<ChevronRightIcon />}
                 onClick={handleReportIssue}
@@ -107,9 +121,10 @@ export const LockerSupportDrawer: React.FC<
                     {t("browse_help_pages")}
                 </LockerSidebarSectionTitle>
             </Box>
-            {helpTopics.map(({ key, slug }) => (
+            {helpTopics.map(({ icon, key, slug }) => (
                 <LockerSidebarCardButton
                     key={key}
+                    icon={icon}
                     label={t(key)}
                     subtitle={t(`${key}_desc`)}
                     endIcon={<ChevronRightIcon />}

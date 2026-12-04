@@ -1,3 +1,8 @@
+import {
+    Key02Icon,
+    Mail01Icon,
+    PasswordValidationIcon,
+} from "@hugeicons/core-free-icons";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { t } from "i18next";
 import { useRouter } from "next/router";
@@ -6,7 +11,6 @@ import { LockerAuthenticateUser } from "../auth/LockerAuthenticateUser";
 import { LockerRecoveryKeyDrawer } from "./LockerRecoveryKeyDrawer";
 import { LockerSidebarCardButton } from "./LockerSidebarCardButton";
 import {
-    LockerNestedSettingsLevel,
     LockerTitledNestedSidebarDrawer,
     type LockerNestedSidebarDrawerVisibilityProps,
 } from "./LockerSidebarShell";
@@ -15,8 +19,8 @@ type AuthenticatedAccountAction =
     "recoveryKey" | "changePassword" | "changeEmail";
 
 export const LockerAccountDrawer: React.FC<
-    LockerNestedSidebarDrawerVisibilityProps & { email?: string }
-> = ({ open, onClose, onRootClose, email }) => {
+    LockerNestedSidebarDrawerVisibilityProps
+> = ({ open, onClose, onRootClose }) => {
     const router = useRouter();
     const [isRecoveryKeyOpen, setIsRecoveryKeyOpen] = useState(false);
     const [authenticatedAction, setAuthenticatedAction] =
@@ -68,17 +72,19 @@ export const LockerAccountDrawer: React.FC<
                 title={t("account")}
             >
                 <LockerSidebarCardButton
+                    icon={Mail01Icon}
                     label={t("change_email")}
-                    subtitle={email}
                     endIcon={<ChevronRightIcon />}
                     onClick={() => authenticateBefore("changeEmail")}
                 />
                 <LockerSidebarCardButton
+                    icon={Key02Icon}
                     label={t("recovery_key")}
                     endIcon={<ChevronRightIcon />}
                     onClick={() => authenticateBefore("recoveryKey")}
                 />
                 <LockerSidebarCardButton
+                    icon={PasswordValidationIcon}
                     label={t("change_password")}
                     endIcon={<ChevronRightIcon />}
                     onClick={() => authenticateBefore("changePassword")}
@@ -91,13 +97,11 @@ export const LockerAccountDrawer: React.FC<
                 onAuthenticate={handleAuthenticatedAction}
             />
 
-            <LockerNestedSettingsLevel>
-                <LockerRecoveryKeyDrawer
-                    open={isRecoveryKeyOpen}
-                    onClose={() => setIsRecoveryKeyOpen(false)}
-                    onRootClose={handleRootClose}
-                />
-            </LockerNestedSettingsLevel>
+            <LockerRecoveryKeyDrawer
+                open={isRecoveryKeyOpen}
+                onClose={() => setIsRecoveryKeyOpen(false)}
+                onRootClose={handleRootClose}
+            />
         </>
     );
 };
