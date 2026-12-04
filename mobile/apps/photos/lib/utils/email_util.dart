@@ -395,6 +395,7 @@ Future<void> _showNoMailAppsSheet(BuildContext context, String toEmail) async {
   await showBaseBottomSheet<void>(
     context,
     title: context.strings.noEmailAppFound,
+    wrapTitle: true,
     headerSpacing: 16,
     child: _NoMailAppsSheet(toEmail: toEmail),
   );

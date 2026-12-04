@@ -1,0 +1,1 @@
+- Added searchable help for subscription plans, billing, and discounts.
