@@ -1,1 +1,1 @@
-- You can now upload files up to 20 GB.
+- Upload files up to 20 GB.
