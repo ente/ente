@@ -10,28 +10,7 @@ void main() {
   testWidgets("subscription help wraps topics and clears the search", (
     tester,
   ) async {
-    final inter = FontLoader("packages/ente_components/Inter")
-      ..addFont(
-        rootBundle.load("packages/ente_components/fonts/Inter-Medium.ttf"),
-      );
-    await inter.load();
-
-    tester.view.physicalSize = const Size(320, 568);
-    tester.view.devicePixelRatio = 1;
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: lightThemeData,
-        localizationsDelegates: StringsLocalizations.localizationsDelegates,
-        supportedLocales: StringsLocalizations.supportedLocales,
-        home: const SubscriptionHelpPage(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _showHelp(tester, const Locale("en"));
 
     final appStoreTopic = find.text("Switch from App Store");
     final title = tester.renderObject<RenderParagraph>(
@@ -53,4 +32,48 @@ void main() {
     expect(clear, findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets("subscription help shows the full localized support action", (
+    tester,
+  ) async {
+    await _showHelp(tester, const Locale("pl"));
+
+    final page = tester.element(find.byType(SubscriptionHelpPage));
+    final label = find.text(page.strings.contactSupport);
+    await tester.ensureVisible(label);
+    await tester.pumpAndSettle();
+
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: label, matching: find.byType(RichText)),
+    );
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(label.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Future<void> _showHelp(WidgetTester tester, Locale locale) async {
+  final inter = FontLoader("packages/ente_components/Inter")
+    ..addFont(
+      rootBundle.load("packages/ente_components/fonts/Inter-Medium.ttf"),
+    );
+  await inter.load();
+
+  tester.view.physicalSize = const Size(320, 568);
+  tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.textScaleFactorTestValue = 2;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: lightThemeData,
+      locale: locale,
+      localizationsDelegates: StringsLocalizations.localizationsDelegates,
+      supportedLocales: StringsLocalizations.supportedLocales,
+      home: const SubscriptionHelpPage(),
+    ),
+  );
+  await tester.pumpAndSettle();
 }

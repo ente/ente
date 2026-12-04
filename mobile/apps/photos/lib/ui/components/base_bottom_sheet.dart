@@ -7,7 +7,6 @@ Future<T?> showBaseBottomSheet<T>(
   required String title,
   required Widget child,
   TextStyle? titleStyle,
-  bool wrapTitle = false,
   bool showCloseButton = true,
   VoidCallback? onClose,
   double headerSpacing = 16,
@@ -38,7 +37,6 @@ Future<T?> showBaseBottomSheet<T>(
     builder: (context) => BaseBottomSheet(
       title: title,
       titleStyle: titleStyle,
-      wrapTitle: wrapTitle,
       showCloseButton: showCloseButton,
       onClose: onClose,
       headerSpacing: headerSpacing,
@@ -59,7 +57,6 @@ class BaseBottomSheet extends StatelessWidget {
   final Widget child;
   final String title;
   final TextStyle? titleStyle;
-  final bool wrapTitle;
   final bool showCloseButton;
   final VoidCallback? onClose;
   final CrossAxisAlignment crossAxisAlignment;
@@ -76,7 +73,6 @@ class BaseBottomSheet extends StatelessWidget {
     required this.child,
     required this.title,
     this.titleStyle,
-    this.wrapTitle = false,
     this.showCloseButton = true,
     this.onClose,
     this.crossAxisAlignment = CrossAxisAlignment.start,
@@ -95,7 +91,6 @@ class BaseBottomSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = getEnteColorScheme(context);
     final textTheme = getEnteTextTheme(context);
-    final titleWidget = Text(title, style: titleStyle ?? textTheme.largeBold);
     final bottomInset = isKeyboardAware
         ? MediaQuery.of(context).viewInsets.bottom
         : 0.0;
@@ -121,10 +116,7 @@ class BaseBottomSheet extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    if (wrapTitle)
-                      Flexible(child: titleWidget)
-                    else
-                      titleWidget,
+                    Text(title, style: titleStyle ?? textTheme.largeBold),
                     if (showCloseButton)
                       BottomSheetCloseButton(
                         onTap: onClose,

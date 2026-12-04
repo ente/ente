@@ -156,7 +156,7 @@ class _MenuComponentState extends State<MenuComponent> {
                                     titleMaxLines,
                                   );
                             final overflow = widget.wrapText
-                                ? TextOverflow.visible
+                                ? TextOverflow.clip
                                 : TextOverflow.ellipsis;
                             return Column(
                               mainAxisAlignment: MainAxisAlignment.center,

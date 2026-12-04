@@ -248,6 +248,7 @@ class _SubscriptionHelpPageState extends State<SubscriptionHelpPage> {
                             ButtonComponent(
                               label: l10n.contactSupport,
                               labelStyle: TextStyles.body,
+                              wrapLabel: true,
                               variant: MediaQuery.highContrastOf(context)
                                   ? ButtonComponentVariant.neutral
                                   : ButtonComponentVariant.primary,
