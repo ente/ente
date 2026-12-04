@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import "package:flutter/foundation.dart";
+import "package:flutter/services.dart" show PlatformException;
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as file_path;
 import "package:photo_manager/photo_manager.dart";
@@ -14,6 +15,7 @@ import 'package:photos/models/ignored_file.dart';
 import 'package:photos/module/download/decrypt.dart';
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/manager.dart";
+import "package:photos/service_locator.dart";
 import "package:photos/services/ignored_files_service.dart";
 import "package:photos/services/sync/local_sync_service.dart";
 import "package:photos/utils/apple_photos_errors.dart";
@@ -181,6 +183,13 @@ Future<void> _downloadToGallery(
       }
     });
   } catch (e, s) {
+    if (await _isSavedWithoutPhotosReadAccess(e)) {
+      _logger.info(
+        "Saved file ${file.uploadedFileID} to Apple Photos with add-only "
+        "access, so it cannot be linked to its local asset",
+      );
+      return;
+    }
     if (forceResumableDownload && isDeviceStorageFullError(e)) {
       _logger.severe("Failed to save file due to storage limit", e, s);
       throw const DeviceStorageFullException();
@@ -201,6 +210,13 @@ Future<void> _downloadToGallery(
     await PhotoManager.startChangeNotify();
     LocalSyncService.instance.checkAndSync().ignore();
   }
+}
+
+Future<bool> _isSavedWithoutPhotosReadAccess(Object error) async {
+  return Platform.isIOS &&
+      error is PlatformException &&
+      error.code == "UnknownException" &&
+      !(await permissionService.getPermissionState()).hasAccess;
 }
 
 Future<void> _saveLivePhotoOnDroid(
