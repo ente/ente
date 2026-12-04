@@ -1,4 +1,4 @@
-package io.ente.photos.pip
+package io.ente.photos.platform.pip
 
 import android.app.Activity
 import android.app.PictureInPictureParams
@@ -29,8 +29,18 @@ import io.flutter.plugin.common.MethodChannel
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
+internal interface PipOwner {
+    fun reportHeld(paths: List<String>)
+
+    fun restore(
+        path: String,
+        positionMs: Long,
+        isPlaying: Boolean,
+    )
+}
+
 internal data class PipVideo(
-    val owner: EntePipPlugin,
+    val owner: PipOwner,
     val path: String,
     val mediaItem: MediaItem,
     val positionMs: Long,
@@ -40,6 +50,7 @@ internal data class PipVideo(
     val isSecure: Boolean,
 )
 
+@android.annotation.TargetApi(26)
 class PipActivity :
     Activity(),
     Player.Listener {
@@ -373,7 +384,7 @@ class PipActivity :
             instance.get()?.close() ?: end("CLOSED")
         }
 
-        fun release(owner: EntePipPlugin) {
+        fun release(owner: PipOwner) {
             if (video?.owner === owner) stop()
         }
 

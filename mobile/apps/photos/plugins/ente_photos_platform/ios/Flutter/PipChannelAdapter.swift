@@ -3,16 +3,7 @@ import AVKit
 import Flutter
 import UIKit
 
-public final class EntePipPlugin: NSObject, FlutterPlugin {
-    public static func register(with registrar: FlutterPluginRegistrar) {
-        let channel = FlutterMethodChannel(
-            name: "io.ente.photos/pip",
-            binaryMessenger: registrar.messenger()
-        )
-        let instance = EntePipPlugin(channel: channel)
-        registrar.addMethodCallDelegate(instance, channel: channel)
-    }
-
+final class PipChannelAdapter: NSObject {
     private struct Playback {
         let item: AVPlayerItem
         let path: String
@@ -66,13 +57,23 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
     private var audioSessionBeforePip: AudioSessionState?
     private var pipAudioOptions: AVAudioSession.CategoryOptions = []
 
-    private init(channel: FlutterMethodChannel) {
-        self.channel = channel
+    init(registrar: FlutterPluginRegistrar) {
+        channel = FlutterMethodChannel(
+            name: "io.ente.photos.platform/pip",
+            binaryMessenger: registrar.messenger()
+        )
         super.init()
+        channel.setMethodCallHandler { [weak self] call, result in
+            self?.handle(call, result: result)
+        }
         NotificationCenter.default.addObserver(
             self, selector: #selector(appWillResignActive),
             name: UIApplication.willResignActiveNotification, object: nil
         )
+    }
+
+    func detach() {
+        channel.setMethodCallHandler(nil)
     }
 
     @objc private func appWillResignActive() {
@@ -83,7 +84,7 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
         }
     }
 
-    public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         switch call.method {
         case "isSupported":
             result(AVPictureInPictureController.isPictureInPictureSupported())
@@ -104,11 +105,11 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
 
     private func start(arguments: Any?, result: @escaping FlutterResult) {
         guard let args = arguments as? [String: Any],
-              let path = args["path"] as? String,
-              let positionMs = args["positionMs"] as? Int,
-              let muted = args["muted"] as? Bool,
-              let speed = args["speed"] as? Double,
-              let loop = args["loop"] as? Bool
+            let path = args["path"] as? String,
+            let positionMs = args["positionMs"] as? Int,
+            let muted = args["muted"] as? Bool,
+            let speed = args["speed"] as? Double,
+            let loop = args["loop"] as? Bool
         else {
             result(FlutterError(code: "INVALID_ARGS", message: nil, details: nil))
             return
@@ -198,7 +199,7 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
 
     private func beginPlayback(of item: AVPlayerItem) {
         guard let pending = pendingStart, pending.playback.item === item,
-              let controller = pipController
+            let controller = pipController
         else { return }
 
         player.rate = pending.playback.speed
@@ -216,7 +217,7 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
             ) { [weak self] controller, _ in
                 DispatchQueue.main.async {
                     guard let self, controller.isPictureInPicturePossible,
-                          self.pendingStart?.playback.item === item
+                        self.pendingStart?.playback.item === item
                     else { return }
                     self.possibleObservation = nil
                     self.startingItem = item
@@ -382,9 +383,11 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
             }
         }
         guard animated else { return finish() }
-        UIView.animate(withDuration: 0.25, animations: {
-            playerView.alpha = 0
-        }, completion: { _ in finish() })
+        UIView.animate(
+            withDuration: 0.25,
+            animations: {
+                playerView.alpha = 0
+            }, completion: { _ in finish() })
     }
 
     private func tearDown() {
@@ -419,21 +422,21 @@ public final class EntePipPlugin: NSObject, FlutterPlugin {
         audioSessionBeforePip = nil
         let session = AVAudioSession.sharedInstance()
         guard session.category == .playback, session.mode == .moviePlayback,
-              session.categoryOptions == pipAudioOptions
+            session.categoryOptions == pipAudioOptions
         else { return }
         try? session.setCategory(previous.category, mode: previous.mode, options: previous.options)
     }
 }
 
-extension EntePipPlugin: AVPictureInPictureControllerDelegate {
-    public func pictureInPictureControllerDidStartPictureInPicture(
+extension PipChannelAdapter: AVPictureInPictureControllerDelegate {
+    func pictureInPictureControllerDidStartPictureInPicture(
         _ pictureInPictureController: AVPictureInPictureController
     ) {
         guard pendingStart?.playback.item === startingItem else { return }
         completePendingStart()
     }
 
-    public func pictureInPictureController(
+    func pictureInPictureController(
         _ pictureInPictureController: AVPictureInPictureController,
         failedToStartPictureInPictureWithError error: Error
     ) {
@@ -441,7 +444,7 @@ extension EntePipPlugin: AVPictureInPictureControllerDelegate {
         failPendingStart(code: "START_FAILED", message: error.localizedDescription)
     }
 
-    public func pictureInPictureControllerDidStopPictureInPicture(
+    func pictureInPictureControllerDidStopPictureInPicture(
         _ pictureInPictureController: AVPictureInPictureController
     ) {
         let wasRestoring = isRestoring
@@ -459,7 +462,7 @@ extension EntePipPlugin: AVPictureInPictureControllerDelegate {
         tearDown()
     }
 
-    public func pictureInPictureController(
+    func pictureInPictureController(
         _ pictureInPictureController: AVPictureInPictureController,
         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
     ) {
@@ -524,14 +527,14 @@ private final class HLSStreamLoader: NSObject, AVAssetResourceLoaderDelegate {
         let matches = Self.dataKeyURI.matches(in: text, range: NSRange(text.startIndex..., in: text))
         for (index, match) in matches.enumerated().reversed() {
             guard let whole = Range(match.range, in: text),
-                  let base64 = Range(match.range(at: 1), in: text),
-                  let key = Data(base64Encoded: String(text[base64]))
+                let base64 = Range(match.range(at: 1), in: text),
+                let key = Data(base64Encoded: String(text[base64]))
             else { return nil }
             keys["\(index)"] = key
             rewritten.replaceSubrange(whole, with: "URI=\"\(Self.keyScheme)://\(index)\"")
         }
         guard !keys.isEmpty,
-              let url = URL(string: "\(Self.playlistScheme)://preview.m3u8")
+            let url = URL(string: "\(Self.playlistScheme)://preview.m3u8")
         else { return nil }
         self.playlist = Data(rewritten.utf8)
         self.keys = keys

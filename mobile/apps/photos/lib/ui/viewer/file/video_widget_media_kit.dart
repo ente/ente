@@ -1,7 +1,7 @@
 import "dart:async";
 import "dart:io";
 
-import "package:ente_pip/ente_pip.dart";
+import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:logging/logging.dart";
