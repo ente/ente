@@ -580,9 +580,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   void _publishPipState() {
     final pipController = widget.pipController;
     if (pipController == null || !_isPipSupported) return;
-    if (widget.isFromMemories ||
-        widget.selectedPreview ||
-        _isProgressiveSource) {
+    if (widget.isFromMemories || _isProgressiveSource) {
       pipController.clear(this);
       return;
     }

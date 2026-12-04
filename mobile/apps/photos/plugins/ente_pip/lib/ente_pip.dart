@@ -33,6 +33,7 @@ class EntePip {
   static PipRestoreHandler? fallbackRestoreHandler;
 
   static Future<bool> isSupported() {
+    if (Platform.isAndroid) return invokeIsSupported();
     if (!Platform.isIOS) return Future.value(false);
     return _isSupported ??= invokeIsSupported();
   }
