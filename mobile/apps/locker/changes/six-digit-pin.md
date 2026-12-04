@@ -1,0 +1,1 @@
+- New app-lock PINs are now 6 digits. Existing 4 digit PINs keep working until you change them.

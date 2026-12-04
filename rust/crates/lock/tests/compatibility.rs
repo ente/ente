@@ -1,4 +1,4 @@
-use ente_lock::{Config, SecretMethod, Verifier};
+use ente_lock::{Config, PIN_LENGTH, SecretMethod, Verifier};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -87,4 +87,36 @@ fn rejects_invalid_or_non_secret_records_before_derivation() {
         invalid[field] = value;
         assert!(Config::decode(&invalid.to_string()).is_err(), "{field}");
     }
+}
+
+#[test]
+fn pins_stored_without_a_length_are_four_digits() {
+    let fixtures = fixtures().unwrap();
+    let decode = |name: &str| Config::decode(&fixtures[name].config.to_string()).unwrap();
+    assert_eq!(decode("pin").pin_length(), Some(4));
+    assert_eq!(decode("password").pin_length(), None);
+
+    let recovered = decode("switchToPin")
+        .verify(&fixtures["switchToPin"].secret, false)
+        .unwrap()
+        .and_then(|v| v.replacement)
+        .unwrap();
+    assert_eq!(recovered.pin_length(), Some(4));
+}
+
+#[test]
+fn new_pins_are_six_digits() {
+    for invalid in ["0451", "0451045", "04a104", "٠٤٥"] {
+        assert!(
+            Config::with_secret(SecretMethod::Pin, invalid, 5000).is_err(),
+            "{invalid}"
+        );
+    }
+    let config = Config::with_secret(SecretMethod::Pin, "045104", 5000).unwrap();
+    let stored = Config::decode(&config.with_auto_lock(1).encode().unwrap()).unwrap();
+    assert_eq!(stored.pin_length(), Some(PIN_LENGTH));
+    assert!(stored.verify("045104", false).unwrap().is_some());
+
+    let password = Config::with_secret(SecretMethod::Password, "0451", 5000).unwrap();
+    assert_eq!(password.pin_length(), None);
 }

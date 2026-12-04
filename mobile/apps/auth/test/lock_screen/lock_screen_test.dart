@@ -3,11 +3,13 @@ import 'dart:collection';
 import 'dart:convert';
 
 import 'package:ente_auth/core/configuration.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:ente_lock_screen/boot_clock.dart';
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_lock_screen/ui/app_lock.dart';
 import 'package:ente_lock_screen/ui/lock_screen.dart';
+import 'package:ente_lock_screen/ui/lock_screen_confirm_pin.dart';
 import 'package:ente_lock_screen/ui/lock_screen_password.dart';
 import 'package:ente_lock_screen/ui/lock_screen_pin.dart';
 import 'package:ente_strings/ente_strings.dart';
@@ -132,6 +134,44 @@ void _tests() {
       },
     );
   }
+
+  for (final newPin in [false, true]) {
+    testWidgets('asks for the ${newPin ? 6 : 4} digits of the stored PIN', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await load(attempts: 0);
+        if (newPin) await settings.setPin('123456');
+      });
+      await tester.pumpWidget(
+        app(locked: true, content: (_) => const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<PinInputComponent>(find.byType(PinInputComponent)).length,
+        newPin ? 6 : 4,
+      );
+    });
+  }
+
+  testWidgets('a new PIN replacing a four digit one takes six digits', (
+    tester,
+  ) async {
+    await tester.runAsync(() => load(attempts: 0));
+    await tester.pumpWidget(
+      const MaterialApp(
+        localizationsDelegates: StringsLocalizations.localizationsDelegates,
+        home: LockScreenPin(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), '1234');
+    await tester.pumpAndSettle();
+    expect(find.byType(LockScreenConfirmPin), findsNothing);
+    await tester.enterText(find.byType(EditableText), '123456');
+    await tester.pumpAndSettle();
+    expect(find.byType(LockScreenConfirmPin), findsOneWidget);
+  });
 
   for (final cancelWhileInactive in [true, false]) {
     testWidgets(
