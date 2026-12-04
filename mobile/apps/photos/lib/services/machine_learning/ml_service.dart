@@ -23,7 +23,6 @@ import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/ml_versions.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/service_locator.dart";
-import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
@@ -35,6 +34,7 @@ import "package:photos/services/machine_learning/ml_result.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/services/video_preview_service.dart";
+import "package:photos/utils/file_key.dart";
 import "package:photos/utils/ml_util.dart";
 import "package:photos/utils/network_util.dart";
 import "package:photos/utils/ram_check_util.dart";
@@ -873,6 +873,7 @@ class MLService {
 
     final mlDataDB = _dbForMode(instruction.mode);
     String? pathToDeleteAfterMLProcessing;
+    MLResult? result;
     // True once result or skip-marker rows are stored, meaning the file
     // won't be retried and its cached download/export can be dropped.
     bool indexedOrSkipped = false;
@@ -882,7 +883,7 @@ class MLService {
         pathToDeleteAfterMLProcessing = filePath;
       }
 
-      final MLResult? result = await MLIndexingRuntime.instance.analyzeImage(
+      result = await MLIndexingRuntime.instance.analyzeImage(
         instruction,
         filePath,
       );
@@ -897,67 +898,18 @@ class MLService {
       }
       actuallyRanML = result.ranML;
       if (!actuallyRanML) return actuallyRanML;
-      final bool isLocalGallery = instruction.isLocalGallery;
-      final FileDataEntity? dataEntity = isLocalGallery
-          ? null
-          : (instruction.existingRemoteFileML ??
-                FileDataEntity.empty(
-                  instruction.file.uploadedFileID!,
-                  DataType.mlData,
-                ));
-      final List<Face> faces = [];
-      if (result.facesRan) {
-        if (result.faces!.isEmpty) {
-          faces.add(Face.empty(result.fileId));
-        }
-        if (result.faces!.isNotEmpty) {
-          for (int i = 0; i < result.faces!.length; ++i) {
-            faces.add(
-              Face.fromFaceResult(
-                result.faces![i],
-                result.fileId,
-                result.decodedImageSize,
-              ),
-            );
-          }
-        }
-        if (!isLocalGallery) {
-          dataEntity!.putFace(
-            RemoteFaceEmbedding(
-              faces,
-              faceMlVersion,
-              client: client,
-              height: result.decodedImageSize.height,
-              width: result.decodedImageSize.width,
-              flags: result.remoteFlags,
-            ),
+      if (result.facesRan || result.clipRan) {
+        if (instruction.isLocalGallery) {
+          await mlDataDB.storeAnalysis(result.analysis);
+        } else {
+          await mlDataDB.commitAnalysis(
+            result.analysis,
+            fileKey: getFileKey(instruction.file),
+            remoteJson: instruction.existingRemoteMLJson,
+            client: client,
+            flags: result.remoteFlags,
           );
         }
-      }
-      if (result.clipRan) {
-        if (!isLocalGallery) {
-          dataEntity!.putClip(
-            RemoteClipEmbedding(
-              result.clip!.embedding,
-              version: clipMlVersion,
-              client: client,
-              flags: result.remoteFlags,
-            ),
-          );
-        }
-      }
-      if (!isLocalGallery && (result.facesRan || result.clipRan)) {
-        await fileDataService.putFileData(instruction.file, dataEntity!);
-      }
-      if (result.facesRan) await mlDataDB.bulkInsertFaces(faces);
-      if (result.clipRan) {
-        await mlDataDB.putClip([
-          ClipEmbedding(
-            fileID: result.fileId,
-            embedding: result.clip!.embedding,
-            version: clipMlVersion,
-          ),
-        ]);
       }
 
       _logger.info("ML result for fileID ${result.fileId} stored remote+local");
@@ -1012,6 +964,7 @@ class MLService {
       );
       return false;
     } finally {
+      result?.analysis.dispose();
       if (indexedOrSkipped) {
         if (pathToDeleteAfterMLProcessing != null) {
           try {

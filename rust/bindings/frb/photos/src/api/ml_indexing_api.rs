@@ -2,7 +2,8 @@ use std::path::Path;
 
 use ente_assets::{AssetStore, download::Error as DownloadError};
 use ente_ml::{assets, error::MlError, indexing, types};
-use flutter_rust_bridge::spawn_blocking_with;
+use ente_photos::ml_commit::{Indexed, IndexedFace};
+use flutter_rust_bridge::{frb, spawn_blocking_with};
 
 #[cfg(any(feature = "flutter", frb_expand))]
 use crate::frb_generated::StreamSink;
@@ -26,12 +27,6 @@ pub enum RustMlError {
 }
 
 #[derive(Clone, Debug)]
-pub struct RustDimensions {
-    pub width: i32,
-    pub height: i32,
-}
-
-#[derive(Clone, Debug)]
 pub struct RustDetection {
     pub score: f32,
     pub box_xyxy: Vec<f32>,
@@ -39,25 +34,11 @@ pub struct RustDetection {
 }
 
 #[derive(Clone, Debug)]
-pub struct RustAlignmentResult {
-    pub affine_matrix: Vec<Vec<f32>>,
-    pub center: Vec<f32>,
-    pub size: f32,
-    pub rotation: f32,
-}
-
-#[derive(Clone, Debug)]
 pub struct RustFaceResult {
     pub detection: RustDetection,
     pub blur_value: f32,
-    pub alignment: RustAlignmentResult,
     pub embedding: Vec<f32>,
     pub face_id: String,
-}
-
-#[derive(Clone, Debug)]
-pub struct RustClipResult {
-    pub embedding: Vec<f32>,
 }
 
 #[derive(Clone, Debug)]
@@ -95,16 +76,69 @@ pub struct RustPetBodyResult {
     pub body_embedding: Vec<f64>,
 }
 
-#[derive(Clone, Debug)]
-pub struct AnalyzeImageResult {
-    pub file_id: i64,
-    pub decoded_image_size: RustDimensions,
-    pub faces: Option<Vec<RustFaceResult>>,
-    pub clip: Option<RustClipResult>,
-    pub pet_faces: Option<Vec<RustPetFaceResult>>,
-    pub pet_bodies: Option<Vec<RustPetBodyResult>>,
-    pub used_coreml: bool,
-    pub used_webgpu: bool,
+#[frb(opaque)]
+pub struct MlAnalysis {
+    pub(crate) indexed: Indexed,
+    pet_faces: Option<Vec<RustPetFaceResult>>,
+    pet_bodies: Option<Vec<RustPetBodyResult>>,
+    used_coreml: bool,
+    used_webgpu: bool,
+}
+
+impl MlAnalysis {
+    #[frb(sync)]
+    pub fn faces_ran(&self) -> bool {
+        self.indexed.faces.is_some()
+    }
+
+    #[frb(sync)]
+    pub fn clip_ran(&self) -> bool {
+        self.indexed.clip.is_some()
+    }
+
+    #[frb(sync)]
+    pub fn used_coreml(&self) -> bool {
+        self.used_coreml
+    }
+
+    #[frb(sync)]
+    pub fn used_webgpu(&self) -> bool {
+        self.used_webgpu
+    }
+
+    #[frb(sync)]
+    pub fn pet_faces(&self) -> Option<Vec<RustPetFaceResult>> {
+        self.pet_faces.clone()
+    }
+
+    #[frb(sync)]
+    pub fn pet_bodies(&self) -> Option<Vec<RustPetBodyResult>> {
+        self.pet_bodies.clone()
+    }
+
+    #[frb(sync)]
+    pub fn faces(&self) -> Option<Vec<RustFaceResult>> {
+        self.indexed.faces.as_ref().map(|faces| {
+            faces
+                .iter()
+                .map(|face| RustFaceResult {
+                    detection: RustDetection {
+                        score: face.score,
+                        box_xyxy: face.box_xyxy.to_vec(),
+                        all_keypoints: face.landmarks.iter().map(|point| point.to_vec()).collect(),
+                    },
+                    blur_value: face.blur,
+                    embedding: face.embedding.clone(),
+                    face_id: face.face_id.clone(),
+                })
+                .collect()
+        })
+    }
+
+    #[frb(sync)]
+    pub fn clip(&self) -> Option<Vec<f32>> {
+        self.indexed.clip.clone()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -160,9 +194,7 @@ pub fn release_ml_runtime() {
     indexing::release_ml_runtime();
 }
 
-pub async fn analyze_image_rust(
-    req: AnalyzeImageRequest,
-) -> Result<AnalyzeImageResult, RustMlError> {
+pub async fn analyze_image_rust(req: AnalyzeImageRequest) -> Result<MlAnalysis, RustMlError> {
     let store = AssetStore::new(&req.assets_dir);
     let model_paths = assets::ensure_indexing_models(
         &store,
@@ -313,19 +345,17 @@ fn is_expected_download_error(error: &DownloadError) -> bool {
     }
 }
 
-fn to_api_analyze_image_result(result: indexing::AnalyzeImageResult) -> AnalyzeImageResult {
-    AnalyzeImageResult {
-        file_id: result.file_id,
-        decoded_image_size: RustDimensions {
-            width: result.decoded_image_size.width as i32,
-            height: result.decoded_image_size.height as i32,
+fn to_api_analyze_image_result(result: indexing::AnalyzeImageResult) -> MlAnalysis {
+    MlAnalysis {
+        indexed: Indexed {
+            file_id: result.file_id,
+            width: i64::from(result.decoded_image_size.width),
+            height: i64::from(result.decoded_image_size.height),
+            faces: result
+                .faces
+                .map(|faces| faces.into_iter().map(indexed_face).collect()),
+            clip: result.clip.map(|clip| clip.embedding),
         },
-        faces: result
-            .faces
-            .map(|faces| faces.into_iter().map(to_api_face_result).collect()),
-        clip: result.clip.map(|clip| RustClipResult {
-            embedding: clip.embedding,
-        }),
         pet_faces: result
             .pet_faces
             .map(|faces| faces.into_iter().map(to_api_pet_face_result).collect()),
@@ -337,32 +367,14 @@ fn to_api_analyze_image_result(result: indexing::AnalyzeImageResult) -> AnalyzeI
     }
 }
 
-fn to_api_face_result(result: types::FaceResult) -> RustFaceResult {
-    RustFaceResult {
-        detection: RustDetection {
-            score: result.detection.score,
-            box_xyxy: result.detection.box_xyxy.into_iter().collect(),
-            all_keypoints: result
-                .detection
-                .keypoints
-                .into_iter()
-                .map(|point| point.into_iter().collect())
-                .collect(),
-        },
-        blur_value: result.blur_value,
-        alignment: RustAlignmentResult {
-            affine_matrix: result
-                .alignment
-                .affine_matrix
-                .into_iter()
-                .map(|row| row.into_iter().collect())
-                .collect(),
-            center: result.alignment.center.into_iter().collect(),
-            size: result.alignment.size,
-            rotation: result.alignment.rotation,
-        },
-        embedding: result.embedding,
+fn indexed_face(result: types::FaceResult) -> IndexedFace {
+    IndexedFace {
         face_id: result.face_id,
+        box_xyxy: result.detection.box_xyxy,
+        landmarks: result.detection.keypoints.to_vec(),
+        score: result.detection.score,
+        blur: result.blur_value,
+        embedding: result.embedding,
     }
 }
 

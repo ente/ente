@@ -1,3 +1,5 @@
+import "dart:convert" show jsonDecode, utf8;
+
 import "package:collection/collection.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:logging/logging.dart";
@@ -47,6 +49,7 @@ Future<List<FileMLInstruction>> getLocalGalleryCarryOverCandidates(
           final clip = results.clips[key];
           return _completesFileData(
             instruction,
+            remote: _existingRemoteML(instruction),
             hasFaces: results.faces[key]?.any(_isUsableFace) ?? false,
             hasClip: clip != null && _isUsableClip(clip),
           );
@@ -112,8 +115,10 @@ Future<Set<FileMLInstruction>> _carryOver(
     final clip = instruction.shouldRunClip
         ? _clipForFile(results.clips[key], fileID)
         : null;
+    final remote = _existingRemoteML(instruction);
     if (!_completesFileData(
       instruction,
+      remote: remote,
       hasFaces: faces != null,
       hasClip: clip != null,
     )) {
@@ -121,7 +126,7 @@ Future<Set<FileMLInstruction>> _carryOver(
     }
 
     final data = FileDataEntity(fileID, {
-      ...?instruction.existingRemoteFileML?.remoteRawData,
+      ...?remote?.remoteRawData,
     }, DataType.mlData);
     if (faces != null) {
       final fileInfo = faces.first.fileInfo;
@@ -207,12 +212,22 @@ Future<_LocalGalleryResults> _loadLocalGalleryResults(List<int> keys) async {
   );
 }
 
+FileDataEntity? _existingRemoteML(FileMLInstruction instruction) {
+  final json = instruction.existingRemoteMLJson;
+  if (json == null) return null;
+  return FileDataEntity(
+    instruction.file.uploadedFileID!,
+    jsonDecode(utf8.decode(json)) as Map<String, dynamic>,
+    DataType.mlData,
+  );
+}
+
 bool _completesFileData(
   FileMLInstruction instruction, {
+  required FileDataEntity? remote,
   required bool hasFaces,
   required bool hasClip,
 }) {
-  final remote = instruction.existingRemoteFileML;
   final facesCovered = instruction.shouldRunFaces
       ? hasFaces
       : remote?.hasFace ?? false;
