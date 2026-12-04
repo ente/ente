@@ -20,6 +20,8 @@ import "package:photos/services/native_country_locales.dart";
 import "package:photos/src/rust/api/location_api.dart" as rust;
 import "package:photos/utils/rust_isolate_util.dart";
 
+typedef CountryFiles = ({String name, List<EnteFile> files});
+
 class LocationService {
   final Logger _logger = Logger((LocationService).toString());
   final Computer _computer = Computer.shared();
@@ -103,6 +105,15 @@ class LocationService {
     String locale,
   ) async {
     if (query.isEmpty) return {};
+    final countries = await getFilesByCountry(allFiles, locale, query: query);
+    return {for (final group in countries.values) group.name: group.files};
+  }
+
+  Future<Map<String, CountryFiles>> getFilesByCountry(
+    List<EnteFile> allFiles,
+    String locale, {
+    String query = "",
+  }) async {
     final index = await _loadIndex();
     if (index == null) return {};
     final names = _countryNames[locale] ??= await CountryNamesClient.get(
@@ -114,14 +125,17 @@ class LocationService {
     final files = allFiles.where((file) => file.hasLocation).toList();
     final groups = await index.groupCountries(
       coordinates: _coordinates(files),
-      region: names.region,
+      region: names.names.containsKey(names.region) ? names.region : null,
     );
     return {
       for (final group in groups)
         if (matchingCodes.contains(group.code))
-          names.names[group.code]!: [
-            for (final position in group.coordinateIndices) files[position],
-          ],
+          group.code: (
+            name: names.names[group.code]!,
+            files: [
+              for (final position in group.coordinateIndices) files[position],
+            ],
+          ),
     };
   }
 

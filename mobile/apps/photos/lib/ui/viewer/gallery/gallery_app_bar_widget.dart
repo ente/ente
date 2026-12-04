@@ -1384,6 +1384,7 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (context) => MapScreen(
+            isLocalOnlyContext: widget.deviceCollection != null,
             filesFutureFn: () async {
               if (widget.deviceCollection != null) {
                 return await _loadAllGalleryFiles() ?? [];
