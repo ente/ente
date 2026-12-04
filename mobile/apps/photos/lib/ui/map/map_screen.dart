@@ -854,7 +854,8 @@ class _MapScreenState extends State<MapScreen>
             );
             final collapsed = peek / height;
             _galleryMapHeight = height - peek;
-            if (_collapsedExtent != collapsed &&
+            if ((_collapsedExtent - collapsed).abs() >
+                    precisionErrorTolerance &&
                 !galleryOpen &&
                 _sheetController.isAttached) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
