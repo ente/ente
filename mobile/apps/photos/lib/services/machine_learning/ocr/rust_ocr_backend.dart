@@ -7,7 +7,7 @@ import "package:photos/services/machine_learning/ocr/ocr_backend.dart";
 import "package:photos/services/machine_learning/ocr/ocr_models.dart";
 import "package:photos/services/machine_learning/webgpu_execution_policy.dart";
 import "package:photos/src/rust/api/ml_indexing_api.dart";
-import "package:photos/src/rust/api/ocr_api.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/ocr.dart";
 import "package:synchronized/synchronized.dart";
 
 class RustOcrBackend implements OcrBackend {

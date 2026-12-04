@@ -2671,13 +2671,16 @@ name = "ente-frb-lib"
 version = "0.0.0"
 dependencies = [
  "ente-accounts",
+ "ente-assets",
  "ente-contacts",
  "ente-core",
  "ente-legacy",
  "ente-lock",
  "ente-locker",
+ "ente-ml",
  "flutter_rust_bridge",
  "hex",
+ "log",
 ]
 
 [[package]]

@@ -6,16 +6,20 @@ edition.workspace = true
 contacts = ["dep:ente-contacts"]
 legacy = ["dep:ente-legacy"]
 locker = ["dep:ente-locker"]
+ocr = ["dep:ente-assets", "dep:ente-ml", "dep:log"]
 
 [dependencies]
 ente-accounts.workspace = true
+ente-assets = { workspace = true, optional = true }
 ente-contacts = { workspace = true, optional = true }
 ente-core.workspace = true
 ente-legacy = { workspace = true, optional = true }
 ente-lock.workspace = true
 ente-locker = { workspace = true, optional = true }
+ente-ml = { workspace = true, optional = true }
 flutter_rust_bridge.workspace = true
 hex.workspace = true
+log = { workspace = true, optional = true }
 
 [lints]
 workspace = true

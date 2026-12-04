@@ -46,6 +46,7 @@ pub struct RustTextRegionDetectionResult {
     pub image_height: u32,
 }
 
+#[frb(non_opaque)]
 #[derive(Clone, Debug)]
 pub enum RustOcrError {
     ImageNotFound { message: String },

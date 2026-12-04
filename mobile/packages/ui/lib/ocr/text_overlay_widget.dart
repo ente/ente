@@ -1,15 +1,12 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:ente_ui/ocr/text_detection.dart' show CharacterBox, TextBlock;
+import 'package:ente_ui/ocr/text_reading_order.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:photos/services/machine_learning/ocr/ocr_models.dart'
-    show CharacterBox, TextBlock;
-import 'package:photos/theme/colors.dart';
-import 'package:photos/theme/ente_theme.dart';
-import 'package:photos/ui/viewer/file/ocr/text_reading_order.dart';
 
 // OCR character boxes tend to overhang slightly on the left edge, so keep the
 // added selection slack slightly right-biased to visually center the highlight.
@@ -78,6 +75,7 @@ class TextOverlayWidget extends StatefulWidget {
   final bool isImageZoomed;
   final double uiScale;
   final Offset uiOffset;
+  final TextStyle toolbarButtonTextStyle;
 
   const TextOverlayWidget({
     super.key,
@@ -87,6 +85,7 @@ class TextOverlayWidget extends StatefulWidget {
     required this.isImageZoomed,
     required this.uiScale,
     required this.uiOffset,
+    required this.toolbarButtonTextStyle,
     this.onTextCopied,
     this.onLongPressSelection,
   });
@@ -549,9 +548,6 @@ class _TextOverlayWidgetState extends State<TextOverlayWidget> {
     );
   }
 
-  TextStyle get _toolbarButtonTextStyle =>
-      getEnteTextTheme(context).small.copyWith(color: textBaseDark);
-
   Size _measureToolbarScreenSize(
     MaterialLocalizations localizations,
     TextStyle buttonTextStyle,
@@ -605,7 +601,7 @@ class _TextOverlayWidgetState extends State<TextOverlayWidget> {
     final MaterialLocalizations localizations = MaterialLocalizations.of(
       context,
     );
-    final TextStyle buttonTextStyle = _toolbarButtonTextStyle;
+    final TextStyle buttonTextStyle = widget.toolbarButtonTextStyle;
 
     final Size screenSize = _measureToolbarScreenSize(
       localizations,
@@ -851,7 +847,7 @@ class _TextOverlayWidgetState extends State<TextOverlayWidget> {
       context,
     );
 
-    final TextStyle buttonTextStyle = _toolbarButtonTextStyle;
+    final TextStyle buttonTextStyle = widget.toolbarButtonTextStyle;
 
     final Widget toolbar = Container(
       decoration: BoxDecoration(
