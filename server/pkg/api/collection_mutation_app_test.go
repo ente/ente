@@ -39,7 +39,9 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 	ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "owner@ente.com", CreationTime: 1})
 	memberID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "member@ente.com", CreationTime: 1})
 	adminID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@ente.com", CreationTime: 1})
+	freeOwnerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "free-owner@ente.com", CreationTime: 1})
 	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: ownerID, Storage: 1 << 30, ExpiryTime: 4102444800000000})
+	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: freeOwnerID, Storage: ente.FreePlanStorage, ExpiryTime: 4102444800000000, ProductID: ente.FreePlanProductID})
 	userRepo := &repo.UserRepository{DB: db, HashingKey: testutil.HashingKey(), SecretEncryptionKey: testutil.SecretEncryptionKey()}
 	linkRepo := publicrepo.NewCollectionLinkRepository(db, "")
 	linkRepo.Cache = publicrepo.NewLinkCache(time.Minute, time.Minute)
@@ -116,36 +118,59 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 		{name: "shared_file", method: "GET", path: "/file?collectionID=%[1]d&fileID=%[2]d", member: true},
 	}
 	for _, app := range []ente.App{ente.Photos, ente.Locker} {
-		for _, userID := range []int64{ownerID, memberID, adminID} {
+		for _, userID := range []int64{ownerID, memberID, adminID, freeOwnerID} {
 			require.NoError(t, userAuthRepo.AddToken(userID, app, fmt.Sprintf("%s-%d", app, userID), "127.0.0.1", "test"))
 		}
+		linkRequest := func(t *testing.T, method string, actorID, collectionID int64, fields string, wantStatus int) string {
+			t.Helper()
+			req := httptest.NewRequest(method, "/collections/share-url", strings.NewReader(fmt.Sprintf(`{"collectionID":%d,%s}`, collectionID, fields)))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Auth-Token", fmt.Sprintf("%s-%d", app, actorID))
+			req.Header.Set("X-Client-Package", "io.ente."+string(app))
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, req)
+			require.Equal(t, wantStatus, response.Code, "%s: %s", fields, response.Body.String())
+			return response.Body.String()
+		}
+		t.Run(string(app)+"/free_device_limit", func(t *testing.T) {
+			album, err := collectionRepo.Create(ente.Collection{Owner: ente.CollectionUser{ID: freeOwnerID}, App: string(app), Type: "album", Name: "album", EncryptedKey: "key", KeyDecryptionNonce: "nonce", UpdationTime: 1})
+			require.NoError(t, err)
+			updateLimit := func(limit, wantStatus int) string {
+				return linkRequest(t, http.MethodPut, freeOwnerID, album.ID, fmt.Sprintf(`"deviceLimit":%d`, limit), wantStatus)
+			}
+			checkSavedLimit := func(want int) {
+				t.Helper()
+				saved, err := linkRepo.GetActiveCollectionLinkRow(t.Context(), album.ID)
+				require.NoError(t, err)
+				require.Equal(t, want, saved.DeviceLimit)
+			}
+			linkRequest(t, http.MethodPost, freeOwnerID, album.ID, `"deviceLimit":0`, http.StatusOK)
+			checkSavedLimit(10)
+			for _, limit := range []int{2, 5, 10, 1} {
+				updateLimit(limit, http.StatusOK)
+				checkSavedLimit(limit)
+			}
+			for _, limit := range []int{0, 11, 25, 50} {
+				require.Contains(t, updateLimit(limit, http.StatusForbidden), string(ente.LinkEditNotAllowed))
+			}
+			updateLimit(-1, http.StatusBadRequest)
+			checkSavedLimit(1)
+		})
 		t.Run(string(app)+"/approval_setting", func(t *testing.T) {
 			album, err := collectionRepo.Create(ente.Collection{Owner: ente.CollectionUser{ID: ownerID}, App: string(app), Type: "album", Name: "album", EncryptedKey: "key", KeyDecryptionNonce: "nonce", UpdationTime: 1})
 			require.NoError(t, err)
 			require.NoError(t, collectionRepo.Share(album.ID, ownerID, adminID, "admin-key", ente.ADMIN, 1))
-			linkRequest := func(method string, actor int64, fields string, wantStatus int) string {
-				t.Helper()
-				req := httptest.NewRequest(method, "/collections/share-url", strings.NewReader(fmt.Sprintf(`{"collectionID":%d,%s}`, album.ID, fields)))
-				req.Header.Set("Content-Type", "application/json")
-				req.Header.Set("X-Auth-Token", fmt.Sprintf("%s-%d", app, actor))
-				req.Header.Set("X-Client-Package", "io.ente."+string(app))
-				response := httptest.NewRecorder()
-				router.ServeHTTP(response, req)
-				require.Equal(t, wantStatus, response.Code, response.Body.String())
-				return response.Body.String()
-			}
-
-			created := linkRequest(http.MethodPost, ownerID, `"enableCollect":true,"enableComment":false,"requireApproval":true`, http.StatusOK)
+			created := linkRequest(t, http.MethodPost, ownerID, album.ID, `"enableCollect":true,"enableComment":false,"requireApproval":true`, http.StatusOK)
 			require.Contains(t, created, `"requireApproval":false`)
-			linkRequest(http.MethodPut, adminID, `"requireApproval":true`, http.StatusForbidden)
+			linkRequest(t, http.MethodPut, adminID, album.ID, `"requireApproval":true`, http.StatusForbidden)
 			if app == ente.Locker {
-				linkRequest(http.MethodPut, ownerID, `"requireApproval":true`, http.StatusBadRequest)
+				linkRequest(t, http.MethodPut, ownerID, album.ID, `"requireApproval":true`, http.StatusBadRequest)
 				return
 			}
 
-			enabled := linkRequest(http.MethodPut, ownerID, `"requireApproval":true`, http.StatusOK)
+			enabled := linkRequest(t, http.MethodPut, ownerID, album.ID, `"requireApproval":true`, http.StatusOK)
 			require.Contains(t, enabled, `"requireApproval":true`)
-			updated := linkRequest(http.MethodPut, ownerID, `"enableJoin":false`, http.StatusOK)
+			updated := linkRequest(t, http.MethodPut, ownerID, album.ID, `"enableJoin":false`, http.StatusOK)
 			require.Contains(t, updated, `"requireApproval":true`)
 
 			link, err := linkRepo.GetActiveCollectionLinkRow(t.Context(), album.ID)
@@ -166,10 +191,10 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 			require.NotEmpty(t, identity.Token)
 			require.NotEmpty(t, identity.AnonUserID)
 
-			disabled := linkRequest(http.MethodPut, ownerID, `"requireApproval":false`, http.StatusOK)
+			disabled := linkRequest(t, http.MethodPut, ownerID, album.ID, `"requireApproval":false`, http.StatusOK)
 			require.Contains(t, disabled, `"requireApproval":false`)
 			require.Equal(t, http.StatusMethodNotAllowed, requestIdentity().Code)
-			linkRequest(http.MethodPut, ownerID, `"enableComment":true`, http.StatusOK)
+			linkRequest(t, http.MethodPut, ownerID, album.ID, `"enableComment":true`, http.StatusOK)
 			require.Equal(t, http.StatusCreated, requestIdentity().Code)
 		})
 		for _, tc := range cases {
