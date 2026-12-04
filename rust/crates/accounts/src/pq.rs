@@ -29,6 +29,7 @@ pub async fn request_pq_key(session: &Session) -> Result<Option<KeyAttributes>> 
             session.set_pq_secret_key(None);
             Ok(None)
         }
+        Err(error) if error.status_code() == Some(401) => Ok(None),
         Err(error) => Err(error.into()),
     }
 }
@@ -87,6 +88,20 @@ mod tests {
         assert_eq!(request_pq_key(&session).await.unwrap(), None);
         assert!(!session.accepts_pq());
         mock.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn an_ended_session_is_left_for_the_next_request_to_report() {
+        let mut server = mockito::Server::new_async().await;
+        server
+            .mock("PUT", "/users/pq-key")
+            .with_status(401)
+            .create_async()
+            .await;
+        let session = session(server.url());
+
+        assert_eq!(request_pq_key(&session).await.unwrap(), None);
+        assert!(!session.pq_is_settled());
     }
 
     #[tokio::test]

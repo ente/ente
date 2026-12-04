@@ -106,12 +106,15 @@ impl Vault {
         })
     }
 
-    pub fn save_pq_key(master_key: &Key, saved: pq::KeyAttributes) -> Result<()> {
+    pub fn save_pq_key(storage_id: Uuid, saved: pq::KeyAttributes) -> Result<()> {
         let mut vault = Self::open()?;
-        for account in &mut vault.state.accounts {
-            if account.identity.master_key == master_key.as_bytes() {
-                account.identity.pq_key_attributes = Some(saved.clone());
-            }
+        if let Some(account) = vault
+            .state
+            .accounts
+            .iter_mut()
+            .find(|account| account.storage_id == storage_id)
+        {
+            account.identity.pq_key_attributes = Some(saved);
         }
         vault.save()
     }

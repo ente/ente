@@ -1,8 +1,9 @@
 #![cfg(feature = "museum")]
 
-use ente_accounts::pq::request_pq_key;
+use ente_accounts::pq::{own_verification_id, request_pq_key, verification_id};
 use ente_collections::{
     Error, ShareableCollection, client, lock_collection_key, seal_collection_key,
+    seal_collection_key_for_self,
 };
 use ente_core::{
     Session, b64,
@@ -292,6 +293,13 @@ async fn collection(session: &Session, id: i64) -> TestResult<client::Collection
         .ok_or("missing collection")?)
 }
 
+async fn opens_from(session: &Session, id: i64, key: &Key, expected: [bool; 3]) -> TestResult {
+    let view = collection(session, id).await?;
+    assert_eq!(copies(&view), expected);
+    assert_eq!(view.open_key(session)?, *key);
+    Ok(())
+}
+
 fn copies(collection: &client::Collection) -> [bool; 3] {
     [
         &collection.encrypted_key,
@@ -331,9 +339,6 @@ async fn shares_carry_classical_and_pq_copies(museum: &Museum) -> TestResult {
     let saved = first?.ok_or("Museum should store the PQ key")?;
     assert_eq!(second?.as_ref(), Some(&saved));
     assert!(first_device.accepts_pq() && second_device.accepts_pq());
-    let relaunched_device = session(&sharee)?;
-    relaunched_device.set_pq_secret_key(Some(saved.unlock(&relaunched_device.master_key)?));
-    assert!(relaunched_device.accepts_pq());
 
     let looked_up: Value = owner_session
         .api
@@ -345,10 +350,15 @@ async fn shares_carry_classical_and_pq_copies(museum: &Museum) -> TestResult {
         .await?
         .json()
         .await?;
-    let recipient = pq::Recipient::new(
+    let (public_key, pq_public_key) = (
         looked_up["publicKey"].as_str().ok_or("missing publicKey")?,
         looked_up["pqPublicKey"].as_str(),
-    )?;
+    );
+    let recipient = pq::Recipient::new(public_key, pq_public_key)?;
+    assert_eq!(
+        own_verification_id(&first_device)?,
+        verification_id(public_key, pq_public_key)?
+    );
 
     let (album_id, album_key) = photos_fixture::create_album(&owner_session, "Both").await?;
     let album = collection(&owner_session, album_id).await?;
@@ -363,6 +373,19 @@ async fn shares_carry_classical_and_pq_copies(museum: &Museum) -> TestResult {
     let old_view = collection(&old_device, album_id).await?;
     assert_eq!(copies(&old_view), [true, false, false]);
     assert_eq!(old_view.open_key(&old_device)?, album_key);
+    let by_id: Value = first_device
+        .api
+        .get(&format!("/collections/{album_id}"))
+        .query(first_device.pq_marker())
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    let by_id: client::Collection = serde_json::from_value(by_id["collection"].clone())?;
+    assert_eq!(copies(&by_id), [false, true, false]);
+    assert_eq!(by_id.open_key(&first_device)?, album_key);
 
     let resealed = seal_collection_key(&owner_session, shareable(&album, &album_key), &recipient)?;
     share(
@@ -405,6 +428,136 @@ async fn shares_carry_classical_and_pq_copies(museum: &Museum) -> TestResult {
     let wrapped_view = collection(&first_device, old_sender_id).await?;
     assert_eq!(copies(&wrapped_view), [false, false, true]);
     assert_eq!(wrapped_view.open_key(&first_device)?, old_sender_key);
+
+    let classical_sharee = account_fixture::create_account(endpoint, "pq-classical-sharee").await?;
+    let classical_device = session(&classical_sharee)?;
+    let keys: Value = owner_session
+        .api
+        .post("/users/public-keys")
+        .json(&json!({"emails": [sharee.email, classical_sharee.email]}))
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    assert_eq!(keys["publicKeys"][0], looked_up["publicKey"]);
+    assert_eq!(
+        keys["pqPublicKeys"],
+        json!([looked_up["pqPublicKey"], null])
+    );
+    let classical_key = keys["publicKeys"][1].as_str().ok_or("missing publicKey")?;
+    let classical_recipient = pq::Recipient::new(classical_key, None)?;
+    assert_eq!(
+        own_verification_id(&classical_device)?,
+        verification_id(classical_key, None)?
+    );
+
+    let (batch_id, batch_key) = photos_fixture::create_album(&owner_session, "Batch").await?;
+    let batch = collection(&owner_session, batch_id).await?;
+    let batch_sealed =
+        seal_collection_key(&owner_session, shareable(&batch, &batch_key), &recipient)?;
+    let batch_classical = seal_collection_key(
+        &owner_session,
+        shareable(&batch, &batch_key),
+        &classical_recipient,
+    )?;
+    assert_eq!(batch_classical.pq, None);
+    owner_session
+        .api
+        .post("/collections/share/batch")
+        .json(&json!({"shares": [
+            {
+                "collectionID": batch_id,
+                "email": sharee.email,
+                "encryptedKey": batch_sealed.classical,
+                "pqEncryptedKey": batch_sealed.pq,
+                "role": "VIEWER"
+            },
+            {
+                "collectionID": batch_id,
+                "email": classical_sharee.email,
+                "encryptedKey": batch_classical.classical,
+                "pqEncryptedKey": batch_classical.pq,
+                "role": "VIEWER"
+            }
+        ]}))
+        .send()
+        .await?
+        .error_for_code()
+        .await?;
+    assert_eq!(stored(batch_id)?.trim(), both(&batch_sealed));
+    opens_from(&first_device, batch_id, &batch_key, [false, true, false]).await?;
+    opens_from(&old_device, batch_id, &batch_key, [true, false, false]).await?;
+    opens_from(
+        &classical_device,
+        batch_id,
+        &batch_key,
+        [true, false, false],
+    )
+    .await?;
+
+    let (bulk_id, bulk_key) = photos_fixture::create_album(&owner_session, "Bulk").await?;
+    let bulk = collection(&owner_session, bulk_id).await?;
+    let bulk_sealed = seal_collection_key(&owner_session, shareable(&bulk, &bulk_key), &recipient)?;
+    let bulk_results: Value = owner_session
+        .api
+        .post("/collections/share/bulk")
+        .json(&json!({
+            "recipientUserID": sharee.user_id,
+            "recipientEmail": sharee.email,
+            "source": "manual",
+            "collections": [{
+                "collectionID": bulk_id,
+                "encryptedKey": bulk_sealed.classical,
+                "pqEncryptedKey": bulk_sealed.pq,
+                "role": "VIEWER"
+            }]
+        }))
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    assert_eq!(bulk_results["results"][0]["status"], json!("shared"));
+    assert_eq!(stored(bulk_id)?.trim(), both(&bulk_sealed));
+    opens_from(&first_device, bulk_id, &bulk_key, [false, true, false]).await?;
+    opens_from(&old_device, bulk_id, &bulk_key, [true, false, false]).await?;
+
+    let (joined_id, joined_key) = photos_fixture::create_album(&owner_session, "Joined").await?;
+    let link: Value = owner_session
+        .api
+        .post("/collections/share-url")
+        .json(&json!({"collectionID": joined_id}))
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    let (_, access_token) = link["result"]["url"]
+        .as_str()
+        .and_then(|url| url.split_once("?t="))
+        .ok_or("missing link access token")?;
+    let joined_sealed = seal_collection_key_for_self(&first_device, joined_id, &joined_key)?;
+    assert!(joined_sealed.classical.is_some() && joined_sealed.pq.is_some());
+    first_device
+        .api
+        .post("/collections/join-link")
+        .header("X-Auth-Access-Token", access_token)
+        .json(&json!({
+            "collectionID": joined_id,
+            "encryptedKey": joined_sealed.classical,
+            "pqEncryptedKey": joined_sealed.pq
+        }))
+        .send()
+        .await?
+        .error_for_code()
+        .await?;
+    assert_eq!(stored(joined_id)?.trim(), both(&joined_sealed));
+    opens_from(&first_device, joined_id, &joined_key, [false, true, false]).await?;
+    opens_from(&old_device, joined_id, &joined_key, [true, false, false]).await?;
 
     let old_device_cursor = client::diff(&old_device, 0).await?.cursor;
     let (march_id, march_key) = photos_fixture::create_album(&owner_session, "March").await?;

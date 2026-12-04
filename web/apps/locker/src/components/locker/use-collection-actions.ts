@@ -103,19 +103,14 @@ export const useCollectionActions = ({
         }
     }, [refreshData]);
 
-    const createUploadCollection = useCallback(
-        (name: string) => createCollectionAPI(name),
-        [],
-    );
-
     const handleCreateCollection = useCallback(
         async (name: string) => {
-            const id = await createUploadCollection(name);
+            const id = await createCollectionAPI(name);
             await refreshData();
             setToast(t("createCollectionSuccess"));
             return id;
         },
-        [createUploadCollection, refreshData, setToast],
+        [refreshData, setToast],
     );
 
     const handleRenameCollection = useCallback(
@@ -283,7 +278,7 @@ export const useCollectionActions = ({
         shareCollectionID,
         setShareCollectionID,
         handleCreateCollection,
-        createUploadCollection,
+        createUploadCollection: createCollectionAPI,
         handleRenameCollection,
         handleDeleteCollection,
         handleConfirmDeleteCollection,

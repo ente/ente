@@ -3,7 +3,11 @@
 
 mod support;
 
-use ente_core::{http, pq};
+use ente_core::{
+    b64,
+    crypto::{self, kdf},
+    http, pq,
+};
 use ente_legacy::{
     LegacyContactState, LegacyKitChallenge, LegacyKitRecoveryClient, LegacyKitRecoveryStatus,
     LegacyPublicKeys, LegacyRecoveryStatus,
@@ -47,11 +51,11 @@ struct CreateLegacyKitRequest {
 
 #[test]
 fn legacy() -> TestResult {
-    Museum::run_async(run)
+    Museum::run(|museum| tokio::runtime::Runtime::new()?.block_on(run(museum)))
 }
 
-async fn run(endpoint: String) -> TestResult {
-    let endpoint = &endpoint;
+async fn run(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
     let mut pair = legacy::create_accepted_pair(endpoint, 14).await;
     ensure_totp_enabled(endpoint, &pair.owner).await;
     run_legacy_reject_stage(&pair).await;
@@ -63,7 +67,7 @@ async fn run(endpoint: String) -> TestResult {
 
     let owner = auth::create_fixture_account(endpoint, "legacy-kit-owner").await?;
     ensure_totp_enabled(endpoint, &owner).await;
-    run_legacy_kit_stage(endpoint, &owner).await;
+    run_legacy_kit_stage(museum, &owner).await;
 
     Ok(())
 }
@@ -400,7 +404,8 @@ async fn run_legacy_new_phone_stage(endpoint: &str, added_with_pq_key: bool) {
     assert_eq!(recovered_login.secrets.master_key, owner.master_key);
 }
 
-async fn run_legacy_kit_stage(endpoint: &str, owner: &auth::TestAccount) {
+async fn run_legacy_kit_stage(museum: &Museum, owner: &auth::TestAccount) {
+    let endpoint = museum.endpoint();
     let session = legacy::open_session(endpoint, owner);
     let recovery_client = LegacyKitRecoveryClient::new(endpoint).expect("legacy kit client");
     let public_client = http::Http::new().expect("HTTP client");
@@ -672,6 +677,35 @@ async fn run_legacy_kit_stage(endpoint: &str, owner: &auth::TestAccount) {
         inactive_error,
         ente_legacy::Error::LegacyKitInactive
     ));
+
+    let old_kit =
+        ente_legacy::create_kit(&session, ["One".into(), "Two".into(), "Three".into()], 0)
+            .await
+            .expect("legacy kit create failed");
+    let old_secret = LegacyKitRecoveryClient::reconstruct_secret(&old_kit.shares[0..2])
+        .expect("legacy kit secret reconstruct failed");
+    let old_auth_seed = kdf::derive_subkey(
+        &crypto::Key::try_from_slice(&old_secret).expect("legacy kit secret should be a key"),
+        32,
+        2,
+        b"lgkauth1",
+    )
+    .expect("legacy kit classical auth key derive failed");
+    let old_auth_key = crypto::SecretKey::from_seed(&old_auth_seed)
+        .expect("legacy kit classical auth key derive failed")
+        .public_key();
+    museum
+        .execute_sql(&format!(
+            "UPDATE legacy_kit SET auth_public_key = '{}', pq_auth_public_key = NULL WHERE id = '{}'",
+            b64::encode(old_auth_key.as_bytes()),
+            old_kit.kit.id
+        ))
+        .expect("legacy kit row rewrite to its pre-PQ form failed");
+    let old_handle = recovery_client
+        .open_from_shares(&old_kit.shares[0..2], None)
+        .await
+        .expect("recovery open with a legacy kit made before PQ failed");
+    assert_eq!(old_handle.session().status, LegacyKitRecoveryStatus::Ready);
 
     let immediate_kit = ente_legacy::create_kit(
         &session,

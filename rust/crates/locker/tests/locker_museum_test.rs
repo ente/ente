@@ -106,9 +106,10 @@ async fn file_link_secrets(endpoint: &str, owner: &account_fixture::TestAccount)
             let (secret, payload) = prepare_file_link_payload(&file_key)?;
             let sealed = seal_file_link_secret(requester, file_id, &secret)?;
             assert_eq!(sealed.pq.is_some(), requester.accepts_pq());
-            requester
+            let link: Value = requester
                 .api
                 .post("/files/share-url")
+                .query(requester.pq_marker())
                 .json(&json!({
                     "fileID": file_id,
                     "app": "locker",
@@ -123,9 +124,22 @@ async fn file_link_secrets(endpoint: &str, owner: &account_fixture::TestAccount)
                 .send()
                 .await?
                 .error_for_code()
+                .await?
+                .json()
                 .await?;
+            let served = if requester.accepts_pq() {
+                served_to_updated_app
+            } else {
+                "encryptedShareKey"
+            };
+            assert_link_secret(
+                requester,
+                file_id,
+                &link,
+                served,
+                fragment.get_or_insert(secret),
+            )?;
             request_pq_key(&updated_app).await?;
-            fragment.get_or_insert(secret);
         }
         let fragment = fragment.ok_or("missing link secret")?;
 
@@ -148,28 +162,39 @@ async fn file_link_secrets(endpoint: &str, owner: &account_fixture::TestAccount)
                 .as_array()
                 .and_then(|links| links.iter().find(|link| link["fileID"] == json!(file_id)))
                 .ok_or("missing file link")?;
-            let copy = |field: &str| link[field].as_str();
-            for field in [
-                "encryptedShareKey",
-                "pqEncryptedShareKey",
-                "pqWrappedEncryptedShareKey",
-            ] {
-                assert_eq!(copy(field).is_some(), field == served);
-            }
-            assert_eq!(
-                open_file_link_secret(
-                    reader,
-                    file_id,
-                    pq::SealedCopy {
-                        classical: copy("encryptedShareKey"),
-                        pq: copy("pqEncryptedShareKey"),
-                        pq_wrapped: copy("pqWrappedEncryptedShareKey"),
-                    },
-                )?,
-                fragment
-            );
+            assert_link_secret(reader, file_id, link, served, &fragment)?;
         }
     }
+    Ok(())
+}
+
+fn assert_link_secret(
+    reader: &Session,
+    file_id: i64,
+    link: &Value,
+    served: &str,
+    fragment: &str,
+) -> TestResult {
+    let copy = |field: &str| link[field].as_str();
+    for field in [
+        "encryptedShareKey",
+        "pqEncryptedShareKey",
+        "pqWrappedEncryptedShareKey",
+    ] {
+        assert_eq!(copy(field).is_some(), field == served);
+    }
+    assert_eq!(
+        open_file_link_secret(
+            reader,
+            file_id,
+            pq::SealedCopy {
+                classical: copy("encryptedShareKey"),
+                pq: copy("pqEncryptedShareKey"),
+                pq_wrapped: copy("pqWrappedEncryptedShareKey"),
+            },
+        )?,
+        fragment
+    );
     Ok(())
 }
 

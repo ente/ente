@@ -18,13 +18,8 @@ func (c *Controller) AddContact(ctx *gin.Context, userID int64, request ente.Add
 			return stacktrace.Propagate(err, "")
 		}
 	}
-	if request.EncryptedKey == "" && request.PQEncryptedKey == "" {
-		return stacktrace.Propagate(ente.NewBadRequestWithMessage("sealed key is required"), "")
-	}
-	if request.PQEncryptedKey != "" {
-		if err := ente.ValidateBase64Length(request.PQEncryptedKey, ente.PQSealedKeyLength); err != nil {
-			return stacktrace.Propagate(err, "")
-		}
+	if err := ente.ValidateSealedKeys(request.EncryptedKey, request.PQEncryptedKey); err != nil {
+		return stacktrace.Propagate(err, "")
 	}
 	noticeInHrs := 24 * 30
 	if request.RecoveryNoticeInDays != nil {

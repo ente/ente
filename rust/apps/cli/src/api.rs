@@ -100,7 +100,7 @@ pub async fn session(account: &Account, app: App, online: bool) -> Result<Sessio
     if let Some(attributes) = &account.identity.pq_key_attributes {
         session.set_pq_secret_key(Some(attributes.unlock(&session.master_key)?));
     } else if online && let Some(saved) = ente_accounts::pq::request_pq_key(&session).await? {
-        Vault::save_pq_key(&session.master_key, saved)?;
+        Vault::save_pq_key(account.storage_id, saved)?;
     }
     Ok(session)
 }
