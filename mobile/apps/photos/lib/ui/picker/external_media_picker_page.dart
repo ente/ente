@@ -1,9 +1,11 @@
 import "dart:async";
 
+import "package:dio/dio.dart" show ProgressCallback;
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
+import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
@@ -66,6 +68,19 @@ typedef _PickerSearchResults = ({
 });
 
 typedef _PickerAlbums = (List<Collection>, Set<int>);
+
+typedef _PickerProgress = ({
+  int fileNumber,
+  int fileCount,
+  bool downloading,
+  int? percentage,
+});
+
+typedef _PreparePickerFile =
+    Future<String?> Function(
+      int index,
+      Future<String?> Function(ProgressCallback?) resolve,
+    );
 
 class ExternalMediaPickerPage extends StatelessWidget {
   final MediaType? requestedType;
@@ -144,6 +159,7 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
   bool _showAlbums = false;
   bool _isBusy = false;
   List<EnteFile>? _preparingFiles;
+  final _preparationProgress = ValueNotifier<_PickerProgress?>(null);
 
   bool _refreshingDevice = false;
   Completer<void>? _deviceCheck;
@@ -370,6 +386,7 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
     _searchController.dispose();
     _searchFocusNode.dispose();
     _headerScrollController.dispose();
+    _preparationProgress.dispose();
     if (widget.sharedSelection == null) _selectedFiles.dispose();
     super.dispose();
   }
@@ -872,18 +889,26 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
     }
   }
 
-  Future<String?> _deviceUri(EnteFile file, AssetEntity? asset) async {
+  Future<String?> _deviceUri(
+    EnteFile file,
+    AssetEntity? asset,
+    ProgressCallback? onDownloadProgress,
+  ) async {
     final uri = await asset?.getMediaUrl();
     if (uri != null) return uri;
     final source = asset != null && file.localID != asset.id
         ? file.copyWith(localID: asset.id)
         : file;
-    return (await getFileForEditing(source))?.uri.toString();
+    return (await getFileForEditing(
+      source,
+      onDownloadProgress: onDownloadProgress,
+    ))?.uri.toString();
   }
 
   Future<List<String>?> _localPickerUris(
     DevicePickerController device,
     List<EnteFile> selected,
+    _PreparePickerFile prepareFile,
   ) async {
     final route = ModalRoute.of(context);
     bool current() =>
@@ -921,10 +946,14 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
           return null;
         }
         final uris = <String>[];
-        for (final file in selected) {
-          final uri = await _deviceUri(
-            file,
-            assets[_selectedFiles.assetID(file)],
+        for (final (index, file) in selected.indexed) {
+          final uri = await prepareFile(
+            index,
+            (progress) => _deviceUri(
+              file,
+              assets[_selectedFiles.assetID(file)],
+              progress,
+            ),
           );
           if (!current()) return null;
           if (uri == null) throw StateError("Could not prepare device item");
@@ -948,9 +977,14 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
     return null;
   }
 
-  Future<String?> _signedInUri(EnteFile file) async {
+  Future<String?> _signedInUri(
+    EnteFile file,
+    ProgressCallback? onDownloadProgress,
+  ) async {
     final id = _selectedFiles.pickedDeviceID(file);
-    if (id == null) return getPickerResultUri(file);
+    if (id == null) {
+      return getPickerResultUri(file, onDownloadProgress: onDownloadProgress);
+    }
     final preparing = _preparingFiles;
     final asset = await AssetEntity.fromId(id);
     if (!mounted || !identical(_preparingFiles, preparing)) return null;
@@ -958,7 +992,7 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
       _removeUnavailable({file});
       return null;
     }
-    return _deviceUri(file, asset);
+    return _deviceUri(file, asset, onDownloadProgress);
   }
 
   Future<void> _completeSelection() async {
@@ -970,21 +1004,66 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
       _isBusy = true;
       _preparingFiles = selectedFiles;
     });
-    final uris = <String>[];
+    bool isCurrent() => mounted && identical(_preparingFiles, selectedFiles);
+    _PickerProgress progress = (
+      fileNumber: 1,
+      fileCount: selectedFiles.length,
+      downloading: false,
+      percentage: null,
+    );
+    final progressDelay = Timer(const Duration(milliseconds: 300), () {
+      if (isCurrent()) _preparationProgress.value = progress;
+    });
+
+    Future<String?> prepareFile(
+      int index,
+      Future<String?> Function(ProgressCallback?) resolve,
+    ) async {
+      void report(int received, int total) {
+        if (!isCurrent()) return;
+        final downloading = received > 0 && (total <= 0 || received < total);
+        progress = (
+          fileNumber: index + 1,
+          fileCount: selectedFiles.length,
+          downloading: downloading,
+          percentage: downloading && total > 0 ? received * 100 ~/ total : null,
+        );
+        if (!progressDelay.isActive) _preparationProgress.value = progress;
+      }
+
+      report(0, 0);
+      try {
+        return await resolve(
+          selectedFiles[index].fileType == FileType.video ? report : null,
+        );
+      } finally {
+        report(0, 0);
+      }
+    }
+
     try {
+      final List<String> uris;
       final device = widget.local?.model;
       if (device != null) {
-        final localUris = await _localPickerUris(device, selectedFiles);
-        if (!mounted || _preparingFiles != selectedFiles) return;
-        if (localUris == null) return;
-        uris.addAll(localUris);
+        final localUris = await _localPickerUris(
+          device,
+          selectedFiles,
+          prepareFile,
+        );
+        if (!isCurrent() || localUris == null) return;
+        uris = localUris;
       } else {
-        for (final file in selectedFiles) {
-          final uri = await _signedInUri(file).onError((error, stack) {
-            _logger.warning("Could not prepare picker item", error, stack);
-            return null;
-          });
-          if (!mounted || _preparingFiles != selectedFiles) return;
+        uris = [];
+        for (final (index, file) in selectedFiles.indexed) {
+          final uri =
+              await prepareFile(
+                index,
+                (progress) => _signedInUri(file, progress),
+              ).onError((error, stack) {
+                _logger.warning("Could not prepare picker item", error, stack);
+                return null;
+              });
+          if (!isCurrent()) return;
           if (uri == null && !_selectedFiles.isFileSelected(file)) return;
           if (uri != null) uris.add(uri);
         }
@@ -996,7 +1075,7 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
         }
         if (selectedFiles.any((file) => file.isUploaded)) {
           await _refreshSelectionVisibility();
-          if (!mounted || _preparingFiles != selectedFiles) return;
+          if (!isCurrent()) return;
         }
       }
       if (uris.isEmpty || !_selectedFiles.files.containsAll(selectedFiles)) {
@@ -1008,11 +1087,13 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
             : MediaExtension().setResults(uris),
       );
     } catch (error, stack) {
-      if (!mounted || _preparingFiles != selectedFiles) return;
+      if (!mounted || !isCurrent()) return;
       _logger.warning("Could not prepare picker selection", error, stack);
       showShortToast(context, context.strings.somethingWentWrong);
     } finally {
-      if (mounted && _preparingFiles == selectedFiles) {
+      progressDelay.cancel();
+      if (isCurrent()) {
+        _preparationProgress.value = null;
         setState(() {
           _isBusy = false;
           _preparingFiles = null;
@@ -1029,8 +1110,14 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
     });
     try {
       await finish();
+    } catch (error) {
+      _logger.warning("Could not return picker result (${error.runtimeType})");
+      if (mounted) showShortToast(context, context.strings.somethingWentWrong);
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) {
+        _preparationProgress.value = null;
+        setState(() => _isBusy = false);
+      }
     }
   }
 
@@ -1105,6 +1192,7 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
       selectedFiles: _selectedFiles,
       isCompleting: _isBusy || _verifyingAccess,
       onAdd: _completeSelection,
+      preparationProgress: _preparationProgress,
     );
     final deviceStatus = _deviceCheckFailed && _deviceCheck == null
         ? Center(
@@ -1546,11 +1634,13 @@ class _PickerActionBar extends StatefulWidget {
   final SelectedFiles selectedFiles;
   final bool isCompleting;
   final Future<void> Function() onAdd;
+  final ValueListenable<_PickerProgress?>? preparationProgress;
 
   const _PickerActionBar({
     required this.selectedFiles,
     required this.isCompleting,
     required this.onAdd,
+    this.preparationProgress,
   });
 
   @override
@@ -1562,9 +1652,25 @@ class _PickerActionBarState extends State<_PickerActionBar>
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: widget.selectedFiles,
+      animation: Listenable.merge([
+        widget.selectedFiles,
+        widget.preparationProgress,
+      ]),
       builder: (context, _) {
         final selectedCount = widget.selectedFiles.files.length;
+        final progress = widget.preparationProgress?.value;
+        final percentage = progress?.percentage;
+        final strings = context.strings;
+        final progressLabel = switch (progress) {
+          null => null,
+          final status when !status.downloading => strings.pleaseWait,
+          final status when status.fileCount > 1 =>
+            "${strings.downloading} (${status.fileNumber}/${status.fileCount})",
+          _ when percentage != null => strings.downloadingProgress(
+            percentage: percentage,
+          ),
+          _ => strings.downloading,
+        };
         final bar = AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
           child: selectedCount == 0
@@ -1576,6 +1682,8 @@ class _PickerActionBarState extends State<_PickerActionBar>
                     child: PickerAddButton(
                       isDisabled: widget.isCompleting,
                       onTap: widget.onAdd,
+                      progressLabel: progressLabel,
+                      progress: percentage == null ? null : percentage / 100,
                     ),
                   ),
                 ),

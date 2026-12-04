@@ -348,8 +348,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
       fit: StackFit.expand,
       children: [
         this.widget.builder(args),
-        if (_phase == _LockPhase.covered ||
-            (this._enabled && !this._authenticating && this._isInactive))
+        if (this.isHidingContent)
           Positioned.fill(
             key: appLockContentObscurerKey,
             child: AbsorbPointer(
@@ -363,6 +362,10 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
       ],
     );
   }
+
+  bool get isHidingContent =>
+      _phase != _LockPhase.unlocked ||
+      (this._enabled && !this._authenticating && this._isInactive);
 
   void didUnlock([Object? args]) {
     final wasLaunch = _phase == _LockPhase.lockedOnLaunch;

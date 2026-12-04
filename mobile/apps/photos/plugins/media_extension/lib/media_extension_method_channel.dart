@@ -128,22 +128,12 @@ class MethodChannelMediaExtension extends MediaExtensionPlatform {
   }
 
   @override
-  Future<void> setResult(String uri) async {
-    try {
-      await methodChannel.invokeMethod('setResult', {'uri': uri});
-    } on PlatformException catch (e) {
-      debugPrint(e.message);
-    }
-  }
+  Future<void> setResult(String uri) =>
+      methodChannel.invokeMethod<void>('setResult', {'uri': uri});
 
   @override
-  Future<void> setResults(List<String> uris) async {
-    try {
-      await methodChannel.invokeMethod('setResults', {'uris': uris});
-    } on PlatformException catch (e) {
-      debugPrint(e.message);
-    }
-  }
+  Future<void> setResults(List<String> uris) =>
+      methodChannel.invokeMethod<void>('setResults', {'uris': uris});
 
   @override
   Future<void> cancelResult() async {
