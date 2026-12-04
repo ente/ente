@@ -145,21 +145,29 @@ class ProgressDialog {
     try {
       final navigator = _navigator;
       if (navigator != null) {
+        final lifecycleState = WidgetsBinding.instance.lifecycleState;
+        final isResumed =
+            lifecycleState == null ||
+            lifecycleState == AppLifecycleState.resumed;
         final dialogRoute = _dialogRoute;
         if (dialogRoute != null) {
           if (dialogRoute.isActive) {
-            if (dialogRoute.isCurrent) {
+            if (dialogRoute.isCurrent && isResumed) {
               navigator.pop();
             } else {
               navigator.removeRoute(dialogRoute);
             }
             dismissed = true;
           }
-          await dialogRoute.completed;
+          if (isResumed) {
+            await dialogRoute.completed;
+          }
         } else {
           navigator.pop();
           dismissed = true;
-          await _dialogPopped;
+          if (isResumed) {
+            await _dialogPopped;
+          }
         }
       }
       if (_showLogs && dismissed) debugPrint('ProgressDialog dismissed');

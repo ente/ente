@@ -49,15 +49,13 @@ _tryTrashOrDeleteFiles(List<String> assetIDs) async {
   try {
     if (Platform.isAndroid &&
         !await isAndroidSDKVersionLowerThan(android11SDKINT)) {
-      final assets = (await Future.wait(
-        assetIDs.map(AssetEntity.fromId),
-      )).whereType<AssetEntity>().toList();
-      return (
-        deletedIDs: <String>{},
-        trashedIDs: (await PhotoManager.editor.android.moveToTrash(
-          assets,
-        )).toSet(),
-      );
+      final trashedIDs = <String>{};
+      for (final batch in assetIDs.chunks(_mediaStoreBatchLimit)) {
+        final result = await LocalMediaClient.instance.moveToTrash(batch);
+        trashedIDs.addAll(result.affectedIDs);
+        if (result.isCancelled) break;
+      }
+      return (deletedIDs: <String>{}, trashedIDs: trashedIDs);
     }
     final removedIDs = (await PhotoManager.editor.deleteWithIds(
       assetIDs,
@@ -601,6 +599,50 @@ retryFreeUpSpaceAfterRemovingAssetsNonExistingInDisk(
   );
 }
 
+// Keep Android 11+ requests below MediaStore's 2000 URI limit. The same
+// threshold also avoids oversized Photos requests on iOS.
+const int _mediaStoreBatchLimit = 1900;
+
+Future<T> _withoutChangeNotify<T>(Future<T> Function() action) async {
+  final shouldToggleNotify = permissionService.hasGrantedPermissions();
+  if (shouldToggleNotify) {
+    try {
+      await PhotoManager.stopChangeNotify();
+    } catch (e, s) {
+      _logger.warning("Could not stop PhotoManager change notifications", e, s);
+    }
+  }
+  try {
+    return await action();
+  } finally {
+    if (shouldToggleNotify) {
+      try {
+        await PhotoManager.startChangeNotify();
+      } catch (e, s) {
+        _logger.warning(
+          "Could not restart PhotoManager change notifications",
+          e,
+          s,
+        );
+      }
+    }
+  }
+}
+
+Future<bool> _canCheckpointMissingLocalIDs() async {
+  try {
+    return await permissionService.getPermissionState() ==
+        PermissionState.authorized;
+  } catch (e, s) {
+    _logger.warning(
+      "Could not verify gallery permission; missing IDs will not be cleared",
+      e,
+      s,
+    );
+    return false;
+  }
+}
+
 Future<LocalDeletionResult> _deletePlatformAssets(
   BuildContext context,
   List<String> localIDs,
@@ -613,40 +655,64 @@ Future<LocalDeletionResult> _deletePlatformAssets(
     return const LocalDeletionResult(status: LocalDeletionStatus.failed);
   }
 
-  // Keep Android 11+ requests below MediaStore's 2000 URI limit. The same
-  // threshold also avoids oversized Photos requests on iOS.
-  const largeCountThreshold = 1900;
   final isLegacyAndroid =
       Platform.isAndroid && await isAndroidSDKVersionLowerThan(android11SDKINT);
   if (!context.mounted) {
     return const LocalDeletionResult(status: LocalDeletionStatus.failed);
   }
-  if (isLegacyAndroid) {
-    _logger.info("Deleting platform assets in legacy Android batches");
-    return deleteLocalFilesInBatches(
+
+  return _withoutChangeNotify(() async {
+    if (isLegacyAndroid) {
+      _logger.info("Deleting platform assets in legacy Android batches");
+      return deleteLocalFilesInBatches(
+        context,
+        uniqueLocalIDs,
+        emptyResultMeansCompleted: true,
+      );
+    }
+
+    Future<DeletionBatchOutcome> Function(List<String> batch)?
+    androidBatchDeleter;
+    if (Platform.isAndroid) {
+      final canCheckpointMissingIDs = await _canCheckpointMissingLocalIDs();
+      if (!context.mounted) {
+        return const LocalDeletionResult(status: LocalDeletionStatus.failed);
+      }
+      androidBatchDeleter = (batch) async {
+        final result = await LocalMediaClient.instance.deleteAssets(batch);
+        return deletionOutcomeFromLocalMediaMutation(
+          result: result,
+          canCheckpointMissingIDs: canCheckpointMissingIDs,
+        );
+      };
+    }
+
+    if (uniqueLocalIDs.length > _mediaStoreBatchLimit) {
+      _logger.info(
+        "Deleting ${uniqueLocalIDs.length} platform assets in bounded batches",
+      );
+      return deleteLocalFilesInBatches(
+        context,
+        uniqueLocalIDs,
+        minimumParts: 1,
+        maximumBatchSize: _mediaStoreBatchLimit,
+        deleteBatchWithOutcome: androidBatchDeleter,
+      );
+    }
+    return _deleteLocalFilesInOneShot(
       context,
       uniqueLocalIDs,
-      emptyResultMeansCompleted: true,
+      deleteBatchWithOutcome: androidBatchDeleter,
     );
-  }
-  if (uniqueLocalIDs.length > largeCountThreshold) {
-    _logger.info(
-      "Deleting ${uniqueLocalIDs.length} platform assets in bounded batches",
-    );
-    return deleteLocalFilesInBatches(
-      context,
-      uniqueLocalIDs,
-      minimumParts: 1,
-      maximumBatchSize: largeCountThreshold,
-    );
-  }
-  return _deleteLocalFilesInOneShot(context, uniqueLocalIDs);
+  });
 }
 
 Future<LocalDeletionResult> _deleteLocalFilesInOneShot(
   BuildContext context,
-  List<String> localIDs,
-) async {
+  List<String> localIDs, {
+  Future<DeletionBatchOutcome> Function(List<String> batch)?
+  deleteBatchWithOutcome,
+}) async {
   _logger.info('starting _deleteLocalFilesInOneShot for ${localIDs.length}');
   final dialog = createProgressDialog(
     context,
@@ -654,12 +720,19 @@ Future<LocalDeletionResult> _deleteLocalFilesInOneShot(
   );
   await dialog.show();
   try {
-    final result = await executeDeletionBatches(
-      localIDs: localIDs,
-      batchSize: localIDs.length,
-      deleteBatch: PhotoManager.editor.deleteWithIds,
-      checkpoint: _checkpointRemovedLocalIDs,
-    );
+    final result = deleteBatchWithOutcome != null
+        ? await executeDeletionBatchesWithOutcome(
+            localIDs: localIDs,
+            batchSize: localIDs.length,
+            deleteBatch: deleteBatchWithOutcome,
+            checkpoint: _checkpointRemovedLocalIDs,
+          )
+        : await executeDeletionBatches(
+            localIDs: localIDs,
+            batchSize: localIDs.length,
+            deleteBatch: PhotoManager.editor.deleteWithIds,
+            checkpoint: _checkpointRemovedLocalIDs,
+          );
     _logger.info(
       '_deleteLocalFilesInOneShot deleted ${result.deletedIDs.length} out '
       'of ${localIDs.length}',
@@ -677,6 +750,8 @@ Future<LocalDeletionResult> deleteLocalFilesInBatches(
   int minimumBatchSize = 1,
   int maximumBatchSize = 100,
   bool emptyResultMeansCompleted = false,
+  Future<DeletionBatchOutcome> Function(List<String> batch)?
+  deleteBatchWithOutcome,
 }) async {
   final dialogKey = GlobalKey<LinearProgressDialogState>();
   final dialog = LinearProgressDialog(
@@ -699,21 +774,40 @@ Future<LocalDeletionResult> deleteLocalFilesInBatches(
     maximumBatchSize,
   );
   try {
+    void onProgress(int completed, int total) {
+      dialogKey.currentState?.setProgress(completed / total);
+    }
+
+    if (deleteBatchWithOutcome != null) {
+      return await executeDeletionBatchesWithOutcome(
+        localIDs: localIDs,
+        batchSize: batchSize,
+        deleteBatch: deleteBatchWithOutcome,
+        checkpoint: _checkpointRemovedLocalIDs,
+        onProgress: onProgress,
+      );
+    }
     return await executeDeletionBatches(
       localIDs: localIDs,
       batchSize: batchSize,
       deleteBatch: PhotoManager.editor.deleteWithIds,
       checkpoint: _checkpointRemovedLocalIDs,
       emptyResultMeansCompleted: emptyResultMeansCompleted,
-      onProgress: (completed, total) {
-        dialogKey.currentState?.setProgress(completed / total);
-      },
+      onProgress: onProgress,
     );
   } finally {
     final dialogContext = dialogKey.currentContext;
     if (dialogContext != null && dialogContext.mounted) {
-      Navigator.of(dialogContext).pop();
-      await (dialogRoute?.completed ?? dialogPopped);
+      final route = dialogRoute;
+      final lifecycleState = WidgetsBinding.instance.lifecycleState;
+      final isResumed =
+          lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
+      if (route != null && route.isActive && !isResumed) {
+        Navigator.of(dialogContext).removeRoute(route);
+      } else {
+        Navigator.of(dialogContext).pop();
+        await (route?.completed ?? dialogPopped);
+      }
     }
   }
 }
@@ -1410,22 +1504,35 @@ Future<Set<String>> permanentlyDeleteFromDeviceTrash(
   return deletedIDs;
 }
 
+Future<(Set<String>, bool)> _deleteDeviceTrashIDs(List<String> fileIDs) async {
+  final deletedIDs = <String>{};
+  var hadMissingIDs = false;
+  for (final batch in fileIDs.chunks(_mediaStoreBatchLimit)) {
+    final result = await LocalMediaClient.instance.deleteAssets(batch);
+    deletedIDs.addAll(result.affectedIDs);
+    if (result.missingIDs.isNotEmpty) {
+      hadMissingIDs = true;
+    }
+    if (result.isCancelled) break;
+  }
+  return (deletedIDs, hadMissingIDs);
+}
+
 Future<(Set<String>, Object?)> _deleteFromDeviceTrash(
   List<String> fileIDs,
 ) async {
   final deletedIDs = <String>{};
+  var hadMissingIDs = false;
   try {
-    for (final batch in fileIDs.chunks(batchSize)) {
-      final result = await PhotoManager.editor.deleteWithIds(batch);
-      deletedIDs.addAll(result);
-      if (result.length != batch.length) break;
-    }
+    final (batchDeletedIDs, missing) = await _deleteDeviceTrashIDs(fileIDs);
+    deletedIDs.addAll(batchDeletedIDs);
+    hadMissingIDs = missing;
     return (deletedIDs, null);
   } catch (e, s) {
     _logger.severe("failed to delete from device trash:", e, s);
     return (deletedIDs, e);
   } finally {
-    if (deletedIDs.isNotEmpty) {
+    if (deletedIDs.isNotEmpty || hadMissingIDs) {
       Bus.instance.fire(ForceReloadTrashPageEvent());
     }
   }
@@ -1436,15 +1543,14 @@ Future<bool> _emptyDeviceTrash() async {
       .map((f) => f.localID.toString())
       .toList();
   final deletedIDs = <String>{};
+  var hadMissingIDs = false;
   try {
-    for (final batch in trash.chunks(batchSize)) {
-      final result = await PhotoManager.editor.deleteWithIds(batch);
-      deletedIDs.addAll(result);
-      if (result.length != batch.length) break;
-    }
-    return deletedIDs.isNotEmpty;
+    final (batchDeletedIDs, missing) = await _deleteDeviceTrashIDs(trash);
+    deletedIDs.addAll(batchDeletedIDs);
+    hadMissingIDs = missing;
+    return deletedIDs.isNotEmpty || hadMissingIDs;
   } finally {
-    if (deletedIDs.isNotEmpty) {
+    if (deletedIDs.isNotEmpty || hadMissingIDs) {
       Bus.instance.fire(ForceReloadTrashPageEvent());
     }
   }
