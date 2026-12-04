@@ -1504,12 +1504,11 @@ Future<Set<String>> permanentlyDeleteFromDeviceTrash(
   return deletedIDs;
 }
 
-Future<({Set<String> deletedIDs, bool hadMissingIDs})> _deleteDeviceTrashIDs(
-  List<String> fileIDs, {
-  Set<String>? deletedIDs,
-}) async {
+Future<({Set<String> deletedIDs, bool hadMissingIDs, bool wasCancelled})>
+_deleteDeviceTrashIDs(List<String> fileIDs, {Set<String>? deletedIDs}) async {
   final deleted = deletedIDs ?? <String>{};
   var hadMissingIDs = false;
+  var wasCancelled = false;
   try {
     for (final batch in fileIDs.chunks(_mediaStoreBatchLimit)) {
       final result = await LocalMediaClient.instance.deleteAssets(batch);
@@ -1517,9 +1516,16 @@ Future<({Set<String> deletedIDs, bool hadMissingIDs})> _deleteDeviceTrashIDs(
       if (result.missingIDs.isNotEmpty) {
         hadMissingIDs = true;
       }
-      if (result.isCancelled) break;
+      if (result.isCancelled) {
+        wasCancelled = true;
+        break;
+      }
     }
-    return (deletedIDs: deleted, hadMissingIDs: hadMissingIDs);
+    return (
+      deletedIDs: deleted,
+      hadMissingIDs: hadMissingIDs,
+      wasCancelled: wasCancelled,
+    );
   } finally {
     if (deleted.isNotEmpty || hadMissingIDs) {
       Bus.instance.fire(ForceReloadTrashPageEvent());
@@ -1545,5 +1551,6 @@ Future<bool> _emptyDeviceTrash() async {
       .map((f) => f.localID.toString())
       .toList();
   final result = await _deleteDeviceTrashIDs(trash);
-  return result.deletedIDs.isNotEmpty || result.hadMissingIDs;
+  return result.deletedIDs.isNotEmpty ||
+      (result.hadMissingIDs && !result.wasCancelled);
 }
