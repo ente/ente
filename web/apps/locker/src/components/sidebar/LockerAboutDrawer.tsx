@@ -1,3 +1,8 @@
+import {
+    File01Icon,
+    GithubIcon,
+    Shield01Icon,
+} from "@hugeicons/core-free-icons";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { t } from "i18next";
 import React from "react";
@@ -24,16 +29,19 @@ export const LockerAboutDrawer: React.FC<
             title={t("about")}
         >
             <LockerSidebarCardButton
+                icon={GithubIcon}
                 label={t("we_are_open_source")}
                 endIcon={<ChevronRightIcon />}
                 onClick={() => openExternal("https://github.com/ente/ente")}
             />
             <LockerSidebarCardButton
+                icon={Shield01Icon}
                 label={t("privacy")}
                 endIcon={<ChevronRightIcon />}
                 onClick={() => openExternal("https://ente.com/privacy")}
             />
             <LockerSidebarCardButton
+                icon={File01Icon}
                 label={t("terms")}
                 endIcon={<ChevronRightIcon />}
                 onClick={() => openExternal("https://ente.com/terms")}

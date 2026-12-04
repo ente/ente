@@ -1,4 +1,3 @@
-import { typeDisplayName } from "@/components/create-item/item-form-fields-utils";
 import { lockerItemIcon } from "@/components/items/locker-item-icons";
 import {
     LockerMenuOption,
@@ -38,7 +37,7 @@ import {
 
 interface ItemCardProps {
     item: LockerItem;
-    onClick: (item: LockerItem) => void;
+    onClick: () => void;
     isTrashView?: boolean;
     isIncomingShared?: boolean;
     onEdit?: (item: LockerItem) => void;
@@ -176,7 +175,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
                         void handleDownload();
                         return;
                     }
-                    onClick(item);
+                    onClick();
                 }}
                 sx={(theme) => ({
                     display: "flex",
@@ -184,9 +183,8 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
                     textAlign: "left",
                     borderRadius: "20px",
                     overflow: "hidden",
-                    px: 2,
-                    py: "18px",
-                    gap: 1.75,
+                    p: 1.5,
+                    gap: 1.5,
                     alignItems: "center",
                     ...lockerColorSx(theme, { backgroundColor: "fillLight" }),
                     transition: "background-color 0.15s",
@@ -227,10 +225,10 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        width: 44,
-                        height: 44,
+                        width: 40,
+                        height: 40,
                         flexShrink: 0,
-                        borderRadius: "14px",
+                        borderRadius: "12px",
                         ...lockerColorSx(theme, {
                             backgroundColor: "backgroundBase",
                         }),
@@ -267,17 +265,6 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography variant="body" sx={lockerTextBodySx} noWrap>
                         {title}
-                    </Typography>
-                    <Typography
-                        noWrap
-                        sx={(theme) => ({
-                            fontSize: 12,
-                            lineHeight: "16px",
-                            mt: "2px",
-                            ...lockerColorSx(theme, { color: "textLight" }),
-                        })}
-                    >
-                        {typeDisplayName(item.type)}
                     </Typography>
                 </Box>
 
