@@ -356,7 +356,7 @@ impl Chapters {
             people_race,
             new_faces,
         } = self;
-        let photos = |count: u32| format!("{count} photos");
+        let files = |count: u32| format!("{count} files");
         [
             (
                 "Files",
@@ -369,7 +369,7 @@ impl Chapters {
                 "Colour",
                 colour
                     .as_ref()
-                    .map(|colour| format!("{} ({}% of photos)", colour.colour, colour.percent)),
+                    .map(|colour| format!("{} ({}% of classified photos)", colour.colour, colour.percent)),
             ),
             (
                 "Places",
@@ -385,20 +385,20 @@ impl Chapters {
             (
                 "Spots",
                 spots.as_ref().map(|spots| {
-                    format!("{} spots, {}", spots.spot_count, photos(spots.photo_count))
+                    format!("{} spots, {}", spots.spot_count, files(spots.photo_count))
                 }),
             ),
             (
                 "Busiest day",
                 busiest_day
                     .as_ref()
-                    .map(|day| format!("{} ({})", day.date, photos(day.photo_count))),
+                    .map(|day| format!("{} ({})", day.date, files(day.photo_count))),
             ),
             (
                 "Favourites",
                 favourites
                     .as_ref()
-                    .map(|favourites| photos(favourites.photo_count)),
+                    .map(|favourites| files(favourites.photo_count)),
             ),
             (
                 "Weekly habit",
@@ -702,6 +702,164 @@ mod tests {
             ]
         );
         assert!(Chapters::default().fields().is_empty());
+    }
+
+    #[test]
+    fn json_projects_every_chapter_with_string_ids_and_dates() {
+        use ente_photos::rewind::{
+            Badge, BusiestDay, ColourOfTheYear, Favourites, Finale, NewFace, REWIND_VERSION,
+            RacePerson, RewindCity, Scrapbook, Spots, Totals, TourStop,
+        };
+        use serde_json::json;
+
+        let report = RewindReport {
+            totals: Some(Totals {
+                files: 120,
+                top_percent: Some(10),
+                file_ids: vec![1, 2],
+            }),
+            colour: Some(ColourOfTheYear {
+                colour: RewindColour::HotCocoa,
+                percent: 31,
+                file_ids: vec![3],
+            }),
+            places: Some(Places {
+                cities: vec![RewindCity {
+                    name: "Lisbon".to_owned(),
+                    country: "Portugal".to_owned(),
+                    photo_count: 4,
+                    file_ids: vec![4],
+                }],
+                distance_km: 270,
+            }),
+            spots: Some(Spots {
+                spot_count: 3,
+                photo_count: 15,
+                file_ids: vec![5],
+            }),
+            busiest_day: Some(BusiestDay {
+                month: 6,
+                day: 4,
+                photo_count: 12,
+                file_ids: vec![6],
+            }),
+            favourites: Some(Favourites {
+                photo_count: 7,
+                file_ids: vec![7],
+            }),
+            weekly_habit: Some(WeeklyHabit {
+                weekday: 1,
+                hour: 9,
+                percent: 22,
+                hour_file_ids: vec![8],
+                file_ids: vec![9],
+            }),
+            badge: Some(Badge {
+                id: RewindBadge::EarlyBird,
+                value: Some(40),
+            }),
+            scrapbook: Some(Scrapbook { file_ids: vec![10] }),
+            finale: Some(Finale { file_ids: vec![11] }),
+            tour: Some(Tour {
+                stops: vec![TourStop {
+                    city: "Porto".to_owned(),
+                    country_code: "PT".to_owned(),
+                    month: 11,
+                    day: 30,
+                    photo_count: 5,
+                }],
+                city_count: 2,
+                country_count: 1,
+            }),
+            people_race: Some(PeopleRace {
+                people: vec![RacePerson {
+                    person_id: "ada".to_owned(),
+                    photo_count: 30,
+                    monthly_counts: vec![1, 2],
+                    face_ids: vec!["12_0".to_owned()],
+                    file_ids: vec![12],
+                }],
+            }),
+            new_faces: Some(NewFaces {
+                count: 1,
+                faces: vec![NewFace {
+                    person_id: Some("grace".to_owned()),
+                    cluster_id: None,
+                    face_ids: vec!["13_0".to_owned()],
+                    file_ids: vec![13],
+                }],
+            }),
+            ..RewindReport::default()
+        };
+        let state = RewindState {
+            year: 2025,
+            version: REWIND_VERSION,
+            computed_at: 0,
+            local_gallery_mode: false,
+            ml_coverage: Some(0.5),
+            ml_chapters_pending: false,
+            is_final: false,
+            status: RewindStatus::Ready {
+                report: Box::new(report),
+            },
+        };
+        let names = HashMap::from([("ada", "Ada"), ("grace", "Grace")]);
+
+        assert_eq!(
+            serde_json::to_value(RewindView::new(&state, &names)).unwrap(),
+            json!({
+                "year": 2025,
+                "mlCoverage": 0.5,
+                "chapters": {
+                    "totals": {"files": 120, "topPercent": 10, "fileIds": ["1", "2"]},
+                    "colour": {"colour": "hotCocoa", "percent": 31, "fileIds": ["3"]},
+                    "places": {
+                        "distanceKm": 270,
+                        "cities": [{"name": "Lisbon", "country": "Portugal", "photoCount": 4, "fileIds": ["4"]}],
+                    },
+                    "spots": {"spotCount": 3, "photoCount": 15, "fileIds": ["5"]},
+                    "busiestDay": {"date": "2025-06-04", "photoCount": 12, "fileIds": ["6"]},
+                    "favourites": {"photoCount": 7, "fileIds": ["7"]},
+                    "weeklyHabit": {
+                        "weekday": "monday",
+                        "hour": 9,
+                        "percent": 22,
+                        "hourFileIds": ["8"],
+                        "fileIds": ["9"],
+                    },
+                    "badge": {"id": "earlyBird", "value": 40},
+                    "scrapbook": {"fileIds": ["10"]},
+                    "finale": {"fileIds": ["11"]},
+                    "tour": {
+                        "cityCount": 2,
+                        "countryCount": 1,
+                        "stops": [{"city": "Porto", "countryCode": "PT", "date": "2025-11-30", "photoCount": 5}],
+                    },
+                    "peopleRace": {
+                        "people": [{
+                            "personId": "ada",
+                            "name": "Ada",
+                            "photoCount": 30,
+                            "monthlyCounts": [1, 2],
+                            "faceIds": ["12_0"],
+                            "fileIds": ["12"],
+                        }],
+                    },
+                    "newFaces": {
+                        "count": 1,
+                        "faces": [{"personId": "grace", "name": "Grace", "faceIds": ["13_0"], "fileIds": ["13"]}],
+                    },
+                },
+            })
+        );
+        let sunday = WeeklyHabit {
+            weekday: 7,
+            hour: 0,
+            percent: 0,
+            hour_file_ids: Vec::new(),
+            file_ids: Vec::new(),
+        };
+        assert_eq!(weekly_habit_view(&sunday).weekday, "sunday");
     }
 
     #[test]

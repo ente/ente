@@ -140,10 +140,7 @@ impl Cache {
         links: &PersonLinks,
         cities: Option<&dyn CityLookup>,
     ) -> Result<RewindState> {
-        let db = self.store.db();
-        self.checked(db.reset_cluster_tables(false))?;
-        self.checked(db.update_face_id_to_cluster_id(&links.face_clusters))?;
-        self.checked(db.bulk_assign_cluster_to_person_id(&links.cluster_people))?;
+        self.checked(self.store.replace_person_links(links))?;
         self.fill_clip_index("near-duplicate photos may be picked")?;
         self.checked(rewind::compute_rewind(
             request,

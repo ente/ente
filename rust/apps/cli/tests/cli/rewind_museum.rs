@@ -266,8 +266,8 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
         };
         assert_eq!(field("Year"), "2025");
         assert!(field("Files").starts_with("14"));
-        assert_eq!(field("Busiest day"), "2025-06-14 (10 photos)");
-        assert_eq!(field("Favourites"), "3 photos");
+        assert_eq!(field("Busiest day"), "2025-06-14 (10 files)");
+        assert_eq!(field("Favourites"), "3 files");
         assert!(field("People race").contains("Ada (10)"));
         assert_eq!(field("ML coverage"), "100%");
         let empty = success(home.run(&["photos", "rewind", "--year", "2023"]));

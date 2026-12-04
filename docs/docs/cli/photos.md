@@ -205,10 +205,10 @@ ente photos rewind --year 2025 --json
 ```
 Year          2025
 Files         5210 (top 10% of Ente users)
-Colour        berryBlue (31% of photos)
+Colour        berryBlue (31% of classified photos)
 Places        Lisbon, Porto, Amsterdam (2140 km)
-Busiest day   2025-06-14 (182 photos)
-Favourites    96 photos
+Busiest day   2025-06-14 (182 files)
+Favourites    96 files
 Weekly habit  saturday (24% of photos and videos, excluding hidden files and junk albums), mostly at 11:00
 Badge         sunChaser (64)
 Scrapbook     12 picks
@@ -231,9 +231,9 @@ A chapter appears only when the year has enough photos for it, as in the app:
 - `scrapbook` and `finale`: the best photos across the year and the best of your favorites.
 - `peopleRace` and `newFaces`: the three people in the most photos, with running totals by month, and the people you first photographed that year.
 
-Rewind covers files you own, by the file's date as `file list` shows it: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone; set `TZ` to use another zone. `totals` counts every file, but picks come only from photos and videos that are neither hidden nor archived.
+Rewind covers files you own, by the file's date as `file list` shows it: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone; set `TZ` to use another zone. `totals` counts every file, but picks come only from photos and videos that are neither hidden nor archived. Once Rewind has synced your people, picks also leave out photos of people you hide from memories in Ente Photos.
 
-`colour`, the people chapters and some badges use the machine learning results the Ente apps saved, downloaded as for Discover. `mlCoverage` is the share of the year's photos and videos that have both face and CLIP results; `colour`, `peopleRace` and the badges use whatever results exist, so they can change as the Ente apps index more files; `newFaces` also needs results for 90% of your photos and videos from earlier years. `mlCoverage` is `null` when machine learning is off for your account or, offline, when its data is not on this device. If machine learning is off, Rewind leaves those chapters out, removes the people and machine learning data the CLI synced, and reports the rest. If the people cannot be refreshed, Rewind uses the people synced earlier and reports the result as incomplete. If the details of an album cannot be read, Rewind stops, as `similar list` does, because the album could be hidden. People chapters cover the people you named in Ente Photos; you, the person linked to your account email, are left out of them. Groups of faces you have not named, and likes on shared photos, are not included.
+`colour`, the people chapters and some badges use the machine learning results the Ente apps saved, downloaded as for Discover. `mlCoverage` is the share of the year's photos and videos that have both face and CLIP results; `colour`, `peopleRace` and the badges use whatever results exist, so they can change as the Ente apps index more files; `newFaces` also needs results for 90% of your photos and videos from earlier years. `mlCoverage` is `null` when machine learning is off for your account or, offline, when this device has no machine learning data. If an earlier online run stopped during its first machine learning sync, an offline run stops too; run it online again. If machine learning is off, Rewind leaves those chapters out, removes the people and machine learning data the CLI synced, and reports the rest. If the people cannot be refreshed, Rewind uses the people synced earlier and reports the result as incomplete. If the details of an album cannot be read, Rewind stops, as `similar list` does, because the album could be hidden. People chapters cover the people you named in Ente Photos; you, the person linked to your account email, are left out of them. Groups of faces you have not named, and likes on shared photos, are not included.
 
 With `--json`, `rewind` returns `year`, `mlCoverage` and `chapters`. Each chapter is `null` when it does not appear:
 
@@ -252,7 +252,7 @@ With `--json`, `rewind` returns `year`, `mlCoverage` and `chapters`. Each chapte
 | `peopleRace`          | `people` (`personId`, `name`, `photoCount`, `monthlyCounts`, `faceIds`, `fileIds`) |
 | `newFaces`            | `count`, `faces` (`personId`, `name`, `faceIds`, `fileIds`)                        |
 
-Dates are `YYYY-MM-DD`. A face ID starts with the ID of the file the face is in.
+Dates are `YYYY-MM-DD`. A face ID starts with the ID of the file the face is in. `photoCount` counts photos and videos. `colour.percent` is the share of the year's photos that have CLIP colour scores, leaving out videos, hidden files and junk albums, whose main colour is `colour`.
 
 ## Check storage and file count
 

@@ -948,7 +948,7 @@ Examples:
 const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
 Computes the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your files.
 Covers the files you own. A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone; set TZ to use another zone.
-Totals count every file from the year; picks come only from files that are neither hidden nor archived.
+Totals count every file from the year; picks come only from files that are neither hidden nor archived and, once people are synced, leave out people you hide from memories.
 Each chapter appears only when the year has enough photos for it, as in the app.
 Colour, people and some badges use the machine learning results the Ente apps saved; the CLI does not analyze files itself.
 When machine learning is off for your account, those chapters are left out, and the people and machine learning data synced to this device are removed.
@@ -958,7 +958,8 @@ Rewind stops if the details of an album cannot be read, because the album could 
 cannot be refreshed. Unreadable files or person records, a failed people refresh, machine learning results that could not be downloaded for some
 files, and missing location data make the report incomplete: it is still printed and the command exits with an error; later runs try again.
 With --json, returns an object. Fields: year (integer); mlCoverage (share of the year's photos and videos with both face and CLIP results,
-null when machine learning is off or its data is not on this device); chapters (object). Each chapter is null when it does not appear.
+null when machine learning is off or, offline, when this device has no machine learning data; if an earlier online run stopped during its
+first machine learning sync, run online again); chapters (object). Each chapter is null when it does not appear.
 File IDs are strings, best first; dates are YYYY-MM-DD.
 Chapters: totals, colour, places, spots, busiestDay, favourites, weeklyHabit, badge, scrapbook, finale, tour, peopleRace, newFaces.
 
