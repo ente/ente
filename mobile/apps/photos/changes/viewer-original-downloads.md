@@ -1,0 +1,1 @@
+- Photos you swipe to in the viewer now sharpen sooner, and photos you swipe past stop downloading. (@Wraient)
