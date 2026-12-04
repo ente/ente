@@ -49,6 +49,7 @@ import 'package:photos/services/sync/remote_sync_service.dart';
 import "package:photos/settings/local_settings.dart";
 import "package:photos/src/rust/api/cast_api.dart";
 import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/session.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/file_key.dart";
 import 'package:shared_preferences/shared_preferences.dart';

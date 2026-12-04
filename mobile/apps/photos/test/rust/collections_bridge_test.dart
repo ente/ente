@@ -134,12 +134,11 @@ void main() {
           collectionKey: collectionKey,
         ).pqEncryptedKey!,
       );
-      final relaunched = openTestSession(server.port);
       expect(
-        () => open(relaunched, 2, pqCopy),
+        () => open(openTestSession(server.port), 2, pqCopy),
         throwsA(isA<CollectionsError>()),
       );
-      loadPqKey(session: relaunched, saved: saved);
+      final relaunched = openTestSession(server.port, pqKeyAttributes: saved);
       expect(open(relaunched, 2, pqCopy), collectionKey);
     },
     skip: library.isEmpty

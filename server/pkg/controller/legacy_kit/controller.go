@@ -54,11 +54,13 @@ func (c *Controller) CreateKit(ctx *gin.Context, userID int64, req ente.CreateLe
 	if (req.AuthPublicKey == "") == (req.PQAuthPublicKey == "") {
 		return nil, stacktrace.Propagate(ente.NewBadRequestWithMessage("legacy kit needs exactly one auth public key"), "")
 	}
-	validateAuthPublicKey := servercrypto.ValidateSealedBoxPublicKey
+	var err error
 	if req.PQAuthPublicKey != "" {
-		validateAuthPublicKey = servercrypto.ValidatePQPublicKey
+		err = servercrypto.ValidatePQPublicKey(req.PQAuthPublicKey)
+	} else {
+		err = servercrypto.ValidateSealedBoxPublicKey(req.AuthPublicKey)
 	}
-	if err := validateAuthPublicKey(req.AuthPublicKey + req.PQAuthPublicKey); err != nil {
+	if err != nil {
 		return nil, stacktrace.Propagate(ente.NewBadRequestWithMessage("invalid legacy kit auth public key"), "")
 	}
 	if err := c.Repo.CreateKitWithLimit(ctx, userID, req, maxActiveLegacyKits); err != nil {

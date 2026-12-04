@@ -131,8 +131,6 @@ export const LegacyAddContactContent = <Session,>({
                 key.publicKey,
                 key.pqPublicKey,
             );
-            const classicalVerificationID =
-                key.pqPublicKey && (await legacy.verificationID(key.publicKey));
             showMiniDialog({
                 title: `Verification ID for ${normalizedEmail}`,
                 message: (
@@ -140,14 +138,6 @@ export const LegacyAddContactContent = <Session,>({
                         sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
                     >
                         {verificationID}
-                        {classicalVerificationID && (
-                            <Typography
-                                variant="small"
-                                sx={{ color: "text.muted", mt: 2 }}
-                            >
-                                On older apps: {classicalVerificationID}
-                            </Typography>
-                        )}
                     </Box>
                 ),
             });

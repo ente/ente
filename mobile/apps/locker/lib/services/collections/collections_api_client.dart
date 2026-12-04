@@ -26,6 +26,7 @@ import 'package:locker/services/files/sync/models/file.dart';
 import 'package:locker/services/files/sync/models/file_magic.dart';
 import 'package:locker/services/trash/models/trash_item_request.dart';
 import "package:locker/src/rust/third_party/ente_frb_lib/collections.dart";
+import "package:locker/src/rust/third_party/ente_frb_lib/session.dart";
 import "package:locker/utils/crypto_helper.dart";
 import 'package:logging/logging.dart';
 
@@ -550,11 +551,30 @@ class CollectionApiClient {
     });
   }
 
+  Future<Collection> withEncryptedName(Collection collection) async {
+    if (collection.encryptedName?.isNotEmpty ?? false) {
+      return collection;
+    }
+    final response = await _enteDio.get(
+      "/collections/${collection.id}",
+      queryParameters: {
+        if (acceptsPq(session: authenticatedSession())) "pq": true,
+      },
+    );
+    final remote = response.data["collection"];
+    final updated = collection.copyWith(
+      encryptedName: remote["encryptedName"],
+      nameDecryptionNonce: remote["nameDecryptionNonce"],
+    );
+    await _updateCollectionInDB(updated);
+    return updated;
+  }
+
   Future<void> createShareUrl(
     Collection collection, {
     bool enableCollect = false,
   }) async {
-    CollectionService.instance.shareableCollectionKey(collection.id);
+    await CollectionService.instance.shareableCollectionKey(collection.id);
     final response = await CollectionSharingService.instance.createShareUrl(
       collection.id,
       enableCollect,
@@ -600,7 +620,7 @@ class CollectionApiClient {
     PublicKeys publicKey,
     CollectionParticipantRole role,
   ) async {
-    final sealedKey = CollectionService.instance.sealCollectionKeyFor(
+    final sealedKey = await CollectionService.instance.sealCollectionKeyFor(
       collectionID,
       publicKey,
     );

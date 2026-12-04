@@ -1,14 +1,8 @@
 use ente_core::{Session, b64, crypto::hpke, http, pq::KeyAttributes};
 
-use crate::{Error, Result, auth};
+use crate::{Result, auth};
 
-pub fn load_pq_key(session: &Session, saved: &str) -> Result<()> {
-    let attributes: KeyAttributes = serde_json::from_str(saved)?;
-    session.set_pq_secret_key(Some(attributes.unlock(&session.master_key)?));
-    Ok(())
-}
-
-pub async fn request_pq_key(session: &Session) -> Result<Option<String>> {
+pub async fn request_pq_key(session: &Session) -> Result<Option<KeyAttributes>> {
     if session.pq_is_settled() {
         return Ok(None);
     }
@@ -26,30 +20,31 @@ pub async fn request_pq_key(session: &Session) -> Result<Option<String>> {
             .await
     })
     .await;
-    let saved = match stored {
-        Ok(stored) => serde_json::to_string(&stored)?,
+    match stored {
+        Ok(stored) => {
+            session.set_pq_secret_key(Some(stored.unlock(&session.master_key)?));
+            Ok(Some(stored))
+        }
         Err(error) if error.status_code() == Some(404) => {
             session.set_pq_secret_key(None);
-            return Ok(None);
+            Ok(None)
         }
-        Err(error) => return Err(error.into()),
-    };
-    load_pq_key(session, &saved)?;
-    Ok(Some(saved))
+        Err(error) => Err(error.into()),
+    }
 }
 
 pub fn verification_id(public_key: &str, pq_public_key: Option<&str>) -> Result<String> {
-    let key = pq_public_key
-        .filter(|key| !key.is_empty())
-        .unwrap_or(public_key);
-    auth::verification_id(&b64::decode(key).map_err(|e| Error::Decode(e.to_string()))?)
+    let mut keys = b64::decode(public_key)?;
+    keys.extend(b64::decode(pq_public_key.unwrap_or_default())?);
+    auth::verification_id(&keys)
 }
 
 pub fn own_verification_id(session: &Session) -> Result<String> {
-    match session.pq_secret_key() {
-        Some(key) => auth::verification_id(key.public_key().as_bytes()),
-        None => auth::verification_id(session.secret_key.public_key().as_bytes()),
+    let mut keys = session.secret_key.public_key().as_bytes().to_vec();
+    if let Some(key) = session.pq_secret_key() {
+        keys.extend_from_slice(key.public_key().as_bytes());
     }
+    auth::verification_id(&keys)
 }
 
 #[cfg(test)]
@@ -110,29 +105,35 @@ mod tests {
     }
 
     #[test]
-    fn verification_id_uses_the_pq_key_when_there_is_one() {
+    fn verification_id_covers_both_keys_when_there_is_a_pq_key() {
         let classical = b64::encode(&[1u8; 32]);
         let pq = b64::encode(&[2u8; 1216]);
-        assert_eq!(
-            verification_id(&classical, None).unwrap(),
-            auth::verification_id(&[1u8; 32]).unwrap()
-        );
+        for no_pq in [None, Some("")] {
+            assert_eq!(
+                verification_id(&classical, no_pq).unwrap(),
+                auth::verification_id(&[1u8; 32]).unwrap()
+            );
+        }
         assert_eq!(
             verification_id(&classical, Some(&pq)).unwrap(),
-            auth::verification_id(&[2u8; 1216]).unwrap()
+            auth::verification_id(&[[1u8; 32].as_slice(), &[2u8; 1216]].concat()).unwrap()
         );
 
         let session = session("http://localhost".into());
+        let public_key = session.secret_key.public_key();
         assert_eq!(
             own_verification_id(&session).unwrap(),
-            auth::verification_id(session.secret_key.public_key().as_bytes()).unwrap()
+            auth::verification_id(public_key.as_bytes()).unwrap()
         );
         let pq_secret_key = hpke::SecretKey::generate();
         let pq_public_key = pq_secret_key.public_key();
         session.set_pq_secret_key(Some(pq_secret_key));
         assert_eq!(
             own_verification_id(&session).unwrap(),
-            auth::verification_id(pq_public_key.as_bytes()).unwrap()
+            auth::verification_id(
+                &[public_key.as_bytes().as_slice(), pq_public_key.as_bytes()].concat()
+            )
+            .unwrap()
         );
     }
 }

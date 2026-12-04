@@ -57,6 +57,15 @@ class _AddEmailSheetState extends State<AddEmailSheet> {
 
   late CollectionActions _collectionActions;
   late List<UserSuggestion> _suggestedUsers;
+  final _publicKeys = <String, PublicKeys>{};
+
+  Future<PublicKeys?> _lookupPublicKey(String email) async {
+    final address = email.trim().toLowerCase();
+    final keys =
+        _publicKeys[address] ?? await UserService.instance.getPublicKey(email);
+    if (keys == null || keys.publicKey.isEmpty) return keys;
+    return _publicKeys.putIfAbsent(address, () => keys);
+  }
 
   @override
   void initState() {
@@ -197,6 +206,7 @@ class _AddEmailSheetState extends State<AddEmailSheet> {
                                 self: false,
                                 config: Configuration.instance,
                                 email: user.email,
+                                lookupPublicKey: _lookupPublicKey,
                               );
                             },
                           ),
@@ -345,6 +355,7 @@ class _AddEmailSheetState extends State<AddEmailSheet> {
       _email,
       _selectedRole,
       showProgress: true,
+      publicKey: _publicKeys[_email.trim().toLowerCase()],
     );
 
     if (success) {

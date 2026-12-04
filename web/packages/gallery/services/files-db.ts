@@ -70,6 +70,8 @@ const LocalCollection = z
             .transform(nullishToEmpty),
         updationTime: z.number(),
         sharedAt: z.number().nullish().transform(nullToUndefined),
+        encryptedName: z.string().nullish().transform(nullToUndefined),
+        nameDecryptionNonce: z.string().nullish().transform(nullToUndefined),
         magicMetadata: createMagicMetadataSchema(
             CollectionPrivateMagicMetadataData,
         ),
@@ -88,8 +90,6 @@ const LocalCollection = z
         const {
             encryptedKey,
             keyDecryptionNonce,
-            encryptedName,
-            nameDecryptionNonce,
             attributes,
             isDeleted,
             ...rest

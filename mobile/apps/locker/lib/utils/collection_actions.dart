@@ -494,6 +494,7 @@ class CollectionActions {
     String email,
     CollectionParticipantRole role, {
     bool showProgress = false,
+    PublicKeys? publicKey,
   }) async {
     if (!isValidEmail(email)) {
       if (context != null && context.mounted) {
@@ -522,7 +523,6 @@ class CollectionActions {
     }
 
     LockerProgressDialog? dialog;
-    PublicKeys? publicKey;
     if (showProgress && context != null && context.mounted) {
       dialog = await showLockerProgressDialog(
         context,
@@ -532,7 +532,7 @@ class CollectionActions {
     }
 
     try {
-      publicKey = await UserService.instance.getPublicKey(email);
+      publicKey ??= await UserService.instance.getPublicKey(email);
     } catch (e) {
       await dialog?.hide();
       _logger.severe("Failed to get public key", e);

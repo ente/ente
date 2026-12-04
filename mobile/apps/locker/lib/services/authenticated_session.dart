@@ -1,11 +1,9 @@
 import 'dart:io';
 
+import 'package:ente_base/models/accounts.dart';
 import 'package:locker/service_locator.dart';
 import 'package:locker/services/configuration.dart';
-import 'package:locker/src/rust/third_party/ente_frb_lib/collections.dart';
 import 'package:locker/src/rust/third_party/ente_frb_lib/session.dart';
-
-const _pqKeyAttributesKey = 'pq_key_attributes';
 
 Session? _session;
 String? _sessionKey;
@@ -47,6 +45,7 @@ Session authenticatedSession() {
         secretKeyDecryptionNonce: keyAttributes.secretKeyDecryptionNonce,
         recoveryKeyEncryptedWithMasterKey: encryptedRecoveryKey,
         recoveryKeyDecryptionNonce: recoveryKeyNonce,
+        pqKeyAttributes: accountsPqKeyAttributes(keyAttributes.pqKeyAttributes),
       ),
       userAgent:
           services.enteDio.options.headers[HttpHeaders.userAgentHeader]
@@ -55,10 +54,6 @@ Session authenticatedSession() {
       clientVersion: services.packageInfo.version,
     ),
   );
-  final pqKeyAttributes = services.prefs.getString(_pqKeyAttributesKey);
-  if (pqKeyAttributes != null) {
-    loadPqKey(session: opened, saved: pqKeyAttributes);
-  }
   clearAuthenticatedSession();
   _session = opened;
   _sessionKey = key;
@@ -67,11 +62,11 @@ Session authenticatedSession() {
 
 Future<Session> authenticatedSessionForSync() async {
   final session = authenticatedSession();
-  final pqKeyAttributes = await requestPqKey(session: session);
-  if (pqKeyAttributes != null && identical(session, _session)) {
-    await ServiceLocator.instance.prefs.setString(
-      _pqKeyAttributesKey,
-      pqKeyAttributes,
+  final requested = await requestPqKey(session: session);
+  if (requested != null && identical(session, _session)) {
+    final config = Configuration.instance;
+    await config.setKeyAttributes(
+      config.getKeyAttributes()!.copyWith(pqKeyAttributes: requested.toMap()),
     );
   }
   return session;

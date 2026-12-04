@@ -256,9 +256,14 @@ async fn run_legacy_reset_stage(endpoint: &str, pair: &mut legacy::LegacyPair) {
 
     let previous_password = pair.owner.password.clone();
     let new_password = support::unique_password("LegacyRecovered");
-    ente_legacy::change_password(&pair.trusted_session, &recovery.id, &new_password)
-        .await
-        .unwrap();
+    ente_legacy::change_password(
+        &pair.trusted_session,
+        &recovery.id,
+        pair.owner.user_id,
+        &new_password,
+    )
+    .await
+    .unwrap();
 
     match auth::login_without_totp(endpoint, &pair.owner.email, &previous_password).await {
         Err(ente_accounts::Error::IncorrectPassword) => {}
@@ -387,7 +392,7 @@ async fn run_legacy_new_phone_stage(endpoint: &str, added_with_pq_key: bool) {
     assert!(served["pqEncryptedKey"].is_null());
 
     let new_password = support::unique_password("LegacyNewPhone");
-    ente_legacy::change_password(&new_phone, &recovery.id, &new_password)
+    ente_legacy::change_password(&new_phone, &recovery.id, owner.user_id, &new_password)
         .await
         .unwrap();
     let recovered_login = auth::login_without_totp(endpoint, &owner.email, &new_password)

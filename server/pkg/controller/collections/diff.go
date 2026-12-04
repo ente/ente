@@ -21,30 +21,29 @@ func (c *CollectionController) GetSharedWith(userID int64, sinceTime int64, app 
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	if err := c.shareKeysForReader(userID, acceptsPQ, collections); err != nil {
-		return nil, stacktrace.Propagate(err, "")
-	}
-	return collections, nil
-}
-
-func (c *CollectionController) shareKeysForReader(userID int64, acceptsPQ bool, collections []ente.Collection) error {
 	readerPQPublicKey := sync.OnceValues(func() (string, error) {
 		return c.UserRepo.GetPQPublicKey(userID)
 	})
 	for i := range collections {
-		collection := &collections[i]
-		if collection.IsDeleted {
-			collection.PQEncryptedKey = ""
-			continue
+		if err := shareKeyForReader(&collections[i], acceptsPQ, readerPQPublicKey); err != nil {
+			return nil, stacktrace.Propagate(err, "")
 		}
-		sealed, err := crypto.SealedCopyForReader(acceptsPQ, collection.EncryptedKey, collection.PQEncryptedKey,
-			readerPQPublicKey, crypto.PQInfoCollectionKeyWrapped, crypto.PQAAD(collection.ID))
-		if err != nil {
-			return err
-		}
-		collection.EncryptedKey = sealed.Classical
-		collection.PQEncryptedKey = sealed.PQ
-		collection.PQWrappedEncryptedKey = sealed.PQWrapped
 	}
+	return collections, nil
+}
+
+func shareKeyForReader(collection *ente.Collection, acceptsPQ bool, readerPQPublicKey func() (string, error)) error {
+	if collection.IsDeleted {
+		collection.PQEncryptedKey = ""
+		return nil
+	}
+	sealed, err := crypto.SealedCopyForReader(acceptsPQ, collection.EncryptedKey, collection.PQEncryptedKey,
+		readerPQPublicKey, crypto.PQInfoCollectionKeyWrapped, crypto.PQAAD(collection.ID))
+	if err != nil {
+		return err
+	}
+	collection.EncryptedKey = sealed.Classical
+	collection.PQEncryptedKey = sealed.PQ
+	collection.PQWrappedEncryptedKey = sealed.PQWrapped
 	return nil
 }

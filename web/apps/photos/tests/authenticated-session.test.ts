@@ -5,13 +5,11 @@ const {
     apiOrigin,
     bindCollectionSession,
     keyAttributes,
-    loadPqKey,
     masterKeyFromSession,
     openSession,
     requestPqKey,
     savedAuthToken,
-    savedPqKeyAttributes,
-    savePqKeyAttributes,
+    saveKeyAttributes,
     unbindCollectionSession,
 } = vi.hoisted(() => ({
     apiOrigin: vi.fn<() => Promise<string>>(),
@@ -19,7 +17,6 @@ const {
         vi.fn<
             typeof import("ente-new/photos/services/collection").bindCollectionSession
         >(),
-    loadPqKey: vi.fn<typeof import("ente-photos-wasm").loadPqKey>(),
     requestPqKey: vi.fn<typeof import("ente-photos-wasm").requestPqKey>(),
     keyAttributes: {
         publicKey: "public-key",
@@ -31,8 +28,7 @@ const {
     masterKeyFromSession: vi.fn<() => Promise<string | undefined>>(),
     openSession: vi.fn<typeof import("ente-photos-wasm").openSession>(),
     savedAuthToken: vi.fn<() => Promise<string | undefined>>(),
-    savedPqKeyAttributes: vi.fn<() => string | undefined>(),
-    savePqKeyAttributes: vi.fn<(pqKeyAttributes: string) => void>(),
+    saveKeyAttributes: vi.fn(),
     unbindCollectionSession: vi.fn(),
 }));
 
@@ -42,10 +38,7 @@ vi.mock("ente-base/app", () => ({
     isDesktop: false,
 }));
 vi.mock("ente-base/origins", () => ({ apiOrigin }));
-vi.mock("ente-accounts/services/accounts-db", () => ({
-    savedPqKeyAttributes,
-    savePqKeyAttributes,
-}));
+vi.mock("ente-accounts/services/accounts-db", () => ({ saveKeyAttributes }));
 vi.mock("ente-accounts/services/user", () => ({
     ensureLocalUser: () => ({ id: 1 }),
     ensureSavedKeyAttributes: () => keyAttributes,
@@ -58,7 +51,7 @@ vi.mock("ente-new/photos/services/collection", () => ({
     bindCollectionSession,
     unbindCollectionSession,
 }));
-vi.mock("ente-photos-wasm", () => ({ loadPqKey, openSession, requestPqKey }));
+vi.mock("ente-photos-wasm", () => ({ openSession, requestPqKey }));
 
 let sessions: typeof import("../src/services/authenticated-session");
 
@@ -133,34 +126,30 @@ test("failed initialization leaves the collection service unbound and can be ret
     expect(openSession).toHaveBeenCalledTimes(2);
 });
 
-test("the PQ key a sync obtains is saved and read from storage when a session opens", async () => {
-    const session = mockSession();
-    openSession.mockResolvedValue(session);
+test("the PQ key a sync obtains is saved with the key attributes", async () => {
+    openSession.mockResolvedValue(mockSession());
+    const pqKeyAttributes = {
+        publicKey: "pq-public-key",
+        encryptedSecretKey: "pq-encrypted-secret-key",
+        secretKeyDecryptionNonce: "pq-secret-key-nonce",
+    };
 
     await sessions.ensureAuthenticatedSessionForSync();
     requestPqKey.mockImplementationOnce(() => {
         sessions.clearAuthenticatedSession();
-        return Promise.resolve("previous-account-pq-key-attributes");
+        return Promise.resolve(pqKeyAttributes);
     });
     await expect(sessions.ensureAuthenticatedSessionForSync()).rejects.toThrow(
         "Authenticated session was cleared",
     );
-    expect(savePqKeyAttributes).not.toHaveBeenCalled();
+    expect(saveKeyAttributes).not.toHaveBeenCalled();
 
-    requestPqKey.mockResolvedValueOnce("pq-key-attributes");
+    requestPqKey.mockResolvedValueOnce(pqKeyAttributes);
     await sessions.ensureAuthenticatedSessionForSync();
-    expect(savePqKeyAttributes).toHaveBeenCalledExactlyOnceWith(
-        "pq-key-attributes",
-    );
-    expect(loadPqKey).not.toHaveBeenCalled();
-
-    savedPqKeyAttributes.mockReturnValue("pq-key-attributes");
-    sessions.clearAuthenticatedSession();
-    await sessions.ensureAuthenticatedSession();
-    expect(loadPqKey).toHaveBeenCalledExactlyOnceWith(
-        session,
-        "pq-key-attributes",
-    );
+    expect(saveKeyAttributes).toHaveBeenCalledExactlyOnceWith({
+        ...keyAttributes,
+        pqKeyAttributes,
+    });
 });
 
 test.each(["account", "origin"])(

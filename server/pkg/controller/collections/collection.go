@@ -109,11 +109,10 @@ func (c *CollectionController) GetCollection(ctx *gin.Context, userID int64, cID
 		collection.PublicURLs = ente.FilterPublicURLsForRole(collection.PublicURLs, *resp.Role)
 	}
 	if collection.Owner.ID != userID {
-		collections := []ente.Collection{collection}
-		if err := c.shareKeysForReader(userID, auth.AcceptsPQ(ctx), collections); err != nil {
+		readerPQPublicKey := func() (string, error) { return c.UserRepo.GetPQPublicKey(userID) }
+		if err := shareKeyForReader(&collection, auth.AcceptsPQ(ctx), readerPQPublicKey); err != nil {
 			return ente.Collection{}, stacktrace.Propagate(err, "")
 		}
-		collection = collections[0]
 	}
 	return collection, nil
 }

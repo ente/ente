@@ -4,7 +4,6 @@ import "package:ente_ui/components/loading_widget.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
-import "package:photos/core/configuration.dart";
 import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/services/account/user_service.dart";
 import "package:photos/services/authenticated_session.dart";
@@ -57,7 +56,7 @@ class _VerifyIdentitySheetContent extends StatefulWidget {
 
 class _VerifyIdentitySheetContentState
     extends State<_VerifyIdentitySheetContent> {
-  late final _verificationIDs = _getVerificationIDs();
+  late final _verificationID = _getVerificationID();
 
   @override
   Widget build(BuildContext context) {
@@ -70,12 +69,12 @@ class _VerifyIdentitySheetContentState
 
     final colors = context.componentColors;
 
-    return FutureBuilder<({String id, String classicalID})>(
-      future: _verificationIDs,
+    return FutureBuilder<String>(
+      future: _verificationID,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          final verificationIDs = snapshot.data!;
-          if (verificationIDs.id.isEmpty) {
+          final verificationID = snapshot.data!;
+          if (verificationID.isEmpty) {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -107,23 +106,8 @@ class _VerifyIdentitySheetContentState
                 style: TextStyles.body.copyWith(color: colors.textLight),
               ),
               const SizedBox(height: 20),
-              _verificationIDSheetWidget(context, verificationIDs.id),
+              _verificationIDSheetWidget(context, verificationID),
               const SizedBox(height: 20),
-              if (verificationIDs.classicalID != verificationIDs.id) ...[
-                Text(
-                  context.strings.onOlderApps,
-                  style: TextStyles.mini.copyWith(color: colors.textLight),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  verificationIDs.classicalID,
-                  style: TextStyles.mini.copyWith(
-                    color: colors.textLight,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-                const SizedBox(height: 20),
-              ],
               Text(
                 bottomText,
                 style: TextStyles.body.copyWith(color: colors.textLight),
@@ -144,24 +128,16 @@ class _VerifyIdentitySheetContentState
     );
   }
 
-  Future<({String id, String classicalID})> _getVerificationIDs() async {
+  Future<String> _getVerificationID() async {
     if (widget.self) {
-      return (
-        id: recovery.ownVerificationId(session: authenticatedSession()),
-        classicalID: recovery.verificationId(
-          publicKey: Configuration.instance.getKeyAttributes()!.publicKey,
-        ),
-      );
+      return recovery.ownVerificationId(session: authenticatedSession());
     }
     final lookup = widget.lookupPublicKey ?? UserService.instance.getPublicKey;
     final keys = await lookup(widget.email);
-    if (keys == null) return (id: "", classicalID: "");
-    return (
-      id: recovery.verificationId(
-        publicKey: keys.publicKey,
-        pqPublicKey: keys.pqPublicKey,
-      ),
-      classicalID: recovery.verificationId(publicKey: keys.publicKey),
+    if (keys == null) return "";
+    return recovery.verificationId(
+      publicKey: keys.publicKey,
+      pqPublicKey: keys.pqPublicKey,
     );
   }
 

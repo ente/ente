@@ -74,6 +74,10 @@ async fn run(museum: &Museum) -> TestResult {
     };
     assert_eq!(login.user_id, created.user_id);
     assert_eq!(login.secrets.master_key, created.secrets.master_key);
+    assert_eq!(
+        login.key_attributes.pq_key_attributes.as_ref(),
+        Some(&pq_key)
+    );
     assert_eq!(client.email().await.unwrap(), email);
     assert!(client.get_two_factor_status().await.unwrap());
     let recovery_client = accounts_client(endpoint);
@@ -94,6 +98,8 @@ async fn run(museum: &Museum) -> TestResult {
     )
     .await?;
     assert_eq!(recovered.id, created.user_id);
+    assert!(recovered.pq_encrypted_token.is_some());
+    assert!(recovered.encrypted_token.is_none());
     let response = recovered.into();
     let recovered = unlock_with_password(&response, &password)?;
     let restored = unlock_with_master_key(&response, &created.secrets.master_key)?;
@@ -222,6 +228,8 @@ async fn run(museum: &Museum) -> TestResult {
     let (response, kek) = login_client
         .login_with_srp(&new_password, &updated_srp_attributes)
         .await?;
+    assert!(response.pq_encrypted_token.is_some());
+    assert!(response.encrypted_token.is_none());
     let changed_login = unlock(&response, &kek)?;
     assert_eq!(changed_login.secrets.master_key, created.secrets.master_key);
     login_client.send_otp(&email, "login", false).await?;
@@ -277,10 +285,7 @@ async fn run(museum: &Museum) -> TestResult {
     );
     let session = account_session(endpoint, &recovered)?;
     ente_accounts::deletion::get_delete_challenge(&session).await?;
-    assert_eq!(
-        request_pq_key(&session).await?.as_deref(),
-        Some(pq_key.as_str())
-    );
+    assert_eq!(request_pq_key(&session).await?, Some(pq_key));
     let served: serde_json::Value = session
         .api
         .get("/users/delete-challenge")

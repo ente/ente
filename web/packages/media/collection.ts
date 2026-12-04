@@ -21,6 +21,8 @@ export interface Collection {
     publicURLs: PublicURL[];
     updationTime: number;
     sharedAt?: number;
+    encryptedName?: string;
+    nameDecryptionNonce?: string;
     // Private to the owner; never visible to sharees.
     magicMetadata?: MagicMetadata<CollectionPrivateMagicMetadataData>;
     // Visible to everyone with whom the collection is shared.
@@ -149,8 +151,6 @@ export const decryptRemoteCollection = async (
         kekKeyDecryptionNonce,
         pqEncryptedKey,
         pqWrappedEncryptedKey,
-        encryptedName,
-        nameDecryptionNonce,
         sharees,
         // The attributes field is mobile specific and unused by the web clients.
         attributes,
@@ -168,7 +168,10 @@ export const decryptRemoteCollection = async (
         collection.name ||
         new TextDecoder().decode(
             await decryptBoxBytes(
-                { encryptedData: encryptedName!, nonce: nameDecryptionNonce! },
+                {
+                    encryptedData: collection.encryptedName!,
+                    nonce: collection.nameDecryptionNonce!,
+                },
                 collectionKey,
             ),
         );

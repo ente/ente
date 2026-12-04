@@ -99,10 +99,12 @@ class LockerLegacyApi implements LegacyApi {
   @override
   Future<void> changePassword({
     required String recoveryId,
+    required int userId,
     required String newPassword,
   }) => recovery.changePassword(
     session: authenticatedSession(),
     recoveryId: recoveryId,
+    userId: userId,
     newPassword: newPassword,
   );
 

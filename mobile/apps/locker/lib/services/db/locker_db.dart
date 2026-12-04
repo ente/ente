@@ -35,7 +35,7 @@ class LockerDB extends EnteBaseDatabase {
   static const int _collectionPayloadVersion = 1;
   static const int _filePayloadVersion = 1;
   static const int _trashPayloadVersion = 1;
-  static const int _databaseVersion = 4;
+  static const int _databaseVersion = 3;
   static const _kekAndPqKeyColumns = [
     'kek_encrypted_key',
     'kek_key_decryption_nonce',
@@ -44,15 +44,7 @@ class LockerDB extends EnteBaseDatabase {
   ];
 
   static final List<Future<void> Function(DatabaseExecutor)> _migrationScripts =
-      [_createOfflineFilesTable, _refetchCollections, _addKekAndPqKeys];
-
-  static Future<void> _refetchCollections(DatabaseExecutor db) async {
-    await db.delete(
-      _syncTimesTable,
-      where: 'key = ?',
-      whereArgs: ['collection_sync_time'],
-    );
-  }
+      [_createOfflineFilesTable, _addKekAndPqKeys];
 
   static Future<void> _addKekAndPqKeys(DatabaseExecutor db) async {
     for (final column in _kekAndPqKeyColumns) {

@@ -458,7 +458,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   void _navigateToSignUpPage() {
     Widget page;
-    if (Configuration.instance.getEncryptedToken() == null) {
+    if (!Configuration.instance.hasEncryptedToken()) {
       page = EmailEntryPage(Configuration.instance);
     } else {
       if (Configuration.instance.getKeyAttributes() == null) {
@@ -484,7 +484,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   void _navigateToSignInPage() {
     Widget page;
-    if (Configuration.instance.getEncryptedToken() == null) {
+    if (!Configuration.instance.hasEncryptedToken()) {
       page = LoginPage(Configuration.instance);
     } else {
       if (Configuration.instance.getKeyAttributes() == null) {

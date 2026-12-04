@@ -1,6 +1,6 @@
 #![cfg(feature = "museum")]
 
-use ente_accounts::pq::{load_pq_key, request_pq_key};
+use ente_accounts::pq::request_pq_key;
 use ente_collections::{
     Error, ShareableCollection, client, lock_collection_key, seal_collection_key,
 };
@@ -329,10 +329,10 @@ async fn shares_carry_classical_and_pq_copies(museum: &Museum) -> TestResult {
         request_pq_key(&second_device)
     );
     let saved = first?.ok_or("Museum should store the PQ key")?;
-    assert_eq!(second?.as_deref(), Some(saved.as_str()));
+    assert_eq!(second?.as_ref(), Some(&saved));
     assert!(first_device.accepts_pq() && second_device.accepts_pq());
     let relaunched_device = session(&sharee)?;
-    load_pq_key(&relaunched_device, &saved)?;
+    relaunched_device.set_pq_secret_key(Some(saved.unlock(&relaunched_device.master_key)?));
     assert!(relaunched_device.accepts_pq());
 
     let looked_up: Value = owner_session

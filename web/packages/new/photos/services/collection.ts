@@ -190,16 +190,29 @@ export const getCollectionByID = async (
 ): Promise<Collection> =>
     decryptRemoteKeyAndCollection(await getRemoteCollection(collectionID));
 
+type ShareableCollection = Pick<
+    Collection,
+    "id" | "key" | "encryptedName" | "nameDecryptionNonce"
+>;
+
+const encryptedCollectionName = async ({
+    id,
+    encryptedName,
+    nameDecryptionNonce,
+}: ShareableCollection) =>
+    encryptedName && nameDecryptionNonce
+        ? { encryptedName, nameDecryptionNonce }
+        : await getRemoteCollection(id);
+
 export const ensureCollectionKeyShareable = async (
-    session: Session,
-    { id, key }: Pick<Collection, "id" | "key">,
+    collection: ShareableCollection,
 ) => {
     const { encryptedName, nameDecryptionNonce } =
-        await getRemoteCollection(id);
+        await encryptedCollectionName(collection);
     await ensureKeyShareable(
-        session,
-        id,
-        key,
+        collectionSession(),
+        collection.id,
+        collection.key,
         encryptedName,
         nameDecryptionNonce,
     );
@@ -1374,17 +1387,15 @@ export const hideFiles = async (files: EnteFile[]) => {
 };
 
 export const shareCollection = async (
-    session: Session,
     collection: Collection,
     withUserEmail: string,
     role: CollectionNewParticipantRole,
 ) => {
     const { publicKey, pqPublicKey } = await getPublicKeys(withUserEmail);
-    const { encryptedName, nameDecryptionNonce } = await getRemoteCollection(
-        collection.id,
-    );
+    const { encryptedName, nameDecryptionNonce } =
+        await encryptedCollectionName(collection);
     const sealedKey = await sealCollectionKey(
-        session,
+        collectionSession(),
         collection.id,
         collection.key,
         encryptedName,
@@ -1426,11 +1437,10 @@ export type CreatePublicURLAttributes = Pick<
 >;
 
 export const createPublicURL = async (
-    session: Session,
-    collection: Pick<Collection, "id" | "key">,
+    collection: ShareableCollection,
     attributes?: CreatePublicURLAttributes,
 ): Promise<PublicURL> => {
-    await ensureCollectionKeyShareable(session, collection);
+    await ensureCollectionKeyShareable(collection);
     const enableComment = true;
     const res = await fetch(await apiURL("/collections/share-url"), {
         method: "POST",

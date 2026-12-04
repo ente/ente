@@ -94,5 +94,12 @@ export const rejectRecovery = async (
 export const changePassword = async (
     session: Session,
     recoveryID: string,
+    userID: number,
     newPassword: string,
-) => (await wasm()).legacyChangePassword(session, recoveryID, newPassword);
+) =>
+    (await wasm()).legacyChangePassword(
+        session,
+        recoveryID,
+        BigInt(userID),
+        newPassword,
+    );

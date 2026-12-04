@@ -4,6 +4,7 @@ use ente_core::{
     Session as InnerSession, b64,
     crypto::{self, Key, Nonce, PublicKey, SecretKey},
     http::{ApiConfig, Auth},
+    pq,
 };
 use serde::Deserialize;
 use serde_wasm_bindgen as swb;
@@ -53,7 +54,18 @@ pub struct SessionKeyAttributes {
     recovery_key_encrypted_with_master_key: Option<String>,
     #[tsify(optional)]
     recovery_key_decryption_nonce: Option<String>,
+    #[tsify(optional, type = "PqKeyAttributes")]
+    pq_key_attributes: Option<pq::KeyAttributes>,
 }
+
+#[wasm_bindgen(typescript_custom_section)]
+const PQ_KEY_ATTRIBUTES: &str = r#"
+export interface PqKeyAttributes {
+    publicKey: string;
+    encryptedSecretKey: string;
+    secretKeyDecryptionNonce: string;
+}
+"#;
 
 #[derive(Deserialize, Tsify)]
 #[serde(rename_all = "camelCase")]
@@ -106,7 +118,7 @@ pub fn open_session(input: Ts<OpenSessionInput>) -> Result<Session, Error> {
         &master_key,
         &PublicKey::try_from_slice(&b64::decode(&key_attributes.public_key)?)?,
     )?;
-    Ok(Session(Arc::new(InnerSession::new(
+    let session = InnerSession::new(
         ApiConfig {
             origin: base_url,
             client_package,
@@ -118,7 +130,11 @@ pub fn open_session(input: Ts<OpenSessionInput>) -> Result<Session, Error> {
         master_key,
         recovery_key,
         secret_key,
-    )?)))
+    )?;
+    if let Some(attributes) = key_attributes.pq_key_attributes {
+        session.set_pq_secret_key(Some(attributes.unlock(&session.master_key)?));
+    }
+    Ok(Session(Arc::new(session)))
 }
 
 #[wasm_bindgen]
@@ -136,6 +152,19 @@ impl Session {
     pub fn update_auth_token(&self, auth_token: String) {
         self.0.api.set_auth(Some(Auth::User(auth_token)));
     }
+
+    #[wasm_bindgen(getter, js_name = acceptsPq)]
+    pub fn accepts_pq(&self) -> bool {
+        self.0.accepts_pq()
+    }
+}
+
+#[cfg(feature = "pq-key")]
+#[wasm_bindgen(js_name = requestPqKey, unchecked_return_type = "PqKeyAttributes | undefined")]
+pub async fn request_pq_key(session: &Session) -> Result<JsValue, Error> {
+    Ok(swb::to_value(
+        &ente_accounts::pq::request_pq_key(session.inner()).await?,
+    )?)
 }
 
 #[wasm_bindgen(js_name = authRecoveryKeyMnemonic)]

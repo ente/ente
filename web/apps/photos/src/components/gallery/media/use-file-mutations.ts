@@ -1,5 +1,4 @@
 import type { FileOp } from "@/components/SelectedFileOptions";
-import { ensureAuthenticatedSession } from "@/services/authenticated-session";
 import { errorDialogAttributes } from "ente-base/components/utils/dialog";
 import { useBaseContext } from "ente-base/context";
 import { isHTTPErrorWithStatus } from "ente-base/http";
@@ -176,11 +175,9 @@ export const useFileMutations = ({
                     quickLinkVisibility,
                 );
                 await addToCollection(quickLinkCollection, [file]);
-                const publicURL = await createPublicURL(
-                    await ensureAuthenticatedSession(),
-                    quickLinkCollection,
-                    { enableJoin: false },
-                );
+                const publicURL = await createPublicURL(quickLinkCollection, {
+                    enableJoin: false,
+                });
                 const resolvedURL = await resolveQuickLinkURL(
                     publicURL.url,
                     quickLinkCollection.key,
