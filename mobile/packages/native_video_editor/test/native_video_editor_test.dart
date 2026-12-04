@@ -233,9 +233,12 @@ void main() {
     );
   });
 
-  test('slideshow export sends items, motion, and music', () async {
+  test('slideshow export sends items, music, and opening', () async {
     final photo = await File('${directory.path}/photo.jpg').writeAsBytes([0]);
     final music = await File('${directory.path}/music.mp3').writeAsBytes([0]);
+    final opening = await File(
+      '${directory.path}/opening.png',
+    ).writeAsBytes([0]);
     final output = '${directory.path}/slideshow.mp4';
 
     final result = await NativeVideoEditor.exportSlideshow(
@@ -246,6 +249,11 @@ void main() {
         frameRate: 30,
         crossfade: const Duration(milliseconds: 600),
         videoBitrate: 4500000,
+        opening: SlideshowOpening(
+          path: opening.path,
+          hold: const Duration(seconds: 2),
+          fade: const Duration(milliseconds: 600),
+        ),
         items: [
           SlideshowItem.photo(
             path: photo.path,
@@ -281,6 +289,11 @@ void main() {
     expect(items[1], containsPair('type', 'video'));
     expect(items[1], containsPair('isMuted', true));
     expect(arguments['music'], containsPair('fadeInMs', 900));
+    expect(arguments['opening'], {
+      'path': opening.path,
+      'holdMs': 2000,
+      'fadeMs': 600,
+    });
   });
 
   test('slideshow photos must outlast the crossfade', () async {

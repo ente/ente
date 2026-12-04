@@ -14,7 +14,9 @@ import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
 import "package:photos/services/memories/memory_music_service.dart";
+import "package:photos/services/memories/memory_video_opening.dart";
 import "package:photos/services/remote_assets_service.dart";
+import "package:photos/src/rust/api/metadata_api.dart";
 import "package:photos/utils/device_info.dart";
 import "package:photos/utils/image_util.dart";
 import "package:uuid/uuid.dart";
@@ -47,12 +49,13 @@ class MemoryVideoExporter {
   static const frameRate = 30;
   static const photoDuration = Duration(seconds: 5);
   static const videoClipDuration = Duration(seconds: 8);
-  static const videoBitrate = 4500000;
   static const crossfade = Duration(milliseconds: 600);
   static const musicFadeIn = Duration(milliseconds: 900);
   static const musicFadeOut = Duration(milliseconds: 1500);
   static const musicDuckedVolume = 0.25;
   static const musicDuckFade = Duration(milliseconds: 500);
+  static const _defaultVideoBitrate = 4_500_000;
+  static const _photoTransitionBitrate = 7_500_000;
   static const _nearScale = 1.15;
   static const _farScale = 1.05;
   static const _maxPanFraction = 0.0125;
@@ -108,6 +111,7 @@ class MemoryVideoExporter {
     required MemoryMusicTrack? musicTrack,
     required bool muteVideos,
     String? title,
+    MemoryVideoOpening? opening,
     void Function(double progress)? onProgress,
   }) async {
     if (files.isEmpty) {
@@ -124,6 +128,7 @@ class MemoryVideoExporter {
         files: files,
         musicTrack: musicTrack,
         muteVideos: muteVideos,
+        opening: opening,
         outputPath: "${outputDirectory.path}/${_videoFileName(title)}",
         scratchFiles: scratchFiles,
         onProgress: onProgress,
@@ -172,6 +177,7 @@ class MemoryVideoExporter {
     required List<EnteFile> files,
     required MemoryMusicTrack? musicTrack,
     required bool muteVideos,
+    required MemoryVideoOpening? opening,
     required String outputPath,
     required List<File> scratchFiles,
     void Function(double progress)? onProgress,
@@ -228,15 +234,58 @@ class MemoryVideoExporter {
         duckFade: musicDuckFade,
       );
     }
+    SlideshowOpening? openingOverlay;
+    if (opening != null) {
+      _throwIfCancelled();
+      try {
+        final firstFile = files.first;
+        final timestamp = firstFile.creationTime;
+        final plan = planMemoryVideoOpening(
+          firstPhotoDurationMs: items.first.duration?.inMilliseconds,
+          dateTime: firstFile.pubMagicMetadata?.dateTime,
+          creationTime: timestamp,
+          utcOffsetSeconds: _utcOffsetSeconds(timestamp),
+        );
+        if (plan != null) {
+          final frame = File("${File(outputPath).parent.path}/opening.png");
+          scratchFiles.add(frame);
+          await opening.writeTo(
+            frame,
+            width: frameWidth,
+            height: frameHeight,
+            captureDayMicros: plan.captureDayMicros?.toInt(),
+          );
+          openingOverlay = SlideshowOpening(
+            path: frame.path,
+            hold: Duration(milliseconds: plan.holdMs),
+            fade: Duration(milliseconds: plan.fadeMs),
+          );
+        }
+      } on MemoryVideoExportCancelled {
+        rethrow;
+      } catch (error, stackTrace) {
+        _logger.warning(
+          "Could not render memory opening overlay",
+          error,
+          stackTrace,
+        );
+      }
+    }
+    final hasPhotoTransitions =
+        items.length > 1 &&
+        items.any((item) => item.type == SlideshowItemType.photo);
     final request = SlideshowExportRequest(
       outputPath: outputPath,
       width: frameWidth,
       height: frameHeight,
       frameRate: frameRate,
       crossfade: crossfade,
-      videoBitrate: videoBitrate,
+      videoBitrate: hasPhotoTransitions
+          ? _photoTransitionBitrate
+          : _defaultVideoBitrate,
       items: items,
       music: music,
+      opening: openingOverlay,
     );
     _throwIfCancelled();
     _logger.info(
@@ -293,6 +342,17 @@ class MemoryVideoExporter {
     scratchFiles.add(raster);
     await raster.writeAsBytes(thumbnail, flush: true);
     return raster;
+  }
+
+  static int? _utcOffsetSeconds(int? timestamp) {
+    if (timestamp == null) return null;
+    try {
+      return DateTime.fromMicrosecondsSinceEpoch(
+        timestamp,
+      ).timeZoneOffset.inSeconds;
+    } on ArgumentError {
+      return null;
+    }
   }
 
   SlideshowMotion _motionFor(int index) {
