@@ -1,4 +1,4 @@
-import { lockerContentMaxWidth } from "@/styles/tokens";
+import { lockerGridMaxWidth } from "@/styles/tokens";
 import type { LockerCollection } from "@/types";
 import {
     canEditCollection,
@@ -32,10 +32,11 @@ export const CollectionGrid: React.FC<{
         <Box
             sx={{
                 width: "100%",
-                maxWidth: lockerContentMaxWidth,
+                maxWidth: lockerGridMaxWidth,
                 mx: "auto",
                 display: "grid",
-                gap: 1,
+                gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+                gap: 1.25,
             }}
         >
             {collections.map((collection) => (

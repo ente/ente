@@ -12,12 +12,16 @@ import { useLockerData } from "@/components/locker/use-locker-data";
 import { useLockerNavigation } from "@/components/locker/use-locker-navigation";
 import { useLockerUploads } from "@/components/locker/use-locker-uploads";
 import { useTrashActions } from "@/components/locker/use-trash-actions";
-import { LockerNavbar } from "@/components/LockerNavbar";
+import {
+    LockerLayout,
+    type LockerRailSection,
+} from "@/components/LockerLayout";
+import { LockerSearchDialog } from "@/components/LockerSearchDialog";
 import { LockerSidebar } from "@/components/sidebar/LockerSidebar";
 import { LockerConfirmDialog } from "@/components/ui/LockerConfirmDialog";
 import { useSetupLockerI18n } from "@/i18n/locker";
 import { fetchCollectionSharees } from "@/services/collection-sharing";
-import { lockerColorSx } from "@/styles/tokens";
+import { lockerColorSx, lockerIslandSx } from "@/styles/tokens";
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, Button, Fab, Snackbar, Stack, Typography } from "@mui/material";
@@ -25,14 +29,28 @@ import { LoadingIndicator } from "ente-base/components/loaders";
 import { useBaseContext } from "ente-base/context";
 import { t } from "i18next";
 import { useRouter } from "next/router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 
 export const LockerPage: React.FC = () => {
     const { logout, showMiniDialog } = useBaseContext();
     const router = useRouter();
     const isLockerI18nReady = useSetupLockerI18n();
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [searchTerm, setSearchTerm] = useState("");
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [openItemID, setOpenItemID] = useState<number | null>(null);
+    const [collectionsPanelOpen, setCollectionsPanelOpen] = useState(false);
+
+    useEffect(() => {
+        if (sidebarOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() == "k") {
+                e.preventDefault();
+                setSearchOpen(true);
+            }
+        };
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [sidebarOpen]);
     const [toast, setToast] = useState<string | null>(null);
 
     const closeSidebar = useCallback(() => {
@@ -42,7 +60,6 @@ export const LockerPage: React.FC = () => {
     const {
         handleNavigateBack,
         handleSelectCollection,
-        handleSelectCollections,
         handleSelectTrash,
         isCollectionRoutePending,
         isCollectionsView,
@@ -155,6 +172,30 @@ export const LockerPage: React.FC = () => {
         trashLastUpdatedAt,
     });
 
+    const activeSection: LockerRailSection = isTrashView
+        ? "trash"
+        : collectionsPanelOpen ||
+            isCollectionsView ||
+            selectedCollectionID !== null
+          ? "collections"
+          : "home";
+
+    const handleSelectSection = (section: LockerRailSection) => {
+        switch (section) {
+            case "home":
+                setCollectionsPanelOpen(false);
+                navigateHome();
+                break;
+            case "collections":
+                setCollectionsPanelOpen((open) => !open);
+                break;
+            case "trash":
+                setCollectionsPanelOpen(false);
+                handleSelectTrash();
+                break;
+        }
+    };
+
     const sharedCollection =
         shareCollectionID === null
             ? null
@@ -170,21 +211,22 @@ export const LockerPage: React.FC = () => {
 
     if (initialLoadError && collections.length === 0) {
         return (
-            <Stack sx={{ height: "100dvh", overflow: "hidden" }}>
-                <LockerNavbar
-                    onOpenSidebar={() => setSidebarOpen(true)}
-                    showMenuButton
-                    searchTerm={searchTerm}
-                    onSearchTermChange={setSearchTerm}
-                />
+            <LockerLayout
+                activeSection={activeSection}
+                onSelectSection={handleSelectSection}
+                onOpenSettings={() => setSidebarOpen(true)}
+                onOpenSearch={() => setSearchOpen(true)}
+            >
                 <Box
-                    sx={{
+                    sx={(theme) => ({
                         flex: 1,
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
                         px: 3,
-                    }}
+                        borderRadius: "20px",
+                        ...lockerIslandSx(theme),
+                    })}
                 >
                     <Stack
                         sx={{
@@ -207,24 +249,23 @@ export const LockerPage: React.FC = () => {
                         </Button>
                     </Stack>
                 </Box>
-            </Stack>
+            </LockerLayout>
         );
     }
 
     return (
-        <Stack
-            sx={{ height: "100dvh", overflow: "hidden", position: "relative" }}
-            onDragEnter={handleDragEnter}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
+        <LockerLayout
+            activeSection={activeSection}
+            onSelectSection={handleSelectSection}
+            onOpenSettings={() => setSidebarOpen(true)}
+            onOpenSearch={() => setSearchOpen(true)}
+            containerProps={{
+                onDragEnter: handleDragEnter,
+                onDragOver: handleDragOver,
+                onDragLeave: handleDragLeave,
+                onDrop: (event) => void handleDrop(event),
+            }}
         >
-            <LockerNavbar
-                onOpenSidebar={() => setSidebarOpen(true)}
-                showMenuButton
-                searchTerm={searchTerm}
-                onSearchTermChange={setSearchTerm}
-            />
             <Box
                 sx={{
                     flex: 1,
@@ -252,18 +293,27 @@ export const LockerPage: React.FC = () => {
                     onCreateCollection={handleCreateCollection}
                     onShareCollection={handleOpenShareCollection}
                     onLeaveCollection={handleLeaveCollection}
-                    searchTerm={searchTerm}
+                    openItemID={openItemID}
+                    onOpenItemHandled={() => setOpenItemID(null)}
                     onNavigateBack={handleNavigateBack}
+                    collectionsPanelOpen={collectionsPanelOpen}
+                    onSelectTrash={handleSelectTrash}
+                    onCloseCollectionsPanel={() =>
+                        setCollectionsPanelOpen(false)
+                    }
                 />
             </Box>
+            <LockerSearchDialog
+                open={searchOpen}
+                onClose={() => setSearchOpen(false)}
+                collections={collections}
+                onSelectItem={(item) => setOpenItemID(item.id)}
+                onSelectCollection={handleSelectCollection}
+            />
             <LockerSidebar
                 open={sidebarOpen}
                 onClose={closeSidebar}
                 collections={collections}
-                onSelectCollections={handleSelectCollections}
-                onSelectTrash={handleSelectTrash}
-                isTrashView={isTrashView}
-                isCollectionsView={isCollectionsView}
                 userDetails={userDetails}
             />
             <LockerCollectionShareDrawer
@@ -315,8 +365,14 @@ export const LockerPage: React.FC = () => {
                     onClick={openCreateDialog}
                     sx={(theme) => ({
                         position: "fixed",
-                        right: "max(16px, env(safe-area-inset-right))",
-                        bottom: "max(16px, env(safe-area-inset-bottom))",
+                        right: {
+                            xs: "calc(24px + env(safe-area-inset-right, 0px))",
+                            sm: "calc(31px + env(safe-area-inset-right, 0px))",
+                        },
+                        bottom: {
+                            xs: "calc(24px + env(safe-area-inset-bottom, 0px))",
+                            sm: "calc(31px + env(safe-area-inset-bottom, 0px))",
+                        },
                         width: 56,
                         height: 56,
                         minHeight: 56,
@@ -392,6 +448,6 @@ export const LockerPage: React.FC = () => {
                 }}
             />
             {isDragActive && <LockerDragOverlay />}
-        </Stack>
+        </LockerLayout>
     );
 };

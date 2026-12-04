@@ -41,11 +41,16 @@ import {
     Dialog,
     DialogContent,
     DialogTitle,
+    Fade,
     IconButton,
     Link,
+    Slide,
     Stack,
     Typography,
+    useMediaQuery,
+    useTheme,
 } from "@mui/material";
+import type { TransitionProps } from "@mui/material/transitions";
 import { LoadingButton } from "ente-base/components/mui/LoadingButton";
 import { t } from "i18next";
 import React, { type ComponentProps, useRef } from "react";
@@ -56,6 +61,11 @@ import {
     useCreateItemDialogState,
 } from "./use-create-item-dialog-state";
 import type { LockerUploadCallbacks } from "./use-upload-queue";
+
+const SlideFromRight = React.forwardRef<
+    unknown,
+    TransitionProps & { children: React.ReactElement }
+>((props, ref) => <Slide direction="left" ref={ref} {...props} />);
 
 const CREATABLE_TYPES: {
     type: CreateOption;
@@ -202,6 +212,9 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
         );
     };
 
+    const isWide = useMediaQuery(useTheme().breakpoints.up("sm"));
+    const isSideSheet = isEditMode && isWide;
+
     return (
         <Dialog
             open={open}
@@ -220,7 +233,19 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                 [theme.breakpoints.down("sm")]: {
                     "& .MuiDialog-container": { alignItems: "flex-end" },
                 },
+                ...(isSideSheet && {
+                    [theme.breakpoints.up("sm")]: {
+                        "& .MuiBackdrop-root": {
+                            backgroundColor: "rgba(0 0 0 / 0.3)",
+                        },
+                        "& .MuiDialog-container": {
+                            alignItems: "stretch",
+                            justifyContent: "flex-end",
+                        },
+                    },
+                }),
             })}
+            slots={{ transition: isSideSheet ? SlideFromRight : Fade }}
             slotProps={{
                 paper: {
                     sx: (theme) => ({
@@ -241,6 +266,14 @@ export const CreateItemDialog: React.FC<CreateItemDialogProps> = ({
                                 "max(34px, env(safe-area-inset-bottom))",
                             maxHeight: "90vh",
                         },
+                        ...(isSideSheet && {
+                            [theme.breakpoints.up("sm")]: {
+                                margin: "11px",
+                                maxHeight: "none",
+                                height: "calc(100% - 22px)",
+                                borderRadius: "20px",
+                            },
+                        }),
                     }),
                 },
             }}

@@ -5,7 +5,6 @@ import React from "react";
 import {
     bodyBoldSx,
     bodySx,
-    largeSx,
     miniSx,
     rowSurfaceSx,
     selectedRowSx,
@@ -50,17 +49,18 @@ export const LockerSidebarCardButton: React.FC<
             rowSurfaceSx,
             {
                 width: "100%",
-                minHeight: 54,
-                p: "9px 12px",
+                minHeight: 48,
+                p: "14px 8px",
                 m: 0,
                 border: 0,
                 display: "flex",
                 alignItems: "center",
-                gap: 1.5,
+                gap: 1,
+                fontFamily: "inherit",
                 textAlign: "left",
                 cursor: "pointer",
                 "&:disabled": { cursor: "default", opacity: 0.5 },
-                borderRadius: "20px",
+                borderRadius: "10px",
                 "&:focus-visible": {
                     outline: "2px solid",
                     outlineColor: "accent.main",
@@ -76,8 +76,8 @@ export const LockerSidebarCardButton: React.FC<
                 sx={[
                     textLightSx,
                     {
-                        width: 36,
-                        height: 36,
+                        width: 24,
+                        height: 24,
                         flexShrink: 0,
                         display: "grid",
                         placeItems: "center",
@@ -103,6 +103,7 @@ export const LockerSidebarCardButton: React.FC<
                 sx={[
                     bodySx,
                     textBaseSx,
+                    { fontFamily: "inherit" },
                     ...(color === "warning" ? [warningSx] : []),
                     ...(selected
                         ? [{ "&&": { color: "accent.main" }, fontWeight: 600 }]
@@ -117,7 +118,9 @@ export const LockerSidebarCardButton: React.FC<
                         miniSx,
                         textLightSx,
                         {
-                            mt: 0.5,
+                            fontFamily: "inherit",
+                            fontWeight: 400,
+                            lineHeight: "20px",
                             display: "-webkit-box",
                             WebkitLineClamp: 2,
                             WebkitBoxOrient: "vertical",
@@ -132,13 +135,11 @@ export const LockerSidebarCardButton: React.FC<
         {!half && endIcon && (
             <Box
                 sx={[
-                    textLightSx,
                     {
-                        width: 36,
-                        height: 36,
                         flexShrink: 0,
                         display: "grid",
                         placeItems: "center",
+                        color: "#969696",
                         "& svg": { fontSize: 24 },
                     },
                     ...(selected ? [{ "&&": { color: "accent.main" } }] : []),
@@ -153,7 +154,10 @@ export const LockerSidebarCardButton: React.FC<
 export const LockerSidebarSectionTitle: React.FC<React.PropsWithChildren> = ({
     children,
 }) => (
-    <Typography sx={[largeSx, textBaseSx, { p: "6px 0 6px 8px" }]}>
+    <Typography
+        variant="small"
+        sx={{ color: "text.muted", px: 1, pt: 1, fontWeight: 500 }}
+    >
         {children}
     </Typography>
 );
@@ -167,6 +171,7 @@ export const LockerSidebarLink: React.FC<
         onClick={onClick}
         sx={{
             ...bodyBoldSx,
+            fontFamily: "inherit",
             color: "accent.main",
             p: "12px 8px",
             alignSelf: "flex-start",

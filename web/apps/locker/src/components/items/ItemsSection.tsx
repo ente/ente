@@ -1,8 +1,8 @@
 import { ItemCard } from "@/components/items/ItemCard";
-import { lockerContentMaxWidth } from "@/styles/tokens";
+import { lockerGridMaxWidth } from "@/styles/tokens";
 import type { LockerItem } from "@/types";
 import { canShareLockerFileLink, isLockerItemOwner } from "@/types";
-import { Box, Stack } from "@mui/material";
+import { Box } from "@mui/material";
 import { t } from "i18next";
 import React from "react";
 
@@ -21,6 +21,7 @@ export const ItemsSection: React.FC<{
     onToggleItemSelection?: (item: LockerItem) => void;
     onStartSelection?: (item: LockerItem) => void;
     emptyState: React.ReactNode;
+    activeItemID?: number | null;
 }> = ({
     items,
     isTrashView,
@@ -36,10 +37,17 @@ export const ItemsSection: React.FC<{
     onToggleItemSelection,
     onStartSelection,
     emptyState,
+    activeItemID,
 }) =>
     items.length > 0 ? (
-        <Stack
-            sx={{ maxWidth: lockerContentMaxWidth, mx: "auto", gap: 1, mt: 0 }}
+        <Box
+            sx={{
+                maxWidth: lockerGridMaxWidth,
+                mx: "auto",
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+                gap: 1.25,
+            }}
         >
             {items.map((item) => {
                 const isOwnedByCurrentUser = isLockerItemOwner(
@@ -52,6 +60,7 @@ export const ItemsSection: React.FC<{
                         item={item}
                         isTrashView={isTrashView}
                         isIncomingShared={!isOwnedByCurrentUser}
+                        active={item.id === activeItemID}
                         onClick={() => onSelectItem(item)}
                         onEdit={
                             onEditItem && isOwnedByCurrentUser
@@ -92,9 +101,7 @@ export const ItemsSection: React.FC<{
                     />
                 );
             })}
-        </Stack>
-    ) : (
-        <Box sx={{ maxWidth: lockerContentMaxWidth, mx: "auto" }}>
-            {emptyState}
         </Box>
+    ) : (
+        <Box sx={{ maxWidth: lockerGridMaxWidth }}>{emptyState}</Box>
     );

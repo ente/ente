@@ -9,13 +9,13 @@ export const fillDarkSx = (theme: Theme) => ({
     ...theme.applyStyles("dark", { backgroundColor: "#0a0a0a" }),
 });
 export const rowSurfaceSx = (theme: Theme) => ({
-    backgroundColor: "#ffffff",
-    "&:hover": { backgroundColor: "#eaeaea" },
-    "&:active": { backgroundColor: "#dedede" },
+    backgroundColor: "var(--locker-row, #ffffff)",
+    "&:hover": { backgroundColor: "var(--locker-row-hover, #eaeaea)" },
+    "&:active": { backgroundColor: "var(--locker-row-active, #dedede)" },
     ...theme.applyStyles("dark", {
-        backgroundColor: "#212121",
-        "&:hover": { backgroundColor: "#292929" },
-        "&:active": { backgroundColor: "#141414" },
+        backgroundColor: "var(--locker-row, #212121)",
+        "&:hover": { backgroundColor: "var(--locker-row-hover, #292929)" },
+        "&:active": { backgroundColor: "var(--locker-row-active, #141414)" },
     }),
 });
 export const textBaseSx = (theme: Theme) => ({

@@ -5,12 +5,13 @@ import {
 } from "@/styles/tokens";
 import type { LockerCollection } from "@/types";
 import { isImportantCollection } from "@/types";
-import { Link01Icon, StarIcon, Wallet05Icon } from "@hugeicons/core-free-icons";
+import { Link01Icon, StarIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, ButtonBase, Stack, Typography } from "@mui/material";
 import { t } from "i18next";
 import React from "react";
 
+import { collectionInitial } from "./collection-initial";
 import { CollectionContextMenu } from "./CollectionContextMenu";
 
 export const CollectionCard: React.FC<{
@@ -79,18 +80,18 @@ export const CollectionCard: React.FC<{
                             />
                         </Box>
                     ) : (
-                        <Box
+                        <Typography
+                            aria-hidden
                             sx={(theme) => ({
-                                display: "flex",
+                                fontSize: 18,
+                                fontWeight: 600,
+                                lineHeight: 1,
+                                textTransform: "uppercase",
                                 ...lockerColorSx(theme, { color: "textBase" }),
                             })}
                         >
-                            <HugeiconsIcon
-                                icon={Wallet05Icon}
-                                size={24}
-                                strokeWidth={1.5}
-                            />
-                        </Box>
+                            {collectionInitial(collection.name)}
+                        </Typography>
                     )}
                     {collection.isShared && <SharedCollectionBadge />}
                 </Box>

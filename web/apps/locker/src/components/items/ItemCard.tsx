@@ -1,3 +1,4 @@
+import { typeDisplayName } from "@/components/create-item/item-form-fields-utils";
 import { lockerItemIcon } from "@/components/items/locker-item-icons";
 import {
     LockerMenuOption,
@@ -51,10 +52,12 @@ interface ItemCardProps {
     selected?: boolean;
     onToggleSelection?: (item: LockerItem) => void;
     onLongPressSelect?: (item: LockerItem) => void;
+    active?: boolean;
 }
 
 export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
     item,
+    active,
     onClick,
     isTrashView,
     isIncomingShared,
@@ -189,6 +192,9 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
                     ...lockerColorSx(theme, { backgroundColor: "fillLight" }),
                     transition: "background-color 0.15s",
                     opacity: selectionMode && !selectable ? 0.58 : 1,
+                    boxShadow: active
+                        ? `inset 0 0 0 1px color-mix(in srgb, ${lockerColors.primary.light} 35%, transparent), inset 0 0 14px color-mix(in srgb, ${lockerColors.primary.light} 18%, transparent)`
+                        : "none",
                     "&:hover": {
                         ...lockerColorSx(theme, {
                             backgroundColor: "fillHover",
@@ -265,6 +271,17 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(function ItemCard({
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography variant="body" sx={lockerTextBodySx} noWrap>
                         {title}
+                    </Typography>
+                    <Typography
+                        noWrap
+                        sx={(theme) => ({
+                            fontSize: 12,
+                            lineHeight: "16px",
+                            mt: "2px",
+                            ...lockerColorSx(theme, { color: "textLight" }),
+                        })}
+                    >
+                        {typeDisplayName(item.type)}
                     </Typography>
                 </Box>
 

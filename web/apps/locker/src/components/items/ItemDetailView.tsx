@@ -1,5 +1,6 @@
 import { lockerItemIcon } from "@/components/items/locker-item-icons";
 import { downloadLockerFile } from "@/services/download";
+import { lockerColorSx, lockerIslandSx } from "@/styles/tokens";
 import type {
     AccountCredentialData,
     EmergencyContactData,
@@ -10,6 +11,7 @@ import type {
 } from "@/types";
 import { getItemTitle } from "@/types";
 import {
+    Cancel01Icon,
     Copy01Icon,
     Delete02Icon,
     Download01Icon,
@@ -24,7 +26,7 @@ import {
     Box,
     Button,
     CircularProgress,
-    Drawer,
+    Dialog,
     IconButton,
     Snackbar,
     Stack,
@@ -59,6 +61,7 @@ interface ItemDetailViewProps {
     onDeleteDisabledHint?: string;
     isTrashView?: boolean;
     onShareLink?: (item: LockerItem) => void;
+    variant?: "panel" | "dialog";
 }
 
 export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
@@ -70,6 +73,7 @@ export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
     onDeleteDisabledHint,
     isTrashView,
     onShareLink,
+    variant = "dialog",
 }) => {
     const [copiedField, setCopiedField] = useState<string | null>(null);
     const [copyError, setCopyError] = useState(false);
@@ -126,153 +130,151 @@ export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
         ? 0
         : Number(!!onEdit) + Number(!!(onDelete || onDeleteDisabledHint));
 
-    return (
-        <Drawer
-            anchor="right"
-            open={item !== null}
-            onClose={onClose}
-            slotProps={{
-                paper: {
-                    sx: [
-                        {
-                            width: { xs: "100%", sm: 420 },
-                            backgroundColor: "#f4f4f4",
-                            "&&": { p: 0 },
-                        },
-                        (theme) =>
-                            theme.applyStyles("dark", {
-                                backgroundColor: "#161616",
-                            }),
-                    ],
-                },
-            }}
-        >
-            {item && (
-                <Stack sx={{ height: "100%" }}>
-                    <Box
-                        sx={{
-                            position: "relative",
-                            flexShrink: 0,
-                            height: 112,
-                            px: 2,
-                            pt: "48px",
-                        }}
-                    >
-                        <IconButton
-                            onClick={onClose}
-                            aria-label={t("close")}
-                            sx={{
-                                position: "absolute",
-                                left: 6,
-                                top: 6,
-                                "&&": { p: "10px" },
-                            }}
-                        >
-                            <ArrowBackOutlinedIcon sx={{ fontSize: 24 }} />
-                        </IconButton>
-                        <Box
-                            sx={{
-                                minWidth: 0,
-                                pr: actionCount
-                                    ? `${actionCount * 40 + 8}px`
-                                    : 0,
-                            }}
-                        >
-                            <Typography
-                                variant="h3"
-                                noWrap
-                                sx={{ ...textStyles.display2 }}
-                            >
-                                {getItemTitle(item)}
-                            </Typography>
-                            <Typography
-                                variant="mini"
-                                sx={{
-                                    ...textStyles.mini,
-                                    color: "text.muted",
-                                    mt: "4px",
-                                }}
-                            >
-                                {typeDisplayName(item.type)}
-                            </Typography>
-                        </Box>
-                        <Stack
-                            direction="row"
-                            sx={{
-                                position: "absolute",
-                                right: 16,
-                                top: 45,
-                                gap: 1,
-                            }}
-                        >
-                            {!isTrashView && onEdit && (
-                                <Tooltip title={t("edit")}>
-                                    <IconButton
-                                        onClick={() => onEdit(item)}
-                                        size="small"
-                                        aria-label={t("edit")}
-                                        sx={actionButtonSx}
-                                    >
-                                        <HugeiconsIcon
-                                            icon={PencilEdit02Icon}
-                                            size={18}
-                                            strokeWidth={1.5}
-                                            color="currentColor"
-                                        />
-                                    </IconButton>
-                                </Tooltip>
-                            )}
-                            {!isTrashView &&
-                                (onDelete || onDeleteDisabledHint) && (
-                                    <Tooltip
-                                        title={
-                                            onDelete
-                                                ? t("delete")
-                                                : (onDeleteDisabledHint ?? "")
-                                        }
-                                    >
-                                        <Box component="span">
-                                            <IconButton
-                                                onClick={
-                                                    onDelete
-                                                        ? () => onDelete(item)
-                                                        : undefined
-                                                }
-                                                size="small"
-                                                disabled={!onDelete}
-                                                aria-label={t("delete")}
-                                                sx={[
-                                                    actionButtonSx,
-                                                    onDelete
-                                                        ? {
-                                                              color: "critical.main",
-                                                          }
-                                                        : {},
-                                                ]}
-                                            >
-                                                <HugeiconsIcon
-                                                    icon={Delete02Icon}
-                                                    size={18}
-                                                    strokeWidth={1.5}
-                                                    color="currentColor"
-                                                />
-                                            </IconButton>
-                                        </Box>
-                                    </Tooltip>
-                                )}
-                        </Stack>
-                    </Box>
+    const title = item ? getItemTitle(item) : "";
 
-                    <Stack
-                        sx={{
-                            flex: 1,
-                            overflowY: "auto",
-                            minHeight: 0,
-                            px: 2,
-                            pb: 2,
-                            "& > *": { flexShrink: 0 },
-                        }}
-                    >
+    const titleRow = (item: LockerItem) => (
+        <Stack direction="row" sx={{ alignItems: "flex-start", gap: 1 }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography
+                    variant="h3"
+                    sx={{ ...textStyles.display2, overflowWrap: "anywhere" }}
+                >
+                    {title}
+                </Typography>
+                <Typography
+                    variant="mini"
+                    sx={{ ...textStyles.mini, color: "text.muted", mt: "4px" }}
+                >
+                    {typeDisplayName(item.type)}
+                </Typography>
+            </Box>
+            {actionCount > 0 && (
+                <Stack
+                    direction="row"
+                    sx={{ gap: 1, flexShrink: 0, pt: "2px" }}
+                >
+                    {!isTrashView && onEdit && (
+                        <Tooltip title={t("edit")}>
+                            <IconButton
+                                onClick={() => onEdit(item)}
+                                size="small"
+                                aria-label={t("edit")}
+                                sx={actionButtonSx}
+                            >
+                                <HugeiconsIcon
+                                    icon={PencilEdit02Icon}
+                                    size={18}
+                                    strokeWidth={1.5}
+                                    color="currentColor"
+                                />
+                            </IconButton>
+                        </Tooltip>
+                    )}
+                    {!isTrashView && (onDelete || onDeleteDisabledHint) && (
+                        <Tooltip
+                            title={
+                                onDelete
+                                    ? t("delete")
+                                    : (onDeleteDisabledHint ?? "")
+                            }
+                        >
+                            <Box component="span">
+                                <IconButton
+                                    onClick={
+                                        onDelete
+                                            ? () => onDelete(item)
+                                            : undefined
+                                    }
+                                    size="small"
+                                    disabled={!onDelete}
+                                    aria-label={t("delete")}
+                                    sx={[
+                                        actionButtonSx,
+                                        onDelete
+                                            ? { color: "critical.main" }
+                                            : {},
+                                    ]}
+                                >
+                                    <HugeiconsIcon
+                                        icon={Delete02Icon}
+                                        size={18}
+                                        strokeWidth={1.5}
+                                        color="currentColor"
+                                    />
+                                </IconButton>
+                            </Box>
+                        </Tooltip>
+                    )}
+                </Stack>
+            )}
+        </Stack>
+    );
+
+    const snackbar = (
+        <Snackbar
+            open={copyError || downloadError || copiedField !== null}
+            message={
+                copyError
+                    ? t("copyFailed")
+                    : downloadError
+                      ? t("downloadFailed")
+                      : t("copiedToClipboard", { fieldName: copiedField })
+            }
+            autoHideDuration={2000}
+            onClose={() => {
+                setCopiedField(null);
+                setCopyError(false);
+                setDownloadError(false);
+            }}
+        />
+    );
+
+    const detail = (item: LockerItem) => (
+        <Stack
+            sx={(theme) => ({
+                flex: 1,
+                minWidth: 0,
+                minHeight: 0,
+                borderRadius: "20px",
+                overflow: "hidden",
+                ...lockerIslandSx(theme),
+            })}
+        >
+            <Stack
+                direction="row"
+                sx={{ flexShrink: 0, p: { xs: 1, sm: 1.5 } }}
+            >
+                <IconButton
+                    onClick={onClose}
+                    aria-label={t("close")}
+                    sx={{ "&&": { p: "10px" } }}
+                >
+                    {variant == "panel" ? (
+                        <HugeiconsIcon
+                            icon={Cancel01Icon}
+                            size={22}
+                            strokeWidth={1.8}
+                        />
+                    ) : (
+                        <ArrowBackOutlinedIcon sx={{ fontSize: 24 }} />
+                    )}
+                </IconButton>
+            </Stack>
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+                <Stack
+                    sx={{
+                        width: "100%",
+                        maxWidth: 640,
+                        minHeight: "100%",
+                        mx: "auto",
+                        px: { xs: 2, sm: 3 },
+                        pt: { xs: 0, md: 2 },
+                        pb: { xs: 2, sm: 3 },
+                        gap: 3,
+                    }}
+                >
+                    {titleRow(item)}
+                    <Box sx={{ "& > *:last-child": { mb: 0 } }}>
                         {item.type === "note" && (
                             <NoteDetail
                                 data={item.data as PersonalNoteData}
@@ -303,154 +305,167 @@ export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
                                 onCopy={copyToClipboard}
                             />
                         )}
-                        {!!collectionNames?.length && (
-                            <Stack sx={{ gap: 1, mb: 3 }}>
-                                <Typography
-                                    variant="body"
-                                    sx={{ ...textStyles.bodyBold, mt: "8px" }}
-                                >
-                                    {t("collections")}
-                                </Typography>
-                                <Stack
-                                    direction="row"
-                                    sx={{ flexWrap: "wrap", gap: "12px 8px" }}
-                                >
-                                    {collectionNames.map((name, index) => (
-                                        <Typography
-                                            key={`${name}-${index}`}
-                                            variant="body"
-                                            sx={(theme) => ({
-                                                ...textStyles.body,
-                                                minHeight: 44,
-                                                px: 2.5,
-                                                py: 1.5,
-                                                borderRadius: "16px",
-                                                backgroundColor:
-                                                    theme.vars.palette
-                                                        .background.paper,
-                                                color: "text.muted",
-                                                overflowWrap: "anywhere",
-                                            })}
-                                        >
-                                            {name}
-                                        </Typography>
-                                    ))}
-                                </Stack>
-                            </Stack>
-                        )}
-                        <Box sx={{ flex: 1 }} />
-                        {item.type === "file" && (
-                            <Button
-                                variant="contained"
-                                color="accent"
-                                sx={{
-                                    ...textStyles.bodyBold,
-                                    minHeight: 52,
-                                    borderRadius: "20px",
-                                    mb: 1,
-                                }}
-                                endIcon={
-                                    downloading && downloadProgress !== null ? (
-                                        <CircularProgress
-                                            variant="determinate"
-                                            value={downloadProgress}
-                                            size={16}
-                                            thickness={6}
-                                            color="inherit"
-                                        />
-                                    ) : undefined
-                                }
-                                startIcon={
-                                    <HugeiconsIcon
-                                        icon={Download01Icon}
-                                        size={18}
-                                        strokeWidth={1.5}
-                                        color="currentColor"
-                                    />
-                                }
-                                onClick={() => void handleDownload()}
-                                disabled={downloading}
-                                fullWidth
+                    </Box>
+                    {!!collectionNames?.length && (
+                        <Stack sx={{ gap: 1 }}>
+                            <Typography
+                                variant="body"
+                                sx={{ ...textStyles.bodyBold }}
                             >
-                                {downloading
-                                    ? downloadProgress !== null
-                                        ? `${t("downloading")} ${downloadProgress}%`
-                                        : t("downloading")
-                                    : t("download")}
-                            </Button>
-                        )}
-                        {onShareLink && (
-                            <Button
-                                variant="contained"
-                                color="secondary"
-                                sx={[
-                                    (theme) => ({
+                                {t("collections")}
+                            </Typography>
+                            <Stack
+                                direction="row"
+                                sx={{ flexWrap: "wrap", gap: "12px 8px" }}
+                            >
+                                {collectionNames.map((name, index) => (
+                                    <Typography
+                                        key={`${name}-${index}`}
+                                        variant="body"
+                                        sx={(theme) => ({
+                                            ...textStyles.body,
+                                            minHeight: 44,
+                                            px: 2.5,
+                                            py: 1.5,
+                                            borderRadius: "16px",
+                                            color: "text.muted",
+                                            overflowWrap: "anywhere",
+                                            ...lockerColorSx(theme, {
+                                                backgroundColor: "fillLight",
+                                            }),
+                                        })}
+                                    >
+                                        {name}
+                                    </Typography>
+                                ))}
+                            </Stack>
+                        </Stack>
+                    )}
+                    <Box sx={{ flex: 1 }} />
+                    {(item.type === "file" ||
+                        onShareLink ||
+                        item.updatedAt) && (
+                        <Stack sx={{ gap: 1 }}>
+                            {item.type === "file" && (
+                                <Button
+                                    variant="contained"
+                                    color="accent"
+                                    sx={{
                                         ...textStyles.bodyBold,
                                         minHeight: 52,
                                         borderRadius: "20px",
-                                        backgroundColor:
-                                            theme.vars.palette.fill.faint,
-                                        color: theme.vars.palette.text.base,
-                                        "&:hover": {
-                                            backgroundColor: "#dedede",
-                                        },
-                                    }),
-                                    (theme) =>
-                                        theme.applyStyles("dark", {
-                                            "&:hover": {
-                                                backgroundColor: "#141414",
-                                            },
+                                    }}
+                                    endIcon={
+                                        downloading &&
+                                        downloadProgress !== null ? (
+                                            <CircularProgress
+                                                variant="determinate"
+                                                value={downloadProgress}
+                                                size={16}
+                                                thickness={6}
+                                                color="inherit"
+                                            />
+                                        ) : undefined
+                                    }
+                                    startIcon={
+                                        <HugeiconsIcon
+                                            icon={Download01Icon}
+                                            size={18}
+                                            strokeWidth={1.5}
+                                            color="currentColor"
+                                        />
+                                    }
+                                    onClick={() => void handleDownload()}
+                                    disabled={downloading}
+                                    fullWidth
+                                >
+                                    {downloading
+                                        ? downloadProgress !== null
+                                            ? `${t("downloading")} ${downloadProgress}%`
+                                            : t("downloading")
+                                        : t("download")}
+                                </Button>
+                            )}
+                            {onShareLink && (
+                                <Button
+                                    variant="contained"
+                                    color="secondary"
+                                    sx={(theme) => ({
+                                        ...textStyles.bodyBold,
+                                        minHeight: 52,
+                                        borderRadius: "20px",
+                                        ...lockerColorSx(theme, {
+                                            backgroundColor: "primary",
+                                            color: "specialWhite",
                                         }),
-                                ]}
-                                startIcon={
-                                    <HugeiconsIcon
-                                        icon={Link01Icon}
-                                        size={18}
-                                        strokeWidth={1.5}
-                                        color="currentColor"
-                                    />
-                                }
-                                onClick={() => onShareLink(item)}
-                                fullWidth
-                            >
-                                {t("shareLink")}
-                            </Button>
-                        )}
-                        {item.updatedAt && (
-                            <Typography
-                                variant="mini"
-                                sx={{
-                                    color: "text.muted",
-                                    ...textStyles.mini,
-                                    textAlign: "center",
-                                    mt: 2,
-                                }}
-                            >
-                                {t("lastUpdated")}:{" "}
-                                {formattedDateTime(item.updatedAt)}
-                            </Typography>
-                        )}
-                    </Stack>
+                                        "&:hover": lockerColorSx(theme, {
+                                            backgroundColor: "primaryDark",
+                                        }),
+                                    })}
+                                    startIcon={
+                                        <HugeiconsIcon
+                                            icon={Link01Icon}
+                                            size={18}
+                                            strokeWidth={1.5}
+                                            color="currentColor"
+                                        />
+                                    }
+                                    onClick={() => onShareLink(item)}
+                                    fullWidth
+                                >
+                                    {t("shareLink")}
+                                </Button>
+                            )}
+                            {item.updatedAt && (
+                                <Typography
+                                    variant="mini"
+                                    sx={{
+                                        color: "text.muted",
+                                        ...textStyles.mini,
+                                        textAlign: "center",
+                                        mt: 1,
+                                    }}
+                                >
+                                    {t("lastUpdated")}:{" "}
+                                    {formattedDateTime(item.updatedAt)}
+                                </Typography>
+                            )}
+                        </Stack>
+                    )}
                 </Stack>
-            )}
+            </Box>
+        </Stack>
+    );
 
-            <Snackbar
-                open={copyError || downloadError || copiedField !== null}
-                message={
-                    copyError
-                        ? t("copyFailed")
-                        : downloadError
-                          ? t("downloadFailed")
-                          : t("copiedToClipboard", { fieldName: copiedField })
-                }
-                autoHideDuration={2000}
-                onClose={() => {
-                    setCopiedField(null);
-                    setCopyError(false);
-                    setDownloadError(false);
-                }}
-            />
-        </Drawer>
+    if (variant == "panel") {
+        return (
+            <>
+                {item && detail(item)}
+                {snackbar}
+            </>
+        );
+    }
+
+    return (
+        <Dialog
+            fullScreen
+            open={item !== null}
+            onClose={onClose}
+            slotProps={{
+                paper: {
+                    sx: (theme) => ({
+                        backgroundImage: "none",
+                        p: 1,
+                        ...lockerColorSx(theme, {
+                            backgroundColor: "backgroundBase",
+                        }),
+                    }),
+                },
+            }}
+        >
+            {item && detail(item)}
+            {snackbar}
+        </Dialog>
     );
 };
 
@@ -491,8 +506,7 @@ const FieldRow: React.FC<FieldRowProps> = ({
                     alignItems: multiline ? "flex-start" : "center",
                     minHeight: 52,
                     borderRadius: "16px",
-                    backgroundColor: theme.vars.palette.background.paper,
-                    border: `1px solid ${theme.vars.palette.divider}`,
+                    ...lockerColorSx(theme, { backgroundColor: "fillLight" }),
                     px: 2,
                     py: multiline ? 2 : 0,
                     gap: 0.5,
@@ -692,7 +706,7 @@ const FileDetail: React.FC<{
                 sx={(theme) => ({
                     height: 180,
                     borderRadius: "20px",
-                    backgroundColor: theme.vars.palette.background.paper,
+                    ...lockerColorSx(theme, { backgroundColor: "fillLight" }),
                     alignItems: "center",
                     justifyContent: "center",
                     gap: "10px",
@@ -705,13 +719,13 @@ const FileDetail: React.FC<{
                             width: 56,
                             height: 56,
                             borderRadius: "16px",
-                            backgroundColor: "#f4f4f4",
+                            backgroundColor: "#ffffff",
                             display: "grid",
                             placeItems: "center",
                         },
                         (theme) =>
                             theme.applyStyles("dark", {
-                                backgroundColor: "#161616",
+                                backgroundColor: "#212121",
                             }),
                     ]}
                 >
