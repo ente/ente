@@ -262,7 +262,10 @@ export const ItemDetailView: React.FC<ItemDetailViewProps> = ({
                 {titleRow(item)}
             </Stack>
             <Stack sx={{ flex: 1, pb: { xs: "20px", sm: "28px" }, gap: 3 }}>
-                <Stack sx={{ gap: "8px" }}>
+                {/* Keyed so that per-field state, in particular a revealed
+                    password, does not carry over when the item is swapped
+                    without closing the dialog (e.g. via search). */}
+                <Stack key={item.id} sx={{ gap: "8px" }}>
                     {item.type === "note" && (
                         <NoteDetail
                             data={item.data as PersonalNoteData}
