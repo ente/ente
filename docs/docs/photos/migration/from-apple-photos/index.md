@@ -7,10 +7,6 @@ description: Migrating your existing photos from Apple Photos to Ente Photos
 
 The most direct way to import an iCloud Photos library into Ente is the iPhone app. It reads your library, including photos stored in iCloud, and backs up the originals with their metadata. Nothing is deleted from iCloud.
 
-> [!NOTE]
->
-> Apple's transfer service copies iCloud Photos to Google Photos only ([Apple Support: transfer a copy of your data](https://support.apple.com/en-us/118257)). It does not import into Ente. Apple says you need iCloud Photos turned on, two-factor authentication on your Apple Account, **Advanced Data Protection turned off**, and a Google account with enough free storage. Most transfers take three to seven days, and some take up to 30. Smart Albums, Live Photos, and some RAW files may not come across the way they look in iCloud.
-
 ## Mobile
 
 Install the [Ente app](https://ente.com/app) on your iPhone or iPad and allow access to your photo library. Ente reads the iCloud library directly and backs up the originals with their metadata.
