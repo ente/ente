@@ -46,10 +46,10 @@ _tryTrashOrDeleteFiles(List<String> assetIDs) async {
   if (assetIDs.isEmpty) {
     return (deletedIDs: <String>{}, trashedIDs: <String>{});
   }
+  final trashedIDs = <String>{};
   try {
     if (Platform.isAndroid &&
         !await isAndroidSDKVersionLowerThan(android11SDKINT)) {
-      final trashedIDs = <String>{};
       for (final batch in assetIDs.chunks(_mediaStoreBatchLimit)) {
         final result = await LocalMediaClient.instance.moveToTrash(batch);
         trashedIDs.addAll(result.affectedIDs);
@@ -57,15 +57,14 @@ _tryTrashOrDeleteFiles(List<String> assetIDs) async {
       }
       return (deletedIDs: <String>{}, trashedIDs: trashedIDs);
     }
-    final removedIDs = (await PhotoManager.editor.deleteWithIds(
-      assetIDs,
-    )).toSet();
+    final removedIDs = (await PhotoManager.editor.deleteWithIds(assetIDs))
+        .toSet();
     return Platform.isAndroid
         ? (deletedIDs: removedIDs, trashedIDs: <String>{})
         : (deletedIDs: <String>{}, trashedIDs: removedIDs);
   } catch (e, s) {
     _logger.severe("Could not delete file", e, s);
-    return (deletedIDs: <String>{}, trashedIDs: <String>{});
+    return (deletedIDs: <String>{}, trashedIDs: trashedIDs);
   }
 }
 
@@ -835,9 +834,9 @@ Future<LocalDeletionResult> _deleteAndCheckpointSharedMediaFiles(
   if (requestedIDs.isEmpty) {
     return const LocalDeletionResult(status: LocalDeletionStatus.completed);
   }
-  final deletedIDs = (await _tryDeleteSharedMediaFiles(
-    requestedIDs.toList(),
-  )).toSet().intersection(requestedIDs);
+  final deletedIDs = (await _tryDeleteSharedMediaFiles(requestedIDs.toList()))
+      .toSet()
+      .intersection(requestedIDs);
   try {
     await _checkpointRemovedLocalIDs(deletedIDs);
   } catch (e, s) {
@@ -1130,9 +1129,8 @@ Future<void> _runDeleteAction(
     Navigator.of(context).pop(ButtonResult(action));
   } catch (error) {
     if (context.mounted) {
-      Navigator.of(
-        context,
-      ).pop(ButtonResult(ButtonAction.error, _toException(error)));
+      Navigator.of(context)
+          .pop(ButtonResult(ButtonAction.error, _toException(error)));
     }
     rethrow;
   }
@@ -1504,37 +1502,39 @@ Future<Set<String>> permanentlyDeleteFromDeviceTrash(
   return deletedIDs;
 }
 
-Future<(Set<String>, bool)> _deleteDeviceTrashIDs(List<String> fileIDs) async {
-  final deletedIDs = <String>{};
+Future<({Set<String> deletedIDs, bool hadMissingIDs})> _deleteDeviceTrashIDs(
+  List<String> fileIDs, {
+  Set<String>? deletedIDs,
+}) async {
+  final deleted = deletedIDs ?? <String>{};
   var hadMissingIDs = false;
-  for (final batch in fileIDs.chunks(_mediaStoreBatchLimit)) {
-    final result = await LocalMediaClient.instance.deleteAssets(batch);
-    deletedIDs.addAll(result.affectedIDs);
-    if (result.missingIDs.isNotEmpty) {
-      hadMissingIDs = true;
+  try {
+    for (final batch in fileIDs.chunks(_mediaStoreBatchLimit)) {
+      final result = await LocalMediaClient.instance.deleteAssets(batch);
+      deleted.addAll(result.affectedIDs);
+      if (result.missingIDs.isNotEmpty) {
+        hadMissingIDs = true;
+      }
+      if (result.isCancelled) break;
     }
-    if (result.isCancelled) break;
+    return (deletedIDs: deleted, hadMissingIDs: hadMissingIDs);
+  } finally {
+    if (deleted.isNotEmpty || hadMissingIDs) {
+      Bus.instance.fire(ForceReloadTrashPageEvent());
+    }
   }
-  return (deletedIDs, hadMissingIDs);
 }
 
 Future<(Set<String>, Object?)> _deleteFromDeviceTrash(
   List<String> fileIDs,
 ) async {
   final deletedIDs = <String>{};
-  var hadMissingIDs = false;
   try {
-    final (batchDeletedIDs, missing) = await _deleteDeviceTrashIDs(fileIDs);
-    deletedIDs.addAll(batchDeletedIDs);
-    hadMissingIDs = missing;
+    await _deleteDeviceTrashIDs(fileIDs, deletedIDs: deletedIDs);
     return (deletedIDs, null);
   } catch (e, s) {
     _logger.severe("failed to delete from device trash:", e, s);
     return (deletedIDs, e);
-  } finally {
-    if (deletedIDs.isNotEmpty || hadMissingIDs) {
-      Bus.instance.fire(ForceReloadTrashPageEvent());
-    }
   }
 }
 
@@ -1542,16 +1542,6 @@ Future<bool> _emptyDeviceTrash() async {
   final trash = (await DeviceTrashClient.instance.getFiles())
       .map((f) => f.localID.toString())
       .toList();
-  final deletedIDs = <String>{};
-  var hadMissingIDs = false;
-  try {
-    final (batchDeletedIDs, missing) = await _deleteDeviceTrashIDs(trash);
-    deletedIDs.addAll(batchDeletedIDs);
-    hadMissingIDs = missing;
-    return deletedIDs.isNotEmpty || hadMissingIDs;
-  } finally {
-    if (deletedIDs.isNotEmpty || hadMissingIDs) {
-      Bus.instance.fire(ForceReloadTrashPageEvent());
-    }
-  }
+  final result = await _deleteDeviceTrashIDs(trash);
+  return result.deletedIDs.isNotEmpty || result.hadMissingIDs;
 }
