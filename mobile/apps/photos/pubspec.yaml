@@ -61,8 +61,6 @@ dependencies:
     path: ../../packages/lock_screen
   ente_mail:
     path: ../../packages/mail
-  ente_ocr:
-    path: ../../packages/ente_ocr
   ente_panorama_viewer:
     path: plugins/ente_panorama_viewer
   ente_photos_frb:

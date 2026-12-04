@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ente_ocr/text_overlay_widget.dart';
 import 'package:ente_strings/ente_strings.dart';
+import 'package:ente_ui/ocr/text_overlay_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:photos/services/machine_learning/ocr/ocr_models.dart'
     show TextBlock;
