@@ -156,6 +156,37 @@ async fn request(session: &Session, file_ids: &[i64]) -> std::result::Result<Fet
     })
 }
 
+enum FetchedFile {
+    Found(Sealed),
+    Unavailable,
+    Absent,
+}
+
+struct FetchedByFile {
+    found: HashMap<i64, Sealed>,
+    failed: HashSet<i64>,
+}
+
+impl FetchedByFile {
+    fn new(found: Vec<Sealed>, failed: Vec<i64>) -> Self {
+        Self {
+            found: found
+                .into_iter()
+                .map(|sealed| (sealed.file_id, sealed))
+                .collect(),
+            failed: failed.into_iter().collect(),
+        }
+    }
+
+    fn take(&mut self, file_id: i64) -> FetchedFile {
+        match self.found.remove(&file_id) {
+            Some(sealed) => FetchedFile::Found(sealed),
+            None if self.failed.contains(&file_id) => FetchedFile::Unavailable,
+            None => FetchedFile::Absent,
+        }
+    }
+}
+
 pub fn batches(files: &[(i64, u64)]) -> Vec<&[(i64, u64)]> {
     let mut batches = Vec::new();
     let mut start = 0;
@@ -189,23 +220,18 @@ pub async fn download<'a>(
 ) -> Result<impl Iterator<Item = (i64, Outcome)> + 'a> {
     let file_ids: Vec<i64> = files.iter().map(|(file_id, _)| *file_id).collect();
     let fetched = fetch(session, &file_ids).await?;
-    let mut found: HashMap<i64, Sealed> = fetched
-        .found
-        .into_iter()
-        .map(|sealed| (sealed.file_id, sealed))
-        .collect();
-    let failed: HashSet<i64> = fetched.failed.into_iter().collect();
+    let mut by_file = FetchedByFile::new(fetched.found, fetched.failed);
     let mut seen = HashSet::new();
     Ok(files
         .iter()
         .filter(move |(file_id, _)| seen.insert(*file_id))
         .map(move |(file_id, key)| {
-            let outcome = match found.remove(file_id) {
-                Some(sealed) => sealed
+            let outcome = match by_file.take(*file_id) {
+                FetchedFile::Found(sealed) => sealed
                     .open(key)
                     .map_or_else(Outcome::Unreadable, Outcome::Downloaded),
-                None if failed.contains(file_id) => Outcome::Unavailable,
-                None => Outcome::Absent,
+                FetchedFile::Unavailable => Outcome::Unavailable,
+                FetchedFile::Absent => Outcome::Absent,
             };
             (*file_id, outcome)
         }))
@@ -248,26 +274,21 @@ pub async fn hydrate(
         return Ok(Vec::new());
     }
     let fetched = request(session, &file_ids).await.map_err(Error::from)?;
-    let mut found: HashMap<i64, Sealed> = fetched
-        .found
-        .into_iter()
-        .map(|sealed| (sealed.file_id, sealed))
-        .collect();
-    let failed: HashSet<i64> = fetched.failed.into_iter().collect();
+    let mut by_file = FetchedByFile::new(fetched.found, fetched.failed);
     let mut seen = HashSet::new();
     let mut kept = Vec::new();
     let mut hydrated = Vec::new();
     for file in files.iter().filter(|file| seen.insert(file.file_id)) {
-        let outcome = match found.remove(&file.file_id) {
-            Some(sealed) => match file.keep(&sealed) {
+        let outcome = match by_file.take(file.file_id) {
+            FetchedFile::Found(sealed) => match file.keep(&sealed) {
                 Ok((data, outcome)) => {
                     kept.push(data);
                     outcome
                 }
                 Err(error) => Hydrated::Unreadable(error),
             },
-            None if failed.contains(&file.file_id) => Hydrated::Unavailable,
-            None => Hydrated::Absent,
+            FetchedFile::Unavailable => Hydrated::Unavailable,
+            FetchedFile::Absent => Hydrated::Absent,
         };
         hydrated.push((file.file_id, outcome));
     }
@@ -1157,7 +1178,7 @@ mod tests {
                 json!({
                     "data": [sealed_json(&readable), sealed_json(&unreadable)],
                     "pendingIndexFileIDs": [3],
-                    "errFileIDs": [4],
+                    "errFileIDs": [1, 4],
                 })
                 .to_string(),
             )
@@ -1237,7 +1258,7 @@ mod tests {
                         seal(8, &both(8), &key),
                     ],
                     "pendingIndexFileIDs": [5, 9],
-                    "errFileIDs": [6],
+                    "errFileIDs": [6, 7],
                 })
                 .to_string(),
             )
