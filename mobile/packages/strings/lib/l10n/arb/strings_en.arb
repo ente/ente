@@ -3710,6 +3710,14 @@
   },
   "reportAnIssue": "Report an issue",
   "requestAFeature": "Request a feature",
+  "resendCodeInSeconds": "Resend in {seconds}s",
+  "@resendCodeInSeconds": {
+    "placeholders": {
+      "seconds": {"type": "int"}
+    }
+  },
+  "tooManyCodeRequests": "Too many requests. Please try again later.",
+  "codeResent": "Code resent!",
   "resendCode": "Resend code",
   "resendInvite": "Resend invite",
   "reset": "Reset",

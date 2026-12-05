@@ -22,6 +22,7 @@ import 'package:ente_events/models/user_details_changed_event.dart';
 import 'package:ente_network/network.dart';
 import 'package:ente_strings/ente_strings.dart';
 import "package:ente_ui/components/alert_bottom_sheet.dart";
+import 'package:ente_ui/components/buttons/resend_code_button.dart';
 import 'package:ente_ui/components/progress_dialog.dart';
 import 'package:ente_ui/pages/base_home_page.dart';
 import 'package:ente_ui/utils/dialog_util.dart';
@@ -75,6 +76,7 @@ class UserService {
     bool isCreateAccountScreen = false,
     bool isResetPasswordScreen = false,
     String? purpose,
+    bool isResend = false,
   }) async {
     final dialog = context != null && context.mounted
         ? createProgressDialog(context, context.strings.pleaseWait)
@@ -88,8 +90,11 @@ class UserService {
           mobile: Platform.isIOS || Platform.isAndroid,
         ),
       );
+      ResendCodeButton.recordSend(email);
       await dialog?.hide();
-      if (context == null || !context.mounted) {
+      if (context == null || !context.mounted) return;
+      if (isResend) {
+        showShortToast(context, context.strings.codeResent);
         return;
       }
       unawaited(
@@ -111,6 +116,8 @@ class UserService {
       await dialog?.hide();
       if (context == null || !context.mounted) return;
       final message = switch (e) {
+        const AccountsError.emailCodeRateLimited() =>
+          context.strings.tooManyCodeRequests,
         const AccountsError.alreadyRegistered() =>
           context.strings.emailAlreadyRegistered,
         const AccountsError.notRegistered() =>

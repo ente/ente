@@ -17,7 +17,9 @@ use ente_accounts::{
     signup::Signup,
 };
 use ente_core::{b64, crypto::SecretVec};
-use ente_test_support::account_fixture::{TestAccount, create_account, current_totp};
+use ente_test_support::account_fixture::{
+    TestAccount, create_account, create_account_without_srp, current_totp,
+};
 use ente_test_support::{HARDCODED_OTT, HARDCODED_OTT_EMAIL_SUFFIX, Museum, TestResult};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -286,6 +288,33 @@ async fn run(museum: &Museum) -> TestResult {
     )?;
     let challenge = ente_accounts::deletion::get_delete_challenge(&session).await?;
     ente_accounts::deletion::delete_account(&session, &challenge, "not_listed", None).await?;
+    Ok(())
+}
+
+#[test]
+fn send_otp_reports_rate_limit() -> TestResult {
+    Museum::run(|museum| tokio::runtime::Runtime::new()?.block_on(run_send_otp_rate_limit(museum)))
+}
+
+async fn run_send_otp_rate_limit(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
+    let account = create_account_without_srp(endpoint, "otp-rate-limit").await?;
+    let user_id = account.user_id;
+    museum.execute_sql(&format!(
+        "INSERT INTO otts (email_hash, app, ott, creation_time, expiration_time)
+         SELECT users.email_hash, 'photos', lpad(seed.code::text, 6, '0'),
+                now_utc_micro_seconds() - 60 * 1000000,
+                now_utc_micro_seconds() + 59 * 60 * 1000000::bigint
+         FROM users CROSS JOIN generate_series(1, 10) AS seed(code)
+         WHERE users.user_id = {user_id}",
+    ))?;
+    let resend = accounts_client(endpoint)
+        .send_otp(&account.email, "login", false)
+        .await;
+    assert!(
+        matches!(resend, Err(Error::EmailVerificationRateLimited)),
+        "expected email code rate limit, got {resend:?}",
+    );
     Ok(())
 }
 
