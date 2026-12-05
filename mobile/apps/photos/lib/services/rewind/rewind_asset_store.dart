@@ -20,6 +20,7 @@ class RewindAssetStore {
   static const _url = "https://rewind-assets.ente.com/$_version.zip";
   static const _sha256 =
       "ab05bac229fa92237d1b4a9224080f9bf4bcbcd96a9254fbe20fff51a66ac0f3";
+  static const _unpackedMarker = ".unpacked";
   static const _fonts = {
     lilitaOne: "fonts/LilitaOne-Regular.ttf",
     nunito: "fonts/Nunito-Black.ttf",
@@ -47,13 +48,22 @@ class RewindAssetStore {
     }
   });
 
-  static Future<String> _unpacked() async {
-    final root = path.join(
+  Future<bool> isUnpacked() async => _isUnpacked(await _target());
+
+  static Future<Directory> _target() async => Directory(
+    path.join(
       (await getApplicationSupportDirectory()).path,
       "rewind-assets",
-    );
-    final target = Directory(path.join(root, _version));
-    if (await target.exists()) return target.path;
+      _version,
+    ),
+  );
+
+  static Future<bool> _isUnpacked(Directory target) =>
+      File(path.join(target.path, _unpackedMarker)).exists();
+
+  static Future<String> _unpacked() async {
+    final target = await _target();
+    if (await _isUnpacked(target)) return target.path;
     final zip = await RemoteAssetsService.instance.getAsset(
       _url,
       expectedSha256: _sha256,
@@ -63,9 +73,10 @@ class RewindAssetStore {
     final staging = Directory(stagingPath);
     if (await staging.exists()) await staging.delete(recursive: true);
     await Isolate.run(() => _unzip(zipPath, stagingPath));
+    if (await target.exists()) await target.delete(recursive: true);
     await staging.rename(target.path);
     await RemoteAssetsService.instance.deleteAsset(_url);
-    for (final entry in await Directory(root).list().toList()) {
+    for (final entry in await target.parent.list().toList()) {
       if (path.basename(entry.path) != _version) {
         await entry.delete(recursive: true);
       }
@@ -98,6 +109,9 @@ void _unzip(String zipPath, String outputPath) {
         ..createSync(recursive: true)
         ..writeAsBytesSync(entry.content);
     }
+    File(
+      path.join(outputPath, RewindAssetStore._unpackedMarker),
+    ).createSync(recursive: true);
   } finally {
     input.closeSync();
   }
