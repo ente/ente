@@ -119,6 +119,7 @@ Future<File?> downloadAndDecrypt(
   void Function()? onDownloadComplete,
   bool forceResumableDownload = false,
   bool throwOnFailure = false,
+  CancelToken? cancelToken,
 }) async {
   if (CollectionsService.instance.isSharedPublicLink(file.collectionID!)) {
     return _downloadAndDecryptPublicFile(
@@ -170,15 +171,26 @@ Future<File?> downloadAndDecrypt(
         file.uploadedFileID!,
         FileUrlType.download,
         headers: headers,
+        cancelToken: cancelToken,
       );
-      final response = await NetworkClient.instance.downloadDio.download(
-        signedUrl ?? file.downloadUrl,
-        encryptedFilePath,
-        options: Options(headers: signedUrl == null ? headers : null),
-        onReceiveProgress: (received, total) {
-          progressCallback?.call(received, total);
-        },
-      );
+      final Response response;
+      try {
+        response = await NetworkClient.instance.downloadDio.download(
+          signedUrl ?? file.downloadUrl,
+          encryptedFilePath,
+          options: Options(headers: signedUrl == null ? headers : null),
+          onReceiveProgress: (received, total) {
+            progressCallback?.call(received, total);
+          },
+          cancelToken: cancelToken,
+          // Dio deletes a cancelled file late, after a retry may have
+          // started writing to the same path. Delete it here instead.
+          deleteOnError: false,
+        );
+      } catch (_) {
+        if (encryptedFile.existsSync()) await encryptedFile.delete();
+        rethrow;
+      }
       if (response.statusCode != 200 || !encryptedFile.existsSync()) {
         _logger.warning('$logPrefix download failed ${response.toString()}');
         if (throwOnFailure) {
@@ -256,6 +268,10 @@ Future<File?> downloadAndDecrypt(
   } catch (error, stackTrace) {
     if (error is DownloadDecryptionError) {
       rethrow;
+    }
+    if (error is DioException && CancelToken.isCancel(error)) {
+      _logger.info('$logPrefix download cancelled');
+      return null;
     }
     _logger.severe(
       '$logPrefix failed to download or decrypt',

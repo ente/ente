@@ -93,8 +93,6 @@ class _ZoomableImageState extends State<ZoomableImage> {
   bool _loadingFinalImage = false;
   bool _loadedFinalImage = false;
   bool _finalImageDecryptionFailed = false;
-  // Downloads cannot be cancelled. Defer a retry until the current attempt
-  // fails.
   bool _pendingFinalImageRetry = false;
   bool _convertToSupportedFormat = false;
   bool _showingThumbnailFallback = false;
@@ -259,6 +257,7 @@ class _ZoomableImageState extends State<ZoomableImage> {
       ..dispose();
     _resetZoomSubscription.cancel();
     _retryFailedLoadSubscription.cancel();
+    releaseFileDownload(_photo, this);
     final imageProvider = _imageProvider;
     if (imageProvider is _RustRgbaImageProvider) {
       imageProvider.dispose();
@@ -394,7 +393,7 @@ class _ZoomableImageState extends State<ZoomableImage> {
         !_loadingFinalImage &&
         !_finalImageDecryptionFailed) {
       _loadingFinalImage = true;
-      getFileFromServer(_photo, throwOnDecryptionFailure: true)
+      getFileFromServer(_photo, throwOnDecryptionFailure: true, holder: this)
           .then((file) {
             if (file != null) {
               _onFileLoaded(file);

@@ -220,6 +220,7 @@ class _BodyState extends State<_Body> {
   Size _jpegViewport = Size.zero;
   int _jpegPreloadGeneration = 0;
   int _swipeDirection = 1;
+  final Map<int, EnteFile> _heldOriginals = {};
   final _playbackSpeed = ValueNotifier<double>(1.0);
   final Map<EnteFile, int> _fileIndexByIdentity = Map.identity();
   final Map<EnteFile, VideoStreamChangeController>
@@ -316,6 +317,9 @@ class _BodyState extends State<_Body> {
     _guestViewEventSubscription.cancel();
     _captionUpdatedSubscription.cancel();
     _filmstripCoordinator.dispose();
+    for (final file in _heldOriginals.values) {
+      releaseFileDownload(file, this);
+    }
     for (final controller in _videoStreamChangeControllers.values) {
       controller.dispose();
     }
@@ -819,6 +823,7 @@ class _BodyState extends State<_Body> {
         _filmstripCoordinator.handlePageChanged(index, file);
         if (!_filmstripCoordinator.isUserScrollSessionActive) {
           _runSelectedFileSideEffects(file);
+          _preloadOriginals();
         }
       },
       physics: _shouldDisableScroll || swipeLocked
@@ -857,13 +862,32 @@ class _BodyState extends State<_Body> {
   }
 
   void _preloadFiles(int index) {
-    if (index > 0) {
-      preloadThumbnail(_files![index - 1]);
-      preloadFile(_files![index - 1]);
+    for (final file in [_fileAt(index - 1), _fileAt(index + 1)]) {
+      if (file == null) continue;
+      preloadThumbnail(file);
+      if (!file.isRemoteOnlyFile) preloadFile(file);
     }
-    if (index < _files!.length - 1) {
-      preloadThumbnail(_files![index + 1]);
-      preloadFile(_files![index + 1]);
+    _preloadOriginals();
+  }
+
+  void _preloadOriginals() {
+    EnteFile? remote(EnteFile? file) =>
+        file != null && file.isRemoteOnlyFile && file.fileType != FileType.video
+        ? file
+        : null;
+    final index = _selectedIndexNotifier.value;
+    final current = remote(_fileAt(index));
+    final next = remote(_fileAt(index + _swipeDirection));
+    final wanted = {current?.uploadedFileID, next?.uploadedFileID};
+    _heldOriginals.removeWhere((id, file) {
+      if (wanted.contains(id)) return false;
+      releaseFileDownload(file, this);
+      return true;
+    });
+    for (final file in [current, next]) {
+      if (file == null) continue;
+      _heldOriginals[file.uploadedFileID!] = file;
+      getFileFromServer(file, holder: this).ignore();
     }
   }
 
@@ -903,7 +927,18 @@ class _BodyState extends State<_Body> {
     for (final neighbor in neighbors) {
       if (!stillCurrent()) return;
       if (neighbor == null || !isViewerJpeg(neighbor)) continue;
-      final file = await getFile(neighbor);
+      final File? file;
+      if (!neighbor.isRemoteOnlyFile) {
+        file = await getFile(neighbor);
+      } else if (_heldOriginals.containsKey(neighbor.uploadedFileID) ||
+          await isFileCached(neighbor).catchError((_) => false)) {
+        file = await getFileFromServer(
+          neighbor,
+          holder: this,
+        ).catchError((_) => null);
+      } else {
+        continue;
+      }
       if (!mounted || !stillCurrent()) return;
       if (file != null) await warm(file);
     }
