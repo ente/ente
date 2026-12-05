@@ -12,6 +12,8 @@ import "package:photos/main.dart" show isProcessBg;
 import "package:photos/services/remote_assets_service.dart";
 import "package:synchronized/synchronized.dart";
 
+enum RewindAssetsStatus { ready, unpackingElsewhere, unavailable }
+
 class RewindAssetStore {
   static const lilitaOne = "Lilita One";
   static const nunito = "Nunito";
@@ -41,19 +43,16 @@ class RewindAssetStore {
 
   File file(String name) => File(path.join(_directory!, name));
 
-  Future<bool> prepare() => _lock.synchronized(() async {
+  Future<RewindAssetsStatus> prepare() => _lock.synchronized(() async {
     try {
       final directory = await _unpacked();
-      if (directory == null) {
-        _logger.info("Another engine is unpacking the Rewind assets");
-        return false;
-      }
+      if (directory == null) return RewindAssetsStatus.unpackingElsewhere;
       await _loadFonts(directory);
       _directory = directory;
-      return true;
+      return RewindAssetsStatus.ready;
     } catch (e, s) {
       _logger.warning("Rewind assets are not available", e, s);
-      return false;
+      return RewindAssetsStatus.unavailable;
     }
   });
 
