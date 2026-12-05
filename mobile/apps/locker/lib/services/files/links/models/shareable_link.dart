@@ -18,6 +18,8 @@ class ShareableLink {
   final int? kdfMemLimit;
   final int? kdfOpsLimit;
   final String? encryptedShareKey;
+  final String? pqEncryptedShareKey;
+  final String? pqWrappedEncryptedShareKey;
 
   ShareableLink({
     required this.linkID,
@@ -38,6 +40,8 @@ class ShareableLink {
     this.kdfMemLimit,
     this.kdfOpsLimit,
     this.encryptedShareKey,
+    this.pqEncryptedShareKey,
+    this.pqWrappedEncryptedShareKey,
   });
 
   factory ShareableLink.fromJson(Map<String, dynamic> json) {
@@ -60,6 +64,8 @@ class ShareableLink {
       kdfMemLimit: json['kdfMemLimit'] as int?,
       kdfOpsLimit: json['kdfOpsLimit'] as int?,
       encryptedShareKey: json['encryptedShareKey'] as String?,
+      pqEncryptedShareKey: json['pqEncryptedShareKey'] as String?,
+      pqWrappedEncryptedShareKey: json['pqWrappedEncryptedShareKey'] as String?,
     );
   }
 

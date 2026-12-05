@@ -39,7 +39,7 @@ vi.mock("ente-base/origins", () => ({
 
 const fetchMock = vi.fn<typeof fetch>();
 const record = { id: 42 };
-const authSession = { id: "session" };
+const authSession = { acceptsPq: false };
 const responseLink = {
     linkID: 7,
     url: "https://share.test/link",
@@ -75,7 +75,7 @@ test("creates a link with encrypted metadata and keeps the secret in the URL fra
         passwordEnabled: false,
     });
     expect(decryptKey).toHaveBeenCalledWith(record);
-    expect(prepare).toHaveBeenCalledWith(authSession, "file-key");
+    expect(prepare).toHaveBeenCalledWith(authSession, 42, "file-key");
     expect(fetchMock).toHaveBeenCalledWith("https://api.test/files/share-url", {
         method: "POST",
         headers: {
@@ -98,7 +98,11 @@ test("uses the existing encrypted share secret when returned by the server", asy
     expect((await getOrCreateLockerFileShareLink(42)).url).toBe(
         "https://share.test/link#existing-secret",
     );
-    expect(openSecret).toHaveBeenCalledWith(authSession, "wrapped-secret");
+    expect(openSecret).toHaveBeenCalledWith(authSession, 42, {
+        encryptedShareKey: "wrapped-secret",
+        pqEncryptedShareKey: undefined,
+        pqWrappedEncryptedShareKey: undefined,
+    });
 });
 test("missing cached files fail before crypto or network calls", async () => {
     getRecord.mockReturnValue(undefined);

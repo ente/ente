@@ -26,6 +26,7 @@ import (
 	"github.com/ente/museum/pkg/repo/datacleanup"
 	"github.com/ente/museum/pkg/repo/passkey"
 	storageBonusRepo "github.com/ente/museum/pkg/repo/storagebonus"
+	"github.com/ente/museum/pkg/utils/auth"
 	"github.com/ente/museum/pkg/utils/billing"
 	"github.com/ente/museum/pkg/utils/crypto"
 	"github.com/ente/museum/pkg/utils/email"
@@ -232,19 +233,42 @@ func (c *UserController) SetRecoveryKey(userID int64, request ente.SetRecoveryKe
 	return nil
 }
 
-func (c *UserController) GetPublicKey(requesterUserID int64, email string) (string, error) {
-	userID, err := c.UserLookup.LookupUserID(requesterUserID, email)
-	if err != nil {
-		return "", stacktrace.Propagate(err, "")
+func (c *UserController) SetPQKey(userID int64, request ente.PQKeyAttributes) (ente.PQKeyAttributes, error) {
+	if err := crypto.ValidatePQPublicKey(request.PublicKey); err != nil {
+		return ente.PQKeyAttributes{}, stacktrace.Propagate(ente.NewBadRequestWithMessage("invalid PQ public key"), "")
 	}
-	key, err := c.UserRepo.GetPublicKey(userID)
-	if err != nil {
-		return "", stacktrace.Propagate(err, "")
+	stored, err := c.UserRepo.SetPQKeyAttributesIfAbsent(userID, request)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ente.PQKeyAttributes{}, stacktrace.Propagate(ente.NewBadRequestWithMessage("key attributes are not set"), "")
 	}
-	return key, nil
+	return stored, stacktrace.Propagate(err, "")
 }
 
-func (c *UserController) GetPublicKeys(requesterUserID int64, emails []string) ([]string, error) {
+func sealForUser(ctx *gin.Context, userID int64, keyAttributes ente.KeyAttributes, info string, token string, both bool) (string, string, error) {
+	var classical, pq string
+	var err error
+	if keyAttributes.PQKeyAttributes != nil && (both || auth.AcceptsPQ(ctx)) {
+		pq, err = crypto.SealPQToken(token, keyAttributes.PQKeyAttributes.PublicKey, info, crypto.PQAAD(userID))
+		if err != nil {
+			return "", "", stacktrace.Propagate(err, "")
+		}
+	}
+	if pq == "" || both {
+		classical, err = crypto.GetEncryptedToken(token, keyAttributes.PublicKey)
+	}
+	return classical, pq, stacktrace.Propagate(err, "")
+}
+
+func (c *UserController) GetPublicKey(requesterUserID int64, email string) (ente.PublicKeys, error) {
+	userID, err := c.UserLookup.LookupUserID(requesterUserID, email)
+	if err != nil {
+		return ente.PublicKeys{}, stacktrace.Propagate(err, "")
+	}
+	keys, err := c.UserRepo.GetPublicKeys(userID)
+	return keys, stacktrace.Propagate(err, "")
+}
+
+func (c *UserController) GetPublicKeys(requesterUserID int64, emails []string) ([]ente.PublicKeys, error) {
 	if len(emails) == 0 {
 		return nil, stacktrace.Propagate(ente.ErrBadRequest, "emails are required")
 	}
@@ -264,7 +288,7 @@ func (c *UserController) GetPublicKeys(requesterUserID int64, emails []string) (
 		seen[normalizedEmail] = struct{}{}
 	}
 
-	publicKeys := make([]string, 0, len(emails))
+	publicKeys := make([]ente.PublicKeys, 0, len(emails))
 	for _, value := range emails {
 		publicKey, err := c.GetPublicKey(requesterUserID, value)
 		if err != nil {

@@ -399,7 +399,7 @@ pub async fn session(
     let state = State::load()?;
     let account = &state.accounts[state.resolve(selected)?];
     let app = account.app(app)?;
-    let session = api::session(account, app)?;
+    let session = api::session(account, app, !options.offline).await?;
     let mut active = sessions::list(&session).await.map_err(|error| match error {
         ente_accounts::Error::SessionIdsUnsupported => anyhow::anyhow!(
             "this Ente server does not return session IDs; listing sessions requires a current Museum release"
@@ -467,7 +467,7 @@ pub async fn email_mfa(
     }
     let state = State::load()?;
     let account = &state.accounts[state.resolve(selected)?];
-    let session = api::session(account, account.app(app)?)?;
+    let session = api::session(account, account.app(app)?, !options.offline).await?;
     let enabled = match command {
         EmailMfaCommand::Status => {
             let status = security::get_email_mfa_status(&session).await?;
@@ -541,7 +541,7 @@ pub async fn change_email(args: ChangeEmailArgs, options: &Options) -> Result<()
     let account = &state.accounts[index];
     let app = account.app(args.app)?;
     let email = login::email(args.email, None, interactive)?;
-    let session = api::session(account, app)?;
+    let session = api::session(account, app, !options.offline).await?;
     if interactive {
         api::accounts_client(&account.origin, app)?
             .send_otp(&email, "change", false)

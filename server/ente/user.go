@@ -57,6 +57,7 @@ type EmailAuthorizationResponse struct {
 	ID                 int64          `json:"id"`
 	KeyAttributes      *KeyAttributes `json:"keyAttributes,omitempty"`
 	EncryptedToken     string         `json:"encryptedToken,omitempty"`
+	PQEncryptedToken   string         `json:"pqEncryptedToken,omitempty"`
 	Token              string         `json:"token,omitempty"`
 	PasskeySessionID   string         `json:"passkeySessionID"`
 	AccountsUrl        string         `json:"accountsUrl"`
@@ -70,18 +71,62 @@ type EmailAuthorizationResponse struct {
 }
 
 type KeyAttributes struct {
-	KEKSalt                           string `json:"kekSalt" binding:"required"`
-	EncryptedKey                      string `json:"encryptedKey" binding:"required"`
-	KeyDecryptionNonce                string `json:"keyDecryptionNonce" binding:"required"`
-	PublicKey                         string `json:"publicKey" binding:"required"`
-	EncryptedSecretKey                string `json:"encryptedSecretKey" binding:"required"`
-	SecretKeyDecryptionNonce          string `json:"secretKeyDecryptionNonce" binding:"required"`
-	MemLimit                          int64  `json:"memLimit" binding:"required"`
-	OpsLimit                          int64  `json:"opsLimit" binding:"required"`
-	MasterKeyEncryptedWithRecoveryKey string `json:"masterKeyEncryptedWithRecoveryKey"`
-	MasterKeyDecryptionNonce          string `json:"masterKeyDecryptionNonce"`
-	RecoveryKeyEncryptedWithMasterKey string `json:"recoveryKeyEncryptedWithMasterKey"`
-	RecoveryKeyDecryptionNonce        string `json:"recoveryKeyDecryptionNonce"`
+	KEKSalt                           string           `json:"kekSalt" binding:"required"`
+	EncryptedKey                      string           `json:"encryptedKey" binding:"required"`
+	KeyDecryptionNonce                string           `json:"keyDecryptionNonce" binding:"required"`
+	PublicKey                         string           `json:"publicKey" binding:"required"`
+	EncryptedSecretKey                string           `json:"encryptedSecretKey" binding:"required"`
+	SecretKeyDecryptionNonce          string           `json:"secretKeyDecryptionNonce" binding:"required"`
+	MemLimit                          int64            `json:"memLimit" binding:"required"`
+	OpsLimit                          int64            `json:"opsLimit" binding:"required"`
+	MasterKeyEncryptedWithRecoveryKey string           `json:"masterKeyEncryptedWithRecoveryKey"`
+	MasterKeyDecryptionNonce          string           `json:"masterKeyDecryptionNonce"`
+	RecoveryKeyEncryptedWithMasterKey string           `json:"recoveryKeyEncryptedWithMasterKey"`
+	RecoveryKeyDecryptionNonce        string           `json:"recoveryKeyDecryptionNonce"`
+	PQKeyAttributes                   *PQKeyAttributes `json:"pqKeyAttributes,omitempty"`
+}
+
+const (
+	PQPublicKeyLength        = 1216
+	PQSealOverhead           = 1136
+	PQSealedKeyLength        = PQSealOverhead + 32
+	ClassicalSealedKeyLength = 80
+)
+
+type PQKeyAttributes struct {
+	PublicKey                string `json:"publicKey" binding:"required"`
+	EncryptedSecretKey       string `json:"encryptedSecretKey" binding:"required"`
+	SecretKeyDecryptionNonce string `json:"secretKeyDecryptionNonce" binding:"required"`
+}
+
+func (k PQKeyAttributes) Validate() error {
+	if err := ValidateBase64Length(k.PublicKey, PQPublicKeyLength); err != nil {
+		return err
+	}
+	if err := ValidateBase64Length(k.EncryptedSecretKey, 48); err != nil {
+		return err
+	}
+	return ValidateBase64Length(k.SecretKeyDecryptionNonce, 24)
+}
+
+type PublicKeys struct {
+	PublicKey   string `json:"publicKey"`
+	PQPublicKey string `json:"pqPublicKey,omitempty"`
+}
+
+func ValidateSealedKeys(classical string, pq string) error {
+	if classical == "" && pq == "" {
+		return NewBadRequestWithMessage("sealed key is required")
+	}
+	if classical != "" {
+		if err := ValidateBase64Length(classical, ClassicalSealedKeyLength); err != nil {
+			return err
+		}
+	}
+	if pq != "" {
+		return ValidateBase64Length(pq, PQSealedKeyLength)
+	}
+	return nil
 }
 
 type SetUserAttributesRequest struct {
@@ -176,9 +221,10 @@ type EncryptionResult struct {
 }
 
 type DeleteChallengeResponse struct {
-	AllowDelete        bool    `json:"allowDelete"`
-	EncryptedChallenge *string `json:"encryptedChallenge,omitempty"`
-	Apps               []App   `json:"apps"`
+	AllowDelete          bool    `json:"allowDelete"`
+	EncryptedChallenge   *string `json:"encryptedChallenge,omitempty"`
+	PQEncryptedChallenge *string `json:"pqEncryptedChallenge,omitempty"`
+	Apps                 []App   `json:"apps"`
 }
 
 type DeleteAccountRequest struct {
@@ -249,9 +295,10 @@ type PasskeyTwoFactorFinishAuthenticationCeremonyRequest struct {
 }
 
 type TwoFactorAuthorizationResponse struct {
-	ID             int64          `json:"id"`
-	KeyAttributes  *KeyAttributes `json:"keyAttributes,omitempty"`
-	EncryptedToken string         `json:"encryptedToken,omitempty"`
+	ID               int64          `json:"id"`
+	KeyAttributes    *KeyAttributes `json:"keyAttributes,omitempty"`
+	EncryptedToken   string         `json:"encryptedToken,omitempty"`
+	PQEncryptedToken string         `json:"pqEncryptedToken,omitempty"`
 }
 
 type TwoFactorRecoveryResponse struct {

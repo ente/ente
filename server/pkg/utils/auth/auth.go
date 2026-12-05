@@ -75,6 +75,10 @@ func GetUserID(header http.Header) int64 {
 	return userID
 }
 
+func AcceptsPQ(c *gin.Context) bool {
+	return c.Query("pq") == "true"
+}
+
 func GetApp(c *gin.Context) ente.App {
 	if strings.HasPrefix(c.GetHeader("X-Client-Package"), "io.ente.auth") {
 		return ente.Auth

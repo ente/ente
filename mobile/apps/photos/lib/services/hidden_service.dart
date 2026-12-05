@@ -18,7 +18,9 @@ import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/file/file.dart';
 import "package:photos/models/metadata/collection_magic.dart";
 import "package:photos/models/metadata/common_keys.dart";
+import "package:photos/services/authenticated_session.dart";
 import 'package:photos/services/collections_service.dart';
+import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
 import 'package:photos/ui/notification/toast.dart';
 import 'package:photos/utils/dialog_util.dart';
 
@@ -307,10 +309,6 @@ extension HiddenService on CollectionsService {
     required int subType,
   }) async {
     final collectionKey = CryptoUtil.generateKey();
-    final encryptedKeyData = CryptoUtil.encryptSync(
-      collectionKey,
-      config.getKey()!,
-    );
     final encryptedName = CryptoUtil.encryptSync(
       utf8.encode(name),
       collectionKey,
@@ -331,8 +329,10 @@ extension HiddenService on CollectionsService {
       header: CryptoUtil.bin2base64(encryptedMMd.header!),
     );
     final CreateRequest createRequest = CreateRequest(
-      encryptedKey: CryptoUtil.bin2base64(encryptedKeyData.encryptedData!),
-      keyDecryptionNonce: CryptoUtil.bin2base64(encryptedKeyData.nonce!),
+      key: lockCollectionKey(
+        session: authenticatedSession(),
+        collectionKey: collectionKey,
+      ),
       encryptedName: CryptoUtil.bin2base64(encryptedName.encryptedData!),
       nameDecryptionNonce: CryptoUtil.bin2base64(encryptedName.nonce!),
       type: CollectionType.album,

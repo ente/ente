@@ -1,9 +1,9 @@
 import "package:photos/gateways/collections/models/metadata.dart";
 import 'package:photos/models/collection/collection.dart';
+import 'package:photos/src/rust/third_party/ente_frb_lib/collections.dart';
 
 class CreateRequest {
-  String encryptedKey;
-  String keyDecryptionNonce;
+  LockedCollectionKey key;
   String encryptedName;
   String nameDecryptionNonce;
   CollectionType type;
@@ -11,8 +11,7 @@ class CreateRequest {
   MetadataRequest? magicMetadata;
 
   CreateRequest({
-    required this.encryptedKey,
-    required this.keyDecryptionNonce,
+    required this.key,
     required this.encryptedName,
     required this.nameDecryptionNonce,
     required this.type,
@@ -21,16 +20,14 @@ class CreateRequest {
   });
 
   CreateRequest copyWith({
-    String? encryptedKey,
-    String? keyDecryptionNonce,
+    LockedCollectionKey? key,
     String? encryptedName,
     String? nameDecryptionNonce,
     CollectionType? type,
     CollectionAttributes? attributes,
     MetadataRequest? magicMetadata,
   }) => CreateRequest(
-    encryptedKey: encryptedKey ?? this.encryptedKey,
-    keyDecryptionNonce: keyDecryptionNonce ?? this.keyDecryptionNonce,
+    key: key ?? this.key,
     encryptedName: encryptedName ?? this.encryptedName,
     nameDecryptionNonce: nameDecryptionNonce ?? this.nameDecryptionNonce,
     type: type ?? this.type,
@@ -40,8 +37,10 @@ class CreateRequest {
 
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{};
-    map['encryptedKey'] = encryptedKey;
-    map['keyDecryptionNonce'] = keyDecryptionNonce;
+    map['encryptedKey'] = key.encryptedKey;
+    map['keyDecryptionNonce'] = key.keyDecryptionNonce;
+    map['kekEncryptedKey'] = key.kekEncryptedKey;
+    map['kekKeyDecryptionNonce'] = key.kekKeyDecryptionNonce;
     map['encryptedName'] = encryptedName;
     map['nameDecryptionNonce'] = nameDecryptionNonce;
     map['type'] = typeToString(type);

@@ -181,6 +181,12 @@ Future<void> _init(bool bool, {String? via}) async {
     await Configuration.instance.init([LockerDB.instance]);
 
     await Network.instance.init(Configuration.instance);
+    ServiceLocator.instance.init(
+      preferences,
+      Network.instance.enteDio,
+      Network.instance.getDio(),
+      packageInfo,
+    );
     FeatureFlagService.instance.init(preferences);
     final installSourceService = InstallSourceService(
       Network.instance.enteDio,
@@ -209,12 +215,6 @@ Future<void> _init(bool bool, {String? via}) async {
     await OfflineFilesService.instance.init();
     await LinksClient.instance.init();
     await LinksService.instance.init();
-    ServiceLocator.instance.init(
-      preferences,
-      Network.instance.enteDio,
-      Network.instance.getDio(),
-      packageInfo,
-    );
     await UpdateService.instance.init(preferences, packageInfo);
     await TrashService.instance.init(preferences);
     await LockerContactsDisplayService.init(preferences: preferences);

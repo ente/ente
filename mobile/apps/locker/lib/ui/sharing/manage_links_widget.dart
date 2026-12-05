@@ -83,9 +83,8 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
                           onTap: () async {
                             await Clipboard.setData(
                               ClipboardData(
-                                text: CollectionService.instance.getPublicUrl(
-                                  widget.collection!,
-                                ),
+                                text: await CollectionService.instance
+                                    .getPublicUrl(widget.collection!),
                               ),
                             );
                             if (!context.mounted) {
@@ -102,10 +101,13 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
                           title: context.strings.sendLink,
                           leading: linkIcon(HugeIcons.strokeRoundedSent),
                           onTap: () async {
+                            final link = await CollectionService.instance
+                                .getPublicUrl(widget.collection!);
+                            if (!context.mounted) {
+                              return;
+                            }
                             await shareText(
-                              CollectionService.instance.getPublicUrl(
-                                widget.collection!,
-                              ),
+                              link,
                               context: context,
                               key: sendLinkButtonKey,
                             );

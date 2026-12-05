@@ -64,7 +64,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
   String selectedEmail = "";
   String _email = "";
   bool _emailIsValid = false;
-  final _recipientKeys = <String, String>{};
+  final _recipientKeys = <String, PublicKeys>{};
   int _selectedRecoveryDays = 14;
   late final Logger _logger = Logger("AddContactSheet");
 
@@ -336,7 +336,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
     );
   }
 
-  Future<String?> _recipientKey(String email) async {
+  Future<PublicKeys?> _recipientKey(String email) async {
     final address = email.trim().toLowerCase();
     final existing = _recipientKeys[address];
     if (existing != null) return existing;
@@ -383,7 +383,8 @@ class _AddContactSheetState extends State<AddContactSheet> {
       }
       await widget.legacy.addContact(
         email: email,
-        publicKey: key,
+        publicKey: key.publicKey,
+        pqPublicKey: key.pqPublicKey,
         recoveryNoticeInDays: recoveryNoticeInDays,
       );
       await dialog?.hide();

@@ -6,6 +6,7 @@ pub use ente_accounts::{
         TwoFactorType,
     },
 };
+pub use ente_core::pq::KeyAttributes as PqKeyAttributes;
 use ente_core::{b64, crypto::SecretVec};
 use flutter_rust_bridge::frb;
 
@@ -423,6 +424,7 @@ pub struct _AuthResponse {
     pub id: i64,
     pub key_attributes: Option<KeyAttributes>,
     pub encrypted_token: Option<String>,
+    pub pq_encrypted_token: Option<String>,
     pub token: Option<String>,
     pub two_factor_session_id: Option<String>,
     pub two_factor_session_id_v2: Option<String>,
@@ -447,7 +449,8 @@ pub struct _TwoFactorRecoveryResponse {
 pub struct _TwoFactorAuthorizationResponse {
     pub id: i64,
     pub key_attributes: KeyAttributes,
-    pub encrypted_token: String,
+    pub encrypted_token: Option<String>,
+    pub pq_encrypted_token: Option<String>,
 }
 
 #[frb(mirror(KeyAttributes))]
@@ -464,6 +467,14 @@ pub struct _KeyAttributes {
     pub master_key_decryption_nonce: Option<String>,
     pub recovery_key_encrypted_with_master_key: Option<String>,
     pub recovery_key_decryption_nonce: Option<String>,
+    pub pq_key_attributes: Option<PqKeyAttributes>,
+}
+
+#[frb(mirror(PqKeyAttributes))]
+pub struct _PqKeyAttributes {
+    pub public_key: String,
+    pub encrypted_secret_key: String,
+    pub secret_key_decryption_nonce: String,
 }
 
 #[frb(non_opaque)]

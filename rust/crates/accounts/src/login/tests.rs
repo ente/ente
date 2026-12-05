@@ -32,7 +32,7 @@ async fn start_email_login(
         .await;
     let ott = server.mock("POST", "/users/ott").create_async().await;
     server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .with_body(response.to_string())
         .create_async()
         .await;
@@ -78,7 +78,7 @@ async fn login_without_srp_sets_it_up_with_the_new_token_and_ignores_failures() 
         .await;
     server.mock("POST", "/users/ott").create_async().await;
     server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .with_body(
             json!({"id": 77, "keyAttributes": generated.key_attributes,
             "token": b64::encode_url_safe(&token)})
@@ -284,25 +284,25 @@ async fn login_retries_email_and_totp() {
         .await;
 
     let expired_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({"ott": "expired"})))
         .with_status(410)
         .create_async()
         .await;
     let incorrect_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({"ott": "wrong"})))
         .with_status(401)
         .create_async()
         .await;
     let invalid_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(json!({"ott": "invalid"})))
         .with_status(400)
         .create_async()
         .await;
     let verify_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({"ott": "123456"})))
         .with_status(200)
         .with_body(
@@ -318,13 +318,13 @@ async fn login_retries_email_and_totp() {
         .await;
 
     let incorrect_totp = server
-        .mock("POST", "/users/two-factor/verify")
+        .mock("POST", "/users/two-factor/verify?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({"code": "wrong"})))
         .with_status(401)
         .create_async()
         .await;
     let verify_totp = server
-        .mock("POST", "/users/two-factor/verify")
+        .mock("POST", "/users/two-factor/verify?pq=true")
         .match_body(Matcher::PartialJson(
             serde_json::json!({"sessionID": "session-1", "code": "654321"}),
         ))
@@ -411,7 +411,7 @@ async fn totp_errors_are_preserved() {
             LoginStep::SecondFactor { totp: true, .. }
         ));
         let verify = server
-            .mock("POST", "/users/two-factor/verify")
+            .mock("POST", "/users/two-factor/verify?pq=true")
             .with_status(status)
             .create_async()
             .await;
@@ -529,4 +529,41 @@ fn encrypted_tokens_require_the_login_tag() {
         response.token = Some(b64::encode_url_safe(&token));
         assert_eq!(unlock(&response, &kek).unwrap().secrets.token, token);
     }
+}
+
+#[test]
+fn opens_a_pq_token_with_the_pq_key_in_the_key_attributes() {
+    let mut keys =
+        auth::generate_keys_with_strength("pw", KeyDerivationStrength::Interactive).unwrap();
+    let master_key = b64::decode(&keys.private_key_attributes.key).unwrap();
+    let pq_secret_key = crypto::hpke::SecretKey::generate();
+    keys.key_attributes.pq_key_attributes = Some(pq::KeyAttributes::lock(
+        &pq_secret_key,
+        &Key::try_from_slice(&master_key).unwrap(),
+    ));
+    let token = [b"auth-token".as_slice(), &[1; 32]].concat();
+    let response = |sealed_for: i64| -> AuthResponse {
+        let sealed = crypto::hpke::seal(
+            &token,
+            &pq_secret_key.public_key(),
+            pq::SESSION_TOKEN.as_bytes(),
+            &pq::aad(sealed_for),
+        )
+        .unwrap();
+        serde_json::from_value(json!({
+            "id": 77, "keyAttributes": keys.key_attributes,
+            "encryptedToken": "a passkey sign-in carries both",
+            "pqEncryptedToken": b64::encode(&sealed),
+        }))
+        .unwrap()
+    };
+
+    assert_eq!(
+        unlock_with_master_key(&response(77), &master_key)
+            .unwrap()
+            .secrets
+            .token,
+        token
+    );
+    assert!(unlock_with_master_key(&response(78), &master_key).is_err());
 }

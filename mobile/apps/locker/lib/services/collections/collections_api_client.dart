@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import "package:ente_accounts/services/user_service.dart";
 import 'package:ente_crypto_api/ente_crypto_api.dart';
 import "package:ente_events/event_bus.dart";
 import 'package:ente_network/network.dart';
@@ -11,6 +12,7 @@ import "package:ente_sharing/collection_sharing_service.dart";
 import "package:ente_sharing/models/user.dart";
 import 'package:locker/core/errors.dart';
 import "package:locker/events/collections_updated_event.dart";
+import "package:locker/services/authenticated_session.dart";
 import "package:locker/services/collections/collections_service.dart";
 import 'package:locker/services/collections/models/collection.dart';
 import 'package:locker/services/collections/models/collection_file_item.dart';
@@ -23,6 +25,8 @@ import "package:locker/services/files/sync/metadata_updater_service.dart";
 import 'package:locker/services/files/sync/models/file.dart';
 import 'package:locker/services/files/sync/models/file_magic.dart';
 import 'package:locker/services/trash/models/trash_item_request.dart';
+import "package:locker/src/rust/third_party/ente_frb_lib/collections.dart";
+import "package:locker/src/rust/third_party/ente_frb_lib/session.dart";
 import "package:locker/utils/crypto_helper.dart";
 import 'package:logging/logging.dart';
 
@@ -44,9 +48,13 @@ class CollectionApiClient {
 
   Future<List<Collection>> getCollections(int sinceTime) async {
     try {
+      final session = await authenticatedSessionForSync();
       final response = await _enteDio.get(
         "/collections/v2",
-        queryParameters: {"sinceTime": sinceTime},
+        queryParameters: {
+          "sinceTime": sinceTime,
+          if (acceptsPq(session: session)) "pq": true,
+        },
       );
       final List<Collection> collections = [];
       final c = response.data["collections"];
@@ -520,17 +528,15 @@ class CollectionApiClient {
 
   Future<Collection> create(String name, CollectionType type) async {
     final collectionKey = CryptoUtil.generateKey();
-    final encryptedKeyData = CryptoUtil.encryptSync(
-      collectionKey,
-      _config.getKey()!,
-    );
     final encryptedName = CryptoUtil.encryptSync(
       utf8.encode(name),
       collectionKey,
     );
     final request = CreateRequest(
-      encryptedKey: CryptoUtil.bin2base64(encryptedKeyData.encryptedData!),
-      keyDecryptionNonce: CryptoUtil.bin2base64(encryptedKeyData.nonce!),
+      key: lockCollectionKey(
+        session: authenticatedSession(),
+        collectionKey: collectionKey,
+      ),
       encryptedName: CryptoUtil.bin2base64(encryptedName.encryptedData!),
       nameDecryptionNonce: CryptoUtil.bin2base64(encryptedName.nonce!),
       type: type,
@@ -545,17 +551,41 @@ class CollectionApiClient {
     });
   }
 
+  Future<Collection> withEncryptedName(Collection collection) async {
+    if (collection.encryptedName?.isNotEmpty ?? false) {
+      return collection;
+    }
+    final response = await _enteDio.get(
+      "/collections/${collection.id}",
+      queryParameters: {
+        if (acceptsPq(session: authenticatedSession())) "pq": true,
+      },
+    );
+    final remote = response.data["collection"];
+    final updated = collection.copyWith(
+      encryptedName: remote["encryptedName"],
+      nameDecryptionNonce: remote["nameDecryptionNonce"],
+    );
+    await _updateCollectionInDB(updated);
+    return updated;
+  }
+
   Future<void> createShareUrl(
     Collection collection, {
     bool enableCollect = false,
   }) async {
+    await CollectionService.instance.shareableCollectionKey(collection.id);
     final response = await CollectionSharingService.instance.createShareUrl(
       collection.id,
       enableCollect,
     );
 
     collection.publicURLs.add(PublicURL.fromMap(response.data["result"]));
-    await _updateCollectionInDB(collection);
+    await _updateCollectionInDB(
+      CollectionService.instance
+          .getFromCache(collection.id)!
+          .copyWith(publicURLs: collection.publicURLs),
+    );
     _logger.info("Firing CollectionsUpdatedEvent: share_url_created");
     Bus.instance.fire(CollectionsUpdatedEvent("share_url_created"));
     unawaited(CollectionService.instance.sync());
@@ -564,7 +594,11 @@ class CollectionApiClient {
   Future<void> disableShareUrl(Collection collection) async {
     await CollectionSharingService.instance.disableShareUrl(collection.id);
     collection.publicURLs.clear();
-    await _updateCollectionInDB(collection);
+    await _updateCollectionInDB(
+      CollectionService.instance
+          .getFromCache(collection.id)!
+          .copyWith(publicURLs: collection.publicURLs),
+    );
     _logger.info("Firing CollectionsUpdatedEvent: share_url_disabled");
     Bus.instance.fire(CollectionsUpdatedEvent("share_url_disabled"));
     unawaited(CollectionService.instance.sync());
@@ -582,7 +616,11 @@ class CollectionApiClient {
     );
     collection.publicURLs.clear();
     collection.publicURLs.add(PublicURL.fromMap(response.data["result"]));
-    await _updateCollectionInDB(collection);
+    await _updateCollectionInDB(
+      CollectionService.instance
+          .getFromCache(collection.id)!
+          .copyWith(publicURLs: collection.publicURLs),
+    );
     _logger.info("Firing CollectionsUpdatedEvent: share_url_updated");
     Bus.instance.fire(CollectionsUpdatedEvent("share_url_updated"));
     unawaited(CollectionService.instance.sync());
@@ -591,24 +629,19 @@ class CollectionApiClient {
   Future<List<User>> share(
     int collectionID,
     String email,
-    String publicKey,
+    PublicKeys publicKey,
     CollectionParticipantRole role,
   ) async {
-    final collectionKey = CollectionService.instance.getCollectionKey(
+    final sealedKey = await CollectionService.instance.sealCollectionKeyFor(
       collectionID,
+      publicKey,
     );
-    final encryptedKey = CryptoUtil.sealSync(
-      collectionKey,
-      CryptoUtil.base642bin(publicKey),
-    );
-
     final sharees = await CollectionSharingService.instance.share(
       collectionID,
       email,
-      publicKey,
       role.toStringVal(),
-      collectionKey,
-      encryptedKey,
+      encryptedKey: sealedKey.encryptedKey,
+      pqEncryptedKey: sealedKey.pqEncryptedKey,
     );
 
     final collection = CollectionService.instance.getFromCache(collectionID);
@@ -639,8 +672,7 @@ class CollectionApiClient {
 }
 
 class CreateRequest {
-  String encryptedKey;
-  String keyDecryptionNonce;
+  LockedCollectionKey key;
   String encryptedName;
   String nameDecryptionNonce;
   CollectionType type;
@@ -648,8 +680,7 @@ class CreateRequest {
   MetadataRequest? magicMetadata;
 
   CreateRequest({
-    required this.encryptedKey,
-    required this.keyDecryptionNonce,
+    required this.key,
     required this.encryptedName,
     required this.nameDecryptionNonce,
     required this.type,
@@ -658,16 +689,14 @@ class CreateRequest {
   });
 
   CreateRequest copyWith({
-    String? encryptedKey,
-    String? keyDecryptionNonce,
+    LockedCollectionKey? key,
     String? encryptedName,
     String? nameDecryptionNonce,
     CollectionType? type,
     CollectionAttributes? attributes,
     MetadataRequest? magicMetadata,
   }) => CreateRequest(
-    encryptedKey: encryptedKey ?? this.encryptedKey,
-    keyDecryptionNonce: keyDecryptionNonce ?? this.keyDecryptionNonce,
+    key: key ?? this.key,
     encryptedName: encryptedName ?? this.encryptedName,
     nameDecryptionNonce: nameDecryptionNonce ?? this.nameDecryptionNonce,
     type: type ?? this.type,
@@ -677,8 +706,10 @@ class CreateRequest {
 
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{};
-    map['encryptedKey'] = encryptedKey;
-    map['keyDecryptionNonce'] = keyDecryptionNonce;
+    map['encryptedKey'] = key.encryptedKey;
+    map['keyDecryptionNonce'] = key.keyDecryptionNonce;
+    map['kekEncryptedKey'] = key.kekEncryptedKey;
+    map['kekKeyDecryptionNonce'] = key.kekKeyDecryptionNonce;
     map['encryptedName'] = encryptedName;
     map['nameDecryptionNonce'] = nameDecryptionNonce;
     map['type'] = typeToString(type);

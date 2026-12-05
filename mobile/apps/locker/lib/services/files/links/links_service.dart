@@ -4,6 +4,7 @@ import "package:locker/services/files/links/links_client.dart";
 import "package:locker/services/files/links/models/shareable_link.dart";
 import "package:locker/services/files/sync/models/file.dart";
 import "package:locker/src/rust/third_party/ente_frb_lib/locker.dart";
+import "package:locker/src/rust/third_party/ente_frb_lib/session.dart";
 
 class LinksService {
   LinksService._();
@@ -19,28 +20,37 @@ class LinksService {
   Future<ShareableLink> getOrCreateLink(EnteFile file) async {
     final fileKey = await CollectionService.instance.getFileKey(file);
     final session = authenticatedSession();
+    final fileID = file.uploadedFileID!;
     final secretPayload = await prepareFileLink(
       session: session,
+      fileId: fileID,
       fileKey: fileKey,
     );
 
     final link = await _client.getOrCreateLink(
-      file.uploadedFileID!,
+      fileID,
+      pq: acceptsPq(session: session),
       metadata: {
         'encryptedFileKey': secretPayload.encryptedFileKey,
         'encryptedFileKeyNonce': secretPayload.encryptedFileKeyNonce,
         'kdfNonce': secretPayload.kdfNonce,
         'kdfMemLimit': secretPayload.kdfMemLimit.toInt(),
         'kdfOpsLimit': secretPayload.kdfOpsLimit,
-        'encryptedShareKey': secretPayload.encryptedShareKey,
+        'encryptedShareKey': ?secretPayload.encryptedShareKey,
+        'pqEncryptedShareKey': ?secretPayload.pqEncryptedShareKey,
       },
     );
-    final encryptedShareKey = link.encryptedShareKey;
-    final fragmentSecret = encryptedShareKey == null
+    final fragmentSecret =
+        link.encryptedShareKey == null &&
+            link.pqEncryptedShareKey == null &&
+            link.pqWrappedEncryptedShareKey == null
         ? secretPayload.fragment
         : await openFileLinkSecret(
             session: session,
-            encryptedShareKey: encryptedShareKey,
+            fileId: fileID,
+            encryptedShareKey: link.encryptedShareKey,
+            pqEncryptedShareKey: link.pqEncryptedShareKey,
+            pqWrappedEncryptedShareKey: link.pqWrappedEncryptedShareKey,
           );
     link.fullURL = "${link.url}#$fragmentSecret";
     return link;

@@ -18,7 +18,7 @@ use zeroize::Zeroizing;
 use crate::{
     args::{ApiArgs, App, Options},
     parse_json, read_input,
-    vault::{Account, State},
+    vault::{Account, State, Vault},
 };
 
 pub(crate) const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
@@ -85,19 +85,24 @@ pub async fn logout_session(origin: &str, app: App, token: &[u8]) -> Result<()> 
     }
 }
 
-pub fn session(account: &Account, app: App) -> Result<Session> {
+pub async fn session(account: &Account, app: App, online: bool) -> Result<Session> {
     let mut config = ApiConfig::new(account.origin.clone());
     config.client_package = Some(app.client_package().into());
     config.user_agent = Some(USER_AGENT.into());
     config.auth = Some(Auth::User(b64::encode_url_safe(account.token(app)?)));
-    Session::new(
+    let session = Session::new(
         config,
         account.user_id,
         Key::try_from_slice(&account.identity.master_key)?,
         Key::try_from_slice(&account.identity.recovery_key)?,
         SecretKey::try_from_slice(&account.identity.secret_key)?,
-    )
-    .map_err(Into::into)
+    )?;
+    if let Some(attributes) = &account.identity.pq_key_attributes {
+        session.set_pq_secret_key(Some(attributes.unlock(&session.master_key)?));
+    } else if online && let Some(saved) = ente_accounts::pq::request_pq_key(&session).await? {
+        Vault::save_pq_key(account.storage_id, saved)?;
+    }
+    Ok(session)
 }
 
 pub async fn run(app: App, args: ApiArgs, selected: Option<&str>, options: &Options) -> Result<()> {

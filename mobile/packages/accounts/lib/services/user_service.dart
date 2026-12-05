@@ -32,6 +32,8 @@ import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import "package:uuid/uuid.dart";
 
+typedef PublicKeys = ({String publicKey, String? pqPublicKey});
+
 class UserService {
   static const keyHasEnabledTwoFactor = "has_enabled_two_factor";
   static const keyUserDetails = "user_details";
@@ -149,14 +151,18 @@ class UserService {
     );
   }
 
-  Future<String?> getPublicKey(String email) async {
+  Future<PublicKeys?> getPublicKey(String email) async {
     try {
       final response = await _enteDio.get(
         "/users/public-key",
         queryParameters: {"email": email},
       );
-      final publicKey = response.data["publicKey"];
-      return publicKey;
+      final publicKey = response.data["publicKey"] as String?;
+      if (publicKey == null) return null;
+      return (
+        publicKey: publicKey,
+        pqPublicKey: response.data["pqPublicKey"] as String?,
+      );
     } on DioException catch (e) {
       if (e.response != null && e.response?.statusCode == 404) {
         return null;
@@ -299,7 +305,7 @@ class UserService {
         return;
       } else {
         Widget page;
-        if (_config.getEncryptedToken() != null) {
+        if (_config.hasEncryptedToken()) {
           await unlockAccount(
             userPassword,
             _config.getKeyAttributes()!,
@@ -372,7 +378,7 @@ class UserService {
         page = TwoFactorAuthenticationPage(twoFASessionID);
       } else {
         await _saveConfiguration(response.toMap());
-        if (_config.getEncryptedToken() != null) {
+        if (_config.hasEncryptedToken()) {
           if (isResettingPasswordScreen) {
             page = RecoveryPage(_config, _homePage);
           } else {
@@ -542,9 +548,8 @@ class UserService {
           id: _config.getUserID()!,
           keyAttributes: accountsKeyAttributes(attributes.toMap()),
           encryptedToken: _config.getEncryptedToken(),
-          token: _config.getEncryptedToken() == null
-              ? _config.getToken()
-              : null,
+          pqEncryptedToken: _config.getPqEncryptedToken(),
+          token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         password: password,
         keyEncryptionKey: keyEncryptionKey,
@@ -603,7 +608,7 @@ class UserService {
       );
     } else {
       await _saveConfiguration(response.toMap());
-      if (_config.getEncryptedToken() != null) {
+      if (_config.hasEncryptedToken()) {
         await unlockAccount(
           userPassword,
           _config.getKeyAttributes()!,
@@ -659,9 +664,8 @@ class UserService {
             _config.getKeyAttributes()!.toMap(),
           ),
           encryptedToken: _config.getEncryptedToken(),
-          token: _config.getEncryptedToken() == null
-              ? _config.getToken()
-              : null,
+          pqEncryptedToken: _config.getPqEncryptedToken(),
+          token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         recoveryKey: recoveryKey,
       ),
@@ -938,15 +942,20 @@ class UserService {
 
   Future<void> _saveConfiguration(Map responseData) async {
     await _config.setUserID(responseData["id"]);
-    if (responseData["encryptedToken"] != null) {
-      await _config.setEncryptedToken(responseData["encryptedToken"]);
+    final isSignUp =
+        responseData["encryptedToken"] == null &&
+        responseData["pqEncryptedToken"] == null;
+    if (isSignUp) {
+      await _config.setToken(responseData["token"]);
+    } else {
+      await _config.setEncryptedToken(
+        responseData["encryptedToken"],
+        responseData["pqEncryptedToken"],
+      );
       await _config.setKeyAttributes(
         KeyAttributes.fromMap(responseData["keyAttributes"]),
       );
-    } else {
-      await _config.setToken(responseData["token"]);
     }
-    final isSignUp = responseData["encryptedToken"] == null;
     unawaited(autoAttributeSource(isSignUp: isSignUp));
   }
 

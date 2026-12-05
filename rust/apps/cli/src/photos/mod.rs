@@ -55,7 +55,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         "original files are not stored locally; download requires network access"
     );
     let (account, home) = home::open_account(selected, !options.offline)?;
-    let session = api::session(&account, App::Photos)?;
+    let session = api::session(&account, App::Photos, !options.offline).await?;
     let ml_optional = matches!(command, PhotosCommand::Rewind(_));
     let mut ml_used = !options.offline || !ml_optional || ml::exists(&home.path);
     if !ml_used {

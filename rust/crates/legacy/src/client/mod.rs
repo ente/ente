@@ -3,8 +3,8 @@ mod kit;
 mod recovery;
 
 pub use contact::{
-    LegacyContactRecord, LegacyContactState, LegacyInfo, LegacyRecoverySession,
-    LegacyRecoveryStatus, LegacyUser, add_contact, info, public_key, update_contact,
+    LegacyContactRecord, LegacyContactState, LegacyInfo, LegacyPublicKeys, LegacyRecoverySession,
+    LegacyRecoveryStatus, LegacyUser, add_contact, info, public_keys, update_contact,
     update_recovery_notice,
 };
 pub use kit::{

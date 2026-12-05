@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ente_base/models/accounts.dart';
 import 'package:locker/service_locator.dart';
 import 'package:locker/services/configuration.dart';
 import 'package:locker/src/rust/third_party/ente_frb_lib/session.dart';
@@ -44,6 +45,7 @@ Session authenticatedSession() {
         secretKeyDecryptionNonce: keyAttributes.secretKeyDecryptionNonce,
         recoveryKeyEncryptedWithMasterKey: encryptedRecoveryKey,
         recoveryKeyDecryptionNonce: recoveryKeyNonce,
+        pqKeyAttributes: accountsPqKeyAttributes(keyAttributes.pqKeyAttributes),
       ),
       userAgent:
           services.enteDio.options.headers[HttpHeaders.userAgentHeader]
@@ -56,6 +58,18 @@ Session authenticatedSession() {
   _session = opened;
   _sessionKey = key;
   return opened;
+}
+
+Future<Session> authenticatedSessionForSync() async {
+  final session = authenticatedSession();
+  final requested = await requestPqKey(session: session);
+  if (requested != null && identical(session, _session)) {
+    final config = Configuration.instance;
+    await config.setKeyAttributes(
+      config.getKeyAttributes()!.copyWith(pqKeyAttributes: requested.toMap()),
+    );
+  }
+  return session;
 }
 
 void clearAuthenticatedSession() {

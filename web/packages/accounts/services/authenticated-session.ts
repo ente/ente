@@ -1,7 +1,12 @@
 import { clientPackageName, desktopAppVersion, isDesktop } from "ente-base/app";
 import { apiOrigin } from "ente-base/origins";
 import { savedAuthToken } from "ente-base/token";
-import { ensureLocalUser, ensureSavedKeyAttributes } from "./user";
+import { saveKeyAttributes } from "./accounts-db";
+import {
+    ensureLocalUser,
+    ensureSavedKeyAttributes,
+    type KeyAttributes,
+} from "./user";
 
 interface Session {
     free(): void;
@@ -13,7 +18,7 @@ interface SessionInput {
     authToken: string;
     userID: number;
     masterKeyB64: string;
-    keyAttributes: ReturnType<typeof ensureSavedKeyAttributes>;
+    keyAttributes: KeyAttributes;
     clientPackage: string;
     clientVersion: string | undefined;
 }
@@ -22,6 +27,7 @@ export const createAuthenticatedSessionCache = <T extends Session>(
     openSession: (input: SessionInput) => Promise<T>,
     masterKeyFromSession: () => Promise<string | undefined>,
     onOpen?: (session: T) => void,
+    requestPqKey?: (session: T) => Promise<KeyAttributes["pqKeyAttributes"]>,
 ) => {
     let current: { key: string; opening: Promise<T> } | undefined;
     let generation = 0;
@@ -91,9 +97,26 @@ export const createAuthenticatedSessionCache = <T extends Session>(
         return open(userID, authToken);
     };
 
+    const ensureForSync = async () => {
+        const session = await ensure();
+        const entry = current;
+        const pqKeyAttributes = await requestPqKey?.(session);
+        if (current !== entry) {
+            throw new Error("Authenticated session was cleared");
+        }
+        if (pqKeyAttributes) {
+            saveKeyAttributes({
+                ...ensureSavedKeyAttributes(),
+                pqKeyAttributes,
+            });
+        }
+        return session;
+    };
+
     return {
         open,
         ensure,
+        ensureForSync,
         clear: () => {
             generation++;
             // In-flight calls may still borrow the handle; wasm-bindgen finalizes it.

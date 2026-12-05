@@ -458,7 +458,7 @@ class CollectionActions {
     bool showProgress = false,
   }) async {
     LockerProgressDialog? dialog;
-    String? publicKey;
+    PublicKeys? publicKey;
     if (showProgress) {
       dialog = await showLockerProgressDialog(
         context,
@@ -476,7 +476,7 @@ class CollectionActions {
       }
       return false;
     }
-    if (publicKey == null || publicKey == '') {
+    if (publicKey == null || publicKey.publicKey == '') {
       // todo: neeraj replace this as per the design where a new screen
       // is used for error. Do this change along with handling of network errors
       if (context.mounted) {
@@ -494,6 +494,7 @@ class CollectionActions {
     String email,
     CollectionParticipantRole role, {
     bool showProgress = false,
+    PublicKeys? publicKey,
   }) async {
     if (!isValidEmail(email)) {
       if (context != null && context.mounted) {
@@ -522,7 +523,6 @@ class CollectionActions {
     }
 
     LockerProgressDialog? dialog;
-    String? publicKey;
     if (showProgress && context != null && context.mounted) {
       dialog = await showLockerProgressDialog(
         context,
@@ -532,7 +532,7 @@ class CollectionActions {
     }
 
     try {
-      publicKey = await UserService.instance.getPublicKey(email);
+      publicKey ??= await UserService.instance.getPublicKey(email);
     } catch (e) {
       await dialog?.hide();
       _logger.severe("Failed to get public key", e);
@@ -541,7 +541,7 @@ class CollectionActions {
       }
       return false;
     }
-    if (publicKey == null || publicKey == '') {
+    if (publicKey == null || publicKey.publicKey == '') {
       await dialog?.hide();
       if (context != null && context.mounted) {
         await showInviteSheet(context, email: email);

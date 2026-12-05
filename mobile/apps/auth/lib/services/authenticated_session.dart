@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/session.dart';
+import 'package:ente_base/models/accounts.dart';
 import 'package:ente_network/network.dart';
 
 Session? _session;
@@ -44,6 +45,7 @@ Session authenticatedSession() {
         secretKeyDecryptionNonce: keyAttributes.secretKeyDecryptionNonce,
         recoveryKeyEncryptedWithMasterKey: encryptedRecoveryKey,
         recoveryKeyDecryptionNonce: recoveryKeyNonce,
+        pqKeyAttributes: accountsPqKeyAttributes(keyAttributes.pqKeyAttributes),
       ),
       userAgent: headers[HttpHeaders.userAgentHeader] as String,
       clientPackage: headers['X-Client-Package'] as String,

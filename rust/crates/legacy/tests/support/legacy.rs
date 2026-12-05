@@ -3,7 +3,9 @@ use ente_core::{
     crypto::{Key, SecretKey},
     http::{ApiConfig, Auth},
 };
-use ente_legacy::{LegacyContactRecord, LegacyContactState, LegacyInfo, LegacyRecoverySession};
+use ente_legacy::{
+    LegacyContactRecord, LegacyContactState, LegacyInfo, LegacyPublicKeys, LegacyRecoverySession,
+};
 
 use crate::CLIENT_PACKAGE;
 use crate::support::auth::{self, TestAccount};
@@ -44,7 +46,10 @@ pub async fn create_accepted_pair(endpoint: &str, recovery_notice_in_days: i32) 
     ente_legacy::add_contact(
         &owner_session,
         &trusted.email,
-        &trusted.key_attributes.public_key,
+        &LegacyPublicKeys {
+            public_key: trusted.key_attributes.public_key.clone(),
+            pq_public_key: None,
+        },
         Some(recovery_notice_in_days),
     )
     .await

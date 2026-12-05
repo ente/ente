@@ -142,7 +142,7 @@ async fn creation_retry_preserves_keys_and_recovers_after_an_accepted_upload() {
     let mut server = mockito::Server::new_async().await;
     let home = TestHome::new();
     let verify = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .with_body(json!({"id": 42, "token": b64::encode_url_safe(b"token")}).to_string())
         .create_async()
         .await;
@@ -263,7 +263,7 @@ async fn creation_retry_preserves_keys_and_recovers_after_an_accepted_upload() {
         .await;
     let attrs = srp_attributes(&mut server, signup, true).await;
     let verify = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(json!({"ott": "654321"})))
         .with_body(
             json!({"id": 42, "keyAttributes": signup["keys"]["attributes"],
@@ -350,7 +350,7 @@ async fn interactive_passkey_completion_saves_the_verified_account() {
         .create_async()
         .await;
     let verify = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(
             json!({"email": "new@example.org", "ott": "123456"}),
         ))
@@ -359,19 +359,26 @@ async fn interactive_passkey_completion_saves_the_verified_account() {
         )
         .create_async()
         .await;
+    let pq_secret_key = hpke::SecretKey::generate();
+    let master_key: Vec<u8> = serde_json::from_value(signup["keys"]["master_key"].clone()).unwrap();
+    let mut key_attributes = signup["keys"]["attributes"].clone();
+    key_attributes["pqKeyAttributes"] = json!(KeyAttributes::lock(
+        &pq_secret_key,
+        &Key::try_from_slice(&master_key).unwrap()
+    ));
     let mut polls = Vec::new();
     for (status, response) in [
         (400, json!({})),
         (
             200,
-            json!({"id": 42, "keyAttributes": signup["keys"]["attributes"], "token": b64::encode_url_safe(b"passkey-token")}),
+            json!({"id": 42, "keyAttributes": key_attributes, "token": b64::encode_url_safe(b"passkey-token")}),
         ),
     ] {
         polls.push(
             server
                 .mock(
                     "GET",
-                    "/users/two-factor/passkeys/get-token?sessionID=passkey-session",
+                    "/users/two-factor/passkeys/get-token?sessionID=passkey-session&pq=true",
                 )
                 .match_header("x-client-package", "io.ente.auth")
                 .with_status(status)
@@ -415,6 +422,15 @@ async fn interactive_passkey_completion_saves_the_verified_account() {
         home.read_vault()["accounts"][0]["identity"]["master_key"],
         signup["keys"]["master_key"]
     );
+    let public_key =
+        b64::decode(signup["keys"]["attributes"]["publicKey"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        home.json(&["account", "verification-id", "--offline"])["verificationId"],
+        ente_accounts::auth::verification_id(
+            &[public_key.as_slice(), pq_secret_key.public_key().as_bytes()].concat()
+        )
+        .unwrap()
+    );
     attrs.assert_async().await;
     request.assert_async().await;
     verify.assert_async().await;
@@ -436,7 +452,7 @@ pub(super) async fn mock_email_login(
         .await;
     let attrs = srp_attributes(server, &saved, true).await;
     let verify = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(
             json!({"email": "new@example.org", "ott": "654321"}),
         ))
@@ -629,8 +645,12 @@ fn creation_enrollment_and_login_across_processes() -> ente_test_support::TestRe
             home.json(&["account", "recovery-key"]),
             second.json(&["account", "recovery-key", "--account", "personal"])
         );
+        let classical = home.json(&["account", "verification-id", "--offline"]);
+        home.json(&["account", "email-mfa", "status"]);
+        let id = home.json(&["account", "verification-id", "--offline"]);
+        assert_ne!(id, classical);
         assert_eq!(
-            home.json(&["account", "verification-id"]),
+            id,
             second.json(&["account", "verification-id", "--account", "personal"])
         );
         assert_eq!(
@@ -1229,6 +1249,25 @@ fn usage_marks_an_expired_plan() {
         "{plain}"
     );
     details.assert();
+}
+
+#[test]
+fn verification_id_fails_when_the_login_has_ended() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    seed_sessions(
+        &home,
+        &server.url(),
+        json!({"photos": {"token": [0xfb, 0xef]}}),
+    );
+    let ended = server
+        .mock("PUT", "/users/pq-key")
+        .with_status(401)
+        .create();
+    let output = home.run(&["account", "verification-id"]);
+    assert!(failure(&output).contains("this login has ended"));
+    assert!(output.stdout.is_empty());
+    ended.assert();
 }
 
 #[test]

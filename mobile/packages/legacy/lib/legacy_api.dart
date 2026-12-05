@@ -6,6 +6,7 @@ abstract interface class LegacyApi {
   Future<void> addContact({
     required String email,
     required String publicKey,
+    String? pqPublicKey,
     required int recoveryNoticeInDays,
   });
 
@@ -45,6 +46,7 @@ abstract interface class LegacyApi {
 
   Future<void> changePassword({
     required String recoveryId,
+    required int userId,
     required String newPassword,
   });
 

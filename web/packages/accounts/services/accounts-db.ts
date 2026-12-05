@@ -21,6 +21,7 @@ export interface PartialLocalUser {
     email?: string;
     token?: string;
     encryptedToken?: string;
+    pqEncryptedToken?: string;
     isTwoFactorEnabled?: boolean;
     twoFactorSessionID?: string;
     passkeySessionID?: string;
@@ -31,6 +32,7 @@ const PartialLocalUser = z.object({
     email: z.string().nullish().transform(nullToUndefined),
     token: z.string().nullish().transform(nullToUndefined),
     encryptedToken: z.string().nullish().transform(nullToUndefined),
+    pqEncryptedToken: z.string().nullish().transform(nullToUndefined),
     isTwoFactorEnabled: z.boolean().nullish().transform(nullToUndefined),
     twoFactorSessionID: z.string().nullish().transform(nullToUndefined),
     passkeySessionID: z.string().nullish().transform(nullToUndefined),

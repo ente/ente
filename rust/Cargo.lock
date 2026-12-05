@@ -2543,6 +2543,7 @@ dependencies = [
 name = "ente-collections"
 version = "0.0.0"
 dependencies = [
+ "ente-accounts",
  "ente-core",
  "ente-test-support",
  "mockito",
@@ -2581,6 +2582,7 @@ dependencies = [
  "futures-core",
  "getrandom 0.4.3",
  "gloo-timers",
+ "hkdf 0.13.0",
  "hmac 0.13.0",
  "hpke",
  "libc",
@@ -2682,6 +2684,7 @@ name = "ente-frb-lib"
 version = "0.0.0"
 dependencies = [
  "ente-accounts",
+ "ente-collections",
  "ente-contacts",
  "ente-core",
  "ente-legacy",
@@ -2802,6 +2805,7 @@ dependencies = [
 name = "ente-locker"
 version = "0.0.0"
 dependencies = [
+ "ente-accounts",
  "ente-collections",
  "ente-core",
  "ente-test-support",

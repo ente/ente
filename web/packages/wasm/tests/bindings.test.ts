@@ -4,20 +4,14 @@ import * as legacy from "ente-locker-wasm/legacy";
 import * as photos from "ente-photos-wasm";
 import { deriveKey, encryptBox, generateKey } from "ente-prelogin-wasm";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import {
-    cryptoBoxSeal,
-    lockerPrepareFileLinkPayload,
-} from "../locker/pkg/ente_locker_wasm";
+import { lockerPrepareFileLinkPayload } from "../locker/pkg/ente_locker_wasm";
 
 afterEach(() => vi.unstubAllGlobals());
 
 test("Photos deletion keeps summary fallback and decrypts the challenge in Rust", async () => {
     const masterKey = await generateKey();
     const input = await sessionKeyAttributes(masterKey);
-    const encryptedChallenge = cryptoBoxSeal(
-        Buffer.from("delete-jwtdeletion-jwt").toString("base64"),
-        input.keyAttributes.publicKey,
-    );
+    let encryptedChallenge = sealedToFixturePublicKey.validChallenge;
     const summary = {
         photosAndVideosCount: 12,
         authenticatorCodesCount: 3,
@@ -65,7 +59,7 @@ test("Photos deletion keeps summary fallback and decrypts the challenge in Rust"
             "HTTP 500",
         );
         const challenge = await photos.getAccountDeleteChallenge(session);
-        expect(challenge).toBe(encryptedChallenge);
+        expect(challenge).toBe("deletion-jwt");
         for (feedback of ["Feedback", undefined]) {
             await photos.deleteAccount(
                 session,
@@ -74,22 +68,150 @@ test("Photos deletion keeps summary fallback and decrypts the challenge in Rust"
                 feedback,
             );
         }
-        for (const plaintext of [
-            "deletion-jwt",
-            "delete-jwt",
-            "auth-token" + "a".repeat(32),
+        for (encryptedChallenge of [
+            sealedToFixturePublicKey.tokenWithoutPrefix,
+            sealedToFixturePublicKey.prefixWithoutToken,
+            sealedToFixturePublicKey.authToken,
         ]) {
-            const substituted = cryptoBoxSeal(
-                Buffer.from(plaintext).toString("base64"),
-                input.keyAttributes.publicKey,
-            );
             await expect(
-                photos.deleteAccount(session, substituted, "not_listed"),
+                photos.getAccountDeleteChallenge(session),
             ).rejects.toThrow("Invalid deletion challenge");
         }
         expect(deletions).toBe(2);
     } finally {
         session.free();
+    }
+});
+
+test("Photos seals an album key only when it opens the album's name", async () => {
+    const masterKey = await generateKey();
+    const recoveryKey = await generateKey();
+    const input = await sessionKeyAttributes(masterKey, recoveryKey);
+    const session = await photos.openSession({
+        baseUrl: "http://localhost",
+        authToken: "test-token",
+        masterKeyB64: masterKey,
+        ...input,
+    });
+    try {
+        const name = Buffer.from("Trip").toString("base64");
+        const key = await generateKey();
+        const encryptedName = await encryptBox(name, key);
+        const shared = { collectionID: 9, ownerID: 7 };
+        const sealed = await photos.sealCollectionKey(
+            session,
+            9,
+            key,
+            encryptedName.encryptedData,
+            encryptedName.nonce,
+            input.keyAttributes.publicKey,
+            undefined,
+        );
+        expect(sealed.pqEncryptedKey).toBeUndefined();
+        expect(
+            await photos.openCollectionKey(session, { ...shared, ...sealed }),
+        ).toBe(key);
+        expect(
+            await photos.openCollectionKey(session, {
+                ...shared,
+                ...(await photos.sealCollectionKeyForSelf(session, 9, key)),
+            }),
+        ).toBe(key);
+        const { kekEncryptedKey, ...locked } = await photos.lockCollectionKey(
+            session,
+            key,
+        );
+        for (const stored of [locked, { ...locked, kekEncryptedKey }]) {
+            expect(
+                await photos.openCollectionKey(session, {
+                    collectionID: 9,
+                    ownerID: 42,
+                    ...stored,
+                }),
+            ).toBe(key);
+        }
+
+        const forgedName = await encryptBox(name, recoveryKey);
+        for (const [badKey, badName] of [
+            [recoveryKey, forgedName],
+            [await generateKey(), encryptedName],
+        ] as const) {
+            await expect(
+                photos.ensureCollectionKeyShareable(
+                    session,
+                    9,
+                    badKey,
+                    badName.encryptedData,
+                    badName.nonce,
+                ),
+            ).rejects.toMatchObject({ name: "CollectionKeyNotShareable" });
+        }
+        await expect(
+            photos.sealCollectionKey(
+                session,
+                9,
+                key,
+                undefined,
+                undefined,
+                input.keyAttributes.publicKey,
+                undefined,
+            ),
+        ).rejects.toMatchObject({ name: "CollectionKeyNotShareable" });
+    } finally {
+        session.free();
+    }
+});
+
+test("Photos gets its PQ key once and reopens it from the key attributes", async () => {
+    const masterKey = await generateKey();
+    const input = await sessionKeyAttributes(masterKey);
+    const open = (
+        pqKeyAttributes?: Awaited<ReturnType<typeof photos.requestPqKey>>,
+    ) =>
+        photos.openSession({
+            baseUrl: "http://localhost",
+            authToken: "test-token",
+            masterKeyB64: masterKey,
+            userID: input.userID,
+            keyAttributes: {
+                ...input.keyAttributes,
+                ...(pqKeyAttributes && { pqKeyAttributes }),
+            },
+        });
+    let museumHasPqKeys = false;
+    mockFetch(async (request) => {
+        expect(new URL(request.url).pathname).toBe("/users/pq-key");
+        return museumHasPqKeys
+            ? Response.json(await request.json())
+            : new Response(null, { status: 404 });
+    });
+    const beforeMuseumUpdate = await open();
+    const session = await open();
+    let relaunched: Awaited<ReturnType<typeof open>> | undefined;
+    try {
+        expect(await photos.requestPqKey(beforeMuseumUpdate)).toBeUndefined();
+        museumHasPqKeys = true;
+        expect(await photos.requestPqKey(beforeMuseumUpdate)).toBeUndefined();
+        expect(beforeMuseumUpdate.acceptsPq).toBe(false);
+        const saved = await photos.requestPqKey(session);
+        expect(session.acceptsPq).toBe(true);
+
+        vi.unstubAllGlobals();
+        relaunched = await open(saved);
+        const key = await generateKey();
+        const sealed = await photos.sealCollectionKeyForSelf(session, 9, key);
+        expect(sealed.encryptedKey).toBeDefined();
+        expect(
+            await photos.openCollectionKey(relaunched, {
+                collectionID: 9,
+                ownerID: 7,
+                pqEncryptedKey: sealed.pqEncryptedKey!,
+            }),
+        ).toBe(key);
+    } finally {
+        beforeMuseumUpdate.free();
+        session.free();
+        relaunched?.free();
     }
 });
 
@@ -466,6 +588,17 @@ const mockFetch = (
         Object.defineProperty(response, "url", { value: request.url });
         return response;
     });
+
+const sealedToFixturePublicKey = {
+    validChallenge:
+        "YWlZpcld4+t1RiUM6/pYywu54eDDL4giQiyQ0ifAOk+UnmUJFi7N2u4bNYDLUeq4xFf4Cicvbo4Bk/Z58Fxft6csVYIsiA==",
+    tokenWithoutPrefix:
+        "WF6VG8kTSBHQl5ItCXAivZ0bnG349iULTWJ9fFdP8yAKifdWCXdOZu7T991RRgh9X/z9DaQrNfs4ylqK",
+    prefixWithoutToken:
+        "WE3+f/hgUCMihhp1WCr51COnVZ1ZNishevVJic0ualastE2JNbbl4dkjrd+Uc7b6zvdZdfl3CAAj8A==",
+    authToken:
+        "3t0RIDX0QCLUkaTQRyrIJNGvOkum+GsT42NvSSbT4DSd6wmc3/2mJcaV4MRihWqausgm2Cuyj9UMPtpg5g32EmJQsEaaTu6YWLFnekpswx1UtDSeS5Bx/vpk",
+};
 
 const sessionKeyAttributes = async (
     masterKey: string,

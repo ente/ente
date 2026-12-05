@@ -1,6 +1,7 @@
 import "package:dio/dio.dart";
 import "package:photos/gateways/collections/models/create_request.dart";
 import "package:photos/gateways/collections/models/metadata.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
 
 class CollectionsGateway {
   final Dio _enteDio;
@@ -17,8 +18,14 @@ class CollectionsGateway {
     return response.data["collection"];
   }
 
-  Future<Map<String, dynamic>> getCollection(int collectionID) async {
-    final response = await _enteDio.get("/collections/$collectionID");
+  Future<Map<String, dynamic>> getCollection(
+    int collectionID, {
+    required bool pq,
+  }) async {
+    final response = await _enteDio.get(
+      "/collections/$collectionID",
+      queryParameters: {if (pq) "pq": true},
+    );
     return response.data["collection"];
   }
 
@@ -85,12 +92,16 @@ class CollectionsGateway {
 
   Future<void> joinViaLink({
     required int collectionID,
-    required String encryptedKey,
+    required SealedCollectionKey sealedKey,
     required Map<String, String> headers,
   }) async {
     await _enteDio.post(
       "/collections/join-link",
-      data: {"collectionID": collectionID, "encryptedKey": encryptedKey},
+      data: {
+        "collectionID": collectionID,
+        "encryptedKey": ?sealedKey.encryptedKey,
+        "pqEncryptedKey": ?sealedKey.pqEncryptedKey,
+      },
       options: Options(headers: headers),
     );
   }
@@ -98,10 +109,15 @@ class CollectionsGateway {
   Future<Map<String, dynamic>> getAll({
     required int sinceTime,
     required String source,
+    required bool pq,
   }) async {
     final response = await _enteDio.get(
       "/collections/v2",
-      queryParameters: {"sinceTime": sinceTime, "source": source},
+      queryParameters: {
+        "sinceTime": sinceTime,
+        "source": source,
+        if (pq) "pq": true,
+      },
     );
     return response.data;
   }

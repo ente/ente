@@ -1760,7 +1760,7 @@ const EnablePublicShareOptions: React.FC<EnablePublicShareOptionsProps> = ({
 
         void (async () => {
             try {
-                const publicURL = await createPublicURL(collection.id, {
+                const publicURL = await createPublicURL(collection, {
                     enableJoin: false,
                     ...attributes,
                 });

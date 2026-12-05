@@ -3,6 +3,7 @@ import 'package:mockito/mockito.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/errors.dart';
 import 'package:photos/gateways/collections/models/collection_share.dart';
+import 'package:photos/gateways/users/users_gateway.dart';
 import 'package:photos/models/api/collection/user.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/metadata/common_keys.dart';
@@ -290,7 +291,7 @@ class _FakeCollectionsService extends Mock implements CollectionsService {
   Future<Map<int, CollectionShareStatus>> shareBulk({
     required int recipientUserID,
     required String recipientEmail,
-    required String publicKey,
+    required PublicKeys publicKey,
     required Map<int, CollectionParticipantRole> roles,
     required CollectionShareSource source,
   }) async {
@@ -351,7 +352,8 @@ class _FakeUserService extends Mock implements UserService {
   int userDetailsFetches = 0;
 
   @override
-  Future<String?> getPublicKey(String email) async => 'public-key';
+  Future<PublicKeys?> getPublicKey(String email) async =>
+      (publicKey: 'public-key', pqPublicKey: null);
 
   @override
   List<UserSuggestion> getRelevantContacts() => [

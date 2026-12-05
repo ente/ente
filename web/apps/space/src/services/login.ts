@@ -185,6 +185,7 @@ const finishSpaceLoginVerification = async ({
     const {
         accountsUrl,
         encryptedToken,
+        pqEncryptedToken,
         id,
         keyAttributes,
         passkeySessionID,
@@ -252,6 +253,7 @@ const finishSpaceLoginVerification = async ({
         id,
         authToken: token,
         encryptedToken,
+        pqEncryptedToken,
         keyAttributes,
         kek: loginKEK,
         password,
@@ -312,6 +314,7 @@ export const useSpaceLoginTwoFactorInstead = () => {
 
 const finishSpaceLoginAuthorization = async ({
     encryptedToken,
+    pqEncryptedToken,
     id,
     keyAttributes,
 }: TwoFactorAuthorizationResponse): Promise<SpaceLoginResult> => {
@@ -337,6 +340,7 @@ const finishSpaceLoginAuthorization = async ({
     await saveCompletedSpaceLogin({
         id,
         encryptedToken,
+        pqEncryptedToken,
         keyAttributes,
         kek,
         password: pendingCredentials?.password,
@@ -350,6 +354,7 @@ const saveCompletedSpaceLogin = async ({
     id,
     authToken,
     encryptedToken,
+    pqEncryptedToken,
     keyAttributes,
     kek,
     password,
@@ -357,6 +362,7 @@ const saveCompletedSpaceLogin = async ({
     id: number;
     authToken?: string;
     encryptedToken?: string;
+    pqEncryptedToken?: string;
     keyAttributes: EmailOrSRPVerificationResponse["keyAttributes"];
     kek: string;
     password?: string;
@@ -370,7 +376,13 @@ const saveCompletedSpaceLogin = async ({
     saveOriginalKeyAttributes(keyAttributes);
 
     const { masterKey, token: bootstrapAuthToken } = await unlockAccountWithKEK(
-        { id, token: authToken, encryptedToken, keyAttributes },
+        {
+            id,
+            token: authToken,
+            encryptedToken,
+            pqEncryptedToken,
+            keyAttributes,
+        },
         kek,
     );
     if (password)

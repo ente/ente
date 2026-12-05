@@ -21,6 +21,8 @@ export interface Collection {
     publicURLs: PublicURL[];
     updationTime: number;
     sharedAt?: number;
+    encryptedName?: string;
+    nameDecryptionNonce?: string;
     // Private to the owner; never visible to sharees.
     magicMetadata?: MagicMetadata<CollectionPrivateMagicMetadataData>;
     // Visible to everyone with whom the collection is shared.
@@ -112,8 +114,12 @@ export const RemotePublicURL = z.looseObject({
 export const RemoteCollection = z.looseObject({
     id: z.number(),
     owner: RemoteCollectionUser,
-    encryptedKey: z.string(),
+    encryptedKey: z.string().nullish().transform(nullToUndefined),
     keyDecryptionNonce: z.string().nullish().transform(nullToUndefined),
+    kekEncryptedKey: z.string().nullish().transform(nullToUndefined),
+    kekKeyDecryptionNonce: z.string().nullish().transform(nullToUndefined),
+    pqEncryptedKey: z.string().nullish().transform(nullToUndefined),
+    pqWrappedEncryptedKey: z.string().nullish().transform(nullToUndefined),
     encryptedName: z.string().nullish().transform(nullToUndefined),
     nameDecryptionNonce: z.string().nullish().transform(nullToUndefined),
     name: z.string().nullish().transform(nullToUndefined),
@@ -141,8 +147,10 @@ export const decryptRemoteCollection = async (
         owner,
         encryptedKey,
         keyDecryptionNonce,
-        encryptedName,
-        nameDecryptionNonce,
+        kekEncryptedKey,
+        kekKeyDecryptionNonce,
+        pqEncryptedKey,
+        pqWrappedEncryptedKey,
         sharees,
         // The attributes field is mobile specific and unused by the web clients.
         attributes,
@@ -160,7 +168,10 @@ export const decryptRemoteCollection = async (
         collection.name ||
         new TextDecoder().decode(
             await decryptBoxBytes(
-                { encryptedData: encryptedName!, nonce: nameDecryptionNonce! },
+                {
+                    encryptedData: collection.encryptedName!,
+                    nonce: collection.nameDecryptionNonce!,
+                },
                 collectionKey,
             ),
         );

@@ -56,7 +56,6 @@ export const LockerPage: React.FC = () => {
         ensureUploadLimitState,
         hasFetched,
         initialLoadError,
-        masterKey,
         refreshCollections,
         refreshData,
         removeCollectionFromState,
@@ -84,7 +83,6 @@ export const LockerPage: React.FC = () => {
         handleEditItem,
     } = useItemActions({
         collections,
-        masterKey,
         selectedCollectionID,
         refreshData,
         setToast,
@@ -108,7 +106,6 @@ export const LockerPage: React.FC = () => {
         handleLeaveCollection,
     } = useCollectionActions({
         collections,
-        masterKey,
         selectedCollectionID,
         routerPathname: router.pathname,
         navigateHome,
@@ -133,12 +130,7 @@ export const LockerPage: React.FC = () => {
         handleDrop,
         uploadedFileIDs,
         dismissUploadSharing,
-    } = useLockerUploads({
-        masterKey,
-        ensureUploadLimitState,
-        refreshData,
-        setToast,
-    });
+    } = useLockerUploads({ ensureUploadLimitState, refreshData, setToast });
 
     const {
         emptyTrashDialog,
