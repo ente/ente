@@ -1,6 +1,9 @@
 import { useBook } from "@/context/book";
+import { useSpineTitlePrompt } from "@/hooks/useSpineTitlePrompt";
 import { normalizeBookPages } from "@/lib/bookPages";
 import {
+    canInsertPage,
+    DEFAULT_PRINT_SELECTION,
     getBindingPrintSelection,
     getPrintBinding,
     getPrintExportError,
@@ -13,7 +16,7 @@ import EditorIconButton from "./EditorIconButton";
 import {
     AddPageIcon,
     AddPhotosIcon,
-    PreviewIcon,
+    BookIcon,
     RedoIcon,
     UndoIcon,
 } from "./icons";
@@ -72,10 +75,10 @@ export default function EditorActions({
             <Button
                 startIcon={<AddPageIcon />}
                 onClick={onAddPage}
-                disabled={processingPhotos || book.pages.length < 2}
+                disabled={processingPhotos || !canInsertPage(book.pages.length)}
                 sx={editorToolbarButtonSx}
             >
-                Add page
+                Add pages
             </Button>
             <Box
                 role="group"
@@ -121,18 +124,20 @@ export function EditorPreviewButton() {
         "processingPhotos",
     );
     const [validation, setValidation] = useState<PrintValidation | null>(null);
+    const { withSpineTitle, spineTitleDialog } = useSpineTitlePrompt();
 
     const handlePreview = () => {
-        const selection = getBindingPrintSelection(
-            getPrintBinding(book.printSelection),
-        );
-        const pageCount = normalizeBookPages(book.pages).length;
-        const error = getPrintExportError(selection, pageCount);
+        const binding = getPrintBinding(book.printSelection);
+        const selection = binding
+            ? getBindingPrintSelection(binding)
+            : DEFAULT_PRINT_SELECTION;
+        const pages = normalizeBookPages(book.pages);
+        const error = getPrintExportError(selection, pages);
         if (error) {
-            setValidation({ selection, pageCount, error });
+            setValidation({ selection, pageCount: pages.length, error });
             return;
         }
-        setAppView("results");
+        withSpineTitle(() => setAppView("results"));
     };
 
     return (
@@ -140,7 +145,7 @@ export function EditorPreviewButton() {
             <Button
                 variant="contained"
                 aria-label="Preview"
-                startIcon={<PreviewIcon />}
+                startIcon={<BookIcon />}
                 onClick={handlePreview}
                 disabled={processingPhotos || book.pages.length === 0}
                 sx={headerButtonSx}
@@ -152,6 +157,7 @@ export function EditorPreviewButton() {
                     Preview
                 </Box>
             </Button>
+            {spineTitleDialog}
             {validation && (
                 <PrintValidationDialog
                     validation={validation}
