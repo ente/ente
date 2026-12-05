@@ -14,7 +14,7 @@
         "zxcvbn": "4.4.2"
     },
     "devDependencies": {
-        "@types/react": "19.3.0",
+        "@types/react": "19.3.3",
         "@types/react-dom": "19.3.0",
         "@types/zxcvbn": "4.4.5",
         "ente-build-config": "*"
