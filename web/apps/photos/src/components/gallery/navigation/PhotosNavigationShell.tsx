@@ -38,6 +38,7 @@ import {
     GalleryCornerControlsContext,
     usePhotosNavigation,
 } from "./PhotosNavigationContext";
+import { gallerySettingsButtonID } from "./use-cleanup-escape";
 
 interface PhotosNavigationShellProps {
     onUpload: () => void;
@@ -361,6 +362,7 @@ const NormalNavigationRail = ({
         </Stack>
         <Tooltip title={t("settings")} placement="right" disableInteractive>
             <FocusVisibleButton
+                id={gallerySettingsButtonID}
                 color="secondary"
                 aria-label={t("settings")}
                 aria-haspopup="dialog"
