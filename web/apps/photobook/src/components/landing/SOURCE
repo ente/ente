@@ -1,0 +1,39 @@
+Source: https://github.com/rahzabull/photobook
+Commit: 099813f8eb68fca9061a7ea2852116d90210e1a5
+
+LandingContent.tsx contains the page markup as React elements.
+bookScenes.ts retains the original decorative book markup for the animation code.
+LandingPage.module.css contains the original styles, scoped to the landing page.
+animations.js contains the original animation scripts with mount/unmount cleanup.
+The images used by the landing page are in public/landing/.
+Inter, Outfit and Gochi Hand use the app’s existing Fontsource imports.
+Unused prototype styles, scripts, images and font copies have been removed.
+
+The title, font size, and mobile line breaks include the requested edits.
+FAQ sizing and animation timing are adjusted to prevent layout shifts.
+The final FAQ item provides the contact email as an expandable answer.
+The footer is simplified to the Ente logo and Contact and Privacy links.
+LandingImportControls.tsx connects the original import controls to usePhotoImport.
+StartPage.tsx manages animation setup, responsive changes and cleanup.
+The upstream JavaScript animations are linted without TypeScript-specific checks.
+The how-it-works section uses optimized user-provided photos and a full-photo cover.
+Portrait-slot photos retain their full framing until they enter the book.
+The hero uses optimized user-provided photos.
+Pricing uses 19 distinct photos from the user-provided JoJoLaSi in India pt2 album.
+Its photos are separate from the hero and how-it-works selections.
+Pricing and how-it-works books have sharp corners, narrow cover overhangs, and no exposed page stacks.
+Pricing photos use square and tall portrait crops; captions describe the pictured moment.
+The hero has no caption; three pricing spreads have captions distributed across left and right pages.
+Hero photos no longer react to pointer movement.
+The hero background fades to green as the photos settle, without the splash or sparkles.
+Photo borders and shadows blend into the pages during the same background fade.
+The landing background is present while the saved book loads, including before hydration.
+The hero book uses CSS perspective, paper shading, visible page edges, and a narrow cover overhang.
+Photo placement guides and the unused book image and texture have been removed.
+All book spreads use a narrow, light center crease to reflect the layflat binding.
+The hero book is larger and higher; curved CSS surfaces form the cover hinge and recessed spine beneath flat pages.
+Pricing and how-it-works covers remain flat, without hinge bends.
+The hero has a staggered photo entrance and a rising book entrance, with no photo sheen on landing.
+The hero covers and hinge have matching thickness, with steep angular folds, joined edges and soft recess shading.
+An auto-arranged callout appears while the How it works photos arrange into pages, with a matching label on its mobile layout.
+The retired hero flipbook, its sample photos, unused navigation button styles, and inactive paper texture and dot overlay have been removed.
