@@ -21,7 +21,6 @@ import {
     MoreHorizontalIcon,
     PanelLeftCloseIcon,
     PanelLeftOpenIcon,
-    PlayIcon,
     PlusSignIcon,
     Redo03Icon,
     RotateCcwIcon,
@@ -57,9 +56,6 @@ export const BookIcon = forwardRef<SVGSVGElement, SvgIconProps>(
 );
 export const AddPageIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={FileAddIcon} />,
-);
-export const PreviewIcon = forwardRef<SVGSVGElement, SvgIconProps>(
-    (props, ref) => <AppIcon {...props} ref={ref} icon={PlayIcon} />,
 );
 export const UploadIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={CloudUploadIcon} />,

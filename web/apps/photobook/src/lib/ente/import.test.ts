@@ -56,6 +56,23 @@ beforeEach(() => {
 });
 
 describe("album import admission", () => {
+    test("imports a pasted link without a scheme", async () => {
+        const result = await prepareEnteAlbum(
+            `albums.ente.com/?t=album#${"00".repeat(32)}`,
+            vi.fn(),
+        );
+        expect(getPublicCollectionInfo).toHaveBeenCalledWith(
+            expect.objectContaining({ accessToken: "album" }),
+        );
+        expect(getPublicCollectionDiff).toHaveBeenCalledWith(
+            expect.objectContaining({ accessToken: "album" }),
+            0,
+        );
+        expect(result.credentials).toMatchObject({
+            accessToken: "album",
+            downloadOrigin: "https://public-albums.ente.com",
+        });
+    });
     test("reuses and saves an admission handed off by the app even without a refreshed token", async () => {
         const result = await prepareEnteAlbum(
             albumUrl,

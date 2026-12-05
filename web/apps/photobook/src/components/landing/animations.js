@@ -13,11 +13,12 @@ export function initializeLandingAnimations(root, bookScenes) {
     const intervals = new Set();
     const observers = [];
     const motion = { ZF: 1, foldQuiet: 0, storyAtStart: false };
+    const bookTimingScale = matchMedia("(max-width: 900px)").matches ? 0.75 : 1;
     const html = document.documentElement;
     const body = document.body;
     const scrollBehavior = html.getAttribute("data-scroll-behavior");
     html.setAttribute("data-scroll-behavior", "smooth");
-    const htmlClasses = ["anim", "rv-js", "jon"].map((name) => [
+    const htmlClasses = ["anim", "mobile-hero", "rv-js", "jon"].map((name) => [
         name,
         html.classList.contains(name),
     ]);
@@ -106,11 +107,10 @@ export function initializeLandingAnimations(root, bookScenes) {
             observers.push(this);
         }
     }
-    if (
-        !matchMedia("(prefers-reduced-motion: reduce)").matches &&
-        matchMedia("(min-width: 901px)").matches
-    )
-        document.documentElement.classList.add("anim");
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        html.classList.add(
+            matchMedia("(min-width: 901px)").matches ? "anim" : "mobile-hero",
+        );
     (function () {
         var d = document.documentElement,
             r0 = devicePixelRatio || 1,
@@ -391,7 +391,7 @@ export function initializeLandingAnimations(root, bookScenes) {
         live = true;
         hold(strips.concat([pl, pr]));
         var EASE = "cubic-bezier(.65, 0, .35, 1)",
-            D = 1200;
+            D = 1200 * bookTimingScale;
         function snap() {
             var s = book.style,
                 d = window.devicePixelRatio || 1,
@@ -442,7 +442,7 @@ export function initializeLandingAnimations(root, bookScenes) {
                 busy = false;
             });
         }
-        setInterval(flip, 2800);
+        setInterval(flip, 2800 * bookTimingScale);
     })();
     function readingBook(vis) {
         var sp = vis && vis.querySelector(".spread");
@@ -574,7 +574,7 @@ export function initializeLandingAnimations(root, bookScenes) {
         }
         function pause(ms) {
             return new Promise(function (r) {
-                setTimeout(r, ms);
+                setTimeout(r, ms * bookTimingScale);
             }).then(until);
         }
         var pre = new IntersectionObserver(
@@ -640,7 +640,7 @@ export function initializeLandingAnimations(root, bookScenes) {
         });
         function open() {
             if (!active) return;
-            var D = 1500;
+            var D = 1500 * bookTimingScale;
             sides(turn, D, true);
             var a = turn.animate(
                 [
@@ -747,6 +747,8 @@ export function initializeLandingAnimations(root, bookScenes) {
                 });
         }
         function flip(i, j, D, gap) {
+            D *= bookTimingScale;
+            gap *= bookTimingScale;
             var step = j > i ? 1 : -1,
                 n = Math.abs(j - i),
                 done = [];
@@ -767,7 +769,7 @@ export function initializeLandingAnimations(root, bookScenes) {
             .then(function () {
                 if (!active) return;
                 return new Promise(function (r) {
-                    setTimeout(r, 300);
+                    setTimeout(r, 300 * bookTimingScale);
                 });
             })
             .then(open)
@@ -792,7 +794,8 @@ export function initializeLandingAnimations(root, bookScenes) {
             run = box.querySelector(".bookrun"),
             pin = box.querySelector(".bookpin"),
             stage = box.querySelector(".bookstage");
-        var anim = document.documentElement.classList.contains("anim");
+        var mobile = html.classList.contains("mobile-hero"),
+            anim = html.classList.contains("anim") || mobile;
         var prints = [].slice.call(stage.querySelectorAll(".print"));
         var data = [],
             target = 0,
@@ -838,6 +841,10 @@ export function initializeLandingAnimations(root, bookScenes) {
                 1,
                 stick + (run.offsetHeight - pin.offsetHeight) * 0.85 - from,
             );
+            if (mobile) {
+                from = zr(box).top + scrollY / z;
+                span = px(getComputedStyle(box).getPropertyValue("--hero-run"));
+            }
             var phone = matchMedia("(max-width: 900px)").matches;
             var sw = stage.offsetWidth,
                 sh = stage.offsetHeight;
@@ -934,11 +941,16 @@ export function initializeLandingAnimations(root, bookScenes) {
                 (-cy).toFixed(1) +
                 "px)";
             d.el.style.willChange = e >= 1 && h <= 0 ? "auto" : "transform";
-            var kb = e < 1 || h > 0 ? 1 : 1 - blend;
+            var kb = e < 1 || h > 0 ? 1 : 1 - blend,
+                border = mobile ? 3 : 6;
             kb = kb * kb * (3 - 2 * kb);
-            d.el.style.setProperty("--b", ((6 / sc) * kb).toFixed(2) + "px");
+            d.el.style.setProperty(
+                "--b",
+                ((border / sc) * kb).toFixed(2) + "px",
+            );
             d.el.style.setProperty("--ir", ((3 / sc) * kb).toFixed(2) + "px");
-            d.el.style.borderRadius = ((9 / sc) * kb).toFixed(2) + "px";
+            d.el.style.borderRadius =
+                (((border + 3) / sc) * kb).toFixed(2) + "px";
             if (d.stk) d.stk.style.background = kb > 0 ? "" : "transparent";
             var contact = clamp(h / 0.2),
                 soft = contact * (0.3 + 0.35 * (1 - h)) * 0.62,
@@ -1171,6 +1183,7 @@ export function initializeLandingAnimations(root, bookScenes) {
                 },
                 { passive: true },
             );
+            if (mobile) return;
             var next = root.querySelector("#" + "how"),
                 gliding = false;
             var glideTo = function () {
@@ -1669,7 +1682,7 @@ export function initializeLandingAnimations(root, bookScenes) {
                 expanded = Math.max(expanded, measure.offsetHeight);
                 d.open = false;
             });
-            list.style.minHeight = expanded + "px";
+            list.style.setProperty("--faq-expanded-height", expanded + "px");
             measure.remove();
         }
         var width = 0;
@@ -1756,7 +1769,7 @@ export function initializeLandingAnimations(root, bookScenes) {
     })();
     (function () {
         var stage = root.querySelector(".opener .bookstage");
-        if (!stage || !document.documentElement.classList.contains("anim")) {
+        if (!stage || !html.matches(".anim, .mobile-hero")) {
             document.body.classList.add("splashed", "greened");
             return;
         }
@@ -1807,8 +1820,7 @@ export function initializeLandingAnimations(root, bookScenes) {
             steps = J.querySelectorAll(".jsteps li"),
             ph = J.querySelectorAll(".jph"),
             pill = J.querySelector(".jpill"),
-            lay = J.querySelector(".jlay"),
-            lays = lay.querySelectorAll("i"),
+            layouts = J.querySelectorAll(".jlay"),
             book = J.querySelector(".jbook"),
             leaf = J.querySelector(".jleaf"),
             dims = J.querySelectorAll(".jdim path"),
@@ -1898,13 +1910,16 @@ export function initializeLandingAnimations(root, bookScenes) {
                 "px) scale(" +
                 (1 + (1 - up) * 0.14) * (1 - po * 0.06) +
                 ")";
-            var bi = io(seg(q, 0.37, 0.47)),
-                lo = io(seg(q, 0.43, 0.49)) * (1 - io(seg(q, 0.78, 0.81)));
-            lay.style.opacity = lo;
-            lay.style.transform = "translateY(" + (1 - lo) * 2 * u + "px)";
-            var li = q < 0.52 ? 0 : q < 0.58 ? 2 : q < 0.68 ? 3 : 1;
-            lays.forEach(function (e, i) {
-                e.classList.toggle("on", i === li);
+            var bi = io(seg(q, 0.37, 0.47));
+            var photoCount = q < 0.66 ? 4 : 2,
+                lo =
+                    io(seg(q, 0.43, 0.49)) *
+                    (1 - io(seg(q, 0.62, 0.64)) + io(seg(q, 0.69, 0.71))) *
+                    (1 - io(seg(q, 0.78, 0.81)));
+            layouts.forEach(function (e) {
+                e.style.opacity =
+                    Number(e.dataset.photoCount) === photoCount ? lo : 0;
+                e.style.transform = "translateY(" + (1 - lo) * 2 * u + "px)";
             });
             ph.forEach(function (e, i) {
                 var w = slot[i][2],
@@ -2142,7 +2157,8 @@ export function initializeLandingAnimations(root, bookScenes) {
 
     (function () {
         var de = document.documentElement;
-        if (!de.classList.contains("anim")) return;
+        var mobile = matchMedia("(max-width: 900px)").matches;
+        if (!de.classList.contains("anim") && !mobile) return;
         var busy = false,
             draining = false,
             lastWheel = 0,
@@ -2155,6 +2171,7 @@ export function initializeLandingAnimations(root, bookScenes) {
             return el.getBoundingClientRect().top + scrollY;
         }
         function zones() {
+            if (mobile) return [];
             var z = [],
                 j =
                     de.classList.contains("jon") &&
@@ -2175,6 +2192,15 @@ export function initializeLandingAnimations(root, bookScenes) {
                 list = [],
                 z = zones();
             if (motion.heroEnd) list.push(motion.heroEnd());
+            if (mobile) {
+                list.push(0, top(root.querySelector(".bookrun")));
+                list.push(top(root.querySelector(".closing-cta")));
+                root.querySelectorAll(".steps .step + .step").forEach(
+                    function (step) {
+                        list.push(top(step));
+                    },
+                );
+            }
             ["#pricing", "#how", "#faq"].forEach(function (q) {
                 var e = root.querySelector(q);
                 if (e) list.push(top(e));
@@ -2225,11 +2251,14 @@ export function initializeLandingAnimations(root, bookScenes) {
                 d = to - y0,
                 t0 = performance.now(),
                 D =
-                    DD ||
-                    Math.min(
-                        1100,
-                        Math.max(700, 500 + (Math.abs(d) / vh()) * 400),
-                    );
+                    mobile &&
+                    matchMedia("(prefers-reduced-motion: reduce)").matches
+                        ? 1
+                        : DD ||
+                          Math.min(
+                              1100,
+                              Math.max(700, 500 + (Math.abs(d) / vh()) * 400),
+                          );
             motion.foldQuiet = t0 + D + 300;
             (function step(now) {
                 var k = Math.min(1, (now - t0) / D),
@@ -2280,7 +2309,7 @@ export function initializeLandingAnimations(root, bookScenes) {
                         return Math.abs(s - Math.round(st[1])) > 40;
                     });
                 var lim = st && y > st[0] + 2 && y <= st[1] + 2 ? st[0] : y;
-                if (motion.heroEnd) {
+                if (motion.heroEnd && !mobile) {
                     var he = Math.round(motion.heroEnd());
                     list = [0].concat(
                         list.filter(function (s) {
@@ -2308,7 +2337,11 @@ export function initializeLandingAnimations(root, bookScenes) {
                 motion.heroEnd &&
                 Math.abs(to - Math.round(motion.heroEnd())) < 3
             )
-                glide(to, null, Math.max(900, (1700 * (to - y)) / (to || 1)));
+                glide(
+                    to,
+                    null,
+                    mobile ? 800 : Math.max(900, (1700 * (to - y)) / (to || 1)),
+                );
             else glide(to);
             return true;
         }
@@ -2341,7 +2374,9 @@ export function initializeLandingAnimations(root, bookScenes) {
                         since < 250 ||
                         (abs < lastAbsPrev && gap < 500) ||
                         (abs <= lastAbsPrev + 4 && abs < 40 && gap < 300) ||
-                        (abs < 10 && abs <= lastAbsPrev + 4);
+                        (abs < 10 &&
+                            abs <= lastAbsPrev + 4 &&
+                            (!mobile || gap < 300));
                 if (draining && tail) {
                     e.preventDefault();
                     motion.foldQuiet = now + 300;
@@ -2352,6 +2387,47 @@ export function initializeLandingAnimations(root, bookScenes) {
             },
             { passive: false },
         );
+        if (mobile) {
+            var touchX = 0,
+                touchY = 0,
+                touchUsed = false,
+                touchEnabled = false;
+            listen(
+                window,
+                "touchstart",
+                function (e) {
+                    touchEnabled =
+                        e.touches.length === 1 &&
+                        !e.target.closest(
+                            "input, textarea, select, [contenteditable]",
+                        );
+                    touchUsed = false;
+                    if (!touchEnabled) return;
+                    touchX = e.touches[0].clientX;
+                    touchY = e.touches[0].clientY;
+                },
+                { passive: true },
+            );
+            listen(
+                window,
+                "touchmove",
+                function (e) {
+                    if (!touchEnabled || e.touches.length !== 1) return;
+                    var dx = touchX - e.touches[0].clientX,
+                        dy = touchY - e.touches[0].clientY;
+                    if (!touchUsed && Math.abs(dy) < Math.abs(dx)) return;
+                    var blocked = e.defaultPrevented;
+                    e.preventDefault();
+                    if (Math.abs(dy) < 18) return;
+                    if (touchUsed) return;
+                    touchUsed = true;
+                    if (busy || blocked) return;
+                    draining = false;
+                    move(dy > 0 ? 1 : -1, e);
+                },
+                { passive: false },
+            );
+        }
         listen(window, "keydown", function (e) {
             if (
                 e.defaultPrevented ||
@@ -2364,9 +2440,13 @@ export function initializeLandingAnimations(root, bookScenes) {
             )
                 return;
             var dir =
-                e.key === "PageDown" || (e.key === " " && !e.shiftKey)
+                e.key === "PageDown" ||
+                (e.key === " " && !e.shiftKey) ||
+                (mobile && e.key === "ArrowDown")
                     ? 1
-                    : e.key === "PageUp" || (e.key === " " && e.shiftKey)
+                    : e.key === "PageUp" ||
+                        (e.key === " " && e.shiftKey) ||
+                        (mobile && e.key === "ArrowUp")
                       ? -1
                       : 0;
             if (!dir) return;

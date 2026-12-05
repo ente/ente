@@ -1,7 +1,56 @@
+import {
+    getVariantPreview,
+    getVariantsForCount,
+    type SlotPosition,
+} from "@/lib/layouts";
 import { EnteLogo } from "ente-base/components/EnteLogo";
 import type { CSSProperties } from "react";
 import LandingImportControls from "./LandingImportControls";
 import { bookScenes } from "./bookScenes";
+
+const layoutDemoPhotos = [2, 3, 4, 5];
+const mobileLayouts = getVariantsForCount(layoutDemoPhotos.length)
+    .slice(0, 4)
+    .map(({ key }) => ({ key, slots: getVariantPreview(key) }));
+const desktopLayoutGroups = [
+    { count: 4, selected: "4-grid", layouts: mobileLayouts },
+    {
+        count: 2,
+        selected: "2-side",
+        layouts: getVariantsForCount(2).map(({ key }) => ({
+            key,
+            slots: getVariantPreview(key),
+        })),
+    },
+];
+const mobilePhotoStyles = layoutDemoPhotos.map(
+    (_, photoIndex) =>
+        Object.fromEntries(
+            mobileLayouts.flatMap(({ slots }, layoutIndex) =>
+                (["x", "y", "width", "height"] as const).map((property) => [
+                    `--layout-${layoutIndex}-${property}`,
+                    `${slots[photoIndex]![property].toFixed(4)}%`,
+                ]),
+            ),
+        ) as CSSProperties,
+);
+
+function LayoutPreview({ slots }: { slots: SlotPosition[] }) {
+    return (
+        <svg viewBox="0 0 100 100">
+            {slots.map((slot, i) => (
+                <rect
+                    key={i}
+                    x={slot.x + 2}
+                    y={slot.y + 2}
+                    width={slot.width - 4}
+                    height={slot.height - 4}
+                    rx="2"
+                />
+            ))}
+        </svg>
+    );
+}
 
 export default function LandingContent() {
     return (
@@ -27,9 +76,9 @@ export default function LandingContent() {
                                 <span className="w">moments,</span>
                             </span>{" "}
                             <span className="ln">
-                                <span className="w">in</span>
+                                <span className="w">in</span>{" "}
+                                <span className="w">a</span>
                                 <br className="mobile-break" />{" "}
-                                <span className="w">a</span>{" "}
                                 <span className="w bookw">
                                     photobook
                                     <svg
@@ -85,290 +134,231 @@ export default function LandingContent() {
                         style={{ "--d": ".1s" } as CSSProperties}
                     >
                         <li className="step s1">
-                            <div className="vis" aria-hidden="true">
-                                <div className="field">
-                                    <span className="typed">
-                                        https://albums.ente.com/?t=XPA3DE38DR#4VNWGZNbmJP
-                                    </span>
-                                    <span className="go">Import</span>
-                                </div>
-                                <div className="tiles">
-                                    <span
-                                        className="tile"
-                                        style={{ "--i": "0" } as CSSProperties}
-                                    >
-                                        <img
-                                            src="/landing/img/how-it-works/5.avif"
-                                            alt=""
-                                            loading="lazy"
-                                        />
-                                    </span>
-                                    <span
-                                        className="tile"
-                                        style={{ "--i": "1" } as CSSProperties}
-                                    >
-                                        <img
-                                            src="/landing/img/how-it-works/1.avif"
-                                            alt=""
-                                            loading="lazy"
-                                        />
-                                    </span>
-                                    <span
-                                        className="tile"
-                                        style={{ "--i": "2" } as CSSProperties}
-                                    >
-                                        <img
-                                            src="/landing/img/how-it-works/vertical-1.avif"
-                                            alt=""
-                                            loading="lazy"
-                                        />
-                                    </span>
-                                    <span
-                                        className="tile"
-                                        style={{ "--i": "3" } as CSSProperties}
-                                    >
-                                        <img
-                                            src="/landing/img/how-it-works/3.avif"
-                                            alt=""
-                                            loading="lazy"
-                                        />
-                                    </span>
-                                    <span
-                                        className="tile"
-                                        style={{ "--i": "4" } as CSSProperties}
-                                    >
-                                        <img
-                                            src="/landing/img/how-it-works/6.avif"
-                                            alt=""
-                                            loading="lazy"
-                                        />
-                                    </span>
-                                    <span
-                                        className="tile"
-                                        style={{ "--i": "5" } as CSSProperties}
-                                    >
-                                        <img
-                                            src="/landing/img/how-it-works/vertical-2.avif"
-                                            alt=""
-                                            loading="lazy"
-                                        />
-                                    </span>
-                                </div>
-                                <div className="cur">
-                                    <svg viewBox="0 0 24 24">
-                                        <path
-                                            d="M3.6 3.6 20.6 9.7 13.9 13 9.8 20.2z"
-                                            fill="#fff"
-                                            stroke="#fff"
-                                            strokeWidth="5"
-                                            strokeLinejoin="round"
-                                        ></path>
-                                        <path
-                                            className="ink"
-                                            d="M3.6 3.6 20.6 9.7 13.9 13 9.8 20.2z"
-                                            strokeWidth="2.8"
-                                            strokeLinejoin="round"
-                                        ></path>
-                                    </svg>
-                                    <b>You</b>
-                                </div>
-                            </div>
-                            <p className="lead">
-                                <strong>Add your photos.</strong> Choose photos
-                                from your device or paste an Ente album link.
-                            </p>
-                        </li>
-                        <li className="step s2">
-                            <div className="vis" aria-hidden="true">
-                                <div className="book2">
-                                    <div className="pg2 l">
-                                        <div className="sl l1">
-                                            <img
-                                                src="/landing/img/how-it-works/1.avif"
-                                                alt=""
-                                                loading="lazy"
-                                            />
-                                        </div>
+                            <div className="step-panel">
+                                <div className="vis" aria-hidden="true">
+                                    <div className="field">
+                                        <span className="typed">
+                                            https://albums.ente.com/?t=XPA3DE38DR#4VNWGZNbmJP
+                                        </span>
+                                        <span className="go">Import</span>
                                     </div>
-                                    <div className="pg2 r">
-                                        <div className="hole"></div>
-                                        <div className="sl r1">
-                                            <img
-                                                src="/landing/img/how-it-works/2.avif"
-                                                alt=""
-                                                loading="lazy"
-                                            />
-                                        </div>
-                                        <div className="sl r2">
-                                            <img
-                                                src="/landing/img/how-it-works/3.avif"
-                                                alt=""
-                                                loading="lazy"
-                                            />
-                                        </div>
-                                        <div className="sl r3">
-                                            <img
-                                                src="/landing/img/how-it-works/4.avif"
-                                                alt=""
-                                                loading="lazy"
-                                            />
-                                        </div>
-                                        <div className="sl r4">
+                                    <div className="tiles">
+                                        <span
+                                            className="tile"
+                                            style={
+                                                { "--i": "0" } as CSSProperties
+                                            }
+                                        >
                                             <img
                                                 src="/landing/img/how-it-works/5.avif"
                                                 alt=""
                                                 loading="lazy"
                                             />
-                                        </div>
+                                        </span>
+                                        <span
+                                            className="tile"
+                                            style={
+                                                { "--i": "1" } as CSSProperties
+                                            }
+                                        >
+                                            <img
+                                                src="/landing/img/how-it-works/1.avif"
+                                                alt=""
+                                                loading="lazy"
+                                            />
+                                        </span>
+                                        <span
+                                            className="tile"
+                                            style={
+                                                { "--i": "2" } as CSSProperties
+                                            }
+                                        >
+                                            <img
+                                                src="/landing/img/how-it-works/vertical-1.avif"
+                                                alt=""
+                                                loading="lazy"
+                                            />
+                                        </span>
+                                        <span
+                                            className="tile"
+                                            style={
+                                                { "--i": "3" } as CSSProperties
+                                            }
+                                        >
+                                            <img
+                                                src="/landing/img/how-it-works/3.avif"
+                                                alt=""
+                                                loading="lazy"
+                                            />
+                                        </span>
+                                        <span
+                                            className="tile"
+                                            style={
+                                                { "--i": "4" } as CSSProperties
+                                            }
+                                        >
+                                            <img
+                                                src="/landing/img/how-it-works/6.avif"
+                                                alt=""
+                                                loading="lazy"
+                                            />
+                                        </span>
+                                        <span
+                                            className="tile"
+                                            style={
+                                                { "--i": "5" } as CSSProperties
+                                            }
+                                        >
+                                            <img
+                                                src="/landing/img/how-it-works/vertical-2.avif"
+                                                alt=""
+                                                loading="lazy"
+                                            />
+                                        </span>
+                                    </div>
+                                    <div className="cur">
+                                        <svg viewBox="0 0 24 24">
+                                            <path
+                                                d="M3.6 3.6 20.6 9.7 13.9 13 9.8 20.2z"
+                                                fill="#fff"
+                                                stroke="#fff"
+                                                strokeWidth="5"
+                                                strokeLinejoin="round"
+                                            ></path>
+                                            <path
+                                                className="ink"
+                                                d="M3.6 3.6 20.6 9.7 13.9 13 9.8 20.2z"
+                                                strokeWidth="2.8"
+                                                strokeLinejoin="round"
+                                            ></path>
+                                        </svg>
+                                        <b>You</b>
                                     </div>
                                 </div>
-                                <div
-                                    className="arranged-note"
-                                    aria-hidden="true"
-                                >
-                                    <span>auto arranged</span>
-                                    <svg viewBox="0 0 160 80" fill="none">
-                                        <path
-                                            pathLength="1"
-                                            d="M10 5C25 40 85 65 145 64M128 49 145 64 124 74"
-                                        />
-                                    </svg>
-                                </div>
-                                <div className="bar">
-                                    <i className="ic one">
-                                        <svg viewBox="0 0 24 18">
-                                            <rect
-                                                x="2"
-                                                y="2"
-                                                width="20"
-                                                height="14"
-                                                rx="1.2"
-                                            ></rect>
-                                        </svg>
-                                    </i>
-                                    <i className="ic two">
-                                        <svg viewBox="0 0 24 18">
-                                            <rect
-                                                x="2"
-                                                y="2"
-                                                width="9.4"
-                                                height="14"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="12.6"
-                                                y="2"
-                                                width="9.4"
-                                                height="14"
-                                                rx="1.2"
-                                            ></rect>
-                                        </svg>
-                                    </i>
-                                    <i className="ic mix">
-                                        <svg viewBox="0 0 24 18">
-                                            <rect
-                                                x="2"
-                                                y="2"
-                                                width="11"
-                                                height="14"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="14.2"
-                                                y="2"
-                                                width="7.8"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="14.2"
-                                                y="9.6"
-                                                width="7.8"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                        </svg>
-                                    </i>
-                                    <i className="ic grid">
-                                        <svg viewBox="0 0 24 18">
-                                            <rect
-                                                x="2"
-                                                y="2"
-                                                width="9.4"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="12.6"
-                                                y="2"
-                                                width="9.4"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="2"
-                                                y="9.6"
-                                                width="9.4"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="12.6"
-                                                y="9.6"
-                                                width="9.4"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                        </svg>
-                                    </i>
-                                </div>
-                                <div className="drag">
-                                    <img
-                                        src="/landing/img/how-it-works/5.avif"
-                                        alt=""
-                                    />
-                                </div>
-                                <div className="cur">
-                                    <svg viewBox="0 0 24 24">
-                                        <path
-                                            d="M3.6 3.6 20.6 9.7 13.9 13 9.8 20.2z"
-                                            fill="#fff"
-                                            stroke="#fff"
-                                            strokeWidth="5"
-                                            strokeLinejoin="round"
-                                        ></path>
-                                        <path
-                                            className="ink"
-                                            d="M3.6 3.6 20.6 9.7 13.9 13 9.8 20.2z"
-                                            strokeWidth="2.8"
-                                            strokeLinejoin="round"
-                                        ></path>
-                                    </svg>
-                                    <b>You</b>
-                                </div>
+                                <p className="lead">
+                                    <strong>Add your photos.</strong> Choose
+                                    photos from your device or paste an Ente
+                                    album link.
+                                </p>
                             </div>
-                            <p className="lead">
-                                <strong>Make it yours.</strong> We auto arrange
-                                your photos into pages. Adjust the layouts and
-                                add your own words using our desktop editor.
-                            </p>
+                        </li>
+                        <li className="step s2">
+                            <div className="step-panel">
+                                <div className="vis" aria-hidden="true">
+                                    <div className="book2">
+                                        <div className="pg2 l">
+                                            <div className="sl l1">
+                                                <img
+                                                    src="/landing/img/how-it-works/1.avif"
+                                                    alt=""
+                                                    loading="lazy"
+                                                />
+                                            </div>
+                                        </div>
+                                        <div className="pg2 r">
+                                            <div className="hole"></div>
+                                            {layoutDemoPhotos.map(
+                                                (photo, i) => (
+                                                    <div
+                                                        className={`sl r${i + 1}`}
+                                                        style={
+                                                            mobilePhotoStyles[i]
+                                                        }
+                                                        key={photo}
+                                                    >
+                                                        <img
+                                                            src={`/landing/img/how-it-works/${photo}.avif`}
+                                                            alt=""
+                                                            loading="lazy"
+                                                        />
+                                                    </div>
+                                                ),
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div
+                                        className="arranged-note"
+                                        aria-hidden="true"
+                                    >
+                                        <span>auto arranged</span>
+                                        <svg viewBox="0 0 160 80" fill="none">
+                                            <path
+                                                pathLength="1"
+                                                d="M10 5C25 40 85 65 145 64M128 49 145 64 124 74"
+                                            />
+                                        </svg>
+                                    </div>
+                                    <div className="bar mobile-layouts">
+                                        {mobileLayouts.map(
+                                            ({ key, slots }, i) => (
+                                                <i
+                                                    className="ic"
+                                                    key={key}
+                                                    data-layout={key}
+                                                    style={
+                                                        {
+                                                            "--layout-index": i,
+                                                        } as CSSProperties
+                                                    }
+                                                >
+                                                    <LayoutPreview
+                                                        slots={slots}
+                                                    />
+                                                </i>
+                                            ),
+                                        )}
+                                    </div>
+                                    <div className="drag">
+                                        <img
+                                            src="/landing/img/how-it-works/5.avif"
+                                            alt=""
+                                        />
+                                    </div>
+                                    <div className="cur">
+                                        <svg viewBox="0 0 24 24">
+                                            <path
+                                                d="M3.6 3.6 20.6 9.7 13.9 13 9.8 20.2z"
+                                                fill="#fff"
+                                                stroke="#fff"
+                                                strokeWidth="5"
+                                                strokeLinejoin="round"
+                                            ></path>
+                                            <path
+                                                className="ink"
+                                                d="M3.6 3.6 20.6 9.7 13.9 13 9.8 20.2z"
+                                                strokeWidth="2.8"
+                                                strokeLinejoin="round"
+                                            ></path>
+                                        </svg>
+                                        <b>You</b>
+                                    </div>
+                                </div>
+                                <p className="lead">
+                                    <strong>Make it yours.</strong> We auto
+                                    arrange your photos into pages. Adjust the
+                                    layouts and add your own words using our
+                                    desktop editor.
+                                </p>
+                            </div>
                         </li>
                         <li className="step s3">
-                            <div className="vis" aria-hidden="true">
-                                <div className="stage3">
-                                    <div
-                                        className="book3"
-                                        dangerouslySetInnerHTML={{
-                                            __html: bookScenes.steps,
-                                        }}
-                                    />
+                            <div className="step-panel">
+                                <div className="vis" aria-hidden="true">
+                                    <div className="stage3">
+                                        <div
+                                            className="book3"
+                                            dangerouslySetInnerHTML={{
+                                                __html: bookScenes.steps,
+                                            }}
+                                        />
+                                    </div>
                                 </div>
+                                <p className="lead">
+                                    <strong>Preview and order.</strong> Look
+                                    through your finished photobook, then place
+                                    your order for delivery.
+                                </p>
                             </div>
-                            <p className="lead">
-                                <strong>Preview and order.</strong> Look through
-                                your finished photobook, then place your order
-                                for delivery.
-                            </p>
                         </li>
                     </ol>
 
@@ -427,94 +417,31 @@ export default function LandingContent() {
                                     </span>
                                     <span className="jgo">Import</span>
                                 </div>
-                                <div className="jlay">
-                                    <i>
-                                        <svg viewBox="0 0 24 18">
-                                            <rect
-                                                x="2"
-                                                y="2"
-                                                width="20"
-                                                height="14"
-                                                rx="1.2"
-                                            ></rect>
-                                        </svg>
-                                    </i>
-                                    <i>
-                                        <svg viewBox="0 0 24 18">
-                                            <rect
-                                                x="2"
-                                                y="2"
-                                                width="9.4"
-                                                height="14"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="12.6"
-                                                y="2"
-                                                width="9.4"
-                                                height="14"
-                                                rx="1.2"
-                                            ></rect>
-                                        </svg>
-                                    </i>
-                                    <i>
-                                        <svg viewBox="0 0 24 18">
-                                            <rect
-                                                x="2"
-                                                y="2"
-                                                width="11"
-                                                height="14"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="14.2"
-                                                y="2"
-                                                width="7.8"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="14.2"
-                                                y="9.6"
-                                                width="7.8"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                        </svg>
-                                    </i>
-                                    <i>
-                                        <svg viewBox="0 0 24 18">
-                                            <rect
-                                                x="2"
-                                                y="2"
-                                                width="9.4"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="12.6"
-                                                y="2"
-                                                width="9.4"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="2"
-                                                y="9.6"
-                                                width="9.4"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                            <rect
-                                                x="12.6"
-                                                y="9.6"
-                                                width="9.4"
-                                                height="6.4"
-                                                rx="1.2"
-                                            ></rect>
-                                        </svg>
-                                    </i>
-                                </div>
+                                {desktopLayoutGroups.map(
+                                    ({ count, selected, layouts }) => (
+                                        <div
+                                            className="jlay"
+                                            data-photo-count={count}
+                                            key={count}
+                                        >
+                                            {layouts.map(({ key, slots }) => (
+                                                <i
+                                                    className={
+                                                        key === selected
+                                                            ? "on"
+                                                            : undefined
+                                                    }
+                                                    data-layout={key}
+                                                    key={key}
+                                                >
+                                                    <LayoutPreview
+                                                        slots={slots}
+                                                    />
+                                                </i>
+                                            ))}
+                                        </div>
+                                    ),
+                                )}
                                 <div className="jbook">
                                     <div className="jhalf">
                                         <div className="jpage">
@@ -807,7 +734,7 @@ export default function LandingContent() {
                             style={{ "--d": ".12s" } as CSSProperties}
                         >
                             <div className="list">
-                                <details name="faq" open>
+                                <details name="faq">
                                     <summary>
                                         How much does a photobook cost?
                                     </summary>

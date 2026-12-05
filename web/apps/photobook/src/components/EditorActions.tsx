@@ -16,7 +16,7 @@ import EditorIconButton from "./EditorIconButton";
 import {
     AddPageIcon,
     AddPhotosIcon,
-    PreviewIcon,
+    BookIcon,
     RedoIcon,
     UndoIcon,
 } from "./icons";
@@ -145,7 +145,7 @@ export function EditorPreviewButton() {
             <Button
                 variant="contained"
                 aria-label="Preview"
-                startIcon={<PreviewIcon />}
+                startIcon={<BookIcon />}
                 onClick={handlePreview}
                 disabled={processingPhotos || book.pages.length === 0}
                 sx={headerButtonSx}
