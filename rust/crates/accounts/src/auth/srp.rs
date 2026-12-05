@@ -66,6 +66,12 @@ impl SrpSession {
         pad_to_n(&self.a_public)
     }
 
+    /// Computes the client proof for Ente's compatibility SRP variant.
+    ///
+    /// `M1 = SHA-256(A_padded || B_padded || S_padded)`, with A, B, and S
+    /// padded to the 4096-bit group size. This intentionally differs from the
+    /// RFC 2945 proof formula. The session key is `K = SHA-256(S_padded)`, and
+    /// the server proof is `M2 = SHA-256(A_padded || M1 || K)`.
     pub fn compute_m1(&mut self, server_b: &[u8]) -> Result<Vec<u8>> {
         if server_b.len() > SRP_N_BYTES {
             return Err(Error::Srp("Server SRP value is too large".into()));
