@@ -2,6 +2,7 @@ import "dart:io";
 import "dart:isolate";
 
 import "package:archive/archive_io.dart";
+import "package:crypto/crypto.dart";
 import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
@@ -22,7 +23,8 @@ class RewindAssetStore {
   static const _url = "https://rewind-assets.ente.com/$_version.zip";
   static const _sha256 =
       "ab05bac229fa92237d1b4a9224080f9bf4bcbcd96a9254fbe20fff51a66ac0f3";
-  static const _unpackedMarker = ".unpacked";
+  static const _fileCount = 97;
+  static const _totalBytes = 8288677;
   static const _lockName = "rewind-assets";
   static const _fonts = {
     lilitaOne: "fonts/LilitaOne-Regular.ttf",
@@ -63,12 +65,21 @@ class RewindAssetStore {
     ),
   );
 
-  static Future<bool> _isUnpacked(Directory target) =>
-      File(path.join(target.path, _unpackedMarker)).exists();
+  static Future<bool> _isComplete(Directory directory) async {
+    if (!await directory.exists()) return false;
+    var files = 0;
+    var bytes = 0;
+    await for (final entity in directory.list(recursive: true)) {
+      if (entity is! File) continue;
+      files++;
+      bytes += await entity.length();
+    }
+    return files == _fileCount && bytes == _totalBytes;
+  }
 
   static Future<String?> _unpacked() async {
     final target = await _target();
-    if (await _isUnpacked(target)) return target.path;
+    if (await _isComplete(target)) return target.path;
     final acquired = await ProcessLockClient.instance.tryAcquire(
       name: _lockName,
       origin: isProcessBg ? "bg" : "fg",
@@ -76,7 +87,7 @@ class RewindAssetStore {
     );
     if (!acquired) return null;
     try {
-      if (!await _isUnpacked(target)) await _unpack(target);
+      if (!await _isComplete(target)) await _unpack(target);
       return target.path;
     } finally {
       await ProcessLockClient.instance.release(name: _lockName);
@@ -84,15 +95,14 @@ class RewindAssetStore {
   }
 
   static Future<void> _unpack(Directory target) async {
-    final zip = await RemoteAssetsService.instance.getAsset(
-      _url,
-      expectedSha256: _sha256,
-    );
-    final zipPath = zip.path;
+    final zipPath = await _verifiedZipPath();
     final stagingPath = "${target.path}.unpacking";
     final staging = Directory(stagingPath);
     if (await staging.exists()) await staging.delete(recursive: true);
     await Isolate.run(() => _unzip(zipPath, stagingPath));
+    if (!await _isComplete(staging)) {
+      throw StateError("Unpacked Rewind assets are incomplete");
+    }
     if (await target.exists()) await target.delete(recursive: true);
     await staging.rename(target.path);
     await RemoteAssetsService.instance.deleteAsset(_url);
@@ -101,6 +111,23 @@ class RewindAssetStore {
         await entry.delete(recursive: true);
       }
     }
+  }
+
+  static Future<String> _verifiedZipPath() async {
+    final cached = await RemoteAssetsService.instance.getAsset(
+      _url,
+      expectedSha256: _sha256,
+    );
+    final cachedPath = cached.path;
+    if (await Isolate.run(() => _sha256Of(cachedPath)) == _sha256) {
+      return cachedPath;
+    }
+    final fresh = await RemoteAssetsService.instance.getAsset(
+      _url,
+      expectedSha256: _sha256,
+      refetch: true,
+    );
+    return fresh.path;
   }
 
   Future<void> _loadFonts(String directory) async {
@@ -115,6 +142,9 @@ class RewindAssetStore {
   }
 }
 
+String _sha256Of(String filePath) =>
+    sha256.convert(File(filePath).readAsBytesSync()).toString();
+
 void _unzip(String zipPath, String outputPath) {
   final input = InputFileStream(zipPath);
   try {
@@ -128,9 +158,6 @@ void _unzip(String zipPath, String outputPath) {
         ..createSync(recursive: true)
         ..writeAsBytesSync(entry.content);
     }
-    File(
-      path.join(outputPath, RewindAssetStore._unpackedMarker),
-    ).createSync(recursive: true);
   } finally {
     input.closeSync();
   }
