@@ -58,7 +58,7 @@ export default function LandingContent() {
             <nav className="on-green">
                 <div className="wrap">
                     <a className="brand" href="#">
-                        <img src="/landing/img/ente-branding.svg" alt="ente" />
+                        <img src="/ente-branding.svg" alt="ente" />
                         <span>photobook</span>
                     </a>
                 </div>
