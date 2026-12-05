@@ -65,15 +65,19 @@ class RewindAssetStore {
   );
 
   static Future<bool> _isComplete(Directory directory) async {
-    if (!await directory.exists()) return false;
-    var files = 0;
-    var bytes = 0;
-    await for (final entity in directory.list(recursive: true)) {
-      if (entity is! File) continue;
-      files++;
-      bytes += await entity.length();
+    try {
+      if (!await directory.exists()) return false;
+      var files = 0;
+      var bytes = 0;
+      await for (final entity in directory.list(recursive: true)) {
+        if (entity is! File) continue;
+        files++;
+        bytes += await entity.length();
+      }
+      return files == _fileCount && bytes == _totalBytes;
+    } on FileSystemException {
+      return false;
     }
-    return files == _fileCount && bytes == _totalBytes;
   }
 
   static Future<String?> _unpacked() async {
