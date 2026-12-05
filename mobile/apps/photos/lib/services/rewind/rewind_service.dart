@@ -429,7 +429,9 @@ class RewindService {
   }
 
   Future<int?> _shownOwner(DateTime now) async {
-    final reason = _unavailableReason(now) ?? await _assetsUnavailableReason();
+    final reason =
+        _unavailableReason(now) ??
+        (await assets.prepare() ? null : "assets are unavailable");
     final changed = reason != _hiddenReason;
     if (reason == null) {
       _hiddenReason = null;
@@ -448,13 +450,6 @@ class RewindService {
     if (_owner == null) return "no owner";
     if (!_hasSyncedLibrary) return "library has not synced yet";
     return null;
-  }
-
-  Future<String?> _assetsUnavailableReason() async {
-    if (isProcessBg) {
-      return await assets.isUnpacked() ? null : "assets are not unpacked yet";
-    }
-    return await assets.prepare() ? null : "assets are unavailable";
   }
 
   Future<void> _publishCached(int owner, rust.RewindState? stored) {

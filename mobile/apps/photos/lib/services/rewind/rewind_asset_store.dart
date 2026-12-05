@@ -2,10 +2,12 @@ import "dart:io";
 import "dart:isolate";
 
 import "package:archive/archive_io.dart";
+import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
 import "package:path/path.dart" as path;
 import "package:path_provider/path_provider.dart";
+import "package:photos/main.dart" show isProcessBg;
 import "package:photos/services/remote_assets_service.dart";
 import "package:synchronized/synchronized.dart";
 
@@ -21,6 +23,7 @@ class RewindAssetStore {
   static const _sha256 =
       "ab05bac229fa92237d1b4a9224080f9bf4bcbcd96a9254fbe20fff51a66ac0f3";
   static const _unpackedMarker = ".unpacked";
+  static const _lockName = "rewind-assets";
   static const _fonts = {
     lilitaOne: "fonts/LilitaOne-Regular.ttf",
     nunito: "fonts/Nunito-Black.ttf",
@@ -39,6 +42,10 @@ class RewindAssetStore {
   Future<bool> prepare() => _lock.synchronized(() async {
     try {
       final directory = await _unpacked();
+      if (directory == null) {
+        _logger.info("Another engine is unpacking the Rewind assets");
+        return false;
+      }
       await _loadFonts(directory);
       _directory = directory;
       return true;
@@ -47,8 +54,6 @@ class RewindAssetStore {
       return false;
     }
   });
-
-  Future<bool> isUnpacked() async => _isUnpacked(await _target());
 
   static Future<Directory> _target() async => Directory(
     path.join(
@@ -61,9 +66,24 @@ class RewindAssetStore {
   static Future<bool> _isUnpacked(Directory target) =>
       File(path.join(target.path, _unpackedMarker)).exists();
 
-  static Future<String> _unpacked() async {
+  static Future<String?> _unpacked() async {
     final target = await _target();
     if (await _isUnpacked(target)) return target.path;
+    final acquired = await ProcessLockClient.instance.tryAcquire(
+      name: _lockName,
+      origin: isProcessBg ? "bg" : "fg",
+      operation: "unpack",
+    );
+    if (!acquired) return null;
+    try {
+      if (!await _isUnpacked(target)) await _unpack(target);
+      return target.path;
+    } finally {
+      await ProcessLockClient.instance.release(name: _lockName);
+    }
+  }
+
+  static Future<void> _unpack(Directory target) async {
     final zip = await RemoteAssetsService.instance.getAsset(
       _url,
       expectedSha256: _sha256,
@@ -81,7 +101,6 @@ class RewindAssetStore {
         await entry.delete(recursive: true);
       }
     }
-    return target.path;
   }
 
   Future<void> _loadFonts(String directory) async {
