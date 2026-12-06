@@ -116,6 +116,7 @@ class IconUtils {
 
   Set<String> matchingCustomIconPaths(String query) {
     final normalizedQuery = _getProviderTitle(query);
+    if (normalizedQuery.isEmpty) return {};
     return {
       for (final entry in _customIcons.entries)
         if (entry.key.contains(normalizedQuery))
