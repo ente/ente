@@ -114,6 +114,15 @@ class IconUtils {
     }
   }
 
+  Set<String> matchingCustomIconPaths(String query) {
+    final normalizedQuery = _getProviderTitle(query);
+    return {
+      for (final entry in _customIcons.entries)
+        if (entry.key.contains(normalizedQuery))
+          entry.value.slug ?? entry.key,
+    };
+  }
+
   Widget getIcon(BuildContext context, String provider, {double width = 24}) {
     try {
       final providerTitle = _getProviderTitle(provider);
