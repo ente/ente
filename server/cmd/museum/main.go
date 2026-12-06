@@ -1052,7 +1052,7 @@ func main() {
 	adminAPI.POST("/mail/subscribe", adminHandler.SubscribeMail)
 	adminAPI.POST("/email-subscriptions/backfill-from-listmonk", adminHandler.BackfillEmailSubscriptionsFromListmonk)
 	adminAPI.GET("/listmonk/missing-subscribers/count", adminHandler.GetListmonkMissingSubscribersCount)
-	adminAPI.POST("/listmonk/dynamic-lists/sync", adminHandler.SyncDynamicList)
+	adminAPI.POST("/listmonk/dynamic-lists/sync", adminHandler.SyncDynamicLists)
 	adminAPI.GET("/users", adminHandler.GetUsers)
 	adminAPI.GET("/user", adminHandler.GetUser)
 	adminAPI.GET("/user/scheduled-deletions", adminHandler.GetScheduledDeletions)
