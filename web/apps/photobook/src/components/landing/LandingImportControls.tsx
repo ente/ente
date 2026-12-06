@@ -54,7 +54,7 @@ export default function LandingImportControls() {
                 disabled={busy}
                 onClick={() => fileInputRef.current?.click()}
             >
-                or add photos from your device
+                or upload photos from your device
             </button>
             {error && (
                 <p

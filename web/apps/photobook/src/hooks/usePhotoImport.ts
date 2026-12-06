@@ -300,11 +300,18 @@ function usePhotoImportSession() {
     );
 
     const handleDragOver = useCallback((e: React.DragEvent) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
         setDragOver(true);
     }, []);
 
-    const handleDragLeave = useCallback(() => {
+    const handleDragLeave = useCallback((e: React.DragEvent) => {
+        if (
+            e.relatedTarget instanceof Node &&
+            e.currentTarget.contains(e.relatedTarget)
+        )
+            return;
         setDragOver(false);
     }, []);
 

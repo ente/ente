@@ -25,6 +25,25 @@
     margin: 0;
     padding: 0;
 }
+.landing .dropOverlay {
+    position: fixed;
+    inset: 16px;
+    z-index: 1000;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 20px;
+    padding: 24px;
+    border: 2px dashed rgba(255, 255, 255, 0.65);
+    border-radius: 20px;
+    background: var(--green);
+    color: #fff;
+    font:
+        500 clamp(20px, 2.5vw, 26px)/1.4 "Outfit Variable",
+        sans-serif;
+    text-align: center;
+    pointer-events: none;
+}
 :global(html):has(.landing):global(:is(html)) {
     scroll-behavior: smooth;
     overflow-x: clip;
@@ -333,9 +352,11 @@
             24px + clamp(48px, calc(9svh / var(--zf, 1)), 96px)
         );
     }
-    .landing :global(:is(.opener .hero .start)),
-    .landing :global(:is(.closing-cta .start)) {
+    .landing :global(:is(.opener .hero .start)) {
         margin-top: 64px;
+    }
+    .landing :global(:is(.closing-cta .start)) {
+        margin-top: 48px;
     }
 }
 .landing :global(:is(.opener .hero h1)),
