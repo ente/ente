@@ -11,6 +11,17 @@ use super::models::{self, Model, ModelPaths};
 const MODELS: &str = "models";
 const DESKTOP_VERIFICATION_RECEIPT: &str = ".photos-model-sha256";
 
+const CLIP_TEXT_MODEL_FILE: ModelAssetFile = ModelAssetFile {
+    name: "mobileclip_s2_text_opset18_quant.onnx",
+    size: 67_144_712,
+    sha256: "d92f33dfcff83077fc2e0d3414250710efbb51795dfd89767bdbefb5fdc47322",
+};
+const CLIP_TEXT_VOCAB_FILE: ModelAssetFile = ModelAssetFile {
+    name: "bpe_simple_vocab_16e6.txt",
+    size: 3_194_984,
+    sha256: "67603cfda2e032ad77b5f8808af37789d590db664b26df8705d2bf8b3c553fc8",
+};
+
 const RETIRED_MODEL_KEYS: &[&str] = &[];
 
 const RETIRED_LEGACY_MODEL_FILES: &[&str] = &[
@@ -82,21 +93,20 @@ pub fn indexing_model_paths(
 
 pub fn clip_text_paths(store: &AssetStore) -> ClipTextPaths {
     let asset = clip_text_asset();
-    let files = model_asset_spec(Model::ClipText).files;
     ClipTextPaths {
         #[expect(
             clippy::expect_used,
             reason = "The filename and asset come from the same CLIP catalog entry"
         )]
         model: store
-            .file_path(&asset, files[0].name)
+            .file_path(&asset, CLIP_TEXT_MODEL_FILE.name)
             .expect("CLIP text model file"),
         #[expect(
             clippy::expect_used,
             reason = "The filename and asset come from the same CLIP catalog entry"
         )]
         vocab: store
-            .file_path(&asset, files[1].name)
+            .file_path(&asset, CLIP_TEXT_VOCAB_FILE.name)
             .expect("CLIP text vocabulary file"),
     }
 }
@@ -204,11 +214,10 @@ pub async fn download_mobile_models(
 }
 
 pub fn is_clip_text_available(store: &AssetStore, legacy_dir: &Path, include_vocab: bool) -> bool {
-    let spec = model_asset_spec(Model::ClipText);
     let files = if include_vocab {
-        spec.files
+        model_asset_spec(Model::ClipText).files
     } else {
-        &spec.files[..1]
+        std::slice::from_ref(&CLIP_TEXT_MODEL_FILE)
     };
     files.iter().all(|file| {
         store
@@ -342,18 +351,7 @@ fn model_asset_spec(model: Model) -> ModelAssetSpec {
         },
         Model::ClipText => ModelAssetSpec {
             key: "mobileclip_s2_text_opset18_quant",
-            files: &[
-                ModelAssetFile {
-                    name: "mobileclip_s2_text_opset18_quant.onnx",
-                    size: 67_144_712,
-                    sha256: "d92f33dfcff83077fc2e0d3414250710efbb51795dfd89767bdbefb5fdc47322",
-                },
-                ModelAssetFile {
-                    name: "bpe_simple_vocab_16e6.txt",
-                    size: 3_194_984,
-                    sha256: "67603cfda2e032ad77b5f8808af37789d590db664b26df8705d2bf8b3c553fc8",
-                },
-            ],
+            files: &[CLIP_TEXT_MODEL_FILE, CLIP_TEXT_VOCAB_FILE],
         },
         Model::PetFaceDetection => ModelAssetSpec {
             key: "yolov5s_pet_face_fp16_V2",
