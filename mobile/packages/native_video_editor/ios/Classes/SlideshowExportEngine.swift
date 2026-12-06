@@ -430,6 +430,10 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
         state.frameIndex += 1
         if state.frameIndex == state.frameCount {
             if ending != nil, segmentIndex == segments.count - 1 {
+                guard opening == nil, segmentIndex == 0 || elapsed >= crossfade else {
+                    throw VideoEditorError.invalidRequest(
+                        "The final slideshow photo must finish transitioning before the ending")
+                }
                 finalPhotoFrame = frame
             } else {
                 hold = try canvas.renderHold(composite)
