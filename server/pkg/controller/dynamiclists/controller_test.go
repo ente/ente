@@ -485,9 +485,95 @@ func TestStartAsyncSyncRejectsSilentModeBeforeLocking(t *testing.T) {
 		10: func(context.Context, *sql.DB) ([]string, error) { return nil, nil },
 	})
 
-	require.ErrorIs(t, ctrl.StartAsyncSync(10, nil), ErrSyncDisabled)
+	require.ErrorIs(t, ctrl.StartAsyncSync([]int{10}, nil), ErrSyncDisabled)
 	tryCalls, _, _ := locker.stats()
 	require.Zero(t, tryCalls)
+}
+
+func TestStartAsyncSyncMultipleLists(t *testing.T) {
+	t.Run("empty listIDs returns ErrNoLists before locking", func(t *testing.T) {
+		locker := newFakeLocker()
+		ctrl := newTestController(t, newMockListmonk(), locker, nil, nil, map[int]CriteriaFunc{
+			10: func(context.Context, *sql.DB) ([]string, error) { return nil, nil },
+		})
+
+		require.ErrorIs(t, ctrl.StartAsyncSync(nil, nil), ErrNoLists)
+		require.ErrorIs(t, ctrl.StartAsyncSync([]int{}, nil), ErrNoLists)
+		tryCalls, _, _ := locker.stats()
+		require.Zero(t, tryCalls)
+	})
+
+	t.Run("mixed known and unknown listIDs returns ErrUnknownList before locking", func(t *testing.T) {
+		locker := newFakeLocker()
+		list10Called := false
+		ctrl := newTestController(t, newMockListmonk(), locker, nil, nil, map[int]CriteriaFunc{
+			10: func(context.Context, *sql.DB) ([]string, error) {
+				list10Called = true
+				return nil, nil
+			},
+		})
+
+		err := ctrl.StartAsyncSync([]int{10, 99}, nil)
+		require.ErrorIs(t, err, ErrUnknownList)
+		require.Contains(t, err.Error(), "99")
+		tryCalls, _, _ := locker.stats()
+		require.Zero(t, tryCalls)
+		require.False(t, list10Called)
+	})
+
+	t.Run("syncs deduplicated subset in one pass and clones input slice", func(t *testing.T) {
+		key := testHashingKey()
+		notifier := &fakeNotifier{}
+		mock := newMockListmonk()
+		mock.lists[10] = listmonk.List{ID: 10, Type: "private", OptIn: "single", Status: "active"}
+		mock.lists[20] = listmonk.List{ID: 20, Type: "private", OptIn: "single", Status: "active"}
+		mock.lists[30] = listmonk.List{ID: 30, Type: "private", OptIn: "single", Status: "active"}
+
+		const (
+			email1 = "u1@example.com"
+			email2 = "u2@example.com"
+			email3 = "u3@example.com"
+		)
+		mock.subscribers[1] = &mockSubscriberRecord{id: 1, email: email1, status: "enabled", lists: map[int]string{}}
+		mock.subscribers[2] = &mockSubscriberRecord{id: 2, email: email2, status: "enabled", lists: map[int]string{}}
+		mock.subscribers[3] = &mockSubscriberRecord{id: 3, email: email3, status: "enabled", lists: map[int]string{30: "confirmed"}}
+
+		locker := newFakeLocker()
+		ctrl := newTestController(t, mock, locker, notifier, nil, map[int]CriteriaFunc{
+			10: func(context.Context, *sql.DB) ([]string, error) {
+				return []string{mustHash(t, key, email1)}, nil
+			},
+			20: func(context.Context, *sql.DB) ([]string, error) {
+				return []string{mustHash(t, key, email2)}, nil
+			},
+			30: func(context.Context, *sql.DB) ([]string, error) {
+				return []string{mustHash(t, key, email1)}, nil
+			},
+		})
+		ctrl.pageSize = 2
+
+		input := []int{20, 10, 20}
+		require.NoError(t, ctrl.StartAsyncSync(input, nil))
+		input[0] = 30
+
+		require.Eventually(t, func() bool {
+			return !ctrl.syncRunning.Load() && !locker.isLocked(syncRunningLock)
+		}, 2*time.Second, 10*time.Millisecond)
+
+		require.Equal(t, "confirmed", mock.subscribers[1].lists[10])
+		require.Empty(t, mock.subscribers[1].lists[20])
+		require.Equal(t, "confirmed", mock.subscribers[2].lists[20])
+		require.Empty(t, mock.subscribers[2].lists[10])
+		require.Equal(t, "confirmed", mock.subscribers[3].lists[30])
+		require.Empty(t, mock.subscribers[1].lists[30])
+
+		require.Equal(t, 1, mock.addCallsByList[10])
+		require.Equal(t, 1, mock.addCallsByList[20])
+		require.Zero(t, mock.addCallsByList[30])
+		require.Zero(t, mock.removeCallsByList[30])
+		require.Len(t, mock.listRequests, 2)
+		require.Contains(t, notifier.dumpAll(), "lists=[10 20]")
+	})
 }
 
 func TestSingleFlightLockTTLAndRecovery(t *testing.T) {
@@ -600,11 +686,11 @@ func TestSingleFlightLockTTLAndRecovery(t *testing.T) {
 			},
 		})
 
-		require.NoError(t, ctrl.StartAsyncSync(10, logrus.WithField("t", "first")))
+		require.NoError(t, ctrl.StartAsyncSync([]int{10}, logrus.WithField("t", "first")))
 		<-started
 
 		tryCallsBefore, _, _ := locker.stats()
-		require.ErrorIs(t, ctrl.StartAsyncSync(10, logrus.WithField("t", "second")), ErrSyncInProgress)
+		require.ErrorIs(t, ctrl.StartAsyncSync([]int{10}, logrus.WithField("t", "second")), ErrSyncInProgress)
 		ctrl.SyncAllScheduled()
 		tryCallsAfter, _, _ := locker.stats()
 		require.Equal(t, tryCallsBefore, tryCallsAfter)

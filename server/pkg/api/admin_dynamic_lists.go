@@ -16,12 +16,12 @@ import (
 )
 
 type DynamicListSyncer interface {
-	StartAsyncSync(listID int, logger *logrus.Entry) error
+	StartAsyncSync(listIDs []int, logger *logrus.Entry) error
 }
 
-func (h *AdminHandler) SyncDynamicList(c *gin.Context) {
+func (h *AdminHandler) SyncDynamicLists(c *gin.Context) {
 	var req struct {
-		ListID int `json:"listID" binding:"required,gt=0"`
+		ListIDs []int `json:"listIDs" binding:"required,min=1,max=20,unique,dive,gt=0"`
 	}
 	if err := handler.BindJSON(c, &req); err != nil {
 		handler.Error(c, err)
@@ -33,14 +33,14 @@ func (h *AdminHandler) SyncDynamicList(c *gin.Context) {
 		"admin_id": auth.GetUserID(c.Request.Header),
 		"req_id":   reqID,
 		"req_ctx":  "listmonk_dynamic_list_sync",
-		"list_id":  req.ListID,
+		"list_ids": req.ListIDs,
 	})
 
 	var err error
 	if h.DynamicListsController == nil {
 		err = dynamiclists.ErrNotConfigured
 	} else {
-		err = h.DynamicListsController.StartAsyncSync(req.ListID, logger)
+		err = h.DynamicListsController.StartAsyncSync(req.ListIDs, logger)
 	}
 	if err != nil {
 		switch {
@@ -51,9 +51,14 @@ func (h *AdminHandler) SyncDynamicList(c *gin.Context) {
 				ente.NewBadRequestWithMessage("listmonk dynamic lists is not configured"),
 				"",
 			))
+		case errors.Is(err, dynamiclists.ErrNoLists):
+			handler.Error(c, stacktrace.Propagate(
+				ente.NewBadRequestWithMessage(dynamiclists.ErrNoLists.Error()),
+				"",
+			))
 		case errors.Is(err, dynamiclists.ErrUnknownList):
 			handler.Error(c, stacktrace.Propagate(
-				ente.ErrNotFoundError.NewErr("unknown dynamic list"),
+				ente.ErrNotFoundError.NewErr(err.Error()),
 				"",
 			))
 		case errors.Is(err, dynamiclists.ErrSyncInProgress):
@@ -69,7 +74,7 @@ func (h *AdminHandler) SyncDynamicList(c *gin.Context) {
 	responsePayload := gin.H{
 		"status":     "started",
 		"requestID":  reqID,
-		"listID":     req.ListID,
+		"listIDs":    req.ListIDs,
 		"acceptedAt": time.Microseconds(),
 	}
 	logger.Info("Accepted dynamic list sync async job")

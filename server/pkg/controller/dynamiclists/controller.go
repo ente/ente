@@ -35,6 +35,7 @@ const (
 var (
 	ErrNotConfigured  = errors.New("listmonk dynamic lists is not configured")
 	ErrSyncDisabled   = errors.New("dynamic list sync is disabled in silent mode")
+	ErrNoLists        = errors.New("at least one dynamic list id is required")
 	ErrUnknownList    = errors.New("unknown dynamic list")
 	ErrSyncInProgress = errors.New("dynamic list sync is already in progress")
 	errSyncRunTimeout = errors.New("dynamic list sync exceeded max run duration")
@@ -194,15 +195,29 @@ func (c *Controller) SyncAllScheduled() {
 	c.executeLockedSync(runCtx, release, "cron", "cron", slices.Sorted(maps.Keys(c.listCriteria)), logger)
 }
 
-func (c *Controller) StartAsyncSync(listID int, logger *logrus.Entry) error {
+func (c *Controller) StartAsyncSync(listIDs []int, logger *logrus.Entry) error {
 	if viper.GetBool("internal.silent") {
 		return ErrSyncDisabled
 	}
 	if !c.isConfigured() {
 		return ErrNotConfigured
 	}
-	if _, ok := c.listCriteria[listID]; !ok {
-		return ErrUnknownList
+	if len(listIDs) == 0 {
+		return ErrNoLists
+	}
+
+	normalized := slices.Clone(listIDs)
+	slices.Sort(normalized)
+	normalized = slices.Compact(normalized)
+
+	var unknown []int
+	for _, listID := range normalized {
+		if _, ok := c.listCriteria[listID]; !ok {
+			unknown = append(unknown, listID)
+		}
+	}
+	if len(unknown) > 0 {
+		return fmt.Errorf("%w: %v", ErrUnknownList, unknown)
 	}
 
 	runCtx, release, ok := c.acquireSyncLock()
@@ -211,10 +226,10 @@ func (c *Controller) StartAsyncSync(listID int, logger *logrus.Entry) error {
 	}
 
 	if logger == nil {
-		logger = logrus.WithField("list_id", listID)
+		logger = logrus.WithField("list_ids", normalized)
 	}
 
-	go c.executeLockedSync(runCtx, release, "manual", "async", []int{listID}, logger)
+	go c.executeLockedSync(runCtx, release, "manual", "async", normalized, logger)
 	return nil
 }
 
