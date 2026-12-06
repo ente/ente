@@ -115,11 +115,11 @@ class _EndCardArtwork {
       _disposers.add(photo.dispose);
     }
     final markBytes = await rootBundle.load(
-      "$_assetDirectory/end_card_mark.png",
+      "assets/launcher_icon/icon-foreground.png",
     );
     _mark = await _decode(
       ui.ImmutableBuffer.fromUint8List(Uint8List.sublistView(markBytes)),
-      200,
+      512,
     );
     _disposers.add(_mark.dispose);
     _heart = await vg.loadPicture(
@@ -309,12 +309,7 @@ class _EndCardArtwork {
       width: 160 * scale,
       height: 156 * scale,
     );
-    final source = Rect.fromLTWH(
-      0,
-      0,
-      _mark.width.toDouble(),
-      _mark.height.toDouble(),
-    );
+    const source = Rect.fromLTRB(129.5, 139, 369, 373);
     final fit = applyBoxFit(BoxFit.contain, source.size, rect.size).destination;
     final destination = Alignment.center.inscribe(fit, rect);
     canvas.drawImageRect(
