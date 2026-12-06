@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"hash"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/pkg/utils/auth"
@@ -61,16 +62,39 @@ func Decrypt(cipher []byte, encryptionKey []byte, nonce []byte) (string, error) 
 	return string(decrypted), nil
 }
 
+type Hasher struct {
+	h   hash.Hash
+	buf []byte
+	sum [32]byte
+}
+
+func NewHasher(hashKey []byte) (*Hasher, error) {
+	h, err := blake2b.New256(hashKey)
+	if err != nil {
+		return nil, stacktrace.Propagate(err, "failed to create blake2b hasher")
+	}
+	return &Hasher{
+		h:   h,
+		buf: make([]byte, 0, 128),
+	}, nil
+}
+
+func (h *Hasher) SumBytes(data string) [32]byte {
+	h.h.Reset()
+	h.buf = append(h.buf[:0], data...)
+	h.h.Write(h.buf)
+	h.h.Sum(h.sum[:0])
+	return h.sum
+}
+
 func GetHash(data string, hashKey []byte) (string, error) {
-	hash, err := blake2b.New256(hashKey)
+	hasher, err := NewHasher(hashKey)
 	if err != nil {
 		return "", stacktrace.Propagate(err, "failed to create blake2b hasher")
 	}
 
-	hash.Write([]byte(data))
-	hashBytes := hash.Sum(nil)
-
-	return base64.StdEncoding.EncodeToString(hashBytes), nil
+	sum := hasher.SumBytes(data)
+	return base64.StdEncoding.EncodeToString(sum[:]), nil
 }
 
 // Wire-compatible with libsodium's crypto_box_seal.
