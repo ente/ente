@@ -334,6 +334,7 @@ listmonk:
     username:
     password:
     list-ids:
+    dynamic-lists: {}
 
 # Postmark configuration (optional)
 #
