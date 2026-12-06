@@ -4,6 +4,7 @@ import type { BookPage } from "./types";
 
 export const MAX_PRINT_PAGES = 100;
 export const MIN_PRINT_PAGES = 24;
+export const MAX_SPINE_TITLE_LENGTH = 150;
 export const NO_PHOTOS_ERROR =
     "Place at least one photo on a page of your book.";
 

@@ -1,6 +1,6 @@
 import MobileTextDialog from "@/components/MobileTextDialog";
 import { useBook } from "@/context/book";
-import { getSpineTitle } from "@/lib/printProducts";
+import { getSpineTitle, MAX_SPINE_TITLE_LENGTH } from "@/lib/printProducts";
 import { useState } from "react";
 
 export function useSpineTitlePrompt() {
@@ -11,7 +11,11 @@ export function useSpineTitlePrompt() {
     >(null);
 
     const withSpineTitle = (action: (title: string) => void) => {
-        if (spineTitle) action(spineTitle);
+        if (
+            spineTitle &&
+            Array.from(spineTitle).length <= MAX_SPINE_TITLE_LENGTH
+        )
+            action(spineTitle);
         else setPendingAction(() => action);
     };
 
@@ -20,7 +24,8 @@ export function useSpineTitlePrompt() {
             title="Add a spine title"
             description="Enter the title to print on the spine. For example, “Italy Trip 2026”, “Family Photos”, or “Our Wedding”."
             placeholder="Spine title"
-            value=""
+            value={spineTitle}
+            maxLength={MAX_SPINE_TITLE_LENGTH}
             actionLabel="Continue"
             isValid={(value) => Boolean(getSpineTitle(value))}
             onSave={(value) => {

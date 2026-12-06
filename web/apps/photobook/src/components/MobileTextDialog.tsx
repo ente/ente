@@ -24,6 +24,7 @@ export default function MobileTextDialog({
     description,
     placeholder,
     value,
+    maxLength,
     multiline = false,
     actionLabel = "Save",
     isValid,
@@ -34,6 +35,7 @@ export default function MobileTextDialog({
     description?: string;
     placeholder?: string;
     value: string;
+    maxLength?: number;
     multiline?: boolean;
     actionLabel?: string;
     isValid?: (value: string) => boolean;
@@ -41,7 +43,9 @@ export default function MobileTextDialog({
     onClose: () => void;
 }) {
     const [draft, setDraft] = useState(value);
-    const canSave = !isValid || isValid(draft);
+    const characterCount = Array.from(draft).length;
+    const tooLong = maxLength !== undefined && characterCount > maxLength;
+    const canSave = !tooLong && (!isValid || isValid(draft));
     const [viewport, setViewport] = useState<{ height: number; top: number }>();
     useEffect(() => {
         const visualViewport = window.visualViewport;
@@ -147,7 +151,16 @@ export default function MobileTextDialog({
                         variant="standard"
                         slotProps={{ htmlInput: { "aria-label": title } }}
                         value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
+                        error={tooLong}
+                        onChange={(event) =>
+                            setDraft(
+                                maxLength === undefined
+                                    ? event.target.value
+                                    : Array.from(event.target.value)
+                                          .slice(0, maxLength)
+                                          .join(""),
+                            )
+                        }
                         onKeyDown={(event) => {
                             if (
                                 event.key === "Enter" &&

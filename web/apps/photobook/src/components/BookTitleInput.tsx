@@ -1,5 +1,5 @@
 import { useBook } from "@/context/book";
-import { getSpineTitle } from "@/lib/printProducts";
+import { getSpineTitle, MAX_SPINE_TITLE_LENGTH } from "@/lib/printProducts";
 import { headerButtonSx } from "@/theme/buttons";
 import { uiColors } from "@/theme/colors";
 import { Box, useMediaQuery } from "@mui/material";
@@ -28,13 +28,20 @@ export default function BookTitleInput({
             <Box
                 component="input"
                 aria-label="Photobook title"
+                title={`Maximum ${MAX_SPINE_TITLE_LENGTH} characters`}
                 value={title}
                 placeholder="Untitled photobook (for the spine)"
                 autoComplete="off"
                 disabled={disabled}
                 readOnly={compact}
                 onClick={compact ? () => setEditing(true) : undefined}
-                onChange={(event) => setTitle(event.target.value)}
+                onChange={(event) =>
+                    setTitle(
+                        Array.from(event.target.value)
+                            .slice(0, MAX_SPINE_TITLE_LENGTH)
+                            .join(""),
+                    )
+                }
                 onFocus={() => {
                     editingInline.current = !compact;
                 }}
@@ -84,6 +91,7 @@ export default function BookTitleInput({
                     title="Book title"
                     description="Shown on the spine of your photobook."
                     value={bookTitle}
+                    maxLength={MAX_SPINE_TITLE_LENGTH}
                     onSave={(value) =>
                         setBook((previous) => ({ ...previous, title: value }))
                     }
