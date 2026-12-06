@@ -119,8 +119,7 @@ class IconUtils {
     if (normalizedQuery.isEmpty) return {};
     return {
       for (final entry in _customIcons.entries)
-        if (entry.key.contains(normalizedQuery))
-          entry.value.slug ?? entry.key,
+        if (entry.key.contains(normalizedQuery)) entry.value.slug ?? entry.key,
     };
   }
 
