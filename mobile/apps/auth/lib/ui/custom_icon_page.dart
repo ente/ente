@@ -235,9 +235,13 @@ class _CustomIconPageState extends State<CustomIconPage> {
       return;
     }
     final query = _searchText.toLowerCase();
+    final matchingCustomIcons = IconUtils.instance.matchingCustomIconPaths(query);
     _filteredIcons = {
       for (final entry in widget.allIcons.entries)
-        if (entry.key.toLowerCase().contains(query)) entry.key: entry.value,
+        if (entry.key.toLowerCase().contains(query) ||
+            (entry.value.type == IconType.customIcon &&
+                matchingCustomIcons.contains(entry.value.slug ?? entry.key)))
+          entry.key: entry.value,
     };
   }
 
