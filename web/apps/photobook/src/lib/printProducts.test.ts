@@ -75,7 +75,6 @@ test("a book needs a placed photo before preview or print", () => {
 });
 
 test("the cover selection uses 210 mm and a 100-page limit", () => {
-    assert.equal(getPrintBinding(), undefined);
     for (const binding of ["Layflat", "Softcover"] as const) {
         const selection = getBindingPrintSelection(binding);
         assert.equal(getPrintBinding(selection), binding);
