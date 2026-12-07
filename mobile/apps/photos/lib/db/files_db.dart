@@ -33,9 +33,13 @@ class FilesDB with SqlDbBase {
   static const _databaseName = "ente.files.db";
 
   static const int _maxMaterializationPageSize = 2000;
-  static const int _localCaptureTimeBackfillBatchSize = 2000;
+  static const int _localCaptureTimeBackfillBatchSize = 500;
+  static const _pubDateTime = 'pub_date_time';
   static const _localCaptureTimeInputs =
-      '$columnGeneratedID, $columnCreationTime, $columnPubMMdEncodedJson';
+      "$columnGeneratedID, $columnCreationTime, "
+      "CASE WHEN json_valid($columnPubMMdEncodedJson) "
+      "THEN json_extract($columnPubMMdEncodedJson, '\$.$dateTimeKey') "
+      "END AS $_pubDateTime";
   static const _dateTimeRangeMicros = 8640000000000000000;
 
   static final Logger _logger = Logger("FilesDB");
@@ -1324,7 +1328,7 @@ class FilesDB with SqlDbBase {
         await _writeLocalCaptureTimes(tx, rows);
         return rows;
       });
-      if (rows.isEmpty) return;
+      if (rows.length < _localCaptureTimeBackfillBatchSize) return;
       lastGeneratedID = rows.last[columnGeneratedID] as int;
     }
   }
@@ -1345,18 +1349,9 @@ class FilesDB with SqlDbBase {
   }
 
   int _localCaptureTimeForRow(Map<String, dynamic> row) {
-    PubMagicMetadata? metadata;
-    try {
-      metadata = PubMagicMetadata.fromEncodedJson(
-        row[columnPubMMdEncodedJson] as String? ?? '{}',
-      );
-    } catch (_) {
-      _logger.warning(
-        "Unreadable public metadata for file ${row[columnGeneratedID]}",
-      );
-    }
+    final dateTime = row[_pubDateTime];
     return _localCaptureTime(
-      metadata?.dateTime,
+      dateTime is String ? dateTime : null,
       row[columnCreationTime] as int,
     );
   }
