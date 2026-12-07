@@ -336,6 +336,31 @@ pub enum TwoFactorType {
     Passkey,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceChoice {
+    Friend,
+    SocialMedia,
+    Search,
+    AppStore,
+}
+
+impl SourceChoice {
+    pub fn value(self) -> &'static str {
+        match self {
+            Self::Friend => "A friend",
+            Self::SocialMedia => "Social media",
+            Self::Search => "Search",
+            Self::AppStore => "App store",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceUpdate {
+    Saved,
+    RetryLater,
+}
+
 #[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct TwoFactorRecoveryResponse {
