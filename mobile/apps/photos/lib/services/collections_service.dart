@@ -1601,9 +1601,10 @@ class CollectionsService {
 
   Future<List<Collection>> _fetchCollections(int sinceTime) async {
     try {
+      final current = authenticatedSession();
       final session = await authenticatedSessionWithPqKey().onError((e, s) {
         _logger.warning("Failed to get the PQ key", e, s);
-        return authenticatedSession();
+        return current;
       });
       final response = await collectionsGateway.getAll(
         sinceTime: sinceTime,

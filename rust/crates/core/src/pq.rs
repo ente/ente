@@ -94,8 +94,7 @@ pub fn seal(
             pq: None,
         },
         Some(key) => SealedCopies {
-            // TODO: From March 2027, send only the PQ copy here (`classical: None`). Apps
-            // that predate PQ copies then get Museum's "update the app" error for new shares.
+            // TODO: From March 2027, send only the PQ copy here (`classical: None`).
             classical: Some(classical()?),
             pq: Some(b64::encode(&hpke::seal(
                 secret,

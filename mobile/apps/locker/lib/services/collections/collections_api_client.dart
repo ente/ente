@@ -48,9 +48,10 @@ class CollectionApiClient {
 
   Future<List<Collection>> getCollections(int sinceTime) async {
     try {
+      final current = authenticatedSession();
       final session = await authenticatedSessionWithPqKey().onError((e, s) {
         _logger.warning("Failed to get the PQ key", e, s);
-        return authenticatedSession();
+        return current;
       });
       final response = await _enteDio.get(
         "/collections/v2",
@@ -567,14 +568,10 @@ class CollectionApiClient {
       },
     );
     final remote = response.data["collection"];
-    final updated = CollectionService.instance
-        .getFromCache(collection.id)!
-        .copyWith(
-          encryptedName: remote["encryptedName"],
-          nameDecryptionNonce: remote["nameDecryptionNonce"],
-        );
-    await _updateCollectionInDB(updated);
-    return updated;
+    return collection.copyWith(
+      encryptedName: remote["encryptedName"],
+      nameDecryptionNonce: remote["nameDecryptionNonce"],
+    );
   }
 
   Future<void> createShareUrl(

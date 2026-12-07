@@ -1,7 +1,8 @@
 use ente_accounts::{AccountsClient, AccountsClientConfig, AuthenticatedAccount, signup::Signup};
 use ente_core::{
-    crypto::{PublicKey, blob, sealed, secretbox, stream},
+    crypto::{blob, secretbox, stream},
     io::Md5Writer,
+    pq,
 };
 use ente_test_support::{HARDCODED_OTT, Museum, TestResult};
 use uuid::Uuid;
@@ -841,14 +842,20 @@ async fn exercise(origin: String) -> TestResult {
     )
     .await;
     let (bob_album, _) = create_album(&origin, &bob, "Bob's album", "album").await;
-    let shared_key = sealed::seal(
+    let bob_keys = &bob.key_attributes;
+    let pq_public_key = bob_keys
+        .pq_key_attributes
+        .as_ref()
+        .map(|k| k.public_key.as_str());
+    let shared_key = pq::seal(
         key.as_bytes(),
-        &PublicKey::try_from_slice(&bob.secrets.public_key).unwrap(),
-    )
-    .unwrap();
+        &pq::Recipient::new(&bob_keys.public_key, pq_public_key)?,
+        pq::COLLECTION_KEY,
+        &pq::aad(album),
+    )?;
     reqwest::Client::new().post(format!("{origin}/collections/share"))
         .header("x-auth-token", b64::encode_url_safe(&alice.secrets.token)).header("x-client-package", "io.ente.photos")
-        .json(&json!({"collectionID": album, "email": bob_email, "encryptedKey": b64::encode(&shared_key), "role": "VIEWER"}))
+        .json(&json!({"collectionID": album, "email": bob_email, "pqEncryptedKey": shared_key.pq, "role": "VIEWER"}))
         .send().await.unwrap().error_for_status().unwrap();
     set_album_metadata(
         &origin,
@@ -1094,6 +1101,10 @@ async fn exercise(origin: String) -> TestResult {
         "--album",
         "Monsoon 🌧",
     ]);
+    assert_eq!(
+        fs::read(shared_export.join("Monsoon 🌧/original.jpg"))?,
+        original
+    );
     let owned_record: Value = serde_json::from_slice(&fs::read(
         owned_export.join("Monsoon 🌧/metadata/original.jpg.json"),
     )?)?;
