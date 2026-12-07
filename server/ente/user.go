@@ -154,6 +154,11 @@ func (sk *SetUserAttributesRequest) Validate() error {
 	if err := ValidateBase64Length(keys.SecretKeyDecryptionNonce, 24); err != nil {
 		return err
 	}
+	if keys.PQKeyAttributes != nil {
+		if err := keys.PQKeyAttributes.Validate(); err != nil {
+			return err
+		}
+	}
 	return (SetRecoveryKeyRequest{
 		MasterKeyEncryptedWithRecoveryKey: keys.MasterKeyEncryptedWithRecoveryKey,
 		MasterKeyDecryptionNonce:          keys.MasterKeyDecryptionNonce,

@@ -3,6 +3,7 @@ import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import { apiURL } from "ente-base/origins";
 import {
     encryptBoxBytes,
+    ensureCollectionKeyShareable,
     generateKey,
     lockCollectionKey,
 } from "ente-locker-wasm";
@@ -78,6 +79,13 @@ export const renameCollection = async (
     }
 
     const collectionKey = await decryptCollectionKey(collectionRecord);
+    await ensureCollectionKeyShareable(
+        await ensureAuthenticatedSession(),
+        collectionID,
+        collectionKey,
+        collectionRecord.encryptedName,
+        collectionRecord.nameDecryptionNonce,
+    );
     const encryptedName = await encryptBoxBytes(
         new TextEncoder().encode(newName),
         collectionKey,

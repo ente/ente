@@ -101,8 +101,8 @@ class LockerLegacyApi implements LegacyApi {
     required String recoveryId,
     required int userId,
     required String newPassword,
-  }) => recovery.changePassword(
-    session: authenticatedSession(),
+  }) async => recovery.changePassword(
+    session: await authenticatedSessionWithPqKey(),
     recoveryId: recoveryId,
     userId: userId,
     newPassword: newPassword,

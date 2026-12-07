@@ -331,14 +331,12 @@ async fn shares_carry_classical_and_pq_copies(museum: &Museum) -> TestResult {
     };
 
     let old_device = session(&sharee)?;
-    let (first_device, second_device) = (session(&sharee)?, session(&sharee)?);
-    let (first, second) = tokio::join!(
-        request_pq_key(&first_device),
-        request_pq_key(&second_device)
-    );
-    let saved = first?.ok_or("Museum should store the PQ key")?;
-    assert_eq!(second?.as_ref(), Some(&saved));
-    assert!(first_device.accepts_pq() && second_device.accepts_pq());
+    let (first, second) = tokio::join!(request_pq_key(&old_device), request_pq_key(&old_device));
+    let mut updated = sharee.clone();
+    updated.key_attributes.pq_key_attributes = first?;
+    assert_eq!(second?, updated.key_attributes.pq_key_attributes);
+    let first_device = session(&updated)?;
+    assert!(first_device.accepts_pq());
 
     let looked_up: Value = owner_session
         .api
@@ -578,7 +576,7 @@ async fn shares_carry_classical_and_pq_copies(museum: &Museum) -> TestResult {
         client::diff(&old_device, old_device_cursor).await,
         Err(Error::Http(error)) if error.status_code() == Some(406)
     ));
-    request_pq_key(&old_device).await?;
+    let old_device = session(&updated)?;
     let after_update = client::diff(&old_device, old_device_cursor).await?;
     let march_view = after_update
         .collections

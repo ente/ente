@@ -161,14 +161,13 @@ const DeleteAccountDialogContents: React.FC<
 
             try {
                 setLoading(true);
-                const challenge = await getAccountDeleteChallenge(
-                    await ensureAuthenticatedSession(),
-                );
-
                 if (!(await onAuthenticateUser())) {
                     setLoading(false);
                     return;
                 }
+                const challenge = await getAccountDeleteChallenge(
+                    await ensureAuthenticatedSession(),
+                );
                 await deleteAccount(
                     await ensureAuthenticatedSession(),
                     challenge,

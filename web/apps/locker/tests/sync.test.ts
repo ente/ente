@@ -32,7 +32,7 @@ const { ensureAuthenticatedSession, openCollectionKey, decryptMetadataJSON } =
     }));
 vi.mock("../src/services/authenticated-session", () => ({
     ensureAuthenticatedSession,
-    ensureAuthenticatedSessionForSync: ensureAuthenticatedSession,
+    ensureAuthenticatedSessionWithPqKey: ensureAuthenticatedSession,
 }));
 vi.mock("ente-locker-wasm", () => ({
     openCollectionKey,

@@ -18,6 +18,12 @@ pub struct LegacyPair {
 }
 
 pub fn open_session(endpoint: &str, account: &TestAccount) -> Session {
+    let master_key = Key::try_from_slice(&account.master_key).unwrap();
+    let pq_secret_key = account
+        .key_attributes
+        .pq_key_attributes
+        .as_ref()
+        .map(|attributes| attributes.unlock(&master_key).unwrap());
     Session::new(
         ApiConfig {
             origin: endpoint.to_string(),
@@ -27,9 +33,10 @@ pub fn open_session(endpoint: &str, account: &TestAccount) -> Session {
             auth: Some(Auth::User(account.auth_token.clone())),
         },
         account.user_id,
-        Key::try_from_slice(&account.master_key).unwrap(),
+        master_key,
         Key::try_from_slice(&account.recovery_key).unwrap(),
         SecretKey::try_from_slice(&account.secret_key).unwrap(),
+        pq_secret_key,
     )
     .unwrap()
 }

@@ -536,7 +536,7 @@ class UserService {
   }
 
   Future<void> setAttributes(SignupKeys result) async {
-    await _withAccountsClient(
+    final keyAttributes = await _withAccountsClient(
       (client) => client.completeSignup(
         email: _config.getEmail()!,
         token: _config.getToken()!,
@@ -547,7 +547,7 @@ class UserService {
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);
     await _config.setKeyAttributes(
-      KeyAttributes.fromMap(result.keyAttributes.toMap()),
+      KeyAttributes.fromMap(keyAttributes.toMap()),
     );
   }
 

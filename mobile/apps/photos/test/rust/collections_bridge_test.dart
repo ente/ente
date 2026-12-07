@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/src/rust/frb_generated.dart';
+import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/collections.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/recovery.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/session.dart';
@@ -123,22 +124,18 @@ void main() {
       expect(() => open(session, 1, sealed), throwsA(isA<CollectionsError>()));
 
       final classicalID = ownVerificationId(session: session);
-      expect(acceptsPq(session: session), isFalse);
       final saved = (await requestPqKey(session: session))!;
-      expect(acceptsPq(session: session), isTrue);
-      expect(ownVerificationId(session: session), isNot(classicalID));
+      final relaunched = openTestSession(server.port, pqKeyAttributes: saved);
+      expect(acceptsPq(session: relaunched), isTrue);
+      expect(ownVerificationId(session: relaunched), isNot(classicalID));
       final pqCopy = SealedCollectionKey(
         pqEncryptedKey: sealCollectionKeyForSelf(
-          session: session,
+          session: relaunched,
           collectionId: 9,
           collectionKey: collectionKey,
         ).pqEncryptedKey!,
       );
-      expect(
-        () => open(openTestSession(server.port), 2, pqCopy),
-        throwsA(isA<CollectionsError>()),
-      );
-      final relaunched = openTestSession(server.port, pqKeyAttributes: saved);
+      expect(() => open(session, 2, pqCopy), throwsA(isA<CollectionsError>()));
       expect(open(relaunched, 2, pqCopy), collectionKey);
     },
     skip: library.isEmpty

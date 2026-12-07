@@ -118,6 +118,10 @@ pub fn open_session(input: Ts<OpenSessionInput>) -> Result<Session, Error> {
         &master_key,
         &PublicKey::try_from_slice(&b64::decode(&key_attributes.public_key)?)?,
     )?;
+    let pq_secret_key = key_attributes
+        .pq_key_attributes
+        .map(|attributes| attributes.unlock(&master_key))
+        .transpose()?;
     let session = InnerSession::new(
         ApiConfig {
             origin: base_url,
@@ -130,10 +134,8 @@ pub fn open_session(input: Ts<OpenSessionInput>) -> Result<Session, Error> {
         master_key,
         recovery_key,
         secret_key,
+        pq_secret_key,
     )?;
-    if let Some(attributes) = key_attributes.pq_key_attributes {
-        session.set_pq_secret_key(Some(attributes.unlock(&session.master_key)?));
-    }
     Ok(Session(Arc::new(session)))
 }
 

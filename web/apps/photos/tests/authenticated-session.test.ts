@@ -126,30 +126,64 @@ test("failed initialization leaves the collection service unbound and can be ret
     expect(openSession).toHaveBeenCalledTimes(2);
 });
 
-test("the PQ key a sync obtains is saved with the key attributes", async () => {
-    openSession.mockResolvedValue(mockSession());
+test("a session without the PQ key is replaced by one opened with it", async () => {
+    const [first, second, third] = [
+        mockSession(),
+        mockSession(),
+        mockSession(),
+    ];
+    const withPqKey = { ...mockSession(), acceptsPq: true };
+    openSession
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(second)
+        .mockResolvedValueOnce(third)
+        .mockResolvedValueOnce(withPqKey);
     const pqKeyAttributes = {
         publicKey: "pq-public-key",
         encryptedSecretKey: "pq-encrypted-secret-key",
         secretKeyDecryptionNonce: "pq-secret-key-nonce",
     };
 
-    await sessions.ensureAuthenticatedSessionForSync();
+    expect(await sessions.ensureAuthenticatedSessionWithPqKey()).toBe(first);
+    expect(await sessions.ensureAuthenticatedSessionWithPqKey()).toBe(first);
+    expect(requestPqKey).toHaveBeenCalledExactlyOnceWith(first);
+
+    sessions.clearAuthenticatedSession();
     requestPqKey.mockImplementationOnce(() => {
         sessions.clearAuthenticatedSession();
         return Promise.resolve(pqKeyAttributes);
     });
-    await expect(sessions.ensureAuthenticatedSessionForSync()).rejects.toThrow(
-        "Authenticated session was cleared",
-    );
+    await expect(
+        sessions.ensureAuthenticatedSessionWithPqKey(),
+    ).rejects.toThrow("Authenticated session was cleared");
     expect(saveKeyAttributes).not.toHaveBeenCalled();
 
-    requestPqKey.mockResolvedValueOnce(pqKeyAttributes);
-    await sessions.ensureAuthenticatedSessionForSync();
+    requestPqKey
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockImplementationOnce(() => {
+            savedAuthToken.mockResolvedValue("new-token");
+            return Promise.resolve(pqKeyAttributes);
+        });
+    await expect(
+        sessions.ensureAuthenticatedSessionWithPqKey(),
+    ).rejects.toThrow("offline");
+    expect(await sessions.ensureAuthenticatedSessionWithPqKey()).toBe(
+        withPqKey,
+    );
     expect(saveKeyAttributes).toHaveBeenCalledExactlyOnceWith({
         ...keyAttributes,
         pqKeyAttributes,
     });
+    expect(openSession).toHaveBeenLastCalledWith(
+        expect.objectContaining({ authToken: "new-token" }),
+    );
+    expect(bindCollectionSession).toHaveBeenLastCalledWith(withPqKey);
+    expect(third.free).not.toHaveBeenCalled();
+    expect(await sessions.ensureAuthenticatedSession()).toBe(withPqKey);
+    expect(await sessions.ensureAuthenticatedSessionWithPqKey()).toBe(
+        withPqKey,
+    );
+    expect(requestPqKey).toHaveBeenCalledTimes(4);
 });
 
 test.each(["account", "origin"])(

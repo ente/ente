@@ -45,9 +45,11 @@ async fn run(museum: &Museum) -> TestResult {
         .await?
         .finish(&client)
         .await?;
-    let pq_key = request_pq_key(&account_session(endpoint, &created)?)
-        .await?
-        .ok_or("Museum should store the PQ key")?;
+    let pq_key = created
+        .key_attributes
+        .pq_key_attributes
+        .clone()
+        .ok_or("Museum should store the PQ key at sign-up")?;
     let setup = TwoFactorSetup::start(
         &client,
         &created.secrets.master_key,
@@ -282,9 +284,10 @@ async fn run(museum: &Museum) -> TestResult {
             .await?
             .is_passkey_recovery_enabled
     );
-    let session = account_session(endpoint, &recovered)?;
+    let session = account_session(endpoint, &recovered, None)?;
     ente_accounts::deletion::get_delete_challenge(&session).await?;
-    assert_eq!(request_pq_key(&session).await?, Some(pq_key));
+    assert_eq!(request_pq_key(&session).await?.as_ref(), Some(&pq_key));
+    let session = account_session(endpoint, &recovered, Some(&pq_key))?;
     let served: serde_json::Value = session
         .api
         .get("/users/delete-challenge")
@@ -305,7 +308,10 @@ async fn run(museum: &Museum) -> TestResult {
 fn account_session(
     endpoint: &str,
     account: &AuthenticatedAccount,
+    pq_key: Option<&ente_core::pq::KeyAttributes>,
 ) -> TestResult<ente_core::Session> {
+    let master_key = ente_core::crypto::Key::try_from_slice(&account.secrets.master_key)?;
+    let pq_secret_key = pq_key.map(|key| key.unlock(&master_key)).transpose()?;
     Ok(ente_core::Session::new(
         ente_core::http::ApiConfig {
             auth: Some(ente_core::http::Auth::User(b64::encode_url_safe(
@@ -315,9 +321,10 @@ fn account_session(
             ..ente_core::http::ApiConfig::new(endpoint.to_string())
         },
         account.user_id,
-        ente_core::crypto::Key::try_from_slice(&account.secrets.master_key)?,
+        master_key,
         ente_core::crypto::Key::try_from_slice(&hex::decode(&account.recovery_key)?)?,
         ente_core::crypto::SecretKey::try_from_slice(&account.secrets.secret_key)?,
+        pq_secret_key,
     )?)
 }
 
@@ -501,6 +508,7 @@ fn fixture_session(endpoint: &str, account: &TestAccount) -> TestResult<ente_cor
         ente_core::crypto::Key::try_from_slice(&account.master_key)?,
         ente_core::crypto::Key::try_from_slice(&account.recovery_key)?,
         ente_core::crypto::SecretKey::try_from_slice(&account.secret_key)?,
+        None,
     )?)
 }
 

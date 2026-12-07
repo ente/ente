@@ -997,6 +997,7 @@ export const renameCollection = async (
     collection: Collection,
     newName: string,
 ) => {
+    await ensureCollectionKeyShareable(collection);
     // Named quick links become regular collections.
     if (collection.magicMetadata?.data.subType == CollectionSubType.quicklink) {
         await updateCollectionPrivateMagicMetadata(collection, {

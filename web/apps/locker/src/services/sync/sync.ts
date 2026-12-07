@@ -5,7 +5,7 @@ import { apiURL } from "ente-base/origins";
 import type { Session } from "ente-locker-wasm";
 import {
     ensureAuthenticatedSession,
-    ensureAuthenticatedSessionForSync,
+    ensureAuthenticatedSessionWithPqKey,
 } from "../authenticated-session";
 import {
     type EncryptedCollectionRecord,
@@ -228,7 +228,12 @@ export const loadPersistedLockerState =
     };
 
 export const syncLockerState = async (): Promise<LockerHydratedState> => {
-    const session = await ensureAuthenticatedSessionForSync();
+    const session = await ensureAuthenticatedSessionWithPqKey().catch(
+        (e: unknown) => {
+            log.warn("Failed to get the PQ key", e);
+            return ensureAuthenticatedSession();
+        },
+    );
     const snapshot = await loadLockerSnapshotFromDB();
     const collectionChanges = await fetchEncryptedCollections(
         session,

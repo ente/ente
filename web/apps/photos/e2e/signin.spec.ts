@@ -7,17 +7,7 @@ test("signs in on another device with the PQ token", async ({
     baseURL,
 }) => {
     const account = createAccount();
-    const pqKey = page.waitForResponse(
-        (response) =>
-            new URL(response.url()).pathname === "/users/pq-key" &&
-            response.ok(),
-        { timeout: 0 },
-    );
     await signUp(page, account);
-    await page
-        .getByRole("button", { name: "Continue with 10 GB plan" })
-        .click();
-    await pqKey;
 
     const second = await browser.newPage({ baseURL });
     await second.goto("/login");

@@ -221,7 +221,7 @@ class _RecoverOthersAccountState extends State<RecoverOthersAccount> {
     await dialog.show();
     try {
       await legacy.changePassword(
-        session: authenticatedSession(),
+        session: await authenticatedSessionWithPqKey(),
         recoveryId: widget.session.id,
         userId: widget.session.user.id,
         newPassword: _passwordController1.text,

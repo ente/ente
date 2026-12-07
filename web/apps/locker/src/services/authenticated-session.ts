@@ -11,5 +11,5 @@ const sessions = createAuthenticatedSessionCache(
 
 export const openAuthenticatedSession = sessions.open;
 export const ensureAuthenticatedSession = sessions.ensure;
-export const ensureAuthenticatedSessionForSync = sessions.ensureForSync;
+export const ensureAuthenticatedSessionWithPqKey = sessions.ensureWithPqKey;
 export const clearAuthenticatedSession = sessions.clear;

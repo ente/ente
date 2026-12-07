@@ -162,7 +162,7 @@ test("Photos seals an album key only when it opens the album's name", async () =
     }
 });
 
-test("Photos gets its PQ key once and reopens it from the key attributes", async () => {
+test("Photos gets its PQ key and reopens with it from the key attributes", async () => {
     const masterKey = await generateKey();
     const input = await sessionKeyAttributes(masterKey);
     const open = (
@@ -185,21 +185,22 @@ test("Photos gets its PQ key once and reopens it from the key attributes", async
             ? Response.json(await request.json())
             : new Response(null, { status: 404 });
     });
-    const beforeMuseumUpdate = await open();
     const session = await open();
     let relaunched: Awaited<ReturnType<typeof open>> | undefined;
     try {
-        expect(await photos.requestPqKey(beforeMuseumUpdate)).toBeUndefined();
+        expect(await photos.requestPqKey(session)).toBeUndefined();
         museumHasPqKeys = true;
-        expect(await photos.requestPqKey(beforeMuseumUpdate)).toBeUndefined();
-        expect(beforeMuseumUpdate.acceptsPq).toBe(false);
         const saved = await photos.requestPqKey(session);
-        expect(session.acceptsPq).toBe(true);
 
         vi.unstubAllGlobals();
         relaunched = await open(saved);
+        expect(relaunched.acceptsPq).toBe(true);
         const key = await generateKey();
-        const sealed = await photos.sealCollectionKeyForSelf(session, 9, key);
+        const sealed = await photos.sealCollectionKeyForSelf(
+            relaunched,
+            9,
+            key,
+        );
         expect(sealed.encryptedKey).toBeDefined();
         expect(
             await photos.openCollectionKey(relaunched, {
@@ -209,7 +210,6 @@ test("Photos gets its PQ key once and reopens it from the key attributes", async
             }),
         ).toBe(key);
     } finally {
-        beforeMuseumUpdate.free();
         session.free();
         relaunched?.free();
     }

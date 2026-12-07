@@ -1021,6 +1021,7 @@ mod tests {
             ente_core::crypto::Key::generate(),
             ente_core::crypto::Key::generate(),
             ente_core::crypto::SecretKey::generate(),
+            None,
         )
         .unwrap();
         let options = Options {

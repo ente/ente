@@ -82,9 +82,13 @@ async fn upload_info_item(
 }
 
 async fn file_link_secrets(endpoint: &str, owner: &account_fixture::TestAccount) -> TestResult {
-    let session = || owner.session_for_app(endpoint, "io.ente.locker", "ente-locker-e2e");
-    let old_app = session()?;
-    let updated_app = session()?;
+    let session = |account: &account_fixture::TestAccount| {
+        account.session_for_app(endpoint, "io.ente.locker", "ente-locker-e2e")
+    };
+    let old_app = session(owner)?;
+    let mut updated = owner.clone();
+    updated.key_attributes.pq_key_attributes = request_pq_key(&old_app).await?;
+    let updated_app = session(&updated)?;
     let (vault, vault_key) = photos_fixture::create_album(&old_app, "Links").await?;
 
     for (sender, served_to_updated_app) in [
@@ -139,7 +143,6 @@ async fn file_link_secrets(endpoint: &str, owner: &account_fixture::TestAccount)
                 served,
                 fragment.get_or_insert(secret),
             )?;
-            request_pq_key(&updated_app).await?;
         }
         let fragment = fragment.ok_or("missing link secret")?;
 

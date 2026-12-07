@@ -3,7 +3,7 @@ import { apiURL } from "ente-base/origins";
 import { openFileLinkSecret, prepareFileLink } from "ente-locker-wasm";
 import { nullToUndefined } from "ente-utils/transform";
 import { z } from "zod";
-import { ensureAuthenticatedSession } from "./authenticated-session";
+import { ensureAuthenticatedSessionWithPqKey } from "./authenticated-session";
 import { getEncryptedFileRecord } from "./locker-cache";
 import { decryptFileKeyForRecord } from "./sync/decrypt";
 
@@ -49,7 +49,7 @@ export const getOrCreateLockerFileShareLink = async (
     }
 
     const fileKey = await decryptFileKeyForRecord(fileRecord);
-    const session = await ensureAuthenticatedSession();
+    const session = await ensureAuthenticatedSessionWithPqKey();
     const payload = await prepareFileLink(session, fileID, fileKey);
 
     const res = await fetch(

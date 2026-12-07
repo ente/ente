@@ -19,7 +19,7 @@ class LinksService {
 
   Future<ShareableLink> getOrCreateLink(EnteFile file) async {
     final fileKey = await CollectionService.instance.getFileKey(file);
-    final session = authenticatedSession();
+    final session = await authenticatedSessionWithPqKey();
     final fileID = file.uploadedFileID!;
     final secretPayload = await prepareFileLink(
       session: session,

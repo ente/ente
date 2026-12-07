@@ -8,17 +8,10 @@ test("shares an album with a PQ copy of its key", async ({
 }) => {
     const sharee = createAccount();
     const shareePage = await browser.newPage({ baseURL });
-    const pqKey = shareePage.waitForResponse(
-        (response) =>
-            new URL(response.url()).pathname === "/users/pq-key" &&
-            response.ok(),
-        { timeout: 0 },
-    );
     await signUp(shareePage, sharee);
     await shareePage
         .getByRole("button", { name: "Continue with 10 GB plan" })
         .click();
-    await pqKey;
 
     await signUp(page, createAccount());
     await page

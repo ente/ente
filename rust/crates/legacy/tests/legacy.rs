@@ -341,11 +341,10 @@ async fn run_legacy_new_phone_stage(endpoint: &str, added_with_pq_key: bool) {
     .await
     .unwrap();
 
-    let new_phone = legacy::open_session(endpoint, &trusted);
-    ente_accounts::pq::request_pq_key(&new_phone)
-        .await
-        .unwrap()
-        .expect("Museum should return the PQ key");
+    let mut updated = trusted.clone();
+    updated.key_attributes.pq_key_attributes =
+        ente_accounts::pq::request_pq_key(&old_phone).await.unwrap();
+    let new_phone = legacy::open_session(endpoint, &updated);
     ente_legacy::start_recovery(&new_phone, owner.user_id, trusted.user_id)
         .await
         .unwrap();

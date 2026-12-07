@@ -100,20 +100,18 @@ mod tests {
 
     #[test]
     fn prepares_and_opens_file_link_secrets() {
-        let session = Session::new(
-            ApiConfig {
-                origin: "http://localhost".into(),
-                client_package: None,
-                client_version: None,
-                user_agent: None,
-                auth: None,
-            },
-            1,
-            Key::generate(),
-            Key::generate(),
-            SecretKey::generate(),
-        )
-        .unwrap();
+        let new_session = |pq_secret_key| {
+            Session::new(
+                ApiConfig::new("http://localhost".into()),
+                1,
+                Key::generate(),
+                Key::generate(),
+                SecretKey::generate(),
+                pq_secret_key,
+            )
+            .unwrap()
+        };
+        let session = new_session(None);
         let file_key = Key::generate();
 
         let (fragment, payload) = prepare_file_link_payload(&file_key).unwrap();
@@ -150,9 +148,9 @@ mod tests {
             sealed_plaintext,
             b64::encode(fragment.as_bytes()).as_bytes()
         );
-        let open = |file_id, classical: Option<&str>, pq: Option<&str>| {
+        let open = |session, file_id, classical: Option<&str>, pq: Option<&str>| {
             open_file_link_secret(
-                &session,
+                session,
                 file_id,
                 pq::SealedCopy {
                     classical,
@@ -162,14 +160,17 @@ mod tests {
             )
         };
         assert_eq!(
-            open(7, classical.classical.as_deref(), None).unwrap(),
+            open(&session, 7, classical.classical.as_deref(), None).unwrap(),
             fragment
         );
 
-        session.set_pq_secret_key(Some(hpke::SecretKey::generate()));
+        let session = new_session(Some(hpke::SecretKey::generate()));
         let both = seal_file_link_secret(&session, 7, &fragment).unwrap();
         assert!(both.classical.is_some());
-        assert_eq!(open(7, None, both.pq.as_deref()).unwrap(), fragment);
-        assert!(open(8, None, both.pq.as_deref()).is_err());
+        assert_eq!(
+            open(&session, 7, None, both.pq.as_deref()).unwrap(),
+            fragment
+        );
+        assert!(open(&session, 8, None, both.pq.as_deref()).is_err());
     }
 }

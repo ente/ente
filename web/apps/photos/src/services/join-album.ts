@@ -10,7 +10,7 @@ import {
     sealCollectionKeyForSelf,
     type SealedCollectionKey,
 } from "ente-photos-wasm";
-import { ensureAuthenticatedSessionForSync } from "./authenticated-session";
+import { ensureAuthenticatedSessionWithPqKey } from "./authenticated-session";
 
 // libsodium secretbox keys are 32 bytes.
 const collectionKeyBytes = 32;
@@ -58,7 +58,7 @@ export const processPendingAlbumJoin = async (): Promise<number | null> => {
         }
 
         const sealedKey = await sealCollectionKeyForSelf(
-            await ensureAuthenticatedSessionForSync(),
+            await ensureAuthenticatedSessionWithPqKey(),
             collectionID,
             context.collectionKey,
         );

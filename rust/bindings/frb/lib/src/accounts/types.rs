@@ -174,7 +174,7 @@ impl AccountsClient {
         token: String,
         key_attributes: KeyAttributes,
         srp: SrpSetup,
-    ) -> Result<(), AccountsError> {
+    ) -> Result<KeyAttributes, AccountsError> {
         let client = self.0.with_auth_token(token);
         let srp_user_id = srp
             .srp_user_id
@@ -188,7 +188,7 @@ impl AccountsClient {
             &srp.into_core(),
         )
         .await
-        .map(|_| ())
+        .map(|(_, key_attributes)| key_attributes)
         .map_err(Into::into)
     }
 

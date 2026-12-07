@@ -186,7 +186,7 @@ mod tests {
         http::ApiConfig,
     };
 
-    fn session() -> Session {
+    fn session(pq_secret_key: Option<hpke::SecretKey>) -> Session {
         Session::new(
             ApiConfig {
                 origin: "http://localhost".into(),
@@ -199,6 +199,7 @@ mod tests {
             Key::generate(),
             Key::generate(),
             SecretKey::generate(),
+            pq_secret_key,
         )
         .unwrap()
     }
@@ -213,7 +214,7 @@ mod tests {
 
     #[test]
     fn opens_owned_and_shared_collection_keys() {
-        let session = session();
+        let session = session(None);
 
         let owned_key = Key::generate();
         let locked = lock_collection_key(&session, &owned_key).unwrap();
@@ -269,7 +270,7 @@ mod tests {
             shared_key
         );
 
-        session.set_pq_secret_key(Some(hpke::SecretKey::generate()));
+        let session = self::session(Some(hpke::SecretKey::generate()));
         let copies = seal_collection_key(&session, collection, &session.recipient()).unwrap();
         assert!(copies.classical.is_some());
         assert_eq!(
@@ -297,7 +298,7 @@ mod tests {
 
     #[test]
     fn seals_only_a_key_that_opens_the_album_name() {
-        let session = session();
+        let session = session(None);
         let recipient = session.recipient();
         let key = Key::generate();
         let (name, nonce) = encrypted_name("Trip".as_bytes(), &key);

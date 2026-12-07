@@ -132,6 +132,21 @@ export const decryptMetadataJSON = async (
     return JSON.parse(new TextDecoder().decode(plaintext));
 };
 
+export const ensureCollectionKeyShareable = async (
+    session: Session,
+    collectionID: number,
+    collectionKey: string,
+    encryptedName: string | undefined,
+    nameDecryptionNonce: string | undefined,
+) =>
+    (await wasm()).collectionsEnsureKeyShareable(
+        session,
+        BigInt(collectionID),
+        collectionKey,
+        encryptedName,
+        nameDecryptionNonce,
+    );
+
 export const sealCollectionKey = async (
     session: Session,
     collectionID: number,

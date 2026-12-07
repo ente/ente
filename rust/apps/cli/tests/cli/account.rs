@@ -182,11 +182,11 @@ async fn creation_retry_preserves_keys_and_recovers_after_an_accepted_upload() {
     assert_eq!(home.read_encrypted_vault(), bytes);
     empty.remove_async().await;
     upload.remove_async().await;
+    let mut stored = signup["keys"]["attributes"].clone();
+    assert!(stored["pqKeyAttributes"].take().is_object());
     server
         .mock("GET", "/users/session-validity/v2")
-        .with_body(
-            json!({"hasSetKeys": true, "keyAttributes": signup["keys"]["attributes"]}).to_string(),
-        )
+        .with_body(json!({"hasSetKeys": true, "keyAttributes": stored}).to_string())
         .create_async()
         .await;
     server
@@ -266,7 +266,7 @@ async fn creation_retry_preserves_keys_and_recovers_after_an_accepted_upload() {
         .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(json!({"ott": "654321"})))
         .with_body(
-            json!({"id": 42, "keyAttributes": signup["keys"]["attributes"],
+            json!({"id": 42, "keyAttributes": stored,
                 "token": b64::encode_url_safe(b"recovered")})
             .to_string(),
         )
@@ -645,12 +645,9 @@ fn creation_enrollment_and_login_across_processes() -> ente_test_support::TestRe
             home.json(&["account", "recovery-key"]),
             second.json(&["account", "recovery-key", "--account", "personal"])
         );
-        let classical = home.json(&["account", "verification-id", "--offline"]);
-        home.json(&["account", "email-mfa", "status"]);
-        let id = home.json(&["account", "verification-id", "--offline"]);
-        assert_ne!(id, classical);
+        assert!(home.read_vault()["accounts"][0]["identity"]["pq_key_attributes"].is_object());
         assert_eq!(
-            id,
+            home.json(&["account", "verification-id", "--offline"]),
             second.json(&["account", "verification-id", "--account", "personal"])
         );
         assert_eq!(
@@ -1268,6 +1265,17 @@ fn verification_id_fails_when_the_login_has_ended() {
     assert!(failure(&output).contains("this login has ended"));
     assert!(output.stdout.is_empty());
     ended.assert();
+    ended.remove();
+
+    let classical = home.json(&["account", "verification-id", "--offline"]);
+    let stored = server
+        .mock("PUT", "/users/pq-key")
+        .with_body_from_request(|request| request.body().unwrap().clone())
+        .create();
+    let id = home.json(&["account", "verification-id"]);
+    assert_ne!(id, classical);
+    assert_eq!(id, home.json(&["account", "verification-id", "--offline"]));
+    stored.assert();
 }
 
 #[test]

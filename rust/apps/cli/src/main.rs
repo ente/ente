@@ -226,10 +226,6 @@ async fn account_command(command: AccountCommand, options: &Options) -> Result<(
                 .next()
                 .context("account has no saved session")?;
             let session = api::session(account, app, !options.offline).await?;
-            ensure!(
-                options.offline || session.pq_is_settled(),
-                "this login has ended; log in again"
-            );
             let id = ente_accounts::pq::own_verification_id(&session)?;
             if options.json {
                 output::json(&json!({"verificationId": id}))

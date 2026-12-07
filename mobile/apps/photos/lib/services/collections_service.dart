@@ -1326,13 +1326,14 @@ class CollectionsService {
 
   Future<void> rename(Collection collection, String newName) async {
     try {
+      final collectionKey = _shareableCollectionKey(collection.id);
       // Renaming a quick-share album makes it a regular album.
       if (collection.isQuickLinkCollection()) {
         await updateMagicMetadata(collection, {"subType": 0});
       }
       final encryptedName = CryptoUtil.encryptSync(
         utf8.encode(newName),
-        getCollectionKey(collection.id),
+        collectionKey,
       );
       await collectionsGateway.renameCollection(
         collectionID: collection.id,
@@ -1600,7 +1601,10 @@ class CollectionsService {
 
   Future<List<Collection>> _fetchCollections(int sinceTime) async {
     try {
-      final session = await authenticatedSessionForSync();
+      final session = await authenticatedSessionWithPqKey().onError((e, s) {
+        _logger.warning("Failed to get the PQ key", e, s);
+        return authenticatedSession();
+      });
       final response = await collectionsGateway.getAll(
         sinceTime: sinceTime,
         source: AppLifecycleService.instance.isForeground ? "fg" : "bg",
@@ -1862,7 +1866,7 @@ class CollectionsService {
     }
     final collectionKey = getPublicCollectionKey(collectionID);
     final sealedKey = sealCollectionKeyForSelf(
-      session: await authenticatedSessionForSync(),
+      session: await authenticatedSessionWithPqKey(),
       collectionId: collectionID,
       collectionKey: collectionKey,
     );
@@ -1990,7 +1994,7 @@ class CollectionsService {
       _logger.info('fetching collectionByID $collectionID');
       final collectionData = await collectionsGateway.getCollection(
         collectionID,
-        pq: acceptsPq(session: authenticatedSession()),
+        pq: acceptsPq(session: await authenticatedSessionWithPqKey()),
       );
       final collection = await _fromRemoteCollection(collectionData);
       await _db.insert(List.from([collection]));

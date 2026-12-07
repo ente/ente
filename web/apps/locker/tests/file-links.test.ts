@@ -20,7 +20,7 @@ vi.mock("../src/services/sync/decrypt", () => ({
     decryptFileKeyForRecord: decryptKey,
 }));
 vi.mock("../src/services/authenticated-session", () => ({
-    ensureAuthenticatedSession: session,
+    ensureAuthenticatedSessionWithPqKey: session,
 }));
 vi.mock("ente-locker-wasm", () => ({
     prepareFileLink: prepare,

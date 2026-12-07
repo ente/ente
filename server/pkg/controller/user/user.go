@@ -190,6 +190,9 @@ func (c *UserController) SetAttributes(userID int64, request ente.SetUserAttribu
 			CryptoPwhashOpsLimitInteractive, CryptoPwhashMemLimitInteractive)
 		return stacktrace.Propagate(ente.ErrBadRequest, "mem or ops limit should be > 0")
 	}
+	if pq := request.KeyAttributes.PQKeyAttributes; pq != nil && crypto.ValidatePQPublicKey(pq.PublicKey) != nil {
+		return stacktrace.Propagate(ente.NewBadRequestWithMessage("invalid PQ public key"), "")
+	}
 	err = c.UserRepo.SetKeyAttributes(userID, request.KeyAttributes)
 	if err != nil {
 		return stacktrace.Propagate(err, "")

@@ -130,7 +130,9 @@ class _VerifyIdentitySheetContentState
 
   Future<String> _getVerificationID() async {
     if (widget.self) {
-      return recovery.ownVerificationId(session: authenticatedSession());
+      return recovery.ownVerificationId(
+        session: await authenticatedSessionWithPqKey(),
+      );
     }
     final lookup = widget.lookupPublicKey ?? UserService.instance.getPublicKey;
     final keys = await lookup(widget.email);

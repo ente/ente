@@ -48,7 +48,10 @@ class CollectionApiClient {
 
   Future<List<Collection>> getCollections(int sinceTime) async {
     try {
-      final session = await authenticatedSessionForSync();
+      final session = await authenticatedSessionWithPqKey().onError((e, s) {
+        _logger.warning("Failed to get the PQ key", e, s);
+        return authenticatedSession();
+      });
       final response = await _enteDio.get(
         "/collections/v2",
         queryParameters: {
@@ -210,7 +213,8 @@ class CollectionApiClient {
   }
 
   Future<void> rename(Collection collection, String newName) async {
-    final collectionKey = CryptoHelper.instance.getCollectionKey(collection);
+    final collectionKey = await CollectionService.instance
+        .shareableCollectionKey(collection.id);
     final encryptedName = CryptoUtil.encryptSync(
       utf8.encode(newName),
       collectionKey,
@@ -558,14 +562,17 @@ class CollectionApiClient {
     final response = await _enteDio.get(
       "/collections/${collection.id}",
       queryParameters: {
-        if (acceptsPq(session: authenticatedSession())) "pq": true,
+        if (acceptsPq(session: await authenticatedSessionWithPqKey()))
+          "pq": true,
       },
     );
     final remote = response.data["collection"];
-    final updated = collection.copyWith(
-      encryptedName: remote["encryptedName"],
-      nameDecryptionNonce: remote["nameDecryptionNonce"],
-    );
+    final updated = CollectionService.instance
+        .getFromCache(collection.id)!
+        .copyWith(
+          encryptedName: remote["encryptedName"],
+          nameDecryptionNonce: remote["nameDecryptionNonce"],
+        );
     await _updateCollectionInDB(updated);
     return updated;
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:ente_base/models/database.dart';
@@ -60,7 +61,7 @@ abstract class BaseConfiguration {
 
   String verificationId(String publicKey, {String? pqPublicKey});
 
-  String ownVerificationId();
+  FutureOr<String> ownVerificationId();
 
   Future<void> init(List<EnteBaseDatabase> dbs) async {
     _databases = dbs;

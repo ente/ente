@@ -138,7 +138,7 @@ impl Signup {
             .as_ref()
             .ok_or_else(|| Error::InvalidInput("Prepare signup keys first".into()))?;
         self.authorize(client);
-        complete_signup(
+        let (_, key_attributes) = complete_signup(
             client,
             &self.email,
             &keys.attributes,
@@ -152,7 +152,7 @@ impl Signup {
         .await?;
         Ok(AuthenticatedAccount {
             user_id: self.user_id,
-            key_attributes: keys.attributes.clone(),
+            key_attributes,
             secrets: AccountSecrets {
                 token: self.token.clone(),
                 master_key: keys.master_key.clone(),
@@ -173,16 +173,21 @@ pub async fn complete_signup(
     key_attributes: &KeyAttributes,
     srp_user_id: Uuid,
     srp: &GeneratedSrpSetup,
-) -> Result<SrpAttributes> {
-    let remote = client.get_session_validity().await?;
-    match (remote.has_set_keys, remote.key_attributes) {
-        (false, None) => {
-            client
-                .set_user_key_attributes(key_attributes.clone())
-                .await?
-        }
-        (true, Some(attributes)) if attributes == *key_attributes => {}
-        _ => return Err(Error::AccountAlreadyExists),
+) -> Result<(SrpAttributes, KeyAttributes)> {
+    let mut remote = client.get_session_validity().await?;
+    if !remote.has_set_keys {
+        client
+            .set_user_key_attributes(key_attributes.clone())
+            .await?;
+        remote = client.get_session_validity().await?;
+    }
+    let stored = remote.key_attributes.ok_or(Error::AccountAlreadyExists)?;
+    let mut ours = key_attributes.clone();
+    if stored.pq_key_attributes.is_none() {
+        ours.pq_key_attributes = None;
+    }
+    if stored != ours {
+        return Err(Error::AccountAlreadyExists);
     }
     if let Err(error) = setup_srp(client, srp_user_id, srp).await
         && !matches!(&error, Error::Http(error) if error.status_code() == Some(400))
@@ -191,7 +196,7 @@ pub async fn complete_signup(
     }
     let remote = client.get_srp_attributes(email).await?;
     remote.validate_setup(srp_user_id, &srp.srp_salt, key_attributes, "signup")?;
-    Ok(remote)
+    Ok((remote, stored))
 }
 
 pub async fn setup_srp(
