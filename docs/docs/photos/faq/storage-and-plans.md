@@ -799,7 +799,7 @@ For a subscription purchased directly from Ente, open `Settings > Storage/Subscr
 
 For a subscription billed through an app store, cancel renewal in that store's subscription settings. Check the end date shown by the store; cancelling renewal does not necessarily end the current paid period immediately.
 
-If you want to switch from Apple to direct billing, follow the [payment-provider transition steps](#update-payment).
+If you want to switch from Apple to direct billing, follow the [payment-provider transition steps](#apple-direct-billing).
 
 Cancelling renewal does not delete your Ente account. Your paid plan continues until its expiry date. See [What happens when my subscription expires?](#subscription-expires) for what happens next. If you want to keep your photos, export them promptly and before any deletion date in a warning email.
 
