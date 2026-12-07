@@ -61,10 +61,7 @@ class _DeviceLimitPickerPageState extends State<DeviceLimitPickerPage> {
                   if (isFree)
                     TextButton.icon(
                       iconAlignment: IconAlignment.end,
-                      onPressed: () => launchUrl(
-                        Uri.https("ente.com"),
-                        mode: LaunchMode.externalApplication,
-                      ),
+                      onPressed: _openPlans,
                       icon: HugeIcon(
                         icon: HugeIcons.strokeRoundedArrowUpRight01,
                         color: colors.primary,
@@ -100,6 +97,13 @@ class _DeviceLimitPickerPageState extends State<DeviceLimitPickerPage> {
     );
   }
 
+  Future<void> _openPlans() async {
+    await launchUrl(
+      Uri.https("ente.com"),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
   Widget _menuItemForPicker(int deviceLimit, bool isFree) {
     final l10n = context.strings;
     final colors = context.componentColors;
@@ -130,6 +134,16 @@ class _DeviceLimitPickerPageState extends State<DeviceLimitPickerPage> {
           });
           if (mounted) {
             setState(() => _currentLimit = deviceLimit);
+          }
+        } on SharingNotPermittedForFreeAccountsError {
+          if (mounted) {
+            await showErrorBottomSheetComponent<void>(
+              context: context,
+              title: l10n.sorry,
+              message: l10n.linkDeviceLimitRenewPlan,
+              actionLabel: l10n.renewSubscription,
+              onActionTap: _openPlans,
+            );
           }
         } on LinkEditNotAllowedError {
           if (mounted) {

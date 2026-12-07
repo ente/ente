@@ -603,7 +603,12 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
       }
     } catch (e) {
       await dialog?.hide();
-      if (e is LinkEditNotAllowedError) {
+      if (e is SharingNotPermittedForFreeAccountsError &&
+          prop.containsKey('deviceLimit')) {
+        if (context.mounted) {
+          await _showLinkSubscriptionDialog(context, renew: true);
+        }
+      } else if (e is LinkEditNotAllowedError) {
         if (context.mounted) {
           if (prop.containsKey('deviceLimit')) {
             showShortToast(
@@ -611,7 +616,7 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
               context.strings.linkDeviceLimitPaidPlanRequired,
             );
           } else {
-            await _showLinkEditNotAllowedDialog(context);
+            await _showLinkSubscriptionDialog(context);
           }
         }
       } else {
@@ -623,25 +628,31 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
     }
   }
 
-  Future<void> _showLinkEditNotAllowedDialog(BuildContext context) async {
+  Future<void> _showLinkSubscriptionDialog(
+    BuildContext context, {
+    bool renew = false,
+  }) async {
+    final l10n = context.strings;
     final buttonResult = await showDialogWidget(
       context: context,
-      title: context.strings.sorry,
-      body: context.strings.subscribeToChangeLinkSetting,
+      title: l10n.sorry,
+      body: renew
+          ? l10n.linkDeviceLimitRenewPlan
+          : l10n.subscribeToChangeLinkSetting,
       buttons: [
         ButtonWidget(
           buttonType: ButtonType.primary,
           isInAlert: true,
           shouldStickToDarkTheme: true,
           buttonAction: ButtonAction.first,
-          labelText: context.strings.subscribe,
+          labelText: renew ? l10n.renewSubscription : l10n.subscribe,
         ),
         ButtonWidget(
           buttonType: ButtonType.secondary,
           buttonAction: ButtonAction.cancel,
           isInAlert: true,
           shouldStickToDarkTheme: true,
-          labelText: context.strings.ok,
+          labelText: l10n.ok,
         ),
       ],
     );

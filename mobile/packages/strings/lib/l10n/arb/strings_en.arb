@@ -2521,6 +2521,7 @@
   "linkDeviceLimit": "Device limit",
   "linkDeviceLimitFreePlan": "Your free plan supports up to 10 devices per link.",
   "linkDeviceLimitPaidPlanRequired": "Needs a paid Ente Photos plan",
+  "linkDeviceLimitRenewPlan": "Renew your Ente Photos plan to change this device limit.",
   "linkDeviceLimitUpgrade": "Unlock paid features with any {plan}",
   "@linkDeviceLimitUpgrade": {
     "placeholders": {
