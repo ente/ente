@@ -606,7 +606,7 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
       if (e is SharingNotPermittedForFreeAccountsError &&
           prop.containsKey('deviceLimit')) {
         if (context.mounted) {
-          await _showLinkSubscriptionDialog(context, renew: true);
+          await _showDeviceLimitRenewalSheet(context);
         }
       } else if (e is LinkEditNotAllowedError) {
         if (context.mounted) {
@@ -616,7 +616,7 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
               context.strings.linkDeviceLimitPaidPlanRequired,
             );
           } else {
-            await _showLinkSubscriptionDialog(context);
+            await _showLinkEditNotAllowedDialog(context);
           }
         }
       } else {
@@ -628,31 +628,39 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
     }
   }
 
-  Future<void> _showLinkSubscriptionDialog(
-    BuildContext context, {
-    bool renew = false,
-  }) async {
+  Future<void> _showDeviceLimitRenewalSheet(BuildContext context) async {
     final l10n = context.strings;
-    final buttonResult = await showDialogWidget(
+    final renew = await showErrorBottomSheetComponent<bool>(
       context: context,
       title: l10n.sorry,
-      body: renew
-          ? l10n.linkDeviceLimitRenewPlan
-          : l10n.subscribeToChangeLinkSetting,
+      message: l10n.linkDeviceLimitRenewPlan,
+      actionLabel: l10n.renewSubscription,
+      onActionTap: () => Navigator.of(context).pop(true),
+    );
+    if (renew == true && context.mounted) {
+      await routeToPage(context, getSubscriptionPage());
+    }
+  }
+
+  Future<void> _showLinkEditNotAllowedDialog(BuildContext context) async {
+    final buttonResult = await showDialogWidget(
+      context: context,
+      title: context.strings.sorry,
+      body: context.strings.subscribeToChangeLinkSetting,
       buttons: [
         ButtonWidget(
           buttonType: ButtonType.primary,
           isInAlert: true,
           shouldStickToDarkTheme: true,
           buttonAction: ButtonAction.first,
-          labelText: renew ? l10n.renewSubscription : l10n.subscribe,
+          labelText: context.strings.subscribe,
         ),
         ButtonWidget(
           buttonType: ButtonType.secondary,
           buttonAction: ButtonAction.cancel,
           isInAlert: true,
           shouldStickToDarkTheme: true,
-          labelText: l10n.ok,
+          labelText: context.strings.ok,
         ),
       ],
     );
