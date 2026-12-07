@@ -89,22 +89,22 @@ func TestHotStorageFailoverProgressIsBucketSpecific(t *testing.T) {
 			counter := hotStorageFailovers.WithLabelValues(primary, secondary)
 			before := testutil.ToFloat64(counter)
 			start := time.Now()
-			for i := range 21 {
-				first.RecordUploadActivity(start.Add(time.Duration(i) * 6 * time.Second))
+			for i := range 50 {
+				first.RecordUploadActivity(start.Add(time.Duration(i)*2500*time.Millisecond), int64(i+1))
 				if i >= 5 {
-					second.RecordUploadActivity(start.Add(time.Duration(i) * 6 * time.Second))
+					second.RecordUploadActivity(start.Add(time.Duration(i)*2500*time.Millisecond), int64(i+1))
 				}
 			}
 			require.True(t, first.HasHotStorageFailedOver())
 			require.False(t, second.HasHotStorageFailedOver())
-			for i := 21; i <= 25; i++ {
+			for i := 50; i < 55; i++ {
 				second.RecordUploadProgress(first.GetHotDataCenter())
-				second.RecordUploadActivity(start.Add(time.Duration(i) * 6 * time.Second))
+				second.RecordUploadActivity(start.Add(time.Duration(i)*2500*time.Millisecond), int64(i+1))
 			}
 			require.Equal(t, secondary, second.GetHotDataCenter())
-			for range 10 {
+			for i := range 10 {
 				first.RecordUploadProgress(primary)
-				first.RecordUploadActivity(start.Add(3 * time.Minute))
+				first.RecordUploadActivity(start.Add(3*time.Minute), int64(100+i))
 			}
 			require.Equal(t, secondary, first.GetHotDataCenter())
 			require.Equal(t, before+2, testutil.ToFloat64(counter))

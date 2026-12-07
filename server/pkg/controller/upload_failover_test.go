@@ -132,8 +132,8 @@ func TestUploadFailoverRegistrationProgress(t *testing.T) {
 					test.switchBucket(primary)
 					config := test.controller.S3Config
 					start := time.Now()
-					for i := range 20 {
-						config.RecordUploadActivity(start.Add(time.Duration(i) * 6 * time.Second))
+					for i := range 50 {
+						config.RecordUploadActivity(start.Add(time.Duration(i)*2*time.Second), int64(i+1))
 					}
 					var err error
 					switch operation {
@@ -145,7 +145,7 @@ func TestUploadFailoverRegistrationProgress(t *testing.T) {
 						_, err = test.controller.Update(t.Context(), file.OwnerID, file, ente.Photos)
 					}
 					require.NoError(t, err)
-					config.RecordUploadActivity(start.Add(2 * time.Minute))
+					config.RecordUploadActivity(start.Add(2*time.Minute), 51)
 					require.Equal(t, bucket != primary, config.HasHotStorageFailedOver())
 				})
 			}
@@ -171,7 +171,7 @@ func TestFailedRegistrationDoesNotReportProgress(t *testing.T) {
 		primeUploadStall(config)
 		_, err := test.controller.Create(fileBucketContext(http.MethodPost), file.OwnerID, file, "test", ente.Photos)
 		require.ErrorIs(t, err, ente.ErrObjSizeFetchFailed)
-		config.RecordUploadActivity(time.Now())
+		config.RecordUploadActivity(time.Now(), 1)
 		require.True(t, config.HasHotStorageFailedOver())
 	})
 
@@ -184,7 +184,7 @@ func TestFailedRegistrationDoesNotReportProgress(t *testing.T) {
 		primeUploadStall(config)
 		_, err := test.controller.Create(fileBucketContext(http.MethodPost), file.OwnerID, file, "test", ente.Photos)
 		require.ErrorIs(t, err, ente.ErrBadRequest)
-		config.RecordUploadActivity(time.Now())
+		config.RecordUploadActivity(time.Now(), 1)
 		require.True(t, config.HasHotStorageFailedOver())
 	})
 }
@@ -320,7 +320,7 @@ func TestUploadFailoverURLIssuance(t *testing.T) {
 
 func primeUploadStall(config *s3config.S3Config) {
 	start := time.Now().Add(-2 * time.Minute)
-	for i := range 20 {
-		config.RecordUploadActivity(start.Add(time.Duration(i) * 6 * time.Second))
+	for i := range 50 {
+		config.RecordUploadActivity(start.Add(time.Duration(i)*2300*time.Millisecond), int64(i+1))
 	}
 }

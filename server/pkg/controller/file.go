@@ -436,13 +436,13 @@ func (c *FileController) GetUploadURLWithMetadata(ctx context.Context, userID in
 	if err != nil {
 		return ente.UploadURL{}, stacktrace.Propagate(err, "")
 	}
-	c.recordUploadActivity(ctx)
+	c.recordUploadActivity(ctx, userID)
 	return url, nil
 }
 
-func (c *FileController) recordUploadActivity(ctx context.Context) {
+func (c *FileController) recordUploadActivity(ctx context.Context, userID int64) {
 	if ctx.Err() == nil && c.S3Config.CanFailoverHotStorage() {
-		c.S3Config.RecordUploadActivity(gTime.Now())
+		c.S3Config.RecordUploadActivity(gTime.Now(), userID)
 	}
 }
 
@@ -1200,7 +1200,7 @@ func (c *FileController) GetMultipartUploadURLWithMetadata(ctx context.Context, 
 		Key:    &objectKey,
 	})
 	if err != nil {
-		c.recordUploadActivity(ctx)
+		c.recordUploadActivity(ctx, userID)
 		return ente.MultipartUploadURLs{}, stacktrace.Propagate(err, "")
 	}
 	if err := c.ObjectCleanupCtrl.AddTempObject(ente.TempObject{
@@ -1243,7 +1243,7 @@ func (c *FileController) GetMultipartUploadURLWithMetadata(ctx context.Context, 
 		return multipartUploadURLs, stacktrace.Propagate(err, "")
 	}
 	multipartUploadURLs.CompleteURL = url
-	c.recordUploadActivity(ctx)
+	c.recordUploadActivity(ctx, userID)
 	return multipartUploadURLs, nil
 }
 

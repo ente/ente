@@ -148,8 +148,8 @@ s3:
     # Override the primary and secondary hot storage. The commented out values
     # are the defaults. When auto_failover is true and both B2 and Wasabi hot
     # buckets are configured, switch until restart after two minutes without
-    # staged upload registrations in the primary bucket and 20 POST upload URL
-    # successes or storage initiation failures (no gap over 30s).
+    # staged upload registrations in the primary bucket while 50 distinct users
+    # have POST upload URL successes or storage initiation failures (no gap over 30s).
     #
     #hot_storage:
     #    primary: b2-eu-cen

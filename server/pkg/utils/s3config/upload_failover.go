@@ -12,7 +12,7 @@ import (
 const (
 	uploadStallDuration = 2 * time.Minute
 	uploadActivityGap   = 30 * time.Second
-	uploadStallRequests = 20
+	uploadStallUsers    = 50
 )
 
 var hotStorageFailovers = promauto.NewCounterVec(prometheus.CounterOpts{
@@ -25,6 +25,7 @@ type uploadFailover struct {
 	startedAt      time.Time
 	lastUploadAt   time.Time
 	uploadRequests int
+	uploadUsers    map[int64]struct{}
 }
 
 func (config *S3Config) RecordUploadProgress(bucket string) {
@@ -36,9 +37,10 @@ func (config *S3Config) RecordUploadProgress(bucket string) {
 	defer d.mu.Unlock()
 	d.startedAt = time.Time{}
 	d.uploadRequests = 0
+	clear(d.uploadUsers)
 }
 
-func (config *S3Config) RecordUploadActivity(now time.Time) {
+func (config *S3Config) RecordUploadActivity(now time.Time, userID int64) {
 	d := &config.uploadFailover
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -48,17 +50,24 @@ func (config *S3Config) RecordUploadActivity(now time.Time) {
 	if d.startedAt.IsZero() || now.Sub(d.lastUploadAt) > uploadActivityGap {
 		d.startedAt = now
 		d.uploadRequests = 0
+		clear(d.uploadUsers)
 	}
 	d.lastUploadAt = now
 	d.uploadRequests++
-	if now.Sub(d.startedAt) < uploadStallDuration || d.uploadRequests < uploadStallRequests {
+	if len(d.uploadUsers) < uploadStallUsers {
+		if d.uploadUsers == nil {
+			d.uploadUsers = make(map[int64]struct{}, uploadStallUsers)
+		}
+		d.uploadUsers[userID] = struct{}{}
+	}
+	if now.Sub(d.startedAt) < uploadStallDuration || len(d.uploadUsers) < uploadStallUsers {
 		return
 	}
 	from, to := config.GetHotDataCenters()
 	if config.FailoverHotStorage() {
 		hotStorageFailovers.WithLabelValues(from, to).Inc()
 		log.WithFields(log.Fields{
-			"from": from, "to": to, "upload_requests": d.uploadRequests,
+			"from": from, "to": to, "upload_requests": d.uploadRequests, "upload_users": len(d.uploadUsers),
 		}).Error("Hot storage failed over until restart: upload activity continued without registration progress in the primary bucket")
 	}
 }
