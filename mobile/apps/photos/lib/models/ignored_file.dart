@@ -16,8 +16,7 @@ class IgnoredFile {
         trashFile.localID!.isEmpty ||
         trashFile.title == null ||
         trashFile.title!.isEmpty ||
-        trashFile.deviceFolder == null ||
-        trashFile.deviceFolder!.isEmpty) {
+        trashFile.deviceFolder == null) {
       return null;
     }
 
