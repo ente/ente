@@ -88,7 +88,9 @@ String addedCodeFocusSearchQuery(Code code) {
   return code.issuer.trim().isNotEmpty ? code.issuer : code.account;
 }
 
-class _HomePageState extends State<HomePage> {
+final homeRouteObserver = RouteObserver<ModalRoute<void>>();
+
+class _HomePageState extends State<HomePage> with RouteAware {
   final _codeDisplayStore = CodeDisplayStore.instance;
   late final _settingsPage = SettingsPage(
     emailNotifier: UserService.instance.emailValueNotifier,
@@ -165,6 +167,26 @@ class _HomePageState extends State<HomePage> {
     if (WatchService.isSupported) {
       WatchService.instance.addListener(_onWatchChanged);
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (WatchService.isSupported) {
+      homeRouteObserver.subscribe(this, ModalRoute.of(context)!);
+    }
+  }
+
+  @override
+  void didPush() => _checkWatchRequest();
+
+  @override
+  void didPopNext() => _checkWatchRequest();
+
+  void _checkWatchRequest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onWatchChanged();
+    });
   }
 
   void _onWatchChanged() {
@@ -1241,6 +1263,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     if (WatchService.isSupported) {
+      homeRouteObserver.unsubscribe(this);
       WatchService.instance.removeListener(_onWatchChanged);
     }
     _streamSubscription?.cancel();
