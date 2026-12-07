@@ -242,7 +242,7 @@ interface PaidWebhook {
 const partBytes = 16 * 1024 * 1024;
 
 const editorOrigins = new Set([
-    "https://photobook.ente.com",
+    "https://photobooks.ente.com",
     "http://localhost:3014",
     "http://127.0.0.1:3014",
 ]);

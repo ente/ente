@@ -482,6 +482,7 @@
   "autoUploadFromThisDeviceFolder": "Auto-upload from this device folder",
   "autumnColors": "Autumn splendor",
   "babySmiles": "Baby smiles",
+  "backedUp": "Backed up",
   "backedUpAutomatically": "Backed up automatically",
   "backedUpFolders": "Backed up folders",
   "background": "Background",
@@ -883,6 +884,7 @@
       }
     }
   },
+  "couldNotStartPictureInPicture": "Could not start picture in picture",
   "couldNotUpdateSubscription": "Could not update subscription",
   "count": "Count",
   "cozyCafes": "Cozy cafe corners",
@@ -1643,6 +1645,7 @@
     "description": "Fallback message when the Memory Lane cannot be displayed yet"
   },
   "faceThumbnailGenerationFailed": "Unable to generate face thumbnails",
+  "failed": "Failed",
   "failedToApplyCode": "Failed to apply code",
   "failedToCancel": "Failed to cancel",
   "failedToDecrypt2FASExport": "Failed to decrypt 2FAS export",
@@ -3262,6 +3265,7 @@
   "physicalRecordsDescription": "Save locations of real-world items.",
   "pickCenterPoint": "Pick center point",
   "picnicDays": "Picnic memories",
+  "pictureInPicture": "Picture in picture",
   "pin": "Pin",
   "pinLock": "Pin lock",
   "@pinLock": {
@@ -4817,6 +4821,14 @@
       "year": {}
     }
   },
+  "tripLocationPair": "{firstLocation} & {secondLocation}",
+  "@tripLocationPair": {
+    "description": "Two place names joined for a trip memory title, used as the location in 'Trip to {location}'",
+    "placeholders": {
+      "firstLocation": {},
+      "secondLocation": {}
+    }
+  },
   "tripToLocation": "Trip to {location}",
   "@tripToLocation": {
     "placeholders": {
@@ -5279,6 +5291,28 @@
   "youveNoDuplicateCodesThatCanBeCleared": "You don't have any duplicate codes that can be cleared",
   "youveNoDuplicateFilesThatCanBeCleared": "You don't have any duplicate files that can be cleared",
   "youveNoFilesInThisAlbumThatCanBeDeleted": "You've no files in this album that can be deleted",
+  "go": "Go",
+  "placesCount": "{count, plural, one{{count} place} other{{count} places}}",
+  "@placesCount": {
+    "placeholders": {"count": {"type": "int", "example": "5"}}
+  },
+  "countriesCount": "{count, plural, one{{count} country} other{{count} countries}}",
+  "@countriesCount": {
+    "placeholders": {"count": {"type": "int", "example": "3"}}
+  },
+  "nearestMapPlace": "Nearest is {place} · {distance}",
+  "@nearestMapPlace": {
+    "placeholders": {
+      "place": {"type": "String", "example": "Kochi"},
+      "distance": {"type": "String", "example": "52 km"}
+    }
+  },
+  "nearestPhotosAway": "Nearest photos are {distance} away",
+  "@nearestPhotosAway": {
+    "placeholders": {"distance": {"type": "String", "example": "52 km"}}
+  },
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
   "zoomOutToSeePhotos": "Zoom out to see photos",
   "backupPausedFreeUpDeviceStorage": "Backup is paused. Free up storage on this device to resume.",
   "cameraPermissionRequired": "Camera access is required to take photos.",

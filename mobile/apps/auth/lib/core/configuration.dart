@@ -9,6 +9,7 @@ import 'package:ente_auth/src/rust/third_party/ente_frb_lib/account_deletion.dar
     as account_deletion;
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/active_sessions.dart'
     as active_sessions;
+import 'package:ente_auth/src/rust/third_party/ente_frb_lib/lock.dart' as lock;
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/recovery.dart'
     as recovery;
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/security.dart'
@@ -29,6 +30,19 @@ class Configuration extends BaseConfiguration
   Configuration._privateConstructor();
 
   static final Configuration instance = Configuration._privateConstructor();
+
+  @override
+  LockScreenData? get lockScreenData {
+    if (hasOptedForOfflineMode()) return const LockScreenData();
+    if (hasConfiguredAccount()) {
+      return LockScreenData(logoutThisDevice: logoutThisDevice);
+    }
+    return hasAccountOnDevice ? const LockScreenData() : null;
+  }
+
+  @override
+  late final LockPolicy lockPolicy = lock.lockPolicy(legacyPhotos: false);
+
   @override
   EnteAppIdentity get appIdentity => const EnteAppIdentity(
     app: "auth",
@@ -56,15 +70,6 @@ class Configuration extends BaseConfiguration
         accessibility: KeychainAccessibility.first_unlock_this_device,
       ),
     );
-    if (!isLoggedIn() && !hasOptedForOfflineMode()) {
-      for (final key in lockScreenSecureStorageKeys) {
-        await _secureStorage.delete(key: key);
-      }
-      await _preferences.remove(LockScreenSettings.keyAppLockSet);
-      await _preferences.remove(LockScreenSettings.keyShouldShowLockScreen);
-      await _preferences.remove(LockScreenSettings.keyInvalidAttempts);
-      await _preferences.remove(LockScreenSettings.lastInvalidAttemptTime);
-    }
     sqfliteFfiInit();
     await _initOfflineAccount();
     await _initOnlineAccount();
@@ -87,13 +92,6 @@ class Configuration extends BaseConfiguration
     authSecretKeyKey,
     // Note: offlineAuthSecretKey is intentionally not included here
     // as it persists across logouts for offline mode
-  ];
-
-  @override
-  List<String> get lockScreenSecureStorageKeys => [
-    LockScreenSettings.saltKey,
-    LockScreenSettings.pin,
-    LockScreenSettings.password,
   ];
 
   @override
@@ -161,6 +159,7 @@ class Configuration extends BaseConfiguration
     await WatchService.clearBeforeLogout();
     _authSecretKey = null;
     await super.logout();
+    await LockScreenSettings.instance.clearAfterLogout();
   }
 
   Future<void> setAuthSecretKey(String? authSecretKey) async {

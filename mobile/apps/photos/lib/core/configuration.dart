@@ -7,6 +7,7 @@ import 'package:ente_base/models/accounts.dart' show accountsKeyAttributes;
 import 'package:ente_contacts/contacts.dart';
 import "package:ente_crypto/ente_crypto.dart";
 import 'package:ente_lock_screen/lock_screen_host.dart';
+import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:flutter/services.dart";
 import "package:flutter/widgets.dart";
@@ -59,6 +60,7 @@ import 'package:photos/src/rust/third_party/ente_frb_lib/account_deletion.dart'
     as account_deletion;
 import 'package:photos/src/rust/third_party/ente_frb_lib/active_sessions.dart'
     as active_sessions;
+import 'package:photos/src/rust/third_party/ente_frb_lib/lock.dart' as lock;
 import 'package:photos/src/rust/third_party/ente_frb_lib/security.dart'
     as security;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,6 +70,9 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
   Configuration._privateConstructor();
 
   static final Configuration instance = Configuration._privateConstructor();
+
+  @override
+  late final LockPolicy lockPolicy = lock.lockPolicy(legacyPhotos: true);
 
   static const emailKey = "email";
   static const keyAttributesKey = "key_attributes";
@@ -351,6 +356,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     } else {
       await _preferences.setBool("auto_logout", true);
     }
+    await LockScreenSettings.instance.clearAfterLogout();
   }
 
   Future<void> _clearTempFolderOnLogout() async {
@@ -397,6 +403,19 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
 
   String? getToken() {
     return _cachedToken;
+  }
+
+  @override
+  LockScreenData? get lockScreenData {
+    if (LocalSettings(_preferences).isLocalGalleryMode) {
+      return const LockScreenData();
+    }
+    if (hasConfiguredAccount()) {
+      return LockScreenData(logoutThisDevice: logoutThisDevice);
+    }
+    return isLoggedIn() || _preferences.containsKey(hasSecureTokenKey)
+        ? const LockScreenData()
+        : null;
   }
 
   @override

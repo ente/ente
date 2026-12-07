@@ -15,6 +15,7 @@ impl Coordinate {
         let half_longitude = (longitude_to - longitude_from) / 2.0;
         let a = half_latitude.sin() * half_latitude.sin()
             + latitude_from.cos() * latitude_to.cos() * half_longitude.sin() * half_longitude.sin();
+        let a = a.clamp(0.0, 1.0);
         EARTH_RADIUS_KM * (2.0 * a.sqrt().atan2((1.0 - a).sqrt()))
     }
 
@@ -108,5 +109,7 @@ mod tests {
         assert!((paris.distance_km(london) - 343.5).abs() < 1.0);
         assert_eq!(paris.distance_km(london), london.distance_km(paris));
         assert_eq!(paris.distance_km(paris), 0.0);
+        let antipodal = Coordinate::new(8.0, 3.0).distance_km(Coordinate::new(-8.0, -177.0));
+        assert!((antipodal - std::f64::consts::PI * super::EARTH_RADIUS_KM).abs() < 0.001);
     }
 }

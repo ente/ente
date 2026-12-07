@@ -46,12 +46,12 @@ class MemoryLaneService {
       isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance;
   final FilesDB _filesDB = FilesDB.instance;
   final OfflineFilesDB _offlineFilesDB = OfflineFilesDB.instance;
-  final TaskQueue<_TimelineRequest> _precomputeQueue = TaskQueue(
+  final TaskQueue<_TimelineRequest, void> _precomputeQueue = TaskQueue(
     maxConcurrentTasks: 1,
     taskTimeout: const Duration(minutes: 5),
     maxQueueSize: 1000,
   );
-  final TaskQueue<String> _cropReadinessQueue = TaskQueue(
+  final TaskQueue<String, void> _cropReadinessQueue = TaskQueue(
     maxConcurrentTasks: 1,
     taskTimeout: const Duration(minutes: 5),
     maxQueueSize: 1000,

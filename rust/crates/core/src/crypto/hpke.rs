@@ -100,13 +100,13 @@ impl Eq for SecretKey {}
 pub const OVERHEAD: usize = 1136;
 const ENCAPSULATED_KEY_BYTES: usize = 1120;
 
-pub fn seal(plaintext: &[u8], public_key: &PublicKey, info: &[u8]) -> Result<Vec<u8>> {
+pub fn seal(plaintext: &[u8], public_key: &PublicKey, info: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     let (encapped_key, ciphertext) = ::hpke::single_shot_seal::<Aead, Kdf, Kem>(
         &OpModeS::Base,
         &public_key.hpke_key(),
         info,
         plaintext,
-        &[],
+        aad,
     )
     .map_err(|_| Error::EncryptionFailed)?;
 
@@ -115,7 +115,7 @@ pub fn seal(plaintext: &[u8], public_key: &PublicKey, info: &[u8]) -> Result<Vec
     Ok(sealed)
 }
 
-pub fn open(ciphertext: &[u8], secret_key: &SecretKey, info: &[u8]) -> Result<Vec<u8>> {
+pub fn open(ciphertext: &[u8], secret_key: &SecretKey, info: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     if ciphertext.len() < OVERHEAD {
         return Err(Error::CiphertextTooShort {
             minimum: OVERHEAD,
@@ -132,7 +132,7 @@ pub fn open(ciphertext: &[u8], secret_key: &SecretKey, info: &[u8]) -> Result<Ve
         &encapped_key,
         info,
         ciphertext,
-        &[],
+        aad,
     )
     .map_err(|_| Error::DecryptionFailed)
 }
@@ -144,6 +144,7 @@ mod tests {
     use super::*;
 
     const INFO: &[u8] = b"ente-test";
+    const AAD: &[u8] = b"bound";
 
     #[test]
     fn seal_and_open() {
@@ -151,11 +152,14 @@ mod tests {
         let public_key = secret_key.public_key();
         let plaintext = b"hello";
 
-        let ciphertext = seal(plaintext, &public_key, INFO).unwrap();
+        let ciphertext = seal(plaintext, &public_key, INFO, AAD).unwrap();
 
         assert_eq!(ciphertext.len(), plaintext.len() + OVERHEAD);
-        assert_ne!(ciphertext, seal(plaintext, &public_key, INFO).unwrap());
-        assert_eq!(open(&ciphertext, &secret_key, INFO).unwrap(), plaintext);
+        assert_ne!(ciphertext, seal(plaintext, &public_key, INFO, AAD).unwrap());
+        assert_eq!(
+            open(&ciphertext, &secret_key, INFO, AAD).unwrap(),
+            plaintext
+        );
         assert_eq!(
             SecretKey::try_from_slice(secret_key.as_bytes()).unwrap(),
             secret_key
@@ -169,18 +173,20 @@ mod tests {
     #[test]
     fn authentication_failures() {
         let secret_key = SecretKey::generate();
-        let ciphertext = seal(b"hello", &secret_key.public_key(), INFO).unwrap();
+        let ciphertext = seal(b"hello", &secret_key.public_key(), INFO, AAD).unwrap();
 
-        assert!(open(&ciphertext, &SecretKey::generate(), INFO).is_err());
-        assert!(open(&ciphertext, &secret_key, b"other-info").is_err());
+        assert!(open(&ciphertext, &SecretKey::generate(), INFO, AAD).is_err());
+        assert!(open(&ciphertext, &secret_key, b"other-info", AAD).is_err());
+        assert!(open(&ciphertext, &secret_key, INFO, b"other").is_err());
+        assert!(open(&ciphertext, &secret_key, INFO, &[]).is_err());
         assert!(matches!(
-            open(&ciphertext[..OVERHEAD - 1], &secret_key, INFO),
+            open(&ciphertext[..OVERHEAD - 1], &secret_key, INFO, AAD),
             Err(Error::CiphertextTooShort { .. })
         ));
 
         let mut corrupted = ciphertext;
         *corrupted.last_mut().unwrap() ^= 1;
-        assert!(open(&corrupted, &secret_key, INFO).is_err());
+        assert!(open(&corrupted, &secret_key, INFO, AAD).is_err());
     }
 
     #[test]
@@ -192,7 +198,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            open(&ciphertext, &secret_key, b"ente-go-interop").unwrap(),
+            open(&ciphertext, &secret_key, b"ente-go-interop", &[]).unwrap(),
             b"sealed by Go"
         );
     }

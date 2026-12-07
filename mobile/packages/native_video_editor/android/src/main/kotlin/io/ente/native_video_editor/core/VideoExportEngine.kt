@@ -126,8 +126,9 @@ class VideoExportEngine(
         val outputFile = File(request.outputPath).canonicalFile
         require(
             request.items.all { File(it.path).canonicalFile != outputFile } &&
-                request.music?.let { File(it.path).canonicalFile } != outputFile
-        ) { "Slideshow output must differ from input and music paths" }
+                request.music?.let { File(it.path).canonicalFile } != outputFile &&
+                request.opening?.let { File(it.path).canonicalFile } != outputFile
+        ) { "Slideshow output must differ from input, music, and opening paths" }
 
         val composer = SlideshowComposer(context, request)
         try {

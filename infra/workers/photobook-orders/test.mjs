@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import test from "node:test";
 import worker from "./src/index.ts";
 
-const origin = "https://photobook.ente.com";
+const origin = "https://photobooks.ente.com";
 const host = "https://orders.example";
 const orderId = "gid://shopify/Order/123";
 const variant = "gid://shopify/ProductVariant/22";

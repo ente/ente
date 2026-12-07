@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreImage
 import ImageIO
+import UniformTypeIdentifiers
 
 public final class SlideshowExportEngine: Sendable {
     public init() {}
@@ -11,6 +12,10 @@ public final class SlideshowExportEngine: Sendable {
     ) async throws -> URL {
         try? FileManager.default.removeItem(at: request.outputURL)
         do {
+            try Task.checkCancellation()
+            let opening = try request.opening.map {
+                try loadOpening($0.url, width: request.width, height: request.height)
+            }
             let timeline = try await SlideshowTimeline.prepare(request)
             let session = try VideoWriterSession(
                 settings: VideoWriterSettings(
@@ -29,7 +34,10 @@ public final class SlideshowExportEngine: Sendable {
                 onProgress: onProgress
             )
             try await session.run(
-                frames: { SlideshowFrameProducer(request: request, timeline: timeline, pool: $0) },
+                frames: {
+                    SlideshowFrameProducer(
+                        request: request, timeline: timeline, pool: $0, opening: opening)
+                },
                 audio: { try SlideshowAudioProducer(timeline: timeline) }
             )
             let outputSize =
@@ -49,6 +57,21 @@ public final class SlideshowExportEngine: Sendable {
             try? FileManager.default.removeItem(at: request.outputURL)
             throw VideoEditorError.export("Failed to export slideshow", error)
         }
+    }
+
+    private func loadOpening(_ url: URL, width: Int, height: Int) throws -> CIImage {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            CGImageSourceGetType(source) as String? == UTType.png.identifier,
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any],
+            properties[kCGImagePropertyPixelWidth] as? Int == width,
+            properties[kCGImagePropertyPixelHeight] as? Int == height,
+            let image = CGImageSourceCreateImageAtIndex(
+                source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow opening image")
+        }
+        return CIImage(cgImage: image).applyingFilter("CILinearToSRGBToneCurve")
     }
 }
 
@@ -213,13 +236,19 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
     private let estimatedFrames: Double
     private var segmentIndex = 0
     private var hold: CIImage
+    private var opening: CIImage?
     private var photo: PhotoState?
     private var video: VideoState?
     private var framesWritten = 0
     private var reportedProgress = 0.0
     private var lastTime = CMTime.invalid
 
-    init(request: SlideshowExportRequest, timeline: SlideshowTimeline, pool: CVPixelBufferPool) {
+    init(
+        request: SlideshowExportRequest,
+        timeline: SlideshowTimeline,
+        pool: CVPixelBufferPool,
+        opening: CIImage?
+    ) {
         self.request = request
         segments = timeline.segments
         self.pool = pool
@@ -228,6 +257,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
         frameInterval = 1 / Double(request.frameRate)
         estimatedFrames = max(1, timeline.duration * Double(request.frameRate))
         hold = CIImage(color: .black).cropped(to: frameRect)
+        self.opening = opening
     }
 
     func takeProgressUpdate() -> Double? {
@@ -290,10 +320,15 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
         )
         let composite = fitted(state.image, scale: scale, offset: offset)
             .composited(over: state.background)
-        let buffer = try render(dissolved(composite, elapsed: elapsed))
+        let image =
+            segmentIndex == 0
+            ? withOpening(composite, elapsed: elapsed)
+            : dissolved(composite, elapsed: elapsed)
+        let buffer = try render(image)
         state.frameIndex += 1
         if state.frameIndex == state.frameCount {
             hold = try renderHold(composite)
+            opening = nil
         }
         photo = state
         return Frame(buffer: buffer, time: time(segment.start + elapsed))
@@ -358,13 +393,47 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
 
     private func dissolved(_ image: CIImage, elapsed: Double) -> CIImage {
         guard segmentIndex > 0, crossfade > 0, elapsed < crossfade else { return image }
-        return hold.applyingFilter(
-            "CIDissolveTransition",
+        guard elapsed > 0 else { return hold }
+        let amount = smoothstep(elapsed / crossfade)
+        guard case .photo = segments[segmentIndex].item else {
+            return hold.applyingFilter(
+                "CIDissolveTransition",
+                parameters: [
+                    kCIInputTargetImageKey: image,
+                    kCIInputTimeKey: amount,
+                ]
+            )
+        }
+        let mask = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: amount))
+            .cropped(to: frameRect)
+        return image.applyingFilter("CILinearToSRGBToneCurve").applyingFilter(
+            "CIBlendWithAlphaMask",
             parameters: [
-                kCIInputTargetImageKey: image,
-                kCIInputTimeKey: smoothstep(elapsed / crossfade),
+                kCIInputBackgroundImageKey: hold.applyingFilter("CILinearToSRGBToneCurve"),
+                kCIInputMaskImageKey: mask,
             ]
-        )
+        ).applyingFilter("CISRGBToneCurveToLinear")
+    }
+
+    private func withOpening(_ image: CIImage, elapsed: Double) -> CIImage {
+        guard let opening, let settings = request.opening else { return image }
+        let fadeElapsed = elapsed * 1_000 - Double(settings.holdMs)
+        let fadeDuration = Double(settings.fadeMs)
+        guard fadeElapsed < fadeDuration else {
+            self.opening = nil
+            return image
+        }
+        let title =
+            fadeElapsed <= 0
+            ? opening
+            : opening.applyingFilter(
+                "CIColorMatrix",
+                parameters: [
+                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1 - smoothstep(fadeElapsed / fadeDuration))
+                ]
+            )
+        return title.composited(over: image.applyingFilter("CILinearToSRGBToneCurve"))
+            .applyingFilter("CISRGBToneCurveToLinear")
     }
 
     private func fitted(_ image: CIImage, scale: Double, offset: CGPoint) -> CIImage {

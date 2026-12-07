@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/module/download/download_error.dart';
+import 'package:photos/utils/device_storage_error.dart';
 
 void main() {
   group('download decryption failures', () {
@@ -46,5 +49,34 @@ void main() {
         ),
       );
     });
+  });
+
+  test('isDeviceStorageFullError recognizes ENOSPC and platform EDQUOT', () {
+    final enospcCode = Platform.isWindows ? 112 : 28;
+    expect(
+      isDeviceStorageFullError(
+        FileSystemException('Write failed', '/a', OSError('Full', enospcCode)),
+      ),
+      isTrue,
+    );
+    if (!Platform.isWindows) {
+      final edquotCode = (Platform.isIOS || Platform.isMacOS) ? 69 : 122;
+      expect(
+        isDeviceStorageFullError(
+          FileSystemException(
+            'Write failed',
+            '/a',
+            OSError('Quota exceeded', edquotCode),
+          ),
+        ),
+        isTrue,
+      );
+    }
+    expect(
+      isDeviceStorageFullError(
+        const FileSystemException('Open failed', '/a', OSError('No entry', 2)),
+      ),
+      isFalse,
+    );
   });
 }

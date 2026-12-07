@@ -10,6 +10,7 @@ import "package:photos/models/file/file.dart";
 import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/memories/memory_video_exporter.dart";
+import "package:photos/services/memories/memory_video_opening.dart";
 import "package:photos/services/video_preview_service.dart";
 import "package:photos/services/wake_lock_service.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
@@ -21,6 +22,13 @@ Future<File?> showMemoryVideoExportSheet(
   required bool muteVideos,
   required String title,
 }) async {
+  final locale = Localizations.localeOf(context);
+  final trimmedTitle = title.trim();
+  final opening = MemoryVideoOpening(
+    title: trimmedTitle.isEmpty ? context.strings.memories : trimmedTitle,
+    locale: locale,
+    textDirection: Directionality.of(context),
+  );
   final result = await showBottomSheetComponent<_MemoryVideoExportResult>(
     context: context,
     isDismissible: false,
@@ -30,6 +38,7 @@ Future<File?> showMemoryVideoExportSheet(
       musicTrack: musicTrack,
       muteVideos: muteVideos,
       title: title,
+      opening: opening,
     ),
   );
   if (result == null) return null;
@@ -58,12 +67,14 @@ class _MemoryVideoExportSheet extends StatefulWidget {
   final MemoryMusicTrack? musicTrack;
   final bool muteVideos;
   final String title;
+  final MemoryVideoOpening opening;
 
   const _MemoryVideoExportSheet({
     required this.files,
     required this.musicTrack,
     required this.muteVideos,
     required this.title,
+    required this.opening,
   });
 
   @override
@@ -104,6 +115,7 @@ class _MemoryVideoExportSheetState extends State<_MemoryVideoExportSheet> {
         musicTrack: widget.musicTrack,
         muteVideos: widget.muteVideos,
         title: widget.title,
+        opening: widget.opening,
         onProgress: _setProgress,
       );
       _close(_MemoryVideoExportResult.succeeded(video));

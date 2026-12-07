@@ -1,7 +1,12 @@
+import "dart:typed_data" show Uint8List;
+
 import "package:photos/models/ml/clip.dart";
 import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
 import "package:photos/services/filedata/model/file_data.dart";
+import "package:photos/src/rust/api/ml_db_api.dart"
+    show HydratedFile, HydrationRequest;
+import "package:photos/src/rust/api/ml_indexing_api.dart" show MlAnalysis;
 
 abstract class IMLDataDB<T> {
   Future<void> bulkInsertFaces(List<Face> faces);
@@ -84,6 +89,15 @@ abstract class IMLDataDB<T> {
     int mlVersion,
   });
   Future<void> putClip(List<ClipEmbedding> embeddings);
+  Future<List<HydratedFile>> hydrate(List<HydrationRequest> files);
+  Future<void> commitAnalysis(
+    MlAnalysis analysis, {
+    required Uint8List fileKey,
+    required Uint8List? remoteJson,
+    required String client,
+    required int flags,
+  });
+  Future<void> storeAnalysis(MlAnalysis analysis);
   Future<void> deleteClipEmbeddings(List<T> fileIDs);
   Future<void> deleteClipIndexes();
 

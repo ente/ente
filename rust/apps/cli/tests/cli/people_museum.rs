@@ -64,22 +64,7 @@ fn people_list_and_filter_files_against_museum() -> TestResult {
         set_consent(&origin, &owner, true).await;
         assert_eq!(home.json(&["photos", "person", "list"]), json!([]));
 
-        let key = Key::generate();
-        let wrapped = secretbox::encrypt(
-            key.as_bytes(),
-            &Key::try_from_slice(&owner.secrets.master_key).unwrap(),
-        );
-        api(Method::POST, &origin, &owner, "/user-entity/key")
-            .json(&json!({
-                "type": "cgroup",
-                "encryptedKey": b64::encode(&wrapped.encrypted_data),
-                "header": b64::encode(wrapped.nonce.as_bytes()),
-            }))
-            .send()
-            .await
-            .unwrap()
-            .error_for_status()
-            .unwrap();
+        let key = create_people_key(&origin, &owner).await;
         let person = |name: &str, faces: &[i64]| {
             json!({
                 "name": name,
@@ -281,7 +266,27 @@ pub(super) async fn set_consent(origin: &str, owner: &AuthenticatedAccount, gran
         .unwrap();
 }
 
-async fn save_person(
+pub(super) async fn create_people_key(origin: &str, owner: &AuthenticatedAccount) -> Key {
+    let key = Key::generate();
+    let wrapped = secretbox::encrypt(
+        key.as_bytes(),
+        &Key::try_from_slice(&owner.secrets.master_key).unwrap(),
+    );
+    api(Method::POST, origin, owner, "/user-entity/key")
+        .json(&json!({
+            "type": "cgroup",
+            "encryptedKey": b64::encode(&wrapped.encrypted_data),
+            "header": b64::encode(wrapped.nonce.as_bytes()),
+        }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    key
+}
+
+pub(super) async fn save_person(
     origin: &str,
     owner: &AuthenticatedAccount,
     key: &Key,

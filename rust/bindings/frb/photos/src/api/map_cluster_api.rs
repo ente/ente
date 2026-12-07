@@ -1,12 +1,13 @@
 use ente_location::cluster as core;
 use flutter_rust_bridge::frb;
 
-use super::location_api::LocationError;
+use super::location_api::{LocationCoordinate, LocationError};
 
 pub struct MapPoint {
     pub image_index: u32,
     pub latitude: f64,
     pub longitude: f64,
+    pub preferred: bool,
 }
 
 impl From<MapPoint> for core::MapPoint {
@@ -15,6 +16,7 @@ impl From<MapPoint> for core::MapPoint {
             item_index: point.image_index,
             latitude: point.latitude,
             longitude: point.longitude,
+            preferred: point.preferred,
         }
     }
 }
@@ -25,6 +27,10 @@ pub struct MapViewport {
     pub east: f64,
     pub west: f64,
     pub zoom: f64,
+    pub width: f64,
+    pub height: f64,
+    pub rotation: f64,
+    pub single_world: bool,
     pub marker_min_x: f64,
     pub marker_min_y: f64,
     pub marker_max_x: f64,
@@ -44,7 +50,9 @@ impl TryFrom<MapViewport> for core::MapViewport {
                 viewport.marker_max_x,
                 viewport.marker_max_y,
             )?,
-        )?)
+        )?
+        .with_rotation(viewport.width, viewport.height, viewport.rotation)?
+        .with_single_world(viewport.single_world))
     }
 }
 
@@ -79,6 +87,11 @@ pub struct MapViewportResult {
     pub marker_groups: Vec<MapMarkerGroup>,
 }
 
+pub struct MapNearestGroup {
+    pub group: MapMarkerGroup,
+    pub distance_km: f64,
+}
+
 #[frb(opaque)]
 pub struct MapClusterer {
     inner: core::MapClusterer,
@@ -97,12 +110,30 @@ pub fn create_map_clusterer(
 }
 
 impl MapClusterer {
-    pub fn cluster(&self, viewport: MapViewport) -> Result<MapViewportResult, LocationError> {
-        let result = self.inner.cluster(viewport.try_into()?);
+    pub fn cluster(
+        &self,
+        viewport: MapViewport,
+        anchors: Vec<u32>,
+    ) -> Result<MapViewportResult, LocationError> {
+        let result = self.inner.cluster(viewport.try_into()?, &anchors);
 
         Ok(MapViewportResult {
             visible_image_indexes: result.visible_item_indices,
             marker_groups: result.marker_groups.into_iter().map(Into::into).collect(),
         })
+    }
+
+    pub fn nearest_group(
+        &self,
+        from: LocationCoordinate,
+        zoom: f64,
+    ) -> Result<Option<MapNearestGroup>, LocationError> {
+        Ok(self
+            .inner
+            .nearest_group(from.into(), zoom)?
+            .map(|nearest| MapNearestGroup {
+                group: nearest.group.into(),
+                distance_km: nearest.distance_km,
+            }))
     }
 }

@@ -95,6 +95,16 @@ class MLComputer extends SuperIsolate {
     return _clipTextWarmupFuture!;
   }
 
+  Future<void> releaseClipTextEncoder() async {
+    _clipTextWarmupFuture = null;
+    try {
+      await rust_ml.releaseClipTextModel();
+      _logger.info("Released clip text model");
+    } catch (e, s) {
+      _logger.warning("Could not release clip text model", e, s);
+    }
+  }
+
   Future<void> _warmUpClipTextEncoderInternal() async {
     try {
       await runClipText("warm up text encoder");

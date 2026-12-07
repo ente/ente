@@ -31,13 +31,10 @@ extension FutureErrorHandling<T> on Future<T> {
         final errorMessage = parts.length > 1 ? parts[1].trim() : msg;
         throw VerificationError(errorMessage);
       }
-      // The worker only sends the error text back. Rebuild a full-storage
-      // error so callers can still recognise it by its OS error code. Only
-      // the trailing OS error section counts, so a path can't fake it.
       final osError = RegExp(r'\(OS Error: .*, errno = (\d+)\)$');
       final code = int.tryParse(osError.firstMatch(msg)?.group(1) ?? '');
       if (msg.startsWith('FileSystemException') &&
-          (code == 28 || code == 112)) {
+          (code == 28 || code == 69 || code == 112 || code == 122)) {
         throw FileSystemException(msg, null, OSError(msg, code!));
       }
       throw e;

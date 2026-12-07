@@ -44,6 +44,8 @@ class FileFaceWidget extends StatefulWidget {
 
 class _FileFaceWidgetState extends State<FileFaceWidget> {
   Future<Uint8List?>? faceCropFuture;
+  int? _faceCropFileId;
+  String? _faceCropFaceId;
 
   @override
   void initState() {
@@ -54,14 +56,14 @@ class _FileFaceWidgetState extends State<FileFaceWidget> {
   @override
   void dispose() {
     super.dispose();
-    if (widget.faceCrop == null) {
-      final fileId = widget.file.uploadedFileID;
-      if (fileId != null) {
-        checkStopTryingToGenerateFaceThumbnails(
-          fileId,
-          useFullFile: widget.useFullFile,
-        );
-      }
+    if (widget.faceCrop == null &&
+        _faceCropFileId != null &&
+        _faceCropFaceId != null) {
+      checkStopTryingToGenerateFaceThumbnails(
+        _faceCropFileId!,
+        faceID: _faceCropFaceId!,
+        useFullFile: widget.useFullFile,
+      );
     }
   }
 
@@ -137,9 +139,11 @@ class _FileFaceWidgetState extends State<FileFaceWidget> {
           "Cannot find face to crop, widget.face: ${widget.face}, clusterID: ${widget.clusterID}",
         );
       }
+      _faceCropFileId = recentFileID;
+      _faceCropFaceId = faceToUse!.faceID;
       final cropMap = await getCachedFaceCrops(
         widget.file,
-        [faceToUse!],
+        [faceToUse],
         useFullFile: widget.useFullFile,
         useTempCache: true,
       );

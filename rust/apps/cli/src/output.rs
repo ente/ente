@@ -14,6 +14,7 @@ use ente_photos::{
     collections::{Collection, Visibility},
     files::File,
     people::Person,
+    similar_images::Group,
 };
 use serde::Serialize;
 use serde_json::json as json_value;
@@ -141,10 +142,7 @@ impl FileView {
             owner_id: file.owner_id.to_string(),
             album_ids: album_ids.iter().map(i64::to_string).collect(),
             created_at: timestamp(file.created_at_micros)?,
-            photo_time: DateTime::from_timestamp_micros(photo_time)
-                .context("timestamp is outside the supported range")?
-                .format("%Y-%m-%dT%H:%M:%S")
-                .to_string(),
+            photo_time: photo_date(photo_time)?,
             modified_at: file.modified_at_micros.map(timestamp).transpose()?,
             updated_at: timestamp(file.updated_at_micros)?,
             location: file.location.as_ref().map(|location| LocationView {
@@ -194,6 +192,51 @@ pub struct CategoryView {
 impl CategoryView {
     pub fn new(name: &'static str, file_count: usize) -> Self {
         Self { name, file_count }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarGroupView {
+    tier: &'static str,
+    distance: f64,
+    pub size_bytes: u64,
+    pub files: Vec<SimilarFileView>,
+}
+
+impl SimilarGroupView {
+    pub fn new(group: &Group, files: Vec<SimilarFileView>) -> Self {
+        Self {
+            tier: group.tier().name(),
+            distance: group.furthest_distance,
+            size_bytes: files.iter().filter_map(|file| file.size_bytes).sum(),
+            files,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarFileView {
+    id: String,
+    name: String,
+    created_at: String,
+    #[serde(skip)]
+    photo_time: String,
+    size_bytes: Option<u64>,
+    favorite: bool,
+}
+
+impl SimilarFileView {
+    pub fn new(file: &File, photo_time: i64, favorite: bool) -> Result<Self> {
+        Ok(Self {
+            id: file.id.to_string(),
+            name: file.name.clone(),
+            created_at: timestamp(file.created_at_micros)?,
+            photo_time: photo_date(photo_time)?,
+            size_bytes: file.size,
+            favorite,
+        })
     }
 }
 
@@ -518,6 +561,58 @@ pub fn duplicate_groups(out: &mut impl Write, groups: &[&DuplicateGroupView]) ->
             })
             .collect::<Vec<_>>();
         write_table(out, ["ACTION", "ID", "NAME", "ALBUMS"], &rows)?;
+    }
+    Ok(())
+}
+
+pub fn similar(groups: &[SimilarGroupView], args: &ListArgs, as_json: bool) -> Result<()> {
+    let limit = args.limit().map_or(usize::MAX, |n| n as usize);
+    let shown = &groups[..groups.len().min(limit)];
+    if as_json {
+        json(&shown)?;
+    } else {
+        let mut stdout = std::io::stdout().lock();
+        if shown.is_empty() {
+            writeln!(stdout, "No similar photos found.")?;
+        }
+        for (index, group) in shown.iter().enumerate() {
+            if index > 0 {
+                writeln!(stdout)?;
+            }
+            writeln!(
+                stdout,
+                "Group {}: {} photos, {} (distance {:.4}), {} bytes",
+                index + 1,
+                group.files.len(),
+                group.tier,
+                group.distance,
+                group.size_bytes
+            )?;
+            let rows = group
+                .files
+                .iter()
+                .map(|file| {
+                    [
+                        file.id.clone(),
+                        escape_controls(&file.name),
+                        file.photo_time.clone(),
+                        file.size_bytes
+                            .map(|bytes| bytes.to_string())
+                            .unwrap_or_default(),
+                        if file.favorite { "yes" } else { "no" }.to_owned(),
+                    ]
+                })
+                .collect::<Vec<_>>();
+            write_table(
+                &mut stdout,
+                ["ID", "NAME", "DATE", "SIZE", "FAVORITE"],
+                &rows,
+            )?;
+        }
+        stdout.flush()?;
+    }
+    if groups.len() > limit {
+        eprintln!("Showing first {limit} results; use --limit N or --all to see more.");
     }
     Ok(())
 }
@@ -881,6 +976,13 @@ fn type_label(kind: &str) -> &str {
     }
 }
 
+fn photo_date(micros: i64) -> Result<String> {
+    Ok(DateTime::from_timestamp_micros(micros)
+        .context("timestamp is outside the supported range")?
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string())
+}
+
 fn timestamp(micros: i64) -> Result<String> {
     Ok(DateTime::from_timestamp_micros(micros)
         .context("timestamp is outside the supported range")?
@@ -901,7 +1003,7 @@ fn apps(account: &AccountView<'_>) -> String {
     }
 }
 
-fn write_fields(fields: &[(&str, String)]) -> Result<()> {
+pub fn write_fields(fields: &[(&str, String)]) -> Result<()> {
     let width = fields
         .iter()
         .map(|(name, _)| measure_text_width(name))
@@ -1048,7 +1150,24 @@ pub(crate) fn escape_controls(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{escape_controls, write_table};
+    use ente_photos::similar_images::{CLOSE_DISTANCE, Group};
+
+    use super::{SimilarGroupView, escape_controls, write_table};
+
+    #[test]
+    fn similar_json_distance_agrees_with_its_tier() {
+        let group = Group {
+            file_ids: vec![1, 2],
+            furthest_distance: f64::from(0.001f32),
+        };
+        let text = serde_json::to_string(&SimilarGroupView::new(&group, Vec::new())).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(json["tier"], "similar");
+        assert!(
+            json["distance"].as_f64().unwrap() > CLOSE_DISTANCE,
+            "{text}"
+        );
+    }
 
     #[test]
     fn human_output_preserves_printable_names() {

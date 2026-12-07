@@ -58,36 +58,6 @@ class UsersGateway {
     await _enteDio.post("/users/logout");
   }
 
-  Future<void> leaveFamilyPlan() async {
-    await _enteDio.delete("/family/leave");
-  }
-
-  Future<void> createFamily() async {
-    await _enteDio.post("/family/create");
-  }
-
-  Future<void> inviteFamilyMember({required String email}) async {
-    await _enteDio.post("/family/add-member", data: {"email": email});
-  }
-
-  Future<void> removeFamilyMember(String id) async {
-    await _enteDio.delete("/family/remove-member/$id");
-  }
-
-  Future<void> revokeFamilyInvite(String id) async {
-    await _enteDio.delete("/family/revoke-invite/$id");
-  }
-
-  Future<void> updateFamilyMemberStorage({
-    required String id,
-    int? storageLimit,
-  }) async {
-    await _enteDio.post(
-      "/family/modify-storage",
-      data: {"id": id, "storageLimit": storageLimit},
-    );
-  }
-
   Future<void> setRecoveryKey(SetRecoveryKeyRequest request) async {
     await _enteDio.put("/users/recovery-key", data: request.toMap());
   }

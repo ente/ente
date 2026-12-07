@@ -6,7 +6,10 @@ use clap::{
 };
 use clap_complete::Shell;
 use ente_location::Coordinate;
-use ente_photos::discover::{CATEGORIES, Category};
+use ente_photos::{
+    discover::{CATEGORIES, Category},
+    similar_images::{DEFAULT_DISTANCE, DISTANCE_RANGE},
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Parser)]
@@ -492,6 +495,33 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: DiscoverCommand,
     },
+    #[command(about = "Find photos that look alike")]
+    Similar {
+        #[arg(
+            long,
+            global = true,
+            value_name = "ALBUM",
+            help = "Limit to an album ID or exact name"
+        )]
+        album: Option<String>,
+        #[command(subcommand)]
+        command: SimilarCommand,
+    },
+    #[command(about = "Export the machine learning data of your photos")]
+    Ml {
+        #[arg(
+            long,
+            global = true,
+            value_name = "ALBUM",
+            help = "Limit to an album ID or exact name"
+        )]
+        album: Option<String>,
+        #[command(subcommand)]
+        command: MlCommand,
+    },
+    #[command(about = "Summarize a year of your photos, as Ente Rewind does")]
+    #[command(after_long_help = REWIND_HELP)]
+    Rewind(RewindArgs),
 }
 
 #[derive(Args)]
@@ -870,7 +900,7 @@ pub enum PlaceCommand {
 const PERSON_HELP: &str = "Refreshes people and file metadata first; --offline reads previously synced data.
 Lists the people saved in Ente Photos with the most files first, including hidden and ignored people.
 Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and Discover data synced to this device are removed.
+when it is off, the people and machine learning data synced to this device are removed.
 A person's files are the photos and videos you assigned to them in Ente Photos, including files in hidden albums.
 People with none of their files in the selected albums are left out.
 With --json, returns an array. Fields: id, name (strings); hidden (boolean); fileCount (integer).
@@ -886,14 +916,14 @@ pub enum PersonCommand {
     List(ListArgs),
 }
 
-const DISCOVER_HELP: &str = "Refreshes Discover data and file metadata first; --offline reads previously synced data.
+const DISCOVER_HELP: &str = "Refreshes machine learning data and file metadata first; --offline reads previously synced data.
 Lists the Discover categories that have files, with the most files first, as the Discover section of the Ente Photos app groups them.
 Uses the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
 Covers your own files, including files in hidden albums; files others share with you are not included.
 Some categories leave out videos, as in the app.
 Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and Discover data synced to this device are removed.
-Files whose Discover data could not be downloaded make the list incomplete; later runs try them again.
+when it is off, the people and machine learning data synced to this device are removed.
+Files whose machine learning data could not be downloaded make the list incomplete; later runs try them again.
 With --json, returns an array. Fields: name (string); fileCount (integer).
 
 Examples:
@@ -905,6 +935,167 @@ pub enum DiscoverCommand {
     #[command(about = "List Discover categories and how many files each one has")]
     #[command(after_long_help = DISCOVER_HELP)]
     List(ListArgs),
+}
+
+const SIMILAR_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
+Groups photos that look alike, as Similar images in the Ente Photos app does.
+Uses the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
+Covers your own photos, not videos, and leaves out any photo that is in a hidden album, as the app does.
+Near-identical copies are grouped first, whoever is in them. Then each remaining photo, newest first, is grouped with the photos
+within --threshold of it that show the same people. Each photo is compared with its 100 closest matches among the photos covered.
+A group's distance is the largest distance from the photo it was formed around, and its tier comes from that distance:
+close up to 0.001, similar up to 0.02, related above that.
+Files in a group are listed favorites first, then largest first.
+Requires machine learning to be on for your account in the Ente Photos app;
+when it is off, the people and machine learning data synced to this device are removed.
+Files whose machine learning data could not be downloaded make the list incomplete; later runs try them again.
+With --json, returns an array of groups. Fields: tier (close, similar or related); distance (number); sizeBytes (integer); files (array).
+Each file has id, name, createdAt (strings); sizeBytes (integer, null when unknown); favorite (boolean).
+
+Examples:
+  ente photos similar list
+  ente photos similar list --threshold 0.02 --sort date";
+
+const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
+Reports the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your own files.
+A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone.
+A chapter appears only when the year has enough photos for it, as in the app. Picks leave out hidden and archived files.
+Color, the people chapters and some badges use the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
+When machine learning is off for your account, those chapters are left out, and the people and machine learning data synced to this device are removed.
+Places and tour use the location data that `place list` downloads on first use.
+Data that could not be read or downloaded makes the report incomplete; later runs try again.
+With --json, returns an object. Fields: year (integer); mlCoveragePercent (integer, null without machine learning data); chapters (object).
+mlCoveragePercent is the percentage of the year's photos and videos that have both face and CLIP results.
+Each chapter is null when it does not appear. IDs, names and dates (YYYY-MM-DD) are strings; counts and percents are integers; fileIds lists picks, best first.
+totals: files, topPercent (null for smaller libraries), fileIds.
+color: color, percent, fileIds.
+places: distanceKm, cities (name, country, fileCount, fileIds).
+spots: spotCount, fileCount, fileIds.
+busiestDay: date, fileCount, fileIds.
+favorites: fileCount, fileIds.
+weeklyHabit: weekday (monday to sunday), hour, percent, hourFileIds, fileIds.
+badge: id, value (null when the badge has no number).
+scrapbook, finale: fileIds.
+tour: cityCount, countryCount, stops (city, countryCode, date, fileCount).
+peopleRace: people (personId, name, fileCount, monthlyCounts, faceIds, fileIds).
+newFaces: count, faces (personId, name, faceIds, fileIds).
+
+Examples:
+  ente photos rewind
+  ente photos rewind --year 2025 --json";
+
+#[derive(Args)]
+pub struct RewindArgs {
+    #[arg(
+        long,
+        value_name = "YEAR",
+        value_parser = clap::value_parser!(i32).range(1..=9998),
+        help = "Year to summarize; defaults to the current year, or the previous year until January 17"
+    )]
+    pub year: Option<i32>,
+}
+
+#[derive(Subcommand)]
+pub enum SimilarCommand {
+    #[command(about = "List groups of similar photos")]
+    #[command(after_long_help = SIMILAR_HELP)]
+    List(SimilarListArgs),
+}
+
+#[derive(Args)]
+pub struct SimilarListArgs {
+    #[arg(
+        long,
+        value_name = "DISTANCE",
+        default_value_t = DEFAULT_DISTANCE,
+        value_parser = similar_distance,
+        help = "Largest distance from the photo a group is formed around, from 0.01 to 0.15; lower values mean a closer match"
+    )]
+    pub threshold: f64,
+    #[arg(
+        long,
+        help = "Compare every pair of photos instead of using the faster approximate search"
+    )]
+    pub exact: bool,
+    #[arg(
+        long,
+        value_enum,
+        value_name = "ORDER",
+        default_value_t = SimilarSort::Size,
+        help = "Sort groups by total size, newest photo or number of photos"
+    )]
+    pub sort: SimilarSort,
+    #[command(flatten)]
+    pub list: ListArgs,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum SimilarSort {
+    Size,
+    Date,
+    Count,
+}
+
+const ML_EXPORT_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
+Writes the machine learning results the Ente apps saved for your files to stdout as JSON Lines, one line per file, ordered by file ID.
+The CLI does not analyze files itself. Covers your own files, including files in hidden albums; files others share with you are not included.
+A file has a line when it has face or CLIP results or people assigned to it.
+Requires machine learning to be on for your account in the Ente Photos app;
+when it is off, the people and machine learning data synced to this device are removed.
+Files whose machine learning data could not be read or downloaded make the export incomplete; later runs try them again.
+Each line has fileId (string); people (array); faces (array, null when the file has no usable face results).
+A person has id, name (strings); hidden (boolean), as in `person list`. people lists the named people assigned to the file.
+A face has faceId (string); person (null without a named person); box (x, y, width, height); landmarks (array of x, y); score, blur (numbers).
+Box and landmark coordinates are fractions of the image width and height.
+With --embeddings, each face also has embedding, and each line has clip, an object with embedding, or null without CLIP results.
+An embedding is an object with scale (number) and values (integers from -127 to 127); each value times scale approximates the original.
+With --embedding-format float32, it is an array of numbers, the values the Ente apps stored.
+
+Examples:
+  ente photos ml export > ml.jsonl
+  ente photos ml export --album Holidays --embeddings > holidays.jsonl";
+
+#[derive(Subcommand)]
+pub enum MlCommand {
+    #[command(about = "Write faces, people and embeddings as JSON Lines")]
+    #[command(after_long_help = ML_EXPORT_HELP)]
+    Export(MlExportArgs),
+}
+
+#[derive(Args)]
+pub struct MlExportArgs {
+    #[arg(long, help = "Include face and CLIP embeddings")]
+    pub embeddings: bool,
+    #[arg(
+        long,
+        value_enum,
+        value_name = "FORMAT",
+        requires = "embeddings",
+        default_value_t = EmbeddingFormat::Int8,
+        help = "Write embeddings as int8, or as float32 for the stored values"
+    )]
+    pub embedding_format: EmbeddingFormat,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum EmbeddingFormat {
+    Int8,
+    Float32,
+}
+
+fn similar_distance(input: &str) -> Result<f64, String> {
+    let distance: f64 = input
+        .parse()
+        .map_err(|_| format!("{input:?} is not a number"))?;
+    if DISTANCE_RANGE.contains(&distance) {
+        Ok(distance)
+    } else {
+        Err(format!(
+            "choose a distance from {} to {}",
+            DISTANCE_RANGE.start(),
+            DISTANCE_RANGE.end()
+        ))
+    }
 }
 
 fn discover_category(name: String) -> Result<&'static Category, String> {

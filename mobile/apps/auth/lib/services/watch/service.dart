@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/events/codes_updated_event.dart';
-import 'package:ente_auth/models/code_snapshot.dart';
 import 'package:ente_auth/models/watch/state.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/src/rust/api/watch_api.dart' as rust;
 import 'package:ente_auth/store/code_store.dart';
 import 'package:ente_auth/utils/code_sort.dart';
 import 'package:ente_events/event_bus.dart';
@@ -22,7 +22,6 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
   static const _events = EventChannel('io.ente.auth/watch/state');
   static WatchService? _instance;
   static WatchService get instance => _instance!;
-  static WatchService? get instanceOrNull => _instance;
 
   static Future<void> initialize() async {
     if (!Platform.isIOS && !Platform.isAndroid) return;
@@ -79,37 +78,99 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
       if (_pendingClear) _schedule();
     });
     try {
-      final initialState = await _call('state');
-      _available = true;
-      _accept(initialState);
-      _events.receiveBroadcastStream().listen((dynamic value) {
-        final next = WatchState.fromMap(value as Map<Object?, Object?>);
-        final changed =
-            next.enrollmentID != state.enrollmentID ||
-            next.requestID != state.requestID ||
-            next.vaultEpoch != state.vaultEpoch;
-        _accept(next);
-        if (changed) _schedule();
-      }, onError: (Object _) => _failed('watchUnavailable'));
-      Bus.instance.on<CodesUpdatedEvent>().listen((_) => _schedule());
-      await refresh();
+      await _readNative();
     } on MissingPluginException {
-      _available = false;
       notifyListeners();
+      return;
     } on Object {
       _failed('watchUnavailable');
     }
+    _available = true;
+    _events.receiveBroadcastStream().listen(
+      (_) => _schedule(),
+      onError: (Object _) => _failed('watchUnavailable'),
+    );
+    Bus.instance.on<CodesUpdatedEvent>().listen((_) => _schedule());
+    await refresh();
   }
 
-  static Future<WatchState> _call(
-    String method, [
-    Map<String, Object?>? arguments,
-  ]) async {
-    final value = await _channel.invokeMapMethod<Object?, Object?>(
-      method,
-      arguments,
+  static Future<_Native> _readNative() async {
+    final value = (await _channel.invokeMapMethod<Object?, Object?>('state'))!;
+    return (
+      available: value['available']! as bool,
+      vaultEpoch: value['vaultEpoch']! as String,
+      record: value['record'] as Uint8List?,
+      statuses: [
+        for (final status in value['statuses']! as List<Object?>)
+          if (status case {
+            'connected': final bool connected,
+            'data': final Uint8List data,
+          })
+            rust.WatchSeenStatus(connected: connected, data: data),
+      ],
     );
-    return WatchState.fromMap(value!);
+  }
+
+  Future<bool> _sync(
+    Future<rust.WatchPhoneUpdate> Function(_Native native)? operation, {
+    bool Function()? allowStore,
+  }) async {
+    final native = await _readNative();
+    final epoch = native.vaultEpoch;
+    if (!native.available) {
+      _accept(WatchState(vaultEpoch: epoch));
+      return false;
+    }
+    final rust.WatchPhoneUpdate update;
+    try {
+      update =
+          await (operation ??
+              (native) => rust.watchRefresh(
+                record: native.record,
+                epoch: epoch,
+                statuses: native.statuses,
+              ))(native);
+    } on rust.WatchPhoneError catch (error) {
+      throw PlatformException(code: error.name);
+    }
+    if (allowStore != null && !allowStore()) return false;
+    await _store(update);
+    _accept(
+      WatchState(
+        phase: WatchPhase.values.byName(update.phase.name),
+        enrollmentID: update.enrollmentId,
+        requestID: update.requestId,
+        vaultEpoch: epoch,
+      ),
+    );
+    return true;
+  }
+
+  static Future<void> _store(rust.WatchPhoneUpdate update) =>
+      _channel.invokeMethod<void>('store', {
+        'record': update.record,
+        'envelope': update.envelope,
+        'enrollmentID': update.enrollmentId,
+      });
+
+  Future<void> _apply(
+    Future<rust.WatchPhoneUpdate> Function(_Native native) operation, {
+    required String scope,
+  }) async {
+    if (!await _sync(
+      operation,
+      allowStore: () {
+        if (_locked || !_foreground) {
+          throw PlatformException(code: 'phoneLocked');
+        }
+        if (scope != vaultScope()) {
+          throw PlatformException(code: 'wrongEnrollment');
+        }
+        return true;
+      },
+    )) {
+      throw PlatformException(code: 'watchUnavailable');
+    }
   }
 
   void _accept(WatchState next) {
@@ -163,8 +224,8 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
         await _saveScope(vaultScope());
         return;
       }
-      _accept(await _call('state'));
-      if (_locked || !_foreground || state.vaultEpoch == null) return;
+      await _sync(null);
+      if (_locked || !_foreground) return;
       await _reconcile();
       final generation = _generation;
       final scope = vaultScope();
@@ -185,17 +246,39 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       sortAuthCodes(codes, PreferenceService.instance.codeSortKey());
-      final snapshot = CodeSnapshot.fromCodes(codes);
-      _accept(
-        await _call('publish', {
-          'enrollmentID': id,
-          'vaultEpoch': epoch,
-          'snapshot': snapshot.data,
-        }),
-      );
-      omittedCount = snapshot.omittedCount;
-      errorCode = null;
-      notifyListeners();
+      final watchCodes = [
+        for (final code in codes)
+          if (!code.hasError)
+            rust.WatchCode(
+              id: code.generatedID!.toString(),
+              record: code.toOTPAuthUrlFormat(),
+            ),
+      ];
+      final parseErrors = codes.length - watchCodes.length;
+      int? publishedOmitted;
+      if (await _sync(
+            (native) async {
+              final result = await rust.watchPublish(
+                record: native.record,
+                epoch: native.vaultEpoch,
+                statuses: native.statuses,
+                codes: watchCodes,
+                enrollmentId: id,
+                vaultEpoch: epoch,
+              );
+              publishedOmitted = result.omitted + parseErrors;
+              return result.update;
+            },
+            allowStore: () =>
+                _current(generation, scope) &&
+                state.enrollmentID == id &&
+                state.vaultEpoch == epoch,
+          ) &&
+          publishedOmitted != null &&
+          omittedCount != publishedOmitted) {
+        omittedCount = publishedOmitted!;
+        notifyListeners();
+      }
     } on PlatformException catch (error) {
       _failed(error.code);
     } on Object {
@@ -223,7 +306,7 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
     await _saveScope(scope);
   }
 
-  static Future<WatchState> _clearNative(SharedPreferences preferences) async {
+  static Future<void> _clearNative(SharedPreferences preferences) async {
     Object? preferenceError;
     try {
       if (!await preferences.remove(_preferenceKey)) {
@@ -232,14 +315,24 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
     } on Object catch (error) {
       preferenceError = error;
     }
-    final next = await _call('clear');
+    await _channel.invokeMethod<void>('clear');
+    final native = await _readNative();
+    if (native.record case final record?) {
+      await _store(
+        await rust.watchRefresh(
+          record: record,
+          epoch: native.vaultEpoch,
+          statuses: native.statuses,
+        ),
+      );
+    }
     if (preferenceError != null) throw preferenceError;
-    return next;
   }
 
   Future<void> _clear() async {
     omittedCount = 0;
-    _accept(await _clearNative(_preferences));
+    await _clearNative(_preferences);
+    await _sync(null);
   }
 
   Future<void> _clearForLogout() {
@@ -258,16 +351,35 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> approve(WatchState target, String scope) => _enqueue(() async {
     await _prepareChange(target, scope);
-    if (state.phase != WatchPhase.approval) {
+    final id = state.requestID;
+    if (id == null) {
       throw PlatformException(code: 'wrongEnrollment');
     }
-    _accept(await _call('approve', {'enrollmentID': state.requestID}));
+    await _apply(
+      scope: scope,
+      (native) => rust.watchApprove(
+        record: native.record,
+        epoch: native.vaultEpoch,
+        statuses: native.statuses,
+        enrollmentId: id,
+      ),
+    );
     _schedule();
   });
 
   Future<void> disable(WatchState target, String scope) => _enqueue(() async {
     await _prepareChange(target, scope);
-    _accept(await _call('disable', {'enrollmentID': target.enrollmentID}));
+    final id = target.enrollmentID;
+    if (id == null) throw PlatformException(code: 'wrongEnrollment');
+    await _apply(
+      scope: scope,
+      (native) => rust.watchDisable(
+        record: native.record,
+        epoch: native.vaultEpoch,
+        statuses: native.statuses,
+        enrollmentId: id,
+      ),
+    );
   });
 
   Future<void> _prepareChange(WatchState target, String scope) async {
@@ -279,8 +391,8 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
       );
     }
     if (_locked || !_foreground) throw PlatformException(code: 'phoneLocked');
-    _accept(await _call('state'));
-    if (state.vaultEpoch == null) {
+    await _sync(null);
+    if (state.phase == WatchPhase.unavailable) {
       throw PlatformException(code: 'watchUnavailable');
     }
     await _reconcile();
@@ -295,3 +407,10 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 }
+
+typedef _Native = ({
+  bool available,
+  String vaultEpoch,
+  Uint8List? record,
+  List<rust.WatchSeenStatus> statuses,
+});

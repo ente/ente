@@ -84,6 +84,25 @@ internal class SlideshowComposer(
     suspend fun compose(): Composition {
         require(workDir.mkdirs() || workDir.isDirectory) { "Cannot create slideshow work directory" }
         val outputFile = File(request.outputPath).canonicalFile
+        val opening = request.opening?.let { settings ->
+            val file = File(settings.path).canonicalFile
+            require(file.isFile && file != outputFile) { "Invalid slideshow opening input" }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            require(
+                bounds.outMimeType == MimeTypes.IMAGE_PNG &&
+                    bounds.outWidth == frameWidth &&
+                    bounds.outHeight == frameHeight
+            ) { "Slideshow opening must be a PNG matching the output size" }
+            OpeningOverlay(budget = bitmaps, holdMs = settings.holdMs, fadeMs = settings.fadeMs) {
+                val options = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    inPremultiplied = false
+                }
+                BitmapFactory.decodeFile(file.path, options)
+                    ?: throw IllegalStateException("Cannot decode slideshow opening")
+            }
+        }
         val segments = request.items.mapIndexed { index, item ->
             currentCoroutineContext().ensureActive()
             val file = File(item.path).canonicalFile
@@ -136,6 +155,7 @@ internal class SlideshowComposer(
             )
             when (segment) {
                 is Segment.Photo -> {
+                    val title = opening.takeIf { index == 0 }
                     val photo = PhotoOverlay(
                         index = index,
                         budget = bitmaps,
@@ -157,7 +177,7 @@ internal class SlideshowComposer(
                         .setEffects(
                             Effects(
                                 emptyList(),
-                                listOf(presentation, OverlayEffect(listOfNotNull(photo, dissolve)))
+                                listOf(presentation, OverlayEffect(listOfNotNull(photo, dissolve, title)))
                             )
                         )
                         .build()
@@ -693,6 +713,19 @@ private class DissolveOverlay(
             1f - smoothstep(elapsedUs.toFloat() / crossfadeUs)
         }
         return StaticOverlaySettings.Builder().setAlphaScale(alpha).build()
+    }
+}
+
+@UnstableApi
+private class OpeningOverlay(
+    budget: SlideshowBitmapBudget,
+    private val holdMs: Long,
+    private val fadeMs: Long,
+    load: () -> Bitmap
+) : LazyBitmapOverlay(0, budget, load) {
+    override fun settingsAt(elapsedUs: Long): OverlaySettings {
+        val fadeProgress = ((elapsedUs / 1_000.0 - holdMs) / fadeMs).toFloat()
+        return StaticOverlaySettings.Builder().setAlphaScale(1f - smoothstep(fadeProgress)).build()
     }
 }
 

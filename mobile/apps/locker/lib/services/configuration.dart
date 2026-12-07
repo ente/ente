@@ -1,7 +1,6 @@
 import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/services/user_service.dart';
 import 'package:ente_base/models/accounts.dart' show accountsKeyAttributes;
-import 'package:ente_base/models/database.dart';
 import 'package:ente_configuration/base_configuration.dart';
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
@@ -14,12 +13,12 @@ import 'package:locker/src/rust/third_party/ente_frb_lib/account_deletion.dart'
     as account_deletion;
 import 'package:locker/src/rust/third_party/ente_frb_lib/active_sessions.dart'
     as active_sessions;
+import 'package:locker/src/rust/third_party/ente_frb_lib/lock.dart' as lock;
 import 'package:locker/src/rust/third_party/ente_frb_lib/recovery.dart'
     as recovery;
 import 'package:locker/src/rust/third_party/ente_frb_lib/security.dart'
     as security;
 import 'package:logging/logging.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class Configuration extends BaseConfiguration
     implements LockScreenHost, AccountSettingsHost {
@@ -27,19 +26,18 @@ class Configuration extends BaseConfiguration
 
   static final Configuration instance = Configuration._privateConstructor();
 
-  final _logger = Logger('Configuration');
+  @override
+  LockScreenData? get lockScreenData {
+    if (hasConfiguredAccount()) {
+      return LockScreenData(logoutThisDevice: logoutThisDevice);
+    }
+    return hasAccountOnDevice ? const LockScreenData() : null;
+  }
 
   @override
-  Future<void> init(List<EnteBaseDatabase> dbs) async {
-    await super.init(dbs);
-    if (!isLoggedIn()) {
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.remove(LockScreenSettings.keyAppLockSet);
-      await preferences.remove(LockScreenSettings.keyShouldShowLockScreen);
-      await preferences.remove(LockScreenSettings.keyInvalidAttempts);
-      await preferences.remove(LockScreenSettings.lastInvalidAttemptTime);
-    }
-  }
+  late final LockPolicy lockPolicy = lock.lockPolicy(legacyPhotos: false);
+
+  final _logger = Logger('Configuration');
 
   @override
   EnteAppIdentity get appIdentity => const EnteAppIdentity(
@@ -52,9 +50,6 @@ class Configuration extends BaseConfiguration
   @override
   List<String> get secureStorageKeys => [
     ...BaseConfiguration.accountSecureStorageKeys,
-    LockScreenSettings.saltKey,
-    LockScreenSettings.pin,
-    LockScreenSettings.password,
   ];
 
   @override
@@ -127,5 +122,6 @@ class Configuration extends BaseConfiguration
     } catch (e, s) {
       _logger.warning('Failed to clear offline file copies on logout', e, s);
     }
+    await LockScreenSettings.instance.clearAfterLogout();
   }
 }

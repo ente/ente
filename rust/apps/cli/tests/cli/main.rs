@@ -1203,6 +1203,8 @@ mod files;
 
 mod duplicates;
 
+mod ml_export;
+
 #[cfg(feature = "museum")]
 mod mail;
 
@@ -1212,3 +1214,7 @@ mod museum;
 mod paste;
 
 mod people;
+
+mod rewind;
+
+mod similar;

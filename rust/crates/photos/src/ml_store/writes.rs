@@ -6,6 +6,7 @@ use super::fill::decode_centroid;
 use super::{Error, FillState, Index, IndexResult, MlStore, Result, state};
 use crate::ml_data::MlData;
 use crate::ml_db::{self, ClipEmbedding, ClusterSummary, FaceRow, try_file_id_from_face_id};
+use crate::people::PersonLinks;
 
 #[derive(Default)]
 struct IndexBatch {
@@ -54,6 +55,13 @@ impl MlStore {
             self.db.replace_faces_for_files(&with_faces, &faces)?;
         }
         self.write_clip(&clips)
+    }
+
+    pub fn replace_person_links(&self, links: &PersonLinks) -> Result<()> {
+        let _mutations = self.lock_mutations();
+        self.db
+            .replace_person_links(&links.face_clusters, &links.cluster_people)?;
+        Ok(())
     }
 
     pub fn put_clip(&self, embeddings: &[ClipEmbedding]) -> Result<()> {

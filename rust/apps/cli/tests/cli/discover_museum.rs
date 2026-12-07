@@ -6,7 +6,7 @@ use super::{
 };
 use crate::discover::{encrypted_clip, matching_nothing, matching_only};
 
-async fn save_clip(
+pub(super) async fn save_clip(
     origin: &str,
     owner: &AuthenticatedAccount,
     file_id: i64,
@@ -88,7 +88,7 @@ fn discover_lists_and_filters_files_against_museum() -> TestResult {
         };
         let view = |name: &str, file_count: usize| json!({"name": name, "fileCount": file_count});
         let consent_off = "machine learning is off for this account";
-        let not_synced = "no local Discover data; run the command online first";
+        let not_synced = "no local machine learning data; run the command online first";
 
         assert!(failure(&home.run(&["photos", "discover", "list"])).contains(consent_off));
         assert!(

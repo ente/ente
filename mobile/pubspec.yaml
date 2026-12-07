@@ -54,6 +54,7 @@ workspace:
   - packages/qr
   - packages/scoped_dir_access
   - packages/screen_cover
+  - packages/secure_storage
   - packages/sharing
   - packages/strings
   - packages/ui

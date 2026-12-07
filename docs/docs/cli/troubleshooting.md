@@ -59,11 +59,18 @@ Your data in Ente and exported files are untouched. If you have an existing Phot
 - `no local data; run the command online first` (also `no local Photos data` and `no local Auth data`): `--offline` only reads what an earlier online run synced. Run the command once without `--offline`.
 - `files for album "Holidays" have not finished syncing; run the command online first`: the last online run did not finish that album.
 - `location data has not been downloaded; run the command online first`: places need location data that the CLI downloads the first time you run `place list`, `--place` or `--country` online.
-- `no local people data; run the command online first`: run `person list` or `--person` online once. The CLI also removes synced people and Discover data when it finds machine learning turned off for your account.
-- `no local Discover data; run the command online first`: run `discover list` or `--discover` online once. The CLI also removes synced people and Discover data when it finds machine learning turned off for your account.
-- `Discover data for some selected files has not been downloaded`: the list shows what is stored but is incomplete. Run the same command online. If the server cannot return some files' results, online runs name those files, report `Discover data for some selected files could not be downloaded`, and keep trying them.
-- `cannot download Discover data`: a download request failed. The command still lists what it has, and the next online run continues the download.
-- `cannot open the local Discover data; run the command online to download it again` and `the local Discover data is damaged; run the command online to download it again`: run the command online. It deletes the local Discover data and downloads it again.
+- `no local people data; run the command online first`: run `person list`, `--person`, `similar list`, `ml export` or `rewind` online once. The CLI also removes synced people and machine learning data when it finds machine learning turned off for your account.
+- `no local machine learning data; run the command online first`: run `discover list`, `--discover`, `similar list`, `ml export` or `rewind` online once. The CLI also removes synced people and machine learning data when it finds machine learning turned off for your account.
+- `machine learning data for some selected files has not been downloaded`: the list shows what is stored but is incomplete. Run the same command online. If the server cannot return some files' results, online runs name those files, report `machine learning data for some selected files could not be downloaded`, and keep trying them.
+- `cannot download machine learning data`: a download request failed. The command still lists what it has, and the next online run continues the download.
+- `cannot build the machine learning index`: the CLI could not build its search index, for example because the disk is full. Discover then searched the downloaded results directly, and Rewind may pick near-duplicate photos. Free up space; the next run builds the index.
+- `cannot update the machine learning index`: the downloaded results were saved, but the search index could not take them. The next Discover or `similar list` run rebuilds the index; if that also fails, Discover searches the downloaded results directly.
+- `cannot list similar photos: album 123 is unavailable`: the CLI cannot read that album's details, so it cannot tell whether the album is hidden and does not list similar photos. Run `album list` to see the error for that album.
+- `cannot compute Rewind: album 123 is unavailable`: as for similar photos, the CLI cannot tell whether that album is hidden, so it does not report Rewind. Run `album list` to see the error for that album.
+- `places and tour are left out`: Rewind could not load the location data, so it reports the other chapters and exits with an error. Run it online, with access to `assets.ente.com`, to download the data.
+- `cannot refresh people`: Rewind reports with the people synced earlier and exits with an error; the next run tries again.
+- `machine learning is off for this account, but the people and machine learning data on this device could not be removed`: Rewind stops instead of reporting. Check that the CLI home is writable and run it again to remove the data.
+- `cannot open the local machine learning data; run the command online to download it again` and `the local machine learning data is damaged; run the command online to download it again`: run the command online. It deletes the local machine learning data and downloads it again.
 - `download requires network access` and `export requires network access; remove --offline`: these commands always need the network.
 
 ## Export problems

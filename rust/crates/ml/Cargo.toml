@@ -3,6 +3,7 @@ name = "ente-ml"
 edition.workspace = true
 
 [features]
+apple-decoder = ["ente-image/apple-decoder"]
 default = []
 ml-assets = []
 
@@ -21,6 +22,9 @@ plsfix = "0.1.8"
 rayon.workspace = true
 regex.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+ente-core.workspace = true
 
 # Cargokit sets ORT_LIB_PATH to Ente's verified iOS archive.
 [target.'cfg(target_os = "ios")'.dependencies]

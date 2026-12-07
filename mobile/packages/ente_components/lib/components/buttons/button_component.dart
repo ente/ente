@@ -35,6 +35,7 @@ class ButtonComponent extends StatefulWidget {
     this.size = ButtonComponentSize.large,
     this.density = ButtonComponentDensity.regular,
     this.isDisabled = false,
+    this.isBusy = false,
     this.shouldSurfaceExecutionStates = true,
     this.shouldShowSuccessState = true,
     this.shouldShowSuccessConfirmation = false,
@@ -50,6 +51,7 @@ class ButtonComponent extends StatefulWidget {
   final ButtonComponentSize size;
   final ButtonComponentDensity density;
   final bool isDisabled;
+  final bool isBusy;
   final bool shouldSurfaceExecutionStates;
   final bool shouldShowSuccessState;
   final bool shouldShowSuccessConfirmation;
@@ -258,8 +260,8 @@ class _ButtonComponentState extends State<ButtonComponent>
     final label = ExcludeSemantics(
       child: Text(
         widget.label,
-        overflow: TextOverflow.ellipsis,
-        maxLines: 2,
+        overflow: widget.isBusy ? TextOverflow.clip : TextOverflow.ellipsis,
+        maxLines: widget.isBusy ? null : 2,
         style: labelStyle.copyWith(
           color: foreground,
           decoration: underlined ? TextDecoration.underline : null,
@@ -403,6 +405,7 @@ class _ButtonComponentState extends State<ButtonComponent>
 
   bool get _canHandleGestures =>
       !widget.isDisabled &&
+      !widget.isBusy &&
       widget.onTap != null &&
       !_isExecuting &&
       !_isSuccessful;

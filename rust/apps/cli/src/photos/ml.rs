@@ -12,8 +12,13 @@ use ente_core::{
 use ente_photos::{
     db::{self as photos_db, Connection},
     discover::{self, DiscoverQuery},
+    memories::CityLookup,
     ml_data::{self, FETCH_LIMIT, MlData, Outcome},
-    ml_store::MlStore,
+    ml_db::{CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceRow},
+    ml_store::{self, Index, MlStore, VecDbError},
+    people::PersonLinks,
+    rewind::{self, RewindRequest, RewindState},
+    similar_images::{self, Candidate, Group, People},
 };
 use rusqlite::{ErrorCode, ffi};
 
@@ -37,11 +42,11 @@ const BOOKKEEPING_SCHEMA: &str = "
 const INDEX_KEY_ID: u64 = 1;
 const INDEX_KEY_CONTEXT: &[u8; kdf::CONTEXT_BYTES] = b"mlvecdb1";
 const HELD_EMBEDDING_VALUES: usize = 1 << 20;
-const NOT_SYNCED: &str = "no local Discover data; run the command online first";
+const NOT_SYNCED: &str = "no local machine learning data; run the command online first";
 const CANNOT_OPEN: &str =
-    "cannot open the local Discover data; run the command online to download it again";
+    "cannot open the local machine learning data; run the command online to download it again";
 const DAMAGED_DATA: &str =
-    "the local Discover data is damaged; run the command online to download it again";
+    "the local machine learning data is damaged; run the command online to download it again";
 
 pub struct Cache {
     store: MlStore,
@@ -65,13 +70,19 @@ pub async fn sync(
     let mut cache = match Cache::open(&directory, key) {
         Ok(cache) => cache,
         Err(error) => {
-            eprintln!("cannot open the local Discover data ({error:#}); downloading it again");
+            eprintln!(
+                "cannot open the local machine learning data ({error:#}); downloading it again"
+            );
             remove(account_dir)?;
             Cache::open(&directory, key)?
         }
     };
     cache.pull(session).await?;
     Ok(cache)
+}
+
+pub fn exists(account_dir: &Path) -> bool {
+    account_dir.join(DIRECTORY).join(STORE).exists()
 }
 
 pub fn remove(account_dir: &Path) -> Result<()> {
@@ -87,13 +98,13 @@ impl Cache {
     fn open(directory: &Path, key: &DbKey) -> Result<Self> {
         ensure!(
             !directory.join(DAMAGED).exists(),
-            "the local Discover data is damaged"
+            "the local machine learning data is damaged"
         );
         let store_path = directory.join(STORE);
         let bookkeeping_path = directory.join(BOOKKEEPING);
         ensure!(
             has_data(&store_path) == bookkeeping_path.exists(),
-            "the local Discover data is incomplete"
+            "the local machine learning data is incomplete"
         );
         home::create(directory)
             .with_context(|| format!("cannot create {}", directory.display()))?;
@@ -120,7 +131,77 @@ impl Cache {
     }
 
     pub fn matches(&self, queries: &[DiscoverQuery]) -> Result<Vec<Vec<i64>>> {
+        self.fill_clip_index("searching the stored data instead")?;
         self.checked(discover::matches(&self.store, queries))
+    }
+
+    pub fn rewind(
+        &self,
+        request: &RewindRequest,
+        links: &PersonLinks,
+        cities: Option<&dyn CityLookup>,
+    ) -> Result<RewindState> {
+        self.checked(self.store.replace_person_links(links))?;
+        self.fill_clip_index("near-duplicate photos may be picked")?;
+        self.checked(rewind::compute_rewind(
+            request,
+            Some(&self.store),
+            cities,
+            None,
+        ))
+    }
+
+    fn fill_clip_index(&self, fallback: &str) -> Result<()> {
+        if let Err(error) = self.store.fill_clip_index(false) {
+            let error = anyhow::Error::from(error);
+            if is_damaged(&error, self.clip_index()) {
+                return Err(self.damaged(error));
+            }
+            eprintln!("cannot build the machine learning index ({error:#}); {fallback}");
+        }
+        Ok(())
+    }
+
+    pub fn similar(
+        &self,
+        candidates: &[Candidate],
+        people: &People,
+        max_distance: f64,
+        exact: bool,
+    ) -> Result<Vec<Group>> {
+        self.checked(similar_images::groups(
+            &self.store,
+            candidates,
+            people,
+            max_distance,
+            exact,
+        ))
+    }
+
+    pub fn indexed(&self) -> Result<HashSet<i64>> {
+        let indexed = self.store.db().clip_indexed_file_with_version();
+        Ok(self.checked(indexed)?.into_keys().collect())
+    }
+
+    pub fn face_indexed(&self) -> Result<HashSet<i64>> {
+        let indexed = self.store.db().face_indexed_file_ids(FACE_ML_VERSION);
+        Ok(self.checked(indexed)?.into_keys().collect())
+    }
+
+    pub fn faces(&self, file_ids: &[i64]) -> Result<Vec<FaceRow>> {
+        let faces = self
+            .store
+            .db()
+            .get_faces_for_file_ids(file_ids, FACE_ML_VERSION);
+        self.checked(faces)
+    }
+
+    pub fn clip(&self, file_ids: &[i64]) -> Result<Vec<ClipEmbedding>> {
+        let embeddings = self
+            .store
+            .db()
+            .get_clip_embeddings_for_file_ids_from_version(file_ids, CLIP_ML_VERSION);
+        self.checked(embeddings)
     }
 
     pub async fn download(
@@ -149,8 +230,7 @@ impl Cache {
                 .map(|change| change.file_id)
                 .collect();
             if !deleted.is_empty() {
-                let removed = self.store.delete_clip(&deleted);
-                self.checked(removed)?;
+                self.stored(self.store.delete_clip(&deleted))?;
                 let removed = self.store.db().delete_face_index_for_files(&deleted);
                 self.checked(removed)?;
             }
@@ -195,7 +275,10 @@ impl Cache {
             .collect();
         pending.sort_unstable();
         if pending.len() > FETCH_LIMIT {
-            eprintln!("Downloading Discover data for {} files.", pending.len());
+            eprintln!(
+                "Downloading machine learning data for {} files.",
+                pending.len()
+            );
         }
         let (selected, others): (Vec<_>, Vec<_>) = pending
             .into_iter()
@@ -211,7 +294,7 @@ impl Cache {
             let outcomes = match ml_data::download(session, &files).await {
                 Ok(outcomes) => outcomes,
                 Err(error) => {
-                    eprintln!("cannot download Discover data: {error:#}");
+                    eprintln!("cannot download machine learning data: {error:#}");
                     return Ok(());
                 }
             };
@@ -227,10 +310,12 @@ impl Cache {
                     }
                     Outcome::Absent => settled.push(file_id),
                     Outcome::Unavailable if scope.contains(&file_id) => {
-                        eprintln!("file {file_id}: the server could not return Discover data");
+                        eprintln!(
+                            "file {file_id}: the server could not return machine learning data"
+                        );
                     }
                     Outcome::Unreadable(error) if scope.contains(&file_id) => {
-                        eprintln!("file {file_id}: cannot read Discover data: {error:#}");
+                        eprintln!("file {file_id}: cannot read machine learning data: {error:#}");
                     }
                     Outcome::Unavailable | Outcome::Unreadable(_) => {}
                 }
@@ -245,8 +330,7 @@ impl Cache {
     }
 
     fn save(&mut self, opened: &mut Vec<MlData>, settled: &mut Vec<i64>) -> Result<()> {
-        let stored = self.store.put_ml_data(opened);
-        self.checked(stored)?;
+        self.stored(self.store.put_ml_data(opened))?;
         let recorded = self.bookkeeping.write(|tx| {
             let mut delete = tx.prepare_cached("DELETE FROM pending WHERE id=?1")?;
             for file_id in settled.iter() {
@@ -294,14 +378,35 @@ impl Cache {
     fn checked<T, E: Into<anyhow::Error>>(&self, result: std::result::Result<T, E>) -> Result<T> {
         result.map_err(|error| {
             let error = error.into();
-            if !is_corrupt(&error) {
-                return error;
+            if is_damaged(&error, self.clip_index()) {
+                self.damaged(error)
+            } else {
+                error
             }
-            if let Err(marking) = fs::write(self.directory.join(DAMAGED), []) {
-                eprintln!("cannot mark the local Discover data as damaged: {marking}");
-            }
-            error.context(DAMAGED_DATA)
         })
+    }
+
+    fn stored(&self, result: ml_store::Result<()>) -> Result<()> {
+        match result {
+            Err(error @ ml_store::Error::Index(_))
+                if !is_unusable_index(&error, self.clip_index()) =>
+            {
+                eprintln!("cannot update the machine learning index ({error}); it will be rebuilt");
+                Ok(())
+            }
+            result => self.checked(result),
+        }
+    }
+
+    fn clip_index(&self) -> &Path {
+        self.store.index_path(Index::Clip)
+    }
+
+    fn damaged(&self, error: anyhow::Error) -> anyhow::Error {
+        if let Err(marking) = fs::write(self.directory.join(DAMAGED), []) {
+            eprintln!("cannot mark the local machine learning data as damaged: {marking}");
+        }
+        error.context(DAMAGED_DATA)
     }
 }
 
@@ -309,10 +414,12 @@ pub fn report_missing(missing: usize, options: &Options) -> bool {
     if missing > 0 {
         if options.offline {
             eprintln!(
-                "Discover data for some selected files has not been downloaded ({missing}); run the command online to download it"
+                "machine learning data for some selected files has not been downloaded ({missing}); run the command online to download it"
             );
         } else {
-            eprintln!("Discover data for some selected files could not be downloaded ({missing})");
+            eprintln!(
+                "machine learning data for some selected files could not be downloaded ({missing})"
+            );
         }
     }
     missing > 0
@@ -332,15 +439,31 @@ fn embedding_values(data: &MlData) -> usize {
             .sum::<usize>()
 }
 
-fn is_corrupt(error: &anyhow::Error) -> bool {
+fn is_damaged(error: &anyhow::Error, index: &Path) -> bool {
     error.chain().any(|cause| {
         cause.downcast_ref::<ffi::Error>().is_some_and(|error| {
             matches!(
                 error.code,
                 ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase
             )
-        })
+        }) || cause
+            .downcast_ref::<ml_store::Error>()
+            .is_some_and(|error| is_unusable_index(error, index))
     })
+}
+
+fn is_unusable_index(error: &ml_store::Error, index: &Path) -> bool {
+    match error {
+        ml_store::Error::Index(VecDbError::Corrupt(_)) => true,
+        ml_store::Error::Index(VecDbError::Io { path, .. }) => {
+            path.is_dir() && same_path(path, index)
+        }
+        _ => false,
+    }
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
 }
 
 fn apply_key(connection: &Connection, key: &str) -> photos_db::Result<()> {
@@ -352,4 +475,105 @@ fn apply_key(connection: &Connection, key: &str) -> photos_db::Result<()> {
         Ok(row.get::<_, i64>(0)?)
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, io, path::Path};
+
+    use ente_photos::ml_store::{self, VecDbError};
+
+    use super::is_unusable_index;
+
+    fn io_error(path: &Path, kind: io::ErrorKind) -> ml_store::Error {
+        ml_store::Error::Index(VecDbError::Io {
+            path: path.to_owned(),
+            source: io::Error::from(kind),
+        })
+    }
+
+    #[test]
+    fn only_a_directory_in_place_of_the_index_or_corruption_is_unusable() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = directory.path();
+        let canonical = fs::canonicalize(store).unwrap();
+        let index = store.join("ml.vecdb.clip");
+        fs::create_dir(&index).unwrap();
+        let other = store.join("ml.vecdb.cluster_centroid");
+        fs::create_dir(&other).unwrap();
+
+        for kind in [io::ErrorKind::IsADirectory, io::ErrorKind::PermissionDenied] {
+            for squatted in [index.clone(), canonical.join("ml.vecdb.clip")] {
+                assert!(
+                    is_unusable_index(&io_error(&squatted, kind), &index),
+                    "{kind:?}"
+                );
+            }
+        }
+        for kind in [
+            io::ErrorKind::PermissionDenied,
+            io::ErrorKind::StorageFull,
+            io::ErrorKind::Other,
+        ] {
+            for path in [
+                store.to_path_buf(),
+                canonical.clone(),
+                other.clone(),
+                store.join("missing"),
+            ] {
+                assert!(
+                    !is_unusable_index(&io_error(&path, kind), &index),
+                    "{path:?} {kind:?}"
+                );
+            }
+        }
+        assert!(is_unusable_index(
+            &ml_store::Error::Index(VecDbError::Corrupt("bad frame".to_owned())),
+            &index
+        ));
+        assert!(!is_unusable_index(
+            &ml_store::Error::Index(VecDbError::Locked(index.clone())),
+            &index
+        ));
+    }
+
+    #[test]
+    fn a_store_named_like_its_index_is_not_mistaken_for_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = directory.path().join("ml.vecdb.clip");
+        fs::create_dir(&store).unwrap();
+        let index = store.join("ml.vecdb.clip");
+        fs::write(&index, b"").unwrap();
+
+        assert!(!is_unusable_index(
+            &io_error(&store, io::ErrorKind::Other),
+            &index
+        ));
+        assert!(!is_unusable_index(
+            &io_error(&index, io::ErrorKind::Other),
+            &index
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_in_place_of_the_index_is_followed() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = directory.path().join("ml");
+        fs::create_dir(&store).unwrap();
+        let elsewhere = directory.path().join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        let index = store.join("ml.vecdb.clip");
+        std::os::unix::fs::symlink(&elsewhere, &index).unwrap();
+        let reported = fs::canonicalize(&index).unwrap();
+
+        assert!(is_unusable_index(
+            &io_error(&reported, io::ErrorKind::IsADirectory),
+            &index
+        ));
+        assert!(!is_unusable_index(
+            &io_error(&store, io::ErrorKind::Other),
+            &index
+        ));
+    }
 }

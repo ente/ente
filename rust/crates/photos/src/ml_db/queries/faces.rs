@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
+use serde::{Deserialize, Serialize};
+
 use super::helpers::{MAX_SQL_BIND_PARAMS_PER_QUERY, bind_placeholders, pair};
 use crate::db::{self, Params, Row, ToSql, params_from_iter};
 
@@ -29,6 +31,37 @@ pub struct FaceRow {
     pub image_height: i64,
     pub image_width: i64,
     pub ml_version: i64,
+}
+
+impl FaceRow {
+    pub fn is_detected(&self) -> bool {
+        self.score > 0.0
+    }
+
+    pub fn detection(&self) -> serde_json::Result<FaceDetection> {
+        serde_json::from_str(&self.detection_json)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaceDetection {
+    #[serde(rename = "box")]
+    pub bounds: FaceBox,
+    pub landmarks: Vec<Landmark>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaceBox {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Landmark {
+    pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -259,9 +292,12 @@ impl MlDb {
         Ok(faces)
     }
 
-    pub(crate) fn for_each_face_id(&self, mut visit: impl FnMut(i64, String)) -> Result<()> {
-        self.read_each("SELECT file_id, face_id FROM faces", (), |row| {
-            visit(row.get(0)?, row.get(1)?);
+    pub(crate) fn for_each_face_id_and_score(
+        &self,
+        mut visit: impl FnMut(i64, String, f64),
+    ) -> Result<()> {
+        self.read_each("SELECT file_id, face_id, score FROM faces", (), |row| {
+            visit(row.get(0)?, row.get(1)?, row.get(2)?);
             Ok(())
         })
     }

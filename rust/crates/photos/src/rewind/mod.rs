@@ -10,6 +10,7 @@ mod percentile;
 mod queries;
 mod ranking;
 mod report;
+mod request;
 mod state;
 
 pub use input::{
@@ -21,6 +22,7 @@ pub use report::{
     LikedPhoto, Mosaic, NewFace, NewFaces, PeopleRace, Places, RacePerson, RewindBadge, RewindCity,
     RewindColour, RewindReport, Scrapbook, Spots, Totals, Tour, TourStop, Warp, WeeklyHabit,
 };
+pub use request::{RewindAlbums, rewind_people};
 pub use state::{REWIND_VERSION, RewindState, RewindStatus};
 
 use clip::Clip;

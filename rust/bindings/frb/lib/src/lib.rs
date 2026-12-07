@@ -4,8 +4,10 @@ pub mod active_sessions;
 #[cfg(feature = "contacts")]
 pub mod contacts;
 pub mod crypto;
+pub mod family;
 #[cfg(feature = "legacy")]
 pub mod legacy;
+pub mod lock;
 #[cfg(feature = "locker")]
 pub mod locker;
 pub mod recovery;

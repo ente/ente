@@ -22,17 +22,6 @@ class FileDataGateway {
     );
   }
 
-  Future<Map<String, dynamic>> fetchFileData({
-    required List<int> fileIDs,
-    required String type,
-  }) async {
-    final response = await _enteDio.post(
-      "/files/data/fetch",
-      data: {"fileIDs": fileIDs, "type": type},
-    );
-    return response.data as Map<String, dynamic>;
-  }
-
   Future<Map<String, dynamic>> getStatusDiff({
     required int lastUpdatedAt,
   }) async {

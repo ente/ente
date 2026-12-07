@@ -1,0 +1,1 @@
+- `auth code` reads codes with an unknown algorithm, or a `digits` or `period` that is not a number, the way the Auth app does: SHA-1, 6 digits and 30 seconds.

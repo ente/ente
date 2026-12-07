@@ -1,7 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
+use ente_core::crypto::Key;
+use ente_frb_lib::session::Session;
 use ente_photos::discover;
 pub use ente_photos::discover::DiscoverQuery;
+use ente_photos::ml_commit;
+use ente_photos::ml_data;
 use ente_photos::ml_db;
 pub use ente_photos::ml_db::{ClipEmbedding, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo};
 use ente_photos::ml_store;
@@ -11,6 +15,7 @@ pub use ente_photos::ml_store::{
 };
 use flutter_rust_bridge::frb;
 
+use super::ml_indexing_api::MlAnalysis;
 use super::vecdb_api::{
     VecDbKeyMatches, VecDbMatch, VecDbStats, to_api_key_matches, to_api_matches, to_api_stats,
 };
@@ -19,6 +24,7 @@ use super::vecdb_api::{
 pub enum MlDbError {
     Downgrade { message: String },
     Index { message: String },
+    Forbidden { message: String },
     Other { message: String },
 }
 
@@ -42,6 +48,95 @@ impl From<ml_store::Error> for MlDbError {
             other => Self::Other {
                 message: ente_core::error::chain(&other),
             },
+        }
+    }
+}
+
+impl From<ml_data::HydrateError> for MlDbError {
+    fn from(error: ml_data::HydrateError) -> Self {
+        match error {
+            ml_data::HydrateError::Store(error) => Self::from(error),
+            ml_data::HydrateError::Download(ml_data::Error::Http(error))
+                if error.status_code() == Some(403) =>
+            {
+                Self::Forbidden {
+                    message: ente_core::error::chain(&error),
+                }
+            }
+            ml_data::HydrateError::Download(error) => Self::Other {
+                message: ente_core::error::chain(&error),
+            },
+        }
+    }
+}
+
+impl From<ml_commit::Error> for MlDbError {
+    fn from(error: ml_commit::Error) -> Self {
+        match error {
+            ml_commit::Error::Store(error) => Self::from(error),
+            other => Self::Other {
+                message: ente_core::error::chain(&other),
+            },
+        }
+    }
+}
+
+pub struct HydrationRequest {
+    pub file_id: i64,
+    pub key: Option<Vec<u8>>,
+    pub faces: bool,
+    pub clip: bool,
+}
+
+pub enum Hydration {
+    Found {
+        stored_faces: bool,
+        stored_clip: bool,
+        json: Option<Vec<u8>>,
+    },
+    Absent,
+    Unavailable,
+    Unreadable {
+        message: String,
+    },
+}
+
+impl From<ml_data::Hydrated> for Hydration {
+    fn from(hydrated: ml_data::Hydrated) -> Self {
+        match hydrated {
+            ml_data::Hydrated::Found {
+                stored_faces,
+                stored_clip,
+                json,
+            } => Self::Found {
+                stored_faces,
+                stored_clip,
+                json,
+            },
+            ml_data::Hydrated::Absent => Self::Absent,
+            ml_data::Hydrated::Unavailable => Self::Unavailable,
+            ml_data::Hydrated::Unreadable(error) => Self::Unreadable {
+                message: ente_core::error::chain(&error),
+            },
+        }
+    }
+}
+
+pub struct HydratedFile {
+    pub file_id: i64,
+    pub hydration: Hydration,
+}
+
+pub struct StoredParts {
+    pub faces: bool,
+    pub clip: bool,
+}
+
+impl From<&MlAnalysis> for StoredParts {
+    fn from(analysis: &MlAnalysis) -> Self {
+        Self {
+            faces: analysis.indexed.faces.is_some(),
+            clip: analysis.indexed.clip.is_some(),
         }
     }
 }
@@ -276,6 +371,65 @@ impl MlStore {
 
     pub fn put_clip(&self, embeddings: Vec<ClipEmbedding>) -> Result<(), MlDbError> {
         Ok(self.inner.put_clip(&embeddings)?)
+    }
+
+    pub async fn hydrate(
+        &self,
+        session: &Session,
+        files: Vec<HydrationRequest>,
+    ) -> Result<Vec<HydratedFile>, MlDbError> {
+        let keys = files
+            .iter()
+            .map(|file| file.key.as_deref().map(Key::try_from_slice).transpose())
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| MlDbError::Other {
+                message: ente_core::error::chain(&error),
+            })?;
+        let wanted: Vec<ml_data::Wanted> = files
+            .iter()
+            .zip(&keys)
+            .map(|(file, key)| ml_data::Wanted {
+                file_id: file.file_id,
+                key: key.as_ref(),
+                faces: file.faces,
+                clip: file.clip,
+            })
+            .collect();
+        Ok(ml_data::hydrate(session.as_ref(), &self.inner, &wanted)
+            .await?
+            .into_iter()
+            .map(|(file_id, hydrated)| HydratedFile {
+                file_id,
+                hydration: hydrated.into(),
+            })
+            .collect())
+    }
+
+    pub async fn commit_analysis(
+        &self,
+        session: &Session,
+        analysis: &MlAnalysis,
+        key: Vec<u8>,
+        remote_json: Option<Vec<u8>>,
+        client: String,
+        flags: i64,
+    ) -> Result<StoredParts, MlDbError> {
+        let key = Key::try_from_slice(&key).map_err(|error| MlDbError::Other {
+            message: ente_core::error::chain(&error),
+        })?;
+        let upload = ml_commit::Upload {
+            key: &key,
+            existing: remote_json.as_deref(),
+            client: &client,
+            flags,
+        };
+        ml_commit::commit(session.as_ref(), &self.inner, &analysis.indexed, &upload).await?;
+        Ok(analysis.into())
+    }
+
+    pub fn store_analysis(&self, analysis: &MlAnalysis) -> Result<StoredParts, MlDbError> {
+        ml_commit::store_locally(&self.inner, &analysis.indexed)?;
+        Ok(analysis.into())
     }
 
     pub fn delete_clip(&self, file_ids: Vec<i64>) -> Result<(), MlDbError> {
@@ -945,7 +1099,9 @@ impl MlStore {
 mod tests {
     use ente_vecdb::VecDbError;
 
-    use super::{FillOutcome, FillReport, MlDbError, ml_db, ml_store};
+    use ente_core::http;
+
+    use super::{FillOutcome, FillReport, MlDbError, ml_data, ml_db, ml_store};
 
     #[test]
     fn downgrade_errors_keep_the_bridge_variant_and_message() {
@@ -997,6 +1153,32 @@ mod tests {
         assert!(matches!(
             error,
             MlDbError::Other { message } if message == "bad path"
+        ));
+    }
+
+    #[test]
+    fn a_forbidden_ml_data_fetch_maps_to_the_forbidden_variant() {
+        let refused = |status| {
+            MlDbError::from(ml_data::HydrateError::Download(ml_data::Error::Http(
+                http::Error::Http {
+                    status,
+                    path: "/files/data/fetch".into(),
+                },
+            )))
+        };
+        assert!(matches!(
+            refused(403),
+            MlDbError::Forbidden { message } if message == "HTTP 403 at /files/data/fetch"
+        ));
+        assert!(matches!(
+            refused(500),
+            MlDbError::Other { message } if message == "HTTP 500 at /files/data/fetch"
+        ));
+        assert!(matches!(
+            MlDbError::from(ml_data::HydrateError::Store(ml_store::Error::Index(
+                ente_vecdb::VecDbError::Closed
+            ))),
+            MlDbError::Index { .. }
         ));
     }
 

@@ -218,7 +218,6 @@ func sendMailWithEncryption(host, port string, auth smtp.Auth, from string, to [
 		return sendWithClient(client, auth, from, to, msg)
 
 	case "none":
-		// Credentials must not be sent over an unencrypted connection.
 		if auth != nil {
 			return stacktrace.NewError("smtp.encryption none cannot be used with smtp.username and smtp.password")
 		}
