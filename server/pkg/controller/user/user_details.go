@@ -128,9 +128,8 @@ func (c *UserController) GetDetailsV2(ctx *gin.Context, userID int64, fetchMemor
 		familyGracePeriod := billing.ProviderToExpiryGracePeriodMap[familyData.PaymentProvider]
 		if familyData.ExpiryTime+familyGracePeriod < time.Microseconds() {
 			familyData.Storage = 0
-		} else {
-			planStoreForBonusComputation = familyData.Storage
 		}
+		planStoreForBonusComputation = familyData.Storage
 	}
 	storageBonus, referralStorageCap := bonus.GetUsableBonusAndReferralCap(planStoreForBonusComputation)
 	var result = details.UserDetailsResponse{

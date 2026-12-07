@@ -76,6 +76,9 @@ func TestGetDetailsV2ReferralStorageCap(t *testing.T) {
 	_, err = db.Exec(`UPDATE subscriptions SET expiry_time = 0 WHERE user_id = $1`, adminID)
 	require.NoError(t, err)
 	check(memberID, addon, 2*addon)
+	_, err = db.Exec(`UPDATE subscriptions SET expiry_time = $2 WHERE user_id = $1`, memberID, time.Now().AddDate(0, 0, 1).UnixMicro())
+	require.NoError(t, err)
+	check(memberID, addon, 2*addon)
 }
 
 func TestUserKeyHandlersRejectInvalidAttributes(t *testing.T) {
