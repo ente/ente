@@ -21,7 +21,7 @@ export function initializeLandingAnimations(root, bookScenes) {
     const body = document.body;
     const scrollBehavior = html.getAttribute("data-scroll-behavior");
     html.setAttribute("data-scroll-behavior", "smooth");
-    const htmlClasses = ["anim", "rv-js"].map((name) => [
+    const htmlClasses = ["anim"].map((name) => [
         name,
         html.classList.contains(name),
     ]);
@@ -374,6 +374,12 @@ export function initializeLandingAnimations(root, bookScenes) {
         var pl = book.querySelector(".pg3.l"),
             pr = book.querySelector(".pg3.r"),
             leaf = book.querySelector(".leaf3");
+        if (mobileHero) {
+            pl.innerHTML = page(spreads[0][0]);
+            pr.innerHTML = page(spreads[0][1]);
+            leaf.remove();
+            return;
+        }
         var i = 0,
             n = spreads.length,
             busy = false,
@@ -841,7 +847,6 @@ export function initializeLandingAnimations(root, bookScenes) {
             matchMedia("(prefers-reduced-motion: reduce)").matches
         )
             return;
-        s.classList.add("rv-on");
         new IntersectionObserver(
             function (es) {
                 es.forEach(function (e) {
@@ -1419,28 +1424,6 @@ export function initializeLandingAnimations(root, bookScenes) {
         ).observe(stage);
         listen(document, "visibilitychange", () => schedule());
         check();
-    })();
-    (function () {
-        if (
-            !("IntersectionObserver" in window) ||
-            matchMedia("(prefers-reduced-motion: reduce)").matches
-        )
-            return;
-        document.documentElement.classList.add("rv-js");
-        var io = new IntersectionObserver(
-            function (es) {
-                es.forEach(function (e) {
-                    var t = e.target.rvFor || e.target;
-                    if (e.isIntersecting) t.classList.add("in");
-                    else if (e.boundingClientRect.top > 0)
-                        t.classList.remove("in");
-                });
-            },
-            { threshold: 0.15, rootMargin: "0px 0px -6% 0px" },
-        );
-        root.querySelectorAll("[data-rv]").forEach(function (el) {
-            io.observe(el);
-        });
     })();
     (function () {
         if (

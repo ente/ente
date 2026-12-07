@@ -149,12 +149,8 @@ export default function LandingContent() {
 
             <section className="steps" id="how">
                 <div className="wrap">
-                    <h2 data-rv="">How it works</h2>
-                    <ol
-                        className="sgrid"
-                        data-rv=""
-                        style={{ "--d": ".1s" } as CSSProperties}
-                    >
+                    <h2>How it works</h2>
+                    <ol className="sgrid">
                         <li className="step s1">
                             <div className="step-panel">
                                 <div className="vis" aria-hidden="true">
@@ -380,11 +376,18 @@ export default function LandingContent() {
                     <h2>Pricing</h2>
                     <div className="offer green-bg">
                         <div className="vis pricing-cover" aria-hidden="true">
-                            <img
-                                src="/landing/img/pricing/lake.avif"
-                                alt=""
-                                loading="lazy"
-                            />
+                            <div className="pricing-book">
+                                <div className="pricing-book-back" />
+                                <div className="pricing-book-pages" />
+                                <div className="pricing-book-spine" />
+                                <div className="pricing-book-front">
+                                    <img
+                                        src="/landing/img/how-it-works/cover.avif"
+                                        alt=""
+                                        loading="lazy"
+                                    />
+                                </div>
+                            </div>
                         </div>
                         <div className="odet">
                             <p className="price">
@@ -471,12 +474,8 @@ export default function LandingContent() {
 
             <section className="faq" id="faq">
                 <div className="wrap">
-                    <h2 data-rv="">Questions?</h2>
-                    <div
-                        className="faq-grid"
-                        data-rv=""
-                        style={{ "--d": ".1s" } as CSSProperties}
-                    >
+                    <h2>Questions?</h2>
+                    <div className="faq-grid">
                         <FAQCard question="What about my privacy?">
                             Your book is created in your browser using only the
                             photos you choose, then shared for printing. Copies
