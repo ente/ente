@@ -599,7 +599,7 @@ pub fn similar(groups: &[SimilarGroupView], args: &ListArgs, as_json: bool) -> R
                         file.size_bytes
                             .map(|bytes| bytes.to_string())
                             .unwrap_or_default(),
-                        if file.favorite { "yes" } else { "" }.to_owned(),
+                        if file.favorite { "yes" } else { "no" }.to_owned(),
                     ]
                 })
                 .collect::<Vec<_>>();

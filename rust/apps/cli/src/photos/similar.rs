@@ -93,11 +93,7 @@ pub async fn list(
                 b.id,
             ))
         });
-        let newest = files
-            .iter()
-            .map(|file| file.created_at_micros)
-            .filter(|&created| created > 0)
-            .max();
+        let newest = files.iter().map(|file| photo_time(file)).max();
         let files = files
             .into_iter()
             .map(|file| {
@@ -109,9 +105,9 @@ pub async fn list(
     }
     match args.sort {
         SimilarSort::Size => views.sort_by_key(|(_, view)| Reverse(view.size_bytes)),
-        SimilarSort::Recent => views.sort_by_key(|(newest, view)| {
-            (newest.is_none(), Reverse(*newest), Reverse(view.size_bytes))
-        }),
+        SimilarSort::Date => {
+            views.sort_by_key(|(newest, view)| (Reverse(*newest), Reverse(view.size_bytes)))
+        }
         SimilarSort::Count => views.sort_by_key(|(_, view)| Reverse(view.files.len())),
     }
     let views: Vec<_> = views.into_iter().map(|(_, view)| view).collect();
