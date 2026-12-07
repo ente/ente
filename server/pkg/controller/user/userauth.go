@@ -7,7 +7,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"slices"
 	"strings"
 	t "time"
 
@@ -154,6 +156,12 @@ func (c *UserController) SendEmailOTT(context *gin.Context, email string, purpos
 		}
 		err = emailOTT(app, email, ott, purpose, mobile)
 		if err != nil {
+			var opErr *net.OpError
+			if errors.As(err, &opErr) && opErr.Op == "dial" && !slices.Contains(otts, ott) {
+				if _, removeErr := c.UserAuthRepo.RemoveOTT(emailHash, ott, app); removeErr != nil {
+					log.WithError(removeErr).Warn("Failed to remove unsent OTT")
+				}
+			}
 			return stacktrace.Propagate(err, "")
 		}
 	} else {
