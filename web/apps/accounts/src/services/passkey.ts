@@ -356,8 +356,7 @@ export const passkeyAuthenticationSuccessRedirectURL = async (
         ...response
     }: TwoFactorAuthorizationResponse,
 ) => {
-    // TODO: Apps should fetch the result by session ID, as "Check status" does,
-    // and not read `response`. Until then the PQ fields stay out of the link.
+    // TODO: Remove `response` once apps that read it are no longer supported.
     const encodedResponse = await toB64URLSafeNoPadding(
         new TextEncoder().encode(
             JSON.stringify({ ...response, keyAttributes }),

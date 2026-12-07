@@ -8,10 +8,7 @@ import {
     saveSRPAttributes,
     updateSavedLocalUser,
 } from "ente-accounts/services/accounts-db";
-import {
-    deriveKey,
-    fromB64URLSafeNoPadding,
-} from "ente-accounts/services/crypto";
+import { deriveKey } from "ente-accounts/services/crypto";
 import {
     checkPasskeyVerificationStatus,
     clearInflightPasskeySessionID,
@@ -25,7 +22,7 @@ import {
     type EmailOrSRPVerificationResponse,
     generateAndSaveInteractiveKeyAttributes,
     sendOTT,
-    TwoFactorAuthorizationResponse,
+    type TwoFactorAuthorizationResponse,
     unlockAccountWithKEK,
     verifyEmail,
     verifyTwoFactor,
@@ -273,7 +270,6 @@ export const completeSpaceLoginSecondFactor = async (
 
 export const completeSpaceLoginPasskey = async (
     passkeySessionID: string,
-    response: string,
 ): Promise<SpaceLoginResult> => {
     const inflightPasskeySessionID = nullToUndefined(
         sessionStorage.getItem("inflightPasskeySessionID"),
@@ -285,16 +281,10 @@ export const completeSpaceLoginPasskey = async (
         throw new Error("Unexpected passkey verification response.");
     }
 
-    clearInflightPasskeySessionID();
-    return finishSpaceLoginAuthorization(
-        TwoFactorAuthorizationResponse.parse(
-            JSON.parse(
-                new TextDecoder().decode(
-                    await fromB64URLSafeNoPadding(response),
-                ),
-            ),
-        ),
-    );
+    const result = await checkSpaceLoginPasskeyStatus(passkeySessionID);
+    if (result.status == "pending")
+        throw new Error("Passkey verification is not complete.");
+    return result;
 };
 
 export const checkSpaceLoginPasskeyStatus = async (
