@@ -31,6 +31,7 @@ import "package:photos/services/entity_service.dart";
 import "package:photos/services/filedata/filedata_service.dart";
 import "package:photos/services/library_sharing_service.dart";
 import "package:photos/services/library_sharing_store.dart";
+import "package:photos/services/local_capture_time_backfill.dart";
 import "package:photos/services/location_service.dart";
 import "package:photos/services/machine_learning/compute_controller.dart";
 import "package:photos/services/machine_learning/ml_decryption_record_store.dart";
@@ -169,6 +170,14 @@ BackupPreferenceService get backupPreferenceService {
     ServiceLocator.instance.prefs,
   );
   return _backupPreferenceService!;
+}
+
+LocalCaptureTimeBackfill? _localCaptureTimeBackfill;
+LocalCaptureTimeBackfill get localCaptureTimeBackfill {
+  _localCaptureTimeBackfill ??= LocalCaptureTimeBackfill(
+    ServiceLocator.instance.prefs,
+  );
+  return _localCaptureTimeBackfill!;
 }
 
 StorageBonusService? _storageBonusService;

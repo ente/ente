@@ -16,6 +16,7 @@ import 'package:photos/models/file/file_type.dart';
 import 'package:photos/models/file_load_result.dart';
 import 'package:photos/models/freeable_space_info.dart';
 import 'package:photos/models/location/location.dart';
+import "package:photos/models/metadata/capture_time.dart";
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/services/filter/db_filters.dart";
@@ -32,6 +33,9 @@ class FilesDB with SqlDbBase {
   static const _databaseName = "ente.files.db";
 
   static const int _maxMaterializationPageSize = 2000;
+  static const int _localCaptureTimeBackfillBatchSize = 2000;
+  static const _localCaptureTimeInputs =
+      '$columnGeneratedID, $columnCreationTime, $columnPubMMdEncodedJson';
 
   static final Logger _logger = Logger("FilesDB");
 
@@ -74,6 +78,7 @@ class FilesDB with SqlDbBase {
 
   // JSON fields become columns only when needed for queries.
   static const columnMMdVisibility = 'mmd_visibility';
+  static const columnLocalCaptureTime = 'local_capture_time';
 
   // When columns change, also update _columnNames,
   // _generateColumnsAndPlaceholdersForInsert, and
@@ -93,6 +98,7 @@ class FilesDB with SqlDbBase {
     ...createEntityDataTable(),
     ...addAddedTime(),
     ...addFileMaterializationOrderIndex(),
+    ...addLocalCaptureTime(),
   ];
 
   static const List<String> _columnNames = [
@@ -126,6 +132,7 @@ class FilesDB with SqlDbBase {
     columnPubMMdVersion,
     columnFileSize,
     columnAddedTime,
+    columnLocalCaptureTime,
   ];
 
   FilesDB._privateConstructor();
@@ -415,6 +422,14 @@ class FilesDB with SqlDbBase {
           $columnModificationTime,
           $columnGeneratedID
         );
+      ''',
+    ];
+  }
+
+  static List<String> addLocalCaptureTime() {
+    return [
+      '''
+        ALTER TABLE $filesTable ADD COLUMN $columnLocalCaptureTime INTEGER;
       ''',
     ];
   }
@@ -1174,29 +1189,33 @@ class FilesDB with SqlDbBase {
   ) async {
     final db = await instance.sqliteAsyncDB;
 
-    await db.execute(
-      '''
-      UPDATE $filesTable
-      SET  $columnTitle = ?,
-            $columnLatitude = ?,
-            $columnLongitude = ?,
-            $columnCreationTime = ?,
-            $columnModificationTime = ?,
-            $columnUpdationTime = NULL,
-            $columnFileType = ?
-      WHERE $columnLocalID = ? AND ($columnOwnerID = ? OR $columnOwnerID IS NULL);
-    ''',
-      [
-        title,
-        location?.latitude,
-        location?.longitude,
-        creationTime,
-        modificationTime,
-        getInt(fileType),
-        localID,
-        ownerID,
-      ],
-    );
+    await db.writeTransaction((tx) async {
+      final rows = await tx.execute(
+        '''
+        UPDATE $filesTable
+        SET  $columnTitle = ?,
+              $columnLatitude = ?,
+              $columnLongitude = ?,
+              $columnCreationTime = ?,
+              $columnModificationTime = ?,
+              $columnUpdationTime = NULL,
+              $columnFileType = ?
+        WHERE $columnLocalID = ? AND ($columnOwnerID = ? OR $columnOwnerID IS NULL)
+        RETURNING $_localCaptureTimeInputs;
+      ''',
+        [
+          title,
+          location?.latitude,
+          location?.longitude,
+          creationTime,
+          modificationTime,
+          getInt(fileType),
+          localID,
+          ownerID,
+        ],
+      );
+      await _writeLocalCaptureTimes(tx, rows);
+    });
   }
 
   Future<void> refreshModifiedLocalFiles(List<EnteFile> files) async {
@@ -1242,39 +1261,100 @@ class FilesDB with SqlDbBase {
     int? motionVideoIndex,
   }) async {
     final db = await instance.sqliteAsyncDB;
-    final result = await db.execute(
-      '''
-      UPDATE $filesTable
-      SET  $columnCreationTime = COALESCE(?, $columnCreationTime),
-            $columnLatitude = COALESCE(?, $columnLatitude),
-            $columnLongitude = COALESCE(?, $columnLongitude),
-            $columnFileSize = COALESCE(?, $columnFileSize),
-            $columnPubMMdEncodedJson = json_patch(COALESCE($columnPubMMdEncodedJson, '{}'), ?),
-            $columnMetadataVersion = ?
-      WHERE $columnLocalID = ? AND $columnModificationTime = ?
-        AND ($columnUploadedFileID IS NULL OR $columnUploadedFileID = -1)
-      RETURNING $columnLocalID;
-    ''',
+    return db.writeTransaction((tx) async {
+      final rows = await tx.execute(
+        '''
+        UPDATE $filesTable
+        SET  $columnCreationTime = COALESCE(?, $columnCreationTime),
+              $columnLatitude = COALESCE(?, $columnLatitude),
+              $columnLongitude = COALESCE(?, $columnLongitude),
+              $columnFileSize = COALESCE(?, $columnFileSize),
+              $columnPubMMdEncodedJson = json_patch(COALESCE($columnPubMMdEncodedJson, '{}'), ?),
+              $columnMetadataVersion = ?
+        WHERE $columnLocalID = ? AND $columnModificationTime = ?
+          AND ($columnUploadedFileID IS NULL OR $columnUploadedFileID = -1)
+        RETURNING $_localCaptureTimeInputs;
+      ''',
+        [
+          creationTime,
+          location?.latitude,
+          location?.longitude,
+          fileSize,
+          jsonEncode({
+            if (dimensions != null) ...{
+              widthKey: dimensions.width,
+              heightKey: dimensions.height,
+            },
+            mediaTypeKey: ?mediaType,
+            if (mediaType != null || motionVideoIndex != null)
+              motionVideoIndexKey: motionVideoIndex,
+          }),
+          processingVersion,
+          localID,
+          modificationTime,
+        ],
+      );
+      await _writeLocalCaptureTimes(tx, rows);
+      return rows.isNotEmpty;
+    });
+  }
+
+  Future<bool> hasFilesWithoutLocalCaptureTime() async {
+    final db = await instance.sqliteAsyncDB;
+    final rows = await db.getAll(
+      'SELECT 1 FROM $filesTable WHERE $columnLocalCaptureTime IS NULL LIMIT 1',
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<void> backfillLocalCaptureTimes() async {
+    final db = await instance.sqliteAsyncDB;
+    int? lastGeneratedID;
+    while (true) {
+      final afterGeneratedID = lastGeneratedID;
+      final rows = await db.writeTransaction((tx) async {
+        final rows = await tx.getAll(
+          'SELECT $_localCaptureTimeInputs FROM $filesTable '
+          'WHERE $columnLocalCaptureTime IS NULL '
+          '${afterGeneratedID == null ? '' : 'AND $columnGeneratedID > ? '}'
+          'ORDER BY $columnGeneratedID LIMIT ?',
+          [?afterGeneratedID, _localCaptureTimeBackfillBatchSize],
+        );
+        await _writeLocalCaptureTimes(tx, rows);
+        return rows;
+      });
+      if (rows.isEmpty) return;
+      lastGeneratedID = rows.last[columnGeneratedID] as int;
+    }
+  }
+
+  Future<void> _writeLocalCaptureTimes(
+    SqliteWriteContext tx,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    if (rows.isEmpty) return;
+    await tx.executeBatch(
+      'UPDATE $filesTable SET $columnLocalCaptureTime = ? '
+      'WHERE $columnGeneratedID = ?',
       [
-        creationTime,
-        location?.latitude,
-        location?.longitude,
-        fileSize,
-        jsonEncode({
-          if (dimensions != null) ...{
-            widthKey: dimensions.width,
-            heightKey: dimensions.height,
-          },
-          mediaTypeKey: ?mediaType,
-          if (mediaType != null || motionVideoIndex != null)
-            motionVideoIndexKey: motionVideoIndex,
-        }),
-        processingVersion,
-        localID,
-        modificationTime,
+        for (final row in rows)
+          [_localCaptureTimeForRow(row), row[columnGeneratedID]],
       ],
     );
-    return result.isNotEmpty;
+  }
+
+  int _localCaptureTimeForRow(Map<String, dynamic> row) {
+    PubMagicMetadata? metadata;
+    try {
+      metadata = PubMagicMetadata.fromEncodedJson(
+        row[columnPubMMdEncodedJson] as String? ?? '{}',
+      );
+    } catch (_) {
+      _logger.warning(
+        "Unreadable public metadata for file ${row[columnGeneratedID]}",
+      );
+    }
+    return resolveLocalCaptureTime(metadata, row[columnCreationTime] as int);
   }
 
   Future<List<EnteFile>> getUnlinkedLocalMatchesForRemoteFile(
@@ -2422,6 +2502,9 @@ class FilesDB with SqlDbBase {
       file.pubMmdVersion,
       file.fileSize,
       file.addedTime ?? -1,
+      creationTime == null
+          ? null
+          : resolveLocalCaptureTime(file.pubMagicMetadata, creationTime),
     ]);
 
     return values;
