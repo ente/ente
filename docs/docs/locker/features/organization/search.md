@@ -29,14 +29,14 @@ To act on several results at once, long-press one result, then tap any others yo
 
 ## What is searched
 
-Search looks through:
+Search matches item titles, file names, and collection names. It also matches text in the following fields.
 
-- **Item titles**: The name you gave each item
-- **Collection names**: Names of your collections
+- The body of a note
+- The username and notes saved with a secret
+- The location and notes saved with a thing
+- The contact details and notes saved with an emergency contact
 
-> [!NOTE]
->
-> Search currently matches item titles and names, not the full content within items. Use descriptive titles to make items easier to find.
+Search skips the password field in secrets and the contents of uploaded files. A password you type into a note is searchable like any other note text.
 
 ## Search tips
 
@@ -57,7 +57,7 @@ Search finds partial word matches, so you don't need to type the full word:
 
 ### Case insensitive
 
-Search is case insensitive, so "Password" and "password" return the same results.
+Search is case insensitive, so "Passport" and "passport" return the same results.
 
 ## Privacy
 

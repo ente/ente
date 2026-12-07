@@ -15,7 +15,7 @@ Learn more about [Collections](/locker/features/organization/collections).
 
 ## Search
 
-Quickly find any item by searching titles. Search works locally on your device to maintain privacy.
+Find items by title, username, or a phrase from a note. Search works locally on your device to maintain privacy.
 
 Learn more about [Search](/locker/features/organization/search).
 
@@ -29,7 +29,7 @@ Learn more about [Trash](/locker/features/organization/trash).
 
 The home screen provides quick access to your items:
 
-- **Search**: Find items by title
+- **Search**: Find items by title or saved details
 - **Collections**: Browse all your collections
 - **All items**: View everything in one list
 
