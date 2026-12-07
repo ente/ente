@@ -4,10 +4,7 @@ import {
     savedPublicCollectionUploaderName,
     savePublicCollectionUploaderName,
 } from "@/public-album/data/storage/public-albums-fdb";
-import {
-    getStoredAnonIdentity,
-    isValidAnonName,
-} from "@/public-album/social/api/public-reaction";
+import { getStoredAnonIdentity } from "@/public-album/social/api/public-reaction";
 import { UploaderNameInput } from "@/public-album/upload/components/UploaderNameInput";
 import {
     uploadPathPrefix,
@@ -112,6 +109,7 @@ export const Upload: React.FC<UploadProps> = ({
         useState<SegregatedFinishedUploads>(new Map());
     const [percentComplete, setPercentComplete] = useState(0);
     const [hasLivePhotos, setHasLivePhotos] = useState(false);
+    const [uploaderName, setUploaderName] = useState("");
     const [pendingUploadFileCount, setPendingUploadFileCount] = useState(0);
     const {
         show: showUploaderNameInput,
@@ -263,19 +261,14 @@ export const Upload: React.FC<UploadProps> = ({
 
         void (async () => {
             try {
-                const name =
-                    getStoredAnonIdentity(uploadCollection.id)?.name ??
+                setUploaderName(
                     (await savedPublicCollectionUploaderName(
                         publicAlbumsCredentials.accessToken,
-                    ));
-                if (name && isValidAnonName(name)) {
-                    await uploadFilesToExistingCollection(
-                        uploadCollection,
-                        name,
-                    );
-                } else {
-                    showUploaderNameInput();
-                }
+                    )) ??
+                        getStoredAnonIdentity(uploadCollection.id)?.name ??
+                        "",
+                );
+                showUploaderNameInput();
             } catch (e) {
                 uploadItemsAndPaths.current = [];
                 onGenericError(e);
@@ -483,6 +476,7 @@ export const Upload: React.FC<UploadProps> = ({
             <UploaderNameInput
                 open={uploaderNameInputVisibilityProps.open}
                 onClose={handleUploaderNameInputClose}
+                uploaderName={uploaderName}
                 uploadFileCount={pendingUploadFileCount}
                 onSubmit={handlePublicUpload}
             />
