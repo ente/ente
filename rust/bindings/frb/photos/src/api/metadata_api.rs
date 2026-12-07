@@ -46,6 +46,19 @@ pub fn plan_memory_video_opening(
     )
 }
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn photo_local_time(
+    creation_time: i64,
+    local_date_time: Option<String>,
+    utc_offset_seconds: i32,
+) -> i64 {
+    ente_photos::metadata::photo_local_time(
+        creation_time,
+        local_date_time.as_deref(),
+        utc_offset_seconds,
+    )
+}
+
 pub fn read_photo_metadata(file_path: String) -> Result<PhotoMetadata, String> {
     let metadata =
         ente_photos::metadata::read_photo_metadata(file_path).map_err(|error| error.to_string())?;

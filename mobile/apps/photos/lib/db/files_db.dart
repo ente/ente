@@ -16,10 +16,10 @@ import 'package:photos/models/file/file_type.dart';
 import 'package:photos/models/file_load_result.dart';
 import 'package:photos/models/freeable_space_info.dart';
 import 'package:photos/models/location/location.dart';
-import "package:photos/models/metadata/capture_time.dart";
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/services/filter/db_filters.dart";
+import "package:photos/src/rust/api/metadata_api.dart" show photoLocalTime;
 import 'package:sqlite_async/sqlite_async.dart';
 
 class FilesDB with SqlDbBase {
@@ -36,6 +36,7 @@ class FilesDB with SqlDbBase {
   static const int _localCaptureTimeBackfillBatchSize = 2000;
   static const _localCaptureTimeInputs =
       '$columnGeneratedID, $columnCreationTime, $columnPubMMdEncodedJson';
+  static const _dateTimeRangeMicros = 8640000000000000000;
 
   static final Logger _logger = Logger("FilesDB");
 
@@ -1354,7 +1355,25 @@ class FilesDB with SqlDbBase {
         "Unreadable public metadata for file ${row[columnGeneratedID]}",
       );
     }
-    return resolveLocalCaptureTime(metadata, row[columnCreationTime] as int);
+    return _localCaptureTime(
+      metadata?.dateTime,
+      row[columnCreationTime] as int,
+    );
+  }
+
+  int _localCaptureTime(String? dateTime, int creationTime) => photoLocalTime(
+    creationTime: creationTime,
+    localDateTime: dateTime,
+    utcOffsetSeconds: _utcOffsetSeconds(creationTime),
+  );
+
+  int _utcOffsetSeconds(int instant) {
+    if (instant < -_dateTimeRangeMicros || instant > _dateTimeRangeMicros) {
+      return 0;
+    }
+    return DateTime.fromMicrosecondsSinceEpoch(
+      instant,
+    ).timeZoneOffset.inSeconds;
   }
 
   Future<List<EnteFile>> getUnlinkedLocalMatchesForRemoteFile(
@@ -2504,7 +2523,7 @@ class FilesDB with SqlDbBase {
       file.addedTime ?? -1,
       creationTime == null
           ? null
-          : resolveLocalCaptureTime(file.pubMagicMetadata, creationTime),
+          : _localCaptureTime(file.pubMagicMetadata?.dateTime, creationTime),
     ]);
 
     return values;

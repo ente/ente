@@ -14,6 +14,7 @@ import 'package:photos/module/upload/service/file_uploader.dart';
 import 'package:photos/service_locator.dart';
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
+import 'package:photos/src/rust/frb_generated.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite_async/sqlite_async.dart';
 
@@ -31,6 +32,7 @@ void registerPreparationTests({
   TestWidgetsFlutterBinding.ensureInitialized();
   late PreparationFixture fixture;
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _PhotosRustApi());
     fixture = await PreparationFixture.create();
     onFixtureCreated?.call(fixture);
   });
@@ -504,6 +506,15 @@ class _Configuration extends Fake implements Configuration {
 }
 
 class _Uploader extends Fake implements FileUploader {}
+
+class _PhotosRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime;
+}
 
 class _Collections extends Fake implements CollectionsService {
   final missing = <int>{};
