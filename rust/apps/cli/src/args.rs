@@ -965,7 +965,7 @@ When machine learning is off for your account, those chapters are left out, and 
 Places and tour use the location data that `place list` downloads on first use.
 Data that could not be read or downloaded makes the report incomplete; later runs try again.
 With --json, returns an object. Fields: year (integer); mlCoveragePercent (integer, null without machine learning data); chapters (object).
-mlCoveragePercent is the share of the year's photos and videos that have both face and CLIP results.
+mlCoveragePercent is the percentage of the year's photos and videos that have both face and CLIP results.
 Each chapter is null when it does not appear. IDs, names and dates (YYYY-MM-DD) are strings; counts and percents are integers; fileIds lists picks, best first.
 totals: files, topPercent (null for smaller libraries), fileIds.
 color: name, percent, fileIds.

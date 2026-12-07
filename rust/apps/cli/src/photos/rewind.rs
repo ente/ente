@@ -410,7 +410,7 @@ impl Chapters {
                         initial.make_ascii_uppercase();
                     }
                     format!(
-                        "{weekday} ({}% of files), mostly at {:02}:00",
+                        "{weekday} ({}% of photos), mostly at {:02}:00",
                         habit.percent, habit.hour
                     )
                 }),
@@ -702,7 +702,7 @@ mod tests {
             [
                 (
                     "Weekly habit",
-                    "Saturday (24% of files), mostly at 11:00".to_owned()
+                    "Saturday (24% of photos), mostly at 11:00".to_owned()
                 ),
                 ("New faces", "14 (Ada, Grace)".to_owned()),
             ]
