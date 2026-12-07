@@ -44,9 +44,9 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
           ? colors.warningDarker
           : colors.warning;
       final statusText = switch (state.phase) {
-        WatchPhase.pending || WatchPhase.synced => pendingTranslation(
-          "Your codes are shared with this watch.",
-        ),
+        WatchPhase.pending || WatchPhase.synced
+            when state.device != WatchDevice.missing =>
+          pendingTranslation("Your codes are shared with this watch."),
         WatchPhase.failed => pendingTranslation(
           "Couldn't update your watch. Open Ente Auth on both devices and try again.",
         ),
