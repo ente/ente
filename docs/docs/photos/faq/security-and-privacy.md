@@ -61,7 +61,7 @@ Our encryption model goes beyond industry standards. While many services use ser
 
 ### Is Ente ready for quantum computers? {#post-quantum}
 
-Yes for everything you store, and sharing is partway there.
+Yes for what you store, and soon for what you share.
 
 The encryption that protects your photos, files and Auth codes is already safe against quantum computers. What has to change is the smaller set of methods Ente uses whenever something is shared: an album or a Locker collection shared with another person, an album you join from a link, the recovery key held for a [Legacy](/photos/features/account/legacy/) trusted contact, Legacy Kits, links to Locker items, casting to a TV, and signing in.
 
