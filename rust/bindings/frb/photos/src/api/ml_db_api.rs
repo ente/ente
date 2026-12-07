@@ -24,6 +24,7 @@ use super::vecdb_api::{
 pub enum MlDbError {
     Downgrade { message: String },
     Index { message: String },
+    StaleClusteringRun { message: String },
     Forbidden { message: String },
     Other { message: String },
 }
@@ -43,6 +44,9 @@ impl From<ml_store::Error> for MlDbError {
         match error {
             ml_store::Error::Database(error) => Self::from(error),
             ml_store::Error::Index(_) => Self::Index {
+                message: ente_core::error::chain(&error),
+            },
+            ml_store::Error::StaleClusteringRun => Self::StaleClusteringRun {
                 message: ente_core::error::chain(&error),
             },
             other => Self::Other {
@@ -448,11 +452,16 @@ impl MlStore {
         Ok(self.inner.drop_clusters_and_person_table(faces)?)
     }
 
+    pub fn cluster_mutation_epoch(&self) -> Result<u64, MlDbError> {
+        Ok(self.inner.current_cluster_mutation_epoch())
+    }
+
     pub fn start_face_clustering(
         &self,
         file_creation_times: HashMap<i64, i64>,
         rejected_cluster_ids: HashMap<String, Vec<String>>,
         distance_threshold: f64,
+        expected_epoch: Option<u64>,
     ) -> Result<FaceClusteringRun, MlDbError> {
         let request = ml_store::FaceClusteringRequest {
             file_creation_times,
@@ -461,6 +470,7 @@ impl MlStore {
                 .map(|(face_id, cluster_ids)| (face_id, cluster_ids.into_iter().collect()))
                 .collect(),
             distance_threshold,
+            expected_epoch,
         };
         Ok(FaceClusteringRun {
             inner: self.inner.start_face_clustering(request)?,
@@ -661,7 +671,7 @@ impl MlStore {
     }
 
     pub fn bulk_insert_faces(&self, faces: Vec<FaceRow>) -> Result<(), MlDbError> {
-        Ok(self.inner.db().bulk_insert_faces(&faces)?)
+        Ok(self.inner.bulk_insert_faces(&faces)?)
     }
 
     pub fn face_indexed_file_ids(
@@ -717,10 +727,7 @@ impl MlStore {
     }
 
     pub fn prune_resolved_face_error_results(&self, file_ids: Vec<i64>) -> Result<(), MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .prune_resolved_face_error_results(&file_ids)?)
+        Ok(self.inner.prune_resolved_face_error_results(&file_ids)?)
     }
 
     pub fn get_file_ids_with_error_results(
@@ -736,7 +743,7 @@ impl MlStore {
     }
 
     pub fn delete_face_index_for_files(&self, file_ids: Vec<i64>) -> Result<(), MlDbError> {
-        Ok(self.inner.db().delete_face_index_for_files(&file_ids)?)
+        Ok(self.inner.delete_face_index_for_files(&file_ids)?)
     }
 
     pub fn get_unclustered_face_count(&self) -> Result<i64, MlDbError> {
@@ -779,7 +786,6 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .update_face_id_to_cluster_id(&face_id_to_cluster_id)?)
     }
 
@@ -834,7 +840,6 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .force_update_cluster_ids(&face_id_to_cluster_id)?)
     }
 
@@ -844,7 +849,6 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .remove_face_id_to_cluster_id(&face_id_to_cluster_id)?)
     }
 
@@ -928,7 +932,7 @@ impl MlStore {
     }
 
     pub fn remove_person(&self, person_id: String) -> Result<(), MlDbError> {
-        Ok(self.inner.db().remove_person(&person_id)?)
+        Ok(self.inner.remove_person(&person_id)?)
     }
 
     pub fn assign_cluster_to_person(
@@ -938,7 +942,6 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .assign_cluster_to_person(&person_id, &cluster_id)?)
     }
 
@@ -948,7 +951,6 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .bulk_assign_cluster_to_person_id(&cluster_to_person_id)?)
     }
 
@@ -959,7 +961,6 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .capture_not_person_feedback(&person_id, &cluster_id)?)
     }
 
@@ -969,7 +970,6 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .bulk_capture_not_person_feedback(&cluster_to_person_id)?)
     }
 
@@ -980,7 +980,6 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .remove_not_person_feedback(&person_id, &cluster_id)?)
     }
 
@@ -991,7 +990,6 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .remove_cluster_to_person(&person_id, &cluster_id)?)
     }
 
@@ -1007,7 +1005,7 @@ impl MlStore {
     }
 
     pub fn drop_faces_feedback_tables(&self) -> Result<(), MlDbError> {
-        Ok(self.inner.db().drop_faces_feedback_tables()?)
+        Ok(self.inner.drop_faces_feedback_tables()?)
     }
 
     pub fn get_file_ids_of_person_id(&self, person_id: String) -> Result<Vec<i64>, MlDbError> {
@@ -1050,7 +1048,6 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .put_face_id_cached_for_person_or_cluster(&person_or_cluster_id, &face_id)?)
     }
 
@@ -1070,12 +1067,11 @@ impl MlStore {
     ) -> Result<(), MlDbError> {
         Ok(self
             .inner
-            .db()
             .remove_face_id_cached_for_person_or_cluster(&person_or_cluster_id)?)
     }
 
     pub fn put_fd_status(&self, fd_status_list: Vec<FdStatus>) -> Result<(), MlDbError> {
-        Ok(self.inner.db().put_fd_status(&fd_status_list)?)
+        Ok(self.inner.put_fd_status(&fd_status_list)?)
     }
 
     pub fn get_file_ids_vid_preview(&self) -> Result<HashMap<i64, PreviewInfo>, MlDbError> {
@@ -1148,6 +1144,16 @@ mod tests {
     }
 
     #[test]
+    fn store_stale_clustering_errors_map_to_the_stale_variant() {
+        let error = MlDbError::from(ml_store::Error::StaleClusteringRun);
+        assert!(matches!(
+            error,
+            MlDbError::StaleClusteringRun { message }
+                if message == "face clustering run is stale due to concurrent cluster changes"
+        ));
+    }
+
+    #[test]
     fn other_store_errors_map_to_the_other_variant() {
         let error = MlDbError::from(ml_store::Error::InvalidArgument("bad path".into()));
         assert!(matches!(
@@ -1194,5 +1200,77 @@ mod tests {
         assert_eq!(report.outcome, FillOutcome::Superseded);
         assert_eq!((report.rows, report.indexed, report.skipped), (3, 2, 1));
         assert!(report.resumed);
+    }
+
+    #[test]
+    fn frb_clustering_run_reports_stale_error_after_concurrent_mutation() {
+        use std::collections::HashMap;
+
+        use tempfile::tempdir;
+
+        use super::{FaceRow, MlStore};
+
+        fn expect_ok<T>(result: Result<T, MlDbError>) -> T {
+            match result {
+                Ok(value) => value,
+                Err(error) => {
+                    let message = match error {
+                        MlDbError::Downgrade { message }
+                        | MlDbError::Index { message }
+                        | MlDbError::StaleClusteringRun { message }
+                        | MlDbError::Forbidden { message }
+                        | MlDbError::Other { message } => message,
+                    };
+                    panic!("unexpected MlDbError: {message}");
+                }
+            }
+        }
+
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("ente.ml.db");
+        let store = expect_ok(MlStore::open(path.to_string_lossy().into_owned()));
+
+        let mut embedding = vec![0.0_f64; ml_store::CLUSTER_CENTROID_DIMENSIONS];
+        embedding[0] = 1.0;
+        let face = |file_id: i64| FaceRow {
+            file_id,
+            face_id: format!("{file_id}_0"),
+            detection_json: "{}".to_owned(),
+            embedding: embedding.clone(),
+            score: 0.9,
+            blur: 300.0,
+            is_sideways: false,
+            image_height: 100,
+            image_width: 100,
+            ml_version: 1,
+        };
+        expect_ok(store.bulk_insert_faces(vec![face(1), face(2)]));
+
+        let captured_epoch = expect_ok(store.cluster_mutation_epoch());
+        let mut run = expect_ok(store.start_face_clustering(
+            HashMap::from([(1, 1), (2, 2)]),
+            HashMap::new(),
+            0.65,
+            Some(captured_epoch),
+        ));
+
+        expect_ok(
+            store
+                .force_update_cluster_ids(HashMap::from([("1_0".to_owned(), "manual".to_owned())])),
+        );
+
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run),
+            Err(MlDbError::StaleClusteringRun { .. })
+        ));
+        assert!(matches!(
+            store.start_face_clustering(
+                HashMap::from([(1, 1), (2, 2)]),
+                HashMap::new(),
+                0.65,
+                Some(captured_epoch),
+            ),
+            Err(MlDbError::StaleClusteringRun { .. })
+        ));
     }
 }

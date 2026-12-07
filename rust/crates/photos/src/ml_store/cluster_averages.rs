@@ -60,13 +60,29 @@ impl MlStore {
         ignored_cluster_ids: &HashSet<String>,
         min_cluster_size: i64,
     ) -> Result<HashSet<String>> {
-        let mut averaged = HashSet::new();
-        let mut stale = Vec::new();
+        self.refresh_cluster_averages_with_hook(
+            cluster_face_counts,
+            ignored_cluster_ids,
+            min_cluster_size,
+            &mut || {},
+        )
+    }
+
+    fn refresh_cluster_averages_with_hook(
+        &self,
+        cluster_face_counts: &HashMap<String, i64>,
+        ignored_cluster_ids: &HashSet<String>,
+        min_cluster_size: i64,
+        before_commit: &mut dyn FnMut(),
+    ) -> Result<HashSet<String>> {
+        let epoch = self.current_cluster_mutation_epoch();
         let cluster_ids: Vec<String> = cluster_face_counts
             .iter()
             .filter(|&(_, &face_count)| face_count >= min_cluster_size)
             .map(|(cluster_id, _)| cluster_id.clone())
             .collect();
+        let mut averaged = HashSet::new();
+        let mut stale = Vec::new();
         for chunk in cluster_ids.chunks(SUMMARY_READ_BATCH_SIZE) {
             let summaries = self.db.get_cluster_to_cluster_summary(chunk)?;
             for cluster_id in chunk {
@@ -83,14 +99,26 @@ impl MlStore {
             }
         }
         let means = self.average_clusters(&largest_within_budget(stale))?;
-        match self.cluster_summary_update(&summaries(&means)) {
-            Ok(()) => {}
+        before_commit();
+        let committed = match self
+            .cluster_summary_update_if_epoch_matches(epoch, &summaries(&means))
+        {
+            Ok(committed) => committed,
             Err(Error::Index(error)) => {
                 log::warn!(
                     "cluster centroid index write failed while refreshing cluster averages: {error}"
                 );
+                true
             }
             Err(error) => return Err(error),
+        };
+        if !committed {
+            if !means.is_empty() {
+                log::warn!(
+                    "cluster average refresh skipped writing stale means due to concurrent write"
+                );
+            }
+            return Ok(averaged);
         }
         averaged.extend(means.into_keys());
         Ok(averaged)
@@ -649,5 +677,132 @@ mod tests {
             expected
         );
         assert!(found.iter().all(|s| s.person_cluster_id == "p2"));
+    }
+
+    #[test]
+    fn cluster_summary_update_skips_stale_epoch_after_bucket_commit() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 90.0)]);
+        assign(&store, &[(1, "c1")]);
+        let initial_epoch = store.current_cluster_mutation_epoch();
+        let mut commit_epoch = initial_epoch;
+        let stale_summary = summary(0.0, 1);
+        let newer_summary = summary(45.0, 2);
+
+        store
+            .assign_face_clusters_if_epoch_matches(
+                &mut commit_epoch,
+                &HashMap::from([("2_0".to_owned(), "c1".to_owned())]),
+                &HashMap::from([("c1".to_owned(), newer_summary)]),
+            )
+            .unwrap();
+
+        assert!(commit_epoch > initial_epoch);
+        assert!(
+            !store
+                .cluster_summary_update_if_epoch_matches(
+                    initial_epoch,
+                    &HashMap::from([("c1".to_owned(), stale_summary)]),
+                )
+                .unwrap()
+        );
+        assert!(
+            !store
+                .cluster_summary_update_if_epoch_matches(initial_epoch, &HashMap::new())
+                .unwrap()
+        );
+
+        let (mean, count) = summary_of(&store, "c1");
+        assert_eq!(count, 2);
+        assert_direction(&mean, 45.0);
+    }
+
+    #[test]
+    fn refresh_cluster_averages_preserves_run_when_warm_and_aborts_run_when_writing() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 0.0)]);
+        assign(&store, &[(1, "c1")]);
+        store
+            .cluster_summary_update(&HashMap::from([("c1".to_owned(), summary(0.0, 1))]))
+            .unwrap();
+
+        let mut run = store
+            .start_face_clustering(crate::ml_store::FaceClusteringRequest {
+                file_creation_times: HashMap::from([(1, 1), (2, 2)]),
+                rejected_cluster_ids: HashMap::new(),
+                distance_threshold: 0.65,
+                expected_epoch: None,
+            })
+            .unwrap();
+        let refreshed = store
+            .refresh_cluster_averages(&HashMap::from([("c1".to_owned(), 1)]), &HashSet::new(), 1)
+            .unwrap();
+        assert_eq!(refreshed, id_set(&["c1"]));
+        assert!(store.cluster_next_bucket(&mut run).unwrap().is_some());
+
+        store.bulk_insert_faces(&[face(3, 0.0)]).unwrap();
+        let mut stale_run = store
+            .start_face_clustering(crate::ml_store::FaceClusteringRequest {
+                file_creation_times: HashMap::from([(1, 1), (2, 2), (3, 3)]),
+                rejected_cluster_ids: HashMap::new(),
+                distance_threshold: 0.65,
+                expected_epoch: None,
+            })
+            .unwrap();
+        store
+            .refresh_cluster_averages(&HashMap::from([("c1".to_owned(), 1)]), &HashSet::new(), 1)
+            .unwrap();
+        assert!(matches!(
+            store.cluster_next_bucket(&mut stale_run),
+            Err(crate::ml_store::Error::StaleClusteringRun)
+        ));
+    }
+
+    #[test]
+    fn delete_face_index_for_files_advances_epoch() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0)]);
+        assign(&store, &[(1, "c1")]);
+        let epoch_before = store.current_cluster_mutation_epoch();
+
+        store.delete_face_index_for_files(&[1]).unwrap();
+
+        assert!(store.current_cluster_mutation_epoch() > epoch_before);
+    }
+
+    #[test]
+    fn refresh_cluster_averages_returns_current_clusters_when_indexing_bumps_epoch() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 90.0)]);
+        assign(&store, &[(1, "c1"), (2, "c2")]);
+        store
+            .cluster_summary_update(&HashMap::from([("c1".to_owned(), summary(0.0, 1))]))
+            .unwrap();
+
+        let refreshed = store
+            .refresh_cluster_averages_with_hook(
+                &HashMap::from([("c1".to_owned(), 1), ("c2".to_owned(), 1)]),
+                &HashSet::new(),
+                1,
+                &mut || {
+                    store
+                        .put_ml_data(&[crate::ml_data::MlData {
+                            file_id: 3,
+                            faces: Some(vec![face(3, 90.0)]),
+                            clip: None,
+                        }])
+                        .unwrap();
+                },
+            )
+            .unwrap();
+
+        assert_eq!(refreshed, id_set(&["c1"]));
+        assert!(
+            store
+                .db()
+                .get_cluster_to_cluster_summary(&ids(&["c2"]))
+                .unwrap()
+                .is_empty()
+        );
     }
 }
