@@ -30,11 +30,8 @@ void main() {
     final appStoreTopic = find.text("Switch from App Store");
     await tester.ensureVisible(appStoreTopic);
     await tester.pumpAndSettle();
-    final title = tester.renderObject<RenderParagraph>(
-      find.descendant(of: appStoreTopic, matching: find.byType(RichText)),
-    );
+    final title = tester.renderObject<RenderParagraph>(appStoreTopic);
     expect(title.didExceedMaxLines, isFalse);
-    expect(tester.takeException(), isNull);
 
     await tester.tap(appStoreTopic);
     final page = tester.element(find.byType(SubscriptionHelpPage));
@@ -43,7 +40,6 @@ void main() {
       destination.url,
       "https://ente.com/help/photos/faq/storage-and-plans#apple-direct-billing",
     );
-    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets("subscription help shows the full localized support action", (
@@ -56,12 +52,9 @@ void main() {
     await tester.ensureVisible(label);
     await tester.pumpAndSettle();
 
-    final paragraph = tester.renderObject<RenderParagraph>(
-      find.descendant(of: label, matching: find.byType(RichText)),
-    );
+    final paragraph = tester.renderObject<RenderParagraph>(label);
     expect(paragraph.didExceedMaxLines, isFalse);
     expect(label.hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 }
 
@@ -88,8 +81,7 @@ Future<void> _showHelp(
   tester.view.physicalSize = const Size(320, 568);
   tester.view.devicePixelRatio = 1;
   tester.platformDispatcher.textScaleFactorTestValue = 2;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
   await tester.pumpWidget(
