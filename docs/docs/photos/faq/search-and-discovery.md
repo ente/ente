@@ -256,7 +256,7 @@ Similarly, on desktop you can use the "Add a name" button to merge people by sel
 Choose the name you want to keep. Resetting the other person removes its face groupings, manual assignments and suggestion history, but does not delete any photos. If that person has several groups, you will need to add each one to the person you are keeping. You may need to assign manually added photos again.
 
 1. Open the duplicate person. On mobile, open the three-dot menu and tap **Remove** (or **Remove label** if shown). On desktop, open the three-dot menu and select **Reset**. Confirm the reset.
-2. Open an unnamed group from that person. Tap **Save person** on mobile, or select **Add a name** from the three-dot menu on desktop.
+2. Open an unnamed group from that person. If you can't find it in People, select **Show more faces**. Tap **Save person** on mobile, or select **Add a name** from the three-dot menu on desktop.
 3. Choose the name you want to keep from the list of existing people. Repeat for every group that belonged to the duplicate person.
 4. Open the merged person and check **Review suggestions** for any other matching groups.
 
