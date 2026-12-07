@@ -492,16 +492,16 @@ impl Chapters {
             places: report.places.as_ref().map(places_view),
             spots: report.spots.as_ref().map(|spots| SpotsView {
                 spot_count: spots.spot_count,
-                file_count: spots.photo_count,
+                file_count: spots.file_count,
                 file_ids: ids(&spots.file_ids),
             }),
             busiest_day: report.busiest_day.as_ref().map(|day| DayView {
                 date: date(day.month, day.day),
-                file_count: day.photo_count,
+                file_count: day.file_count,
                 file_ids: ids(&day.file_ids),
             }),
             favorites: report.favourites.as_ref().map(|favourites| FavoritesView {
-                file_count: favourites.photo_count,
+                file_count: favourites.file_count,
                 file_ids: ids(&favourites.file_ids),
             }),
             weekly_habit: report.weekly_habit.as_ref().map(weekly_habit_view),
@@ -537,7 +537,7 @@ fn places_view(places: &Places) -> PlacesView {
             .map(|city| CityView {
                 name: city.name.clone(),
                 country: city.country.clone(),
-                file_count: city.photo_count,
+                file_count: city.file_count,
                 file_ids: ids(&city.file_ids),
             })
             .collect(),
@@ -570,7 +570,7 @@ fn tour_view(tour: &Tour, date: impl Fn(u32, u32) -> String) -> TourView {
                 city: stop.city.clone(),
                 country_code: stop.country_code.clone(),
                 date: date(stop.month, stop.day),
-                file_count: stop.photo_count,
+                file_count: stop.file_count,
             })
             .collect(),
     }
@@ -584,7 +584,7 @@ fn people_race_view(race: &PeopleRace, name: impl Fn(&str) -> String) -> PeopleR
             .map(|person| RacerView {
                 person_id: person.person_id.clone(),
                 name: name(&person.person_id),
-                file_count: person.photo_count,
+                file_count: person.file_count,
                 monthly_counts: person.monthly_counts.clone(),
                 face_ids: person.face_ids.clone(),
                 file_ids: ids(&person.file_ids),
@@ -733,24 +733,24 @@ mod tests {
                 cities: vec![RewindCity {
                     name: "Lisbon".to_owned(),
                     country: "Portugal".to_owned(),
-                    photo_count: 4,
+                    file_count: 4,
                     file_ids: vec![4],
                 }],
                 distance_km: 270,
             }),
             spots: Some(Spots {
                 spot_count: 3,
-                photo_count: 15,
+                file_count: 15,
                 file_ids: vec![5],
             }),
             busiest_day: Some(BusiestDay {
                 month: 6,
                 day: 4,
-                photo_count: 12,
+                file_count: 12,
                 file_ids: vec![6],
             }),
             favourites: Some(Favourites {
-                photo_count: 7,
+                file_count: 7,
                 file_ids: vec![7],
             }),
             weekly_habit: Some(WeeklyHabit {
@@ -772,7 +772,7 @@ mod tests {
                     country_code: "PT".to_owned(),
                     month: 11,
                     day: 30,
-                    photo_count: 5,
+                    file_count: 5,
                 }],
                 city_count: 2,
                 country_count: 1,
@@ -780,7 +780,7 @@ mod tests {
             people_race: Some(PeopleRace {
                 people: vec![RacePerson {
                     person_id: "ada".to_owned(),
-                    photo_count: 30,
+                    file_count: 30,
                     monthly_counts: vec![1, 2],
                     face_ids: vec!["12_0".to_owned()],
                     file_ids: vec![12],

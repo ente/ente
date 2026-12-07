@@ -71,7 +71,7 @@ pub(in crate::rewind) fn globe(
                 country_code: stop.city.country_code.clone(),
                 latitude_microdegrees: (stop.city.center.latitude * MICRODEGREES).round() as i32,
                 longitude_microdegrees: (stop.city.center.longitude * MICRODEGREES).round() as i32,
-                photo_count: count(stop.photos),
+                file_count: count(stop.photos),
                 file_ids: ranking.best(
                     stop.city.files.iter().copied(),
                     Spread::Days,
@@ -354,7 +354,7 @@ mod tests {
             .iter()
             .find(|place| place.name == "Groningen")
             .unwrap();
-        assert_eq!(groningen.photo_count, 5);
+        assert_eq!(groningen.file_count, 5);
     }
 
     #[test]

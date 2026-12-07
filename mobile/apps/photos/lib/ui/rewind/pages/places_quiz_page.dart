@@ -588,7 +588,7 @@ class _PlacesQuizState extends State<_PlacesQuiz> {
 
   Widget _countPill(int rank, Rect rect, bool revealed) {
     final first = rank == 0;
-    final count = _stamps[rank].city.photoCount;
+    final count = _stamps[rank].city.fileCount;
     final delay = _rankDelay(rank) + 120;
     return Positioned(
       left: rect.center.dx - 100,
@@ -737,7 +737,7 @@ class _PlacesQuizState extends State<_PlacesQuiz> {
     final guess = _guess ?? 0;
     final cities = [for (final stamp in _stamps) stamp.city];
     final winner = cities.first;
-    final won = _copy.placesWon(_cityOf(winner), winner.photoCount);
+    final won = _copy.placesWon(_cityOf(winner), winner.fileCount);
     if (guess == 0) {
       final next = cities.skip(1).take(2).map(_cityOf).toList();
       return next.isEmpty ? won : "$won ${_copy.placesNext(next)}";
@@ -745,7 +745,7 @@ class _PlacesQuizState extends State<_PlacesQuiz> {
     final pick = cities[guess];
     final placing = guess < 3
         ? _copy.placesPlaced(_cityOf(pick), guess + 1)
-        : _copy.placesHad(_cityOf(pick), pick.photoCount);
+        : _copy.placesHad(_cityOf(pick), pick.fileCount);
     return "$placing $won";
   }
 }
