@@ -1,8 +1,9 @@
+import { getVariantPreview } from "@/lib/layouts";
+
 export function initializeLandingAnimations(root, bookScenes) {
     [
         [".bookstage", bookScenes.hero],
         [".book3", bookScenes.steps],
-        [".offer .spread", bookScenes.spread1],
     ].forEach(([selector, markup]) => {
         root.querySelector(selector).innerHTML = markup;
     });
@@ -12,13 +13,13 @@ export function initializeLandingAnimations(root, bookScenes) {
     const timers = new Set();
     const intervals = new Set();
     const observers = [];
-    const motion = { ZF: 1, foldQuiet: 0, storyAtStart: false };
+    const motion = { ZF: 1 };
     const bookTimingScale = matchMedia("(max-width: 900px)").matches ? 0.75 : 1;
     const html = document.documentElement;
     const body = document.body;
     const scrollBehavior = html.getAttribute("data-scroll-behavior");
     html.setAttribute("data-scroll-behavior", "smooth");
-    const htmlClasses = ["anim", "mobile-hero", "rv-js", "jon"].map((name) => [
+    const htmlClasses = ["anim", "mobile-hero", "rv-js"].map((name) => [
         name,
         html.classList.contains(name),
     ]);
@@ -51,11 +52,6 @@ export function initializeLandingAnimations(root, bookScenes) {
         });
         frames.add(id);
         return id;
-    }
-
-    function cancelAnimationFrame(id) {
-        frames.delete(id);
-        window.cancelAnimationFrame(id);
     }
 
     function setTimeout(callback, delay) {
@@ -181,7 +177,7 @@ export function initializeLandingAnimations(root, bookScenes) {
         host.innerHTML = h + end;
         return [].slice.call(host.querySelectorAll(".sk"));
     }
-    function bendTurn(strips, from, to, D, E, P, B) {
+    function bendTurn(strips, from, to, D, E, P, B, nativeBackfaces = false) {
         var K = 30,
             dir = to > from ? 1 : -1,
             last,
@@ -257,8 +253,11 @@ export function initializeLandingAnimations(root, bookScenes) {
             var o = { duration: D, easing: E, fill: "forwards" },
                 f = s.children[0],
                 b = s.children[1];
-            f.animate(frontFirst ? show : hide, o);
-            b.animate(frontFirst ? hide : show, o);
+            if (nativeBackfaces) b.style.visibility = "visible";
+            else {
+                f.animate(frontFirst ? show : hide, o);
+                b.animate(frontFirst ? hide : show, o);
+            }
             f.lastElementChild.animate(sf, o);
             b.lastElementChild.animate(sb, o);
             last = s.animate(tf, o);
@@ -444,353 +443,26 @@ export function initializeLandingAnimations(root, bookScenes) {
         }
         setInterval(flip, 2800 * bookTimingScale);
     })();
-    function readingBook(vis) {
-        var sp = vis && vis.querySelector(".spread");
-        if (!sp) return;
-        var L = sp.querySelector(".leaf.l"),
-            R = sp.querySelector(".leaf.r");
-        var M = 11.905,
-            C = 76.19,
-            G = 0.451,
-            H = (C - G) / 2;
-        function ph(x, y, w, h, src) {
-            return (
-                '<div class="ph" style="--x:' +
-                x +
-                ";--y:" +
-                y +
-                ";--w:" +
-                w +
-                ";--h:" +
-                h +
-                '"><img src="' +
-                src +
-                '" alt=""></div>'
-            );
-        }
-        function full(a) {
-            return ph(M, M, C, C, a);
-        }
-        function two(a, b) {
-            return ph(M, M, H, C, a) + ph(M + H + G, M, H, C, b);
-        }
-        function four(a, b, c, d) {
-            return (
-                ph(M, M, H, H, a) +
-                ph(M + H + G, M, H, H, b) +
-                ph(M, M + H + G, H, H, c) +
-                ph(M + H + G, M + H + G, H, H, d)
-            );
-        }
-        var S = [
-            { l: L.innerHTML, r: R.innerHTML },
-            {
-                l: full("/landing/img/pricing/meadow-friends.avif"),
-                r: two(
-                    "/landing/img/pricing/shepherd.avif",
-                    "/landing/img/pricing/meadow-view.avif",
-                ),
-            },
-            {
-                l: full("/landing/img/pricing/alpine-meadow.avif"),
-                r:
-                    four(
-                        "/landing/img/pricing/grazing-cow.avif",
-                        "/landing/img/pricing/trail-lunch.avif",
-                        "/landing/img/pricing/camp.avif",
-                        "/landing/img/pricing/rest-stop.avif",
-                    ) + '<div class="lcap">Lunch break</div>',
-            },
-            {
-                l: two(
-                    "/landing/img/pricing/sunrise-ascent.avif",
-                    "/landing/img/pricing/summit-silhouette.avif",
-                ),
-                r: full("/landing/img/pricing/summit-selfie.avif"),
-            },
-            {
-                l:
-                    full("/landing/img/pricing/sunlit-peaks.avif") +
-                    '<div class="lcap">A clear morning</div>',
-                r: two(
-                    "/landing/img/pricing/summit-portrait-red.avif",
-                    "/landing/img/pricing/summit-portrait-black.avif",
-                ),
-            },
-            {
-                l: full("/landing/img/pricing/sunset.avif"),
-                r: full("/landing/img/pricing/lake.avif"),
-            },
-        ];
-        function el(cls) {
-            var e = document.createElement("i");
-            e.className = cls;
-            sp.appendChild(e);
-            return e;
-        }
-        var bl = el("bd l");
-        el("bd r");
-        var castL = el("cast l"),
-            castR = el("cast r");
-        if (
-            !sp.animate ||
-            matchMedia("(prefers-reduced-motion: reduce)").matches
-        )
-            return;
-        var turn = document.createElement("div");
-        turn.className = "turn";
-        turn.setAttribute("aria-hidden", "true");
-        turn.innerHTML =
-            '<div class="face bb"></div><div class="face f cover"><img src="/landing/img/pricing/lake.avif" alt=""><i class="shade"></i></div><div class="face b">' +
-            L.innerHTML +
-            '<i class="shade"></i></div>';
-        sp.appendChild(turn);
-        L.style.visibility = "hidden";
-        bl.style.opacity = "0";
-        var X = "-25%";
-        sp.style.transform = "translateX(" + X + ")";
-        var E = "cubic-bezier(.65, 0, .35, 1)",
-            P = "perspective(1800px) ",
-            onScreen = false,
-            wake = [];
-        function live() {
-            return onScreen && !document.hidden;
-        }
-        function rouse() {
-            if (live()) {
-                var w = wake;
-                wake = [];
-                w.forEach(function (f) {
-                    f();
-                });
-            }
-        }
-        function until() {
-            return live()
-                ? Promise.resolve()
-                : new Promise(function (r) {
-                      wake.push(r);
-                  });
-        }
-        function pause(ms) {
-            return new Promise(function (r) {
-                setTimeout(r, ms * bookTimingScale);
-            }).then(until);
-        }
-        var pre = new IntersectionObserver(
-            function (es) {
-                if (!es[0].isIntersecting) return;
-                pre.disconnect();
-                S.forEach(function (s) {
-                    (s.l + s.r).replace(/src="([^"]+)"/g, function (_, u) {
-                        var i = new Image();
-                        i.src = u;
-                        if (i.decode) i.decode().catch(() => undefined);
-                    });
-                });
-            },
-            { rootMargin: "600px 0px" },
+    function ph(x, y, w, h, src) {
+        return (
+            '<div class="ph" style="--x:' +
+            x +
+            ";--y:" +
+            y +
+            ";--w:" +
+            w +
+            ";--h:" +
+            h +
+            '"><img src="' +
+            src +
+            '" alt=""></div>'
         );
-        pre.observe(vis);
-        new IntersectionObserver(
-            function (es) {
-                onScreen =
-                    es[0].isIntersecting && es[0].intersectionRatio >= 0.35;
-                rouse();
-            },
-            { threshold: [0, 0.35, 0.7] },
-        ).observe(vis);
-        listen(document, "visibilitychange", rouse);
-        var first = new Promise(function (r) {
-            var io = new IntersectionObserver(
-                function (es) {
-                    if (es[0].isIntersecting) {
-                        io.disconnect();
-                        r();
-                    }
-                },
-                { threshold: 0.55 },
-            );
-            io.observe(vis);
-        });
-        function sides(t, D, frontFirst) {
-            var first = [
-                    { visibility: "visible" },
-                    { visibility: "visible", offset: 0.5 },
-                    { visibility: "hidden", offset: 0.5 },
-                    { visibility: "hidden" },
-                ],
-                then = [
-                    { visibility: "hidden" },
-                    { visibility: "hidden", offset: 0.5 },
-                    { visibility: "visible", offset: 0.5 },
-                    { visibility: "visible" },
-                ];
-            t.querySelectorAll(".face").forEach(function (f) {
-                var front = f.classList.contains("f");
-                f.animate(front === frontFirst ? first : then, {
-                    duration: D,
-                    easing: E,
-                    fill: "both",
-                });
-            });
-        }
-        turn.querySelectorAll(".face.b, .face.bb").forEach(function (f) {
-            f.style.visibility = "hidden";
-        });
-        function open() {
-            if (!active) return;
-            var D = 1500 * bookTimingScale;
-            sides(turn, D, true);
-            var a = turn.animate(
-                [
-                    { transform: P + "rotateY(0deg) translateZ(0)" },
-                    {
-                        transform: P + "rotateY(-90deg) translateZ(2px)",
-                        offset: 0.5,
-                    },
-                    { transform: P + "rotateY(-180deg) translateZ(0)" },
-                ],
-                { duration: D, easing: E, fill: "forwards" },
-            );
-            sp.animate(
-                [
-                    { transform: "translateX(" + X + ")" },
-                    { transform: "translateX(0)" },
-                ],
-                { duration: D, easing: E, fill: "forwards" },
-            );
-            turn.querySelector(".f .shade").animate(
-                [{ opacity: 0 }, { opacity: 1, offset: 0.5 }, { opacity: 1 }],
-                { duration: D, easing: E, fill: "forwards" },
-            );
-            turn.querySelector(".b .shade").animate(
-                [{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }],
-                { duration: D, easing: E, fill: "forwards" },
-            );
-            return a.finished
-                .catch((error) => {
-                    if (active) throw error;
-                })
-                .then(function () {
-                    if (!active) return;
-                    L.style.visibility = "";
-                    bl.style.opacity = "";
-                    sp.getAnimations().forEach(function (x) {
-                        x.cancel();
-                    });
-                    sp.style.transform = "";
-                    turn.remove();
-                });
-        }
-        function leaf(from, to, D, k) {
-            var fwd = to > from,
-                t = document.createElement("div");
-            t.className = "turn";
-            t.setAttribute("aria-hidden", "true");
-            var strips = paperLeaf(
-                t,
-                fwd ? S[from].r : S[to].r,
-                fwd ? S[to].l : S[from].l,
-                parseInt(getComputedStyle(vis).getPropertyValue("--ns")) || 6,
-            );
-            t.style.zIndex = 50 - k;
-            sp.appendChild(t);
-            t.querySelectorAll("img").forEach(function (i) {
-                if (i.decode) i.decode().catch(() => undefined);
-            });
-            if (fwd) R.innerHTML = S[to].r;
-            else L.innerHTML = S[to].l;
-            var a = {
-                finished: bendTurn(
-                    strips,
-                    fwd ? 0 : -180,
-                    fwd ? -180 : 0,
-                    D,
-                    E,
-                    P,
-                    46,
-                ),
-            };
-            var off = fwd ? castR : castL,
-                on = fwd ? castL : castR;
-            off.animate(
-                [
-                    { opacity: 0 },
-                    { opacity: 1, offset: 0.18 },
-                    { opacity: 0, offset: 0.5 },
-                    { opacity: 0 },
-                ],
-                { duration: D, easing: "linear" },
-            );
-            on.animate(
-                [
-                    { opacity: 0 },
-                    { opacity: 0, offset: 0.5 },
-                    { opacity: 1, offset: 0.86 },
-                    { opacity: 0 },
-                ],
-                { duration: D, easing: "linear" },
-            );
-            setTimeout(function () {
-                t.style.zIndex = 50 + k;
-            }, D / 2);
-            return a.finished
-                .catch((error) => {
-                    if (active) throw error;
-                })
-                .then(function () {
-                    if (!active) return;
-                    if (fwd) L.innerHTML = S[to].l;
-                    else R.innerHTML = S[to].r;
-                    t.remove();
-                });
-        }
-        function flip(i, j, D, gap) {
-            D *= bookTimingScale;
-            gap *= bookTimingScale;
-            var step = j > i ? 1 : -1,
-                n = Math.abs(j - i),
-                done = [];
-            for (var k = 0; k < n; k++)
-                (function (k) {
-                    done.push(
-                        new Promise(function (r) {
-                            setTimeout(r, k * gap);
-                        }).then(function () {
-                            if (!active) return;
-                            return leaf(i + k * step, i + (k + 1) * step, D, k);
-                        }),
-                    );
-                })(k);
-            return Promise.all(done);
-        }
-        first
-            .then(function () {
-                if (!active) return;
-                return new Promise(function (r) {
-                    setTimeout(r, 300 * bookTimingScale);
-                });
-            })
-            .then(open)
-            .then(async function () {
-                while (active) {
-                    await pause(1400);
-                    await flip(0, 1, 1100, 0);
-                    await pause(1300);
-                    await flip(1, 2, 1100, 0);
-                    await pause(1100);
-                    await flip(2, 5, 800, 170);
-                    await pause(1900);
-                    await flip(5, 0, 720, 120);
-                }
-            });
     }
-    readingBook(root.querySelector(".offer .vis"));
     (function () {
         var box = root.querySelector(".opener");
         if (!box) return;
         var hero = box.querySelector(".hero"),
+            background = box.querySelector(".opener-bg"),
             run = box.querySelector(".bookrun"),
             pin = box.querySelector(".bookpin"),
             stage = box.querySelector(".bookstage");
@@ -826,21 +498,34 @@ export function initializeLandingAnimations(root, bookScenes) {
                 height: r.height / z,
             };
         }
+        function centerBook() {
+            var sr = zr(stage);
+            var bookBounds = Array.from(
+                stage.querySelectorAll(".pg, .cover-board, .cover-curve"),
+                zr,
+            );
+            var bookTop = Math.min(...bookBounds.map((r) => r.top)),
+                bookBottom = Math.max(
+                    ...bookBounds.map((r) => r.top + r.height),
+                );
+            stage.style.translate =
+                "0 " +
+                (sr.top + pin.offsetHeight / 2 - (bookTop + bookBottom) / 2) +
+                "px";
+        }
         function measure() {
             tilt = num(getComputedStyle(box), "--tilt");
             if (isNaN(tilt)) tilt = 26;
+            centerBook();
             var z = motion.ZF || 1;
             var hr = zr(hero),
                 rr = zr(run),
                 sr = zr(stage);
             var heroTop = hr.top + scrollY / z,
                 runTop = rr.top + scrollY / z;
-            var stick = runTop - (parseFloat(getComputedStyle(pin).top) || 0);
-            from = stick * 0.2;
-            span = Math.max(
-                1,
-                stick + (run.offsetHeight - pin.offsetHeight) * 0.85 - from,
-            );
+            var centeredAt = runTop + (pin.offsetHeight - innerHeight / z) / 2;
+            from = centeredAt * 0.2;
+            span = Math.max(1, centeredAt - from);
             if (mobile) {
                 from = zr(box).top + scrollY / z;
                 span = px(getComputedStyle(box).getPropertyValue("--hero-run"));
@@ -1012,7 +697,7 @@ export function initializeLandingAnimations(root, bookScenes) {
                 d.f0 = now;
                 d.e0 = d.e;
                 d.lf0 = d.lf;
-                d.T = 0.5 + 0.4 * (1 - d.e);
+                d.T = (0.3 + 0.2 * (1 - d.e)) * (d.order === 3 ? 1.25 : 1);
             } else if (es < 0.6 && d.want) d.want = false;
             if (d.want) {
                 var q = clamp((now - d.f0) / 1000 / d.T),
@@ -1064,6 +749,7 @@ export function initializeLandingAnimations(root, bookScenes) {
             var z = motion.ZF || 1,
                 stageY = stage.getBoundingClientRect().top / z,
                 sy = scrollY / z,
+                green = anim ? clamp(sy / (from + span * 0.09)) : 1,
                 all = true,
                 moving = false;
             data.forEach(function (d) {
@@ -1071,9 +757,19 @@ export function initializeLandingAnimations(root, bookScenes) {
                     Math.max(d.minY, d.deskY - DRIFT * sy) -
                     (stageY + d.t + d.h / 2);
                 var es = anim
-                    ? ease(Math.min(1, Math.max(0, (p - d.order * 0.14) / 0.5)))
+                    ? ease(
+                          Math.min(
+                              1,
+                              Math.max(
+                                  0,
+                                  (p - d.order * 0.09) /
+                                      (d.order === 3 ? 0.55 : 0.45),
+                              ),
+                          ),
+                      )
                     : 1;
                 stickTick(d, es, now, dt);
+                green += clamp(d.e) / (1 + d.lf);
                 if (d.moving) moving = true;
                 all = all && !!d.in;
             });
@@ -1085,8 +781,9 @@ export function initializeLandingAnimations(root, bookScenes) {
             data.forEach(function (d) {
                 placeStick(d, d.e, d.lf, now, blend);
             });
-            if (all && !stage.classList.contains("full"))
-                requestAnimationFrame(fitEnd);
+            background.style.opacity = clamp(
+                (green / (data.length + 1) - 0.2) / 0.8,
+            ).toFixed(4);
             stage.classList.toggle("full", all);
             armed = true;
             if (p !== target || moving) raf = requestAnimationFrame(tick);
@@ -1113,7 +810,6 @@ export function initializeLandingAnimations(root, bookScenes) {
                 });
         }
         (document.fonts ? document.fonts.ready : Promise.resolve()).then(start);
-        setTimeout(start, 1500);
         listen(window, "resize", function () {
             measure();
             onScroll();
@@ -1121,118 +817,6 @@ export function initializeLandingAnimations(root, bookScenes) {
             tick();
         });
         if (anim) listen(window, "scroll", onScroll, { passive: true });
-        if (anim) {
-            var lockAt = function () {
-                return (from + span) * (motion.ZF || 1);
-            };
-            motion.heroEnd = lockAt;
-            var settled = function () {
-                return (
-                    data.length > 0 &&
-                    blendStart !== null &&
-                    performance.now() - blendStart >= 450
-                );
-            };
-            var held = function () {
-                return started && scrollY >= lockAt() - 2 && !settled();
-            };
-            var stop = function (e) {
-                if (held()) e.preventDefault();
-            };
-            listen(
-                window,
-                "wheel",
-                function (e) {
-                    if (e.deltaY > 0) stop(e);
-                },
-                { passive: false },
-            );
-            var ty = 0;
-            listen(
-                window,
-                "touchstart",
-                function (e) {
-                    ty = e.touches[0].clientY;
-                },
-                { passive: true },
-            );
-            listen(
-                window,
-                "touchmove",
-                function (e) {
-                    if (e.touches[0].clientY < ty) stop(e);
-                },
-                { passive: false },
-            );
-            listen(window, "keydown", function (e) {
-                if (
-                    e.target.closest(
-                        "input, textarea, select, button, a, summary, [contenteditable]",
-                    )
-                )
-                    return;
-                if (/^( |PageDown|ArrowDown|End)$/.test(e.key) && !e.shiftKey)
-                    stop(e);
-            });
-            listen(
-                window,
-                "scroll",
-                function () {
-                    if (started && !settled() && scrollY > lockAt() + 2)
-                        scrollTo({ top: lockAt(), behavior: "instant" });
-                },
-                { passive: true },
-            );
-            if (mobile) return;
-            var next = root.querySelector("#" + "how"),
-                gliding = false;
-            var glideTo = function () {
-                return Math.max(0, scrollY + next.getBoundingClientRect().top);
-            };
-            var glide = function () {
-                gliding = true;
-                var y0 = scrollY,
-                    y1 = glideTo(),
-                    t0 = performance.now(),
-                    D = 1300;
-                (function step(now) {
-                    var k = Math.min(1, (now - t0) / D),
-                        e =
-                            k < 0.5
-                                ? 4 * k * k * k
-                                : 1 - Math.pow(-2 * k + 2, 3) / 2;
-                    scrollTo({ top: y0 + (y1 - y0) * e, behavior: "instant" });
-                    if (k < 1) requestAnimationFrame(step);
-                    else gliding = false;
-                })(t0);
-            };
-            var atEnd = function () {
-                return (
-                    started &&
-                    settled() &&
-                    scrollY >= lockAt() - 2 &&
-                    scrollY < lockAt() + 60 * (motion.ZF || 1)
-                );
-            };
-            var go = function (e) {
-                if (gliding) {
-                    e.preventDefault();
-                    return;
-                }
-                if (atEnd()) {
-                    e.preventDefault();
-                    glide();
-                }
-            };
-            listen(
-                window,
-                "touchmove",
-                function (e) {
-                    if (e.touches[0].clientY < ty || gliding) go(e);
-                },
-                { passive: false },
-            );
-        }
     })();
     (function () {
         var s = root.querySelector("#" + "pricing");
@@ -1254,103 +838,10 @@ export function initializeLandingAnimations(root, bookScenes) {
             { threshold: 0.12 },
         ).observe(s);
     })();
-    function fitEnd() {
-        var o = root.querySelector(".opener"),
-            c = root.querySelector(".opener .hcta");
-        if (!o || !c || !matchMedia("(min-width: 901px)").matches) return;
-        var z = motion.ZF || 1,
-            old =
-                parseFloat(getComputedStyle(o).getPropertyValue("--fit")) || 0;
-        var ty =
-            parseFloat(
-                (getComputedStyle(c).translate || "0 0").split(" ")[1],
-            ) || 0;
-        var bottom = c.getBoundingClientRect().bottom / z - ty + old,
-            room = innerHeight / z - 96;
-        var st = root.querySelector(".opener .bookstage"),
-            h = st.offsetHeight;
-        var fit = Math.max(0, Math.min(bottom - room, 0.25 * h));
-        o.style.setProperty("--fit", Math.round(fit) + "px");
-    }
-    listen(window, "resize", function () {
-        requestAnimationFrame(fitEnd);
-    });
-    (function () {
-        var m = root.querySelector(".opener .hmore"),
-            pin = root.querySelector(".bookpin"),
-            raf = 0;
-        if (!m || !pin) return;
-        var op = root.querySelector(".opener");
-        function place() {
-            raf = 0;
-            var z = motion.ZF || 1,
-                foot = Math.min(
-                    innerHeight,
-                    op ? op.getBoundingClientRect().bottom : innerHeight,
-                );
-            m.style.top =
-                Math.round((foot - pin.getBoundingClientRect().top) / z - 52) +
-                "px";
-        }
-        function ask() {
-            raf = raf || requestAnimationFrame(place);
-        }
-        place();
-        listen(window, "scroll", ask, { passive: true });
-        listen(window, "resize", ask);
-    })();
-    (function () {
-        var n = root.querySelector("nav"),
-            o = root.querySelector(".opener"),
-            last = scrollY / (motion.ZF || 1);
-        function f() {
-            var z = motion.ZF || 1,
-                y = scrollY / z,
-                green =
-                    !!o &&
-                    o.getBoundingClientRect().bottom / z > n.offsetHeight;
-            n.classList.toggle("on-green", green);
-            var white = ["how", "pricing"].some(function (id) {
-                var e = root.querySelector("#" + id),
-                    r = e && e.getBoundingClientRect();
-                return (
-                    !!r &&
-                    r.top / z <= n.offsetHeight &&
-                    r.bottom / z > n.offsetHeight
-                );
-            });
-            n.classList.toggle("on-white", white);
-            var footer = root.querySelector("#footer");
-            n.classList.toggle(
-                "on-foot",
-                !!footer &&
-                    footer.getBoundingClientRect().top / z < n.offsetHeight + 8,
-            );
-            if (green && matchMedia("(min-width: 901px)").matches) {
-                n.classList.remove("away");
-                n.style.transition = "none";
-                n.style.transform = "translateY(" + -Math.min(y, 200) + "px)";
-                last = y;
-                return;
-            }
-            n.style.transform = "";
-            n.style.transition = "";
-            if (Math.abs(y - last) > 4) {
-                n.classList.toggle(
-                    "away",
-                    green && y > last && y > n.offsetHeight,
-                );
-                last = y;
-            }
-        }
-        f();
-        listen(window, "scroll", f, { passive: true });
-    })();
     (function () {
         var cv = root.querySelector(".sky .lvc"),
             sky = root.querySelector(".sky"),
-            foot = root.querySelector("#footer"),
-            green = root.querySelector(".opener");
+            foot = root.querySelector("#footer");
         if (!cv || !cv.getContext) return;
         var ctx = cv.getContext("2d"),
             still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1639,17 +1130,6 @@ export function initializeLandingAnimations(root, bookScenes) {
                     : "inset(0 0 " +
                       Math.ceil((innerHeight - Math.max(0, f)) / z) +
                       "px 0)";
-            var g = green
-                ? Math.round(green.getBoundingClientRect().bottom)
-                : innerHeight;
-            sky.style.webkitMaskImage = sky.style.maskImage =
-                g >= innerHeight
-                    ? ""
-                    : "linear-gradient(#000 " +
-                      Math.round(g / z) +
-                      "px, rgba(0, 0, 0, .65) " +
-                      (Math.round(g / z) + 96) +
-                      "px)";
             if (onScreen) kick();
         }
         clip();
@@ -1657,114 +1137,6 @@ export function initializeLandingAnimations(root, bookScenes) {
         listen(window, "resize", clip);
         listen(document, "visibilitychange", function () {
             if (!document.hidden) kick();
-        });
-    })();
-    (function () {
-        var list = root.querySelector(".faq .list");
-        var all = Array.from(list.querySelectorAll("details"));
-        function reserveSpace() {
-            var measure = list.cloneNode(true);
-            measure.style.cssText =
-                "position:absolute;visibility:hidden;pointer-events:none;min-height:0;width:" +
-                getComputedStyle(list).width;
-            measure.setAttribute("aria-hidden", "true");
-            var items = Array.from(measure.querySelectorAll("details"));
-            items.forEach(function (d) {
-                d.removeAttribute("name");
-                d.classList.remove("folding");
-                d.open = false;
-            });
-            list.after(measure);
-            var collapsed = measure.offsetHeight;
-            var expanded = collapsed;
-            items.forEach(function (d) {
-                d.open = true;
-                expanded = Math.max(expanded, measure.offsetHeight);
-                d.open = false;
-            });
-            list.style.setProperty("--faq-expanded-height", expanded + "px");
-            measure.remove();
-        }
-        var width = 0;
-        new ResizeObserver(function (entries) {
-            var next = entries[0].contentRect.width;
-            if (next !== width) {
-                width = next;
-                reserveSpace();
-            }
-        }).observe(list);
-        document.fonts.ready.then(function () {
-            if (active) reserveSpace();
-        });
-        if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            all.forEach(function (d) {
-                listen(d, "toggle", function () {
-                    if (d.open)
-                        all.forEach(function (o) {
-                            if (o !== d) o.open = false;
-                        });
-                });
-            });
-            return;
-        }
-        var movements = new Map();
-        var timing = { duration: 420, easing: "cubic-bezier(.16, 1, .3, 1)" };
-        function setOpen(d, expanded) {
-            var summary = d.querySelector("summary");
-            var height = getComputedStyle(d).height;
-            var padding = getComputedStyle(summary).paddingBottom;
-            var previous = movements.get(d);
-            if (previous) {
-                previous.height.onfinish = null;
-                previous.height.cancel();
-                previous.summary.cancel();
-            }
-            d.classList.remove("folding");
-            d.open = expanded;
-            var targetHeight = getComputedStyle(d).height;
-            var targetPadding = getComputedStyle(summary).paddingBottom;
-            if (!expanded) {
-                d.open = true;
-                d.classList.add("folding");
-            }
-            d.style.overflow = "clip";
-            var movement = {
-                height: d.animate(
-                    [{ height }, { height: targetHeight }],
-                    timing,
-                ),
-                summary: summary.animate(
-                    [
-                        { paddingBottom: padding },
-                        { paddingBottom: targetPadding },
-                    ],
-                    timing,
-                ),
-            };
-            movements.set(d, movement);
-            movement.height.onfinish = function () {
-                d.open = expanded;
-                d.classList.remove("folding");
-                d.style.overflow = "";
-                movements.delete(d);
-            };
-        }
-        all.forEach(function (d) {
-            d.removeAttribute("name");
-            listen(d.querySelector("summary"), "click", function (e) {
-                e.preventDefault();
-                var expanded = !d.open || d.classList.contains("folding");
-                if (expanded)
-                    all.forEach(function (o) {
-                        if (
-                            o !== d &&
-                            o.open &&
-                            !o.classList.contains("folding")
-                        )
-                            setOpen(o, false);
-                    });
-                setOpen(d, expanded);
-            });
         });
     })();
     (function () {
@@ -1782,6 +1154,248 @@ export function initializeLandingAnimations(root, bookScenes) {
             attributes: true,
             attributeFilter: ["class"],
         });
+        check();
+    })();
+    (function () {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const stage = root.querySelector(".opener .bookstage");
+        const book = stage.querySelector(".book");
+        const left = book.querySelector(".pg.l");
+        const right = book.querySelector(".pg.r");
+        const prints = Array.from(stage.querySelectorAll(".print"));
+        const original = [0, 1].map((side) =>
+            prints
+                .filter(
+                    (print) => +print.style.getPropertyValue("--pp") === side,
+                )
+                .map((print) =>
+                    ph(
+                        ...["--sx", "--sy", "--sw", "--sh"].map(
+                            (key) =>
+                                parseFloat(print.style.getPropertyValue(key)) *
+                                100,
+                        ),
+                        print.querySelector("img").getAttribute("src"),
+                    ),
+                )
+                .join(""),
+        );
+        function page(layout, photos) {
+            return getVariantPreview(layout)
+                .map(({ x, y, width, height }, i) =>
+                    ph(
+                        x,
+                        y,
+                        width,
+                        height,
+                        "/landing/img/hero/" + photos[i] + ".avif",
+                    ),
+                )
+                .join("");
+        }
+        const spreads = [
+            original,
+            [
+                page("2-side", ["forest-canopy", "rocky-stream"]),
+                page("1-padded", ["forest-waterfall"]),
+            ],
+            [
+                page("4-staggered", [
+                    "meadow-flock",
+                    "old-forest",
+                    "trail-break",
+                    "meadow-rest",
+                ]),
+                page("1-padded", ["golden-camp"]),
+            ],
+            [
+                page("3-top1-bot2", [
+                    "summit-range",
+                    "summit-laugh",
+                    "mountain-valley",
+                ]),
+                page("2-stacked", ["mountain-mules", "ridge-hikers"]),
+            ],
+            [
+                page("1-full", ["evening-ridges"]),
+                page("1-padded", ["dusk-valley"]),
+            ],
+        ];
+        const casts = ["l", "r"].map((side) => {
+            const cast = document.createElement("i");
+            cast.className = "cast " + side;
+            book.appendChild(cast);
+            return cast;
+        });
+        let onScreen = false;
+        let full = false;
+        let busy = false;
+        let index = 0;
+        let timer = 0;
+        let generation = 0;
+        let readyAt = Infinity;
+        function schedule(delay = 0) {
+            clearTimeout(timer);
+            if (
+                !full ||
+                !onScreen ||
+                document.hidden ||
+                busy ||
+                !Number.isFinite(readyAt)
+            )
+                return;
+            timer = setTimeout(
+                flip,
+                Math.max(delay, readyAt - performance.now()),
+            );
+        }
+        async function leaf(from, to, duration, order, run) {
+            if (!active || run !== generation) return;
+            const forward = to > from;
+            const turn = document.createElement("div");
+            turn.className = "turn";
+            turn.setAttribute("aria-hidden", "true");
+            turn.style.zIndex = 50 - order;
+            const strips = paperLeaf(
+                turn,
+                forward ? spreads[from][1] : spreads[to][1],
+                forward ? spreads[to][0] : spreads[from][0],
+                12,
+            );
+            book.appendChild(turn);
+            if (forward) right.innerHTML = spreads[to][1];
+            else left.innerHTML = spreads[to][0];
+            const off = casts[forward ? 1 : 0];
+            const on = casts[forward ? 0 : 1];
+            off.animate(
+                [
+                    { opacity: 0 },
+                    { opacity: 0.65, offset: 0.18 },
+                    { opacity: 0, offset: 0.5 },
+                    { opacity: 0 },
+                ],
+                { duration, easing: "linear" },
+            );
+            on.animate(
+                [
+                    { opacity: 0 },
+                    { opacity: 0, offset: 0.5 },
+                    { opacity: 0.65, offset: 0.86 },
+                    { opacity: 0 },
+                ],
+                { duration, easing: "linear" },
+            );
+            setTimeout(() => {
+                turn.style.zIndex = 50 + order;
+            }, duration / 2);
+            try {
+                await bendTurn(
+                    strips,
+                    forward ? 0 : -180,
+                    forward ? -180 : 0,
+                    duration,
+                    "cubic-bezier(.65, 0, .35, 1)",
+                    "",
+                    30,
+                    true,
+                );
+            } catch (error) {
+                if (active && run === generation) throw error;
+            }
+            if (!active || run !== generation) return;
+            if (forward) left.innerHTML = spreads[to][0];
+            else right.innerHTML = spreads[to][1];
+            turn.remove();
+        }
+        async function flip() {
+            busy = true;
+            const run = generation;
+            if (!stage.classList.contains("reading")) {
+                left.innerHTML = original[0];
+                right.innerHTML = original[1];
+                stage.classList.add("reading");
+            }
+            if (index < spreads.length - 1) {
+                await leaf(index, index + 1, 1200 * bookTimingScale, 0, run);
+                if (run === generation) index++;
+            } else {
+                await Promise.all(
+                    Array.from({ length: index }, (_, order) =>
+                        new Promise((resolve) => {
+                            setTimeout(resolve, order * 150 * bookTimingScale);
+                        }).then(() =>
+                            leaf(
+                                index - order,
+                                index - order - 1,
+                                850 * bookTimingScale,
+                                order,
+                                run,
+                            ),
+                        ),
+                    ),
+                );
+                if (run === generation) index = 0;
+            }
+            if (!active || run !== generation) return;
+            busy = false;
+            schedule(index === 0 ? 1800 : 1400);
+        }
+        function check() {
+            const next = stage.classList.contains("full");
+            if (next === full) return;
+            full = next;
+            if (full) {
+                readyAt = performance.now() + 450 + 500;
+                schedule();
+            } else {
+                clearTimeout(timer);
+                readyAt = Infinity;
+                generation++;
+                busy = false;
+                index = 0;
+                book.getAnimations({ subtree: true }).forEach((animation) =>
+                    animation.cancel(),
+                );
+                book.querySelectorAll(".turn").forEach((turn) => turn.remove());
+                left.replaceChildren();
+                right.replaceChildren();
+                stage.classList.remove("reading");
+            }
+        }
+        new MutationObserver(check).observe(stage, {
+            attributes: true,
+            attributeFilter: ["class"],
+        });
+        const preload = new IntersectionObserver(
+            (entries) => {
+                if (!entries[0].isIntersecting) return;
+                preload.disconnect();
+                spreads
+                    .slice(1)
+                    .flat()
+                    .forEach((markup) => {
+                        for (const [, src] of markup.matchAll(
+                            /src="([^"]+)"/g,
+                        )) {
+                            const image = new Image();
+                            image.src = src;
+                            image.decode().catch(() => undefined);
+                        }
+                    });
+            },
+            { rootMargin: "600px 0px" },
+        );
+        preload.observe(stage);
+        new IntersectionObserver(
+            (entries) => {
+                onScreen =
+                    entries[0].isIntersecting &&
+                    entries[0].intersectionRatio >= 0.5;
+                schedule();
+            },
+            { threshold: [0, 0.5] },
+        ).observe(stage);
+        listen(document, "visibilitychange", () => schedule());
         check();
     })();
     (function () {
@@ -1805,301 +1419,6 @@ export function initializeLandingAnimations(root, bookScenes) {
         root.querySelectorAll("[data-rv]").forEach(function (el) {
             io.observe(el);
         });
-    })();
-    (function () {
-        var J = root.querySelector(".journey"),
-            html = document.documentElement;
-        if (
-            !J ||
-            !html.classList.contains("anim") ||
-            !matchMedia("(min-width: 901px)").matches
-        )
-            return;
-        html.classList.add("jon");
-        var stage = J.querySelector(".jstage"),
-            steps = J.querySelectorAll(".jsteps li"),
-            ph = J.querySelectorAll(".jph"),
-            pill = J.querySelector(".jpill"),
-            layouts = J.querySelectorAll(".jlay"),
-            book = J.querySelector(".jbook"),
-            leaf = J.querySelector(".jleaf"),
-            dims = J.querySelectorAll(".jdim path"),
-            labs = J.querySelectorAll(".jlab"),
-            arranged = J.querySelector(".arranged-note"),
-            h = J.querySelector(".jh");
-        function cl(x) {
-            return x < 0 ? 0 : x > 1 ? 1 : x;
-        }
-        function seg(p, a, b) {
-            return cl((p - a) / (b - a));
-        }
-        function io(t) {
-            return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-        }
-        function out(t) {
-            return 1 - Math.pow(1 - t, 3);
-        }
-        function back(t) {
-            var c = 1.4;
-            return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
-        }
-        function mix(a, b, t) {
-            return a + (b - a) * t;
-        }
-        var S = 16.28,
-            B = 32.76;
-        var slot = [
-                [12.12, 24.12, B, B],
-                [55.12, 24.12, S, S],
-                [71.6, 24.12, S, S],
-                [55.12, 40.6, S, S],
-                [71.6, 40.6, S, S],
-                [12.12, 24.12, B, B],
-                [55.12, 24.12, S, B],
-                [71.6, 24.12, S, B],
-            ],
-            loose = [
-                [21, 31, -8],
-                [41, 25, 6],
-                [63, 28, -4],
-                [82, 35, 9],
-                [17, 55, 7],
-                [38, 52, -6],
-                [60, 56, 5],
-                [81, 60, -9],
-            ],
-            PR = 15;
-        var u = 1,
-            p = -1,
-            raf = 0;
-        var turn = J.querySelector(".jturn");
-        function size() {
-            u = stage.offsetWidth / 100;
-            ph.forEach(function (e, i) {
-                e.style.width = slot[i][2] * u + "px";
-                e.style.height = slot[i][3] * u + "px";
-            });
-            p = -1;
-            draw();
-        }
-        function draw() {
-            raf = 0;
-            var r = J.getBoundingClientRect(),
-                span = r.height - innerHeight,
-                q = motion.storyAtStart ? 0 : cl(-r.top / (span || 1));
-            if (Math.abs(q - p) < 0.0004) return;
-            p = q;
-            J.style.setProperty("--jp", q.toFixed(4));
-            var st = q < 0.4 ? 0 : q < 0.8 ? 1 : 2;
-            steps.forEach(function (li, i) {
-                li.classList.toggle("on", i === st);
-            });
-            h.style.setProperty("--uw", (1 - io(seg(q, 0, 0.06))).toFixed(3));
-            pill.style.setProperty("--ty", seg(q, 0.02, 0.15).toFixed(3));
-            var press = seg(q, 0.16, 0.19);
-            pill.style.setProperty(
-                "--gs",
-                (1 - Math.sin(press * Math.PI) * 0.1).toFixed(3),
-            );
-            var up = io(seg(q, 0.2, 0.28)),
-                po = seg(q, 0.38, 0.44);
-            pill.style.opacity = 1 - po;
-            pill.style.transform =
-                "translateY(" +
-                ((1 - up) * 30.3 - po * 3) * u +
-                "px) scale(" +
-                (1 + (1 - up) * 0.14) * (1 - po * 0.06) +
-                ")";
-            var bi = io(seg(q, 0.37, 0.47));
-            var photoCount = q < 0.66 ? 4 : 2,
-                lo =
-                    io(seg(q, 0.43, 0.49)) *
-                    (1 - io(seg(q, 0.62, 0.64)) + io(seg(q, 0.69, 0.71))) *
-                    (1 - io(seg(q, 0.78, 0.81)));
-            layouts.forEach(function (e) {
-                e.style.opacity =
-                    Number(e.dataset.photoCount) === photoCount ? lo : 0;
-                e.style.transform = "translateY(" + (1 - lo) * 2 * u + "px)";
-            });
-            ph.forEach(function (e, i) {
-                var w = slot[i][2],
-                    hh = slot[i][3],
-                    L = loose[i],
-                    b = back(seg(q, 0.28 + i * 0.012, 0.38 + i * 0.012)),
-                    f0 = i < 5 ? 0.45 + i * 0.024 : 0.685 + (i - 5) * 0.02,
-                    f = io(seg(q, f0, f0 + (i < 5 ? 0.08 : 0.065)));
-                if (i > 5) {
-                    w = mix(hh, w, f);
-                    e.style.width = w * u + "px";
-                }
-                var gx = 50 - w / 2,
-                    gy = 7.5 - hh / 2,
-                    lx = L[0] - w / 2,
-                    ly = L[1] - hh / 2,
-                    ls = PR / Math.max(w, hh),
-                    x = mix(mix(gx, lx, b), slot[i][0], f),
-                    y = mix(mix(gy, ly, b), slot[i][1], f),
-                    sc = mix(mix(0.06, ls, b), 1, f),
-                    rot = mix(L[2] * b, 0, f),
-                    lift = Math.sin(f * Math.PI);
-                sc *= 1 + lift * 0.12;
-                if (i > 4) {
-                    var pk = io(seg(q, 0.38, 0.47)),
-                        W = [
-                            [24, 69, -9],
-                            [48, 71, 5],
-                            [72, 69, -6],
-                        ][i - 5],
-                        pw = 11 / Math.max(w, hh);
-                    x = mix(x, W[0] - w / 2, pk * (1 - f));
-                    y = mix(y, W[1] - hh / 2, pk * (1 - f));
-                    rot = mix(rot, W[2], pk * (1 - f));
-                    sc = mix(sc, pw, pk * (1 - f));
-                }
-                var op =
-                    seg(q, 0.28 + i * 0.012, 0.31 + i * 0.012) *
-                    (q >= (i < 5 ? 0.63 : 0.812) ? 0 : 1);
-                e.style.opacity = op;
-                e.style.transform =
-                    "translate(" +
-                    x * u +
-                    "px," +
-                    y * u +
-                    "px) rotate(" +
-                    rot +
-                    "deg) scale(" +
-                    sc +
-                    ")";
-                var bw = ((1 - f) * 0.9 * u) / sc;
-                e.style.boxShadow =
-                    "0 0 0 " +
-                    bw.toFixed(2) +
-                    "px #fff, 0 " +
-                    (((1 - f) * 1.4 + lift) * u) / sc +
-                    "px " +
-                    (((1 - f) * 2.6 + lift * 2) * u) / sc +
-                    "px rgba(0,30,8," +
-                    (0.35 * (1 - f) + 0.2 * lift) +
-                    ")";
-            });
-            arranged.style.setProperty(
-                "--ao",
-                (
-                    out(seg(q, 0.445, 0.485)) *
-                    (1 - io(seg(q, 0.8, 0.84)))
-                ).toFixed(3),
-            );
-            J.classList.toggle("landed1", q >= 0.63);
-            J.classList.toggle("landed2", q >= 0.8);
-            turn.style.transform =
-                "translateZ(1px) rotateY(" +
-                180 * (1 - io(seg(q, 0.63, 0.69))) +
-                "deg)";
-            var sh = io(seg(q, 0.81, 0.89)),
-                mv = io(seg(q, 0.88, 0.95));
-            leaf.style.transform =
-                "translateZ(1px) rotateY(" + 180 * sh + "deg)";
-            book.style.opacity = bi;
-            book.style.transform =
-                "translate(" +
-                -21.5 * u * mv +
-                "px," +
-                (1 - bi) * 4 * u +
-                "px) scale(" +
-                mix(0.94, 1, bi) * mix(1, 1.12, mv) +
-                ")";
-            dims.forEach(function (e, i) {
-                e.style.setProperty(
-                    "--dd",
-                    (
-                        1 - io(seg(q, 0.9 + i * 0.012, 0.945 + i * 0.012))
-                    ).toFixed(3),
-                );
-            });
-            labs.forEach(function (e, i) {
-                e.style.setProperty(
-                    "--lo",
-                    out(seg(q, 0.94 + i * 0.015, 0.985 + i * 0.005)).toFixed(3),
-                );
-            });
-        }
-        function tick() {
-            if (!raf) raf = requestAnimationFrame(draw);
-        }
-        listen(window, "scroll", tick, { passive: true });
-        listen(window, "resize", size);
-        size();
-        var idle = 0,
-            auto = 0;
-        function span() {
-            var r = J.getBoundingClientRect();
-            return { top: r.top + scrollY, len: r.height - innerHeight };
-        }
-        function inStory() {
-            var r = J.getBoundingClientRect();
-            return r.top <= 2 && r.bottom > innerHeight + 4;
-        }
-        function stopAuto() {
-            if (auto) {
-                cancelAnimationFrame(auto);
-                auto = 0;
-            }
-        }
-        var lastUser = 0;
-        function arm() {
-            clearTimeout(idle);
-            idle = setTimeout(
-                go,
-                Math.max(0, 1500 - (performance.now() - lastUser)),
-            );
-        }
-        function go() {
-            if (!inStory() || document.hidden) return;
-            var sp = span(),
-                last = performance.now(),
-                pos = scrollY;
-            (function glide(now) {
-                var dt = Math.min(50, now - last);
-                last = now;
-                pos += (sp.len / 12000) * dt;
-                if (pos >= sp.top + sp.len) {
-                    scrollTo({ top: sp.top + sp.len, behavior: "instant" });
-                    auto = 0;
-                    return;
-                }
-                scrollTo({ top: pos, behavior: "instant" });
-                auto = requestAnimationFrame(glide);
-            })(last);
-        }
-        function user(e) {
-            if (
-                e &&
-                e.type === "wheel" &&
-                performance.now() < (motion.foldQuiet || 0)
-            )
-                return;
-            lastUser = performance.now();
-            stopAuto();
-            arm();
-        }
-        listen(window, "foldstop", function () {
-            lastUser = 0;
-            stopAuto();
-            clearTimeout(idle);
-            if (inStory()) go();
-        });
-        ["wheel", "touchstart", "keydown", "pointerdown"].forEach(function (t) {
-            listen(window, t, user, { passive: true });
-        });
-        listen(
-            window,
-            "scroll",
-            function () {
-                if (!auto && inStory()) arm();
-            },
-            { passive: true },
-        );
-        arm();
     })();
     (function () {
         if (
@@ -2155,308 +1474,6 @@ export function initializeLandingAnimations(root, bookScenes) {
         });
     })();
 
-    (function () {
-        var de = document.documentElement;
-        var mobile = matchMedia("(max-width: 900px)").matches;
-        if (!de.classList.contains("anim") && !mobile) return;
-        var busy = false,
-            draining = false,
-            lastWheel = 0,
-            endedAt = 0,
-            lastAbs = 0;
-        function vh() {
-            return innerHeight;
-        }
-        function top(el) {
-            return el.getBoundingClientRect().top + scrollY;
-        }
-        function zones() {
-            if (mobile) return [];
-            var z = [],
-                j =
-                    de.classList.contains("jon") &&
-                    root.querySelector(".journey");
-            if (motion.heroEnd) z.push([0, motion.heroEnd()]);
-            if (j) {
-                var t = top(j);
-                z.push([
-                    t,
-                    t + j.getBoundingClientRect().height - vh(),
-                    "story",
-                ]);
-            }
-            return z;
-        }
-        function stops() {
-            var max = de.scrollHeight - vh(),
-                list = [],
-                z = zones();
-            if (motion.heroEnd) list.push(motion.heroEnd());
-            if (mobile) {
-                list.push(0, top(root.querySelector(".bookrun")));
-                list.push(top(root.querySelector(".closing-cta")));
-                root.querySelectorAll(".steps .step + .step").forEach(
-                    function (step) {
-                        list.push(top(step));
-                    },
-                );
-            }
-            ["#pricing", "#how", "#faq"].forEach(function (q) {
-                var e = root.querySelector(q);
-                if (e) list.push(top(e));
-            });
-            z.forEach(function (r) {
-                list.push(r[0], r[1]);
-            });
-            list.push(max);
-            list = list
-                .map(function (y) {
-                    return Math.round(Math.min(max, Math.max(0, y)));
-                })
-                .sort(function (a, b) {
-                    return a - b;
-                });
-            var out = [];
-            list.forEach(function (y) {
-                var p = out[out.length - 1];
-                if (p !== undefined && y - p < 40) return;
-                if (
-                    p !== undefined &&
-                    y - p > vh() * 1.1 &&
-                    !z.some(function (r) {
-                        return p >= r[0] - 2 && y <= r[1] + 2;
-                    })
-                ) {
-                    for (
-                        var k = p + vh() * 0.9;
-                        k < y - vh() * 0.35;
-                        k += vh() * 0.9
-                    )
-                        out.push(Math.round(Math.min(k, y - vh() * 0.35)));
-                }
-                out.push(y);
-            });
-            return out;
-        }
-        function inZone(y, dir) {
-            return zones().some(function (r) {
-                return dir > 0
-                    ? r[2] && y >= r[0] - 2 && y < r[1] - 2
-                    : !r[2] && y > r[0] + 2 && y <= r[1] + 2;
-            });
-        }
-        function glide(to, done, DD) {
-            busy = true;
-            var y0 = scrollY,
-                d = to - y0,
-                t0 = performance.now(),
-                D =
-                    mobile &&
-                    matchMedia("(prefers-reduced-motion: reduce)").matches
-                        ? 1
-                        : DD ||
-                          Math.min(
-                              1100,
-                              Math.max(700, 500 + (Math.abs(d) / vh()) * 400),
-                          );
-            motion.foldQuiet = t0 + D + 300;
-            (function step(now) {
-                var k = Math.min(1, (now - t0) / D),
-                    e =
-                        k < 0.5
-                            ? 4 * k * k * k
-                            : 1 - Math.pow(-2 * k + 2, 3) / 2;
-                scrollTo({ top: y0 + d * e, behavior: "instant" });
-                if (k < 1) requestAnimationFrame(step);
-                else if (done) done();
-                else {
-                    busy = false;
-                    draining = true;
-                    endedAt = performance.now();
-                    dispatchEvent(new Event("foldstop"));
-                }
-            })(t0);
-        }
-        function jump(to, last) {
-            motion.storyAtStart = true;
-            dispatchEvent(new Event("scroll"));
-            glide(Math.round(last), function () {
-                scrollTo({ top: to, behavior: "instant" });
-                motion.storyAtStart = false;
-                dispatchEvent(new Event("scroll"));
-                busy = false;
-                draining = true;
-                endedAt = performance.now();
-                motion.foldQuiet = endedAt + 500;
-                dispatchEvent(new Event("foldstop"));
-            });
-        }
-        function move(dir, e) {
-            var y = scrollY;
-            if (inZone(y, dir)) return false;
-            var list = stops(),
-                to;
-            if (dir > 0)
-                to = list.filter(function (s) {
-                    return s > y + 40;
-                })[0];
-            else {
-                var st = zones().filter(function (r) {
-                    return r[2];
-                })[0];
-                if (st)
-                    list = list.filter(function (s) {
-                        return Math.abs(s - Math.round(st[1])) > 40;
-                    });
-                var lim = st && y > st[0] + 2 && y <= st[1] + 2 ? st[0] : y;
-                if (motion.heroEnd && !mobile) {
-                    var he = Math.round(motion.heroEnd());
-                    list = [0].concat(
-                        list.filter(function (s) {
-                            return Math.abs(s - he) > 40;
-                        }),
-                    );
-                }
-                to = list
-                    .filter(function (s) {
-                        return s < lim - 40;
-                    })
-                    .pop();
-            }
-            if (to === undefined) return false;
-            e.preventDefault();
-            var sz =
-                dir < 0 &&
-                zones().filter(function (r) {
-                    return r[2];
-                })[0];
-            if (sz && Math.abs(to - sz[0]) < 3 && y > sz[1] + 2)
-                jump(to, sz[1]);
-            else if (
-                dir > 0 &&
-                motion.heroEnd &&
-                Math.abs(to - Math.round(motion.heroEnd())) < 3
-            )
-                glide(
-                    to,
-                    null,
-                    mobile ? 800 : Math.max(900, (1700 * (to - y)) / (to || 1)),
-                );
-            else glide(to);
-            return true;
-        }
-        listen(
-            window,
-            "wheel",
-            function (e) {
-                if (
-                    e.ctrlKey ||
-                    Math.abs(e.deltaX) > Math.abs(e.deltaY) ||
-                    !e.deltaY
-                )
-                    return;
-                var now = performance.now(),
-                    gap = now - lastWheel,
-                    abs = Math.abs(e.deltaY),
-                    lastAbsPrev = lastAbs;
-                lastWheel = now;
-                lastAbs = abs;
-                if (e.defaultPrevented) {
-                    if (draining) endedAt = Math.max(endedAt, now - 250);
-                    return;
-                }
-                if (busy) {
-                    e.preventDefault();
-                    return;
-                }
-                var since = now - endedAt,
-                    tail =
-                        since < 250 ||
-                        (abs < lastAbsPrev && gap < 500) ||
-                        (abs <= lastAbsPrev + 4 && abs < 40 && gap < 300) ||
-                        (abs < 10 &&
-                            abs <= lastAbsPrev + 4 &&
-                            (!mobile || gap < 300));
-                if (draining && tail) {
-                    e.preventDefault();
-                    motion.foldQuiet = now + 300;
-                    return;
-                }
-                draining = false;
-                move(e.deltaY > 0 ? 1 : -1, e);
-            },
-            { passive: false },
-        );
-        if (mobile) {
-            var touchX = 0,
-                touchY = 0,
-                touchUsed = false,
-                touchEnabled = false;
-            listen(
-                window,
-                "touchstart",
-                function (e) {
-                    touchEnabled =
-                        e.touches.length === 1 &&
-                        !e.target.closest(
-                            "input, textarea, select, [contenteditable]",
-                        );
-                    touchUsed = false;
-                    if (!touchEnabled) return;
-                    touchX = e.touches[0].clientX;
-                    touchY = e.touches[0].clientY;
-                },
-                { passive: true },
-            );
-            listen(
-                window,
-                "touchmove",
-                function (e) {
-                    if (!touchEnabled || e.touches.length !== 1) return;
-                    var dx = touchX - e.touches[0].clientX,
-                        dy = touchY - e.touches[0].clientY;
-                    if (!touchUsed && Math.abs(dy) < Math.abs(dx)) return;
-                    var blocked = e.defaultPrevented;
-                    e.preventDefault();
-                    if (Math.abs(dy) < 18) return;
-                    if (touchUsed) return;
-                    touchUsed = true;
-                    if (busy || blocked) return;
-                    draining = false;
-                    move(dy > 0 ? 1 : -1, e);
-                },
-                { passive: false },
-            );
-        }
-        listen(window, "keydown", function (e) {
-            if (
-                e.defaultPrevented ||
-                e.altKey ||
-                e.ctrlKey ||
-                e.metaKey ||
-                e.target.closest(
-                    "input, textarea, select, button, a, summary, [contenteditable]",
-                )
-            )
-                return;
-            var dir =
-                e.key === "PageDown" ||
-                (e.key === " " && !e.shiftKey) ||
-                (mobile && e.key === "ArrowDown")
-                    ? 1
-                    : e.key === "PageUp" ||
-                        (e.key === " " && e.shiftKey) ||
-                        (mobile && e.key === "ArrowUp")
-                      ? -1
-                      : 0;
-            if (!dir) return;
-            if (busy) {
-                e.preventDefault();
-                return;
-            }
-            move(dir, e);
-        });
-    })();
     return () => {
         active = false;
         controller.abort();

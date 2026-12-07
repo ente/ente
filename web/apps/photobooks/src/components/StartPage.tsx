@@ -1,6 +1,6 @@
 import { usePhotoImport } from "@/hooks/usePhotoImport";
 import { useRouter } from "next/router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AddPhotosIcon } from "./icons";
 import LandingContent from "./landing/LandingContent";
 import styles from "./landing/LandingPage.module.css";
@@ -10,12 +10,23 @@ import { bookScenes } from "./landing/bookScenes";
 export default function StartPage() {
     const router = useRouter();
     const rootRef = useRef<HTMLDivElement>(null);
+    const [fontsReady, setFontsReady] = useState(false);
     const { dragOver, handleDrop, handleDragOver, handleDragLeave } =
         usePhotoImport();
 
     useEffect(() => {
         void router.prefetch("/app");
     }, [router]);
+
+    useEffect(() => {
+        let mounted = true;
+        void document.fonts.ready.then(() => {
+            if (mounted) setFontsReady(true);
+        });
+        return () => {
+            mounted = false;
+        };
+    }, []);
 
     useLayoutEffect(() => {
         const root = rootRef.current!;
@@ -42,6 +53,7 @@ export default function StartPage() {
         <div
             ref={rootRef}
             className={styles.landing}
+            data-fonts-ready={fontsReady}
             onDrop={handleDrop}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}

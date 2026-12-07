@@ -1,6 +1,5 @@
 import { useBook } from "@/context/book";
 import { usePhotoImport } from "@/hooks/usePhotoImport";
-import { useSpineTitlePrompt } from "@/hooks/useSpineTitlePrompt";
 import { useSpreads } from "@/hooks/useSpreads";
 import { normalizeBookPages } from "@/lib/bookPages";
 import {
@@ -15,6 +14,7 @@ import {
     getBindingPrintSelection,
     getPrintBinding,
     getPrintExportError,
+    getSpineTitle,
     PRINT_BINDINGS,
     PrintExportValidationError,
     type PrintBinding,
@@ -127,7 +127,6 @@ function ResultsPage({
     });
     const busy = exportProgress !== null || !!checkoutProgress;
     const waitingForOriginals = originalsProgress.total > 0;
-    const { withSpineTitle, spineTitleDialog } = useSpineTitlePrompt();
     const [printValidation, setPrintValidation] =
         useState<PrintValidation | null>(null);
     const pages = book.pages;
@@ -219,13 +218,12 @@ function ResultsPage({
             });
             return;
         }
-        withSpineTitle((title) => {
-            if (action === "checkout") {
-                setDeliveryBook({ cover, title });
-                if (deliveryDestination)
-                    void startCheckout(cover, title, deliveryDestination);
-            } else void downloadPdf(printSelection);
-        });
+        if (action === "checkout") {
+            const title = getSpineTitle(book.title);
+            setDeliveryBook({ cover, title });
+            if (deliveryDestination)
+                void startCheckout(cover, title, deliveryDestination);
+        } else void downloadPdf(printSelection);
     };
 
     const requestBook = (action: BookAction) => {
@@ -468,7 +466,7 @@ function ResultsPage({
                     }}
                 >
                     <BookTitleInput disabled={busy} />
-                    {coverControls}
+                    {primaryAction}
                 </Box>
             ) : (
                 <BookHeader
@@ -576,7 +574,7 @@ function ResultsPage({
                     }}
                 >
                     <ResetBookButton disabled={busy} />
-                    {primaryAction}
+                    {coverControls}
                 </Box>
             )}
 
@@ -585,7 +583,6 @@ function ResultsPage({
                 onClose={() => setDesktopEditingOpen(false)}
             />
 
-            {spineTitleDialog}
             {deliveryBook && (
                 <CheckoutDialog
                     cover={deliveryBook.cover}

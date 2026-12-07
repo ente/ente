@@ -7,7 +7,7 @@ import {
 import { currencySymbol } from "@/lib/pricing";
 import { PRINT_BINDING_PRICES } from "@/lib/printProducts";
 import { EnteLogo } from "ente-base/components/EnteLogo";
-import type { CSSProperties } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import LandingImportControls from "./LandingImportControls";
 import { bookScenes } from "./bookScenes";
 
@@ -15,17 +15,6 @@ const layoutDemoPhotos = [2, 3, 4, 5];
 const mobileLayouts = getVariantsForCount(layoutDemoPhotos.length)
     .slice(0, 4)
     .map(({ key }) => ({ key, slots: getVariantPreview(key) }));
-const desktopLayoutGroups = [
-    { count: 4, selected: "4-grid", layouts: mobileLayouts },
-    {
-        count: 2,
-        selected: "2-side",
-        layouts: getVariantsForCount(2).map(({ key }) => ({
-            key,
-            slots: getVariantPreview(key),
-        })),
-    },
-];
 const mobilePhotoStyles = layoutDemoPhotos.map(
     (_, photoIndex) =>
         Object.fromEntries(
@@ -55,6 +44,50 @@ function LayoutPreview({ slots }: { slots: SlotPosition[] }) {
     );
 }
 
+function FAQCard({
+    question,
+    children,
+}: {
+    question: string;
+    children: ReactNode;
+}) {
+    const [expanded, setExpanded] = useState(false);
+    const answerId = useId();
+
+    return (
+        <article className="faq-card" data-expanded={expanded}>
+            <h3>
+                <span className="faq-question">{question}</span>
+                <button
+                    type="button"
+                    className="faq-toggle"
+                    aria-expanded={expanded}
+                    aria-controls={answerId}
+                    onClick={() => setExpanded(!expanded)}
+                >
+                    {question}
+                    <svg
+                        width="24"
+                        height="24"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M5 12h14" />
+                        {!expanded && <path d="M12 5v14" />}
+                    </svg>
+                </button>
+            </h3>
+            <p id={answerId} className="faq-answer">
+                {children}
+            </p>
+        </article>
+    );
+}
+
 export default function LandingContent() {
     const currency = useCurrency();
     const price = `${currencySymbol[currency]}${PRINT_BINDING_PRICES.Layflat}`;
@@ -64,13 +97,13 @@ export default function LandingContent() {
                 <div className="wrap">
                     <a className="brand" href="#">
                         <img src="/ente-branding.svg" alt="ente" />
-                        <span>photobooks</span>
+                        <span className="green-bg">photobooks</span>
                     </a>
                 </div>
             </nav>
 
             <div className="opener">
-                <div className="glow" aria-hidden="true"></div>
+                <div className="opener-bg green-bg" aria-hidden="true" />
                 <header className="hero">
                     <div className="copy">
                         <h1>
@@ -84,19 +117,7 @@ export default function LandingContent() {
                                 <span className="w">in</span>{" "}
                                 <span className="w">a</span>
                                 <br className="mobile-break" />{" "}
-                                <span className="w bookw">
-                                    photobook
-                                    <svg
-                                        viewBox="0 0 160 20"
-                                        preserveAspectRatio="none"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            pathLength="1"
-                                            d="M4 14 C 40 6, 96 3, 156 9"
-                                        ></path>
-                                    </svg>
-                                </span>
+                                <span className="w bookw">photobook</span>
                             </span>
                         </h1>
                         <div className="start">
@@ -112,21 +133,6 @@ export default function LandingContent() {
                                 __html: bookScenes.hero,
                             }}
                         />
-                        <p className="colophon hcta">
-                            <span className="hprice">
-                                {price}
-                                <small>free shipping!</small>
-                            </span>
-                        </p>
-                        <a
-                            className="hmore"
-                            href="#how"
-                            aria-label="Scroll to How it works"
-                        >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M6 9.5l6 6 6-6"></path>
-                            </svg>
-                        </a>
                     </div>
                 </div>
             </div>
@@ -146,7 +152,9 @@ export default function LandingContent() {
                                         <span className="typed">
                                             https://albums.ente.com/?t=XPA3DE38DR#4VNWGZNbmJP
                                         </span>
-                                        <span className="go">Import</span>
+                                        <span className="go green-bg">
+                                            Start
+                                        </span>
                                     </div>
                                     <div className="tiles">
                                         <span
@@ -282,18 +290,6 @@ export default function LandingContent() {
                                             )}
                                         </div>
                                     </div>
-                                    <div
-                                        className="arranged-note"
-                                        aria-hidden="true"
-                                    >
-                                        <span>auto arranged</span>
-                                        <svg viewBox="0 0 160 80" fill="none">
-                                            <path
-                                                pathLength="1"
-                                                d="M10 5C25 40 85 65 145 64M128 49 145 64 124 74"
-                                            />
-                                        </svg>
-                                    </div>
                                     <div className="bar mobile-layouts">
                                         {mobileLayouts.map(
                                             ({ key, slots }, i) => (
@@ -340,10 +336,9 @@ export default function LandingContent() {
                                     </div>
                                 </div>
                                 <p className="lead">
-                                    <strong>Make it yours.</strong> We auto
-                                    arrange your photos into pages. Adjust the
-                                    layouts and add your own words using our
-                                    desktop editor.
+                                    <strong>Make it yours.</strong> We
+                                    auto-arrange your photos. Tweak layouts and
+                                    add text on desktop.
                                 </p>
                             </div>
                         </li>
@@ -361,334 +356,84 @@ export default function LandingContent() {
                                 </div>
                                 <p className="lead">
                                     <strong>Preview and order.</strong> Look
-                                    through your finished photobook, then place
-                                    your order for delivery.
+                                    through your finished book, then place your
+                                    order.
                                 </p>
                             </div>
                         </li>
                     </ol>
-
-                    <div className="journey" aria-hidden="true">
-                        <div className="jstick">
-                            <div className="jcopy">
-                                <h2 className="jh">
-                                    How it{" "}
-                                    <span className="youw">
-                                        works
-                                        <svg
-                                            viewBox="0 0 103 11"
-                                            preserveAspectRatio="none"
-                                            aria-hidden="true"
-                                        >
-                                            <path d="M0 10.8C38.8 -3.6 84.5 -.5 102.5 2.8"></path>
-                                        </svg>
-                                    </span>
-                                </h2>
-                                <ol className="jsteps">
-                                    <li className="on">
-                                        <b>1</b>
-                                        <p>
-                                            <strong>Add your photos.</strong>{" "}
-                                            Choose photos from your device or
-                                            paste an Ente album link.
-                                        </p>
-                                    </li>
-                                    <li>
-                                        <b>2</b>
-                                        <p>
-                                            <strong>Make it yours.</strong> We
-                                            auto arrange your photos into pages.
-                                            Adjust the layouts and add your own
-                                            words using our desktop editor.
-                                        </p>
-                                    </li>
-                                    <li>
-                                        <b>3</b>
-                                        <p>
-                                            <strong>Preview and order.</strong>{" "}
-                                            Look through your finished
-                                            photobook, then place your order for
-                                            delivery.
-                                        </p>
-                                    </li>
-                                </ol>
-                                <div className="jbar">
-                                    <i></i>
-                                </div>
-                            </div>
-                            <div className="jstage">
-                                <div className="jpill">
-                                    <span className="jt">
-                                        https://albums.ente.com/?t=XPA3DE38DR#4VNWGZNbmJP
-                                    </span>
-                                    <span className="jgo">Import</span>
-                                </div>
-                                {desktopLayoutGroups.map(
-                                    ({ count, selected, layouts }) => (
-                                        <div
-                                            className="jlay"
-                                            data-photo-count={count}
-                                            key={count}
-                                        >
-                                            {layouts.map(({ key, slots }) => (
-                                                <i
-                                                    className={
-                                                        key === selected
-                                                            ? "on"
-                                                            : undefined
-                                                    }
-                                                    data-layout={key}
-                                                    key={key}
-                                                >
-                                                    <LayoutPreview
-                                                        slots={slots}
-                                                    />
-                                                </i>
-                                            ))}
-                                        </div>
-                                    ),
-                                )}
-                                <div className="jbook">
-                                    <div className="jhalf">
-                                        <div className="jpage">
-                                            <img
-                                                className="q7"
-                                                src="/landing/img/how-it-works/vertical-1.avif"
-                                                alt=""
-                                                loading="lazy"
-                                            />
-                                            <img
-                                                className="q8"
-                                                src="/landing/img/how-it-works/vertical-2.avif"
-                                                alt=""
-                                                loading="lazy"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="jleaf">
-                                        <div className="jface f">
-                                            <div className="jpage">
-                                                <img
-                                                    className="q1"
-                                                    src="/landing/img/how-it-works/1.avif"
-                                                    alt=""
-                                                    loading="lazy"
-                                                />
-                                            </div>
-                                        </div>
-
-                                        <div className="jturn">
-                                            <div className="tf">
-                                                <div className="jpage">
-                                                    <img
-                                                        className="q6"
-                                                        src="/landing/img/how-it-works/6.avif"
-                                                        alt=""
-                                                        loading="lazy"
-                                                    />
-                                                </div>
-                                            </div>
-                                            <div className="tb">
-                                                <div className="jpage">
-                                                    <img
-                                                        className="q2"
-                                                        src="/landing/img/how-it-works/2.avif"
-                                                        alt=""
-                                                        loading="lazy"
-                                                    />
-                                                    <img
-                                                        className="q3"
-                                                        src="/landing/img/how-it-works/3.avif"
-                                                        alt=""
-                                                        loading="lazy"
-                                                    />
-                                                    <img
-                                                        className="q4"
-                                                        src="/landing/img/how-it-works/4.avif"
-                                                        alt=""
-                                                        loading="lazy"
-                                                    />
-                                                    <img
-                                                        className="q5"
-                                                        src="/landing/img/how-it-works/5.avif"
-                                                        alt=""
-                                                        loading="lazy"
-                                                    />
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="jface b">
-                                            <img
-                                                className="jcov"
-                                                src="/landing/img/how-it-works/cover.avif"
-                                                alt=""
-                                                loading="lazy"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div
-                                    className="jph"
-                                    style={{ "--i": "0" } as CSSProperties}
-                                >
-                                    <img
-                                        src="/landing/img/how-it-works/1.avif"
-                                        alt=""
-                                        loading="lazy"
-                                    />
-                                </div>
-                                <div
-                                    className="jph"
-                                    style={{ "--i": "1" } as CSSProperties}
-                                >
-                                    <img
-                                        src="/landing/img/how-it-works/2.avif"
-                                        alt=""
-                                        loading="lazy"
-                                    />
-                                </div>
-                                <div
-                                    className="jph"
-                                    style={{ "--i": "2" } as CSSProperties}
-                                >
-                                    <img
-                                        src="/landing/img/how-it-works/3.avif"
-                                        alt=""
-                                        loading="lazy"
-                                    />
-                                </div>
-                                <div
-                                    className="jph"
-                                    style={{ "--i": "3" } as CSSProperties}
-                                >
-                                    <img
-                                        src="/landing/img/how-it-works/4.avif"
-                                        alt=""
-                                        loading="lazy"
-                                    />
-                                </div>
-                                <div
-                                    className="jph"
-                                    style={{ "--i": "4" } as CSSProperties}
-                                >
-                                    <img
-                                        src="/landing/img/how-it-works/5.avif"
-                                        alt=""
-                                        loading="lazy"
-                                    />
-                                </div>
-                                <div
-                                    className="jph"
-                                    style={{ "--i": "5" } as CSSProperties}
-                                >
-                                    <img
-                                        src="/landing/img/how-it-works/6.avif"
-                                        alt=""
-                                        loading="lazy"
-                                    />
-                                </div>
-                                <div
-                                    className="jph"
-                                    style={{ "--i": "6" } as CSSProperties}
-                                >
-                                    <img
-                                        src="/landing/img/how-it-works/vertical-1.avif"
-                                        alt=""
-                                        loading="lazy"
-                                    />
-                                </div>
-                                <div
-                                    className="jph"
-                                    style={{ "--i": "7" } as CSSProperties}
-                                >
-                                    <img
-                                        src="/landing/img/how-it-works/vertical-2.avif"
-                                        alt=""
-                                        loading="lazy"
-                                    />
-                                </div>
-                                <svg className="jdim" viewBox="0 0 100 75">
-                                    <path
-                                        pathLength="1"
-                                        d="M28.5 69.2H78.2"
-                                    ></path>
-                                    <path
-                                        pathLength="1"
-                                        d="M81.4 15.25V66"
-                                    ></path>
-                                    <path
-                                        pathLength="1"
-                                        d="M28.5 67.8V70.6M78.2 67.8V70.6M80 15.25H82.8M80 66H82.8"
-                                    ></path>
-                                    <path
-                                        pathLength="1"
-                                        d="M17 10C20 13.2 23.2 15 27 15.4"
-                                    ></path>
-                                    <path
-                                        pathLength="1"
-                                        d="M25.19 13.83 27 15.4 24.9 16.56"
-                                    ></path>
-                                </svg>
-                                <span className="jlab l1">21 cm</span>
-                                <span className="jlab l2">21 cm</span>
-                                <span className="jlab l3">lies flat</span>
-                                <div
-                                    className="arranged-note"
-                                    aria-hidden="true"
-                                >
-                                    <span>auto arranged</span>
-                                    <svg viewBox="0 0 160 80" fill="none">
-                                        <path
-                                            pathLength="1"
-                                            d="M10 5C25 40 85 65 145 64M128 49 145 64 124 74"
-                                        />
-                                    </svg>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </section>
 
             <section className="pricing" id="pricing">
                 <div className="wrap">
-                    <h2>
-                        <span className="youw">
-                            Pricing
-                            <svg
-                                viewBox="0 0 103 11"
-                                preserveAspectRatio="none"
-                                aria-hidden="true"
-                            >
-                                <path
-                                    pathLength="1"
-                                    d="M0 10.8C38.8 -3.6 84.5 -.5 102.5 2.8"
-                                ></path>
-                            </svg>
-                        </span>
-                    </h2>
-                    <div className="offer">
-                        <div className="vis flipbook">
-                            <div
-                                className="spread"
-                                dangerouslySetInnerHTML={{
-                                    __html: bookScenes.spread1,
-                                }}
+                    <h2>Pricing</h2>
+                    <div className="offer green-bg">
+                        <div className="vis pricing-cover" aria-hidden="true">
+                            <img
+                                src="/landing/img/pricing/lake.avif"
+                                alt=""
+                                loading="lazy"
                             />
                         </div>
                         <div className="odet">
-                            <h3>Layflat photobook</h3>
                             <p className="price">
-                                {price}
-                                <small>free shipping!</small>
+                                {price.slice(0, -1)}
+                                <span className="n9">
+                                    {price.slice(-1)}
+                                    <svg
+                                        className="kn kb"
+                                        viewBox="0 0 1000 860"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M340 350C302 362 300 404 352 414C440 428 560 432 610 410" />
+                                    </svg>
+                                    <svg
+                                        className="kn kf"
+                                        viewBox="0 0 1000 860"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M610 410C596 336 478 312 340 350" />
+                                    </svg>
+                                    <span className="pr-hang">
+                                        <span className="pr-tag">
+                                            <svg
+                                                className="pr-card"
+                                                viewBox="0 0 1620 500"
+                                                aria-hidden="true"
+                                            >
+                                                <path
+                                                    className="pr-paper"
+                                                    fillRule="evenodd"
+                                                    d="M242 0H1570Q1620 0 1620 50V450Q1620 500 1570 500H242Q220 500 200 488L20 372Q0 360 0 336V164Q0 140 20 128L200 12Q220 0 242 0ZM152 250A35 35 0 1 0 82 250A35 35 0 1 0 152 250Z"
+                                                />
+                                                <circle
+                                                    className="pr-ring"
+                                                    cx="117"
+                                                    cy="250"
+                                                    r="52"
+                                                />
+                                            </svg>
+                                            <span className="pr-free">
+                                                free shipping!
+                                            </span>
+                                        </span>
+                                        <svg
+                                            className="pr-cord"
+                                            viewBox="0 0 1000 1000"
+                                            aria-hidden="true"
+                                        >
+                                            <path d="M0 0C6 50 30 110 50 160" />
+                                        </svg>
+                                    </span>
+                                </span>
                             </p>
+                            <h3>Layflat Premium</h3>
                             <ul>
                                 <li>8.3 × 8.3” (210 × 210 mm)</li>
                                 <li>Up to 100 pages</li>
                                 <li>Matte-laminate hardcover</li>
-                                <li>
-                                    Gloss-coated E-Photo Lustre paper (190 gsm)
-                                </li>
+                                <li>Gloss-coated 190 gsm paper</li>
                             </ul>
                             <button
                                 className="btn"
@@ -706,7 +451,7 @@ export default function LandingContent() {
                                     viewBox="0 0 24 24"
                                     aria-hidden="true"
                                 >
-                                    <path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.1 0 3.6 1.2 5.4 3.1 1.8-1.9 3.3-3.1 5.4-3.1 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"></path>
+                                    <path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.1 0 3.6 1.2 5.4 3.1 1.8-1.9 3.3-3.1 5.4-3.1 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z" />
                                 </svg>
                             </button>
                         </div>
@@ -716,87 +461,45 @@ export default function LandingContent() {
 
             <section className="faq" id="faq">
                 <div className="wrap">
-                    <div className="faq-row">
-                        <div className="faq-intro" data-rv="">
-                            <h2 className="fh">
-                                <span className="youw">
-                                    Questions?
-                                    <svg
-                                        viewBox="0 0 103 11"
-                                        preserveAspectRatio="none"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            pathLength="1"
-                                            d="M0 10.8C38.8 -3.6 84.5 -.5 102.5 2.8"
-                                        ></path>
-                                    </svg>
-                                </span>
-                            </h2>
-                            <p className="sub">We’ve got you covered.</p>
-                        </div>
-                        <div
-                            className="faq-answers"
-                            data-rv=""
-                            style={{ "--d": ".12s" } as CSSProperties}
-                        >
-                            <div className="list">
-                                <details name="faq">
-                                    <summary>
-                                        How much does a photobook cost?
-                                    </summary>
-                                    <p>
-                                        {price} {currency}, with free standard
-                                        shipping. Customs duties and import
-                                        taxes, if any, aren’t included.
-                                    </p>
-                                </details>
-                                <details name="faq">
-                                    <summary>
-                                        Can I customize my photobook?
-                                    </summary>
-                                    <p>
-                                        Yes! Rearrange photos, change layouts
-                                        and edit text on desktop. Your draft is
-                                        saved in the same browser on the same
-                                        device, so you can finish it later.
-                                    </p>
-                                </details>
-                                <details name="faq">
-                                    <summary>
-                                        When will my photobook arrive?
-                                    </summary>
-                                    <p>
-                                        Printing usually takes 4–6 days, plus
-                                        shipping time, which varies by
-                                        destination. We’ll email you when your
-                                        book ships.
-                                    </p>
-                                </details>
-                                <details name="faq">
-                                    <summary>
-                                        How long do you keep my photobook files?
-                                    </summary>
-                                    <p>
-                                        We delete your book’s PDF after
-                                        dispatch, or after seven days if you
-                                        don’t complete payment. Our printing
-                                        partner deletes its copy 45 days after
-                                        dispatch.
-                                    </p>
-                                </details>
-                                <details name="faq">
-                                    <summary>I still have questions</summary>
-                                    <p>
-                                        Email us at{" "}
-                                        <a href="mailto:support@ente.com">
-                                            support@ente.com
-                                        </a>
-                                        . We’re happy to help!
-                                    </p>
-                                </details>
-                            </div>
-                        </div>
+                    <h2 data-rv="">Questions?</h2>
+                    <div
+                        className="faq-grid"
+                        data-rv=""
+                        style={{ "--d": ".1s" } as CSSProperties}
+                    >
+                        <FAQCard question="What about my privacy?">
+                            Your book is created in your browser using only the
+                            photos you choose, then shared for printing. Copies
+                            are deleted 45 days after shipping, or after 7 days
+                            if you don’t complete checkout.
+                        </FAQCard>
+                        <FAQCard question="Can I customize my photobook?">
+                            Yes! Rearrange photos, change layouts and edit text
+                            on desktop. Your draft is saved in the same browser
+                            on the same device, so you can finish it later.
+                        </FAQCard>
+                        <FAQCard question="When will my photobook arrive?">
+                            Printing usually takes 4–6 days, plus shipping time,
+                            which varies by destination. We’ll email you when
+                            your book ships.
+                        </FAQCard>
+                        <FAQCard question="Do I need an Ente account?">
+                            No. You can upload photos directly from your device,
+                            or paste an Ente album link. No sign-up needed.
+                        </FAQCard>
+                        <FAQCard question="Will I need to pay customs fees?">
+                            Shipping is free. Depending on your country, customs
+                            duties or import taxes may apply. These aren’t
+                            included in the price and are paid separately by the
+                            recipient.
+                        </FAQCard>
+                        <FAQCard question="I still have questions">
+                            Email us at{" "}
+                            <a href="mailto:support@ente.com">
+                                support@ente.com
+                            </a>
+                            . We’re happy to help!
+                        </FAQCard>
                     </div>
                 </div>
             </section>
@@ -806,24 +509,54 @@ export default function LandingContent() {
                     className="closing-cta"
                     aria-labelledby="closing-cta-heading"
                 >
-                    <a className="brand closing-brand" href="#">
-                        <img src="/ente-branding.svg" alt="ente" />
-                        <span>photobooks</span>
-                    </a>
+                    <div className="closing-photos" aria-hidden="true">
+                        <img
+                            src="/landing/img/hero/summit-range.avif"
+                            alt=""
+                            width={1800}
+                            height={895}
+                            loading="lazy"
+                            draggable={false}
+                        />
+                        <img
+                            src="/landing/img/hero/family.avif"
+                            alt=""
+                            width={448}
+                            height={448}
+                            loading="lazy"
+                            draggable={false}
+                        />
+                    </div>
+                    <div
+                        className="closing-photos closing-photos-bottom"
+                        aria-hidden="true"
+                    >
+                        <img
+                            src="/landing/img/hero/1.avif"
+                            alt=""
+                            width={448}
+                            height={448}
+                            loading="lazy"
+                            draggable={false}
+                        />
+                        <img
+                            src="/landing/img/hero/forest-waterfall.avif"
+                            alt=""
+                            width={1800}
+                            height={1800}
+                            loading="lazy"
+                            draggable={false}
+                        />
+                    </div>
                     <div className="wrap">
                         <h2 id="closing-cta-heading">
-                            Make a book of your favorite{" "}
-                            <span className="bookw">
-                                moments
-                                <svg
-                                    viewBox="0 0 160 20"
-                                    preserveAspectRatio="none"
-                                    aria-hidden="true"
-                                >
-                                    <path d="M4 14 C 40 6, 96 3, 156 9"></path>
-                                </svg>
-                            </span>
+                            Bring your favorite{" "}
+                            <span className="bookw">moments</span> home
                         </h2>
+                        <p className="closing-description">
+                            Turn the pages, share a laugh, and tell the stories
+                            all over again.
+                        </p>
                         <div className="start">
                             <LandingImportControls />
                         </div>
@@ -844,7 +577,7 @@ export default function LandingContent() {
                             role="navigation"
                             aria-label="Footer"
                         >
-                            <a href="https://ente.com/contact/">Contact</a>
+                            <a href="https://ente.com/terms/">Terms</a>
                             <a href="https://ente.com/privacy/">Privacy</a>
                         </div>
                     </div>
