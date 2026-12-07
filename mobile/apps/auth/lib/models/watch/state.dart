@@ -11,15 +11,19 @@ enum WatchPhase {
   ambiguous,
 }
 
+enum WatchDevice { unsupported, none, missing, ready }
+
 class WatchState {
   const WatchState({
     this.phase = WatchPhase.unavailable,
+    this.device = WatchDevice.none,
     this.enrollmentID,
     this.requestID,
     this.vaultEpoch,
   });
 
   final WatchPhase phase;
+  final WatchDevice device;
   final String? enrollmentID;
   final String? requestID;
   final String? vaultEpoch;

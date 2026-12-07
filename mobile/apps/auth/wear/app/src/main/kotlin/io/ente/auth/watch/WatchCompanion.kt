@@ -23,6 +23,7 @@ class WatchCompanion(context: Context) {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var visible = false
+    private var setUpBefore = false
     var onChange: ((State) -> Unit)? = null
 
     fun setVisible(value: Boolean) {
@@ -59,7 +60,13 @@ class WatchCompanion(context: Context) {
             repository.read(items)
         } catch (error: Exception) { failed(error, storageFailure = true); return }
         publish(local.status)
-        emit(state(local, items, nodes))
+        val next = state(local, items, nodes)
+        setUpBefore = setUpBefore || local.enrolled || local.hasEnvelope
+        if (next.canEnroll && !setUpBefore) {
+            setUpBefore = true
+            next.codes?.close()
+            enroll()
+        } else emit(next)
     }
 
     private fun state(local: WatchRead, items: List<DataLayer.Item>, nodes: Set<String>): State {
