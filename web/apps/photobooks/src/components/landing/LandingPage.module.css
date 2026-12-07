@@ -295,30 +295,30 @@
     object-fit: cover;
 }
 
-.landing :global(:is(:is(.anim, .mobile-hero) .opener .print)) {
+.landing :global(:is(.anim .opener .print)) {
     opacity: 0;
     translate: 0 36px;
     transition:
         opacity 0.8s var(--out),
         translate 1s var(--out);
 }
-.landing :global(:is(:is(.anim, .mobile-hero) .opener .print[data-order="1"])) {
+.landing :global(:is(.anim .opener .print[data-order="1"])) {
     transition-delay: 0.08s;
 }
-.landing :global(:is(:is(.anim, .mobile-hero) .opener .print[data-order="2"])) {
+.landing :global(:is(.anim .opener .print[data-order="2"])) {
     transition-delay: 0.16s;
 }
-.landing :global(:is(:is(.anim, .mobile-hero) .opener .print[data-order="3"])) {
+.landing :global(:is(.anim .opener .print[data-order="3"])) {
     transition-delay: 0.24s;
 }
-.landing :global(:is(:is(.anim, .mobile-hero) .opener.go .print)) {
+.landing :global(:is(.anim .opener.go .print)) {
     opacity: 1;
     translate: 0 0;
 }
-.landing :global(:is(:is(.anim, .mobile-hero) .opener .book)) {
+.landing :global(:is(.anim .opener .book)) {
     visibility: hidden;
 }
-.landing :global(:is(:is(.anim, .mobile-hero) .opener.go .book)) {
+.landing :global(:is(.anim .opener.go .book)) {
     visibility: visible;
 }
 
@@ -1868,6 +1868,10 @@
     }
 }
 
+.landing :global(:is(.mobile-hero-book)) {
+    display: none;
+}
+
 @media (max-width: 900px) {
     .landing :global(:is(.brand img)) {
         height: 18px;
@@ -1876,119 +1880,101 @@
         font-size: 24px;
     }
     .landing :global(:is(.opener)) {
-        --pg: clamp(140px, 44vw, 300px);
+        display: flex;
+        flex-direction: column;
+        min-height: var(--sv);
+        padding-bottom: max(24px, env(safe-area-inset-bottom));
     }
-
-    .landing :global(:is(.hero)) {
-        justify-content: flex-start;
-    }
-    .landing :global(:is(.opener .hero h1)),
-    .landing :global(:is(.closing-cta h2)) {
-        font-size: 8.1vw;
+    .landing :global(:is(.opener .bookrun)),
+    .landing :global(:is(.opener-bg)) {
+        display: none;
     }
     .landing :global(:is(.opener .hero)) {
-        --peek: calc(var(--pg) * 0.5);
-        padding: 24px 0 200px;
-    }
-
-    .landing :global(:is(html:not(.anim) .opener .hero)) {
-        flex: none;
-        z-index: 4;
+        flex: 1;
+        min-height: 0;
         justify-content: center;
-        min-height: calc(var(--sv) - var(--nav));
-        padding: 0;
+        padding: clamp(24px, 4svh, 40px) 0;
     }
-
+    .landing :global(:is(.opener .hero .copy)) {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: clamp(24px, 4svh, 32px);
+    }
+    .landing :global(:is(.opener .hero h1)) {
+        font-size: min(8.1vw, 6svh);
+        line-height: 1;
+        color: #443c34;
+    }
+    .landing :global(:is(.opener .hero .start)) {
+        width: min(480px, calc(100% + 16px));
+        gap: 12px;
+        margin: 0;
+    }
+    .landing :global(:is(.opener .album)) {
+        box-shadow: 0 6px 20px rgba(19, 34, 26, 0.06);
+    }
+    .landing :global(:is(.opener .linkbtn)) {
+        color: #17130f;
+        text-decoration-color: rgba(23, 19, 15, 0.35);
+    }
+    .landing :global(:is(nav.on-green .brand img)) {
+        filter: none;
+    }
+    .landing :global(:is(.mobile-hero-book)) {
+        display: block;
+        position: relative;
+        flex: none;
+        width: min(calc(100% - 32px), 760px);
+        aspect-ratio: 2 / 1;
+        margin: 0 auto;
+        container-type: inline-size;
+    }
+    .landing :global(:is(.mobile-hero-book .book3)) {
+        left: calc(var(--sx, 0px) - var(--sw, 0px) / 2);
+        top: calc(var(--sy, 0px) - var(--sw, 0px) / 4);
+        width: calc(100% + var(--sw, 0px));
+    }
+    .landing :global(:is(.closing-cta h2)) {
+        align-self: center;
+        font-size: 8.1vw;
+        line-height: 1;
+    }
     .landing :global(:is(section)) {
         padding: 96px 0;
     }
 }
-@media (max-width: 900px) and (max-height: 700px) {
-    .landing :global(:is(.opener)) {
-        --pg: 34vw;
-    }
-}
 @media (max-width: 600px) {
-    .landing :global(:is(html:not(.anim) .opener)) {
-        --pg: calc((100vw - 64px) * 1.17);
-    }
-    .landing :global(:is(html:not(.anim) .opener .hero h1)),
+    .landing :global(:is(.opener .hero h1)),
     .landing :global(:is(.closing-cta h2)) {
-        font-size: 12vw;
-        line-height: 0.9;
         letter-spacing: -0.03em;
+    }
+    .landing :global(:is(.opener .hero h1)) {
+        font-size: min(12vw, 6svh);
     }
     .landing :global(:is(.closing-cta h2)) {
         font-size: 10vw;
     }
-    .landing :global(:is(html:not(.anim) .opener .hero h1 .ln)),
+    .landing :global(:is(.opener .hero h1 .ln)),
     .landing :global(:is(.closing-cta h2 .ln)) {
         display: contents;
     }
-    .landing :global(:is(html:not(.anim) .opener .hero h1 .mobile-break)),
+    .landing :global(:is(.opener .hero h1 .mobile-break)),
     .landing :global(:is(.closing-cta h2 .mobile-break)) {
         display: initial;
     }
-    .landing :global(:is(html:not(.anim) .opener .hero .start)),
     .landing :global(:is(.closing-cta .start)) {
         width: calc(100% - 24px);
         margin: 44px auto 0;
         gap: 0;
     }
-    .landing :global(:is(html:not(.anim) .opener .hero .album .btn)),
+    .landing :global(:is(.opener .hero .album .btn)),
     .landing :global(:is(.closing-cta .album .btn)) {
         height: 40px;
     }
-    .landing :global(:is(html:not(.anim) .opener .hero .linkbtn)),
+    .landing :global(:is(.opener .hero .linkbtn)),
     .landing :global(:is(.closing-cta .linkbtn)) {
         font-size: 15px;
-    }
-}
-
-@media (max-width: 900px) {
-    .landing :global(:is(html:not(.anim) .opener .hero .copy)) {
-        display: grid;
-        grid-template-rows: 1fr auto;
-        gap: 32px;
-        min-height: calc(var(--sv) - var(--nav));
-        padding: min(32px, 4svh) 0 max(32px, env(safe-area-inset-bottom));
-    }
-    .landing :global(:is(html:not(.anim) .opener .hero h1)),
-    .landing :global(:is(.closing-cta h2)) {
-        align-self: center;
-        line-height: 1;
-    }
-    .landing :global(:is(html:not(.anim) .opener .hero .start)) {
-        justify-self: center;
-        width: min(480px, calc(100% + 16px));
-        gap: 12px;
-        margin: 0;
-    }
-    .landing :global(:is(html:not(.anim) .opener)) {
-        --pg: min(calc((100vw - 24px) / 2), 380px);
-        display: flex;
-        flex-direction: column;
-        min-height: var(--sv);
-    }
-    .landing :global(:is(html:not(.anim) .opener .bookrun)) {
-        flex: none;
-        display: flex;
-        align-items: center;
-        height: var(--sv);
-        margin-top: 0;
-        padding: 0;
-    }
-    .landing :global(:is(html:not(.anim) .opener .bookpin)) {
-        width: 100%;
-    }
-    .landing :global(:is(.opener .book)) {
-        --edge: calc(var(--pg) * 0.045);
-        --hinge: calc(var(--pg) * 0.045);
-        --cover: calc(var(--pg) * 0.008);
-        --cover-overhang: var(--cover);
-    }
-    .landing :global(:is(html.mobile-hero .opener)) {
-        --hero-run: var(--sv);
     }
 }
 
@@ -2064,34 +2050,24 @@
         box-shadow 0.45s ease-in-out,
         text-decoration-color 0.45s ease-in-out;
 }
-.landing
-    :global(
-        :is(:is(.anim, .mobile-hero) body:not(.splashed) .opener .hero h1)
-    ) {
+.landing :global(:is(.anim body:not(.splashed) .opener .hero h1)) {
     color: #443c34;
 }
-.landing
-    :global(
-        :is(:is(.anim, .mobile-hero) body:not(.splashed) .opener .linkbtn)
-    ) {
+.landing :global(:is(.anim body:not(.splashed) .opener .linkbtn)) {
     color: #17130f;
     text-decoration-color: rgba(23, 19, 15, 0.35);
 }
-.landing
-    :global(:is(:is(.anim, .mobile-hero) body:not(.splashed) .opener .album)) {
+.landing :global(:is(.anim body:not(.splashed) .opener .album)) {
     box-shadow: 0 6px 20px rgba(19, 34, 26, 0.06);
 }
-.landing :global(:is(:is(.anim, .mobile-hero) body:not(.splashed) nav)),
-.landing
-    :global(:is(:is(.anim, .mobile-hero) body:not(.splashed) nav.on-white)) {
+.landing :global(:is(.anim body:not(.splashed) nav)),
+.landing :global(:is(.anim body:not(.splashed) nav.on-white)) {
     background: transparent;
 }
-.landing
-    :global(:is(:is(.anim, .mobile-hero) body:not(.splashed) nav .brand img)) {
+.landing :global(:is(.anim body:not(.splashed) nav .brand img)) {
     filter: none;
 }
-.landing
-    :global(:is(:is(.anim, .mobile-hero) body:not(.splashed) nav .brand span)) {
+.landing :global(:is(.anim body:not(.splashed) nav .brand span)) {
     color: #17b02f;
 }
 .landing :global(:is(.brand)) {
@@ -2107,8 +2083,7 @@
 .landing :global(:is(nav.on-green .brand span)) {
     color: #e6ff79;
 }
-.landing
-    :global(:is(:is(.anim, .mobile-hero) body:not(.splashed) nav .brand span)) {
+.landing :global(:is(.anim body:not(.splashed) nav .brand span)) {
     color: #17b02f;
 }
 .landing :global(:is(nav .wrap)) {
@@ -2699,6 +2674,7 @@
         letter-spacing: inherit;
         text-align: left;
         cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
     }
     .landing :global(:is(.faq-toggle svg)) {
         flex-shrink: 0;
@@ -2934,39 +2910,8 @@
         font-size: 18px;
         text-wrap: wrap;
     }
-    .landing :global(:is(.closing-photos img)) {
-        width: clamp(140px, 30vw, 220px);
-        border-width: 4px;
-    }
-    .landing
-        :global(
-            :is(.closing-photos:not(.closing-photos-bottom) img:nth-child(1))
-        ) {
-        top: -10%;
-        left: -24%;
-        width: clamp(230px, 45vw, 340px);
-        rotate: 10deg;
-    }
-    .landing
-        :global(
-            :is(.closing-photos:not(.closing-photos-bottom) img:nth-child(2))
-        ) {
-        top: -2%;
-        right: -17%;
-        width: clamp(170px, 30vw, 230px);
-        rotate: -13deg;
-    }
-    .landing :global(:is(.closing-photos-bottom img:nth-child(1))) {
-        bottom: 18%;
-        left: -32%;
-        width: clamp(180px, 32vw, 250px);
-        rotate: -7deg;
-    }
-    .landing :global(:is(.closing-photos-bottom img:nth-child(2))) {
-        right: 8%;
-        bottom: -3%;
-        width: clamp(150px, 30vw, 230px);
-        rotate: 17deg;
+    .landing :global(:is(.closing-photos)) {
+        display: none;
     }
     .landing :global(:is(.closing-cta .start)) {
         width: min(480px, 100%);

@@ -3,7 +3,8 @@ import { getVariantPreview } from "@/lib/layouts";
 export function initializeLandingAnimations(root, bookScenes) {
     [
         [".bookstage", bookScenes.hero],
-        [".book3", bookScenes.steps],
+        [".steps .book3", bookScenes.steps],
+        [".mobile-hero-book .book3", bookScenes.steps],
     ].forEach(([selector, markup]) => {
         root.querySelector(selector).innerHTML = markup;
     });
@@ -14,12 +15,13 @@ export function initializeLandingAnimations(root, bookScenes) {
     const intervals = new Set();
     const observers = [];
     const motion = { ZF: 1 };
-    const bookTimingScale = matchMedia("(max-width: 900px)").matches ? 0.75 : 1;
+    const mobileHero = matchMedia("(max-width: 900px)").matches;
+    const bookTimingScale = mobileHero ? 0.75 : 1;
     const html = document.documentElement;
     const body = document.body;
     const scrollBehavior = html.getAttribute("data-scroll-behavior");
     html.setAttribute("data-scroll-behavior", "smooth");
-    const htmlClasses = ["anim", "mobile-hero", "rv-js"].map((name) => [
+    const htmlClasses = ["anim", "rv-js"].map((name) => [
         name,
         html.classList.contains(name),
     ]);
@@ -103,10 +105,8 @@ export function initializeLandingAnimations(root, bookScenes) {
             observers.push(this);
         }
     }
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-        html.classList.add(
-            matchMedia("(min-width: 901px)").matches ? "anim" : "mobile-hero",
-        );
+    if (!mobileHero && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        html.classList.add("anim");
     (function () {
         var d = document.documentElement,
             r0 = devicePixelRatio || 1,
@@ -266,8 +266,10 @@ export function initializeLandingAnimations(root, bookScenes) {
             if (active) throw error;
         });
     }
-    (function () {
-        var sec = root.querySelector(".steps");
+    const simpleBooks = [".steps"];
+    if (mobileHero) simpleBooks.push(".mobile-hero-book");
+    simpleBooks.forEach((selector) => {
+        var sec = root.querySelector(selector);
         if (!sec) return;
         new IntersectionObserver(
             function (es) {
@@ -287,6 +289,11 @@ export function initializeLandingAnimations(root, bookScenes) {
             side: [
                 [M, M, H, C],
                 [M + H + G, M, H, C],
+            ],
+            split: [
+                [M, M, H, C],
+                [M + H + G, M, H, H],
+                [M + H + G, M + H + G, H, H],
             ],
             stack: [
                 [M, M, C, H],
@@ -333,6 +340,18 @@ export function initializeLandingAnimations(root, bookScenes) {
                 ["full", ["/landing/img/how-it-works/cover.avif"]],
             ],
         ];
+        if (selector === ".mobile-hero-book")
+            spreads.unshift([
+                [
+                    "split",
+                    [
+                        "/landing/img/hero/3.avif",
+                        "/landing/img/hero/family.avif",
+                        "/landing/img/hero/1.avif",
+                    ],
+                ],
+                ["one", ["/landing/img/hero/2.avif"]],
+            ]);
         function page(def) {
             return L[def[0]]
                 .map(function (r, k) {
@@ -442,7 +461,7 @@ export function initializeLandingAnimations(root, bookScenes) {
             });
         }
         setInterval(flip, 2800 * bookTimingScale);
-    })();
+    });
     function ph(x, y, w, h, src) {
         return (
             '<div class="ph" style="--x:' +
@@ -459,6 +478,7 @@ export function initializeLandingAnimations(root, bookScenes) {
         );
     }
     (function () {
+        if (mobileHero) return;
         var box = root.querySelector(".opener");
         if (!box) return;
         var hero = box.querySelector(".hero"),
@@ -466,8 +486,7 @@ export function initializeLandingAnimations(root, bookScenes) {
             run = box.querySelector(".bookrun"),
             pin = box.querySelector(".bookpin"),
             stage = box.querySelector(".bookstage");
-        var mobile = html.classList.contains("mobile-hero"),
-            anim = html.classList.contains("anim") || mobile;
+        var anim = html.classList.contains("anim");
         var prints = [].slice.call(stage.querySelectorAll(".print"));
         var data = [],
             target = 0,
@@ -526,10 +545,6 @@ export function initializeLandingAnimations(root, bookScenes) {
             var centeredAt = runTop + (pin.offsetHeight - innerHeight / z) / 2;
             from = centeredAt * 0.2;
             span = Math.max(1, centeredAt - from);
-            if (mobile) {
-                from = zr(box).top + scrollY / z;
-                span = px(getComputedStyle(box).getPropertyValue("--hero-run"));
-            }
             var phone = matchMedia("(max-width: 900px)").matches;
             var sw = stage.offsetWidth,
                 sh = stage.offsetHeight;
@@ -627,7 +642,7 @@ export function initializeLandingAnimations(root, bookScenes) {
                 "px)";
             d.el.style.willChange = e >= 1 && h <= 0 ? "auto" : "transform";
             var kb = e < 1 || h > 0 ? 1 : 1 - blend,
-                border = mobile ? 3 : 6;
+                border = 6;
             kb = kb * kb * (3 - 2 * kb);
             d.el.style.setProperty(
                 "--b",
@@ -844,7 +859,9 @@ export function initializeLandingAnimations(root, bookScenes) {
             foot = root.querySelector("#footer");
         if (!cv || !cv.getContext) return;
         var ctx = cv.getContext("2d"),
-            still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            still =
+                mobileHero ||
+                matchMedia("(prefers-reduced-motion: reduce)").matches;
         var seed = 7;
         function rnd() {
             seed = (seed * 16807) % 2147483647;
@@ -1140,8 +1157,9 @@ export function initializeLandingAnimations(root, bookScenes) {
         });
     })();
     (function () {
+        if (mobileHero) return;
         var stage = root.querySelector(".opener .bookstage");
-        if (!stage || !html.matches(".anim, .mobile-hero")) {
+        if (!stage || !html.matches(".anim")) {
             document.body.classList.add("splashed", "greened");
             return;
         }
@@ -1157,7 +1175,11 @@ export function initializeLandingAnimations(root, bookScenes) {
         check();
     })();
     (function () {
-        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        if (
+            mobileHero ||
+            matchMedia("(prefers-reduced-motion: reduce)").matches
+        )
+            return;
         const stage = root.querySelector(".opener .bookstage");
         const book = stage.querySelector(".book");
         const left = book.querySelector(".pg.l");
