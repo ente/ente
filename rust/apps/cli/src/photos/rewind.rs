@@ -286,7 +286,7 @@ struct PeopleRaceView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RacerView {
-    id: String,
+    person_id: String,
     name: String,
     file_count: u32,
     monthly_counts: Vec<u32>,
@@ -298,13 +298,13 @@ struct RacerView {
 #[serde(rename_all = "camelCase")]
 struct NewFacesView {
     count: u32,
-    people: Vec<NewFaceView>,
+    faces: Vec<NewFaceView>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct NewFaceView {
-    id: String,
+    person_id: String,
     name: String,
     face_ids: Vec<String>,
     file_ids: Vec<String>,
@@ -462,9 +462,9 @@ impl Chapters {
                 "New faces",
                 new_faces.as_ref().map(|new_faces| {
                     let names: Vec<String> = new_faces
-                        .people
+                        .faces
                         .iter()
-                        .map(|person| escape_controls(&person.name))
+                        .map(|face| escape_controls(&face.name))
                         .collect();
                     format!("{} ({})", new_faces.count, names.join(", "))
                 }),
@@ -582,7 +582,7 @@ fn people_race_view(race: &PeopleRace, name: impl Fn(&str) -> String) -> PeopleR
             .people
             .iter()
             .map(|person| RacerView {
-                id: person.person_id.clone(),
+                person_id: person.person_id.clone(),
                 name: name(&person.person_id),
                 file_count: person.photo_count,
                 monthly_counts: person.monthly_counts.clone(),
@@ -596,14 +596,14 @@ fn people_race_view(race: &PeopleRace, name: impl Fn(&str) -> String) -> PeopleR
 fn new_faces_view(new_faces: &NewFaces, name: impl Fn(&str) -> String) -> NewFacesView {
     NewFacesView {
         count: new_faces.count,
-        people: new_faces
+        faces: new_faces
             .faces
             .iter()
             .filter_map(|face| {
-                let id = face.person_id.clone()?;
+                let person_id = face.person_id.clone()?;
                 Some(NewFaceView {
-                    name: name(&id),
-                    id,
+                    name: name(&person_id),
+                    person_id,
                     face_ids: face.face_ids.clone(),
                     file_ids: ids(&face.file_ids),
                 })
@@ -686,9 +686,9 @@ mod tests {
             }),
             new_faces: Some(NewFacesView {
                 count: 14,
-                people: ["Ada", "Grace"]
+                faces: ["Ada", "Grace"]
                     .map(|name| NewFaceView {
-                        id: name.to_lowercase(),
+                        person_id: name.to_lowercase(),
                         name: name.to_owned(),
                         face_ids: Vec::new(),
                         file_ids: Vec::new(),
@@ -843,7 +843,7 @@ mod tests {
                     },
                     "peopleRace": {
                         "people": [{
-                            "id": "ada",
+                            "personId": "ada",
                             "name": "Ada",
                             "fileCount": 30,
                             "monthlyCounts": [1, 2],
@@ -853,7 +853,7 @@ mod tests {
                     },
                     "newFaces": {
                         "count": 1,
-                        "people": [{"id": "grace", "name": "Grace", "faceIds": ["13_0"], "fileIds": ["13"]}],
+                        "faces": [{"personId": "grace", "name": "Grace", "faceIds": ["13_0"], "fileIds": ["13"]}],
                     },
                 },
             })

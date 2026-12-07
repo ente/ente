@@ -977,8 +977,8 @@ weeklyHabit: weekday (monday to sunday), hour, percent, hourFileIds, fileIds.
 badge: name, value (null when the badge has no number).
 scrapbook, finale: fileIds.
 tour: cityCount, countryCount, stops (name, countryCode, date, fileCount).
-peopleRace: people (id, name, fileCount, monthlyCounts, faceIds, fileIds).
-newFaces: count, people (id, name, faceIds, fileIds).
+peopleRace: people (personId, name, fileCount, monthlyCounts, faceIds, fileIds).
+newFaces: count, faces (personId, name, faceIds, fileIds).
 
 Examples:
   ente photos rewind
@@ -1049,8 +1049,8 @@ A person has id, name (strings); hidden (boolean), as in `person list`. people l
 A face has faceId (string); person (null without a named person); box (x, y, width, height); landmarks (array of x, y); score, blur (numbers).
 Box and landmark coordinates are fractions of the image width and height.
 With --embeddings, each face also has embedding, and each line has clip, an object with embedding, or null without CLIP results.
-An embedding is an array of numbers. With --embedding-format int8, it is an object with scale (number) and values (integers from -127 to 127);
-each value times scale approximates the original.
+An embedding is an object with scale (number) and values (integers from -127 to 127); each value times scale approximates the original.
+With --embedding-format float32, it is an array of numbers, the values the Ente apps stored.
 
 Examples:
   ente photos ml export > ml.jsonl
@@ -1072,16 +1072,16 @@ pub struct MlExportArgs {
         value_enum,
         value_name = "FORMAT",
         requires = "embeddings",
-        default_value_t = EmbeddingFormat::Float32,
-        help = "Write embeddings as float32, or as int8 to save space"
+        default_value_t = EmbeddingFormat::Int8,
+        help = "Write embeddings as int8, or as float32 for the stored values"
     )]
     pub embedding_format: EmbeddingFormat,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum EmbeddingFormat {
-    Float32,
     Int8,
+    Float32,
 }
 
 fn similar_distance(input: &str) -> Result<f64, String> {

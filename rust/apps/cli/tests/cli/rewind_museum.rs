@@ -234,7 +234,7 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
                 assert!(!racer["faceIds"].as_array().unwrap().is_empty());
                 (
                     racer["name"].as_str().unwrap(),
-                    racer["id"].as_str().unwrap(),
+                    racer["personId"].as_str().unwrap(),
                 )
             })
             .collect();
@@ -390,11 +390,11 @@ fn rewind_names_only_people_first_photographed_that_year_as_new_faces() -> TestR
         assert_eq!(report["mlCoveragePercent"], 100);
         let new_faces = &report["chapters"]["newFaces"];
         assert_eq!(new_faces["count"], 1, "{report}");
-        let people = new_faces["people"].as_array().unwrap();
-        assert_eq!(people.len(), 1, "{report}");
-        assert_eq!(people[0]["name"], "Grace");
-        assert_eq!(people[0]["id"], newcomer_id.as_str());
-        assert!(!people[0]["faceIds"].as_array().unwrap().is_empty());
+        let faces = new_faces["faces"].as_array().unwrap();
+        assert_eq!(faces.len(), 1, "{report}");
+        assert_eq!(faces[0]["name"], "Grace");
+        assert_eq!(faces[0]["personId"], newcomer_id.as_str());
+        assert!(!faces[0]["faceIds"].as_array().unwrap().is_empty());
         Ok(())
     })
 }

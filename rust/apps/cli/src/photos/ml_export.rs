@@ -98,8 +98,8 @@ struct Clip {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Embedding {
-    Float32(Vec<f32>),
     Int8 { scale: f32, values: Vec<i8> },
+    Float32(Vec<f32>),
 }
 
 struct Scope {
@@ -315,10 +315,10 @@ fn embedding(values: &[f64], format: EmbeddingFormat) -> Result<Embedding> {
         "the embedding has values outside the 32-bit float range"
     );
     Ok(match format {
-        EmbeddingFormat::Float32 => Embedding::Float32(values),
         EmbeddingFormat::Int8 => {
             let (scale, values) = quantize_i8(&values);
             Embedding::Int8 { scale, values }
         }
+        EmbeddingFormat::Float32 => Embedding::Float32(values),
     })
 }

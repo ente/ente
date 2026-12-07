@@ -232,8 +232,6 @@ fn ml_export_writes_own_files_with_faces_people_and_optional_embeddings() {
         "ml",
         "export",
         "--embeddings",
-        "--embedding-format",
-        "int8",
     ])));
     assert_eq!(file_ids(&int8), ["1", "2", "3"]);
     assert_int8(&int8[0]["faces"][0]["embedding"], &FACE_A);
@@ -251,6 +249,8 @@ fn ml_export_writes_own_files_with_faces_people_and_optional_embeddings() {
         "ml",
         "export",
         "--embeddings",
+        "--embedding-format",
+        "float32",
     ])));
     assert_eq!(file_ids(&float32), ["1", "2", "3"]);
     let as_f32 = |values: &[f64]| values.iter().map(|&value| value as f32).collect::<Vec<_>>();
@@ -419,7 +419,14 @@ fn unreadable_and_unexportable_files_are_reported_while_the_rest_is_written() {
         }),
     );
 
-    let output = home.run(&["photos", "ml", "export", "--embeddings"]);
+    let output = home.run(&[
+        "photos",
+        "ml",
+        "export",
+        "--embeddings",
+        "--embedding-format",
+        "float32",
+    ]);
     let error = failure(&output);
     assert_eq!(file_ids(&lines(&output)), ["1"]);
     assert!(

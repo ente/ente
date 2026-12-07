@@ -249,20 +249,20 @@ With `--json`, `rewind` returns `year`, `mlCoveragePercent` and `chapters`. Each
 | `badge`               | `name` (such as `earlyBird`), `value` (nullable)                                  |
 | `scrapbook`, `finale` | `fileIds`                                                                         |
 | `tour`                | `cityCount`, `countryCount`, `stops` (`name`, `countryCode`, `date`, `fileCount`) |
-| `peopleRace`          | `people` (`id`, `name`, `fileCount`, `monthlyCounts`, `faceIds`, `fileIds`)       |
-| `newFaces`            | `count`, `people` (`id`, `name`, `faceIds`, `fileIds`)                            |
+| `peopleRace`          | `people` (`personId`, `name`, `fileCount`, `monthlyCounts`, `faceIds`, `fileIds`) |
+| `newFaces`            | `count`, `faces` (`personId`, `name`, `faceIds`, `fileIds`)                       |
 
-Dates are `YYYY-MM-DD`. A person's `id` is the one `person list` shows, and a face ID starts with the ID of the file the face is in. `color.percent` is the share of the year's photos that have CLIP color scores, leaving out videos, hidden files and junk albums, whose main color is `name`.
+Dates are `YYYY-MM-DD`. A `personId` is an `id` from `person list`, and a face ID starts with the ID of the file the face is in. `color.percent` is the share of the year's photos that have CLIP color scores, leaving out videos, hidden files and junk albums, whose main color is `name`.
 
 ## Export machine learning data
 
 ```sh
 ente photos ml export > ml.jsonl
 ente photos ml export --album Holidays --embeddings > holidays.jsonl
-ente photos ml export --embeddings --embedding-format int8 > ml.jsonl
+ente photos ml export --embeddings --embedding-format float32 > ml.jsonl
 ```
 
-`ml export` writes the faces and people the Ente apps found in your photos and videos, and on request their embeddings, to stdout as JSON Lines: one JSON object per file, ordered by file ID. `--json` does not change the output. A file has a line when it has face or CLIP results or people assigned to it. Messages go to stderr, including how many files and faces were exported. A line looks like this, spread over several lines here for reading:
+`ml export` writes the faces and people the Ente apps found in your photos and videos, and on request their embeddings, to stdout as JSON Lines: one JSON object per file, ordered by file ID. A file has a line when it has face or CLIP results or people assigned to it. Messages go to stderr, including how many files and faces were exported. A line looks like this, spread over several lines here for reading:
 
 ```json
 {
@@ -291,7 +291,7 @@ ente photos ml export --embeddings --embedding-format int8 > ml.jsonl
 - `people` lists the named people assigned to the file in Ente Photos, through one of its faces or by hand, with `id`, `name` and `hidden` as in `person list`. People you hid or ignored in the app keep their name and have `hidden` set to `true`.
 - `faces` lists the faces the Ente apps detected: `faceId`, `person` (`null` when the face is not assigned to a named person), `box` (`x`, `y`, `width`, `height`), `landmarks` (`x`, `y` of the eyes, the nose and the corners of the mouth), the detection `score` and `blur`, where lower values mean a blurrier face. Coordinates are fractions of the image's width and height, measured from the top left. `faces` is `[]` when no face was found and `null` when the file has no usable face results.
 
-`--embeddings` adds an `embedding` to each face and a `clip` object with an `embedding` to each line, or `"clip":null` without CLIP results. Face embeddings are what the Ente apps compare to recognize people, and CLIP embeddings what magic search compares with your search text. Each embedding is an array of numbers, the `float32` values the Ente apps stored. Adding `--embedding-format int8` writes it in about a third of the space instead, as an object with `scale` and `values`: integers from -127 to 127 that approximate the original when multiplied by `scale`.
+`--embeddings` adds an `embedding` to each face and a `clip` object with an `embedding` to each line, or `"clip":null` without CLIP results. Face embeddings are what the Ente apps compare to recognize people, and CLIP embeddings what magic search compares with your search text. By default each embedding is int8: an object with `scale` and `values`, integers from -127 to 127 that approximate the original when multiplied by `scale`. `--embedding-format float32` writes each embedding as an array of numbers instead, the values the Ente apps stored, about three times larger.
 
 Like Discover, `ml export` uses the machine learning results the Ente apps saved and downloads them the same way, reads the people saved in Ente Photos, and needs machine learning to be on for your account. It covers files you own, including files in hidden albums; files others share with you are not included. Faces are linked only to people with a name; groups of faces you have not named are not included. If a file cannot be read, the server could not return its results, or they cannot be converted to the export format, the CLI reports that file; it also reports person records it cannot read. If selected files are still missing after a failed download request, it reports how many. In each case it still writes the other files and exits with an error; later runs try failed downloads again. If people cannot be refreshed, the command stops before writing anything.
 
