@@ -9,6 +9,7 @@ import "package:path_provider/path_provider.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/network/network.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/services/machine_learning/face_ml/face_detection/detection.dart";
 import "package:photos/services/machine_learning/ml_result.dart";
 import "package:photos/src/rust/api/ml_indexing_api.dart" as rust_ml;
 import "package:photos/src/rust/frb_generated.dart" show EntePhotosRust;
@@ -93,16 +94,20 @@ void runMLParityIntegrationTest({required String expectedPlatform}) {
               loadedModels: loadedModels,
             );
             stopwatch.stop();
-            results.add(
-              _toParityResult(
-                fileID: item.fileID,
-                mlResult: mlResult,
-                expectedPlatform: expectedPlatform,
-                runtime: runtime,
-                models: loadedModels.modelMetadata,
-                totalMS: stopwatch.elapsedMilliseconds,
-              ),
-            );
+            try {
+              results.add(
+                _toParityResult(
+                  fileID: item.fileID,
+                  mlResult: mlResult,
+                  expectedPlatform: expectedPlatform,
+                  runtime: runtime,
+                  models: loadedModels.modelMetadata,
+                  totalMS: stopwatch.elapsedMilliseconds,
+                ),
+              );
+            } finally {
+              mlResult.analysis.dispose();
+            }
           } catch (error, stackTrace) {
             stopwatch.stop();
             final stackLines = stackTrace.toString().split("\n");
@@ -441,20 +446,25 @@ Map<String, dynamic> _toParityResult({
   required Map<String, String> models,
   required int totalMS,
 }) {
-  final clip = mlResult.clip;
+  final clip = mlResult.analysis.clip();
   if (clip == null) {
     throw StateError("Missing CLIP result for $fileID");
   }
 
-  final faces = (mlResult.faces ?? const <FaceResult>[])
+  final faces = (mlResult.analysis.faces() ?? const <rust_ml.RustFaceResult>[])
       .map((face) {
-        final box = face.detection.box;
+        final detection = FaceDetectionRelative(
+          score: face.detection.score,
+          box: face.detection.boxXyxy,
+          allKeypoints: face.detection.allKeypoints,
+        );
+        final box = detection.box;
         return {
           "box": [box[0], box[1], box[2] - box[0], box[3] - box[1]],
-          "landmarks": face.detection.allKeypoints
+          "landmarks": detection.allKeypoints
               .map((point) => [point[0], point[1]])
               .toList(growable: false),
-          "score": face.detection.score,
+          "score": detection.score,
           "embedding": List<double>.from(face.embedding, growable: false),
         };
       })
@@ -462,7 +472,7 @@ Map<String, dynamic> _toParityResult({
 
   return {
     "file_id": fileID,
-    "clip": {"embedding": List<double>.from(clip.embedding, growable: false)},
+    "clip": {"embedding": List<double>.from(clip, growable: false)},
     "faces": faces,
     "runner_metadata": {
       "platform": expectedPlatform,

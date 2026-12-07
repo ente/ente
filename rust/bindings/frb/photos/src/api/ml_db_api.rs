@@ -1,7 +1,12 @@
 use std::collections::{HashMap, HashSet};
 
+use ente_core::crypto::Key;
+use ente_frb_lib::session::Session;
 use ente_photos::discover;
 pub use ente_photos::discover::DiscoverQuery;
+use ente_photos::ml_carry_over;
+use ente_photos::ml_commit;
+use ente_photos::ml_data;
 use ente_photos::ml_db;
 pub use ente_photos::ml_db::{ClipEmbedding, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo};
 use ente_photos::ml_store;
@@ -11,6 +16,7 @@ pub use ente_photos::ml_store::{
 };
 use flutter_rust_bridge::frb;
 
+use super::ml_indexing_api::MlAnalysis;
 use super::vecdb_api::{
     VecDbKeyMatches, VecDbMatch, VecDbStats, to_api_key_matches, to_api_matches, to_api_stats,
 };
@@ -19,6 +25,7 @@ use super::vecdb_api::{
 pub enum MlDbError {
     Downgrade { message: String },
     Index { message: String },
+    Forbidden { message: String },
     Other { message: String },
 }
 
@@ -42,6 +49,132 @@ impl From<ml_store::Error> for MlDbError {
             other => Self::Other {
                 message: ente_core::error::chain(&other),
             },
+        }
+    }
+}
+
+impl From<ml_data::HydrateError> for MlDbError {
+    fn from(error: ml_data::HydrateError) -> Self {
+        match error {
+            ml_data::HydrateError::Store(error) => Self::from(error),
+            ml_data::HydrateError::Download(ml_data::Error::Http(error))
+                if error.status_code() == Some(403) =>
+            {
+                Self::Forbidden {
+                    message: ente_core::error::chain(&error),
+                }
+            }
+            ml_data::HydrateError::Download(error) => Self::Other {
+                message: ente_core::error::chain(&error),
+            },
+        }
+    }
+}
+
+impl From<ml_commit::Error> for MlDbError {
+    fn from(error: ml_commit::Error) -> Self {
+        match error {
+            ml_commit::Error::Store(error) => Self::from(error),
+            other => Self::Other {
+                message: ente_core::error::chain(&other),
+            },
+        }
+    }
+}
+
+pub struct HydrationRequest {
+    pub file_id: i64,
+    pub key: Option<Vec<u8>>,
+    pub faces: bool,
+    pub clip: bool,
+}
+
+pub enum Hydration {
+    Found {
+        stored_faces: bool,
+        stored_clip: bool,
+        json: Option<Vec<u8>>,
+    },
+    Absent,
+    Unavailable,
+    Unreadable {
+        message: String,
+    },
+}
+
+impl From<ml_data::Hydrated> for Hydration {
+    fn from(hydrated: ml_data::Hydrated) -> Self {
+        match hydrated {
+            ml_data::Hydrated::Found {
+                stored_faces,
+                stored_clip,
+                json,
+            } => Self::Found {
+                stored_faces,
+                stored_clip,
+                json,
+            },
+            ml_data::Hydrated::Absent => Self::Absent,
+            ml_data::Hydrated::Unavailable => Self::Unavailable,
+            ml_data::Hydrated::Unreadable(error) => Self::Unreadable {
+                message: ente_core::error::chain(&error),
+            },
+        }
+    }
+}
+
+pub struct HydratedFile {
+    pub file_id: i64,
+    pub hydration: Hydration,
+}
+
+pub struct StoredParts {
+    pub faces: bool,
+    pub clip: bool,
+}
+
+pub struct LocalGalleryCoverage {
+    pub local_id: i64,
+    pub faces: bool,
+    pub clip: bool,
+}
+
+pub struct CarryOverRequest {
+    pub local_id: i64,
+    pub file_id: i64,
+    pub key: Vec<u8>,
+    pub faces: bool,
+    pub clip: bool,
+    pub remote_json: Option<Vec<u8>>,
+}
+
+pub enum CarriedOver {
+    Stored { faces: bool, clip: bool },
+    Incomplete,
+    Unusable { message: String },
+    Failed { message: String },
+}
+
+impl From<ml_carry_over::Carried> for CarriedOver {
+    fn from(carried: ml_carry_over::Carried) -> Self {
+        match carried {
+            ml_carry_over::Carried::Stored { faces, clip } => Self::Stored { faces, clip },
+            ml_carry_over::Carried::Incomplete => Self::Incomplete,
+            ml_carry_over::Carried::Unusable(error) => Self::Unusable {
+                message: ente_core::error::chain(&error),
+            },
+            ml_carry_over::Carried::Failed(error) => Self::Failed {
+                message: ente_core::error::chain(&error),
+            },
+        }
+    }
+}
+
+impl From<&MlAnalysis> for StoredParts {
+    fn from(analysis: &MlAnalysis) -> Self {
+        Self {
+            faces: analysis.indexed.faces.is_some(),
+            clip: analysis.indexed.clip.is_some(),
         }
     }
 }
@@ -276,6 +409,108 @@ impl MlStore {
 
     pub fn put_clip(&self, embeddings: Vec<ClipEmbedding>) -> Result<(), MlDbError> {
         Ok(self.inner.put_clip(&embeddings)?)
+    }
+
+    pub async fn hydrate(
+        &self,
+        session: &Session,
+        files: Vec<HydrationRequest>,
+    ) -> Result<Vec<HydratedFile>, MlDbError> {
+        let keys = files
+            .iter()
+            .map(|file| file.key.as_deref().map(Key::try_from_slice).transpose())
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| MlDbError::Other {
+                message: ente_core::error::chain(&error),
+            })?;
+        let wanted: Vec<ml_data::Wanted> = files
+            .iter()
+            .zip(&keys)
+            .map(|(file, key)| ml_data::Wanted {
+                file_id: file.file_id,
+                key: key.as_ref(),
+                faces: file.faces,
+                clip: file.clip,
+            })
+            .collect();
+        Ok(ml_data::hydrate(session.as_ref(), &self.inner, &wanted)
+            .await?
+            .into_iter()
+            .map(|(file_id, hydrated)| HydratedFile {
+                file_id,
+                hydration: hydrated.into(),
+            })
+            .collect())
+    }
+
+    pub async fn commit_analysis(
+        &self,
+        session: &Session,
+        analysis: &MlAnalysis,
+        key: Vec<u8>,
+        remote_json: Option<Vec<u8>>,
+        client: String,
+        flags: i64,
+    ) -> Result<StoredParts, MlDbError> {
+        let key = Key::try_from_slice(&key).map_err(|error| MlDbError::Other {
+            message: ente_core::error::chain(&error),
+        })?;
+        let upload = ml_commit::Upload {
+            key: &key,
+            existing: remote_json.as_deref(),
+            client: &client,
+            flags,
+        };
+        ml_commit::commit(session.as_ref(), &self.inner, &analysis.indexed, &upload).await?;
+        Ok(analysis.into())
+    }
+
+    pub fn store_analysis(&self, analysis: &MlAnalysis) -> Result<StoredParts, MlDbError> {
+        ml_commit::store_locally(&self.inner, &analysis.indexed)?;
+        Ok(analysis.into())
+    }
+
+    pub fn local_gallery_coverage(
+        &self,
+        local_ids: Vec<i64>,
+    ) -> Result<Vec<LocalGalleryCoverage>, MlDbError> {
+        Ok(ml_carry_over::coverage(&self.inner, &local_ids)?
+            .into_iter()
+            .map(|covered| LocalGalleryCoverage {
+                local_id: covered.local_id,
+                faces: covered.faces,
+                clip: covered.clip,
+            })
+            .collect())
+    }
+
+    pub async fn carry_over_local_gallery(
+        &self,
+        session: &Session,
+        local_gallery: &MlStore,
+        file: CarryOverRequest,
+        client: String,
+    ) -> Result<CarriedOver, MlDbError> {
+        let key = Key::try_from_slice(&file.key).map_err(|error| MlDbError::Other {
+            message: ente_core::error::chain(&error),
+        })?;
+        let request = ml_carry_over::CarryOver {
+            local_id: file.local_id,
+            file_id: file.file_id,
+            key: &key,
+            faces: file.faces,
+            clip: file.clip,
+            existing: file.remote_json.as_deref(),
+        };
+        Ok(ml_carry_over::carry_over(
+            session.as_ref(),
+            &self.inner,
+            &local_gallery.inner,
+            &request,
+            &client,
+        )
+        .await?
+        .into())
     }
 
     pub fn delete_clip(&self, file_ids: Vec<i64>) -> Result<(), MlDbError> {
@@ -517,13 +752,6 @@ impl MlStore {
         Ok(self.inner.db().face_indexed_file_ids(minimum_ml_version)?)
     }
 
-    pub fn get_face_indexed_file_count(&self, minimum_ml_version: i64) -> Result<i64, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_face_indexed_file_count(minimum_ml_version)?)
-    }
-
     pub fn get_cover_face_for_person(
         &self,
         recent_file_id: i64,
@@ -547,21 +775,6 @@ impl MlStore {
             .inner
             .db()
             .get_faces_for_given_file_id(file_upload_id)?)
-    }
-
-    pub fn get_faces_for_file_ids(
-        &self,
-        file_ids: Vec<i64>,
-        ml_version: i64,
-    ) -> Result<Vec<FaceRow>, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_faces_for_file_ids(&file_ids, ml_version)?)
-    }
-
-    pub fn get_errored_face_count(&self) -> Result<i64, MlDbError> {
-        Ok(self.inner.db().get_errored_face_count()?)
     }
 
     pub fn get_errored_file_ids(&self) -> Result<Vec<i64>, MlDbError> {
@@ -594,10 +807,6 @@ impl MlStore {
 
     pub fn delete_face_index_for_files(&self, file_ids: Vec<i64>) -> Result<(), MlDbError> {
         Ok(self.inner.db().delete_face_index_for_files(&file_ids)?)
-    }
-
-    pub fn get_clustered_or_faceless_file_count(&self) -> Result<i64, MlDbError> {
-        Ok(self.inner.db().get_clustered_or_faceless_file_count()?)
     }
 
     pub fn get_unclustered_face_count(&self) -> Result<i64, MlDbError> {
@@ -773,26 +982,6 @@ impl MlStore {
         Ok(self.inner.db().get_person_to_cluster_ids()?)
     }
 
-    pub fn get_face_id_to_person_id_for_faces(
-        &self,
-        face_ids: Vec<String>,
-    ) -> Result<HashMap<String, String>, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_face_id_to_person_id_for_faces(&face_ids)?)
-    }
-
-    pub fn get_cluster_id_to_face_ids_for_person(
-        &self,
-        person_id: String,
-    ) -> Result<HashMap<String, HashSet<String>>, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_cluster_id_to_face_ids_for_person(&person_id)?)
-    }
-
     pub fn get_face_ids_for_person(&self, person_id: String) -> Result<HashSet<String>, MlDbError> {
         Ok(self.inner.db().get_face_ids_for_person(&person_id)?)
     }
@@ -899,17 +1088,6 @@ impl MlStore {
         Ok(self.inner.db().clip_indexed_file_with_version()?)
     }
 
-    pub fn get_clip_embeddings_for_file_ids(
-        &self,
-        file_ids: Vec<i64>,
-        ml_version: i64,
-    ) -> Result<Vec<ClipEmbedding>, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_clip_embeddings_for_file_ids(&file_ids, ml_version)?)
-    }
-
     pub fn get_clip_indexed_file_count(&self, minimum_ml_version: i64) -> Result<i64, MlDbError> {
         Ok(self
             .inner
@@ -980,7 +1158,9 @@ impl MlStore {
 mod tests {
     use ente_vecdb::VecDbError;
 
-    use super::{FillOutcome, FillReport, MlDbError, ml_db, ml_store};
+    use ente_core::http;
+
+    use super::{FillOutcome, FillReport, MlDbError, ml_data, ml_db, ml_store};
 
     #[test]
     fn downgrade_errors_keep_the_bridge_variant_and_message() {
@@ -1032,6 +1212,32 @@ mod tests {
         assert!(matches!(
             error,
             MlDbError::Other { message } if message == "bad path"
+        ));
+    }
+
+    #[test]
+    fn a_forbidden_ml_data_fetch_maps_to_the_forbidden_variant() {
+        let refused = |status| {
+            MlDbError::from(ml_data::HydrateError::Download(ml_data::Error::Http(
+                http::Error::Http {
+                    status,
+                    path: "/files/data/fetch".into(),
+                },
+            )))
+        };
+        assert!(matches!(
+            refused(403),
+            MlDbError::Forbidden { message } if message == "HTTP 403 at /files/data/fetch"
+        ));
+        assert!(matches!(
+            refused(500),
+            MlDbError::Other { message } if message == "HTTP 500 at /files/data/fetch"
+        ));
+        assert!(matches!(
+            MlDbError::from(ml_data::HydrateError::Store(ml_store::Error::Index(
+                ente_vecdb::VecDbError::Closed
+            ))),
+            MlDbError::Index { .. }
         ));
     }
 

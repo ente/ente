@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ente_accounts/services/user_service.dart';
@@ -26,10 +27,18 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../helpers/lock.dart';
+import '../../helpers/rust.dart';
+
 void main() {
+  group('home keyboard', _tests, skip: rustTestSkipReason);
+}
+
+void _tests() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    await initializeTestRust();
     final root = await Directory.systemTemp.createTemp('auth_keyboard_');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -49,8 +58,6 @@ void main() {
 
     SharedPreferences.setMockInitialValues({
       Configuration.hasOptedForOfflineModeKey: true,
-      LockScreenSettings.keyAppLockSet: true,
-      LockScreenSettings.keyHasMigratedLockScreenChanges: true,
     });
     FlutterSecureStorage.setMockInitialValues({});
     PackageInfo.setMockInitialValues(
@@ -74,10 +81,7 @@ void main() {
     await AuthenticatorService.instance.init();
     await CodeStore.instance.init();
     await CodeDisplayStore.instance.init();
-    await LockScreenSettings.instance.init(
-      Configuration.instance,
-      hasOptedForOfflineMode: true,
-    );
+    await LockScreenSettings.instance.init(Configuration.instance);
     await OfflineAuthenticatorDB.instance.getAll();
   });
 
@@ -87,14 +91,16 @@ void main() {
         '${usePin ? "PIN" : "password"} keeps keyboard focus after manual lock '
         'with search ${searchOpen ? "open" : "closed"}',
         (tester) async {
-          const storage = FlutterSecureStorage();
-          await storage.delete(
-            key: usePin ? LockScreenSettings.password : LockScreenSettings.pin,
+          await const FlutterSecureStorage().write(
+            key: LockScreenSettings.configKey,
+            value: jsonEncode({
+              'v': 1,
+              'method': usePin ? 'pin' : 'password',
+              'autoLockMs': 5000,
+              ...testLockVerifier,
+            }),
           );
-          await storage.write(
-            key: usePin ? LockScreenSettings.pin : LockScreenSettings.password,
-            value: 'unused-hash',
-          );
+          await LockScreenSettings.instance.init(Configuration.instance);
           await _pumpHome(tester);
           final homeSearch = tester.widget<TextField>(
             find.descendant(
@@ -152,7 +158,8 @@ void main() {
       find.byType(TextField, skipOffstage: false),
     );
     final lock = AppLock.of(context)!;
-    final lockFuture = lock.showManualLockScreen();
+    final lockFuture = lock.showLockScreen(manual: true);
+    expect(lock.showLockScreen(), same(lockFuture));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA, character: 'a');
     await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
@@ -201,6 +208,7 @@ void main() {
 }
 
 Future<void> _pumpHome(WidgetTester tester, {Widget? sibling}) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   Widget app() => MaterialApp(
     theme: lightThemeData,
     localizationsDelegates: StringsLocalizations.localizationsDelegates,

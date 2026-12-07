@@ -96,9 +96,7 @@ export interface ChatMessageListProps {
     messages: ChatMessage[];
     attachmentPreviews: Record<string, string>;
     branchSwitchers: Record<string, BranchSwitcher>;
-    loadingPhrase: string | null;
     preparationStatus: string | null;
-    loadingDots: number;
     isGenerating: boolean;
     isStreamingOutro: boolean;
     stickToBottom: boolean;
@@ -419,9 +417,7 @@ interface MessageRowProps {
     message: ChatMessage;
     isLastMessage: boolean;
     branchSwitchers: Record<string, BranchSwitcher>;
-    loadingPhrase: string | null;
     preparationStatus: string | null;
-    loadingDots: number;
     isGenerating: boolean;
     isStreamingOutro: boolean;
     onOpenAttachment: (
@@ -458,9 +454,7 @@ const MessageRow = memo(
         message,
         isLastMessage,
         branchSwitchers,
-        loadingPhrase,
         preparationStatus,
-        loadingDots,
         isGenerating,
         isStreamingOutro,
         onOpenAttachment,
@@ -547,7 +541,6 @@ const MessageRow = memo(
         ]);
         const showLoadingPlaceholder =
             !isSelf && isStreaming && !displayText.trim();
-        const dots = ".".repeat(loadingDots);
 
         useEffect(() => {
             if (imageAttachments.length === 0) {
@@ -668,7 +661,6 @@ const MessageRow = memo(
                                             isGenerating && isStreaming
                                         }
                                         isOutroPhase={isStreamingOutro}
-                                        fallbackText={`${loadingPhrase ?? "Generating your reply"}${dots}`}
                                         status={preparationStatus}
                                     />
                                 </Stack>
@@ -981,9 +973,7 @@ export const ChatMessageList = memo(
         messages,
         attachmentPreviews,
         branchSwitchers,
-        loadingPhrase,
         preparationStatus,
-        loadingDots,
         isGenerating,
         isStreamingOutro,
         onStickToBottomChange,
@@ -1052,11 +1042,9 @@ export const ChatMessageList = memo(
                         message={message}
                         isLastMessage={message.messageUuid === lastMessageUuid}
                         branchSwitchers={branchSwitchers}
-                        loadingPhrase={isStreaming ? loadingPhrase : null}
                         preparationStatus={
                             isStreaming ? preparationStatus : null
                         }
-                        loadingDots={isStreaming ? loadingDots : 0}
                         isGenerating={isGenerating}
                         isStreamingOutro={isStreamingOutro}
                         onOpenAttachment={onOpenAttachment}
@@ -1098,8 +1086,6 @@ export const ChatMessageList = memo(
                 formatTime,
                 isGenerating,
                 isStreamingOutro,
-                loadingDots,
-                loadingPhrase,
                 preparationStatus,
                 onCopyMessage,
                 onEditMessage,

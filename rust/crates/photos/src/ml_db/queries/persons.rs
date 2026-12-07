@@ -2,10 +2,10 @@ use std::collections::{HashMap, HashSet};
 
 use super::helpers::pair;
 
-use super::clusters::file_id_to_cluster_ids;
+use super::clusters::{UPSERT_FACE_CLUSTER, file_id_to_cluster_ids};
 use crate::ml_db::schema::{
     CREATE_CLUSTER_PERSON_TABLE, CREATE_NOT_PERSON_FEEDBACK_TABLE, DELETE_CLUSTER_PERSON,
-    DELETE_NOT_PERSON_FEEDBACK,
+    DELETE_FACE_CLUSTERS, DELETE_NOT_PERSON_FEEDBACK,
 };
 use crate::ml_db::{MlDb, Result};
 
@@ -116,39 +116,6 @@ impl MlDb {
 
     pub fn get_person_to_cluster_ids(&self) -> Result<HashMap<String, HashSet<String>>> {
         self.read_grouped("SELECT person_id, cluster_id FROM cluster_person", ())
-    }
-
-    pub fn get_face_id_to_person_id_for_faces(
-        &self,
-        face_ids: &[String],
-    ) -> Result<HashMap<String, String>> {
-        self.read_chunked_in(
-            r#"
-                SELECT face_id, person_id
-                FROM cluster_person
-                INNER JOIN face_clusters
-                    ON cluster_person.cluster_id = face_clusters.cluster_id
-                WHERE face_id IN ({})
-                "#,
-            face_ids,
-            pair,
-        )
-    }
-
-    pub fn get_cluster_id_to_face_ids_for_person(
-        &self,
-        person_id: &str,
-    ) -> Result<HashMap<String, HashSet<String>>> {
-        self.read_grouped(
-            r#"
-                SELECT face_clusters.cluster_id, face_id
-                FROM cluster_person
-                INNER JOIN face_clusters
-                    ON cluster_person.cluster_id = face_clusters.cluster_id
-                WHERE person_id = ?
-                "#,
-            [person_id],
-        )
     }
 
     pub fn get_face_ids_for_person(&self, person_id: &str) -> Result<HashSet<String>> {
@@ -269,6 +236,26 @@ impl MlDb {
         .and_then(file_id_to_cluster_ids)
     }
 
+    pub fn replace_person_links(
+        &self,
+        face_clusters: &HashMap<String, String>,
+        cluster_people: &HashMap<String, String>,
+    ) -> Result<()> {
+        self.write_transaction(|transaction| {
+            transaction.execute(DELETE_FACE_CLUSTERS, ())?;
+            transaction.execute(DELETE_CLUSTER_PERSON, ())?;
+            let mut assign = transaction.prepare_cached(UPSERT_FACE_CLUSTER)?;
+            for assignment in face_clusters {
+                assign.execute(assignment)?;
+            }
+            let mut link = transaction.prepare_cached(INSERT_CLUSTER_PERSON)?;
+            for (cluster_id, person_id) in cluster_people {
+                link.execute((person_id, cluster_id))?;
+            }
+            Ok(())
+        })
+    }
+
     pub fn get_cluster_id_to_person_id(&self) -> Result<HashMap<String, String>> {
         self.read_all(
             "SELECT person_id, cluster_id FROM cluster_person",
@@ -334,6 +321,31 @@ pub(in crate::ml_db) mod tests {
     }
 
     #[test]
+    fn replacing_person_links_keeps_only_the_given_links() {
+        let (_directory, db) = seeded();
+        db.replace_person_links(&map([("9_0", "c9"), ("8_0", "c9")]), &map([("c9", "p9")]))
+            .unwrap();
+
+        assert_eq!(
+            db.get_cluster_id_to_person_id().unwrap(),
+            map([("c9", "p9")])
+        );
+        let mut faces = Vec::new();
+        db.for_each_cluster_face_id(|cluster_id, face_id| faces.push((cluster_id, face_id)))
+            .unwrap();
+        faces.sort();
+        assert_eq!(
+            faces,
+            [("c9", "8_0"), ("c9", "9_0")]
+                .map(|(cluster_id, face_id)| (cluster_id.to_owned(), face_id.to_owned()))
+        );
+        assert_eq!(
+            db.get_person_ignored_clusters("p1").unwrap(),
+            set(["c3", "c9"])
+        );
+    }
+
+    #[test]
     fn seeded_id_sets() {
         let (_directory, db) = seeded();
         check(
@@ -381,9 +393,6 @@ pub(in crate::ml_db) mod tests {
             &cases![
                 "cluster persons": map([("c1", "p1"), ("c2", "p1"), ("c3", "p2")]) =>
                     |db| db.get_cluster_id_to_person_id(),
-                "face persons": map([("1_0", "p1"), ("3_0", "p2")]) =>
-                    |db| db.get_face_id_to_person_id_for_faces(&strings(["1_0", "3_0", "4_0", "7_0"])),
-                "no face persons": map([]) => |db| db.get_face_id_to_person_id_for_faces(&[]),
             ],
         );
         check(
@@ -391,8 +400,6 @@ pub(in crate::ml_db) mod tests {
             &cases![
                 "person clusters": grouped([("p1", &["c1", "c2"]), ("p2", &["c3"])]) =>
                     |db| db.get_person_to_cluster_ids(),
-                "p1 cluster faces": grouped([("c1", &["1_0", "2_0"]), ("c2", &["1_1"])]) =>
-                    |db| db.get_cluster_id_to_face_ids_for_person("p1"),
                 "rejected suggestions": grouped([
                     ("p1", &["c3"]), ("p2", &["c3", "c1"]), ("p3", &["c2"]),
                 ]) => |db| db.get_person_to_rejected_suggestions(),

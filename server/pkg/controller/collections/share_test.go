@@ -1147,3 +1147,36 @@ func TestAlbumShareDoesNotWaitForPush(t *testing.T) {
 		})
 	}
 }
+
+func TestGetShareesReturnsActiveShareesAndNonNilEmptySlice(t *testing.T) {
+	db, collectionRepo, ownerID, shareeID := setupCollectionShareTest(t)
+	adminID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@example.com", CreationTime: 1})
+	removedID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "removed@example.com", CreationTime: 1})
+	scrubbedID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 5, Email: "scrubbed@example.com", CreationTime: 1})
+	otherCollectionShareeID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 6, Email: "other@example.com", CreationTime: 1})
+
+	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
+	otherCollectionID := createShareTestCollection(t, collectionRepo, ownerID)
+
+	emptySharees, err := collectionRepo.GetSharees(collectionID)
+	require.NoError(t, err)
+	require.NotNil(t, emptySharees)
+	require.Empty(t, emptySharees)
+
+	addShareTestShare(t, collectionRepo, collectionID, ownerID, shareeID, ente.VIEWER)
+	addShareTestShare(t, collectionRepo, collectionID, ownerID, adminID, ente.ADMIN)
+	addShareTestShare(t, collectionRepo, collectionID, ownerID, removedID, ente.COLLABORATOR)
+	addShareTestShare(t, collectionRepo, collectionID, ownerID, scrubbedID, ente.VIEWER)
+	addShareTestShare(t, collectionRepo, otherCollectionID, ownerID, otherCollectionShareeID, ente.VIEWER)
+
+	require.NoError(t, collectionRepo.UnShare(collectionID, removedID))
+	_, err = db.Exec(`UPDATE users SET encrypted_email = NULL, email_decryption_nonce = NULL WHERE user_id = $1`, scrubbedID)
+	require.NoError(t, err)
+
+	sharees, err := collectionRepo.GetSharees(collectionID)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []ente.CollectionUser{
+		{ID: shareeID, Email: "sharee@example.com", Role: ente.VIEWER},
+		{ID: adminID, Email: "admin@example.com", Role: ente.ADMIN},
+	}, sharees)
+}

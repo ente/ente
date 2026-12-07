@@ -35,8 +35,6 @@ fn rollback_failure(commit_error: bool) {
     }
     let rollback_attempts = Arc::new(AtomicUsize::new(0));
     let attempts = rollback_attempts.clone();
-    // Fail SQLite's actual ROLLBACK, leaving its transaction active. The hook
-    // only exists in tests; production does not need rusqlite's hooks feature.
     backend
         .conn
         .lock()
@@ -231,7 +229,6 @@ fn manual_transaction_survives_failed_wrapper_begin() {
             .transaction::<(), _>(|_| panic!("nested BEGIN must fail"))
             .is_err()
     );
-    // The failed wrapper BEGIN must neither roll back nor poison the caller's transaction.
     assert_eq!(
         backend.query_row("SELECT COUNT(*) FROM data", &[]).unwrap(),
         Some(vec![Value::Integer(1)])

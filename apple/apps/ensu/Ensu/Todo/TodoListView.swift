@@ -4,53 +4,52 @@ struct TodoListView: View {
     @ObservedObject var store: TodoStore
 
     @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
-    @State private var due: Date?
-    @State private var editing: TodoItem?
+    @State private var editor: TodoEditorSelection?
     @State private var toastMessage: String?
     @State private var toastTask: Task<Void, Never>?
 
-    private var trimmedTitle: String {
-        title.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
-                    composer
-
-                    if store.todos.isEmpty {
-                        Text("Nothing yet. Add one here, or ask in chat.")
-                            .font(EnsuTypography.small)
-                            .foregroundStyle(EnsuColor.textMuted)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.top, EnsuSpacing.lg)
-                    } else {
-                        VStack(spacing: EnsuSpacing.sm) {
+            VStack(spacing: 0) {
+                SheetScrollView {
+                    VStack(spacing: EnsuSpacing.sm) {
+                        if store.todos.isEmpty {
+                            Text("No tasks yet. You can also add tasks in chat.")
+                                .font(EnsuTypography.small)
+                                .foregroundStyle(EnsuColor.textMuted)
+                                .frame(maxWidth: .infinity)
+                        } else {
                             ForEach(store.todos) { todo in
                                 row(todo)
                             }
                         }
                     }
+                    .padding(EnsuSpacing.lg)
                 }
-                .padding(EnsuSpacing.lg)
+                PrimaryButton(text: "Add a task") {
+                    editor = TodoEditorSelection(todo: nil)
+                }
+                .padding(.horizontal, EnsuSpacing.lg)
+                .padding(.bottom, EnsuSpacing.md)
+                .measuredSheetContent()
             }
             .background(EnsuColor.backgroundBase)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetPage()
+            .ensuNavigationTitle("To Do")
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("To Do")
-                        .font(EnsuTypography.large)
-                        .foregroundStyle(EnsuColor.textPrimary)
-                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Close") { dismiss() }
                 }
             }
-            .sheet(item: $editing) { todo in
-                TodoEditorSheet(todo: todo) { title, due in
-                    if store.update(todo, title: title, due: due) { return nil }
+            .sheet(item: $editor) { selection in
+                TodoEditorSheet(todo: selection.todo) { title, due in
+                    let saved: Bool
+                    if let todo = selection.todo {
+                        saved = store.update(todo, title: title, due: due)
+                    } else {
+                        saved = store.add(title: title, due: due)
+                    }
+                    if saved { return nil }
                     defer { store.errorMessage = nil }
                     return store.errorMessage ?? "Couldn’t save"
                 }
@@ -63,30 +62,13 @@ struct TodoListView: View {
                 }
             }
         }
+        .contentSizedSheet()
         .onAppear { store.reload() }
         .onChange(of: store.errorMessage) { message in
             guard let message else { return }
             store.errorMessage = nil
             toastTask?.cancel()
             toastTask = presentToast(message, setToastMessage: { toastMessage = $0 }, duration: 2)
-        }
-    }
-
-    private var composer: some View {
-        EnsuCard(padding: EnsuSpacing.md) {
-            TextField("New To Do", text: $title)
-                .font(EnsuTypography.body)
-                .foregroundStyle(EnsuColor.textPrimary)
-                .submitLabel(.done)
-                .onSubmit(add)
-                .padding(.vertical, EnsuSpacing.xs)
-
-            HStack(spacing: EnsuSpacing.sm) {
-                TodoDueField(due: $due)
-                Spacer(minLength: 0)
-                CompactButton(text: "Add", action: add)
-                    .disabled(trimmedTitle.isEmpty)
-            }
         }
     }
 
@@ -121,7 +103,7 @@ struct TodoListView: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 hapticTap()
-                editing = todo
+                editor = TodoEditorSelection(todo: todo)
             }
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Edit")
@@ -136,14 +118,6 @@ struct TodoListView: View {
         .clipShape(RoundedRectangle(cornerRadius: EnsuCornerRadius.card, style: .continuous))
     }
 
-    private func add() {
-        guard !trimmedTitle.isEmpty else { return }
-        if store.add(title: trimmedTitle, due: due) {
-            title = ""
-            due = nil
-        }
-    }
-
     private func formatDue(_ date: Date) -> String {
         let format = Date.FormatStyle.dateTime
             .weekday(.abbreviated).day().month(.abbreviated).hour().minute()
@@ -152,26 +126,36 @@ struct TodoListView: View {
     }
 }
 
+private struct TodoEditorSelection: Identifiable {
+    let id = UUID()
+    let todo: TodoItem?
+}
+
 private struct TodoDueField: View {
     @Binding var due: Date?
+    @State private var lastSelectedDate: Date?
 
     var body: some View {
-        if let value = due {
-            HStack(spacing: 0) {
-                DatePicker(
-                    "Due",
-                    selection: Binding(get: { value }, set: { due = $0 }),
-                    displayedComponents: [.date, .hourAndMinute]
-                )
-                .labelsHidden()
-                ActionButton(icon: "Cancel01Icon", tooltip: "Remove due date", size: 32) {
-                    due = nil
+        Toggle(
+            "Set a due date",
+            isOn: Binding(
+                get: { due != nil },
+                set: { enabled in
+                    guard enabled != (due != nil) else { return }
+                    if enabled {
+                        due = lastSelectedDate ?? Self.nextHour()
+                    } else {
+                        lastSelectedDate = due
+                        due = nil
+                    }
                 }
-            }
-        } else {
-            TextActionButton(text: "Add due date") {
-                due = Self.nextHour()
-            }
+            ))
+        if let value = due {
+            DatePicker(
+                "Due",
+                selection: Binding(get: { value }, set: { due = $0 }),
+                displayedComponents: [.date, .hourAndMinute]
+            )
         }
     }
 
@@ -184,7 +168,7 @@ private struct TodoDueField: View {
 }
 
 private struct TodoEditorSheet: View {
-    let todo: TodoItem
+    let todo: TodoItem?
     let onSave: (String, Date?) -> String?
 
     @Environment(\.dismiss) private var dismiss
@@ -192,11 +176,13 @@ private struct TodoEditorSheet: View {
     @State private var due: Date?
     @State private var error: String?
 
-    init(todo: TodoItem, onSave: @escaping (String, Date?) -> String?) {
+    @FocusState private var titleFocused: Bool
+
+    init(todo: TodoItem?, onSave: @escaping (String, Date?) -> String?) {
         self.todo = todo
         self.onSave = onSave
-        _title = State(initialValue: todo.title)
-        _due = State(initialValue: todo.dueDate)
+        _title = State(initialValue: todo?.title ?? "")
+        _due = State(initialValue: todo?.dueDate)
     }
 
     private var trimmedTitle: String {
@@ -205,46 +191,41 @@ private struct TodoEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
-                TextField("Title", text: $title)
-                    .font(EnsuTypography.body)
-                    .foregroundStyle(EnsuColor.textPrimary)
-                    .submitLabel(.done)
-                    .onSubmit(save)
-                    .padding(.horizontal, EnsuSpacing.inputHorizontal)
-                    .padding(.vertical, EnsuSpacing.inputVertical)
-                    .background(EnsuColor.fillFaint)
-                    .clipShape(
-                        RoundedRectangle(cornerRadius: EnsuCornerRadius.input, style: .continuous))
-
-                TodoDueField(due: $due)
-                if let error {
-                    Text(error)
-                        .font(EnsuTypography.small)
-                        .foregroundStyle(EnsuColor.error)
+            SheetScrollView {
+                VStack(alignment: .leading, spacing: EnsuSpacing.md) {
+                    EnsuCard(spacing: EnsuSpacing.md) {
+                        TextField("Task name", text: $title)
+                            .focused($titleFocused)
+                            .submitLabel(.done)
+                            .onSubmit(save)
+                        Divider()
+                        TodoDueField(due: $due)
+                    }
+                    if let error {
+                        Text(error)
+                            .font(EnsuTypography.small)
+                            .foregroundStyle(EnsuColor.error)
+                    }
                 }
-                Spacer(minLength: 0)
+                .padding(EnsuSpacing.lg)
+                PrimaryButton(
+                    text: todo == nil ? "Add a task" : "Save", isEnabled: !trimmedTitle.isEmpty,
+                    action: save
+                )
+                .padding(.horizontal, EnsuSpacing.lg)
+                .padding(.bottom, EnsuSpacing.md)
             }
-            .padding(EnsuSpacing.lg)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(EnsuColor.backgroundBase)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetPage()
+            .ensuNavigationTitle(todo == nil ? "Add a task" : "Edit task")
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Edit To Do")
-                        .font(EnsuTypography.large)
-                        .foregroundStyle(EnsuColor.textPrimary)
-                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save)
-                        .disabled(trimmedTitle.isEmpty)
-                }
             }
         }
-        .presentationDetents([.medium])
+        .onAppear { titleFocused = true }
+        .contentSizedSheet()
         .presentationDragIndicator(.visible)
     }
 

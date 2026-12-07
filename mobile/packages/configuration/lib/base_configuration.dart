@@ -57,7 +57,7 @@ abstract class BaseConfiguration {
 
   String recoveryKeyToMnemonic(String recoveryKeyHex);
 
-  List<String> get lockScreenSecureStorageKeys => const [];
+  String verificationId(String publicKey);
 
   Future<void> init(List<EnteBaseDatabase> dbs) async {
     _databases = dbs;
@@ -86,9 +86,6 @@ abstract class BaseConfiguration {
       await _preferences.setString(endPointKey, savedEndpoint);
     }
     await resetSecureStorage();
-    for (final key in lockScreenSecureStorageKeys) {
-      await _secureStorage.delete(key: key);
-    }
     for (final db in _databases) {
       await db.clearTable();
     }
@@ -140,6 +137,9 @@ abstract class BaseConfiguration {
   String? getToken() {
     return _cachedToken;
   }
+
+  bool get hasAccountOnDevice =>
+      isLoggedIn() || _preferences.containsKey(hasSecureTokenKey);
 
   bool isLoggedIn() {
     return getToken() != null || _isTokenUnavailable;

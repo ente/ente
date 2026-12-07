@@ -26,7 +26,7 @@ Collaborative albums allow multiple Ente users to contribute photos to the same 
 4. Choose permissions (Viewer, Collaborator, or Admin)
 5. Send the invitation
 
-![Add people email field with jane@ente.com highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/add-person-email-v2.png){width=560px}
+![Add people email field with jane@ente.com highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-add-person-email-v1371.png){width=320px}
 
 On web and desktop, the share panel has **Add viewers**, **Add collaborators**, and **Add admins**. Choose one, enter the email address, and click the add button.
 
@@ -176,7 +176,7 @@ Collect links are public links with the "Allow adding photos" option enabled. An
 
 Anyone with the link can view existing photos and add their own through their web browser. They can also download photos if you haven't disabled downloads.
 
-If a public link has been enabled for the album previously, it can be turned into a collect link via "Manage link" > Enable "Allow adding photos".
+If a public link has been enabled for the album previously, it can be turned into a collect link via **Manage link** (on mobile, **Link settings**) > Enable **Allow adding photos**.
 
 ### Storage for collected photos
 

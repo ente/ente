@@ -2,7 +2,6 @@ import "dart:async";
 import "dart:math" show min;
 
 import "package:collection/collection.dart";
-import "package:computer/computer.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/foundation.dart";
 import "package:logging/logging.dart";
@@ -24,6 +23,7 @@ import "package:photos/services/machine_learning/ml_result.dart";
 import "package:photos/services/memory_lane/memory_lane_cache_service.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
+import "package:worker_pool/worker_pool.dart";
 
 class MemoryLaneService {
   MemoryLaneService._internal() {
@@ -46,12 +46,12 @@ class MemoryLaneService {
       isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance;
   final FilesDB _filesDB = FilesDB.instance;
   final OfflineFilesDB _offlineFilesDB = OfflineFilesDB.instance;
-  final TaskQueue<_TimelineRequest> _precomputeQueue = TaskQueue(
+  final TaskQueue<_TimelineRequest, void> _precomputeQueue = TaskQueue(
     maxConcurrentTasks: 1,
     taskTimeout: const Duration(minutes: 5),
     maxQueueSize: 1000,
   );
-  final TaskQueue<String> _cropReadinessQueue = TaskQueue(
+  final TaskQueue<String, void> _cropReadinessQueue = TaskQueue(
     maxConcurrentTasks: 1,
     taskTimeout: const Duration(minutes: 5),
     maxQueueSize: 1000,
@@ -802,16 +802,13 @@ class MemoryLaneService {
       );
     }
 
-    final selectionResult = await Computer.shared().compute(
-      _selectTimelineEntriesTask,
-      param: {
-        "faces": faces.map((face) => face.toJson()).toList(),
-        "minYears": _minimumYears,
-        "minFaces": _minimumFacesPerYear,
-        "minCreationTime": minCreationTimeMicros,
-      },
-      taskName: "faces_timeline_select",
-    );
+    final selectionResult = await WorkerPool.shared
+        .run(_selectTimelineEntriesTask, {
+          "faces": faces.map((face) => face.toJson()).toList(),
+          "minYears": _minimumYears,
+          "minFaces": _minimumFacesPerYear,
+          "minCreationTime": minCreationTimeMicros,
+        }, name: "faces_timeline_select");
 
     if (!(selectionResult["isEligible"] as bool)) {
       return (

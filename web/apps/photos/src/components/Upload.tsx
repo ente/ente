@@ -76,7 +76,6 @@ import { hasReliableCanvasReadback } from "ente-gallery/utils/upload/canvas-inte
 import { CollectionSubType, type Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { SlideUpTransition } from "ente-new/photos/components/mui/SlideUpTransition";
-import { useSettingsSnapshot } from "ente-new/photos/components/utils/use-snapshot";
 import { suppressAutoLockOnBlurForTrustedPrompt } from "ente-new/photos/services/app-lock";
 import {
     addOrCopyToCollection,
@@ -168,12 +167,10 @@ type UploadConfirmationState =
 
 const importSourceHint = (
     uploadItemAndPaths: UploadItemAndPath[],
-    isInternalUser: boolean,
 ): ImportSource =>
     uploadItemAndPaths.some(([, path]) => lowercaseExtension(path) == "json")
         ? "google-takeout"
-        : isInternalUser &&
-            uploadItemAndPaths.some(
+        : uploadItemAndPaths.some(
                 ([, path]) => lowercaseExtension(path) == "xmp",
             )
           ? "apple-photos"
@@ -194,7 +191,6 @@ export const Upload: React.FC<UploadProps> = ({
 }) => {
     const { showMiniDialog, onGenericError } = useBaseContext();
     const { showNotification, watchFolderView } = usePhotosAppContext();
-    const { isInternalUser } = useSettingsSnapshot();
 
     const [uploadProgressView, setUploadProgressView] = useState(false);
     const [
@@ -690,7 +686,7 @@ export const Upload: React.FC<UploadProps> = ({
     ) => {
         if (uploadItemsAndPaths.current !== uploadItemAndPaths) return;
 
-        const hint = importSourceHint(uploadItemAndPaths, isInternalUser);
+        const hint = importSourceHint(uploadItemAndPaths);
         if (uploadItemAndPaths.length > 1 || hint != "generic")
             setUploadConfirmation({ phase: "counting", importSource: hint });
 
@@ -789,7 +785,7 @@ export const Upload: React.FC<UploadProps> = ({
         }: NewCollectionsOptions = {},
     ) => {
         const uploadItemAndPaths = uploadItemsAndPaths.current;
-        const hint = importSourceHint(uploadItemAndPaths, isInternalUser);
+        const hint = importSourceHint(uploadItemAndPaths);
         if (
             !skipConfirmation &&
             (uploadItemAndPaths.length > 1 || hint != "generic")
@@ -1223,7 +1219,6 @@ export const Upload: React.FC<UploadProps> = ({
                 open={props.uploadTypeSelectorView}
                 onClose={props.closeUploadTypeSelector}
                 intent={props.uploadTypeSelectorIntent}
-                isInternalUser={isInternalUser}
                 pendingUploadType={
                     isInputPending ? selectedUploadType.current : undefined
                 }
@@ -1496,7 +1491,6 @@ const setPendingUploads = async (
 
 type UploadTypeSelectorProps = ModalVisibilityProps & {
     intent: UploadTypeSelectorIntent;
-    isInternalUser: boolean;
     pendingUploadType: UploadType | undefined;
     onSelect: (type: UploadType) => void;
 };
@@ -1505,7 +1499,6 @@ const UploadTypeSelector: React.FC<UploadTypeSelectorProps> = ({
     open,
     onClose,
     intent,
-    isInternalUser,
     pendingUploadType,
     onSelect,
 }) => {
@@ -1564,13 +1557,7 @@ const UploadTypeSelector: React.FC<UploadTypeSelectorProps> = ({
             }}
         >
             <UploadOptions
-                {...{
-                    intent,
-                    isInternalUser,
-                    pendingUploadType,
-                    onSelect,
-                    onClose,
-                }}
+                {...{ intent, pendingUploadType, onSelect, onClose }}
             />
         </Dialog>
     );
@@ -1578,24 +1565,21 @@ const UploadTypeSelector: React.FC<UploadTypeSelectorProps> = ({
 
 type UploadOptionsProps = Pick<
     UploadTypeSelectorProps,
-    "onClose" | "intent" | "isInternalUser" | "pendingUploadType" | "onSelect"
+    "onClose" | "intent" | "pendingUploadType" | "onSelect"
 >;
 
 const UploadOptions: React.FC<UploadOptionsProps> = ({
     intent,
-    isInternalUser,
     pendingUploadType,
     onSelect,
     onClose,
 }) => {
     // Keep dialog state in this child so it resets when the dialog closes.
     const [provider, setProvider] = useState<"google" | "apple">();
-    const selectedProvider =
-        provider == "apple" && !isInternalUser ? undefined : provider;
 
-    return selectedProvider ? (
+    return provider ? (
         <TakeoutOptions
-            provider={selectedProvider}
+            provider={provider}
             isFolderSelectionPending={pendingUploadType == "folders"}
             onBack={() => setProvider(undefined)}
             onSelectFolder={() => onSelect("folders")}
@@ -1610,9 +1594,7 @@ const UploadOptions: React.FC<UploadOptionsProps> = ({
             onSelectFiles={() => onSelect("files")}
             onSelectFolder={() => onSelect("folders")}
             onSelectGooglePhotos={() => setProvider("google")}
-            {...(isInternalUser && {
-                onSelectApplePhotos: () => setProvider("apple"),
-            })}
+            onSelectApplePhotos={() => setProvider("apple")}
             {...{ onClose }}
         />
     );

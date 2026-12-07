@@ -134,7 +134,6 @@ const StripScrollButton = ({
     side: "left" | "right";
     onClick: () => void;
 }) => (
-    // Matches the photo viewer's previous and next arrows.
     <IconButton
         aria-label={t(side == "left" ? "previous" : "next")}
         onClick={onClick}

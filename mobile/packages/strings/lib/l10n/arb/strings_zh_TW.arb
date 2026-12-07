@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "匯聚您的美好回憶",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "建立我的帳號",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "授予存取照片的權限，並透過人臉辨識進行整理。所有處理均在您的裝置上完成。",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "整理您的照片和影片。所有回憶，盡在一處。",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "about": "關於",
   "acceptTrustInvite": "接受邀請",
   "account": "帳號",
@@ -351,7 +363,6 @@
   "birthdayJoy": "生日喜悅",
   "birthdays": "生日",
   "blog": "部落格",
-  "bothIssuerAndAccountCanNotBeEmpty": "發行方和帳號不能留白",
   "bringYourFamilyAlong": "帶上您的家人",
   "browseHelpPages": "瀏覽說明頁面",
   "brushColor": "筆刷顏色",
@@ -2551,7 +2562,6 @@
   },
   "searchSettings": "搜尋設定",
   "secret": "金鑰",
-  "secretCanNotBeEmpty": "密碼不能留白",
   "seeAllCollections": "查看所有集合",
   "seePublicAlbumLinksInApp": "在應用程式中查看公開相簿連結",
   "selectAlbumsToBackUpToEnte": "選擇要備份到 Ente 的相簿",

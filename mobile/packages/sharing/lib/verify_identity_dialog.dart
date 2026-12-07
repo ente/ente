@@ -1,7 +1,3 @@
-import "dart:convert";
-
-import 'package:bip39/bip39.dart' as bip39;
-import "package:crypto/crypto.dart";
 import "package:ente_accounts/services/user_service.dart";
 import "package:ente_configuration/base_configuration.dart";
 import "package:ente_sharing/components/gradient_button.dart";
@@ -139,7 +135,7 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
   Widget _verificationIDWidget(BuildContext context, String publicKey) {
     final colorScheme = getEnteColorScheme(context);
     final textTheme = getEnteTextTheme(context);
-    final String verificationID = _generateVerificationID(publicKey);
+    final String verificationID = widget.config.verificationId(publicKey);
     return GestureDetector(
       onTap: () async {
         if (verificationID.isEmpty) {
@@ -174,17 +170,6 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
           textAlign: TextAlign.justify,
         ),
       ),
-    );
-  }
-
-  String _generateVerificationID(String publicKey) {
-    final inputBytes = base64.decode(publicKey);
-    final shaValue = sha256.convert(inputBytes);
-    return bip39.generateMnemonic(
-      strength: 256,
-      randomBytes: (int size) {
-        return Uint8List.fromList(shaValue.bytes);
-      },
     );
   }
 }

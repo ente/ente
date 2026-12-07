@@ -2,29 +2,32 @@
   import Combine
   import Foundation
   import WatchConnectivity
+  import ente_auth_watch_uniffi
 
   @MainActor
   public final class WatchCompanion: NSObject, ObservableObject, WCSessionDelegate {
-    public static let selectedTagKey = "selectedTag"
 
     public enum Issue: Equatable { case passcodeRequired, unlockWatch, syncFailed }
 
     @Published public private(set) var entries: [Entry] = []
-    @Published public private(set) var status = WatchStatus(enrollment: nil, receipt: nil)
+    @Published public private(set) var enrolled = false
+    @Published public private(set) var active = false
     @Published public private(set) var issue: Issue?
     @Published public private(set) var canEnroll = false
 
     private let session: WCSession
-    private let repository: WatchRepository
+    private let keys = PasscodeKeychain()
+    private let envelope: DeviceFile
     private var visible = false
+    private var setUpBefore = false
     private var phone: PhoneContext?
+    private var codes: Codes?
 
     public override init() {
       session = .default
       let directory = FileManager.default.urls(
         for: .applicationSupportDirectory, in: .userDomainMask)[0]
-      let file = SnapshotFile(url: directory.appendingPathComponent("watch/snapshot"))
-      repository = WatchRepository(file: file)
+      envelope = DeviceFile(url: directory.appendingPathComponent("watch/snapshot"))
       super.init()
       session.delegate = self
       session.activate()
@@ -35,84 +38,80 @@
       if visible {
         reload()
       } else {
-        entries = []
+        show(nil)
       }
     }
 
+    public func code(_ entry: Entry, at seconds: Int64) -> String? {
+      codes?.code(id: entry.id, unixSeconds: UInt64(seconds))
+    }
+
     public func enroll() {
-      guard visible,
-        let suite = CipherSuite.supported.first(where: { phone?.suites.contains($0) == true })
-      else { return }
+      guard visible, !enrolled else { return }
       do {
-        _ = try repository.begin(suite: suite)
-        issue = nil
+        try envelope.remove()
+        try keys.write(generateKey())
         reload()
       } catch is KeychainError { issue = .passcodeRequired } catch { issue = .syncFailed }
     }
 
     public func erase() {
-      entries = []
+      show(nil)
       do {
-        try repository.erase()
-        UserDefaults.standard.removeObject(forKey: Self.selectedTagKey)
-        status = WatchStatus(enrollment: nil, receipt: nil)
-        issue = nil
-        try sendStatus()
+        try keys.remove()
+        try envelope.remove()
+        reload()
       } catch { issue = .syncFailed }
     }
 
-    private func clearStaleTag(for entries: [Entry]) {
-      guard let selected = UserDefaults.standard.string(forKey: Self.selectedTagKey) else { return }
-      if !entries.contains(where: { $0.tags.contains(selected) }) {
-        UserDefaults.standard.removeObject(forKey: Self.selectedTagKey)
-      }
+    private func show(_ codes: Codes?) {
+      self.codes = codes
+      entries = codes?.entries() ?? []
     }
 
     private func reload() {
+      if let context = PhoneContext(session.receivedApplicationContext) { phone = context }
+      var key: Data?
       do {
-        let initial = try repository.read()
-        let applied = applyIncomingContext(to: initial)
-        var syncFailed = applied.syncFailed
-        let state = applied.state
-        clearStaleTag(for: state.snapshot.entries)
-        canEnroll = CipherSuite.supported.contains { phone?.suites.contains($0) == true }
-        entries = visible ? state.snapshot.entries : []
-        status = WatchStatus(enrollment: state.enrollment, receipt: state.receipt)
-        do { try sendStatus() } catch { syncFailed = true }
+        key = try keys.read()
+        let state = try readWatch(
+          key: key, stored: try envelope.read(), incoming: phone?.snapshot.map { [$0] } ?? [])
+        if let store = state.store { try envelope.write(store) }
+        if state.removeEnvelope { try envelope.remove() }
+        if state.removeKey {
+          try keys.remove()
+          key = nil
+        }
+        canEnroll = phone != nil
+        show(visible ? state.codes : nil)
+        enrolled = state.enrolled
+        active = enrolled && state.hasEnvelope
+        var syncFailed = state.invalidIncoming
+        do { try send(state.status) } catch { syncFailed = true }
         issue = syncFailed ? .syncFailed : nil
         requestPhoneContext()
+        setUpBefore = setUpBefore || enrolled || state.hasEnvelope
+        if visible, canEnroll, !setUpBefore {
+          setUpBefore = true
+          enroll()
+        }
       } catch is KeychainError {
-        entries = []
+        show(nil)
+        canEnroll = false
         issue = .unlockWatch
       } catch {
-        entries = []
+        show(nil)
+        canEnroll = false
+        enrolled = key != nil
+        active = false
         issue = .syncFailed
-        status = WatchStatus(
-          enrollment: try? repository.enrollment(), receipt: nil, storageError: true)
-        try? sendStatus()
+        try? send(storageFailedStatus())
       }
     }
 
-    private func applyIncomingContext(to current: WatchRepository.State) -> (
-      state: WatchRepository.State, syncFailed: Bool
-    ) {
-      var next = current
-      var syncFailed = false
-      do {
-        if !session.receivedApplicationContext.isEmpty {
-          phone = try PhoneContext(session.receivedApplicationContext)
-        }
-        if let data = phone?.envelope { next = try repository.apply(data) }
-      } catch WatchError.wrongEnrollment {
-      } catch {
-        syncFailed = true
-      }
-      return (next, syncFailed)
-    }
-
-    private func sendStatus() throws {
+    private func send(_ status: Data) throws {
       guard session.activationState == .activated else { return }
-      let context = try status.context()
+      let context = WatchStatus.context(status)
       if !NSDictionary(dictionary: session.applicationContext).isEqual(to: context) {
         try session.updateApplicationContext(context)
       }
@@ -121,9 +120,9 @@
     private func requestPhoneContext() {
       guard phone == nil, session.activationState == .activated, session.isReachable else { return }
       session.sendMessage(
-        ["version": 1],
+        PhoneContext.request,
         replyHandler: { @Sendable reply in
-          guard let phone = try? PhoneContext(reply) else { return }
+          guard let phone = PhoneContext(reply) else { return }
           Task { @MainActor [weak self] in
             guard let self, self.phone == nil else { return }
             self.phone = phone

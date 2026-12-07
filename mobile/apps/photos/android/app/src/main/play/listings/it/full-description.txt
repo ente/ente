@@ -6,7 +6,7 @@ Abbiamo applicazioni open-source su Android, iOS, web e desktop, e le tue foto s
 
 ente rende anche semplice condividere i tuoi album con i tuoi cari, anche se non sono utenti ente. Puoi condividere link visualizzabili pubblicamente, dove possono visualizzare il tuo album e collaborare aggiungendo le foto, anche senza un account o un'app installata.
 
-I tuoi dati crittografati vengono replicati in 3 luoghi diversi, tra cui un rifugio antiatomico a Parigi. I tuoi ricordi continueranno a vivere anche quando non ci sarai più.
+I tuoi dati crittografati vengono replicati su 2 provider diversi, in 2 paesi diversi. I tuoi ricordi continueranno a vivere anche quando non ci sarai più.
 
 Siamo qui per creare l'app per la gestione di foto e video più sicura di sempre, unisciti al nostro viaggio!
 

@@ -482,6 +482,7 @@
   "autoUploadFromThisDeviceFolder": "Auto-upload from this device folder",
   "autumnColors": "Autumn splendor",
   "babySmiles": "Baby smiles",
+  "backedUp": "Backed up",
   "backedUpAutomatically": "Backed up automatically",
   "backedUpFolders": "Backed up folders",
   "background": "Background",
@@ -561,7 +562,6 @@
   "blockLegacyKitRecoveryMessage": "Block the current recovery attempt\nNote that they can start a new recovery attempt",
   "blog": "Blog",
   "blurred": "Blurred",
-  "bothIssuerAndAccountCanNotBeEmpty": "Both issuer and account can not be empty",
   "bringYourFamilyAlong": "Bring your family along",
   "browseHelpPages": "Browse help pages",
   "brushColor": "Brush color",
@@ -884,6 +884,7 @@
       }
     }
   },
+  "couldNotStartPictureInPicture": "Could not start picture in picture",
   "couldNotUpdateSubscription": "Could not update subscription",
   "count": "Count",
   "cozyCafes": "Cozy cafe corners",
@@ -978,7 +979,7 @@
   "deleteAlbumDialog": "Also delete the photos (and videos) present in this album from <bold>all</bold> other albums they are part of?",
   "deleteAlbumQuestion": "Delete this album?",
   "requireApproval": "Require approval",
-  "requireApprovalDescription": "The album owner and admins review public-link uploads before they appear in the album.",
+  "requireApprovalDescription": "The album owner and admins review public-link uploads",
   "turnOffApprovalQuestion": "Turn off approval?",
   "turnOffApprovalWarning": "New uploads will appear right away. Uploads still waiting for review stay hidden until you turn approval on again.",
   "turnOffApproval": "Turn off approval",
@@ -1464,6 +1465,7 @@
   },
   "enterAlbumName": "Enter album name",
   "enterAnEmailAddress": "Enter an email address",
+  "enterAnIssuerOrAccount": "Enter an issuer or account",
   "enterAppLockPassword": "Enter app lock password",
   "@enterAppLockPassword": {
     "description": "Enter App lock password prompt for lock screen"
@@ -1472,6 +1474,7 @@
   "@enterAppLockPin": {
     "description": "Enter App lock PIN prompt for lock screen"
   },
+  "enterASecretKey": "Enter a secret key",
   "enterAValidEmailAddress": "Enter a valid email address",
   "enterCode": "Enter code",
   "enterCodeDescription": "Enter the code provided by your friend to claim free storage for both of you",
@@ -1641,6 +1644,7 @@
     "description": "Fallback message when the Memory Lane cannot be displayed yet"
   },
   "faceThumbnailGenerationFailed": "Unable to generate face thumbnails",
+  "failed": "Failed",
   "failedToApplyCode": "Failed to apply code",
   "failedToCancel": "Failed to cancel",
   "failedToDecrypt2FASExport": "Failed to decrypt 2FAS export",
@@ -2229,6 +2233,7 @@
   "invalidQRCode": "Invalid QR code",
   "invalidRecoveryKey": "The recovery key you entered is not valid. Please make sure it contains 24 words, and check the spelling of each.\n\nIf you entered an older recovery code, make sure it is 64 characters long, and check each of them.",
   "invalidReferralCode": "Invalid code",
+  "invalidSecretKey": "Invalid secret key",
   "invite": "Invite",
   "inviteLimitReached": "You've added 5 invites. Remove one to add another",
   "inviteMembers": "Invite members",
@@ -2538,6 +2543,16 @@
   "linkCopiedToClipboard": "Link copied to clipboard",
   "linkDeletedSuccessfully": "Link deleted successfully",
   "linkDeviceLimit": "Device limit",
+  "linkDeviceLimitFreePlan": "Your free plan supports up to 10 devices per link.",
+  "linkDeviceLimitPaidPlanRequired": "Needs a paid Ente Photos plan",
+  "linkDeviceLimitRenewPlan": "Renew your Ente Photos plan to change this device limit.",
+  "linkDeviceLimitUpgrade": "Unlock paid features with any {plan}",
+  "@linkDeviceLimitUpgrade": {
+    "placeholders": {
+      "plan": {}
+    }
+  },
+  "linkDeviceLimitUpgradePlan": "Ente Photos plan.",
   "linkEnabled": "Enabled",
   "linkExpired": "Expired",
   "linkExpiresOn": "Link will expire on {expiryTime}",
@@ -3019,7 +3034,7 @@
   "offlineFacesBannerSubtitle": "Sign up to tag people and easily find them later.",
   "offlineFacesBannerTitle": "Want to save these faces?",
   "offlineHomeSignupBannerAction": "Back up now",
-  "offlineHomeSignupBannerDescription": "Encrypted backups across 3 locations to keep your memories safe.",
+  "offlineHomeSignupBannerDescription": "Encrypted backups across 2 locations to keep your memories safe.",
   "offlineHomeSignupBannerTitle": "Protect your memories forever",
   "offlineKeyUnavailableMessage": "Ente Auth cannot access the key for your offline codes.",
   "offlineModeWarning": "You have chosen to proceed without backups. Please take manual backups to make sure your codes are safe.",
@@ -3259,6 +3274,7 @@
   "physicalRecordsDescription": "Save locations of real-world items.",
   "pickCenterPoint": "Pick center point",
   "picnicDays": "Picnic memories",
+  "pictureInPicture": "Picture in picture",
   "pin": "Pin",
   "pinLock": "Pin lock",
   "@pinLock": {
@@ -4081,7 +4097,6 @@
     }
   },
   "secret": "Secret",
-  "secretCanNotBeEmpty": "Secret can not be empty",
   "security": "Security",
   "securityDesc": "Encryption, recovery keys, app lock, and account protection",
   "seeAll": "See all",
@@ -4815,6 +4830,14 @@
       "year": {}
     }
   },
+  "tripLocationPair": "{firstLocation} & {secondLocation}",
+  "@tripLocationPair": {
+    "description": "Two place names joined for a trip memory title, used as the location in 'Trip to {location}'",
+    "placeholders": {
+      "firstLocation": {},
+      "secondLocation": {}
+    }
+  },
   "tripToLocation": "Trip to {location}",
   "@tripToLocation": {
     "placeholders": {
@@ -5277,6 +5300,28 @@
   "youveNoDuplicateCodesThatCanBeCleared": "You don't have any duplicate codes that can be cleared",
   "youveNoDuplicateFilesThatCanBeCleared": "You don't have any duplicate files that can be cleared",
   "youveNoFilesInThisAlbumThatCanBeDeleted": "You've no files in this album that can be deleted",
+  "go": "Go",
+  "placesCount": "{count, plural, one{{count} place} other{{count} places}}",
+  "@placesCount": {
+    "placeholders": {"count": {"type": "int", "example": "5"}}
+  },
+  "countriesCount": "{count, plural, one{{count} country} other{{count} countries}}",
+  "@countriesCount": {
+    "placeholders": {"count": {"type": "int", "example": "3"}}
+  },
+  "nearestMapPlace": "Nearest is {place} · {distance}",
+  "@nearestMapPlace": {
+    "placeholders": {
+      "place": {"type": "String", "example": "Kochi"},
+      "distance": {"type": "String", "example": "52 km"}
+    }
+  },
+  "nearestPhotosAway": "Nearest photos are {distance} away",
+  "@nearestPhotosAway": {
+    "placeholders": {"distance": {"type": "String", "example": "52 km"}}
+  },
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
   "zoomOutToSeePhotos": "Zoom out to see photos",
   "backupPausedFreeUpDeviceStorage": "Backup is paused. Free up storage on this device to resume.",
   "cameraPermissionRequired": "Camera access is required to take photos.",

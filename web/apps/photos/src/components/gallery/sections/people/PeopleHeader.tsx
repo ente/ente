@@ -673,6 +673,7 @@ const suggestionsDialogReducer: React.Reducer<
                             return "reset";
                     }
                 })();
+                updates.delete(item.id);
                 updates.set(item.id, update);
             }
             return { ...state, updates };

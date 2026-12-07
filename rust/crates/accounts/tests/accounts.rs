@@ -138,7 +138,6 @@ async fn run(museum: &Museum) -> TestResult {
     ));
 
     let new_password = format!("Changed-{}!", Uuid::new_v4().simple());
-    // A master key that is not the account's is rejected and leaves the password untouched.
     let foreign_key = ente_core::crypto::Key::generate();
     assert!(matches!(
         change_password(

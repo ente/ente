@@ -498,7 +498,6 @@
   "blockLegacyKitRecoveryMessage": "Blockera det aktuella återställningsförsöket\nObservera att ett nytt återställningsförsök kan påbörjas",
   "blog": "Blogg",
   "blurred": "Oskarp",
-  "bothIssuerAndAccountCanNotBeEmpty": "Både utgivare och konto kan inte vara tomma",
   "bringYourFamilyAlong": "Ta med din familj",
   "browseHelpPages": "Bläddra i hjälpsidor",
   "brushColor": "Penselfärg",
@@ -634,7 +633,7 @@
   "clearSelection": "Rensa markering",
   "clickToInstallOurBestVersionYet": "Klicka för att installera vår bästa version hittills",
   "close": "Stäng",
-  "closeBy": "Stäng",
+  "closeBy": "Snarlika",
   "@closeBy": {
     "description": "Appears in the similar images page, to indicate that the images are close in terms of appearance"
   },
@@ -3908,7 +3907,6 @@
     }
   },
   "secret": "Säkerhetsnyckel",
-  "secretCanNotBeEmpty": "Secret kan inte vara tomt",
   "security": "Säkerhet",
   "securityDesc": "Kryptering, återställningsnycklar, applås och kontoskydd",
   "seeAllCollections": "Se alla samlingar",

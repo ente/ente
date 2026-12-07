@@ -1,0 +1,17 @@
+name: ente_secure_storage
+description: Checked reads and deletes for Flutter secure storage.
+
+resolution: workspace
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: 9.0.0
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: EnteSecureStoragePlugin

@@ -1,4 +1,4 @@
-import "dart:async" show unawaited;
+import "dart:async" show Timer, unawaited;
 
 import "package:flutter/foundation.dart";
 import "package:logging/logging.dart";
@@ -35,6 +35,11 @@ class SemanticSearchService {
       : ClipVectorDB.instance;
 
   bool _textModelIsLoaded = false;
+  Future<void>? _textModelLoad;
+  Future<void>? _textModelRelease;
+  Timer? _textModelUnloadTimer;
+  int _pendingTextEncodes = 0;
+  static const _textModelIdleTimeout = Duration(minutes: 2);
 
   static const Duration _vectorDbMigrationDelay = Duration(seconds: 10);
   Future<void>? _prepareVectorDbFuture;
@@ -45,13 +50,14 @@ class SemanticSearchService {
   Future<void> init() async {
     if (!hasGrantedMLConsent) return;
 
-    unawaited(_scheduleWarmup(delayTextModelLoad: true));
+    unawaited(_prepareVectorDbForSearch());
   }
 
   Future<void> prepareForInteractiveSearch() async {
     if (!hasGrantedMLConsent) return;
 
-    await _scheduleWarmup(delayTextModelLoad: false);
+    unawaited(_prepareVectorDbForSearch());
+    await _loadTextModel();
   }
 
   bool isMagicSearchEnabledAndReady() {
@@ -61,16 +67,6 @@ class SemanticSearchService {
   Future<void> _prepareVectorDbForSearch() {
     _prepareVectorDbFuture ??= _prepareVectorDbForSearchInternal();
     return _prepareVectorDbFuture!;
-  }
-
-  Future<void> _scheduleWarmup({required bool delayTextModelLoad}) async {
-    unawaited(_prepareVectorDbForSearch());
-
-    if (_textModelIsLoaded) {
-      return;
-    }
-
-    await _loadTextModel(delay: delayTextModelLoad);
   }
 
   Future<void> _prepareVectorDbForSearchInternal() async {
@@ -94,6 +90,7 @@ class SemanticSearchService {
   // Use only for interactive search. Concurrent calls all resolve with the
   // latest query's results.
   Future<(String, List<EnteFile>)> searchScreenQuery(String query) async {
+    if (hasGrantedMLConsent) await _loadTextModel();
     if (!isMagicSearchEnabledAndReady()) {
       if (flagService.internalUser) {
         _logger.info(
@@ -269,16 +266,44 @@ class SemanticSearchService {
     };
   }
 
-  Future<void> _loadTextModel({bool delay = false}) async {
+  Future<void> _loadTextModel() {
+    if (_textModelIsLoaded) {
+      _scheduleTextModelUnload();
+      return Future.value();
+    }
+    _textModelUnloadTimer?.cancel();
+    return _textModelLoad ??= _loadTextModelOnce().whenComplete(
+      () => _textModelLoad = null,
+    );
+  }
+
+  Future<void> _loadTextModelOnce() async {
     _logger.info("Initializing ClipText");
     try {
-      if (delay) await Future.delayed(const Duration(seconds: 5));
+      await _textModelRelease;
       await MLComputer.instance.warmUpClipTextEncoder();
       _textModelIsLoaded = true;
+      _scheduleTextModelUnload();
+      _logger.info("Clip text model loaded");
     } catch (e, s) {
       _logger.severe("Clip text loading failed", e, s);
     }
-    _logger.info("Clip text model loaded");
+  }
+
+  void _scheduleTextModelUnload() {
+    _textModelUnloadTimer?.cancel();
+    _textModelUnloadTimer = _pendingTextEncodes == 0
+        ? Timer(_textModelIdleTimeout, _unloadTextModel)
+        : null;
+  }
+
+  void _unloadTextModel() {
+    _textModelUnloadTimer = null;
+    if (!_textModelIsLoaded) return;
+    _textModelIsLoaded = false;
+    _textModelRelease = MLComputer.instance
+        .releaseClipTextEncoder()
+        .whenComplete(() => _textModelRelease = null);
   }
 
   Future<List<double>> _getTextEmbedding(String query) async {
@@ -287,9 +312,17 @@ class SemanticSearchService {
     if (cachedResult != null) {
       return cachedResult;
     }
-    final textEmbedding = await MLComputer.instance.runClipText(query);
-    _queryEmbeddingCache.put(query, textEmbedding);
-    return textEmbedding;
+    _pendingTextEncodes++;
+    _textModelUnloadTimer?.cancel();
+    try {
+      final textEmbedding = await MLComputer.instance.runClipText(query);
+      _textModelIsLoaded = true;
+      _queryEmbeddingCache.put(query, textEmbedding);
+      return textEmbedding;
+    } finally {
+      _pendingTextEncodes--;
+      if (_textModelIsLoaded) _scheduleTextModelUnload();
+    }
   }
 
   Future<Map<String, List<QueryResult>>> _getSimilarities(

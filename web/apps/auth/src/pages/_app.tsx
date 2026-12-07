@@ -50,7 +50,7 @@ const App: React.FC<AppProps> = ({ Component, pageProps }) => {
         <ThemeProvider theme={authTheme}>
             <CustomHead title={title} />
             <CssBaseline enableColorScheme />
-            <AttributedMiniDialog {...miniDialogProps} />
+            <AttributedMiniDialog {...miniDialogProps} appearance="centered" />
 
             <BaseContext value={baseContext}>
                 <AuthPageProvider value={authPageConfig}>

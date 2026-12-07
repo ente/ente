@@ -13,6 +13,7 @@ mod snapshot;
 mod store;
 
 pub use arena::validate_key;
+pub use kernel::quantize_i8;
 pub use store::{Stats, VecDb};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

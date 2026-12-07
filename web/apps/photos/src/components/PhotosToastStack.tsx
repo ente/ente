@@ -31,9 +31,10 @@ export const PhotosToastStack = ({
                 sx={
                     hasFloatingUpload
                         ? {
+                              right: { sm: "31px" },
                               bottom: {
                                   xs: "calc(80px + env(safe-area-inset-bottom, 0px))",
-                                  sm: "92px",
+                                  sm: "100px",
                               },
                           }
                         : undefined
@@ -55,7 +56,7 @@ const ToastStack = styled("div")(({ theme }) => ({
     position: "fixed",
     right: 24,
     bottom: 24,
-    zIndex: theme.zIndex.snackbar,
+    zIndex: theme.zIndex.modal - 1,
     display: "flex",
     flexDirection: "column-reverse",
     alignItems: "flex-end",

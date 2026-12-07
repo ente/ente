@@ -256,6 +256,21 @@ public struct SlideshowMusic: Sendable {
     }
 }
 
+public struct SlideshowOpening: Sendable {
+    public let url: URL
+    public let holdMs: Int64
+    public let fadeMs: Int64
+
+    public init(url: URL, holdMs: Int64, fadeMs: Int64) throws {
+        guard url.isFileURL, holdMs > 0, fadeMs > 0 else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow opening")
+        }
+        self.url = url.standardizedFileURL.resolvingSymlinksInPath()
+        self.holdMs = holdMs
+        self.fadeMs = fadeMs
+    }
+}
+
 public struct SlideshowExportRequest: Sendable {
     public let outputURL: URL
     public let width: Int
@@ -265,6 +280,7 @@ public struct SlideshowExportRequest: Sendable {
     public let videoBitrate: Int
     public let items: [SlideshowItem]
     public let music: SlideshowMusic?
+    public let opening: SlideshowOpening?
 
     public init(
         outputURL: URL,
@@ -274,7 +290,8 @@ public struct SlideshowExportRequest: Sendable {
         crossfadeMs: Int64,
         videoBitrate: Int,
         items: [SlideshowItem],
-        music: SlideshowMusic?
+        music: SlideshowMusic?,
+        opening: SlideshowOpening? = nil
     ) throws {
         let outputURL = outputURL.standardizedFileURL.resolvingSymlinksInPath()
         let inputURLs = items.map { $0.url.standardizedFileURL.resolvingSymlinksInPath() }
@@ -302,6 +319,16 @@ public struct SlideshowExportRequest: Sendable {
                 throw VideoEditorError.invalidRequest("Video clips must exceed the crossfade")
             }
         }
+        if let opening {
+            guard case .photo(_, let durationMs, _) = items[0],
+                opening.holdMs <= durationMs, opening.fadeMs <= durationMs - opening.holdMs,
+                opening.url != outputURL,
+                (try? opening.url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile)
+                    == true
+            else {
+                throw VideoEditorError.invalidRequest("Invalid slideshow opening")
+            }
+        }
         self.outputURL = outputURL
         self.width = width
         self.height = height
@@ -310,5 +337,6 @@ public struct SlideshowExportRequest: Sendable {
         self.videoBitrate = videoBitrate
         self.items = items
         self.music = music
+        self.opening = opening
     }
 }

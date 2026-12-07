@@ -54,10 +54,12 @@ workspace:
   - packages/qr
   - packages/scoped_dir_access
   - packages/screen_cover
+  - packages/secure_storage
   - packages/sharing
   - packages/strings
   - packages/ui
   - packages/utils
+  - packages/worker_pool
 
 dev_dependencies:
   flutter_lints: 6.0.0

@@ -745,12 +745,15 @@ class _HomeWidgetState extends State<HomeWidget> {
       return;
     }
 
-    if (value.isEmpty || !mounted || _isGuestViewActive) {
+    final sharedFiles = value
+        .where((file) => file.type != SharedMediaType.url)
+        .toList();
+    if (sharedFiles.isEmpty || !mounted || _isGuestViewActive) {
       return;
     }
 
     setState(() {
-      _sharedFiles = value;
+      _sharedFiles = sharedFiles;
       _shouldRenderCreateCollectionSheet = true;
     });
   }
@@ -770,7 +773,11 @@ class _HomeWidgetState extends State<HomeWidget> {
       if (!mounted || _isGuestViewActive) return false;
     }
 
-    AppLifecycleService.instance.setMediaExtensionAction(mediaExtensionAction);
+    AppLifecycleService.instance.setMediaExtensionAction(
+      mediaExtensionAction.action == IntentAction.view && !isMediaView
+          ? MediaExtentionAction(action: IntentAction.main)
+          : mediaExtensionAction,
+    );
     return isMediaView;
   }
 

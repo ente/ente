@@ -76,6 +76,7 @@ jobs:
             VERSION: ${{ needs.prepare.outputs.version }}
             TARGET: ${{ matrix.target }}
             SUFFIX: ${{ matrix.suffix }}
+            CFLAGS_x86_64_unknown_linux_musl: -march=x86-64 -mtune=generic
             CFLAGS_aarch64_unknown_linux_musl: -mno-outline-atomics
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

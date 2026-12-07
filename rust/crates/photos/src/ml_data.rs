@@ -1,22 +1,31 @@
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
-use std::io::Read;
+use std::fmt;
+use std::io::{Read, Write};
 
 use ente_core::crypto::{self, Header, Key, blob};
 use ente_core::{Session, b64, http};
+use flate2::Compression;
 use flate2::read::MultiGzDecoder;
-use serde::{Deserialize, Serialize};
+use flate2::write::GzEncoder;
+use serde::Deserialize;
+use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::value::RawValue;
-use serde_json::{Value, json};
+use serde_json::{Map, Number, Value, json};
 
 use crate::ml_db::{
-    CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceRow, try_file_id_from_face_id,
+    CLIP_EMBEDDING_DIMENSIONS, CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceBox,
+    FaceDetection, FaceRow, Landmark, try_file_id_from_face_id,
 };
+use crate::ml_store::{self, MlStore};
 
 pub const FETCH_LIMIT: usize = 200;
 
 const DATA_TYPE: &str = "mldata";
 const DIFF_PAGE_SIZE: usize = 5000;
-const MAX_DATA_BYTES: usize = 4 * 1024 * 1024;
+const FETCH_BYTES: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_DATA_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PART_VALUES: usize = 100_000;
 const DEFAULT_BLUR: f64 = 10_000.0;
 const NO_FACE_DETECTION: &str =
     r#"{"box":{"x":0.0,"y":0.0,"width":0.0,"height":0.0},"landmarks":[]}"#;
@@ -29,6 +38,8 @@ pub enum Error {
     Crypto(#[from] crypto::Error),
     #[error(transparent)]
     Base64(#[from] b64::DecodeError),
+    #[error("ML data could not be compressed: {0}")]
+    Compress(std::io::Error),
     #[error("ML data could not be decompressed: {0}")]
     Decompress(std::io::Error),
     #[error("ML data is larger than {MAX_DATA_BYTES} bytes")]
@@ -39,6 +50,8 @@ pub enum Error {
     InvalidDiff(&'static str),
     #[error("ML data can be fetched for at most {FETCH_LIMIT} files at once, not {0}")]
     TooManyFiles(usize),
+    #[error("the file key is not available")]
+    MissingKey,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -54,6 +67,7 @@ pub struct Change {
     pub file_id: i64,
     pub updated_at: i64,
     pub deleted: bool,
+    pub size: u64,
 }
 
 #[derive(Default)]
@@ -101,6 +115,47 @@ pub async fn diff(session: &Session, since: i64) -> Result<Page> {
 }
 
 pub async fn fetch(session: &Session, file_ids: &[i64]) -> Result<Fetched> {
+    let file_ids = distinct_ids(file_ids.iter().copied())?;
+    if file_ids.is_empty() {
+        return Ok(Fetched::default());
+    }
+    Ok(http::retry(|| request(session, &file_ids)).await?)
+}
+
+pub async fn put(session: &Session, file_id: i64, key: &Key, json: &[u8]) -> Result<()> {
+    if json.len() > MAX_DATA_BYTES {
+        return Err(Error::TooLarge);
+    }
+    let sealed = Sealed::seal(file_id, key, json)?;
+    session
+        .api
+        .put("/files/data")
+        .json(&json!({
+            "fileID": sealed.file_id,
+            "type": DATA_TYPE,
+            "encryptedData": sealed.encrypted_data,
+            "decryptionHeader": sealed.decryption_header,
+        }))
+        .send()
+        .await?
+        .error_for_code()
+        .await?;
+    Ok(())
+}
+
+fn distinct_ids(file_ids: impl IntoIterator<Item = i64>) -> Result<Vec<i64>> {
+    let mut seen = HashSet::new();
+    let file_ids: Vec<i64> = file_ids
+        .into_iter()
+        .filter(|file_id| seen.insert(*file_id))
+        .collect();
+    if file_ids.len() > FETCH_LIMIT {
+        return Err(Error::TooManyFiles(file_ids.len()));
+    }
+    Ok(file_ids)
+}
+
+async fn request(session: &Session, file_ids: &[i64]) -> std::result::Result<Fetched, http::Error> {
     #[derive(Deserialize)]
     struct Response {
         data: Option<Vec<Sealed>>,
@@ -109,31 +164,16 @@ pub async fn fetch(session: &Session, file_ids: &[i64]) -> Result<Fetched> {
         #[serde(rename = "errFileIDs")]
         failed: Option<Vec<i64>>,
     }
-    let mut seen = HashSet::new();
-    let file_ids: Vec<i64> = file_ids
-        .iter()
-        .copied()
-        .filter(|file_id| seen.insert(*file_id))
-        .collect();
-    if file_ids.len() > FETCH_LIMIT {
-        return Err(Error::TooManyFiles(file_ids.len()));
-    }
-    if file_ids.is_empty() {
-        return Ok(Fetched::default());
-    }
-    let response: Response = http::retry(|| async {
-        session
-            .api
-            .post("/files/data/fetch")
-            .json(&json!({ "fileIDs": file_ids, "type": DATA_TYPE }))
-            .send()
-            .await?
-            .error_for_code()
-            .await?
-            .json()
-            .await
-    })
-    .await?;
+    let response: Response = session
+        .api
+        .post("/files/data/fetch")
+        .json(&json!({ "fileIDs": file_ids, "type": DATA_TYPE }))
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
     Ok(Fetched {
         found: response.data.unwrap_or_default(),
         missing: response.missing.unwrap_or_default(),
@@ -141,8 +181,184 @@ pub async fn fetch(session: &Session, file_ids: &[i64]) -> Result<Fetched> {
     })
 }
 
+enum FetchedFile {
+    Found(Sealed),
+    Unavailable,
+    Absent,
+}
+
+struct FetchedByFile {
+    found: HashMap<i64, Sealed>,
+    failed: HashSet<i64>,
+}
+
+impl FetchedByFile {
+    fn new(found: Vec<Sealed>, failed: Vec<i64>) -> Self {
+        Self {
+            found: found
+                .into_iter()
+                .map(|sealed| (sealed.file_id, sealed))
+                .collect(),
+            failed: failed.into_iter().collect(),
+        }
+    }
+
+    fn take(&mut self, file_id: i64) -> FetchedFile {
+        match self.found.remove(&file_id) {
+            Some(sealed) => FetchedFile::Found(sealed),
+            None if self.failed.contains(&file_id) => FetchedFile::Unavailable,
+            None => FetchedFile::Absent,
+        }
+    }
+}
+
+pub fn batches(files: &[(i64, u64)]) -> Vec<&[(i64, u64)]> {
+    let mut batches = Vec::new();
+    let mut start = 0;
+    let mut bytes: u64 = 0;
+    for (index, (_, size)) in files.iter().enumerate() {
+        let full = index - start == FETCH_LIMIT || bytes.saturating_add(*size) > FETCH_BYTES;
+        if index > start && full {
+            batches.push(&files[start..index]);
+            start = index;
+            bytes = 0;
+        }
+        bytes = bytes.saturating_add(*size);
+    }
+    if start < files.len() {
+        batches.push(&files[start..]);
+    }
+    batches
+}
+
+#[derive(Debug)]
+pub enum Outcome {
+    Downloaded(MlData),
+    Absent,
+    Unavailable,
+    Unreadable(Error),
+}
+
+pub async fn download<'a>(
+    session: &Session,
+    files: &'a [(i64, &'a Key)],
+) -> Result<impl Iterator<Item = (i64, Outcome)> + 'a> {
+    let file_ids: Vec<i64> = files.iter().map(|(file_id, _)| *file_id).collect();
+    let fetched = fetch(session, &file_ids).await?;
+    let mut by_file = FetchedByFile::new(fetched.found, fetched.failed);
+    let mut seen = HashSet::new();
+    Ok(files
+        .iter()
+        .filter(move |(file_id, _)| seen.insert(*file_id))
+        .map(move |(file_id, key)| {
+            let outcome = match by_file.take(*file_id) {
+                FetchedFile::Found(sealed) => sealed
+                    .open(key)
+                    .map_or_else(Outcome::Unreadable, Outcome::Downloaded),
+                FetchedFile::Unavailable => Outcome::Unavailable,
+                FetchedFile::Absent => Outcome::Absent,
+            };
+            (*file_id, outcome)
+        }))
+}
+
+pub struct Wanted<'a> {
+    pub file_id: i64,
+    pub key: Option<&'a Key>,
+    pub faces: bool,
+    pub clip: bool,
+}
+
+#[derive(Debug)]
+pub enum Hydrated {
+    Found {
+        stored_faces: bool,
+        stored_clip: bool,
+        json: Option<Vec<u8>>,
+    },
+    Absent,
+    Unavailable,
+    Unreadable(Error),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum HydrateError {
+    #[error(transparent)]
+    Download(#[from] Error),
+    #[error(transparent)]
+    Store(#[from] ml_store::Error),
+}
+
+pub async fn hydrate(
+    session: &Session,
+    store: &MlStore,
+    files: &[Wanted<'_>],
+) -> std::result::Result<Vec<(i64, Hydrated)>, HydrateError> {
+    let file_ids = distinct_ids(files.iter().map(|file| file.file_id))?;
+    if file_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let fetched = request(session, &file_ids).await.map_err(Error::from)?;
+    let mut by_file = FetchedByFile::new(fetched.found, fetched.failed);
+    let mut seen = HashSet::new();
+    let mut kept = Vec::new();
+    let mut hydrated = Vec::new();
+    for file in files.iter().filter(|file| seen.insert(file.file_id)) {
+        let outcome = match by_file.take(file.file_id) {
+            FetchedFile::Found(sealed) => match file.keep(&sealed) {
+                Ok((data, outcome)) => {
+                    kept.push(data);
+                    outcome
+                }
+                Err(error) => Hydrated::Unreadable(error),
+            },
+            FetchedFile::Unavailable => Hydrated::Unavailable,
+            FetchedFile::Absent => Hydrated::Absent,
+        };
+        hydrated.push((file.file_id, outcome));
+    }
+    store.put_ml_data(&kept)?;
+    Ok(hydrated)
+}
+
+impl Wanted<'_> {
+    fn keep(&self, sealed: &Sealed) -> Result<(MlData, Hydrated)> {
+        let json = sealed.open_json(self.key.ok_or(Error::MissingKey)?)?;
+        let data = MlData::from_json(self.file_id, &json)?;
+        let data = MlData {
+            file_id: data.file_id,
+            faces: data.faces.filter(|_| self.faces),
+            clip: data.clip.filter(|_| self.clip),
+        };
+        let stored_faces = data.faces.is_some();
+        let stored_clip = data.clip.is_some();
+        let complete = (stored_faces || !self.faces) && (stored_clip || !self.clip);
+        let outcome = Hydrated::Found {
+            stored_faces,
+            stored_clip,
+            json: (!complete).then_some(json),
+        };
+        Ok((data, outcome))
+    }
+}
+
 impl Sealed {
     pub fn open(&self, key: &Key) -> Result<MlData> {
+        MlData::from_json(self.file_id, &self.open_json(key)?)
+    }
+
+    fn seal(file_id: i64, key: &Key, json: &[u8]) -> Result<Self> {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(json).map_err(Error::Compress)?;
+        let encrypted = blob::encrypt(&encoder.finish().map_err(Error::Compress)?, key)?;
+        Ok(Self {
+            file_id,
+            encrypted_data: b64::encode(&encrypted.encrypted_data),
+            decryption_header: b64::encode(encrypted.decryption_header.as_bytes()),
+        })
+    }
+
+    pub(crate) fn open_json(&self, key: &Key) -> Result<Vec<u8>> {
         let compressed = blob::decrypt(
             &b64::decode(&self.encrypted_data)?,
             &Header::try_from_slice(&b64::decode(&self.decryption_header)?)?,
@@ -156,20 +372,123 @@ impl Sealed {
         if json.len() > MAX_DATA_BYTES {
             return Err(Error::TooLarge);
         }
-        MlData::from_json(self.file_id, &json)
+        Ok(json)
     }
 }
 
 impl MlData {
     pub fn from_json(file_id: i64, json: &[u8]) -> Result<Self> {
         let parts: HashMap<String, Box<RawValue>> = serde_json::from_slice(json)?;
-        let part =
-            |name: &str| -> Option<Value> { serde_json::from_str(parts.get(name)?.get()).ok() };
+        let part = |name: &str| -> Option<Value> {
+            let remaining = Cell::new(MAX_PART_VALUES);
+            BoundedValue {
+                remaining: &remaining,
+            }
+            .deserialize(&mut serde_json::Deserializer::from_str(
+                parts.get(name)?.get(),
+            ))
+            .ok()
+        };
         Ok(Self {
             file_id,
             faces: part("face").and_then(|face_index| face_rows(file_id, &face_index)),
             clip: part("clip").and_then(|clip| clip_embedding(file_id, &clip)),
         })
+    }
+}
+
+struct BoundedValue<'a> {
+    remaining: &'a Cell<usize>,
+}
+
+impl BoundedValue<'_> {
+    fn count<E: de::Error>(&self) -> std::result::Result<(), E> {
+        let remaining = self
+            .remaining
+            .get()
+            .checked_sub(1)
+            .ok_or_else(|| E::custom("ML data part has too many values"))?;
+        self.remaining.set(remaining);
+        Ok(())
+    }
+
+    fn nested(&self) -> Self {
+        Self {
+            remaining: self.remaining,
+        }
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for BoundedValue<'_> {
+    type Value = Value;
+
+    fn deserialize<D: Deserializer<'de>>(
+        self,
+        deserializer: D,
+    ) -> std::result::Result<Value, D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for BoundedValue<'_> {
+    type Value = Value;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a JSON value")
+    }
+
+    fn visit_bool<E: de::Error>(self, value: bool) -> std::result::Result<Value, E> {
+        self.count()?;
+        Ok(Value::Bool(value))
+    }
+
+    fn visit_i64<E: de::Error>(self, value: i64) -> std::result::Result<Value, E> {
+        self.count()?;
+        Ok(Value::from(value))
+    }
+
+    fn visit_u64<E: de::Error>(self, value: u64) -> std::result::Result<Value, E> {
+        self.count()?;
+        Ok(Value::from(value))
+    }
+
+    fn visit_f64<E: de::Error>(self, value: f64) -> std::result::Result<Value, E> {
+        self.count()?;
+        Ok(Number::from_f64(value).map_or(Value::Null, Value::Number))
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> std::result::Result<Value, E> {
+        self.count()?;
+        Ok(Value::String(value.to_owned()))
+    }
+
+    fn visit_string<E: de::Error>(self, value: String) -> std::result::Result<Value, E> {
+        self.count()?;
+        Ok(Value::String(value))
+    }
+
+    fn visit_unit<E: de::Error>(self) -> std::result::Result<Value, E> {
+        self.count()?;
+        Ok(Value::Null)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<Value, A::Error> {
+        self.count()?;
+        let mut values = Vec::new();
+        while let Some(value) = seq.next_element_seed(self.nested())? {
+            values.push(value);
+        }
+        Ok(Value::Array(values))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> std::result::Result<Value, A::Error> {
+        self.count()?;
+        let mut values = Map::new();
+        while let Some(key) = map.next_key::<String>()? {
+            let value = map.next_value_seed(self.nested())?;
+            values.insert(key, value);
+        }
+        Ok(Value::Object(values))
     }
 }
 
@@ -182,6 +501,7 @@ struct Status {
     data_type: String,
     is_deleted: bool,
     updated_at: i64,
+    size: u64,
 }
 
 fn page(statuses: Vec<Status>, since: i64) -> Result<Page> {
@@ -197,6 +517,7 @@ fn page(statuses: Vec<Status>, since: i64) -> Result<Page> {
             file_id: status.file_id,
             updated_at: status.updated_at,
             deleted: status.is_deleted,
+            size: status.size,
         })
         .collect();
     Ok(Page {
@@ -226,29 +547,8 @@ struct RemoteFace {
     embedding: Vec<f64>,
     score: f64,
     blur: f64,
-    bounds: Bounds,
-    landmarks: Vec<Point>,
-}
-
-#[derive(Serialize)]
-struct Detection<'a> {
-    #[serde(rename = "box")]
-    bounds: Bounds,
-    landmarks: &'a [Point],
-}
-
-#[derive(Serialize)]
-struct Bounds {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-}
-
-#[derive(Clone, Copy, Serialize)]
-struct Point {
-    x: f64,
-    y: f64,
+    bounds: FaceBox,
+    landmarks: Vec<Landmark>,
 }
 
 fn face_rows(file_id: i64, face_index: &Value) -> Option<Vec<FaceRow>> {
@@ -281,7 +581,7 @@ fn remote_face(face: &Value) -> Option<RemoteFace> {
         embedding: numbers(face.get("embedding")?)?,
         score: number(face, "score")?,
         blur: number(face, "blur").unwrap_or(DEFAULT_BLUR),
-        bounds: Bounds {
+        bounds: FaceBox {
             x: number(bounds, "x").or_else(|| number(bounds, "xMin"))?,
             y: number(bounds, "y").or_else(|| number(bounds, "yMin"))?,
             width: number(bounds, "width")?,
@@ -304,8 +604,8 @@ fn numbers(values: &Value) -> Option<Vec<f64>> {
     values.as_array()?.iter().map(Value::as_f64).collect()
 }
 
-fn point(value: &Value) -> Option<Point> {
-    Some(Point {
+fn point(value: &Value) -> Option<Landmark> {
+    Some(Landmark {
         x: number(value, "x")?,
         y: number(value, "y")?,
     })
@@ -337,14 +637,14 @@ fn face_row(file_id: i64, face: RemoteFace, width: i64, height: i64) -> Option<F
     if try_file_id_from_face_id(&face.face_id) != Some(file_id) {
         return None;
     }
+    let detection = FaceDetection {
+        bounds: face.bounds,
+        landmarks: face.landmarks,
+    };
     Some(FaceRow {
         file_id,
-        is_sideways: is_sideways(&face.landmarks),
-        detection_json: serde_json::to_string(&Detection {
-            bounds: face.bounds,
-            landmarks: &face.landmarks,
-        })
-        .ok()?,
+        is_sideways: is_sideways(&detection.landmarks),
+        detection_json: serde_json::to_string(&detection).ok()?,
         face_id: face.face_id,
         embedding: face.embedding,
         score: face.score,
@@ -355,7 +655,7 @@ fn face_row(file_id: i64, face: RemoteFace, width: i64, height: i64) -> Option<F
     })
 }
 
-fn is_sideways(landmarks: &[Point]) -> bool {
+fn is_sideways(landmarks: &[Landmark]) -> bool {
     let [left_eye, right_eye, nose, left_mouth, right_mouth, ..] = landmarks else {
         return false;
     };
@@ -374,22 +674,22 @@ fn is_sideways(landmarks: &[Point]) -> bool {
 fn clip_embedding(file_id: i64, clip: &Value) -> Option<ClipEmbedding> {
     let version = clip.get("version")?.as_i64()?;
     let embedding = numbers(clip.get("embedding")?)?;
-    (version >= CLIP_ML_VERSION).then_some(ClipEmbedding {
-        file_id,
-        embedding,
-        version,
-    })
+    (version >= CLIP_ML_VERSION && embedding.len() == CLIP_EMBEDDING_DIMENSIONS).then_some(
+        ClipEmbedding {
+            file_id,
+            embedding,
+            version,
+        },
+    )
 }
 
 #[cfg(test)]
-mod tests {
-    use std::io::Write;
+pub(crate) mod tests {
+    use std::sync::{Arc, Mutex};
 
     use ente_core::crypto::SecretKey;
     use ente_core::http::{ApiConfig, Auth};
-    use flate2::Compression;
-    use flate2::write::GzEncoder;
-    use mockito::{Matcher, Server};
+    use mockito::{Matcher, Mock, Server};
 
     use super::*;
 
@@ -417,8 +717,12 @@ mod tests {
         json!({"version": version, "client": "test", "width": 4000, "height": 3000, "faces": faces})
     }
 
+    fn clip_values() -> Vec<f64> {
+        [0.5, 0.25].repeat(CLIP_EMBEDDING_DIMENSIONS / 2)
+    }
+
     fn clip_data(version: i64) -> Value {
-        json!({"version": version, "client": "test", "embedding": [0.5, 0.25]})
+        json!({"version": version, "client": "test", "embedding": clip_values()})
     }
 
     fn decode(face: Value, clip: Value) -> MlData {
@@ -447,6 +751,7 @@ mod tests {
             data_type: data_type.to_owned(),
             is_deleted,
             updated_at,
+            size: file_id.unsigned_abs() * 10,
         }
     }
 
@@ -503,7 +808,7 @@ mod tests {
             data.clip,
             Some(ClipEmbedding {
                 file_id: 7,
-                embedding: vec![0.5, 0.25],
+                embedding: clip_values(),
                 version: 1,
             })
         );
@@ -591,6 +896,21 @@ mod tests {
     }
 
     #[test]
+    fn numbers_parse_to_the_exact_doubles_they_name() {
+        let values: Vec<f64> = (1..=2000)
+            .map(|step| (f64::from(step) * 0.618_033_988_749_894_9).fract())
+            .collect();
+        let mut precise = face("7_a", STRAIGHT);
+        precise["embedding"] = json!(values);
+        precise["score"] = json!(values[0]);
+        let faces = decode(face_data(1, vec![precise]), Value::Null)
+            .faces
+            .unwrap();
+        assert_eq!(faces[0].embedding, values);
+        assert_eq!(faces[0].score, values[0]);
+    }
+
+    #[test]
     fn optional_numbers_fall_back_like_mobile() {
         let mut lenient = face("7_a", STRAIGHT);
         lenient["blur"] = json!("sharp");
@@ -608,13 +928,45 @@ mod tests {
     }
 
     #[test]
+    fn stored_detections_read_back_as_written() {
+        let faces = decode(face_data(1, vec![face("7_a", STRAIGHT)]), Value::Null)
+            .faces
+            .unwrap();
+        let detection = faces[0].detection().unwrap();
+        assert_eq!(
+            detection.bounds,
+            FaceBox {
+                x: 0.1,
+                y: 0.2,
+                width: 0.3,
+                height: 0.4,
+            }
+        );
+        assert_eq!(
+            detection.landmarks,
+            landmarks(STRAIGHT)
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|value| point(value).unwrap())
+                .collect::<Vec<_>>()
+        );
+        assert!(faces[0].is_detected());
+        let no_face = decode(face_data(1, vec![]), Value::Null).faces.unwrap();
+        assert!(!no_face[0].is_detected());
+        assert!(no_face[0].detection().unwrap().landmarks.is_empty());
+    }
+
+    #[test]
     fn unusable_clip_data_is_left_out_without_losing_faces() {
         for clip in [
             clip_data(0),
             json!({"version": 1, "embedding": "x"}),
             json!({"version": 1, "embedding": [0.5, "x"]}),
             json!({"embedding": [0.5]}),
-            json!([1, "test", [0.5, 0.25]]),
+            json!([1, "test", clip_values()]),
+            json!({"version": 1, "embedding": [0.5, 0.25]}),
+            json!({"version": 1, "embedding": vec![0.5; CLIP_EMBEDDING_DIMENSIONS + 1]}),
         ] {
             let data = decode(face_data(1, Vec::new()), clip.clone());
             assert_eq!(data.clip, None, "{clip}");
@@ -622,6 +974,31 @@ mod tests {
         }
         let json = json!({"face": face_data(1, Vec::new())}).to_string();
         assert_eq!(MlData::from_json(7, json.as_bytes()).unwrap().clip, None);
+    }
+
+    #[test]
+    fn a_part_with_too_many_values_is_left_out_without_losing_the_other() {
+        let crowd: Vec<Value> = (0..100)
+            .map(|number| {
+                let mut face = face(&format!("7_{number}"), STRAIGHT);
+                face["embedding"] = json!(vec![0.5; 192]);
+                face
+            })
+            .collect();
+        let data = decode(face_data(1, crowd), clip_data(1));
+        assert_eq!(data.faces.map(|faces| faces.len()), Some(100));
+        assert!(data.clip.is_some());
+
+        let mut bloated = face("7_a", STRAIGHT);
+        bloated["embedding"] = json!(vec![0.5; MAX_PART_VALUES]);
+        let data = decode(face_data(1, vec![bloated]), clip_data(1));
+        assert_eq!(data.faces, None);
+        assert!(data.clip.is_some());
+
+        let bloated_clip = json!({"version": 1, "embedding": vec![0.5; MAX_PART_VALUES]});
+        let data = decode(face_data(1, Vec::new()), bloated_clip);
+        assert!(data.faces.is_some());
+        assert_eq!(data.clip, None);
     }
 
     #[test]
@@ -696,7 +1073,7 @@ mod tests {
 
     #[test]
     fn sideways_needs_an_upright_face_with_the_nose_beyond_the_eyes() {
-        let points = |json: &str| -> Vec<Point> {
+        let points = |json: &str| -> Vec<Landmark> {
             landmarks(json)
                 .as_array()
                 .unwrap()
@@ -713,6 +1090,37 @@ mod tests {
         assert!(!is_sideways(&points(
             r#"[{"x":0.5,"y":0.3},{"x":0.1,"y":0.5}]"#
         )));
+    }
+
+    #[test]
+    fn batches_stay_within_the_file_limit_and_the_byte_budget() {
+        let ids = |files: &[(i64, u64)]| -> Vec<Vec<i64>> {
+            batches(files)
+                .iter()
+                .map(|batch| batch.iter().map(|(file_id, _)| *file_id).collect())
+                .collect()
+        };
+        assert!(batches(&[]).is_empty());
+
+        let small: Vec<(i64, u64)> = (0..450).map(|file_id| (file_id, 10)).collect();
+        let lengths: Vec<usize> = batches(&small).iter().map(|batch| batch.len()).collect();
+        assert_eq!(lengths, [FETCH_LIMIT, FETCH_LIMIT, 50]);
+
+        let quarter = FETCH_BYTES / 4;
+        let large = [
+            (1, quarter),
+            (2, quarter),
+            (3, quarter),
+            (4, quarter),
+            (5, 1),
+            (6, FETCH_BYTES * 2),
+            (7, u64::MAX),
+            (8, 1),
+        ];
+        assert_eq!(
+            ids(&large),
+            [vec![1, 2, 3, 4], vec![5], vec![6], vec![7], vec![8]]
+        );
     }
 
     #[test]
@@ -737,11 +1145,13 @@ mod tests {
                     file_id: 1,
                     updated_at: 10,
                     deleted: false,
+                    size: 10,
                 },
                 Change {
                     file_id: 3,
                     updated_at: 11,
                     deleted: true,
+                    size: 30,
                 },
             ]
         );
@@ -767,12 +1177,10 @@ mod tests {
         ));
     }
 
-    #[tokio::test]
-    async fn fetch_asks_once_for_at_most_two_hundred_distinct_files() {
-        let mut server = Server::new_async().await;
-        let session = Session::new(
+    pub(crate) fn session(origin: String) -> Session {
+        Session::new(
             ApiConfig {
-                origin: server.url(),
+                origin,
                 client_package: Some("io.ente.photos".into()),
                 client_version: None,
                 user_agent: Some("ente-photos-tests".into()),
@@ -783,7 +1191,307 @@ mod tests {
             Key::generate(),
             SecretKey::generate(),
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    fn sealed_json(sealed: &Sealed) -> Value {
+        json!({
+            "fileID": sealed.file_id,
+            "type": "mldata",
+            "encryptedData": sealed.encrypted_data,
+            "decryptionHeader": sealed.decryption_header,
+        })
+    }
+
+    pub(crate) async fn mock_put(
+        server: &mut Server,
+        file_id: i64,
+        hits: usize,
+    ) -> (Mock, Arc<Mutex<Vec<u8>>>) {
+        let body = Arc::new(Mutex::new(Vec::new()));
+        let captured = Arc::clone(&body);
+        let mock = server
+            .mock("PUT", "/files/data")
+            .match_body(Matcher::PartialJson(
+                json!({"fileID": file_id, "type": "mldata"}),
+            ))
+            .with_body_from_request(move |request| {
+                *captured.lock().unwrap() = request.body().unwrap().clone();
+                Vec::new()
+            })
+            .expect(hits)
+            .create_async()
+            .await;
+        (mock, body)
+    }
+
+    pub(crate) fn uploaded(body: &Mutex<Vec<u8>>) -> Sealed {
+        serde_json::from_slice(&body.lock().unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn put_uploads_the_json_sealed_with_the_file_key() {
+        let mut server = Server::new_async().await;
+        let session = session(server.url());
+        let key = Key::generate();
+        let (upload, body) = mock_put(&mut server, 7, 1).await;
+        let json = br#"{"clip":{"version":1}}"#;
+
+        put(&session, 7, &key, json).await.unwrap();
+
+        upload.assert_async().await;
+        let sealed = uploaded(&body);
+        assert_eq!(sealed.file_id, 7);
+        assert_eq!(sealed.open_json(&key).unwrap(), json);
+        assert!(sealed.open_json(&Key::generate()).is_err());
+    }
+
+    #[tokio::test]
+    async fn put_refuses_json_that_hydration_would_reject_as_too_large() {
+        let mut server = Server::new_async().await;
+        let session = session(server.url());
+        let key = Key::generate();
+        let (upload, _) = mock_put(&mut server, 7, 1).await;
+
+        put(&session, 7, &key, &vec![b' '; MAX_DATA_BYTES])
+            .await
+            .unwrap();
+        let refused = put(&session, 7, &key, &vec![b' '; MAX_DATA_BYTES + 1]).await;
+
+        assert!(matches!(refused, Err(Error::TooLarge)));
+        upload.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn download_opens_found_results_and_settles_or_retries_the_rest() {
+        let mut server = Server::new_async().await;
+        let session = session(server.url());
+        let keys: Vec<Key> = (0..5).map(|_| Key::generate()).collect();
+        let payload = gzip(json!({"clip": clip_data(1)}).to_string().as_bytes());
+        let readable = sealed(1, &payload, &keys[0]);
+        let unreadable = sealed(2, &payload, &Key::generate());
+        let fetch = server
+            .mock("POST", "/files/data/fetch")
+            .match_body(Matcher::Json(
+                json!({"fileIDs": [1, 2, 3, 4, 5], "type": "mldata"}),
+            ))
+            .with_header("content-type", "application/json")
+            .with_body(
+                json!({
+                    "data": [sealed_json(&readable), sealed_json(&unreadable)],
+                    "pendingIndexFileIDs": [3],
+                    "errFileIDs": [1, 4],
+                })
+                .to_string(),
+            )
+            .expect(1)
+            .create_async()
+            .await;
+        let files: Vec<(i64, &Key)> = [1, 2, 3, 4, 5, 1]
+            .into_iter()
+            .zip(keys.iter().cycle())
+            .collect();
+
+        let outcomes: Vec<(i64, Outcome)> = download(&session, &files).await.unwrap().collect();
+
+        let kinds: Vec<(i64, &str)> = outcomes
+            .iter()
+            .map(|(file_id, outcome)| {
+                let kind = match outcome {
+                    Outcome::Downloaded(_) => "downloaded",
+                    Outcome::Absent => "absent",
+                    Outcome::Unavailable => "unavailable",
+                    Outcome::Unreadable(Error::Crypto(_)) => "unreadable",
+                    Outcome::Unreadable(_) => "unexpected error",
+                };
+                (*file_id, kind)
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (1, "downloaded"),
+                (2, "unreadable"),
+                (3, "absent"),
+                (4, "unavailable"),
+                (5, "absent")
+            ]
+        );
+        let Outcome::Downloaded(data) = &outcomes[0].1 else {
+            unreachable!()
+        };
+        assert_eq!(data, &readable.open(&keys[0]).unwrap());
+        fetch.assert_async().await;
+    }
+
+    pub(crate) fn temporary_store() -> (tempfile::TempDir, MlStore) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
+        (directory, store)
+    }
+
+    #[tokio::test]
+    async fn hydrate_stores_wanted_parts_and_returns_json_while_one_is_missing() {
+        let mut server = Server::new_async().await;
+        let session = session(server.url());
+        let (_directory, store) = temporary_store();
+        let key = Key::generate();
+        let both = |file_id: i64| json!({"face": face_data(1, vec![face(&format!("{file_id}_a"), STRAIGHT)]), "clip": clip_data(1)});
+        let old_clip =
+            json!({"face": face_data(1, vec![face("3_a", STRAIGHT)]), "clip": clip_data(0)});
+        let faces_only = json!({"face": face_data(1, vec![face("4_a", STRAIGHT)])});
+        let seal = |file_id: i64, payload: &Value, key: &Key| {
+            sealed_json(&sealed(file_id, &gzip(payload.to_string().as_bytes()), key))
+        };
+        let fetch = server
+            .mock("POST", "/files/data/fetch")
+            .match_body(Matcher::Json(
+                json!({"fileIDs": [1, 2, 3, 4, 5, 6, 7, 8, 9], "type": "mldata"}),
+            ))
+            .with_header("content-type", "application/json")
+            .with_body(
+                json!({
+                    "data": [
+                        seal(1, &both(1), &key),
+                        seal(2, &both(2), &key),
+                        seal(3, &old_clip, &key),
+                        seal(4, &faces_only, &key),
+                        seal(7, &both(7), &Key::generate()),
+                        seal(8, &both(8), &key),
+                    ],
+                    "pendingIndexFileIDs": [5, 9],
+                    "errFileIDs": [6, 7],
+                })
+                .to_string(),
+            )
+            .expect(1)
+            .create_async()
+            .await;
+        let wanted = |file_id, faces, clip| Wanted {
+            file_id,
+            key: Some(&key),
+            faces,
+            clip,
+        };
+        let keyless = |file_id| Wanted {
+            file_id,
+            key: None,
+            faces: true,
+            clip: true,
+        };
+        let files = [
+            wanted(1, true, true),
+            wanted(2, true, false),
+            wanted(3, false, true),
+            wanted(4, true, true),
+            wanted(5, true, true),
+            wanted(6, true, true),
+            wanted(7, true, true),
+            keyless(8),
+            keyless(9),
+            wanted(1, false, false),
+        ];
+
+        let hydrated = hydrate(&session, &store, &files).await.unwrap();
+
+        let summary: Vec<(i64, String)> = hydrated
+            .iter()
+            .map(|(file_id, outcome)| {
+                let kind = match outcome {
+                    Hydrated::Found {
+                        stored_faces,
+                        stored_clip,
+                        json,
+                    } => format!("found {stored_faces} {stored_clip} {}", json.is_some()),
+                    Hydrated::Absent => "absent".to_owned(),
+                    Hydrated::Unavailable => "unavailable".to_owned(),
+                    Hydrated::Unreadable(Error::Crypto(_)) => "unreadable".to_owned(),
+                    Hydrated::Unreadable(Error::MissingKey) => "keyless".to_owned(),
+                    Hydrated::Unreadable(error) => format!("unexpected {error}"),
+                };
+                (*file_id, kind)
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                (1, "found true true false".to_owned()),
+                (2, "found true false false".to_owned()),
+                (3, "found false false true".to_owned()),
+                (4, "found true false true".to_owned()),
+                (5, "absent".to_owned()),
+                (6, "unavailable".to_owned()),
+                (7, "unreadable".to_owned()),
+                (8, "keyless".to_owned()),
+                (9, "absent".to_owned()),
+            ]
+        );
+        let Hydrated::Found {
+            json: Some(json), ..
+        } = &hydrated[2].1
+        else {
+            unreachable!()
+        };
+        assert_eq!(json, old_clip.to_string().as_bytes());
+
+        let mut faces: Vec<i64> = store
+            .db()
+            .face_indexed_file_ids(FACE_ML_VERSION)
+            .unwrap()
+            .into_keys()
+            .collect();
+        faces.sort_unstable();
+        assert_eq!(faces, [1, 2, 4]);
+        let clips: Vec<i64> = store
+            .db()
+            .clip_indexed_file_with_version()
+            .unwrap()
+            .into_keys()
+            .collect();
+        assert_eq!(clips, [1]);
+        fetch.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn hydrate_asks_once_and_stores_nothing_when_the_fetch_fails() {
+        let mut server = Server::new_async().await;
+        let session = session(server.url());
+        let (_directory, store) = temporary_store();
+        let key = Key::generate();
+        let fetch = server
+            .mock("POST", "/files/data/fetch")
+            .with_status(500)
+            .expect(1)
+            .create_async()
+            .await;
+
+        assert!(hydrate(&session, &store, &[]).await.unwrap().is_empty());
+        let files = [Wanted {
+            file_id: 1,
+            key: Some(&key),
+            faces: true,
+            clip: true,
+        }];
+        let error = hydrate(&session, &store, &files).await.unwrap_err();
+
+        assert!(matches!(
+            error,
+            HydrateError::Download(Error::Http(error)) if error.status_code() == Some(500)
+        ));
+        assert!(
+            store
+                .db()
+                .face_indexed_file_ids(FACE_ML_VERSION)
+                .unwrap()
+                .is_empty()
+        );
+        fetch.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn fetch_asks_once_for_at_most_two_hundred_distinct_files() {
+        let mut server = Server::new_async().await;
+        let session = session(server.url());
         let distinct: Vec<i64> = (1..=FETCH_LIMIT as i64).collect();
         let full = server
             .mock("POST", "/files/data/fetch")

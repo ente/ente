@@ -48,10 +48,13 @@ class _MissingPhotos implements Exception {
   String toString() => "Some Rewind cards could not load their photos";
 }
 
+enum RewindVideoAudio { music, silent }
+
 class RewindVideoJob with WidgetsBindingObserver {
   RewindVideoJob(
     BuildContext context, {
     required this.pages,
+    required this.audio,
     this.reelOf = RewindReel.of,
     this.filePrefix = "ente-rewind-",
     this.directory,
@@ -82,6 +85,7 @@ class RewindVideoJob with WidgetsBindingObserver {
   static var _running = 0;
 
   final List<RewindPage> pages;
+  final RewindVideoAudio audio;
   final RewindReel Function(List<RewindPage> pages) reelOf;
   final String filePrefix;
   final Future<String> Function()? directory;
@@ -117,6 +121,7 @@ class RewindVideoJob with WidgetsBindingObserver {
   RewindReel? _reel;
   OffscreenWidgetTree? _tree;
   File? _file;
+  var _exportedAudio = RewindVideoAudio.silent;
 
   ValueListenable<RewindVideoProgress> get progress => _progress;
 
@@ -125,6 +130,8 @@ class RewindVideoJob with WidgetsBindingObserver {
   Future<File> get video => _video.future;
 
   File? get file => _file;
+
+  RewindVideoAudio get exportedAudio => _exportedAudio;
 
   bool get adoptable => _file == null && !_failed && !_cancellation.isCompleted;
 
@@ -191,17 +198,21 @@ class RewindVideoJob with WidgetsBindingObserver {
     try {
       if (_running == 1) await previews.pauseForExport();
       final music = await _unlessCancelled(_music());
-      if (music == null && !_foreground) {
+      if (music == null && audio == RewindVideoAudio.music && !_foreground) {
         _logger.info("Not pre-generating the Rewind video without its music");
         throw const _Cancelled();
       }
+      _exportedAudio = music == null
+          ? RewindVideoAudio.silent
+          : RewindVideoAudio.music;
       final reel = _reel = await _loadReel();
       final directory =
           await this.directory?.call() ??
           Configuration.instance.getTempDirectory();
       await _deleteOldVideos(directory);
       final output = File(
-        "$directory$filePrefix${DateTime.now().millisecondsSinceEpoch}.mp4",
+        "$directory$filePrefix${audio.name}-"
+        "${DateTime.now().millisecondsSinceEpoch}.mp4",
       );
       final duration = reel.videoDuration;
       var native = true;
@@ -457,6 +468,7 @@ class RewindVideoJob with WidgetsBindingObserver {
   }
 
   Future<File?> _music() async {
+    if (audio == RewindVideoAudio.silent) return null;
     try {
       final track = this.track ?? await _firstTrack();
       if (track == null) return null;
@@ -478,7 +490,9 @@ class RewindVideoJob with WidgetsBindingObserver {
   }
 
   Future<void> _deleteOldVideos(String directory) async {
-    final old = RegExp("^${RegExp.escape(filePrefix)}\\d+\\.mp4");
+    final old = RegExp(
+      "^${RegExp.escape(filePrefix)}(?:${audio.name}-)?\\d+\\.mp4",
+    );
     try {
       await for (final entry in Directory(directory).list()) {
         if (entry is File && old.hasMatch(entry.uri.pathSegments.last)) {

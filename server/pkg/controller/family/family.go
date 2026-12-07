@@ -59,7 +59,7 @@ func (c *Controller) FetchMembersForAdminID(ctx context.Context, familyAdminID i
 	if err != nil {
 		return ente.FamilyMemberResponse{}, err
 	}
-	var adminSubStorage, adminSubExpiryTime int64
+	var admin ente.UserUsageWithSubData
 	for i := 0; i < len(familyMembers); i++ {
 		member := &familyMembers[i]
 		if member.Status == ente.ACCEPTED || member.Status == ente.SELF {
@@ -72,8 +72,7 @@ func (c *Controller) FetchMembersForAdminID(ctx context.Context, familyAdminID i
 					member.Usage = userUsageData.StorageConsumed
 				}
 				if member.IsAdmin {
-					adminSubStorage = userUsageData.Storage
-					adminSubExpiryTime = userUsageData.ExpiryTime
+					admin = userUsageData
 				}
 			}
 		}
@@ -83,17 +82,18 @@ func (c *Controller) FetchMembersForAdminID(ctx context.Context, familyAdminID i
 		return ente.FamilyMemberResponse{}, err
 	}
 	adminUsableBonus := int64(0)
-	if adminSubExpiryTime < time.Microseconds() {
+	if admin.ExpiryTime < time.Microseconds() {
 		adminUsableBonus = bonus.GetUsableBonus(0)
 	} else {
-		adminUsableBonus = bonus.GetUsableBonus(adminSubStorage)
+		adminUsableBonus = bonus.GetUsableBonus(admin.Storage)
 	}
 
 	return ente.FamilyMemberResponse{
-		Members:    familyMembers,
-		Storage:    adminSubStorage,
-		ExpiryTime: adminSubExpiryTime,
-		AdminBonus: adminUsableBonus,
+		Members:         familyMembers,
+		Storage:         admin.Storage,
+		ExpiryTime:      admin.ExpiryTime,
+		PaymentProvider: admin.PaymentProvider,
+		AdminBonus:      adminUsableBonus,
 	}, nil
 }
 

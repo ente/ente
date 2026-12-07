@@ -375,8 +375,6 @@ fn locker_collections_files_and_trash_against_museum() -> TestResult {
                 TrashChange::Restored { file_ref, .. } if file_ref.file_id == file_id
             )));
 
-            // Trash the file in to_delete, delete the collection with keepFiles=false, and verify
-            // collections_diff keeps the deleted collection key so trash_pages decrypts its item.
             owner_session
                 .api
                 .post("/files/trash")

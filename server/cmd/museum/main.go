@@ -39,6 +39,7 @@ import (
 	cache2 "github.com/ente/museum/ente/cache"
 	"github.com/ente/museum/pkg/controller/discord"
 	discountCouponCtrl "github.com/ente/museum/pkg/controller/discountcoupon"
+	"github.com/ente/museum/pkg/controller/dynamiclists"
 	"github.com/ente/museum/pkg/controller/offer"
 	"github.com/ente/museum/pkg/controller/usercache"
 
@@ -60,6 +61,7 @@ import (
 	"github.com/ente/museum/pkg/controller/storagebonus"
 	"github.com/ente/museum/pkg/controller/user"
 	userEntityCtrl "github.com/ente/museum/pkg/controller/userentity"
+	"github.com/ente/museum/pkg/external/listmonk"
 	"github.com/ente/museum/pkg/external/postmark"
 	"github.com/ente/museum/pkg/middleware"
 	"github.com/ente/museum/pkg/repo"
@@ -114,7 +116,7 @@ func main() {
 
 	viper.SetDefault("apps.public-albums", "https://albums.ente.com")
 	viper.SetDefault("apps.embed-albums", "https://embed.ente.com")
-	viper.SetDefault("apps.photobook", "https://photobook.ente.com")
+	viper.SetDefault("apps.photobooks", "https://photobooks.ente.com")
 	viper.SetDefault("apps.custom-domain.cname", "my.ente.com")
 	viper.SetDefault("apps.public-locker", "https://share.ente.com")
 	viper.SetDefault("apps.public-paste", "https://paste.ente.com")
@@ -300,6 +302,27 @@ func main() {
 
 	pushController := controller.NewPushController(pushRepo, taskLockingRepo, hostName)
 	mailingListsController := controller.NewMailingListsController(discordController)
+	var dynamicListBindings map[int]string
+	if err := viper.UnmarshalKey("listmonk.dynamic-lists", &dynamicListBindings); err != nil {
+		log.Panic(err)
+	}
+	dynamicListsController, err := dynamiclists.NewController(
+		db,
+		lockController,
+		discordController,
+		hostName,
+		hashingKeyBytes,
+		listmonk.Credentials{
+			BaseURL:  viper.GetString("listmonk.server-url"),
+			Username: viper.GetString("listmonk.username"),
+			Password: viper.GetString("listmonk.password"),
+		},
+		viper.GetIntSlice("listmonk.list-ids"),
+		dynamicListBindings,
+	)
+	if err != nil {
+		log.Panic(err)
+	}
 
 	storageBonusCtrl := &storagebonus.Controller{
 		UserRepo:                    userRepo,
@@ -320,7 +343,6 @@ func main() {
 		objectRepo,
 		s3Config,
 	)
-	objectCopiesCleanupController := controller.NewObjectCopiesCleanupController(objectCopiesRepo)
 
 	usageController := &controller.UsageController{
 		UploadNotifier:    discordController,
@@ -1019,6 +1041,7 @@ func main() {
 		BillingRepo:            billingRepo,
 		BillingController:      billingController,
 		MailingListsController: mailingListsController,
+		DynamicListsController: dynamicListsController,
 		DiscordController:      discordController,
 		HashingKey:             hashingKeyBytes,
 		PasskeyController:      passkeyCtrl,
@@ -1026,9 +1049,9 @@ func main() {
 	}
 	adminAPI.POST("/mail", adminHandler.SendMail)
 	adminAPI.POST("/mail/subscribe", adminHandler.SubscribeMail)
-	adminAPI.POST("/mail/unsubscribe", adminHandler.UnsubscribeMail)
 	adminAPI.POST("/email-subscriptions/backfill-from-listmonk", adminHandler.BackfillEmailSubscriptionsFromListmonk)
 	adminAPI.GET("/listmonk/missing-subscribers/count", adminHandler.GetListmonkMissingSubscribersCount)
+	adminAPI.POST("/listmonk/dynamic-lists/sync", adminHandler.SyncDynamicLists)
 	adminAPI.GET("/users", adminHandler.GetUsers)
 	adminAPI.GET("/user", adminHandler.GetUser)
 	adminAPI.GET("/user/scheduled-deletions", adminHandler.GetScheduledDeletions)
@@ -1150,7 +1173,7 @@ func main() {
 	publicAPI.POST("/discount/claim", discountCouponHandler.ClaimCoupon)
 	adminAPI.POST("/discount/add-coupons", discountCouponHandler.AddCoupons)
 
-	setupAndStartBackgroundJobs(objectCleanupController, replicationController3, fileDataCtrl, contactController, spaceModule, objectCopiesCleanupController)
+	setupAndStartBackgroundJobs(objectCleanupController, replicationController3, fileDataCtrl, contactController, spaceModule)
 	time.AfterFunc(10*time.Minute, func() {
 		if err := remoteStoreRepository.MigrateCustomDomainCanonicalValues(context.Background()); err != nil {
 			log.WithError(err).Error("Failed to backfill custom domain canonical values")
@@ -1165,7 +1188,7 @@ func main() {
 	setupAndStartCrons(
 		userAuthRepo, collectionLinkRepo, fileLinkRepo, pasteRepo, twoFactorRepo, passkeysRepo, fileController, taskLockingRepo, emailNotificationCtrl,
 		trashController, pushController, objectController, dataCleanupController, storageBonusCtrl, emergencyCtrl,
-		embeddingController, healthCheckHandler, castDb, inactiveUserOrchestrator, spaceDripController)
+		embeddingController, healthCheckHandler, castDb, inactiveUserOrchestrator, spaceDripController, dynamicListsController)
 
 	primaryDBCollector := sqlstats.NewStatsCollector("prod_db", db)
 	latencySensitiveDBCollector := sqlstats.NewStatsCollector("latency_sensitive_db", latencySensitiveDB)
@@ -1344,7 +1367,6 @@ func setupAndStartBackgroundJobs(
 	fileDataCtrl *filedata.Controller,
 	contactController *contactCtrl.Controller,
 	spaceModule *spacecontroller.Module,
-	objectCopiesCleanupController *controller.ObjectCopiesCleanupController,
 ) {
 	isReplicationEnabled := viper.GetBool("replication.enabled")
 	if isReplicationEnabled {
@@ -1373,7 +1395,6 @@ func setupAndStartBackgroundJobs(
 	contactController.StartDataDeletion()
 	objectCleanupController.StartRemovingUnreportedObjects()
 	spaceModule.Cleanup.StartRemovingUnreportedObjects()
-	objectCopiesCleanupController.StartCleanup()
 }
 
 func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRepo *public.CollectionLinkRepo,
@@ -1390,7 +1411,8 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 	healthCheckHandler *api.HealthCheckHandler,
 	castDb castRepo.Repository,
 	inactiveUserOrchestrator *user.InactiveUserOrchestrator,
-	spaceDripController *spacecontroller.SpaceDripController) {
+	spaceDripController *spacecontroller.SpaceDripController,
+	dynamicListsController *dynamiclists.Controller) {
 	if viper.GetBool("jobs.cron.skip") {
 		log.Info("Skipping cron jobs")
 		return
@@ -1544,6 +1566,10 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 
 	schedule(c, "@every 24h", func() {
 		pushController.ClearExpiredTokens()
+	})
+
+	schedule(c, "0 2 * * *", func() {
+		dynamicListsController.SyncAllScheduled()
 	})
 
 	c.Start()

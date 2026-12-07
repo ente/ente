@@ -25,7 +25,7 @@ If something still looks wrong, email [support@ente.com](mailto:support@ente.com
 
 ### Can Ente see the metadata of my photos and videos? {#can-ente-see-metadata}
 
-No. Just like the photos and videos, all metadata (including exif creation time, location, description etc) is also end-to-end encrypted.
+No. Just like the photos and videos, all metadata (including file names, album names, exif creation time, location, description etc) is also end-to-end encrypted.
 
 ### How is my data encrypted? {#data-encryption}
 
@@ -39,15 +39,17 @@ These algorithms are implemented using [libsodium](https://libsodium.gitbook.io/
 
 ### Where is my data stored? {#data-storage-location}
 
-Your encrypted data is stored redundantly across multiple providers in the EU:
+Your data is stored in data centers in different countries in the EU. Your
+encrypted files are replicated to 2 providers, and our servers and database run
+with a third:
 
-- Amsterdam, Netherlands
-- Paris, France
-- Frankfurt, Germany
+- Amsterdam, Netherlands (object storage)
+- Frankfurt, Germany (object storage)
+- Paris, France (servers and database)
 
 We use a combination of object storage and distributed databases to ensure high availability and durability. Our [reliability document](https://ente.com/reliability) provides in-depth information about our storage infrastructure and data replication strategies.
 
-In short, we store 3 copies of your data, across 3 different providers, in 3 different countries. One of them is in an underground fall-out shelter in Paris.
+In short, we store 2 copies of your data, across 2 different providers, in 2 different countries.
 
 ### How does Ente's encryption compare to industry standards? {#encryption-comparison}
 
@@ -320,7 +322,7 @@ If you can't find the email, check your spam folder, or contact [support@ente.co
 
 - Your data is preserved with end-to-end encryption
 - Our open-source apps have been [externally audited](https://ente.com/blog/cryptography-audit/) by Cure53
-- We store 3 copies of your data across 3 different providers in 3 different EU countries
+- We store 2 copies of your data across 2 different providers in 2 different EU countries
 - Our [reliability documentation](https://ente.com/reliability) transparently details our data replication and disaster recovery plans
 
 **Long-term commitment**: We love what we do, have no reasons to be distracted by other ventures, and are committed to being as reliable as any service can be.

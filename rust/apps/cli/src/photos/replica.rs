@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result};
 use ente_core::{
@@ -16,6 +16,8 @@ use crate::core_db::{
     self, Db, OptionalExtension, Row, SqliteError, SqliteResult, params, params_from_iter,
     types::{Type, Value},
 };
+
+const FILE_KEY_LOOKUP_BATCH: usize = 500;
 
 pub const SCHEMA: &str = "
     CREATE TABLE photos_sync (id INTEGER PRIMARY KEY CHECK(id=1), cursor INTEGER NOT NULL);
@@ -198,6 +200,7 @@ pub struct AlbumEntry {
 
 pub struct Entry {
     pub id: i64,
+    pub owner_id: i64,
     pub name: Option<String>,
     pub file: Result<File>,
     pub album_ids: Vec<i64>,
@@ -442,6 +445,26 @@ impl<'a> Replica<'a> {
         limit: Option<i64>,
         read: impl FnOnce(&mut dyn Iterator<Item = SqliteResult<Entry>>) -> Result<T>,
     ) -> Result<T> {
+        self.select_files(album, selector, None, limit, read)
+    }
+
+    pub fn files_with_ids<T>(
+        &self,
+        album: Option<i64>,
+        ids: &HashSet<i64>,
+        read: impl FnOnce(&mut dyn Iterator<Item = SqliteResult<Entry>>) -> Result<T>,
+    ) -> Result<T> {
+        self.select_files(album, None, Some(ids), None, read)
+    }
+
+    fn select_files<T>(
+        &self,
+        album: Option<i64>,
+        selector: Option<&str>,
+        ids: Option<&HashSet<i64>>,
+        limit: Option<i64>,
+        read: impl FnOnce(&mut dyn Iterator<Item = SqliteResult<Entry>>) -> Result<T>,
+    ) -> Result<T> {
         let mut sql = "SELECT record,(SELECT json_group_array(collection_id ORDER BY collection_id) FROM photos_files m WHERE m.id=f.id".to_owned();
         let mut parameters = Vec::new();
         if let Some(album) = album {
@@ -458,6 +481,10 @@ impl<'a> Replica<'a> {
             sql.push_str(" AND (id=? OR name=?)");
             parameters.extend([canonical_id(selector), Value::Text(selector.into())]);
         }
+        if let Some(ids) = ids {
+            sql.push_str(" AND id IN (SELECT value FROM json_each(?))");
+            parameters.push(Value::Text(serde_json::to_string(ids)?));
+        }
         sql.push_str(" ORDER BY id");
         if let Some(limit) = limit {
             sql.push_str(" LIMIT ?");
@@ -469,6 +496,7 @@ impl<'a> Replica<'a> {
                 let record: FileRecord = read_json(row, 0)?;
                 Ok(Entry {
                     id: record.remote.id,
+                    owner_id: record.remote.owner_id,
                     name: row.get(2)?,
                     file: record.file(self.user_id),
                     album_ids: read_json(row, 1)?,
@@ -487,6 +515,31 @@ impl<'a> Replica<'a> {
                 .query_map([album], |row| row.get(0))?
                 .collect::<SqliteResult<_>>()?)
         })
+    }
+
+    pub fn file_keys(&self, ids: &HashSet<i64>) -> Result<HashMap<i64, Key>> {
+        let ids: Vec<i64> = ids.iter().copied().collect();
+        let rows: Vec<(i64, String)> = self.db.read(|db| {
+            let mut rows = Vec::new();
+            for chunk in ids.chunks(FILE_KEY_LOOKUP_BATCH) {
+                let mut statement = db.prepare(&format!(
+                    "SELECT DISTINCT id,json_extract(record,'$.key') FROM photos_files
+                     WHERE id IN ({}) AND json_extract(record,'$.key') IS NOT NULL",
+                    vec!["?"; chunk.len()].join(",")
+                ))?;
+                rows.extend(
+                    statement
+                        .query_map(params_from_iter(chunk), |row| {
+                            Ok((row.get(0)?, row.get(1)?))
+                        })?
+                        .collect::<SqliteResult<Vec<_>>>()?,
+                );
+            }
+            Ok(rows)
+        })?;
+        rows.into_iter()
+            .map(|(id, key)| Ok((id, Key::try_from_slice(&b64::decode(&key)?)?)))
+            .collect()
     }
 
     pub fn files_synced_to(&self, id: i64) -> core_db::Result<Option<i64>> {

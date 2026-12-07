@@ -21,9 +21,11 @@ import (
 	"github.com/ente/museum/pkg/repo/passkey"
 	"github.com/ente/museum/pkg/utils/byteMarshaller"
 	"github.com/ente/museum/pkg/utils/crypto"
+	"github.com/gin-contrib/requestid"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/patrickmn/go-cache"
+	"github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/nacl/box"
@@ -68,6 +70,7 @@ func newPasskeyEnrollmentTest(t *testing.T) *passkeyEnrollmentTest {
 	am := &middleware.AuthMiddleware{UserAuthRepo: c.UserAuthRepo, UserController: c, Cache: cache.New(time.Minute, time.Minute)}
 	gin.SetMode(gin.TestMode)
 	f.router = gin.New()
+	f.router.Use(requestid.New())
 	f.router.POST("/users/verify-email", f.handler.VerifyEmail)
 	f.router.GET("/users/accounts-token", am.TokenAuthMiddleware(nil), f.handler.GetAccountsToken)
 	protected := f.router.Group("/", am.TokenAuthMiddleware(jwt.ACCOUNTS.Ptr()))
@@ -127,8 +130,6 @@ func (f *passkeyEnrollmentTest) login(a *passkeyTestAccount) ente.EmailAuthoriza
 	f.t.Helper()
 	hash, err := crypto.GetHash(a.email, testutil.HashingKey())
 	require.NoError(f.t, err)
-	// Deliver a test-owned code directly; the HTTP handler performs real primary
-	// verification, consumes the code, and chooses the next authentication step.
 	require.NoError(f.t, f.handler.UserController.UserAuthRepo.AddOTT(hash, ente.Photos, "123456", time.Now().Add(time.Minute).UnixMicro()))
 	var result ente.EmailAuthorizationResponse
 	passkeyTestDecode(f.t, f.send("POST", "/users/verify-email", "", ente.EmailVerificationRequest{Email: a.email, OTT: "123456"}), &result)
@@ -239,7 +240,7 @@ func TestPasskeyEnrollmentPersistence(t *testing.T) {
 	require.Equal(t, http.StatusOK, f.register(seed, credential).Code)
 
 	_, session := f.begin(a)
-	require.NotEqual(t, http.StatusOK, f.finish(a, credential, "wrong-challenge", session).Code)
+	require.Equal(t, http.StatusBadRequest, f.finish(a, credential, "wrong-challenge", session).Code)
 	f.counts(a, 0, 0)
 
 	result := f.register(a, credential)
@@ -262,8 +263,6 @@ func TestPasskeyEnrollmentPersistence(t *testing.T) {
 func TestPasskeyEnrollmentExistingOrphans(t *testing.T) {
 	f := newPasskeyEnrollmentTest(t)
 	a := f.account("orphans@example.com")
-	// Even enough old incomplete records to reach the enrollment limit must not
-	// select a factor or prevent a new, usable enrollment.
 	for i := 0; i < ente.MaxPasskeys; i++ {
 		_, err := f.db.Exec(`INSERT INTO passkeys(id,user_id,friendly_name) VALUES($1,$2,'old incomplete enrollment')`, uuid.New(), a.id)
 		require.NoError(t, err)
@@ -275,4 +274,62 @@ func TestPasskeyEnrollmentExistingOrphans(t *testing.T) {
 	f.counts(a, ente.MaxPasskeys+1, 1)
 	f.factors(a, 1)
 	f.authenticate(a, credential)
+}
+
+func TestPasskeyRegistrationErrorStatusCodes(t *testing.T) {
+	f := newPasskeyEnrollmentTest(t)
+	a := f.account("reg-errors@example.com")
+
+	var logBuf bytes.Buffer
+	origOut := logrus.StandardLogger().Out
+	logrus.SetOutput(&logBuf)
+	t.Cleanup(func() {
+		logrus.SetOutput(origOut)
+	})
+
+	challenge, session := f.begin(a)
+	req, err := passkeyTestRegistration(challenge, []byte("wrong-origin-cred"), "https://ente.com", passkeyTestRPID, 5)
+	require.NoError(t, err)
+	req.Header.Set("X-Request-ID", "test-origin-req-id")
+	logBuf.Reset()
+	resp := f.sendRequest("POST", "/passkeys/registration/finish?friendlyName=test&sessionID="+session, a.accountsToken, req)
+	require.Equal(t, http.StatusBadRequest, resp.Code, resp.Body.String())
+	require.Contains(t, logBuf.String(), "https://ente.com")
+	require.Contains(t, logBuf.String(), "req_id=test-origin-req-id")
+	require.NotContains(t, resp.Body.String(), "https://ente.com")
+	f.counts(a, 0, 0)
+
+	challenge, session = f.begin(a)
+	logBuf.Reset()
+	resp = f.finish(a, []byte("wrong-challenge-cred"), "wrong-challenge", session)
+	require.Equal(t, http.StatusBadRequest, resp.Code, resp.Body.String())
+	require.Contains(t, logBuf.String(), "level=warning")
+	require.Contains(t, logBuf.String(), "type=verification_error")
+	require.Contains(t, logBuf.String(), "Error validating challenge")
+	require.NotContains(t, logBuf.String(), challenge)
+	require.NotContains(t, logBuf.String(), "dev_info")
+	f.counts(a, 0, 0)
+
+	_, session = f.begin(a)
+	malformedReq := httptest.NewRequest(http.MethodPost, "/passkeys/registration/finish", bytes.NewReader([]byte(`{"id":"not-valid"}`)))
+	resp = f.sendRequest("POST", "/passkeys/registration/finish?friendlyName=test&sessionID="+session, a.accountsToken, malformedReq)
+	require.Equal(t, http.StatusBadRequest, resp.Code, resp.Body.String())
+	f.counts(a, 0, 0)
+
+	challenge, session = f.begin(a)
+	_, err = f.db.Exec(`UPDATE webauthn_sessions SET expires_at = $1 WHERE id = $2`, time.Now().Add(-time.Minute).UnixMicro(), session)
+	require.NoError(t, err)
+	resp = f.finish(a, []byte("expired-cred"), challenge, session)
+	require.Equal(t, http.StatusGone, resp.Code, resp.Body.String())
+	f.counts(a, 0, 0)
+
+	other := f.account("other@example.com")
+	challenge, session = f.begin(other)
+	logBuf.Reset()
+	resp = f.finish(a, []byte("wrong-user-cred"), challenge, session)
+	require.Equal(t, http.StatusForbidden, resp.Code, resp.Body.String())
+	require.Contains(t, logBuf.String(), "level=warning")
+	require.NotContains(t, logBuf.String(), "level=error")
+	f.counts(a, 0, 0)
+	f.counts(other, 0, 0)
 }

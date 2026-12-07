@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeSMTPServer offers STARTTLS but rejects it, and records the commands it receives.
 type fakeSMTPServer struct {
 	listener net.Listener
 	mu       sync.Mutex

@@ -11,22 +11,19 @@ enum WatchPhase {
   ambiguous,
 }
 
+enum WatchDevice { unsupported, none, missing, ready }
+
 class WatchState {
   const WatchState({
     this.phase = WatchPhase.unavailable,
+    this.device = WatchDevice.none,
     this.enrollmentID,
     this.requestID,
     this.vaultEpoch,
   });
 
-  factory WatchState.fromMap(Map<Object?, Object?> value) => WatchState(
-    phase: WatchPhase.values.byName(value['phase']! as String),
-    enrollmentID: value['enrollmentID'] as String?,
-    requestID: value['requestID'] as String?,
-    vaultEpoch: value['vaultEpoch'] as String?,
-  );
-
   final WatchPhase phase;
+  final WatchDevice device;
   final String? enrollmentID;
   final String? requestID;
   final String? vaultEpoch;

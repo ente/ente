@@ -14,10 +14,88 @@ pub(super) struct Located<'p> {
 }
 
 #[derive(Debug)]
+struct LocationSum {
+    count: usize,
+    latitude: f64,
+    longitude: f64,
+    longitude_sin: f64,
+    longitude_cos: f64,
+    min_longitude: f64,
+    max_longitude: f64,
+}
+
+impl Default for LocationSum {
+    fn default() -> Self {
+        Self {
+            count: 0,
+            latitude: 0.0,
+            longitude: 0.0,
+            longitude_sin: 0.0,
+            longitude_cos: 0.0,
+            min_longitude: f64::INFINITY,
+            max_longitude: f64::NEG_INFINITY,
+        }
+    }
+}
+
+impl LocationSum {
+    fn new(location: Coordinate) -> Self {
+        let longitude = location.longitude;
+        let (longitude_sin, longitude_cos) = longitude.to_radians().sin_cos();
+        Self {
+            count: 1,
+            latitude: location.latitude,
+            longitude,
+            longitude_sin,
+            longitude_cos,
+            min_longitude: longitude,
+            max_longitude: longitude,
+        }
+    }
+
+    fn add(&mut self, location: Coordinate) {
+        self.absorb(Self::new(location));
+    }
+
+    fn absorb(&mut self, other: LocationSum) {
+        self.count += other.count;
+        self.latitude += other.latitude;
+        self.longitude += other.longitude;
+        self.longitude_sin += other.longitude_sin;
+        self.longitude_cos += other.longitude_cos;
+        self.min_longitude = self.min_longitude.min(other.min_longitude);
+        self.max_longitude = self.max_longitude.max(other.max_longitude);
+    }
+
+    fn spans_more_than_half_a_turn(&self) -> bool {
+        self.max_longitude - self.min_longitude > 180.0
+    }
+
+    fn mean(&self) -> Coordinate {
+        let count = self.count as f64;
+        let longitude = if self.spans_more_than_half_a_turn() {
+            self.longitude_sin.atan2(self.longitude_cos).to_degrees()
+        } else {
+            self.longitude / count
+        };
+        Coordinate::new(self.latitude / count, longitude)
+    }
+}
+
+pub(super) fn is_within_radius_km(
+    location: Coordinate,
+    center: Coordinate,
+    radius_km: f64,
+) -> bool {
+    let turns = ((center.longitude - location.longitude) / 360.0).round();
+    Coordinate::new(location.latitude, location.longitude + turns * 360.0)
+        .is_within_radius_km(center, radius_km)
+}
+
+#[derive(Debug)]
 pub(super) struct Cluster<'p> {
     pub(super) members: Vec<Located<'p>>,
-    latitude_sum: f64,
-    longitude_sum: f64,
+    location_sum: LocationSum,
     pub(super) center: Coordinate,
 }
 
@@ -25,8 +103,7 @@ impl<'p> Cluster<'p> {
     fn new(member: Located<'p>) -> Self {
         Self {
             members: vec![member],
-            latitude_sum: member.location.latitude,
-            longitude_sum: member.location.longitude,
+            location_sum: LocationSum::new(member.location),
             center: member.location,
         }
     }
@@ -34,8 +111,7 @@ impl<'p> Cluster<'p> {
     pub(super) fn from_members(members: Vec<Located<'p>>) -> Self {
         let mut cluster = Self {
             members: Vec::new(),
-            latitude_sum: 0.0,
-            longitude_sum: 0.0,
+            location_sum: LocationSum::default(),
             center: Coordinate::new(0.0, 0.0),
         };
         for member in members {
@@ -46,15 +122,13 @@ impl<'p> Cluster<'p> {
 
     fn add(&mut self, member: Located<'p>) {
         self.members.push(member);
-        self.latitude_sum += member.location.latitude;
-        self.longitude_sum += member.location.longitude;
+        self.location_sum.add(member.location);
         self.recenter();
     }
 
     pub(super) fn absorb(&mut self, other: Cluster<'p>) {
         self.members.extend(other.members);
-        self.latitude_sum += other.latitude_sum;
-        self.longitude_sum += other.longitude_sum;
+        self.location_sum.absorb(other.location_sum);
         self.recenter();
     }
 
@@ -75,8 +149,7 @@ impl<'p> Cluster<'p> {
     }
 
     fn recenter(&mut self) {
-        let count = self.members.len() as f64;
-        self.center = Coordinate::new(self.latitude_sum / count, self.longitude_sum / count);
+        self.center = self.location_sum.mean();
     }
 }
 
@@ -95,9 +168,7 @@ pub(super) fn cluster_by_location<'p>(
     let mut grid = Grid::for_ellipses(radius_km);
     for member in members {
         let nearby = grid.first_near(member.location, |&id| {
-            member
-                .location
-                .is_within_radius_km(clusters[id].center, radius_km)
+            is_within_radius_km(member.location, clusters[id].center, radius_km)
         });
         match nearby {
             Some(id) => {
@@ -241,17 +312,11 @@ impl Grid {
 }
 
 pub(super) fn mean_location(members: &[Located]) -> Coordinate {
-    let (latitude_sum, longitude_sum) =
-        members
-            .iter()
-            .fold((0.0, 0.0), |(latitude, longitude), member| {
-                (
-                    latitude + member.location.latitude,
-                    longitude + member.location.longitude,
-                )
-            });
-    let count = members.len() as f64;
-    Coordinate::new(latitude_sum / count, longitude_sum / count)
+    let mut location_sum = LocationSum::default();
+    for member in members {
+        location_sum.add(member.location);
+    }
+    location_sum.mean()
 }
 
 pub(super) fn two_decimals(value: f64) -> String {
@@ -270,7 +335,8 @@ mod tests {
     use ente_location::Coordinate;
 
     use super::{
-        Cluster, Located, cluster_by_location, located, merge_nearby_clusters, two_decimals,
+        Cluster, Located, cluster_by_location, is_within_radius_km, located, mean_location,
+        merge_nearby_clusters, two_decimals,
     };
     use crate::memories::calendar::LocalDate;
     use crate::memories::photo::Photo;
@@ -320,11 +386,10 @@ mod tests {
     fn linear_clusters<'p>(members: &[Located<'p>], radius_km: f64) -> Vec<Cluster<'p>> {
         let mut clusters: Vec<Cluster> = Vec::new();
         for &member in members {
-            match clusters.iter_mut().find(|cluster| {
-                member
-                    .location
-                    .is_within_radius_km(cluster.center, radius_km)
-            }) {
+            match clusters
+                .iter_mut()
+                .find(|cluster| is_within_radius_km(member.location, cluster.center, radius_km))
+            {
                 Some(cluster) => cluster.add(member),
                 None => clusters.push(Cluster::new(member)),
             }
@@ -407,10 +472,63 @@ mod tests {
     }
 
     #[test]
-    fn merging_reaches_across_the_antimeridian_and_the_poles() {
+    fn clustering_joins_photos_on_both_sides_of_the_antimeridian() {
         let photos = [
             photo(1, Coordinate::new(-16.5, 179.9999)),
             photo(2, Coordinate::new(-16.5, -179.9999)),
+            photo(3, Coordinate::new(-16.5, 179.9998)),
+        ];
+
+        let clusters = cluster_by_location(located(&photos), 0.6);
+
+        let members: Vec<Vec<i64>> = clusters.iter().map(member_ids).collect();
+        assert_eq!(members, [vec![1, 2, 3]]);
+        assert!(
+            clusters[0]
+                .center
+                .distance_km(Coordinate::new(-16.5, 180.0))
+                < 0.01
+        );
+    }
+
+    #[test]
+    fn mean_locations_keep_the_plain_average_away_from_the_antimeridian() {
+        for (longitudes, expected) in [
+            (vec![-159.375], -159.375),
+            (vec![0.1240234375, 0.1259765625], 0.125),
+        ] {
+            let photos: Vec<Photo> = (0..24)
+                .map(|id| {
+                    let longitude = longitudes[id as usize % longitudes.len()];
+                    photo(id, Coordinate::new(10.0, longitude))
+                })
+                .collect();
+
+            assert_eq!(mean_location(&located(&photos)).longitude, expected);
+        }
+    }
+
+    #[test]
+    fn mean_locations_center_photos_on_both_sides_of_the_antimeridian() {
+        for (west, east, expected) in [(179.99, -179.98, -179.995), (179.98, -179.99, 179.995)] {
+            let photos: Vec<Photo> = (0..24)
+                .map(|id| {
+                    let longitude = if id % 2 == 0 { west } else { east };
+                    photo(id, Coordinate::new(-16.8, longitude))
+                })
+                .collect();
+
+            let longitude = mean_location(&located(&photos)).longitude;
+
+            assert!((longitude - expected).abs() < 1e-9, "{longitude}");
+        }
+    }
+
+    #[test]
+    fn merging_reaches_across_the_antimeridian_and_the_poles() {
+        let photos = [
+            photo(1, Coordinate::new(-16.5, 179.995)),
+            photo(2, Coordinate::new(-16.5, -179.995)),
             photo(3, Coordinate::new(89.995, 0.0)),
             photo(4, Coordinate::new(89.995, 120.0)),
             photo(5, Coordinate::new(89.995, -120.0)),
@@ -422,6 +540,7 @@ mod tests {
 
         let members: Vec<Vec<i64>> = merged.iter().map(member_ids).collect();
         assert_eq!(members, [vec![1, 2], vec![3, 4, 5]]);
+        assert!(merged[0].center.distance_km(Coordinate::new(-16.5, 180.0)) < 0.01);
     }
 
     #[test]

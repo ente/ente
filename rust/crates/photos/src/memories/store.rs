@@ -98,13 +98,20 @@ fn face_counts_and_weights(
 ) -> Result<(HashMap<i64, u32>, HashMap<i64, u32>)> {
     let mut face_counts = HashMap::new();
     let mut face_weights = HashMap::new();
-    db.for_each_face_id(|file_id, face_id| {
+    db.for_each_face_id_and_score(|file_id, face_id, score| {
+        if score < 0.0 {
+            return;
+        }
+        let count = face_counts.entry(file_id).or_insert(0);
+        if score == 0.0 {
+            return;
+        }
+        *count += 1;
         let weight = if named_face_ids.contains(&face_id) {
             NAMED_FACE_WEIGHT
         } else {
             OTHER_FACE_WEIGHT
         };
-        *face_counts.entry(file_id).or_insert(0) += 1;
         *face_weights.entry(file_id).or_insert(0) += weight;
     })?;
     Ok((face_counts, face_weights))
@@ -140,8 +147,11 @@ fn unnamed_clusters(db: &MlDb, request: &MemoriesRequest) -> Result<Vec<UnnamedC
 mod tests {
     use std::collections::{HashMap, HashSet};
 
-    use super::load_ml_inputs;
-    use crate::memories::{MemoriesRequest, MemoryPerson, UnnamedCluster};
+    use super::{compute_smart_memories_from_store, load_ml_inputs};
+    use crate::memories::tests::{file, micros};
+    use crate::memories::{
+        MemoriesRequest, MemoryKind, MemoryPerson, Period, TimeMemory, UnnamedCluster,
+    };
     use crate::ml_db::{CLIP_EMBEDDING_DIMENSIONS, ClipEmbedding, FaceRow};
     use crate::ml_store::{CLUSTER_CENTROID_DIMENSIONS, Error, FillState, Index, MlStore};
 
@@ -157,6 +167,14 @@ mod tests {
             image_height: 100,
             image_width: 100,
             ml_version: 1,
+        }
+    }
+
+    fn face_marker(file_id: i64, score: f64) -> FaceRow {
+        FaceRow {
+            score,
+            embedding: Vec::new(),
+            ..face(&format!("{file_id}_0_0_0_0"))
         }
     }
 
@@ -202,6 +220,15 @@ mod tests {
     #[test]
     fn inputs_count_faces_weight_named_people_and_skip_assigned_clusters() {
         let (_directory, store) = library();
+        store
+            .db()
+            .bulk_insert_faces(&[
+                face_marker(1, 0.0),
+                face_marker(2, -1.0),
+                face_marker(7, 0.0),
+                face_marker(8, -1.0),
+            ])
+            .unwrap();
         let request = MemoriesRequest {
             people: vec![person("alice")],
             people_hidden_from_memories: vec!["bob".to_string()],
@@ -218,7 +245,7 @@ mod tests {
         );
         assert_eq!(
             inputs.people.face_counts,
-            HashMap::from([(1, 2), (2, 1), (3, 1), (4, 1), (5, 1)])
+            HashMap::from([(1, 2), (2, 1), (3, 1), (4, 1), (5, 1), (7, 0)])
         );
         assert_eq!(
             inputs.people.person_file_ids,
@@ -232,6 +259,52 @@ mod tests {
                 file_ids: HashSet::from([1, 4]),
             }]
         );
+    }
+
+    #[test]
+    fn face_analysis_markers_do_not_change_time_memory_selection() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
+        let request = MemoriesRequest {
+            files: vec![
+                file(1, "2023-10-30T08:00:00"),
+                file(2, "2023-10-30T08:01:00"),
+                file(3, "2023-10-30T10:00:00"),
+                file(4, "2023-10-30T11:00:00"),
+                file(5, "2023-10-30T12:00:00"),
+                file(6, "2023-10-30T13:00:00"),
+                file(7, "2023-10-30T14:00:00"),
+                file(8, "2023-10-30T15:00:00"),
+                file(9, "2023-10-30T16:00:00"),
+                file(10, "2023-10-30T17:00:00"),
+                file(11, "2023-10-30T18:00:00"),
+            ],
+            ..MemoriesRequest::default()
+        };
+        let period = Period {
+            now: micros("2026-10-30T09:00:00"),
+            utc_offset_seconds: 0,
+        };
+        let selected = || {
+            compute_smart_memories_from_store(&request, &[period], Some(&store), None)
+                .unwrap()
+                .periods
+                .remove(0)
+                .into_iter()
+                .find(|story| matches!(story.kind, MemoryKind::Time(TimeMemory::Day { .. })))
+                .unwrap()
+                .file_ids
+        };
+        let baseline = selected();
+        assert!(baseline.contains(&1) && !baseline.contains(&2));
+
+        for score in [0.0, -1.0] {
+            store
+                .db()
+                .bulk_insert_faces(&[face_marker(2, score)])
+                .unwrap();
+            assert_eq!(selected(), baseline);
+        }
     }
 
     #[test]

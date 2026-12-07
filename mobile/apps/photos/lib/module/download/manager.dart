@@ -35,6 +35,20 @@ class DownloadManager {
     return _streams[fileId]!.stream;
   }
 
+  Future<T> observeDownload<T>(
+    int fileId,
+    void Function(DownloadTask) onProgress,
+    Future<T> Function() action,
+  ) async {
+    final subscription = watchDownload(fileId).listen(onProgress);
+    try {
+      return await action();
+    } finally {
+      await subscription.cancel();
+      if (!_completers.containsKey(fileId)) _closeUnusedStream(fileId);
+    }
+  }
+
   bool enableResumableDownload(int? size) {
     if (size == null) return false;
     //todo: Use FileUrlType.direct instead of FileUrlType.directDownload
@@ -74,6 +88,9 @@ class DownloadManager {
         );
         _updateTask(updatedTask);
         final result = DownloadResult(updatedTask, false);
+        if (identical(_completers[fileId], completer)) {
+          _completers.remove(fileId);
+        }
         completer.complete(result);
         return result;
       } else {
@@ -81,6 +98,9 @@ class DownloadManager {
           'Download already completed for ${task.filename} (${task.bytesDownloaded}/${task.totalBytes} bytes)',
         );
         final result = DownloadResult(task, true);
+        if (identical(_completers[fileId], completer)) {
+          _completers.remove(fileId);
+        }
         completer.complete(result);
         return result;
       }
@@ -428,11 +448,14 @@ class DownloadManager {
   void _cleanup(int fileId) {
     _completers.remove(fileId);
     _cancelTokens.remove(fileId);
+    _closeUnusedStream(fileId);
+  }
 
+  void _closeUnusedStream(int fileId) {
     final stream = _streams[fileId];
     if (stream != null && !stream.hasListener) {
-      stream.close();
       _streams.remove(fileId);
+      unawaited(stream.close());
     }
   }
 

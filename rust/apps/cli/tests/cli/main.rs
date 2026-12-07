@@ -1083,6 +1083,7 @@ impl TestHome {
         let mut command = Command::new(cli_binary());
         command
             .env_clear()
+            .env("TZ", "UTC")
             .env("ENTE_CLI_HOME", self.dir.path())
             .env("ENTE_CLI_VAULT_KEY", b64::encode(self.key.as_bytes()))
             .args(args)
@@ -1185,6 +1186,8 @@ mod admin_museum;
 
 mod auth;
 
+mod discover;
+
 mod export_process;
 
 mod export_sources;
@@ -1200,6 +1203,8 @@ mod files;
 
 mod duplicates;
 
+mod ml_export;
+
 #[cfg(feature = "museum")]
 mod mail;
 
@@ -1209,3 +1214,7 @@ mod museum;
 mod paste;
 
 mod people;
+
+mod rewind;
+
+mod similar;

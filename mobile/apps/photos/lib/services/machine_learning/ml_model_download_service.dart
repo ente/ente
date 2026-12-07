@@ -42,6 +42,19 @@ class MLModelDownloadService {
         (onlyIndexingModels || _areNonIndexingModelsDownloaded);
   }
 
+  Future<rust_ml.MlModelReadiness> _readModelReadinessFromDisk() async {
+    return rust_ml.mlModelReadiness(
+      assetsDir: await getAssetsDirectory(),
+      runPets: _shouldDownloadPetModels,
+    );
+  }
+
+  Future<void> syncDownloadStateFromDisk() async {
+    final readiness = await _readModelReadinessFromDisk();
+    _areIndexingModelsDownloaded = readiness.indexing;
+    _areNonIndexingModelsDownloaded = readiness.clipText;
+  }
+
   void invalidateModelDownloadCache({bool includeNonIndexingModels = false}) {
     _areIndexingModelsDownloaded = false;
     if (includeNonIndexingModels) {
@@ -65,10 +78,14 @@ class MLModelDownloadService {
   Future<void> ensureModelsDownloaded({
     required bool onlyIndexingModels,
   }) async {
-    return _downloadModelLock.synchronized(() async {
-      if (areModelsDownloaded(onlyIndexingModels: onlyIndexingModels)) {
+    if (onlyIndexingModels) {
+      final readiness = await _readModelReadinessFromDisk();
+      if (readiness.indexing) {
+        _areIndexingModelsDownloaded = true;
         return;
       }
+    }
+    return _downloadModelLock.synchronized(() async {
       if (!hasGrantedMLConsent) {
         _logger.info("Skipping ML model download because ML consent is off");
         await _cancelModelDownloadRetry();
@@ -79,6 +96,11 @@ class MLModelDownloadService {
           "Skipping ML model download because local indexing is disabled",
         );
         await _cancelModelDownloadRetry();
+        return;
+      }
+      await syncDownloadStateFromDisk();
+      if (areModelsDownloaded(onlyIndexingModels: onlyIndexingModels)) {
+        await _cancelModelDownloadRetryIfComplete();
         return;
       }
       final goodInternet = isLocalGalleryMode || await canUseHighBandwidth();
@@ -102,10 +124,9 @@ class MLModelDownloadService {
       try {
         await for (final update in rust_ml.preloadMlModels(
           assetsDir: await getAssetsDirectory(),
-          runFaces: downloadIndexing,
-          runClip: downloadIndexing,
-          runPets: downloadIndexing && _shouldDownloadPetModels,
-          includeClipText: downloadText,
+          indexing: downloadIndexing,
+          clipText: downloadText,
+          runPets: _shouldDownloadPetModels,
         )) {
           switch (update) {
             case rust_ml.ModelDownloadEvent_Progress():

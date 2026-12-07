@@ -6,7 +6,7 @@ Nous avons des applications sur Android, iOS, Web et Ordinateur, et vos photos s
 
 ente vous permet également de partager vos albums avec vos proches, même s'ils ne sont pas sur ente. Vous pouvez partager des liens visibles publiquement, où ils peuvent voir votre album et collaborer en y ajoutant des photos, même sans compte ou application.
 
-Vos données chiffrées sont répliqué à 3 endroits différents, dont un abri antiatomique à Paris. Nous prenons la postérité au sérieux et facilitons la conservation de vos souvenirs.
+Vos données chiffrées sont répliquées chez 2 fournisseurs différents, dans 2 pays différents. Nous prenons la postérité au sérieux et facilitons la conservation de vos souvenirs.
 
 Nous sommes là pour faire l'application photo la plus sûre de tous les temps, rejoignez-nous !
 

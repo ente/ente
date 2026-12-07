@@ -1,3 +1,4 @@
+import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:photos/services/free_space/deletion_batch_runner.dart";
 
@@ -145,5 +146,108 @@ void main() {
     );
 
     expect(candidates, {"folder-file"});
+  });
+
+  group("executeDeletionBatchesWithOutcome & LocalMediaMutationResult", () {
+    test(
+      "checkpoints both affected and missing IDs with full access",
+      () async {
+        final checkpoints = <Set<String>>[];
+
+        final result = await executeDeletionBatchesWithOutcome(
+          localIDs: ["1", "2", "3", "4"],
+          batchSize: 2,
+          deleteBatch: (ids) async {
+            final mutation = ids.first == "1"
+                ? LocalMediaMutationResult(
+                    status: LocalMediaMutationStatus.completed,
+                    affectedIDs: ["1"],
+                    missingIDs: ["2"],
+                  )
+                : LocalMediaMutationResult(
+                    status: LocalMediaMutationStatus.completed,
+                    affectedIDs: const [],
+                    missingIDs: ["3", "4"],
+                  );
+            return deletionOutcomeFromLocalMediaMutation(
+              result: mutation,
+              canCheckpointMissingIDs: true,
+            );
+          },
+          checkpoint: (ids) async => checkpoints.add(Set.of(ids)),
+        );
+
+        expect(result.status, LocalDeletionStatus.completed);
+        expect(result.deletedIDs, {"1", "2", "3", "4"});
+        expect(checkpoints, [
+          {"1", "2"},
+          {"3", "4"},
+        ]);
+      },
+    );
+
+    test(
+      "does not checkpoint missing IDs under limited access and stops",
+      () async {
+        final attemptedBatches = <List<String>>[];
+        final checkpoints = <Set<String>>[];
+
+        final result = await executeDeletionBatchesWithOutcome(
+          localIDs: ["1", "2", "3", "4"],
+          batchSize: 2,
+          deleteBatch: (ids) async {
+            attemptedBatches.add(List.of(ids));
+            return deletionOutcomeFromLocalMediaMutation(
+              result: LocalMediaMutationResult(
+                status: LocalMediaMutationStatus.completed,
+                affectedIDs: ["1"],
+                missingIDs: ["2"],
+              ),
+              canCheckpointMissingIDs: false,
+            );
+          },
+          checkpoint: (ids) async => checkpoints.add(Set.of(ids)),
+        );
+
+        expect(result.status, LocalDeletionStatus.failed);
+        expect(result.shouldTryNextFallback, isFalse);
+        expect(result.deletedIDs, {"1"});
+        expect(checkpoints, [
+          {"1"},
+        ]);
+        expect(attemptedBatches, [
+          ["1", "2"],
+        ]);
+      },
+    );
+
+    test("stops as cancelled without checkpointing missing IDs", () async {
+      final attemptedBatches = <List<String>>[];
+      final checkpoints = <Set<String>>[];
+
+      final result = await executeDeletionBatchesWithOutcome(
+        localIDs: ["1", "2", "3"],
+        batchSize: 2,
+        deleteBatch: (ids) async {
+          attemptedBatches.add(List.of(ids));
+          return deletionOutcomeFromLocalMediaMutation(
+            result: LocalMediaMutationResult(
+              status: LocalMediaMutationStatus.cancelled,
+              affectedIDs: const [],
+              missingIDs: ["2"],
+            ),
+            canCheckpointMissingIDs: true,
+          );
+        },
+        checkpoint: (ids) async => checkpoints.add(Set.of(ids)),
+      );
+
+      expect(result.status, LocalDeletionStatus.cancelled);
+      expect(result.deletedIDs, isEmpty);
+      expect(checkpoints, isEmpty);
+      expect(attemptedBatches, [
+        ["1", "2"],
+      ]);
+    });
   });
 }

@@ -257,7 +257,6 @@
   "backupPasswordCleared": "رمزعبور برای نسخهٔ پشتیبان حذف شد",
   "backupPasswordHint": "نسخهٔ پشتیبان شما با این رمز عبور رمزگذاری خواهد شد.",
   "blog": "وبلاگ",
-  "bothIssuerAndAccountCanNotBeEmpty": "هیچکدام از «صادر کننده» و «حساب کاربری» نمی‌توانند خالی باشند",
   "cancel": "لغو",
   "@cancel": {
     "description": "Cancel button label"
@@ -909,7 +908,6 @@
   "search": "جستجو",
   "searchHint": "جستجو...",
   "secret": "سکرت",
-  "secretCanNotBeEmpty": "رمز محرمانه نمیتواند خالی باشد",
   "security": "امنیت",
   "selectAll": "انتخاب همه",
   "selectBackupFolder": "انتخاب پوشهٔ پشتیبان گیری",

@@ -84,11 +84,20 @@ class _ClusterPageState extends State<ClusterPage> {
     _filesUpdatedEvent = Bus.instance.on<LocalPhotosUpdatedEvent>().listen((
       event,
     ) {
-      if (event.type == EventType.deletedFromEverywhere ||
+      if (event.type == EventType.deletedFromDevice ||
+          event.type == EventType.deletedFromEverywhere ||
           event.type == EventType.deletedFromRemote ||
           event.type == EventType.hide) {
+        final previousCount = files.length;
         for (var updatedFile in event.updatedFiles) {
-          files.remove(updatedFile);
+          if (event.type != EventType.deletedFromDevice ||
+              !updatedFile.isUploaded) {
+            files.remove(updatedFile);
+          }
+        }
+        if (event.type == EventType.deletedFromDevice &&
+            files.length == previousCount) {
+          return;
         }
         widget.onFilesChanged?.call();
         setState(() {});

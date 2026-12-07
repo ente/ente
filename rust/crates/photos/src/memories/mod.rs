@@ -17,6 +17,7 @@ mod text_embeddings;
 mod time;
 mod trips;
 mod vectors;
+mod video_opening;
 
 use std::collections::HashSet;
 use std::time::Instant;
@@ -30,9 +31,10 @@ pub use input::{
 pub use output::{
     BaseLocation, BaseMemory, Birthday, ClipMemoryType, Memory, MemoryBoundary, MemoryKind, OneDay,
     PeopleActivity, PeopleMemory, PeopleMemoryType, SmartMemories, Special, SpecialFormat,
-    ThenAndNow, TimeMemory, TripMemory,
+    ThenAndNow, TimeMemory, TripMemory, TripName,
 };
 pub use store::compute_smart_memories_from_store;
+pub use video_opening::{MemoryVideoOpeningPlan, plan_memory_video_opening};
 
 use clip::ClipHistory;
 use input::PhotoSignals;

@@ -64,6 +64,8 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
   late Algorithm _algorithm;
   late Type _type;
   final ValueNotifier<bool> showAdvancedOptions = ValueNotifier<bool>(false);
+  String? _secretError;
+  bool _showIdentityError = false;
 
   @override
   void initState() {
@@ -88,6 +90,15 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
           ? widget.code!.period.toString()
           : defaultPeriodInSeconds.toString(),
     );
+
+    var secret = _secretController.text;
+    _secretController.addListener(() {
+      if (_secretController.text == secret) return;
+      secret = _secretController.text;
+      if (_secretError != null) setState(() => _secretError = null);
+    });
+    _issuerController.addListener(_clearIdentityError);
+    _accountController.addListener(_clearIdentityError);
 
     _loadTags();
     _streamSubscription = Bus.instance.on<CodesUpdatedEvent>().listen((event) {
@@ -136,6 +147,16 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
     showAdvancedOptions.dispose();
     super.dispose();
   }
+
+  void _clearIdentityError() {
+    if (_showIdentityError && !_isIdentityBlank) {
+      setState(() => _showIdentityError = false);
+    }
+  }
+
+  bool get _isIdentityBlank =>
+      _issuerController.text.trim().isEmpty &&
+      _accountController.text.trim().isEmpty;
 
   Future<void> _loadTags() async {
     allTags = await CodeDisplayStore.instance.getAllTags();
@@ -196,6 +217,10 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
                       isRequired: true,
                       isPasswordInput: true,
                       maxLength: _textLimit,
+                      message: _secretError,
+                      messageType: _secretError == null
+                          ? TextInputComponentMessageType.helper
+                          : TextInputComponentMessageType.alert,
                       autocorrect: false,
                       enableSuggestions: false,
                       textInputAction: TextInputAction.next,
@@ -209,6 +234,12 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
                       label: l10n.account,
                       isClearable: true,
                       maxLength: _textLimit,
+                      message: _showIdentityError
+                          ? l10n.enterAnIssuerOrAccount
+                          : null,
+                      messageType: _showIdentityError
+                          ? TextInputComponentMessageType.alert
+                          : TextInputComponentMessageType.helper,
                       textInputAction: TextInputAction.next,
                     ),
                   ),
@@ -495,17 +526,12 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       return;
     }
 
-    if ((_accountController.text.trim().isEmpty &&
-            _issuerController.text.trim().isEmpty) ||
-        _secretController.text.trim().isEmpty ||
-        _digitsController.text.trim().isEmpty ||
+    if (_digitsController.text.trim().isEmpty ||
         digits == null ||
         _periodController.text.trim().isEmpty ||
         period == null) {
       final String message;
-      if (_secretController.text.trim().isEmpty) {
-        message = context.strings.secretCanNotBeEmpty;
-      } else if (_digitsController.text.isEmpty) {
+      if (_digitsController.text.isEmpty) {
         message = 'Digits cannot be empty';
       } else if (digits == null) {
         message = 'Digits is not an integer';
@@ -514,11 +540,19 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       } else if (period == null) {
         message = 'Period is not an integer';
       } else {
-        message = context.strings.bothIssuerAndAccountCanNotBeEmpty;
+        message = context.strings.pleaseVerifyDetails;
       }
       _showIncorrectDetailsDialog(context, message: message);
       return;
     }
+
+    setState(() {
+      _secretError = _secretController.text.trim().isEmpty
+          ? context.strings.enterASecretKey
+          : null;
+      _showIdentityError = _isIdentityBlank;
+    });
+    if (_secretError != null || _showIdentityError) return;
 
     await _saveCode();
   }
@@ -552,21 +586,6 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
           ? 'simpleIcon'
           : 'customIcon';
 
-      if (widget.code != null && widget.code!.secret != secret) {
-        ButtonResult? result = await showChoiceActionSheet(
-          context,
-          title: context.strings.warning,
-          body: context.strings.confirmUpdatingkey,
-          firstButtonLabel: context.strings.yes,
-          secondButtonAction: ButtonAction.cancel,
-          secondButtonLabel: context.strings.cancel,
-        );
-        if (result == null) return;
-        if (result.action != ButtonAction.first) {
-          return;
-        }
-      }
-
       final Code newCode = widget.code == null
           ? Code.fromAccountAndSecret(
               isStreamCode ? Type.steam : _type,
@@ -589,7 +608,28 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
               period: period,
             );
 
-      getOTP(newCode);
+      try {
+        getOTP(newCode);
+      } catch (_) {
+        setState(() => _secretError = context.strings.invalidSecretKey);
+        return;
+      }
+
+      if (widget.code != null && widget.code!.secret != secret) {
+        ButtonResult? result = await showChoiceActionSheet(
+          context,
+          title: context.strings.warning,
+          body: context.strings.confirmUpdatingkey,
+          firstButtonLabel: context.strings.yes,
+          secondButtonAction: ButtonAction.cancel,
+          secondButtonLabel: context.strings.cancel,
+        );
+        if (result == null) return;
+        if (result.action != ButtonAction.first) {
+          return;
+        }
+      }
+
       if (!mounted) return;
       Navigator.of(context).pop(newCode);
     } catch (e, s) {

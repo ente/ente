@@ -12,7 +12,6 @@ mod transaction_tests;
 
 pub struct SqliteBackend {
     conn: Mutex<Connection>,
-    // Accessed only while holding conn's mutex.
     cleanup_failed: AtomicBool,
 }
 

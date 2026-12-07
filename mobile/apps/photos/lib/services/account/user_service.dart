@@ -280,15 +280,6 @@ class UserService {
     return userDetails;
   }
 
-  Future<void> leaveFamilyPlan() async {
-    try {
-      await _gateway.leaveFamilyPlan();
-    } on DioException catch (e) {
-      _logger.warning('failed to leave family plan', e);
-      rethrow;
-    }
-  }
-
   Future<void> logout(BuildContext context) async {
     try {
       await _gateway.logout();

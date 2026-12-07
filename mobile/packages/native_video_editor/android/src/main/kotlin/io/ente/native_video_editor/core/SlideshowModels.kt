@@ -64,6 +64,16 @@ data class SlideshowMusic(
     val duckedMusicGain: Double get() = duckedVolume * videoAudioGain
 }
 
+data class SlideshowOpening(
+    val path: String,
+    val holdMs: Long,
+    val fadeMs: Long
+) {
+    init {
+        require(path.isNotBlank() && holdMs > 0 && fadeMs > 0) { "Invalid slideshow opening" }
+    }
+}
+
 data class SlideshowExportRequest(
     val outputPath: String,
     val width: Int,
@@ -72,7 +82,8 @@ data class SlideshowExportRequest(
     val crossfadeMs: Long,
     val videoBitrate: Int,
     val items: List<SlideshowItem>,
-    val music: SlideshowMusic?
+    val music: SlideshowMusic?,
+    val opening: SlideshowOpening? = null
 ) {
     init {
         require(outputPath.isNotBlank()) { "Missing output path" }
@@ -91,5 +102,11 @@ data class SlideshowExportRequest(
                 it.maxDurationMs == null || crossfadeMs <= it.maxDurationMs
             }
         ) { "Video clips must exceed the crossfade" }
+        if (opening != null) {
+            val firstPhoto = items.first() as? SlideshowItem.Photo
+            require(firstPhoto != null && opening.holdMs <= firstPhoto.durationMs - opening.fadeMs) {
+                "Slideshow opening must fit in the first photo"
+            }
+        }
     }
 }

@@ -5,7 +5,7 @@ use moxcms::{ColorProfile, ProfileText};
 use crate::{Error, cmyk::CmykJpegEncoder};
 
 const HEADER: &[u8] = b"%PDF-1.6\n%\xE2\xE3\xCF\xD3\n";
-const PRODUCER: &str = "Ente Photobook";
+const PRODUCER: &str = "Ente Photobooks";
 const POINTS_PER_MM: f64 = 72.0 / 25.4;
 const CATALOG: usize = 1;
 const PAGES: usize = 2;

@@ -1,24 +1,16 @@
-import "package:collection/collection.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:logging/logging.dart";
-import "package:photos/db/ml/clip_vector_db.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/db/offline_files_db.dart";
 import "package:photos/models/file/extensions/file_props.dart";
-import "package:photos/models/ml/clip.dart";
-import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/ml_versions.dart";
 import "package:photos/service_locator.dart";
-import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
+import "package:photos/src/rust/api/ml_db_api.dart" as rust;
+import "package:photos/utils/file_key.dart";
 import "package:photos/utils/ml_util.dart";
 
 final _logger = Logger("LocalGalleryMLCarryOver");
-
-typedef _LocalGalleryResults = ({
-  Map<int, List<Face>> faces,
-  Map<int, ClipEmbedding> clips,
-});
 
 Future<List<FileMLInstruction>> getLocalGalleryCarryOverCandidates(
   List<FileMLInstruction> instructions,
@@ -30,26 +22,27 @@ Future<List<FileMLInstruction>> getLocalGalleryCarryOverCandidates(
         .where(
           (instruction) =>
               _canCarryOver(instruction) &&
+              instruction.shouldRunFaces &&
+              instruction.shouldRunClip &&
               localIntIDs.containsKey(instruction.file.localID),
         )
         .toList();
     final candidates = <FileMLInstruction>[];
     for (final chunk in carriable.chunks(embeddingFetchLimit)) {
-      final results = await _loadLocalGalleryResults(
-        chunk
-            .map((instruction) => localIntIDs[instruction.file.localID]!)
-            .toSet()
-            .toList(),
-      );
+      final coverage = {
+        for (final covered
+            in await MLDataDB.localGalleryInstance.localGalleryCoverage(
+              chunk
+                  .map((instruction) => localIntIDs[instruction.file.localID]!)
+                  .toSet()
+                  .toList(),
+            ))
+          covered.localId: covered,
+      };
       candidates.addAll(
         chunk.where((instruction) {
-          final key = localIntIDs[instruction.file.localID]!;
-          final clip = results.clips[key];
-          return _completesFileData(
-            instruction,
-            hasFaces: results.faces[key]?.any(_isUsableFace) ?? false,
-            hasClip: clip != null && _isUsableClip(clip),
-          );
+          final covered = coverage[localIntIDs[instruction.file.localID]!];
+          return covered != null && covered.faces && covered.clip;
         }),
       );
     }
@@ -93,81 +86,68 @@ Future<Set<FileMLInstruction>> _carryOver(
       .toList();
   final localIntIDs = await _localIntIDsForCarryOver(carriable);
   if (localIntIDs.isEmpty) return {};
-  final results = await _loadLocalGalleryResults(
-    localIntIDs.values.toSet().toList(),
-  );
+  final coverage = {
+    for (final covered
+        in await MLDataDB.localGalleryInstance.localGalleryCoverage(
+          localIntIDs.values.toSet().toList(),
+        ))
+      covered.localId: covered,
+  };
 
-  final carriedFaces = <Face>[];
-  final carriedClips = <ClipEmbedding>[];
   final failedUploads = <FileMLInstruction>{};
   int carriedFileCount = 0;
+  bool carriedClip = false;
   for (final instruction in carriable) {
     if (control?.stopRequested ?? false) break;
-    final key = localIntIDs[instruction.file.localID];
-    if (key == null || !_canCarryOver(instruction)) continue;
-    final fileID = instruction.file.uploadedFileID!;
-    final faces = instruction.shouldRunFaces
-        ? _facesForFile(results.faces[key], fileID)
-        : null;
-    final clip = instruction.shouldRunClip
-        ? _clipForFile(results.clips[key], fileID)
-        : null;
-    if (!_completesFileData(
-      instruction,
-      hasFaces: faces != null,
-      hasClip: clip != null,
-    )) {
+    final localIntID = localIntIDs[instruction.file.localID];
+    if (localIntID == null || !_canCarryOver(instruction)) continue;
+    final covered = coverage[localIntID];
+    if (covered == null ||
+        (instruction.shouldRunFaces && !covered.faces) ||
+        (instruction.shouldRunClip && !covered.clip)) {
       continue;
     }
-
-    final data = FileDataEntity(fileID, {
-      ...?instruction.existingRemoteFileML?.remoteRawData,
-    }, DataType.mlData);
-    if (faces != null) {
-      final fileInfo = faces.first.fileInfo;
-      data.putFace(
-        RemoteFaceEmbedding(
-          faces,
-          faceMlVersion,
-          client: client,
-          height: fileInfo?.imageHeight ?? 0,
-          width: fileInfo?.imageWidth ?? 0,
-        ),
-      );
-    }
-    if (clip != null) {
-      data.putClip(
-        RemoteClipEmbedding(
-          clip.embedding,
-          version: clipMlVersion,
-          client: client,
-        ),
-      );
-    }
+    final fileID = instruction.file.uploadedFileID!;
+    final rust.CarriedOver carried;
     try {
-      await fileDataService.putFileData(instruction.file, data);
+      carried = await MLDataDB.instance.carryOverLocalGallery(
+        rust.CarryOverRequest(
+          localId: localIntID,
+          fileId: fileID,
+          key: getFileKey(instruction.file),
+          faces: instruction.shouldRunFaces,
+          clip: instruction.shouldRunClip,
+          remoteJson: instruction.existingRemoteMLJson,
+        ),
+        client: client,
+      );
     } catch (e, s) {
-      _logger.warning("Could not upload carried-over ML for $fileID", e, s);
+      _logger.warning("Could not carry over ML for $fileID", e, s);
       failedUploads.add(instruction);
       continue;
     }
-    if (faces != null) {
-      carriedFaces.addAll(faces);
-      instruction.shouldRunFaces = false;
+    switch (carried) {
+      case rust.CarriedOver_Stored(:final faces, :final clip):
+        if (faces) instruction.shouldRunFaces = false;
+        if (clip) {
+          instruction.shouldRunClip = false;
+          carriedClip = true;
+        }
+        carriedFileCount++;
+      case rust.CarriedOver_Incomplete():
+        break;
+      case rust.CarriedOver_Unusable(:final message):
+        _logger.warning("Local gallery ML for $fileID is unusable: $message");
+      case rust.CarriedOver_Failed(:final message):
+        _logger.warning(
+          "Could not upload carried-over ML for $fileID: $message",
+        );
+        failedUploads.add(instruction);
     }
-    if (clip != null) {
-      carriedClips.add(clip);
-      instruction.shouldRunClip = false;
-    }
-    carriedFileCount++;
   }
 
   if (carriedFileCount > 0) {
-    await MLDataDB.instance.bulkInsertFaces(carriedFaces);
-    await MLDataDB.instance.putClip(carriedClips);
-    if (carriedClips.isNotEmpty) {
-      magicCacheService.queueUpdate("ML carried over");
-    }
+    if (carriedClip) magicCacheService.queueUpdate("ML carried over");
     _logger.info(
       "Carried over local gallery ML results for $carriedFileCount files",
     );
@@ -191,67 +171,4 @@ Future<Map<String, int>> _localIntIDsForCarryOver(
     return {};
   }
   return OfflineFilesDB.instance.getLocalIntIdsForLocalIds(localIDs);
-}
-
-Future<_LocalGalleryResults> _loadLocalGalleryResults(List<int> keys) async {
-  final localGalleryDB = MLDataDB.localGalleryInstance;
-  return (
-    faces: groupBy(
-      await localGalleryDB.getFacesForFileIDs(keys),
-      (Face face) => face.fileID,
-    ),
-    clips: {
-      for (final clip in await localGalleryDB.getClipEmbeddingsForFileIDs(keys))
-        clip.fileID: clip,
-    },
-  );
-}
-
-bool _completesFileData(
-  FileMLInstruction instruction, {
-  required bool hasFaces,
-  required bool hasClip,
-}) {
-  final remote = instruction.existingRemoteFileML;
-  final facesCovered = instruction.shouldRunFaces
-      ? hasFaces
-      : remote?.hasFace ?? false;
-  final clipCovered = instruction.shouldRunClip
-      ? hasClip
-      : remote?.hasClip ?? false;
-  return facesCovered && clipCovered;
-}
-
-bool _isUsableFace(Face face) => face.score >= 0;
-
-bool _isUsableClip(ClipEmbedding clip) =>
-    clip.embedding.length == ClipVectorDB.embeddingDimensions;
-
-List<Face>? _facesForFile(List<Face>? localGalleryFaces, int fileID) {
-  final faces = localGalleryFaces?.where(_isUsableFace).toList();
-  if (faces == null || faces.isEmpty) return null;
-  return faces
-      .map(
-        (face) => Face(
-          "$fileID${face.faceID.substring(face.faceID.indexOf('_'))}",
-          fileID,
-          face.embedding,
-          face.score,
-          face.detection,
-          face.blur,
-          fileInfo: face.fileInfo,
-        ),
-      )
-      .toList();
-}
-
-ClipEmbedding? _clipForFile(ClipEmbedding? localGalleryClip, int fileID) {
-  if (localGalleryClip == null || !_isUsableClip(localGalleryClip)) {
-    return null;
-  }
-  return ClipEmbedding(
-    fileID: fileID,
-    embedding: localGalleryClip.embedding,
-    version: clipMlVersion,
-  );
 }

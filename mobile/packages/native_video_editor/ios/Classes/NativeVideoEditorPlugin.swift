@@ -558,6 +558,23 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
                 duckFadeMs: duckFadeMs
             )
         }
+        let opening: SlideshowOpening?
+        if let openingValue = args["opening"], !(openingValue is NSNull) {
+            guard let values = openingValue as? [String: Any],
+                let path = values["path"] as? String, !path.isEmpty,
+                let holdMs = int64(values["holdMs"]),
+                let fadeMs = int64(values["fadeMs"])
+            else {
+                throw VideoEditorError.invalidRequest("Invalid slideshow opening")
+            }
+            opening = try SlideshowOpening(
+                url: URL(fileURLWithPath: path),
+                holdMs: holdMs,
+                fadeMs: fadeMs
+            )
+        } else {
+            opening = nil
+        }
         return try SlideshowExportRequest(
             outputURL: URL(fileURLWithPath: outputPath),
             width: width,
@@ -566,7 +583,8 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
             crossfadeMs: crossfadeMs,
             videoBitrate: videoBitrate,
             items: items,
-            music: music
+            music: music,
+            opening: opening
         )
     }
 

@@ -18,6 +18,8 @@ class MainActivity : FlutterFragmentActivity() {
         super.onNewIntent(intent)
     }
 
+    override fun shouldHandleDeeplinking(): Boolean = false
+
     override fun dump(
         prefix: String,
         fd: FileDescriptor?,

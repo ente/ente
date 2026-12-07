@@ -1,8 +1,9 @@
 import { basename } from "node:path";
 
 const routineBinary = (file) =>
-    /\.(png|jpe?g|webp|gif|ico|icns|ttf|otf|woff2?|riv|mp3)$/i.test(file) ||
-    file.includes("Assets.xcassets/");
+    /\.(png|jpe?g|webp|avif|gif|ico|icns|ttf|otf|woff2?|riv|mp3)$/i.test(
+        file,
+    ) || file.includes("Assets.xcassets/");
 const guardrailDirs = [
     "android/checks/",
     "android/scripts/",
@@ -22,6 +23,7 @@ const guardrailFiles = new Set([
     "AGENTS.md",
     "AGENTS.override.md",
     "apple/Package.swift",
+    "rust/crates/core/Cargo.toml",
     ".swift-format",
     ".swiftlint.yml",
     "rustfmt.toml",
