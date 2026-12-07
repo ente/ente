@@ -8,7 +8,7 @@ const host = "https://orders.example";
 const orderId = "gid://shopify/Order/123";
 const variant = "gid://shopify/ProductVariant/22";
 
-function fixture(t) {
+function fixture(t, paidCurrency = "USD", paidAmount = "99.00") {
     const records = new Map();
     const jobs = [];
     const calls = { drafts: [], prints: [], fulfillments: [] };
@@ -107,7 +107,10 @@ function fixture(t) {
             { key: "Pages", value: "24" },
         ],
         discountedUnitPriceAfterAllDiscountsSet: {
-            presentmentMoney: { amount: "99.00", currencyCode: "USD" },
+            presentmentMoney: {
+                amount: paidAmount,
+                currencyCode: paidCurrency,
+            },
         },
     });
     t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -222,13 +225,16 @@ function fixture(t) {
             },
         });
     });
-    const request = (path, method, body, headers = {}) =>
+    const request = (path, method, body, headers = {}, country) =>
         worker.fetch(
-            new Request(new URL(path, host), {
-                headers: { Origin: origin, ...headers },
-                method,
-                body,
-            }),
+            Object.assign(
+                new Request(new URL(path, host), {
+                    headers: { Origin: origin, ...headers },
+                    method,
+                    body,
+                }),
+                { cf: country ? { country } : undefined },
+            ),
             env,
         );
     const webhook = (edit, signature) => {
@@ -407,6 +413,151 @@ test("paid draft submits the uploaded book once, dispatch notifies Shopify once,
     );
     assert.equal((await request(pdfUrl, "GET")).status, 404);
 });
+
+test("creates and fulfills a fixed EUR checkout regardless of shipping country", async (t) => {
+    const { request, calls, records, webhook, jobs, consume } = fixture(
+        t,
+        "EUR",
+    );
+    const { id, checkout, headers } = await upload(request, exportedTail(24));
+    const destination = {
+        countryCode: "US",
+        postalCode: "10001",
+    };
+    assert.equal(
+        (
+            await request(
+                checkout,
+                "POST",
+                JSON.stringify(destination),
+                headers,
+                "DE",
+            )
+        ).status,
+        200,
+    );
+    assert.equal(calls.drafts[0].presentmentCurrencyCode, "EUR");
+    assert.deepEqual(calls.drafts[0].lineItems[0].priceOverride, {
+        amount: "99.00",
+        currencyCode: "EUR",
+    });
+    assert.equal(
+        (await records.get(`orders/${id}/draft.json`).json()).currency,
+        "EUR",
+    );
+    assert.equal(
+        (
+            await request(
+                checkout,
+                "POST",
+                JSON.stringify({ ...destination, currency: "USD" }),
+                headers,
+            )
+        ).status,
+        200,
+    );
+    assert.equal(calls.drafts.length, 1);
+    await webhook({});
+    const paid = jobs.shift();
+    await consume(paid);
+    await consume(paid);
+    assert.equal(calls.prints.length, 1);
+});
+
+for (const [country, clientCurrency, expectedCurrency] of [
+    ["DE", "USD", "EUR"],
+    ["GB", "USD", "EUR"],
+    ["CH", "USD", "EUR"],
+    ["CY", "USD", "EUR"],
+    ["US", "EUR", "USD"],
+    ["IN", "EUR", "USD"],
+    ["XX", "EUR", "USD"],
+    [undefined, "EUR", "USD"],
+    ["DE", undefined, "EUR"],
+    [undefined, "GBP", "USD"],
+]) {
+    test(`uses ${expectedCurrency} for Cloudflare country ${country} despite client currency ${clientCurrency}`, async (t) => {
+        const { request, calls, records } = fixture(t);
+        const { id, checkout, headers } = await upload(
+            request,
+            exportedTail(24),
+        );
+        const destination = {
+            countryCode: expectedCurrency === "EUR" ? "US" : "DE",
+            postalCode: "10001",
+            currency: clientCurrency,
+        };
+        assert.equal(
+            (
+                await request(
+                    checkout,
+                    "POST",
+                    JSON.stringify(destination),
+                    headers,
+                    country,
+                )
+            ).status,
+            200,
+        );
+        assert.equal(calls.drafts[0].presentmentCurrencyCode, expectedCurrency);
+        assert.deepEqual(calls.drafts[0].lineItems[0].priceOverride, {
+            amount: "99.00",
+            currencyCode: expectedCurrency,
+        });
+        assert.equal(
+            (await records.get(`orders/${id}/draft.json`).json()).currency,
+            expectedCurrency,
+        );
+    });
+}
+
+test("fulfills existing USD tickets without a saved currency", async (t) => {
+    const { request, records, webhook, jobs, consume, calls } = fixture(t);
+    const { id, checkout, headers } = await upload(request, exportedTail(24));
+    await request(checkout, "POST", null, headers);
+    const record = records.get(`orders/${id}/draft.json`);
+    const ticket = await record.json();
+    delete ticket.currency;
+    record.json = async () => ticket;
+    await webhook({});
+    await consume(jobs.shift());
+    assert.equal(calls.prints.length, 1);
+});
+
+for (const [currency, paidCurrency, paidAmount] of [
+    ["EUR", "USD", "99.00"],
+    ["USD", "EUR", "99.00"],
+    ["EUR", "EUR", "98.99"],
+]) {
+    test(`does not print a ${currency} 99.00 book paid as ${paidCurrency} ${paidAmount}`, async (t) => {
+        const { env, request, webhook, jobs, calls } = fixture(
+            t,
+            paidCurrency,
+            paidAmount,
+        );
+        const { checkout, headers } = await upload(request, exportedTail(24));
+        await request(
+            checkout,
+            "POST",
+            JSON.stringify({
+                countryCode: "DE",
+                postalCode: "10115",
+            }),
+            headers,
+            currency === "EUR" ? "DE" : "US",
+        );
+        await webhook({});
+        const ack = t.mock.fn();
+        const retry = t.mock.fn();
+        await worker.queue(
+            { messages: [{ body: jobs.shift(), attempts: 1, ack, retry }] },
+            env,
+        );
+        assert.equal(ack.mock.callCount(), 0);
+        assert.equal(retry.mock.callCount(), 1);
+        assert.equal(calls.prints.length, 0);
+    });
+}
 
 test("reports prices and validates the live key and page count before charging", async (t) => {
     const { env, request, calls } = fixture(t);

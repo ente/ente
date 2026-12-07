@@ -45,6 +45,7 @@ interface Ticket {
     variantId: string;
     pages: number;
     price: string;
+    currency?: "USD" | "EUR";
     title: string;
 }
 
@@ -245,6 +246,61 @@ const editorOrigins = new Set([
     "https://photobooks.ente.com",
     "http://localhost:3014",
     "http://127.0.0.1:3014",
+]);
+const europeanCountries = new Set([
+    "AD",
+    "AL",
+    "AT",
+    "AX",
+    "BA",
+    "BE",
+    "BG",
+    "BY",
+    "CH",
+    "CY",
+    "CZ",
+    "DE",
+    "DK",
+    "EE",
+    "ES",
+    "FI",
+    "FO",
+    "FR",
+    "GB",
+    "GG",
+    "GI",
+    "GR",
+    "HR",
+    "HU",
+    "IE",
+    "IM",
+    "IS",
+    "IT",
+    "JE",
+    "LI",
+    "LT",
+    "LU",
+    "LV",
+    "MC",
+    "MD",
+    "ME",
+    "MK",
+    "MT",
+    "NL",
+    "NO",
+    "PL",
+    "PT",
+    "RO",
+    "RS",
+    "RU",
+    "SE",
+    "SI",
+    "SJ",
+    "SK",
+    "SM",
+    "UA",
+    "VA",
+    "XK",
 ]);
 const textEncoder = new TextEncoder();
 
@@ -1061,7 +1117,11 @@ async function startUpload(request: Request, env: Env) {
     });
 }
 
-async function uploads(request: Request, env: Env, url: URL) {
+async function uploads(
+    request: Request<unknown, IncomingRequestCfProperties>,
+    env: Env,
+    url: URL,
+) {
     if (url.pathname === "/uploads" && request.method === "POST")
         return startUpload(request, env);
     const match = /^\/uploads\/([\da-f-]{36})(\/checkout)?$/.exec(url.pathname);
@@ -1091,7 +1151,10 @@ async function uploads(request: Request, env: Env, url: URL) {
         if (destination !== undefined && !validDestination(destination)) {
             return new Response("Check the delivery details.", { status: 400 });
         }
-        return openCheckout(env, id, destination);
+        const currency = europeanCountries.has(request.cf?.country ?? "")
+            ? "EUR"
+            : "USD";
+        return openCheckout(env, id, destination, currency);
     }
     const uploadId = url.searchParams.get("uploadId");
     if (checkout || !uploadId) return new Response(null, { status: 400 });
@@ -1141,6 +1204,7 @@ async function openCheckout(
     env: Env,
     id: string,
     destination: Destination | undefined,
+    currency: "USD" | "EUR",
 ) {
     const key = "orders/" + id + "/draft.json";
     const previous = await env.BOOKS.get(key);
@@ -1223,7 +1287,7 @@ async function openCheckout(
         }`,
             {
                 input: {
-                    presentmentCurrencyCode: "USD",
+                    presentmentCurrencyCode: currency,
                     tags: ["ente-photobook"],
                     shippingAddress: destination && {
                         countryCode: destination.countryCode,
@@ -1237,7 +1301,7 @@ async function openCheckout(
                             quantity: 1,
                             priceOverride: {
                                 amount: product.price,
-                                currencyCode: "USD",
+                                currencyCode: currency,
                             },
                             customAttributes: [
                                 { key: "_book_id", value: id },
@@ -1263,6 +1327,7 @@ async function openCheckout(
             variantId,
             pages,
             price: product.price,
+            currency,
             title: decodeURIComponent(meta.title),
         };
         if (
@@ -1394,7 +1459,7 @@ async function printPaidOrder(
         line!.variant?.id !== ticket.variantId ||
         attributes.get("_book_id") !== bookId ||
         attributes.get("Pages") !== String(ticket.pages) ||
-        price?.currencyCode !== "USD" ||
+        price?.currencyCode !== (ticket.currency ?? "USD") ||
         Number(price.amount) !== Number(ticket.price)
     ) {
         throw new Error("Paid book details changed. Review Shopify " + orderId);
@@ -1556,7 +1621,10 @@ export default {
                 "Photobook draft cleanup failed for " + failures + " draft(s).",
             );
     },
-    async fetch(request: Request, env: Env) {
+    async fetch(
+        request: Request<unknown, IncomingRequestCfProperties>,
+        env: Env,
+    ) {
         const url = new URL(request.url);
         const cors = new Headers({
             Vary: "Origin",
