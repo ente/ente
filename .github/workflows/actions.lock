@@ -205,7 +205,7 @@ workflows:
         - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         - 'crowdin/github-action@d651c77756acbe11a31d77a6fb79d8a239e1e05a'
     '.github/workflows/web-deploy-2of3.yml': []
-    '.github/workflows/web-deploy-photobook.yml': []
+    '.github/workflows/web-deploy-photobooks.yml': []
     '.github/workflows/web-deploy-space.yml': []
     '.github/workflows/web-deploy.yml': []
     '.github/workflows/web-e2e.yml':

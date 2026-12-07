@@ -156,7 +156,6 @@ void main() {
             );
           } else if (diffCall == 2) {
             expect(request.uri.queryParameters['sinceTime'], '4999');
-            // Simulate a user editing the newest page-1 row before page 2 lands.
             final edgeRow = (await db.getAll()).firstWhere(
               (e) => e.id == _edgeId,
             );

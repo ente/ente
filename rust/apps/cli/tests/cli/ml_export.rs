@@ -107,7 +107,7 @@ fn assert_int8(embedding: &Value, original: &[f64]) {
     }
 }
 
-fn fp32_values(embedding: &Value) -> Vec<f32> {
+fn float32_values(embedding: &Value) -> Vec<f32> {
     embedding
         .as_array()
         .unwrap()
@@ -243,27 +243,31 @@ fn ml_export_writes_own_files_with_faces_people_and_optional_embeddings() {
     assert_eq!(int8[1]["faces"], json!([]));
     assert_eq!(int8[2]["clip"], Value::Null);
 
-    let fp32 = lines(&success(home.run(&[
+    let float32 = lines(&success(home.run(&[
         "--offline",
         "photos",
         "ml",
         "export",
         "--embeddings",
-        "fp32",
+        "--embedding-format",
+        "float32",
     ])));
-    assert_eq!(file_ids(&fp32), ["1", "2", "3"]);
+    assert_eq!(file_ids(&float32), ["1", "2", "3"]);
     let as_f32 = |values: &[f64]| values.iter().map(|&value| value as f32).collect::<Vec<_>>();
     assert_eq!(
-        fp32_values(&fp32[0]["faces"][0]["embedding"]),
+        float32_values(&float32[0]["faces"][0]["embedding"]),
         as_f32(&FACE_A)
     );
     assert_eq!(
-        fp32_values(&fp32[0]["faces"][1]["embedding"]),
+        float32_values(&float32[0]["faces"][1]["embedding"]),
         as_f32(&FACE_B)
     );
-    assert_eq!(fp32_values(&fp32[0]["clip"]["embedding"]), clip(false));
-    assert_eq!(fp32_values(&fp32[1]["clip"]["embedding"]), clip(true));
-    assert_eq!(fp32[2]["clip"], Value::Null);
+    assert_eq!(
+        float32_values(&float32[0]["clip"]["embedding"]),
+        clip(false)
+    );
+    assert_eq!(float32_values(&float32[1]["clip"]["embedding"]), clip(true));
+    assert_eq!(float32[2]["clip"], Value::Null);
 }
 
 #[test]
@@ -415,7 +419,14 @@ fn unreadable_and_unexportable_files_are_reported_while_the_rest_is_written() {
         }),
     );
 
-    let output = home.run(&["photos", "ml", "export", "--embeddings", "fp32"]);
+    let output = home.run(&[
+        "photos",
+        "ml",
+        "export",
+        "--embeddings",
+        "--embedding-format",
+        "float32",
+    ]);
     let error = failure(&output);
     assert_eq!(file_ids(&lines(&output)), ["1"]);
     assert!(

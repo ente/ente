@@ -39,7 +39,7 @@ class BusiestDayPage extends RewindPage {
     final copy = RewindCopy.of(context);
     final month = (day.month - 1).clamp(0, 11) + 1;
     final kicker = copy.busiestDayKicker(day.day, month);
-    final count = copy.number(day.photoCount);
+    final count = copy.number(day.fileCount);
     final line = copy.busiestDayLine;
     final date = copy.shortDate(day.day, month, RewindEdition.year);
     final split = photos.length >= 4;
@@ -61,7 +61,7 @@ class BusiestDayPage extends RewindPage {
               grain: 0.25,
             ),
             Semantics(
-              label: "${kicker.you} ${copy.photos(day.photoCount)}. $line",
+              label: "${kicker.you} ${copy.photos(day.fileCount)}. $line",
               child: ExcludeSemantics(
                 child: RewindStage(
                   children: [
@@ -124,7 +124,7 @@ class BusiestDayPage extends RewindPage {
                           fit: BoxFit.scaleDown,
                           child: _Count(
                             count: count,
-                            unit: copy.photoUnit(day.photoCount),
+                            unit: copy.photoUnit(day.fileCount),
                           ),
                         ),
                       ),

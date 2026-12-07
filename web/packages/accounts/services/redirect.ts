@@ -10,7 +10,7 @@ export const appHomeRoute: string = {
     embed: "/",
     share: "/",
     photos: "/gallery",
-    photobook: "/app",
+    photobooks: "/app",
     ensu: "/",
     locker: "/locker",
     legacy: "/",

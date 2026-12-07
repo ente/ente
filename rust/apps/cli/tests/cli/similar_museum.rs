@@ -212,7 +212,7 @@ fn similar_list_groups_photos_against_museum() -> TestResult {
         assert_eq!(listed[1]["files"][1]["favorite"], false);
         assert_eq!(members(&groups(&["--exact"])), by_size);
         assert_eq!(
-            members(&groups(&["--sort", "recent"])),
+            members(&groups(&["--sort", "date"])),
             [backs.clone(), copies.clone(), ada.clone()]
         );
         assert_eq!(

@@ -2056,6 +2056,52 @@ class FilesDB with SqlDbBase {
     return files;
   }
 
+  Future<List<UploadedFileRow>> getUploadedFileRows() async {
+    final files = <UploadedFileRow>[];
+    await _readFilePages(
+      columns:
+          '$columnGeneratedID, $columnCreationTime, $columnUploadedFileID, '
+          '$columnCollectionID, $columnFileType',
+      whereClause:
+          '$columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1',
+      whereArguments: const [],
+      order: _MaterializedFileOrder.creationThenIdDescending,
+      onPage: (rows) {
+        for (final row in rows) {
+          files.add((
+            generatedID: row[columnGeneratedID] as int,
+            uploadedFileID: row[columnUploadedFileID] as int,
+            collectionID: row[columnCollectionID] == -1
+                ? null
+                : row[columnCollectionID] as int?,
+            fileType: getFileType(row[columnFileType] as int),
+          ));
+        }
+      },
+    );
+    return files;
+  }
+
+  Future<List<EnteFile>> getFilesByGeneratedIDs(List<int> generatedIDs) async {
+    final db = await instance.sqliteAsyncDB;
+    final files = <EnteFile>[];
+    for (
+      var start = 0;
+      start < generatedIDs.length;
+      start += _maxMaterializationPageSize
+    ) {
+      final page = generatedIDs.sublist(
+        start,
+        min(start + _maxMaterializationPageSize, generatedIDs.length),
+      );
+      final rows = await db.getAll(
+        'SELECT * FROM $filesTable WHERE $columnGeneratedID IN (${page.join(',')})',
+      );
+      files.addAll(await _convertPageInWorkerIsolate(rows));
+    }
+    return files;
+  }
+
   Future<List<EnteFile>> _convertPageInWorkerIsolate(
     List<Map<String, dynamic>> rows,
   ) {
@@ -2488,6 +2534,13 @@ typedef OwnedFileDate = ({
   int id,
   int creationTime,
   String? localDateTime,
+  FileType fileType,
+});
+
+typedef UploadedFileRow = ({
+  int generatedID,
+  int uploadedFileID,
+  int? collectionID,
   FileType fileType,
 });
 

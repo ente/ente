@@ -6,7 +6,6 @@ name: "Warm caches"
 on:
     schedule:
         - cron: "17 18 * * *"
-    # Runs rust-flutter only: mobile-lint.yml restores FRB outputs by exact key.
     push:
         branches: [main]
         paths:

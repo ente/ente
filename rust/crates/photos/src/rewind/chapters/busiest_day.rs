@@ -29,7 +29,7 @@ pub(in crate::rewind) fn busiest_day(
     (file_ids.len() >= BUSIEST_DAY_MINIMUM_CANDIDATES).then(|| BusiestDay {
         month: files[0].month,
         day: files[0].day_of_month,
-        photo_count: count(files.len()),
+        file_count: count(files.len()),
         file_ids,
     })
 }
@@ -68,7 +68,7 @@ mod tests {
         let busiest = busiest_day(&library, &Ranking::new(None, None)).unwrap();
 
         assert_eq!(
-            (busiest.month, busiest.day, busiest.photo_count),
+            (busiest.month, busiest.day, busiest.file_count),
             (8, 14, 11)
         );
         assert_eq!(&busiest.file_ids[..4], [1, 7, 9, 2]);
