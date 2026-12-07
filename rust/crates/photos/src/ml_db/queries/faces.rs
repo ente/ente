@@ -292,6 +292,24 @@ impl MlDb {
         Ok(faces)
     }
 
+    pub fn get_file_ids_with_usable_faces(
+        &self,
+        file_ids: &[i64],
+        ml_version: i64,
+    ) -> Result<HashSet<i64>> {
+        let mut usable = HashSet::new();
+        for chunk in file_ids.chunks(MAX_SQL_BIND_PARAMS_PER_QUERY - 1) {
+            let sql = format!(
+                "SELECT DISTINCT file_id FROM faces WHERE file_id IN ({}) AND ml_version = ? AND score >= 0",
+                bind_placeholders(chunk.len())
+            );
+            let matches: Vec<i64> =
+                self.read_column(&sql, params_from_iter(chunk.iter().chain([&ml_version])))?;
+            usable.extend(matches);
+        }
+        Ok(usable)
+    }
+
     pub(crate) fn for_each_face_id_and_score(
         &self,
         mut visit: impl FnMut(i64, String, f64),

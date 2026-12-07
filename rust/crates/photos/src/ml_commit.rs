@@ -9,8 +9,8 @@ use crate::ml_data::{self, MlData};
 use crate::ml_db::{CLIP_ML_VERSION, FACE_ML_VERSION};
 use crate::ml_store::{self, MlStore};
 
-const FACE: &str = "face";
-const CLIP: &str = "clip";
+pub(crate) const FACE: &str = "face";
+pub(crate) const CLIP: &str = "clip";
 
 pub struct Indexed {
     pub file_id: i64,
@@ -44,6 +44,10 @@ pub enum Error {
     Missing(&'static str),
     #[error("the {0} part of the ML data would not be read back")]
     Unreadable(&'static str),
+    #[error("the face ID {0} does not start with a file ID")]
+    FaceId(String),
+    #[error("the stored detection of face {0} is not readable")]
+    Detection(String),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
@@ -117,41 +121,55 @@ impl Indexed {
     }
 
     fn remote_json(&self, upload: &Upload<'_>) -> Result<Vec<u8>> {
-        let mut data: BTreeMap<String, Box<RawValue>> = match upload.existing {
-            Some(existing) => serde_json::from_slice(existing)?,
-            None => BTreeMap::new(),
-        };
-        for (name, mut part) in self.parts()? {
-            part["client"] = upload.client.into();
-            if upload.flags != 0 {
-                part["flags"] = upload.flags.into();
-            }
-            data.insert(name.to_owned(), to_raw_value(&part)?);
-        }
-        for name in [FACE, CLIP] {
-            if data.get(name).is_none_or(|part| part.get() == "null") {
-                return Err(Error::Missing(name));
-            }
-        }
-        Ok(serde_json::to_vec(&data)?)
+        merged(upload.existing, self.parts()?, upload.client, upload.flags)
     }
 
     fn read_back(&self, json: &[u8]) -> Result<MlData> {
-        let data = MlData::from_json(self.file_id, json)?;
-        Ok(MlData {
-            file_id: self.file_id,
-            faces: self
-                .faces
-                .as_ref()
-                .map(|_| data.faces.ok_or(Error::Unreadable(FACE)))
-                .transpose()?,
-            clip: self
-                .clip
-                .as_ref()
-                .map(|_| data.clip.ok_or(Error::Unreadable(CLIP)))
-                .transpose()?,
-        })
+        read_back(
+            self.file_id,
+            json,
+            self.faces.is_some(),
+            self.clip.is_some(),
+        )
     }
+}
+
+pub(crate) fn merged(
+    existing: Option<&[u8]>,
+    parts: Vec<(&'static str, Value)>,
+    client: &str,
+    flags: i64,
+) -> Result<Vec<u8>> {
+    let mut data: BTreeMap<String, Box<RawValue>> = match existing {
+        Some(existing) => serde_json::from_slice(existing)?,
+        None => BTreeMap::new(),
+    };
+    for (name, mut part) in parts {
+        part["client"] = client.into();
+        if flags != 0 {
+            part["flags"] = flags.into();
+        }
+        data.insert(name.to_owned(), to_raw_value(&part)?);
+    }
+    for name in [FACE, CLIP] {
+        if data.get(name).is_none_or(|part| part.get() == "null") {
+            return Err(Error::Missing(name));
+        }
+    }
+    Ok(serde_json::to_vec(&data)?)
+}
+
+pub(crate) fn read_back(file_id: i64, json: &[u8], faces: bool, clip: bool) -> Result<MlData> {
+    let data = MlData::from_json(file_id, json)?;
+    Ok(MlData {
+        file_id,
+        faces: faces
+            .then(|| data.faces.ok_or(Error::Unreadable(FACE)))
+            .transpose()?,
+        clip: clip
+            .then(|| data.clip.ok_or(Error::Unreadable(CLIP)))
+            .transpose()?,
+    })
 }
 
 impl IndexedFace {
