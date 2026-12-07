@@ -11,7 +11,6 @@ struct Fixture {
     config: Value,
 }
 
-// Synthetic records written and read back by Dart LockScreenSettings using libsodium.
 fn fixtures() -> serde_json::Result<BTreeMap<String, Fixture>> {
     serde_json::from_str(include_str!("fixtures/dart-v1.json"))
 }

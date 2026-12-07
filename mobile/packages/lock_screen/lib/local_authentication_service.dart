@@ -116,8 +116,6 @@ class LocalAuthenticationService {
         return true;
       }
     }
-    // Too many wrong tries inside the app lock it, so the lock screen's
-    // cooldown and logout apply.
     if (appLock != null && !settings.canAttempt) {
       unawaited(appLock.showLockScreen());
     }

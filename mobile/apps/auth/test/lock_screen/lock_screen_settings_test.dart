@@ -405,7 +405,6 @@ void _tests() {
   });
 }
 
-// libsodium Argon2id vectors. The stale credentials used a different salt.
 const _stalePinHash = 'EOiobgbtDWPdEPuCDNA6kYRZEThDt4BSQIbbOxAydrM=';
 const _legacyPinHash = 'zU+Bt98PvTdJMjY3Yc3KzVR2vAURGyzwwsqjCopl/n4=';
 const _passwordHash = 'caRSNirz5k8cu3t48uM99CB2EoNYpRNox1cKrJWY4qU=';

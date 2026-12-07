@@ -155,7 +155,6 @@ Future<FileEncryptResult> chachaEncryptFileWithVerification(
     rethrow;
   }
 
-  // Keep one chunk write in flight while encrypting the next.
   Future<void> pendingWrite = Future.value();
   Object? writeError;
   StackTrace? writeStackTrace;

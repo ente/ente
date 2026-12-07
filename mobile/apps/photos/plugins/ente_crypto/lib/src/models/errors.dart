@@ -31,7 +31,6 @@ extension FutureErrorHandling<T> on Future<T> {
         final errorMessage = parts.length > 1 ? parts[1].trim() : msg;
         throw VerificationError(errorMessage);
       }
-      // Rebuild storage-full errors from the trailing OS error after Computer stringifies them.
       final osError = RegExp(r'\(OS Error: .*, errno = (\d+)\)$');
       final code = int.tryParse(osError.firstMatch(msg)?.group(1) ?? '');
       if (msg.startsWith('FileSystemException') &&

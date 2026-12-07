@@ -576,7 +576,6 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     );
   }
 
-  // The viewer's progressive stream server stops when the viewer closes.
   void _publishPipState() {
     final pipController = widget.pipController;
     if (pipController == null || !_isPipSupported) return;
