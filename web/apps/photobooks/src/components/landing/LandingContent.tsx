@@ -382,7 +382,7 @@ export default function LandingContent() {
                                 <div className="pricing-book-spine" />
                                 <div className="pricing-book-front">
                                     <img
-                                        src="/landing/img/pricing/mountain-cairn.avif"
+                                        src="/landing/img/how-it-works/cover.avif"
                                         alt=""
                                         loading="lazy"
                                     />
