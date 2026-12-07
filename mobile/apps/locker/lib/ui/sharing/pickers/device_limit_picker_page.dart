@@ -100,7 +100,7 @@ class _DeviceLimitPickerPageState extends State<DeviceLimitPickerPage> {
 
   Future<void> _openPlans() async {
     await launchUrl(
-      Uri.https("ente.com"),
+      Uri.https("ente.com", "/pricing"),
       mode: LaunchMode.externalApplication,
     );
   }
