@@ -849,7 +849,11 @@ class RemoteSyncService {
     }
     if (error is InvalidFileError) {
       _ignoredUploads++;
-      _logger.warning("Invalid file error", error);
+      if (error.reason == InvalidReason.assetTrashed) {
+        _logger.info("Skipping trashed device file ${file.tag}");
+      } else {
+        _logger.warning("Invalid file error", error);
+      }
     } else {
       throw error;
     }

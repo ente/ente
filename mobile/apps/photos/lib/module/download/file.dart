@@ -120,7 +120,7 @@ Future<File?> _getLocalDiskFile(
   }
 
   final asset = await file.getAsset;
-  if (asset == null || !(await asset.exists)) {
+  if (asset == null || asset.isTrashed || !(await asset.exists)) {
     return null;
   }
   return isOrigin ? await asset.originFile : await asset.file;
