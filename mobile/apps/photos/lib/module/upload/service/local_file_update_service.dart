@@ -8,7 +8,6 @@ import 'package:photos/db/file_updation_db.dart';
 import 'package:photos/db/files_db.dart';
 import 'package:photos/events/files_updated_event.dart';
 import 'package:photos/events/local_photos_updated_event.dart';
-import 'package:photos/events/sync_status_update_event.dart';
 import 'package:photos/models/file/file.dart';
 import 'package:photos/models/file/file_type.dart';
 import 'package:photos/module/download/file.dart';
@@ -57,9 +56,6 @@ class LocalFileUpdateService {
     } catch (e, s) {
       if (isDeviceStorageFullError(e)) {
         _logger.warning('Device storage is full during migration', e);
-        Bus.instance.fire(
-          SyncStatusUpdate(SyncStatus.error, error: DeviceStorageFullError()),
-        );
       } else {
         _logger.severe('failed to perform migration', e, s);
       }
@@ -214,6 +210,9 @@ class LocalFileUpdateService {
         }
         processedIDs.add(localID);
       } catch (e, s) {
+        if (isDeviceStorageFullError(e)) {
+          rethrow;
+        }
         _logger.severe("Failed to check hash", e, s);
       }
     }

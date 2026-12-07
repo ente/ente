@@ -436,11 +436,14 @@ class FileUploader {
     try {
       mediaUploadData = await getUploadDataFromEnteFile(file);
     } catch (e) {
-      if (e is InvalidFileError) {
-        _logInvalidUploadError(file, e);
-        await _onInvalidFileError(file, e);
+      try {
+        if (e is InvalidFileError) {
+          _logInvalidUploadError(file, e);
+          await _onInvalidFileError(file, e);
+        }
+      } finally {
+        await _uploadLocks.releaseLock(lockKey, _processType.toString());
       }
-      await _uploadLocks.releaseLock(lockKey, _processType.toString());
       rethrow;
     }
 
