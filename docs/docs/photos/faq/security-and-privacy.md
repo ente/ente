@@ -37,6 +37,8 @@ We use the following encryption algorithms:
 
 These algorithms are implemented using [libsodium](https://libsodium.gitbook.io/doc/), a externally audited cryptographic library. Our [architecture document](https://ente.com/architecture) provides full technical specifications.
 
+Keys shared between accounts are also protected by a hybrid of X25519 and ML-KEM-768. Learn more about [post-quantum encryption](#post-quantum).
+
 ### Where is my data stored? {#data-storage-location}
 
 Your data is stored in data centers in different countries in the EU. Your
@@ -54,6 +56,23 @@ In short, we store 2 copies of your data, across 2 different providers, in 2 dif
 ### How does Ente's encryption compare to industry standards? {#encryption-comparison}
 
 Our encryption model goes beyond industry standards. While many services use server-side encryption, we implement end-to-end encryption. This means that even in the unlikely event of a server breach, your data remains protected.
+
+## Post-quantum encryption
+
+### Is Ente ready for quantum computers? {#post-quantum}
+
+The encryption that protects your photos, files and Auth codes is already safe against quantum computers. What has to change is the smaller set of methods Ente uses whenever something is shared: an album or a Locker collection shared with another person, an album you join from a link, the recovery key held for a [Legacy](/photos/features/account/legacy/) trusted contact, Legacy Kits, links to Locker items, casting to a TV, and signing in.
+
+We are moving each of these to a hybrid of two methods: X25519, which has been tested for decades, and ML-KEM-768, which is safe against quantum computers. Think of it as two locks on the same box. If either holds, the box stays shut.
+
+The move happens in steps, and each one is backward compatible:
+
+1. **August 2026: Cast.** Pairing with a TV, or with [cast.ente.com](https://cast.ente.com), uses the hybrid. There is nothing for you to do. Learn more in [First steps to post-quantum](https://ente.com/blog/first-steps-to-post-quantum/).
+2. **December 2026: sharing, Legacy and sign-in.** Updated apps give your account a post-quantum key and use it for everything else in the list above, alongside the existing key so that older apps keep working. The one change you may notice is that your [Verification ID](/photos/faq/sharing-and-collaboration#verification-id) changes once. Update your apps when you can.
+3. **March 2027, tentative: older apps need an update.** Updated apps start sharing in the post-quantum form only. An app from before December 2026 may then stop syncing until you update it. Update Ente on all your devices before then, and the CLI if you use it.
+4. **Later.** Ente's servers move what was shared earlier into the post-quantum form. There is nothing for you to do.
+
+If you self-host, there is nothing to configure. Learn more in [Upgrade](/self-hosting/installation/upgrade#post-quantum-encryption).
 
 ## Account Security
 
@@ -231,7 +250,7 @@ Yes. You can send encrypted messages to [pgp@ente.com](mailto:pgp@ente.com). The
 
 The information required to decrypt an album is encrypted with the recipient's public key such that only they can decrypt them.
 
-You can read more about this [here](https://ente.com/architecture#sharing).
+You can read more about this [here](https://ente.com/architecture#sharing). Sharing is one of the places that is moving to [post-quantum encryption](#post-quantum).
 
 In case of sharable links, the key to decrypt the album is appended by the client as a [fragment to the URL](https://en.wikipedia.org/wiki/URI_fragment), and is never sent to our servers.
 

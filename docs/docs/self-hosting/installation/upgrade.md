@@ -70,3 +70,7 @@ You can pull in the latest source code from Git and build a new cluster based on
     ```
 
 2. Follow the steps described in [manual setup](/self-hosting/installation/manual#step-3-configure-web-application) for Museum and web applications.
+
+## Post-quantum encryption
+
+Ente is moving to [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum) in steps. There is nothing to configure. Museum and the apps can be upgraded in any order, and use it once both are up to date. Upgrade the web apps you host along with Museum.
