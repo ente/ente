@@ -5,6 +5,7 @@ import "dart:typed_data" show Uint8List;
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/services.dart" show PlatformException;
 import "package:logging/logging.dart";
+import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/base.dart";
@@ -218,8 +219,9 @@ Future<List<EnteFile>> _loadUnchangedFiles(List<UploadedFileRow> rows) async {
 // indexing is disabled.
 int _lastFetchTimeForOthersIndexed = 0;
 
-Future<_OnlineMLIndexingCandidates>
-_getOnlineFilesForMlIndexingCandidates() async {
+Future<_OnlineMLIndexingCandidates> _getOnlineFilesForMlIndexingCandidates({
+  bool forOwnedRemoteHydration = false,
+}) async {
   final mlDataDB = MLDataDB.instance;
   final time = DateTime.now();
   final Map<int, int> faceIndexedFileIDs = await mlDataDB.faceIndexedFileIds();
@@ -245,15 +247,25 @@ _getOnlineFilesForMlIndexingCandidates() async {
   final Set<int> filesWithFDStatus = await mlDataDB.getFileIDsWithFDData(
     type: DataType.mlData,
   );
+  final userID = Configuration.instance.getUserID();
+  bool isCandidate(UploadedFileRow row) {
+    final fileID = row.uploadedFileID;
+    if (!forOwnedRemoteHydration) {
+      return needsIndexing(fileID);
+    }
+    return (row.ownerID == null || row.ownerID == userID) &&
+        filesWithFDStatus.contains(fileID) &&
+        (shouldRunFaces(fileID) || shouldRunClip(fileID));
+  }
 
   final (:visible, :hidden) = await _getIndexableFileRows();
   final visibleFiles = await _loadUnchangedFiles([
     for (final row in visible)
-      if (needsIndexing(row.uploadedFileID)) row,
+      if (isCandidate(row)) row,
   ]);
   final hiddenFiles = await _loadUnchangedFiles([
     for (final row in hidden)
-      if (needsIndexing(row.uploadedFileID)) row,
+      if (isCandidate(row)) row,
   ]);
   final sortedBylocalID = <FileMLInstruction>[
     for (final file in [
@@ -466,11 +478,9 @@ Future<RemoteMLHydrationSummary> hydrateOwnedRemoteMLData({
   MlRunControl? control,
   int? skipHydrationIfCandidateFileCountAtMost,
 }) async {
-  final candidateSplit = await _getOnlineFilesForMlIndexingCandidates();
-  final ownedCandidates = candidateSplit.matched.where((instruction) {
-    return instruction.file.isOwner &&
-        (instruction.shouldRunFaces || instruction.shouldRunClip);
-  }).toList();
+  final ownedCandidates = (await _getOnlineFilesForMlIndexingCandidates(
+    forOwnedRemoteHydration: true,
+  )).matched;
   if (ownedCandidates.isEmpty) {
     return const RemoteMLHydrationSummary();
   }
