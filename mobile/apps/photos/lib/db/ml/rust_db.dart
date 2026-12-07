@@ -214,18 +214,6 @@ class RustMLDataDB implements IMLDataDB<int> {
   }
 
   @override
-  Future<List<Face>> getFacesForFileIDs(
-    List<int> fileIDs, {
-    int mlVersion = faceMlVersion,
-  }) async {
-    final rows = await (await store).getFacesForFileIds(
-      fileIds: Int64List.fromList(fileIDs),
-      mlVersion: mlVersion,
-    );
-    return rows.map(mappers.toFace).toList();
-  }
-
-  @override
   Future<Map<String, Iterable<String>>> getClusterToFaceIDs(
     Set<String> clusterIDs,
   ) async => (await store).getClusterToFaceIds(clusterIds: clusterIDs);
@@ -466,18 +454,6 @@ class RustMLDataDB implements IMLDataDB<int> {
   Future<Map<int, int>> clipIndexedFileWithVersion() async =>
       (await store).clipIndexedFileWithVersion();
 
-  @override
-  Future<List<ClipEmbedding>> getClipEmbeddingsForFileIDs(
-    List<int> fileIDs, {
-    int mlVersion = clipMlVersion,
-  }) async {
-    final rows = await (await store).getClipEmbeddingsForFileIds(
-      fileIds: Int64List.fromList(fileIDs),
-      mlVersion: mlVersion,
-    );
-    return rows.map(mappers.toClipEmbedding).toList();
-  }
-
   Future<int> getClipIndexedFileCount({
     int minimumMlVersion = clipMlVersion,
   }) async =>
@@ -528,6 +504,30 @@ class RustMLDataDB implements IMLDataDB<int> {
   Future<void> storeAnalysis(MlAnalysis analysis) async {
     final stored = await (await store).storeAnalysis(analysis: analysis);
     if (stored.clip) Bus.instance.fire(EmbeddingUpdatedEvent());
+  }
+
+  @override
+  Future<List<rust.LocalGalleryCoverage>> localGalleryCoverage(
+    List<int> localIDs,
+  ) async => (await store).localGalleryCoverage(
+    localIds: Int64List.fromList(localIDs),
+  );
+
+  @override
+  Future<rust.CarriedOver> carryOverLocalGallery(
+    rust.CarryOverRequest file, {
+    required String client,
+  }) async {
+    final carried = await (await store).carryOverLocalGallery(
+      session: authenticatedSession(),
+      localGallery: await RustMLDataDB.localGalleryInstance.store,
+      file: file,
+      client: client,
+    );
+    if (carried case rust.CarriedOver_Stored(clip: true)) {
+      Bus.instance.fire(EmbeddingUpdatedEvent());
+    }
+    return carried;
   }
 
   @override

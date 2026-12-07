@@ -5,7 +5,12 @@ import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
 import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/src/rust/api/ml_db_api.dart"
-    show HydratedFile, HydrationRequest;
+    show
+        CarriedOver,
+        CarryOverRequest,
+        HydratedFile,
+        HydrationRequest,
+        LocalGalleryCoverage;
 import "package:photos/src/rust/api/ml_indexing_api.dart" show MlAnalysis;
 
 abstract class IMLDataDB<T> {
@@ -27,7 +32,6 @@ abstract class IMLDataDB<T> {
     String? clusterID,
   });
   Future<List<FaceWithoutEmbedding>?> getFacesForGivenFileID(T fileUploadID);
-  Future<List<Face>> getFacesForFileIDs(List<T> fileIDs, {int mlVersion});
   Future<Map<String, Iterable<String>>> getClusterToFaceIDs(
     Set<String> clusterIDs,
   );
@@ -84,10 +88,6 @@ abstract class IMLDataDB<T> {
   });
 
   Future<Map<int, int>> clipIndexedFileWithVersion();
-  Future<List<ClipEmbedding>> getClipEmbeddingsForFileIDs(
-    List<T> fileIDs, {
-    int mlVersion,
-  });
   Future<void> putClip(List<ClipEmbedding> embeddings);
   Future<List<HydratedFile>> hydrate(List<HydrationRequest> files);
   Future<void> commitAnalysis(
@@ -98,6 +98,11 @@ abstract class IMLDataDB<T> {
     required int flags,
   });
   Future<void> storeAnalysis(MlAnalysis analysis);
+  Future<List<LocalGalleryCoverage>> localGalleryCoverage(List<T> localIDs);
+  Future<CarriedOver> carryOverLocalGallery(
+    CarryOverRequest file, {
+    required String client,
+  });
   Future<void> deleteClipEmbeddings(List<T> fileIDs);
   Future<void> deleteClipIndexes();
 

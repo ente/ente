@@ -4,6 +4,7 @@ use ente_core::crypto::Key;
 use ente_frb_lib::session::Session;
 use ente_photos::discover;
 pub use ente_photos::discover::DiscoverQuery;
+use ente_photos::ml_carry_over;
 use ente_photos::ml_commit;
 use ente_photos::ml_data;
 use ente_photos::ml_db;
@@ -130,6 +131,43 @@ pub struct HydratedFile {
 pub struct StoredParts {
     pub faces: bool,
     pub clip: bool,
+}
+
+pub struct LocalGalleryCoverage {
+    pub local_id: i64,
+    pub faces: bool,
+    pub clip: bool,
+}
+
+pub struct CarryOverRequest {
+    pub local_id: i64,
+    pub file_id: i64,
+    pub key: Vec<u8>,
+    pub faces: bool,
+    pub clip: bool,
+    pub remote_json: Option<Vec<u8>>,
+}
+
+pub enum CarriedOver {
+    Stored { faces: bool, clip: bool },
+    Incomplete,
+    Unusable { message: String },
+    Failed { message: String },
+}
+
+impl From<ml_carry_over::Carried> for CarriedOver {
+    fn from(carried: ml_carry_over::Carried) -> Self {
+        match carried {
+            ml_carry_over::Carried::Stored { faces, clip } => Self::Stored { faces, clip },
+            ml_carry_over::Carried::Incomplete => Self::Incomplete,
+            ml_carry_over::Carried::Unusable(error) => Self::Unusable {
+                message: ente_core::error::chain(&error),
+            },
+            ml_carry_over::Carried::Failed(error) => Self::Failed {
+                message: ente_core::error::chain(&error),
+            },
+        }
+    }
 }
 
 impl From<&MlAnalysis> for StoredParts {
@@ -432,6 +470,49 @@ impl MlStore {
         Ok(analysis.into())
     }
 
+    pub fn local_gallery_coverage(
+        &self,
+        local_ids: Vec<i64>,
+    ) -> Result<Vec<LocalGalleryCoverage>, MlDbError> {
+        Ok(ml_carry_over::coverage(&self.inner, &local_ids)?
+            .into_iter()
+            .map(|covered| LocalGalleryCoverage {
+                local_id: covered.local_id,
+                faces: covered.faces,
+                clip: covered.clip,
+            })
+            .collect())
+    }
+
+    pub async fn carry_over_local_gallery(
+        &self,
+        session: &Session,
+        local_gallery: &MlStore,
+        file: CarryOverRequest,
+        client: String,
+    ) -> Result<CarriedOver, MlDbError> {
+        let key = Key::try_from_slice(&file.key).map_err(|error| MlDbError::Other {
+            message: ente_core::error::chain(&error),
+        })?;
+        let request = ml_carry_over::CarryOver {
+            local_id: file.local_id,
+            file_id: file.file_id,
+            key: &key,
+            faces: file.faces,
+            clip: file.clip,
+            existing: file.remote_json.as_deref(),
+        };
+        Ok(ml_carry_over::carry_over(
+            session.as_ref(),
+            &self.inner,
+            &local_gallery.inner,
+            &request,
+            &client,
+        )
+        .await?
+        .into())
+    }
+
     pub fn delete_clip(&self, file_ids: Vec<i64>) -> Result<(), MlDbError> {
         Ok(self.inner.delete_clip(&file_ids)?)
     }
@@ -694,17 +775,6 @@ impl MlStore {
             .inner
             .db()
             .get_faces_for_given_file_id(file_upload_id)?)
-    }
-
-    pub fn get_faces_for_file_ids(
-        &self,
-        file_ids: Vec<i64>,
-        ml_version: i64,
-    ) -> Result<Vec<FaceRow>, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_faces_for_file_ids(&file_ids, ml_version)?)
     }
 
     pub fn get_errored_file_ids(&self) -> Result<Vec<i64>, MlDbError> {
@@ -1016,17 +1086,6 @@ impl MlStore {
 
     pub fn clip_indexed_file_with_version(&self) -> Result<HashMap<i64, i64>, MlDbError> {
         Ok(self.inner.db().clip_indexed_file_with_version()?)
-    }
-
-    pub fn get_clip_embeddings_for_file_ids(
-        &self,
-        file_ids: Vec<i64>,
-        ml_version: i64,
-    ) -> Result<Vec<ClipEmbedding>, MlDbError> {
-        Ok(self
-            .inner
-            .db()
-            .get_clip_embeddings_for_file_ids(&file_ids, ml_version)?)
     }
 
     pub fn get_clip_indexed_file_count(&self, minimum_ml_version: i64) -> Result<i64, MlDbError> {
