@@ -68,6 +68,7 @@ jobs:
                                   "rust/crates/space/",
                                   "rust/bindings/wasm/space/",
                                   "docs/docs/",
+                                  "infra/workers/photobook-orders/",
                               ],
                           },
                           // aman-pilot
