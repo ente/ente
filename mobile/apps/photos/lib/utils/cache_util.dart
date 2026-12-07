@@ -2,10 +2,10 @@ import "dart:convert" show utf8;
 import "dart:developer" show log;
 import "dart:io";
 
-import "package:computer/computer.dart";
 import "package:logging/logging.dart";
+import "package:worker_pool/worker_pool.dart";
 
-final _computer = Computer.shared();
+final _workerPool = WorkerPool.shared;
 
 final _logger = Logger("CacheUtil");
 
@@ -19,10 +19,10 @@ Future<void> writeToJsonFile<P>(
     "data": data,
     "toJsonString": toJsonString,
   };
-  await _computer.compute<Map<String, dynamic>, void>(
+  await _workerPool.run<Map<String, dynamic>, void>(
     _writeToJsonFile<P>,
-    param: args,
-    taskName: "writeToJsonFile",
+    args,
+    name: "writeToJsonFile",
   );
 }
 
@@ -46,10 +46,10 @@ Future<P?> decodeJsonFile<P>(
   P Function(String) jsonDecodeMethod,
 ) async {
   final args = {"filePath": filePath, "jsonDecode": jsonDecodeMethod};
-  final cache = await _computer.compute<Map<String, dynamic>, P?>(
+  final cache = await _workerPool.run<Map<String, dynamic>, P?>(
     _decodeJsonFile<P>,
-    param: args,
-    taskName: "decodeJsonFile",
+    args,
+    name: "decodeJsonFile",
   );
   if (cache == null) {
     _logger.warning("Failed to decode JSON file at $filePath");

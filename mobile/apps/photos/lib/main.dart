@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import "package:adaptive_theme/adaptive_theme.dart";
-import "package:computer/computer.dart";
 import "package:ente_account_settings/account_settings.dart";
 import "package:ente_components/ente_components.dart" as components;
 import 'package:ente_crypto/ente_crypto.dart';
@@ -75,6 +74,7 @@ import "package:photos/utils/intent_util.dart";
 import "package:photos/utils/photos_crypto_api_adapter.dart";
 import 'package:rive/rive.dart' as rive;
 import 'package:shared_preferences/shared_preferences.dart';
+import "package:worker_pool/worker_pool.dart";
 
 final _logger = Logger("main");
 
@@ -333,7 +333,8 @@ Future<void> _runMinimally(
       'init via: WorkManager $tlog',
     );
 
-    await Computer.shared().turnOn(workersCount: 4);
+    if (shouldStop?.call() ?? false) return;
+    await WorkerPool.shared.start(workers: 4);
     CryptoUtil.init();
 
     // Initialize early so thermal/battery listeners can warm up while the
@@ -476,7 +477,11 @@ Future<void> _init(
     } else {
       AppLifecycleService.instance.onAppInForeground('init via: $via $tlog');
     }
-    Computer.shared().turnOn(workersCount: 4).ignore();
+    unawaited(
+      WorkerPool.shared.start(workers: 4).catchError((Object e, StackTrace s) {
+        _logger.severe("WorkerPool start failed", e, s);
+      }),
+    );
     CryptoUtil.init();
 
     _logger.info("NetworkClient init $tlog");

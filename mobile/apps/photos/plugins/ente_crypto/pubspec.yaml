@@ -6,10 +6,6 @@ environment:
 
 dependencies:
   collection: 1.19.1
-  computer:
-    git:
-      url: https://github.com/ente/computer.git
-      ref: 82e365fed8a1a76f6eea0220de98389eed7b0445
   convert: 3.1.2
   crypto: 3.0.7
   ffi: 2.2.0
@@ -20,6 +16,8 @@ dependencies:
       url: https://github.com/ente/flutter_sodium
       ref: 88b8b971521d4423eaa9b467d4b2baa4fd5e0962
   logging: 1.3.0
+  worker_pool:
+    path: ../../../../packages/worker_pool
   
 dev_dependencies:
   flutter_lints: 6.0.0
