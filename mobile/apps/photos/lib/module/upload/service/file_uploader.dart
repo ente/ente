@@ -939,7 +939,6 @@ class FileUploader {
               uploadedFileID,
             ]);
           }
-          // Do not mutate file.localID in place: UploadQueue.fail reads item.file.localID!.
           final updatedFile = file.copyWith()..localID = null;
           Bus.instance.fire(
             LocalPhotosUpdatedEvent(
