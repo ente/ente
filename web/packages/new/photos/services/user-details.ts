@@ -78,6 +78,7 @@ const UserDetails = z.object({
     fileCount: z.number().nullish().transform(nullishToZero),
     subscription: Subscription,
     familyData: FamilyData.nullish().transform(nullToUndefined),
+    referralStorageCap: z.number().optional(),
     storageBonus: z.number().nullish().transform(nullishToZero),
     bonusData: BonusData.nullish().transform(nullToUndefined),
 });

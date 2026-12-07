@@ -125,6 +125,51 @@ fn auth_login_refresh_and_offline_export_across_processes() -> TestResult {
 }
 
 #[test]
+fn referrals_show_earned_and_usable_storage() -> TestResult {
+    Museum::run(|museum| {
+        tokio::runtime::Runtime::new()?.block_on(async {
+            let origin = museum.endpoint();
+            let homes = [TestHome::new(), TestHome::new()];
+            let mut users = Vec::new();
+            for home in &homes {
+                let email = format!("referrals-{}@example.org", Uuid::new_v4());
+                let account = create_account(origin, &email).await;
+                login(home, "photos", &email, &["--host", origin, "--no-input"]);
+                users.push(account.user_id);
+            }
+            let [inviter, invitee] = &homes;
+            let args = ["account", "referrals"];
+            let old_code = inviter.json(&args)["code"].as_str().unwrap().to_owned();
+            let change = ["account", "referrals", "change", "  hello42 "];
+            assert_eq!(inviter.json(&change), json!({"code": "HELLO42"}));
+            assert_eq!(inviter.json(&args)["code"], "HELLO42");
+            assert!(failure(&invitee.run(&change)).contains("unavailable"));
+            for code in ["SECOND42", "THIRD42"] {
+                inviter.json(&["account", "referrals", "change", code]);
+            }
+            assert!(
+                failure(&inviter.run(&["account", "referrals", "change", "FOURTH42"]))
+                    .contains("change limit reached")
+            );
+            let claim = ["account", "referrals", "claim", &old_code];
+            assert_eq!(invitee.json(&claim), json!({"claimed": true}));
+            assert!(failure(&invitee.run(&claim)).contains("already been applied"));
+            assert_eq!(inviter.json(&args)["refCount"], 1);
+            museum.execute_sql(&format!(
+                "UPDATE subscriptions SET storage = {} WHERE user_id = {}",
+                5 * GB,
+                users[1]
+            ))?;
+            let report = invitee.json(&args);
+            assert_eq!(report["hasAppliedCode"], true);
+            assert_eq!(report["earnedBytes"], 10 * GB);
+            assert_eq!(report["usableBytes"], 5 * GB);
+            Ok(())
+        })
+    })
+}
+
+#[test]
 fn usage_reports_server_figures_and_plan_expiry() -> TestResult {
     Museum::run(|museum| {
         tokio::runtime::Runtime::new()?.block_on(async {

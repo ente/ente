@@ -123,6 +123,12 @@ ente account family member add bob@example.com
 
 On a paid plan, this starts a family and emails Bob an invite; up to five other accounts can join and share its storage. `ente account family view` shows members, usage and IDs. `ente account family member set-limit bob@example.com --storage 100GB` caps what a member can use (`--no-limit` removes the cap), `ente account family member remove bob@example.com` removes a member or cancels an invite, and a member leaves with `ente account family leave`; both ask for confirmation unless given `--yes`.
 
+## Manage referrals
+
+Run `ente account referrals` to see your referral code, how many people used it and qualified, and how much storage you earned. Servers that report a referral storage cap also show how much you can use.
+
+Use `ente account referrals change CODE` to set your own code and `ente account referrals claim CODE` to apply someone else’s code. With `--json`, change returns `code` and claim returns `claimed`.
+
 ## Show your verification ID
 
 ```sh
@@ -174,6 +180,7 @@ Prints `Logged out of Ente Auth for "alice@example.com".` Without `--app`, the C
 | `change-email`                                              | `account` (the updated account, with the fields of `view`)                                                                        |
 | `session list`                                              | `id`, `device`, `userAgent`, `ip`, `current`, `createdAt`, `lastUsedAt`                                                           |
 | `session revoke`                                            | `app`, `session` (the revoked session, with the fields of `session list`)                                                         |
+| `referrals`                                                 | `code`, `refCount`, `refUpgradeCount`, `hasAppliedCode`, `earnedBytes`, optional `usableBytes`                                    |
 | `family view`                                               | `storageBytes`, `usedBytes`, `expiresAt`, `members` (`id`, `email`, `status`, `admin`, `usedBytes`, nullable `storageLimitBytes`) |
 | `family leave`                                              | `left`                                                                                                                            |
 

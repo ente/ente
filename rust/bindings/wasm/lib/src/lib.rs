@@ -21,6 +21,8 @@ mod logging;
 pub mod photos;
 #[cfg(feature = "prelogin")]
 mod prelogin;
+#[cfg(feature = "referrals")]
+pub mod referrals;
 #[cfg(feature = "session")]
 pub mod session;
 #[cfg(any(feature = "crypto", feature = "session"))]

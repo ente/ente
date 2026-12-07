@@ -3,12 +3,13 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
 import "package:flutter/material.dart";
-import "package:photos/gateways/storage_bonus/models/storage_bonus.dart";
 import "package:photos/models/user_details.dart";
-import "package:photos/service_locator.dart";
 import "package:photos/services/account/user_service.dart";
+import "package:photos/services/authenticated_session.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/referrals.dart";
 import "package:photos/ui/common/web_page.dart";
 import "package:photos/ui/growth/apply_code_sheet.dart";
+import "package:photos/ui/growth/code_success_screen.dart";
 import "package:photos/ui/growth/referral_code_widget.dart";
 import "package:photos/ui/growth/storage_details_screen.dart";
 import "package:photos/utils/dialog_util.dart";
@@ -49,7 +50,7 @@ Future<Tuple2<ReferralView, UserDetails>> _fetchReferralData() async {
   cachedUserDetails ??= await UserService.instance.getUserDetailsV2(
     memoryCount: false,
   );
-  final referralView = await storageBonusService.getReferralView();
+  final referralView = await getReferralView(session: authenticatedSession());
   return Tuple2(referralView, cachedUserDetails);
 }
 
@@ -73,12 +74,26 @@ class _ReferralScreenState extends State<_ReferralScreen> {
     _dataFuture = Future.value(widget.initialData);
   }
 
-  void _safeUIUpdate() {
-    if (mounted) {
-      setState(() {
-        _initialData = null;
-        _dataFuture = _fetchReferralData();
-      });
+  Future<Tuple2<ReferralView, UserDetails>> _refresh() {
+    setState(() {
+      _initialData = null;
+      _dataFuture = _fetchReferralData();
+    });
+    return _dataFuture;
+  }
+
+  Future<void> _applyCode() async {
+    final applied = await showApplyCodeSheet(context);
+    if (applied != true || !mounted) return;
+    try {
+      final data = await _refresh();
+      if (!mounted) return;
+      await routeToPage(
+        context,
+        CodeSuccessScreen(data.item1, data.item2.referralStorageCap),
+      );
+    } catch (error) {
+      if (mounted) await showGenericErrorDialog(context: context, error: error);
     }
   }
 
@@ -97,7 +112,8 @@ class _ReferralScreenState extends State<_ReferralScreen> {
               ReferralWidget(
                 referralView: snapshot.data!.item1,
                 userDetails: snapshot.data!.item2,
-                notifyParent: _safeUIUpdate,
+                notifyParent: _refresh,
+                applyCode: _applyCode,
               ),
             ],
           );
@@ -147,11 +163,13 @@ class ReferralWidget extends StatelessWidget {
   final ReferralView referralView;
   final UserDetails userDetails;
   final VoidCallback notifyParent;
+  final Future<void> Function() applyCode;
 
   const ReferralWidget({
     required this.referralView,
     required this.userDetails,
     required this.notifyParent,
+    required this.applyCode,
     super.key,
   });
 
@@ -159,7 +177,7 @@ class ReferralWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.componentColors;
     final l10n = context.strings;
-    final bool isReferralEnabled = referralView.planInfo.isEnabled;
+    final bool isReferralEnabled = referralView.isEnabled;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,11 +186,14 @@ class ReferralWidget extends StatelessWidget {
           const SizedBox(height: Spacing.xxl),
           ReferralCodeWidget(
             code: referralView.code,
-            userDetails: userDetails,
-            onCodeChanged: (code) {
-              referralView.code = code;
-              notifyParent();
-            },
+            familyAdminEmail: referralView.isFamilyMember
+                ? userDetails.familyData?.members
+                          ?.where((m) => m.isAdmin)
+                          .firstOrNull
+                          ?.email ??
+                      ""
+                : null,
+            onCodeChanged: notifyParent,
           ),
           const SizedBox(height: Spacing.md),
           _buildInstructions(context),
@@ -209,14 +230,7 @@ class ReferralWidget extends StatelessWidget {
           MenuComponent(
             title: l10n.applyCodeTitle,
             trailing: _chevron(colors),
-            onTap: () async {
-              final result = await showApplyCodeSheet(
-                context,
-                referralView: referralView,
-                userDetails: userDetails,
-              );
-              if (result == true) notifyParent();
-            },
+            onTap: applyCode,
           ),
           const SizedBox(height: Spacing.sm),
         ],
@@ -226,7 +240,10 @@ class ReferralWidget extends StatelessWidget {
           onTap: () async {
             await routeToPage(
               context,
-              StorageDetailsScreen(referralView, userDetails),
+              StorageDetailsScreen(
+                referralView,
+                userDetails.referralStorageCap,
+              ),
             );
           },
         ),
@@ -257,7 +274,7 @@ class ReferralWidget extends StatelessWidget {
 
   Widget _buildInstructions(BuildContext context) {
     final colors = context.componentColors;
-    final storageInGB = referralView.planInfo.storageInGB;
+    final storageInGB = referralView.storageInGb;
     final mutedStyle = TextStyles.mini.copyWith(
       color: colors.textLight,
       height: 2,

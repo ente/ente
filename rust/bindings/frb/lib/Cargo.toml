@@ -4,6 +4,7 @@ edition.workspace = true
 
 [features]
 contacts = ["dep:ente-contacts"]
+referrals = []
 legacy = ["dep:ente-legacy"]
 locker = ["dep:ente-locker"]
 

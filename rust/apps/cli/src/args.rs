@@ -1342,6 +1342,24 @@ JSON fields: account (the fields of account view), remoteLogout (boolean), and a
         command: TotpCommand,
     },
     #[command(
+        about = "Show your referral code, activity and bonus storage",
+        after_long_help = "Without a subcommand, shows your code, referral counts and earned storage.
+With --json, earnedBytes and usableBytes are in bytes. usableBytes is included when the server reports a cap."
+    )]
+    Referrals {
+        #[command(flatten)]
+        selector: AccountSelector,
+        #[arg(
+            long,
+            global = true,
+            value_enum,
+            help = "Saved app login; defaults to the only app, otherwise Photos"
+        )]
+        app: Option<App>,
+        #[command(subcommand)]
+        command: Option<ReferralCommand>,
+    },
+    #[command(
         about = "Manage your family plan",
         after_long_help = FAMILY_HELP
     )]
@@ -1545,6 +1563,20 @@ Examples:
   ente account family member add bob@example.com
   ente account family member set-limit bob@example.com --storage 100GB
   ente account family member remove bob@example.com --yes";
+
+#[derive(Subcommand)]
+pub enum ReferralCommand {
+    #[command(
+        about = "Change your referral code (4 to 20 letters or digits)",
+        after_long_help = "Only the family admin can change a shared code. With --json, returns code."
+    )]
+    Change { code: String },
+    #[command(
+        about = "Apply another person's referral code to your account",
+        after_long_help = "With --json, returns claimed."
+    )]
+    Claim { code: String },
+}
 
 #[derive(Subcommand)]
 pub enum FamilyCommand {

@@ -1029,6 +1029,94 @@ fn details_body(family: Value) -> String {
 }
 
 #[test]
+fn referrals_use_only_the_cap_reported_by_museum() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let view = server
+        .mock("GET", "/storage-bonus/referral-view")
+        .with_body(
+            json!({"planInfo": {"isEnabled": true, "storageInGB": 10}, "code": "EXAMPLE",
+            "enableApplyCode": false, "isFamilyMember": false, "claimedStorage": 15 * GB})
+            .to_string(),
+        )
+        .expect(8)
+        .create();
+    let stats = server
+        .mock("GET", "/storage-bonus/details")
+        .with_body(json!({"refCount": 4, "refUpgradeCount": 2, "hasAppliedCode": true}).to_string())
+        .expect(8)
+        .create();
+    for (cap, usable) in [
+        (None, None),
+        (Some(0), Some(0)),
+        (Some(5 * GB), Some(5 * GB)),
+        (Some(20 * GB), Some(15 * GB)),
+    ] {
+        let mut account: Value = serde_json::from_str(&details_body(Value::Null)).unwrap();
+        if let Some(cap) = cap {
+            account["referralStorageCap"] = json!(cap);
+        }
+        let details = server
+            .mock("GET", "/users/details/v2?memoryCount=false")
+            .with_body(account.to_string())
+            .expect(2)
+            .create();
+        let args = ["account", "referrals"];
+        let mut expected = json!({"code": "EXAMPLE", "refCount": 4, "refUpgradeCount": 2,
+            "hasAppliedCode": true, "earnedBytes": 15 * GB});
+        if let Some(usable) = usable {
+            expected["usableBytes"] = json!(usable);
+        }
+        assert_eq!(home.json(&args), expected);
+        let plain = String::from_utf8(success(home.run(&args)).stdout).unwrap();
+        assert!(plain.contains("Earned          15 GB"));
+        assert_eq!(plain.contains("Usable"), usable.is_some());
+        details.assert();
+        details.remove();
+    }
+    view.assert();
+    stats.assert();
+}
+
+#[test]
+fn family_members_cannot_change_the_shared_referral_code() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    seed_sessions(
+        &home,
+        &server.url(),
+        json!({"auth": {"token": [1]}, "locker": {"token": [2]}}),
+    );
+    let view = server
+        .mock("GET", "/storage-bonus/referral-view")
+        .match_header("x-client-package", "io.ente.locker")
+        .with_body(
+            json!({"planInfo": {"isEnabled": true, "storageInGB": 10}, "code": "ADMIN",
+            "enableApplyCode": false, "isFamilyMember": true, "claimedStorage": 0})
+            .to_string(),
+        )
+        .create();
+    let change = server
+        .mock("POST", "/storage-bonus/change-code")
+        .expect(0)
+        .create();
+    assert!(
+        failure(&home.run(&[
+            "account",
+            "referrals",
+            "change",
+            "NEWCODE",
+            "--app",
+            "locker"
+        ]))
+        .contains("only the family admin")
+    );
+    view.assert();
+    change.assert();
+}
+
+#[test]
 fn usage_reads_account_details_with_the_saved_login() {
     let mut server = mockito::Server::new();
     let home = TestHome::new();

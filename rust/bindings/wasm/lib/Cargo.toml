@@ -20,6 +20,7 @@ legacy = ["session", "dep:ente-legacy", "dep:wasm-bindgen-futures"]
 location = ["dep:ente-location", "dep:serde", "dep:serde-wasm-bindgen", "dep:tsify"]
 locker = ["session", "dep:ente-locker"]
 photos = ["session", "dep:ente-photos", "dep:serde", "dep:serde-wasm-bindgen", "dep:tsify", "dep:wasm-bindgen-futures"]
+referrals = ["session", "dep:wasm-bindgen-futures"]
 prelogin = ["accounts", "crypto", "dep:wasm-bindgen-futures"]
 session = [
     "dep:ente-accounts",

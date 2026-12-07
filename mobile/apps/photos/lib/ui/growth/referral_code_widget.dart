@@ -1,4 +1,3 @@
-import "package:dio/dio.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -6,19 +5,19 @@ import "package:ente_ui/components/loading_widget.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
-import "package:photos/models/user_details.dart";
-import "package:photos/service_locator.dart";
+import "package:photos/services/authenticated_session.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/referrals.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:rive/rive.dart" as rive;
 
 class ReferralCodeWidget extends StatefulWidget {
   final String code;
-  final UserDetails userDetails;
-  final ValueChanged<String> onCodeChanged;
+  final String? familyAdminEmail;
+  final VoidCallback onCodeChanged;
 
   const ReferralCodeWidget({
     required this.code,
-    required this.userDetails,
+    required this.familyAdminEmail,
     required this.onCodeChanged,
     super.key,
   });
@@ -95,15 +94,12 @@ class _ReferralCodeWidgetState extends State<ReferralCodeWidget> {
   }
 
   void _handleEditTap() {
-    final userDetails = widget.userDetails;
-    if (userDetails.isPartOfFamily() && !userDetails.isFamilyAdmin()) {
+    if (widget.familyAdminEmail case final email?) {
       showInfoDialog(
         context,
         title: context.strings.error,
         body: context.strings.onlyFamilyAdminCanChangeCode(
-          familyAdminEmail: userDetails.familyData!.members!
-              .firstWhere((element) => element.isAdmin)
-              .email,
+          familyAdminEmail: email,
         ),
         icon: Icons.error,
       );
@@ -127,7 +123,7 @@ class _ReferralCodeWidgetState extends State<ReferralCodeWidget> {
       _isSaving = true;
     });
     try {
-      await storageBonusService.updateCode(newCode);
+      await changeReferralCode(session: authenticatedSession(), code: newCode);
       if (!mounted) {
         return;
       }
@@ -136,19 +132,23 @@ class _ReferralCodeWidgetState extends State<ReferralCodeWidget> {
         _isSaving = false;
       });
       _focusNode.unfocus();
-      widget.onCodeChanged(newCode);
+      widget.onCodeChanged();
     } catch (e, s) {
       _logger.severe("Failed to update code", e, s);
       if (!mounted) {
         return;
       }
-      final statusCode = e is DioException ? e.response?.statusCode : null;
-      if (statusCode == 400 || statusCode == 429) {
+      final message = switch (e) {
+        ReferralCodeError_Unavailable() ||
+        ReferralCodeError_Invalid() => context.strings.unavailableReferralCode,
+        ReferralCodeError_ChangeLimitReached() =>
+          context.strings.codeChangeLimitReached,
+        _ => null,
+      };
+      if (message != null) {
         setState(() {
           _isSaving = false;
-          _errorText = statusCode == 400
-              ? context.strings.unavailableReferralCode
-              : context.strings.codeChangeLimitReached;
+          _errorText = message;
         });
         _focusNode.requestFocus();
         return;
