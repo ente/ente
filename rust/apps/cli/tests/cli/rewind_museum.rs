@@ -166,7 +166,7 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
             files.push((id, people));
         }
         let group: Vec<i64> = files[..10].iter().map(|(id, _)| *id).collect();
-        let favourites: BTreeSet<i64> = files[10..13].iter().map(|(id, _)| *id).collect();
+        let favorites: BTreeSet<i64> = files[10..13].iter().map(|(id, _)| *id).collect();
         let hidden_photo = files[13].0;
         let last_year = files[14].0;
         let faces_of = |person: usize| -> Vec<String> {
@@ -206,14 +206,14 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
         let chapters = &report["chapters"];
         assert_eq!(chapters["totals"]["files"], 14);
         assert_eq!(chapters["busiestDay"]["date"], "2025-06-14");
-        assert_eq!(chapters["busiestDay"]["photoCount"], 10);
+        assert_eq!(chapters["busiestDay"]["fileCount"], 10);
         assert!(file_ids(&chapters["busiestDay"]).is_subset(&group.iter().copied().collect()));
-        assert_eq!(chapters["favourites"]["photoCount"], 3);
-        assert_eq!(file_ids(&chapters["favourites"]), favourites);
-        assert_eq!(file_ids(&chapters["finale"]), favourites);
+        assert_eq!(chapters["favorites"]["fileCount"], 3);
+        assert_eq!(file_ids(&chapters["favorites"]), favorites);
+        assert_eq!(file_ids(&chapters["finale"]), favorites);
         assert!(file_ids(&chapters["scrapbook"]).len() >= 6);
         for missing in [
-            "colour",
+            "color",
             "places",
             "spots",
             "weeklyHabit",
@@ -226,7 +226,7 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
         let mut named: Vec<(&str, &str)> = racers
             .iter()
             .map(|racer| {
-                assert_eq!(racer["photoCount"], 10, "{racer}");
+                assert_eq!(racer["fileCount"], 10, "{racer}");
                 assert_eq!(
                     racer["monthlyCounts"],
                     json!([0, 0, 0, 0, 0, 10, 10, 10, 10, 10, 10, 10])
@@ -234,7 +234,7 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
                 assert!(!racer["faceIds"].as_array().unwrap().is_empty());
                 (
                     racer["name"].as_str().unwrap(),
-                    racer["personId"].as_str().unwrap(),
+                    racer["id"].as_str().unwrap(),
                 )
             })
             .collect();
@@ -267,7 +267,7 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
         assert_eq!(field("Year"), "2025");
         assert!(field("Files").starts_with("14"));
         assert_eq!(field("Busiest day"), "2025-06-14 (10 files)");
-        assert_eq!(field("Favourites"), "3 files");
+        assert_eq!(field("Favorites"), "3 files");
         assert!(field("People race").contains("Ada (10)"));
         assert_eq!(field("ML coverage"), "100%");
         let empty = success(home.run(&["photos", "rewind", "--year", "2023"]));
@@ -300,7 +300,7 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
         assert!(without_ml["mlCoverage"].is_null());
         assert!(without_ml["chapters"]["peopleRace"].is_null());
         assert_eq!(without_ml["chapters"]["totals"]["files"], 14);
-        assert_eq!(without_ml["chapters"]["busiestDay"]["photoCount"], 10);
+        assert_eq!(without_ml["chapters"]["busiestDay"]["fileCount"], 10);
         assert!(!ml_directory(&home).exists());
         assert_eq!(
             home.json(&["--offline", "photos", "rewind", "--year", "2025"]),
@@ -390,11 +390,11 @@ fn rewind_names_only_people_first_photographed_that_year_as_new_faces() -> TestR
         assert_eq!(report["mlCoverage"], 1.0);
         let new_faces = &report["chapters"]["newFaces"];
         assert_eq!(new_faces["count"], 1, "{report}");
-        let faces = new_faces["faces"].as_array().unwrap();
-        assert_eq!(faces.len(), 1, "{report}");
-        assert_eq!(faces[0]["name"], "Grace");
-        assert_eq!(faces[0]["personId"], newcomer_id.as_str());
-        assert!(!faces[0]["faceIds"].as_array().unwrap().is_empty());
+        let people = new_faces["people"].as_array().unwrap();
+        assert_eq!(people.len(), 1, "{report}");
+        assert_eq!(people[0]["name"], "Grace");
+        assert_eq!(people[0]["id"], newcomer_id.as_str());
+        assert!(!people[0]["faceIds"].as_array().unwrap().is_empty());
         Ok(())
     })
 }

@@ -168,11 +168,11 @@ struct RewindView {
 #[serde(rename_all = "camelCase")]
 struct Chapters {
     totals: Option<TotalsView>,
-    colour: Option<ColourView>,
+    color: Option<ColorView>,
     places: Option<PlacesView>,
     spots: Option<SpotsView>,
     busiest_day: Option<DayView>,
-    favourites: Option<FavouritesView>,
+    favorites: Option<FavoritesView>,
     weekly_habit: Option<WeeklyHabitView>,
     badge: Option<BadgeView>,
     scrapbook: Option<PicksView>,
@@ -192,8 +192,8 @@ struct TotalsView {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ColourView {
-    colour: String,
+struct ColorView {
+    name: String,
     percent: u32,
     file_ids: Vec<String>,
 }
@@ -210,7 +210,7 @@ struct PlacesView {
 struct CityView {
     name: String,
     country: String,
-    photo_count: u32,
+    file_count: u32,
     file_ids: Vec<String>,
 }
 
@@ -218,7 +218,7 @@ struct CityView {
 #[serde(rename_all = "camelCase")]
 struct SpotsView {
     spot_count: u32,
-    photo_count: u32,
+    file_count: u32,
     file_ids: Vec<String>,
 }
 
@@ -226,14 +226,14 @@ struct SpotsView {
 #[serde(rename_all = "camelCase")]
 struct DayView {
     date: String,
-    photo_count: u32,
+    file_count: u32,
     file_ids: Vec<String>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FavouritesView {
-    photo_count: u32,
+struct FavoritesView {
+    file_count: u32,
     file_ids: Vec<String>,
 }
 
@@ -250,7 +250,7 @@ struct WeeklyHabitView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BadgeView {
-    id: String,
+    name: String,
     value: Option<u32>,
 }
 
@@ -271,10 +271,10 @@ struct TourView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StopView {
-    city: String,
+    name: String,
     country_code: String,
     date: String,
-    photo_count: u32,
+    file_count: u32,
 }
 
 #[derive(Serialize)]
@@ -286,9 +286,9 @@ struct PeopleRaceView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RacerView {
-    person_id: String,
+    id: String,
     name: String,
-    photo_count: u32,
+    file_count: u32,
     monthly_counts: Vec<u32>,
     face_ids: Vec<String>,
     file_ids: Vec<String>,
@@ -298,13 +298,13 @@ struct RacerView {
 #[serde(rename_all = "camelCase")]
 struct NewFacesView {
     count: u32,
-    faces: Vec<NewFaceView>,
+    people: Vec<NewFaceView>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct NewFaceView {
-    person_id: String,
+    id: String,
     name: String,
     face_ids: Vec<String>,
     file_ids: Vec<String>,
@@ -343,11 +343,11 @@ impl Chapters {
     fn fields(&self) -> Vec<(&'static str, String)> {
         let Chapters {
             totals,
-            colour,
+            color,
             places,
             spots,
             busiest_day,
-            favourites,
+            favorites,
             weekly_habit,
             badge,
             scrapbook,
@@ -366,10 +366,10 @@ impl Chapters {
                 }),
             ),
             (
-                "Colour",
-                colour
+                "Color",
+                color
                     .as_ref()
-                    .map(|colour| format!("{} ({}% of classified photos)", colour.colour, colour.percent)),
+                    .map(|color| format!("{} ({}% of photos)", color.name, color.percent)),
             ),
             (
                 "Places",
@@ -385,26 +385,26 @@ impl Chapters {
             (
                 "Spots",
                 spots.as_ref().map(|spots| {
-                    format!("{} spots, {}", spots.spot_count, files(spots.photo_count))
+                    format!("{} spots, {}", spots.spot_count, files(spots.file_count))
                 }),
             ),
             (
                 "Busiest day",
                 busiest_day
                     .as_ref()
-                    .map(|day| format!("{} ({})", day.date, files(day.photo_count))),
+                    .map(|day| format!("{} ({})", day.date, files(day.file_count))),
             ),
             (
-                "Favourites",
-                favourites
+                "Favorites",
+                favorites
                     .as_ref()
-                    .map(|favourites| files(favourites.photo_count)),
+                    .map(|favorites| files(favorites.file_count)),
             ),
             (
                 "Weekly habit",
                 weekly_habit.as_ref().map(|habit| {
                     format!(
-                        "{} ({}% of photos and videos, excluding hidden files and junk albums), mostly at {:02}:00",
+                        "{} ({}% of files), mostly at {:02}:00",
                         habit.weekday, habit.percent, habit.hour
                     )
                 }),
@@ -412,8 +412,8 @@ impl Chapters {
             (
                 "Badge",
                 badge.as_ref().map(|badge| match badge.value {
-                    Some(value) => format!("{} ({value})", badge.id),
-                    None => badge.id.clone(),
+                    Some(value) => format!("{} ({value})", badge.name),
+                    None => badge.name.clone(),
                 }),
             ),
             (
@@ -446,7 +446,7 @@ impl Chapters {
                         .people
                         .iter()
                         .map(|person| {
-                            format!("{} ({})", escape_controls(&person.name), person.photo_count)
+                            format!("{} ({})", escape_controls(&person.name), person.file_count)
                         })
                         .collect();
                     people.join(", ")
@@ -456,9 +456,9 @@ impl Chapters {
                 "New faces",
                 new_faces.as_ref().map(|new_faces| {
                     let names: Vec<String> = new_faces
-                        .faces
+                        .people
                         .iter()
-                        .map(|face| escape_controls(&face.name))
+                        .map(|person| escape_controls(&person.name))
                         .collect();
                     format!("{} ({})", new_faces.count, names.join(", "))
                 }),
@@ -478,29 +478,29 @@ impl Chapters {
                 top_percent: totals.top_percent,
                 file_ids: ids(&totals.file_ids),
             }),
-            colour: report.colour.as_ref().map(|colour| ColourView {
-                colour: colour_name(colour.colour).to_owned(),
+            color: report.colour.as_ref().map(|colour| ColorView {
+                name: color_name(colour.colour).to_owned(),
                 percent: colour.percent,
                 file_ids: ids(&colour.file_ids),
             }),
             places: report.places.as_ref().map(places_view),
             spots: report.spots.as_ref().map(|spots| SpotsView {
                 spot_count: spots.spot_count,
-                photo_count: spots.photo_count,
+                file_count: spots.photo_count,
                 file_ids: ids(&spots.file_ids),
             }),
             busiest_day: report.busiest_day.as_ref().map(|day| DayView {
                 date: date(day.month, day.day),
-                photo_count: day.photo_count,
+                file_count: day.photo_count,
                 file_ids: ids(&day.file_ids),
             }),
-            favourites: report.favourites.as_ref().map(|favourites| FavouritesView {
-                photo_count: favourites.photo_count,
+            favorites: report.favourites.as_ref().map(|favourites| FavoritesView {
+                file_count: favourites.photo_count,
                 file_ids: ids(&favourites.file_ids),
             }),
             weekly_habit: report.weekly_habit.as_ref().map(weekly_habit_view),
             badge: report.badge.map(|badge| BadgeView {
-                id: badge_name(badge.id).to_owned(),
+                name: badge_name(badge.id).to_owned(),
                 value: badge.value,
             }),
             scrapbook: report.scrapbook.as_ref().map(|scrapbook| PicksView {
@@ -531,7 +531,7 @@ fn places_view(places: &Places) -> PlacesView {
             .map(|city| CityView {
                 name: city.name.clone(),
                 country: city.country.clone(),
-                photo_count: city.photo_count,
+                file_count: city.photo_count,
                 file_ids: ids(&city.file_ids),
             })
             .collect(),
@@ -561,10 +561,10 @@ fn tour_view(tour: &Tour, date: impl Fn(u32, u32) -> String) -> TourView {
             .stops
             .iter()
             .map(|stop| StopView {
-                city: stop.city.clone(),
+                name: stop.city.clone(),
                 country_code: stop.country_code.clone(),
                 date: date(stop.month, stop.day),
-                photo_count: stop.photo_count,
+                file_count: stop.photo_count,
             })
             .collect(),
     }
@@ -576,9 +576,9 @@ fn people_race_view(race: &PeopleRace, name: impl Fn(&str) -> String) -> PeopleR
             .people
             .iter()
             .map(|person| RacerView {
-                person_id: person.person_id.clone(),
+                id: person.person_id.clone(),
                 name: name(&person.person_id),
-                photo_count: person.photo_count,
+                file_count: person.photo_count,
                 monthly_counts: person.monthly_counts.clone(),
                 face_ids: person.face_ids.clone(),
                 file_ids: ids(&person.file_ids),
@@ -590,14 +590,14 @@ fn people_race_view(race: &PeopleRace, name: impl Fn(&str) -> String) -> PeopleR
 fn new_faces_view(new_faces: &NewFaces, name: impl Fn(&str) -> String) -> NewFacesView {
     NewFacesView {
         count: new_faces.count,
-        faces: new_faces
+        people: new_faces
             .faces
             .iter()
             .filter_map(|face| {
-                let person_id = face.person_id.clone()?;
+                let id = face.person_id.clone()?;
                 Some(NewFaceView {
-                    name: name(&person_id),
-                    person_id,
+                    name: name(&id),
+                    id,
                     face_ids: face.face_ids.clone(),
                     file_ids: ids(&face.file_ids),
                 })
@@ -610,7 +610,7 @@ fn ids(ids: &[i64]) -> Vec<String> {
     ids.iter().map(i64::to_string).collect()
 }
 
-fn colour_name(colour: RewindColour) -> &'static str {
+fn color_name(colour: RewindColour) -> &'static str {
     match colour {
         RewindColour::CherryBomb => "cherryBomb",
         RewindColour::TangerinePop => "tangerinePop",
@@ -680,9 +680,9 @@ mod tests {
             }),
             new_faces: Some(NewFacesView {
                 count: 14,
-                faces: ["Ada", "Grace"]
+                people: ["Ada", "Grace"]
                     .map(|name| NewFaceView {
-                        person_id: name.to_lowercase(),
+                        id: name.to_lowercase(),
                         name: name.to_owned(),
                         face_ids: Vec::new(),
                         file_ids: Vec::new(),
@@ -696,7 +696,7 @@ mod tests {
             [
                 (
                     "Weekly habit",
-                    "saturday (24% of photos and videos, excluding hidden files and junk albums), mostly at 11:00".to_owned()
+                    "saturday (24% of files), mostly at 11:00".to_owned()
                 ),
                 ("New faces", "14 (Ada, Grace)".to_owned()),
             ]
@@ -812,14 +812,14 @@ mod tests {
                 "mlCoverage": 0.5,
                 "chapters": {
                     "totals": {"files": 120, "topPercent": 10, "fileIds": ["1", "2"]},
-                    "colour": {"colour": "hotCocoa", "percent": 31, "fileIds": ["3"]},
+                    "color": {"name": "hotCocoa", "percent": 31, "fileIds": ["3"]},
                     "places": {
                         "distanceKm": 270,
-                        "cities": [{"name": "Lisbon", "country": "Portugal", "photoCount": 4, "fileIds": ["4"]}],
+                        "cities": [{"name": "Lisbon", "country": "Portugal", "fileCount": 4, "fileIds": ["4"]}],
                     },
-                    "spots": {"spotCount": 3, "photoCount": 15, "fileIds": ["5"]},
-                    "busiestDay": {"date": "2025-06-04", "photoCount": 12, "fileIds": ["6"]},
-                    "favourites": {"photoCount": 7, "fileIds": ["7"]},
+                    "spots": {"spotCount": 3, "fileCount": 15, "fileIds": ["5"]},
+                    "busiestDay": {"date": "2025-06-04", "fileCount": 12, "fileIds": ["6"]},
+                    "favorites": {"fileCount": 7, "fileIds": ["7"]},
                     "weeklyHabit": {
                         "weekday": "monday",
                         "hour": 9,
@@ -827,19 +827,19 @@ mod tests {
                         "hourFileIds": ["8"],
                         "fileIds": ["9"],
                     },
-                    "badge": {"id": "earlyBird", "value": 40},
+                    "badge": {"name": "earlyBird", "value": 40},
                     "scrapbook": {"fileIds": ["10"]},
                     "finale": {"fileIds": ["11"]},
                     "tour": {
                         "cityCount": 2,
                         "countryCount": 1,
-                        "stops": [{"city": "Porto", "countryCode": "PT", "date": "2025-11-30", "photoCount": 5}],
+                        "stops": [{"name": "Porto", "countryCode": "PT", "date": "2025-11-30", "fileCount": 5}],
                     },
                     "peopleRace": {
                         "people": [{
-                            "personId": "ada",
+                            "id": "ada",
                             "name": "Ada",
-                            "photoCount": 30,
+                            "fileCount": 30,
                             "monthlyCounts": [1, 2],
                             "faceIds": ["12_0"],
                             "fileIds": ["12"],
@@ -847,7 +847,7 @@ mod tests {
                     },
                     "newFaces": {
                         "count": 1,
-                        "faces": [{"personId": "grace", "name": "Grace", "faceIds": ["13_0"], "fileIds": ["13"]}],
+                        "people": [{"id": "grace", "name": "Grace", "faceIds": ["13_0"], "fileIds": ["13"]}],
                     },
                 },
             })
@@ -863,9 +863,9 @@ mod tests {
     }
 
     #[test]
-    fn colour_and_badge_names_are_camel_case() {
-        assert_eq!(colour_name(RewindColour::BerryBlue), "berryBlue");
-        assert_eq!(colour_name(RewindColour::MidnightCola), "midnightCola");
+    fn color_and_badge_names_are_camel_case() {
+        assert_eq!(color_name(RewindColour::BerryBlue), "berryBlue");
+        assert_eq!(color_name(RewindColour::MidnightCola), "midnightCola");
         assert_eq!(badge_name(RewindBadge::OutOfOffice), "outOfOffice");
         assert_eq!(badge_name(RewindBadge::MixedBag), "mixedBag");
     }

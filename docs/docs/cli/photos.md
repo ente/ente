@@ -186,12 +186,12 @@ Each online run downloads the results for the files the CLI has synced. Without 
 ```sh
 ente photos similar list
 ente photos similar list --album Holidays
-ente photos similar list --threshold 0.02 --sort recent
+ente photos similar list --threshold 0.02 --sort date
 ```
 
 `similar list` groups photos that look alike, as Similar images in the Ente Photos app does. Near-identical copies are grouped first, whoever is in them. Then each remaining photo, newest first, is grouped with the photos within `--threshold` of it that show the same people. The threshold runs from 0.01 to 0.15 and defaults to 0.04; lower values mean a closer match. Each photo is compared with its 100 closest matches among the photos covered. A group's distance is the largest distance from the photo it was formed around, and its tier comes from that distance: `close` up to 0.001, `similar` up to 0.02 and `related` above that.
 
-Groups are sorted by total size; use `--sort recent` to put the group with the newest photo first or `--sort count` for the groups with the most photos. Within a group, favorites come first, then the largest files, and the `DATE` column shows each photo's date as `file list` does. With `--album`, the CLI also refreshes your Favorites and hidden albums; with `--offline`, it uses what the last online run synced. `--exact` compares every pair of photos instead of using the faster approximate search, like the exact search option in the app. Lists show 100 groups; use `--all` or `--limit N` to see more. The CLI only lists the groups and does not move anything to trash.
+Groups are sorted by total size; use `--sort date` to put the group with the newest photo first or `--sort count` for the groups with the most photos. Within a group, favorites come first, then the largest files, and the `DATE` column shows each photo's date as `file list` does. With `--album`, the CLI also refreshes your Favorites and hidden albums; with `--offline`, it uses what the last online run synced. `--exact` compares every pair of photos instead of using the faster approximate search, like the exact search option in the app. Lists show 100 groups; use `--all` or `--limit N` to see more. The CLI only lists the groups and does not move anything to trash.
 
 Similar photos cover photos you own, not videos. As in the app, a photo in any hidden album is left out, even if it is also in a visible album, so `--album` with a hidden album lists nothing. If the details of one of your albums cannot be read, `similar list` stops, because it cannot tell whether that album is hidden. With `--offline` and `--album`, an earlier online run must have synced your hidden albums. Like Discover, the CLI uses the machine learning results the Ente apps saved and downloads them the same way, reads the people saved in Ente Photos, and needs machine learning to be on for your account.
 
@@ -205,11 +205,11 @@ ente photos rewind --year 2025 --json
 ```
 Year          2025
 Files         5210 (top 10% of Ente users)
-Colour        berryBlue (31% of classified photos)
+Color         berryBlue (31% of photos)
 Places        Lisbon, Porto, Amsterdam (2140 km)
 Busiest day   2025-06-14 (182 files)
-Favourites    96 files
-Weekly habit  saturday (24% of photos and videos, excluding hidden files and junk albums), mostly at 11:00
+Favorites     96 files
+Weekly habit  saturday (24% of files), mostly at 11:00
 Badge         sunChaser (64)
 Scrapbook     12 picks
 Finale        12 picks
@@ -223,36 +223,36 @@ ML coverage   98%
 A chapter appears only when the year has enough photos for it, as in the app:
 
 - `totals`: how many files you took that year and, for large libraries, how that compares with other Ente users.
-- `colour`: the colour that stands out most in your photos.
+- `color`: the color that stands out most in your photos.
 - `places` and `tour`: the cities you took photos in, the distance between them and the stops along the way. Like `place list`, these need the location data the CLI downloads on first use; if it cannot be loaded, Rewind leaves them out and reports the result as incomplete.
 - `spots`: places you kept returning to.
-- `busiestDay`, `favourites` and `weeklyHabit`: the day with the most photos, your favorites, and the weekday you take the most photos on with its busiest hour. `percent` is that weekday's share of the photos and videos you took that year, leaving out hidden files and files in junk albums such as screenshots or WhatsApp. `hourFileIds` holds up to three picks from that hour and `fileIds` the further picks from that weekday, which can include the same hour.
+- `busiestDay`, `favorites` and `weeklyHabit`: the day with the most photos, your favorites, and the weekday you take the most photos on with its busiest hour. `percent` is that weekday's share of the photos and videos you took that year, leaving out hidden files and files in junk albums such as screenshots or WhatsApp. `hourFileIds` holds up to three picks from that hour and `fileIds` the further picks from that weekday, which can include the same hour.
 - `badge`: one badge, such as `earlyBird`, with a number when the badge has one.
 - `scrapbook` and `finale`: the best photos across the year and the best of your favorites.
 - `peopleRace` and `newFaces`: the three people in the most photos, with running totals by month, and the people you first photographed that year.
 
 Rewind covers files you own, by the file's date as `file list` shows it: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone; set `TZ` to use another zone. `totals` counts every file, but picks come only from photos and videos that are neither hidden nor archived. Once Rewind has synced your people, picks also leave out photos of people you hide from memories in Ente Photos.
 
-`colour`, the people chapters and some badges use the machine learning results the Ente apps saved, downloaded as for Discover. `mlCoverage` is the share of the year's photos and videos that have both face and CLIP results; `colour`, `peopleRace` and the badges use whatever results exist, so they can change as the Ente apps index more files; `newFaces` also needs results for 90% of your photos and videos from earlier years. `mlCoverage` is `null` when machine learning is off for your account or, offline, when this device has no machine learning data. If an earlier online run stopped during its first machine learning sync, an offline run stops too; run it online again. If machine learning is off, Rewind leaves those chapters out, removes the people and machine learning data the CLI synced, and reports the rest. If the people cannot be refreshed, Rewind uses the people synced earlier and reports the result as incomplete. If the details of an album cannot be read, Rewind stops, as `similar list` does, because the album could be hidden. People chapters cover the people you named in Ente Photos; you, the person linked to your account email, are left out of them. Groups of faces you have not named, and likes on shared photos, are not included.
+`color`, the people chapters and some badges use the machine learning results the Ente apps saved, downloaded as for Discover. `mlCoverage` is the share of the year's photos and videos that have both face and CLIP results; `color`, `peopleRace` and the badges use whatever results exist, so they can change as the Ente apps index more files; `newFaces` also needs results for 90% of your photos and videos from earlier years. `mlCoverage` is `null` when machine learning is off for your account or, offline, when this device has no machine learning data. If an earlier online run stopped during its first machine learning sync, an offline run stops too; run it online again. If machine learning is off, Rewind leaves those chapters out, removes the people and machine learning data the CLI synced, and reports the rest. If the people cannot be refreshed, Rewind uses the people synced earlier and reports the result as incomplete. If the details of an album cannot be read, Rewind stops, as `similar list` does, because the album could be hidden. People chapters cover the people you named in Ente Photos; you, the person linked to your account email, are left out of them. Groups of faces you have not named, and likes on shared photos, are not included.
 
 With `--json`, `rewind` returns `year`, `mlCoverage` and `chapters`. Each chapter is `null` when it does not appear:
 
-| Chapter               | Fields                                                                             |
-| --------------------- | ---------------------------------------------------------------------------------- |
-| `totals`              | `files`, `topPercent` (nullable), `fileIds`                                        |
-| `colour`              | `colour` (such as `berryBlue`), `percent`, `fileIds`                               |
-| `places`              | `distanceKm`, `cities` (`name`, `country`, `photoCount`, `fileIds`)                |
-| `spots`               | `spotCount`, `photoCount`, `fileIds`                                               |
-| `busiestDay`          | `date`, `photoCount`, `fileIds`                                                    |
-| `favourites`          | `photoCount`, `fileIds`                                                            |
-| `weeklyHabit`         | `weekday` (such as `monday`), `hour`, `percent`, `hourFileIds`, `fileIds`          |
-| `badge`               | `id`, `value` (nullable)                                                           |
-| `scrapbook`, `finale` | `fileIds`                                                                          |
-| `tour`                | `cityCount`, `countryCount`, `stops` (`city`, `countryCode`, `date`, `photoCount`) |
-| `peopleRace`          | `people` (`personId`, `name`, `photoCount`, `monthlyCounts`, `faceIds`, `fileIds`) |
-| `newFaces`            | `count`, `faces` (`personId`, `name`, `faceIds`, `fileIds`)                        |
+| Chapter               | Fields                                                                      |
+| --------------------- | --------------------------------------------------------------------------- |
+| `totals`              | `files`, `topPercent` (nullable), `fileIds`                                 |
+| `color`               | `name` (such as `berryBlue`), `percent`, `fileIds`                          |
+| `places`              | `distanceKm`, `cities` (`name`, `country`, `fileCount`, `fileIds`)          |
+| `spots`               | `spotCount`, `fileCount`, `fileIds`                                         |
+| `busiestDay`          | `date`, `fileCount`, `fileIds`                                              |
+| `favorites`           | `fileCount`, `fileIds`                                                      |
+| `weeklyHabit`         | `weekday` (such as `monday`), `hour`, `percent`, `hourFileIds`, `fileIds`   |
+| `badge`               | `name` (such as `earlyBird`), `value` (nullable)                            |
+| `scrapbook`, `finale` | `fileIds`                                                                   |
+| `tour`                | `cityCount`, `countryCount`, `stops` (`name`, `countryCode`, `date`, `fileCount`) |
+| `peopleRace`          | `people` (`id`, `name`, `fileCount`, `monthlyCounts`, `faceIds`, `fileIds`) |
+| `newFaces`            | `count`, `people` (`id`, `name`, `faceIds`, `fileIds`)                      |
 
-Dates are `YYYY-MM-DD`. A face ID starts with the ID of the file the face is in. `photoCount` counts photos and videos. `colour.percent` is the share of the year's photos that have CLIP colour scores, leaving out videos, hidden files and junk albums, whose main colour is `colour`.
+Dates are `YYYY-MM-DD`. A person's `id` is the one `person list` shows, and a face ID starts with the ID of the file the face is in. `color.percent` is the share of the year's photos that have CLIP color scores, leaving out videos, hidden files and junk albums, whose main color is `name`.
 
 ## Export machine learning data
 
@@ -266,11 +266,11 @@ ente photos ml export --embeddings fp32 > ml.jsonl
 
 ```json
 {
-    "fileId": "1042",
+    "id": "1042",
     "people": [{ "id": "cgroup_1", "name": "Ada", "hidden": false }],
     "faces": [
         {
-            "faceId": "1042_41000_22000_53000_38000",
+            "id": "1042_41000_22000_53000_38000",
             "person": { "id": "cgroup_1", "name": "Ada", "hidden": false },
             "box": { "x": 0.41, "y": 0.22, "width": 0.12, "height": 0.16 },
             "landmarks": [
@@ -287,9 +287,9 @@ ente photos ml export --embeddings fp32 > ml.jsonl
 }
 ```
 
-- `fileId` is the file's ID, as `file list` shows it and as `ente.fileID` in the metadata files of `photos export`.
+- `id` is the file's ID, as `file list` shows it and as `ente.fileID` in the metadata files of `photos export`.
 - `people` lists the named people assigned to the file in Ente Photos, through one of its faces or by hand, with `id`, `name` and `hidden` as in `person list`. People you hid or ignored in the app keep their name and have `hidden` set to `true`.
-- `faces` lists the faces the Ente apps detected: `faceId`, `person` (`null` when the face is not assigned to a named person), `box` (`x`, `y`, `width`, `height`), `landmarks` (`x`, `y` of the eyes, the nose and the corners of the mouth), the detection `score` and `blur`, where lower values mean a blurrier face. Coordinates are fractions of the image's width and height, measured from the top left. `faces` is `[]` when no face was found and `null` when the file has no usable face results.
+- `faces` lists the faces the Ente apps detected: `id`, `person` (`null` when the face is not assigned to a named person), `box` (`x`, `y`, `width`, `height`), `landmarks` (`x`, `y` of the eyes, the nose and the corners of the mouth), the detection `score` and `blur`, where lower values mean a blurrier face. Coordinates are fractions of the image's width and height, measured from the top left. `faces` is `[]` when no face was found and `null` when the file has no usable face results.
 
 `--embeddings` adds an `embedding` to each face and a `clip` object with an `embedding` to each line, or `"clip":null` without CLIP results. Face embeddings are what the Ente apps compare to recognize people, and CLIP embeddings what magic search compares with your search text. By default each embedding is int8: an object with `scale` and `values`, integers from -127 to 127 that approximate the original when multiplied by `scale`. `--embeddings fp32` writes each embedding as an array of numbers instead, about three times larger.
 

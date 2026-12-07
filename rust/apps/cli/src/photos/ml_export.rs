@@ -35,7 +35,7 @@ struct Person<'a> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Line<'a> {
-    file_id: String,
+    id: String,
     people: Vec<&'a Person<'a>>,
     faces: Option<Vec<Face<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -45,7 +45,7 @@ struct Line<'a> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Face<'a> {
-    face_id: String,
+    id: String,
     person: Option<&'a Person<'a>>,
     #[serde(rename = "box")]
     bounds: Bounds,
@@ -248,7 +248,7 @@ fn line<'a>(
     format: Option<EmbeddingFormat>,
 ) -> Result<Line<'a>> {
     Ok(Line {
-        file_id: file_id.to_string(),
+        id: file_id.to_string(),
         people: labels
             .assigned
             .get(&file_id)
@@ -299,11 +299,11 @@ fn detected_faces<'a>(
                 score: row.score,
                 blur: row.blur,
                 embedding,
-                face_id: row.face_id,
+                id: row.face_id,
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    faces.sort_by(|a, b| a.face_id.cmp(&b.face_id));
+    faces.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(faces)
 }
 

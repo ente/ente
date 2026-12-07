@@ -74,13 +74,13 @@ fn lines(output: &Output) -> Vec<Value> {
 fn file_ids(lines: &[Value]) -> Vec<&str> {
     lines
         .iter()
-        .map(|line| line["fileId"].as_str().unwrap())
+        .map(|line| line["id"].as_str().unwrap())
         .collect()
 }
 
 fn exported_face(face_id: &str, person: Value) -> Value {
     json!({
-        "faceId": face_id,
+        "id": face_id,
         "person": person,
         "box": {"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.4},
         "landmarks": landmarks(),
@@ -208,12 +208,12 @@ fn ml_export_writes_own_files_with_faces_people_and_optional_embeddings() {
         exported,
         [
             json!({
-                "fileId": "1",
+                "id": "1",
                 "people": [ada],
                 "faces": [exported_face("1_1_1_1_1", ada), exported_face("1_2_2_2_2", Value::Null)],
             }),
-            json!({"fileId": "2", "people": [], "faces": []}),
-            json!({"fileId": "3", "people": [{"id": "grace", "name": "Grace", "hidden": true}], "faces": null}),
+            json!({"id": "2", "people": [], "faces": []}),
+            json!({"id": "3", "people": [{"id": "grace", "name": "Grace", "hidden": true}], "faces": null}),
         ]
     );
     assert!(
