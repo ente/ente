@@ -60,9 +60,8 @@
     }
 
     private var device: String {
-      guard WCSession.isSupported(), session.activationState == .activated, session.isPaired else {
-        return "none"
-      }
+      guard WCSession.isSupported() else { return "unsupported" }
+      guard session.activationState == .activated, session.isPaired else { return "none" }
       return session.isWatchAppInstalled ? "ready" : "missing"
     }
 

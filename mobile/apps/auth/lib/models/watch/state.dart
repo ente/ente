@@ -11,7 +11,7 @@ enum WatchPhase {
   ambiguous,
 }
 
-enum WatchDevice { none, missing, ready }
+enum WatchDevice { unsupported, none, missing, ready }
 
 class WatchState {
   const WatchState({

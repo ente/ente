@@ -56,9 +56,14 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
         WatchPhase.ambiguous => pendingTranslation(
           "More than one watch is asking. Keep only one nearby and try again.",
         ),
-        _ when !service.isPlatformSupported => pendingTranslation(
-          "Needs Android 8, Wear OS 3, Google Play services and matching Ente Auth on both devices.",
-        ),
+        _ when Platform.isIOS && state.device == WatchDevice.unsupported =>
+          pendingTranslation("Apple Watch works only with iPhone."),
+        _
+            when !service.isPlatformSupported ||
+                state.device == WatchDevice.unsupported =>
+          pendingTranslation(
+            "Needs Android 8, Wear OS 3, Google Play services and matching Ente Auth on both devices.",
+          ),
         _ => null,
       };
       return AuthSettingsPageScaffold(
@@ -163,10 +168,10 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
             "In the Watch app, tap My Watch, find Ente Auth under Available Apps and tap Install. Needs watchOS 10 or later.",
           ),
           WatchDevice.missing when independent => pendingTranslation(
-            "Download the watch app for this version from GitHub and install it with adb.",
+            "Download the ente-watch APK for this version from GitHub and install it on your watch with adb. Needs Wear OS 3 or later.",
           ),
           WatchDevice.missing => pendingTranslation(
-            "Play Store opens on your watch.",
+            "Opens Ente Auth in Play Store on your watch. Needs Wear OS 3 or later.",
           ),
           _ when Platform.isIOS => pendingTranslation(
             "Pair your watch with this iPhone in the Watch app. Needs watchOS 10 or later.",
@@ -175,7 +180,7 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
             "Connect a watch with Wear OS 3 or later to this phone.",
           ),
         },
-        action: state.device == WatchDevice.missing
+        action: state.device == WatchDevice.missing || Platform.isIOS
             ? ButtonComponent(
                 label: Platform.isIOS
                     ? pendingTranslation("Open Watch app")

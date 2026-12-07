@@ -56,7 +56,7 @@ private struct WatchHome: View {
             Text("Use your codes offline on this watch. Needs a watch passcode.")
             Button("Set up watch", action: companion.enroll).tint(WatchStyle.accent)
           } else if !companion.active {
-            Text("On your iPhone, open Ente Auth and tap Share codes.")
+            Text("On your iPhone, open Ente Auth → Settings → General → Watch and tap Share codes.")
           } else if companion.entries.isEmpty {
             Text("No accounts yet. Add one in Ente Auth on your iPhone.")
           }

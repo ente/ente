@@ -23,7 +23,7 @@ class WatchCompanion(context: Context) {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var visible = false
-    private var autoEnrolled = false
+    private var setUpBefore = false
     var onChange: ((State) -> Unit)? = null
 
     fun setVisible(value: Boolean) {
@@ -61,8 +61,9 @@ class WatchCompanion(context: Context) {
         } catch (error: Exception) { failed(error, storageFailure = true); return }
         publish(local.status)
         val next = state(local, items, nodes)
-        if (next.canEnroll && !autoEnrolled) {
-            autoEnrolled = true
+        setUpBefore = setUpBefore || local.enrolled || local.hasEnvelope
+        if (next.canEnroll && !setUpBefore) {
+            setUpBefore = true
             next.codes?.close()
             enroll()
         } else emit(next)

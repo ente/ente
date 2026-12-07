@@ -6,9 +6,12 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.wear.remote.interactions.RemoteActivityHelper
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 
 class PhoneCompanion(context: Context) {
     class Status(val connected: Boolean, val data: ByteArray)
@@ -19,6 +22,7 @@ class PhoneCompanion(context: Context) {
     private val record = DeviceFile(File(directory, "phone-state"))
     private val context = context.applicationContext
     private val transport = DataLayer(this.context)
+    private val remote = RemoteActivityHelper(this.context)
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var foreground = false
@@ -31,7 +35,10 @@ class PhoneCompanion(context: Context) {
 
     fun state(completion: (Result<State>) -> Unit) = execute(completion) {
         val watch = if (foreground) try { watch() } catch (_: Exception) { null } else null
-        State(watch != null, epoch.current(), record.read(), watch?.first.orEmpty(), watch?.second ?: "none")
+        val supported = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) ==
+            ConnectionResult.SUCCESS
+        State(watch != null, epoch.current(), record.read(), watch?.first.orEmpty(),
+            if (supported) watch?.second ?: "none" else "unsupported")
     }
 
     fun store(record: ByteArray?, envelope: ByteArray?, enrollmentID: String?,
@@ -54,10 +61,10 @@ class PhoneCompanion(context: Context) {
     fun clear(completion: (Result<Unit>) -> Unit) = execute<Unit>(completion) { epoch.advance() }
 
     fun install(completion: (Result<Unit>) -> Unit) = execute<Unit>(completion) {
-        RemoteActivityHelper(context).startRemoteActivity(
+        remote.startRemoteActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
                 .addCategory(Intent.CATEGORY_BROWSABLE)
-        ).get()
+        ).get(10, TimeUnit.SECONDS)
     }
 
     private fun watch(): Pair<List<Status>, String> {

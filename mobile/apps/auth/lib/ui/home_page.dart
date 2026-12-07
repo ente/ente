@@ -200,7 +200,11 @@ class _HomePageState extends State<HomePage> with RouteAware {
       return;
     }
     _promptedWatchRequest = request;
-    showChoiceActionSheet(
+    unawaited(_offerWatchSharing());
+  }
+
+  Future<void> _offerWatchSharing() async {
+    final result = await showChoiceActionSheet(
       context,
       title: pendingTranslation("Share codes with your watch?"),
       body: pendingTranslation(
@@ -208,14 +212,13 @@ class _HomePageState extends State<HomePage> with RouteAware {
       ),
       firstButtonLabel: pendingTranslation("Share codes"),
       secondButtonLabel: pendingTranslation("Not now"),
-      firstButtonOnTap: () async {
-        try {
-          await changeWatchSharing(context, service.approve);
-        } on Object catch (error) {
-          if (mounted) showToast(context, watchErrorMessage(error));
-        }
-      },
-    ).ignore();
+    );
+    if (result?.action != ButtonAction.first || !mounted) return;
+    try {
+      await changeWatchSharing(context, WatchService.instance.approve);
+    } on Object catch (error) {
+      if (mounted) showToast(context, watchErrorMessage(error));
+    }
   }
 
   void _onAddTagPressed() {
