@@ -247,6 +247,61 @@ const editorOrigins = new Set([
     "http://localhost:3014",
     "http://127.0.0.1:3014",
 ]);
+const europeanCountries = new Set([
+    "AD",
+    "AL",
+    "AT",
+    "AX",
+    "BA",
+    "BE",
+    "BG",
+    "BY",
+    "CH",
+    "CY",
+    "CZ",
+    "DE",
+    "DK",
+    "EE",
+    "ES",
+    "FI",
+    "FO",
+    "FR",
+    "GB",
+    "GG",
+    "GI",
+    "GR",
+    "HR",
+    "HU",
+    "IE",
+    "IM",
+    "IS",
+    "IT",
+    "JE",
+    "LI",
+    "LT",
+    "LU",
+    "LV",
+    "MC",
+    "MD",
+    "ME",
+    "MK",
+    "MT",
+    "NL",
+    "NO",
+    "PL",
+    "PT",
+    "RO",
+    "RS",
+    "RU",
+    "SE",
+    "SI",
+    "SJ",
+    "SK",
+    "SM",
+    "UA",
+    "VA",
+    "XK",
+]);
 const textEncoder = new TextEncoder();
 
 async function hmacKey(secret: string) {
@@ -1062,7 +1117,11 @@ async function startUpload(request: Request, env: Env) {
     });
 }
 
-async function uploads(request: Request, env: Env, url: URL) {
+async function uploads(
+    request: Request<unknown, IncomingRequestCfProperties>,
+    env: Env,
+    url: URL,
+) {
     if (url.pathname === "/uploads" && request.method === "POST")
         return startUpload(request, env);
     const match = /^\/uploads\/([\da-f-]{36})(\/checkout)?$/.exec(url.pathname);
@@ -1087,18 +1146,14 @@ async function uploads(request: Request, env: Env, url: URL) {
     }
     if (checkout && request.method === "POST") {
         const destination = request.body
-            ? await request
-                  .json<Destination & { currency?: string }>()
-                  .catch(() => null)
+            ? await request.json<Destination>().catch(() => null)
             : undefined;
         if (destination !== undefined && !validDestination(destination)) {
             return new Response("Check the delivery details.", { status: 400 });
         }
-        const currency = destination?.currency ?? "USD";
-        if (currency !== "USD" && currency !== "EUR")
-            return new Response("Choose USD or EUR for checkout.", {
-                status: 400,
-            });
+        const currency = europeanCountries.has(request.cf?.country ?? "")
+            ? "EUR"
+            : "USD";
         return openCheckout(env, id, destination, currency);
     }
     const uploadId = url.searchParams.get("uploadId");
@@ -1566,7 +1621,10 @@ export default {
                 "Photobook draft cleanup failed for " + failures + " draft(s).",
             );
     },
-    async fetch(request: Request, env: Env) {
+    async fetch(
+        request: Request<unknown, IncomingRequestCfProperties>,
+        env: Env,
+    ) {
         const url = new URL(request.url);
         const cors = new Headers({
             Vary: "Origin",

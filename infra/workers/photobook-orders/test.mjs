@@ -225,13 +225,16 @@ function fixture(t, paidCurrency = "USD", paidAmount = "99.00") {
             },
         });
     });
-    const request = (path, method, body, headers = {}) =>
+    const request = (path, method, body, headers = {}, country) =>
         worker.fetch(
-            new Request(new URL(path, host), {
-                headers: { Origin: origin, ...headers },
-                method,
-                body,
-            }),
+            Object.assign(
+                new Request(new URL(path, host), {
+                    headers: { Origin: origin, ...headers },
+                    method,
+                    body,
+                }),
+                { cf: country ? { country } : undefined },
+            ),
             env,
         );
     const webhook = (edit, signature) => {
@@ -420,11 +423,17 @@ test("creates and fulfills a fixed EUR checkout regardless of shipping country",
     const destination = {
         countryCode: "US",
         postalCode: "10001",
-        currency: "EUR",
     };
     assert.equal(
-        (await request(checkout, "POST", JSON.stringify(destination), headers))
-            .status,
+        (
+            await request(
+                checkout,
+                "POST",
+                JSON.stringify(destination),
+                headers,
+                "DE",
+            )
+        ).status,
         200,
     );
     assert.equal(calls.drafts[0].presentmentCurrencyCode, "EUR");
@@ -455,22 +464,52 @@ test("creates and fulfills a fixed EUR checkout regardless of shipping country",
     assert.equal(calls.prints.length, 1);
 });
 
-test("rejects unsupported checkout currencies before creating a draft", async (t) => {
-    const { request, calls } = fixture(t);
-    const { checkout, headers } = await upload(request, exportedTail(24));
-    for (const currency of ["GBP", "eur", "", 0]) {
-        const body = JSON.stringify({
-            countryCode: "GB",
-            postalCode: "SW1A 1AA",
-            currency,
+for (const [country, clientCurrency, expectedCurrency] of [
+    ["DE", "USD", "EUR"],
+    ["GB", "USD", "EUR"],
+    ["CH", "USD", "EUR"],
+    ["CY", "USD", "EUR"],
+    ["US", "EUR", "USD"],
+    ["IN", "EUR", "USD"],
+    ["XX", "EUR", "USD"],
+    [undefined, "EUR", "USD"],
+    ["DE", undefined, "EUR"],
+    [undefined, "GBP", "USD"],
+]) {
+    test(`uses ${expectedCurrency} for Cloudflare country ${country} despite client currency ${clientCurrency}`, async (t) => {
+        const { request, calls, records } = fixture(t);
+        const { id, checkout, headers } = await upload(
+            request,
+            exportedTail(24),
+        );
+        const destination = {
+            countryCode: expectedCurrency === "EUR" ? "US" : "DE",
+            postalCode: "10001",
+            currency: clientCurrency,
+        };
+        assert.equal(
+            (
+                await request(
+                    checkout,
+                    "POST",
+                    JSON.stringify(destination),
+                    headers,
+                    country,
+                )
+            ).status,
+            200,
+        );
+        assert.equal(calls.drafts[0].presentmentCurrencyCode, expectedCurrency);
+        assert.deepEqual(calls.drafts[0].lineItems[0].priceOverride, {
+            amount: "99.00",
+            currencyCode: expectedCurrency,
         });
         assert.equal(
-            (await request(checkout, "POST", body, headers)).status,
-            400,
+            (await records.get(`orders/${id}/draft.json`).json()).currency,
+            expectedCurrency,
         );
-    }
-    assert.equal(calls.drafts.length, 0);
-});
+    });
+}
 
 test("fulfills existing USD tickets without a saved currency", async (t) => {
     const { request, records, webhook, jobs, consume, calls } = fixture(t);
@@ -503,9 +542,9 @@ for (const [currency, paidCurrency, paidAmount] of [
             JSON.stringify({
                 countryCode: "DE",
                 postalCode: "10115",
-                currency,
             }),
             headers,
+            currency === "EUR" ? "DE" : "US",
         );
         await webhook({});
         const ack = t.mock.fn();

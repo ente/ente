@@ -1,4 +1,3 @@
-import type { Currency } from "./pricing";
 import type { PrintBinding } from "./printProducts";
 
 const worker =
@@ -152,7 +151,6 @@ export async function uploadBook(
 export async function createCheckout(
     { id, token }: UploadedBook,
     destination: DeliveryDestination,
-    currency: Currency,
 ) {
     const response = await send(
         `/uploads/${encodeURIComponent(id)}/checkout`,
@@ -160,7 +158,7 @@ export async function createCheckout(
         {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...destination, currency }),
+            body: JSON.stringify(destination),
         },
     );
     const { checkout } = (await response.json()) as { checkout: string };
