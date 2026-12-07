@@ -3,6 +3,7 @@ pub mod accounts;
 pub mod active_sessions;
 #[cfg(feature = "contacts")]
 pub mod contacts;
+pub mod crypto;
 pub mod family;
 #[cfg(feature = "legacy")]
 pub mod legacy;

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_components/hugeicons.dart';
@@ -16,6 +15,7 @@ import 'package:photos/models/collection/collection.dart';
 import "package:photos/service_locator.dart";
 import "package:photos/services/account/user_service.dart";
 import 'package:photos/services/collections_service.dart';
+import 'package:photos/src/rust/third_party/ente_frb_lib/crypto.dart';
 import 'package:photos/ui/actions/collection/collection_sharing_actions.dart';
 import 'package:photos/ui/components/buttons/button_widget.dart';
 import 'package:photos/ui/components/dialog_widget.dart';
@@ -577,15 +577,11 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
   }
 
   Future<Map<String, dynamic>> _getEncryptedPassword(String pass) async {
-    final kekSalt = CryptoUtil.getSaltToDeriveKey();
-    final result = await CryptoUtil.deriveInteractiveKey(
-      utf8.encode(pass),
-      kekSalt,
-    );
+    final result = await deriveInteractiveKey(password: pass);
     return {
       'passHash': CryptoUtil.bin2base64(result.key),
-      'nonce': CryptoUtil.bin2base64(kekSalt),
-      'memLimit': result.memLimit,
+      'nonce': CryptoUtil.bin2base64(result.salt),
+      'memLimit': result.memLimit.toInt(),
       'opsLimit': result.opsLimit,
     };
   }
