@@ -78,6 +78,10 @@ import "package:worker_pool/worker_pool.dart";
 
 final _logger = Logger("main");
 
+void _onWorkerPoolError(Object error, StackTrace stack) {
+  _logger.severe("WorkerPool error", error, stack);
+}
+
 const kHeartBeatFrequency = Duration(seconds: 1);
 const kFGSyncFrequency = Duration(minutes: 5);
 const kFGHomeWidgetSyncFrequency = Duration(minutes: 15);
@@ -334,6 +338,7 @@ Future<void> _runMinimally(
     );
 
     if (shouldStop?.call() ?? false) return;
+    WorkerPool.shared.onError = _onWorkerPoolError;
     await WorkerPool.shared.start(workers: 4);
     CryptoUtil.init();
 
@@ -477,6 +482,7 @@ Future<void> _init(
     } else {
       AppLifecycleService.instance.onAppInForeground('init via: $via $tlog');
     }
+    WorkerPool.shared.onError = _onWorkerPoolError;
     unawaited(
       WorkerPool.shared.start(workers: 4).catchError((Object e, StackTrace s) {
         _logger.severe("WorkerPool start failed", e, s);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -89,6 +90,20 @@ Future<void> _waitForFileExists(String path) async {
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }
   fail('Timed out waiting for worker to write $path');
+}
+
+int _blockingTask(int delayMs) {
+  sleep(Duration(milliseconds: delayMs));
+  return delayMs;
+}
+
+int _fireAndForgetErrorTask(int _) {
+  unawaited(Future<void>.error(StateError('background boom')));
+  return 42;
+}
+
+int _exitIsolateTask(int _) {
+  Isolate.exit();
 }
 
 void main() {
@@ -292,5 +307,63 @@ void main() {
 
     await pool.start(workers: 1);
     expect(await pool.run(_syncDouble, 9), 18);
+  });
+
+  test('stop() leaves tasks of a pool restarted during its wait', () async {
+    await pool.start(workers: 1);
+    final old = pool.run(_blockingTask, 400);
+    final oldExpectation = expectLater(
+      old,
+      throwsA(isA<WorkerCancelledException>()),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final stopFuture = pool.stop();
+    await pool.start(workers: 1);
+    final fresh = pool.run(_slowTask, 600);
+    await stopFuture;
+    await oldExpectation;
+    expect(await fresh, 600);
+  });
+
+  test(
+    'reports uncaught async isolate errors via onError without wedging worker',
+    () async {
+      final reported = Completer<(Object, StackTrace)>();
+      pool.onError = (error, stack) {
+        if (!reported.isCompleted) {
+          reported.complete((error, stack));
+        }
+      };
+
+      await pool.start(workers: 1);
+      expect(
+        await pool.run(_fireAndForgetErrorTask, 1, name: 'fireForget'),
+        42,
+      );
+
+      final (error, stack) = await reported.future.timeout(
+        const Duration(seconds: 2),
+      );
+      expect(error, isA<WorkerException>());
+      expect(error.toString(), contains('background boom'));
+      expect(stack.toString(), isNotEmpty);
+      expect(await pool.run(_syncDouble, 10, name: 'afterUncaught'), 20);
+    },
+  );
+
+  test('recovers when a worker isolate exits unexpectedly', () async {
+    await pool.start(workers: 1);
+    await expectLater(
+      pool.run(_exitIsolateTask, 1, name: 'exitTask'),
+      throwsA(
+        isA<WorkerException>().having(
+          (e) => e.taskName,
+          'taskName',
+          'exitTask',
+        ),
+      ),
+    );
+    expect(await pool.run(_syncDouble, 11, name: 'respawned'), 22);
   });
 }

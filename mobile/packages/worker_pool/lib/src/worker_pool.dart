@@ -11,8 +11,9 @@ class WorkerPool {
   static final WorkerPool shared = WorkerPool();
 
   final int defaultWorkers;
+  void Function(Object error, StackTrace stackTrace)? onError;
 
-  WorkerPool({this.defaultWorkers = 4}) {
+  WorkerPool({this.defaultWorkers = 4, this.onError}) {
     if (defaultWorkers < 1) {
       throw ArgumentError.value(
         defaultWorkers,
@@ -59,16 +60,14 @@ class WorkerPool {
   }
 
   Future<void> _startWorkers(int count, int gen) async {
-    Object? firstError;
-    StackTrace? firstStack;
+    final spawnErrors = <(Object, StackTrace)>[];
 
     await Future.wait(
       List.generate(
         count,
         (index) =>
             _spawnWorker(index, gen).catchError((Object e, StackTrace s) {
-              firstError ??= e;
-              firstStack ??= s;
+              spawnErrors.add((e, s));
             }),
       ),
     );
@@ -81,11 +80,18 @@ class WorkerPool {
       _state = _PoolState.stopped;
       _startFuture = null;
       _configuredWorkers = null;
-      final error =
-          firstError ?? WorkerException('Failed to start worker pool');
-      final stack = firstStack ?? StackTrace.current;
+      final (error, stack) = spawnErrors.isNotEmpty
+          ? spawnErrors.first
+          : (
+              WorkerException('Failed to start worker pool'),
+              StackTrace.current,
+            );
       _failQueued(error, stack);
       Error.throwWithStackTrace(error, stack);
+    }
+
+    for (final (error, stack) in spawnErrors) {
+      _reportError(error, stack);
     }
   }
 
@@ -134,12 +140,13 @@ class WorkerPool {
       StackTrace.current,
     );
 
+    final active = List<_PendingTask>.of(_inFlight.values);
+    _inFlight.clear();
+
     final workers = List<_IsolateWorker>.of(_workers);
     _workers.clear();
     await Future.wait(workers.map((w) => w.stopAndAwaitExit()));
 
-    final active = List<_PendingTask>.of(_inFlight.values);
-    _inFlight.clear();
     for (final task in active) {
       task.completeError(
         WorkerCancelledException('WorkerPool stopped'),
@@ -160,6 +167,10 @@ class WorkerPool {
     if (gen != _generation) {
       await worker.stopAndAwaitExit();
       return;
+    }
+    if (worker.hasExited) {
+      await worker.stopAndAwaitExit();
+      throw WorkerException('Worker isolate exited during startup');
     }
     _workers.add(worker);
     if (_state == _PoolState.starting) {
@@ -222,6 +233,20 @@ class WorkerPool {
     }
   }
 
+  void _reportError(Object error, StackTrace stackTrace) {
+    final callback = onError;
+    if (callback != null) {
+      callback(error, stackTrace);
+      return;
+    }
+    developer.log(
+      error.toString(),
+      name: 'WorkerPool',
+      error: error,
+      stackTrace: stackTrace,
+    );
+  }
+
   void _handleUncaughtError(
     _IsolateWorker worker,
     String errorMessage,
@@ -230,10 +255,14 @@ class WorkerPool {
     if (worker.generation != _generation || worker.disposed) {
       return;
     }
-    developer.log(
-      'Uncaught isolate error on ${worker.name}: $errorMessage',
-      name: 'WorkerPool',
-      stackTrace: stackTrace.isEmpty ? null : StackTrace.fromString(stackTrace),
+    final parsedStack = stackTrace.isEmpty
+        ? StackTrace.current
+        : StackTrace.fromString(stackTrace);
+    _reportError(
+      WorkerException(
+        'Uncaught isolate error on ${worker.name}: $errorMessage',
+      ),
+      parsedStack,
     );
   }
 
@@ -241,7 +270,9 @@ class WorkerPool {
     if (worker.generation != _generation || worker.disposed) {
       return;
     }
-    _workers.remove(worker);
+    if (!_workers.remove(worker)) {
+      return;
+    }
     final activeId = worker.activeTaskId;
     worker.activeTaskId = null;
     unawaited(worker.stopAndAwaitExit());
@@ -263,11 +294,14 @@ class WorkerPool {
     final gen = _generation;
     unawaited(
       _spawnWorker(_workers.length, gen).catchError((Object e, StackTrace s) {
-        if (gen == _generation && _workers.isEmpty) {
-          _state = _PoolState.stopped;
-          _startFuture = null;
-          _configuredWorkers = null;
-          _failQueued(e, s);
+        if (gen == _generation) {
+          _reportError(e, s);
+          if (_workers.isEmpty) {
+            _state = _PoolState.stopped;
+            _startFuture = null;
+            _configuredWorkers = null;
+            _failQueued(e, s);
+          }
         }
       }),
     );
@@ -324,6 +358,8 @@ class _IsolateWorker {
   int? activeTaskId;
   bool disposed = false;
 
+  bool get hasExited => _exitCompleter.isCompleted;
+
   _IsolateWorker({
     required this.name,
     required this.generation,
@@ -369,6 +405,7 @@ class _IsolateWorker {
           WorkerException('Worker isolate exited before handshake'),
           StackTrace.current,
         );
+        return;
       }
       if (!disposed) {
         onUnexpectedExit(this);
