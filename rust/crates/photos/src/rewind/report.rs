@@ -72,14 +72,16 @@ pub struct Places {
 pub struct RewindCity {
     pub name: String,
     pub country: String,
-    pub photo_count: u32,
+    #[serde(rename = "photo_count")]
+    pub file_count: u32,
     pub file_ids: Vec<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spots {
     pub spot_count: u32,
-    pub photo_count: u32,
+    #[serde(rename = "photo_count")]
+    pub file_count: u32,
     pub file_ids: Vec<i64>,
 }
 
@@ -91,7 +93,8 @@ pub struct PeopleRace {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RacePerson {
     pub person_id: String,
-    pub photo_count: u32,
+    #[serde(rename = "photo_count")]
+    pub file_count: u32,
     pub monthly_counts: Vec<u32>,
     pub face_ids: Vec<String>,
     pub file_ids: Vec<i64>,
@@ -101,7 +104,8 @@ pub struct RacePerson {
 pub struct BusiestDay {
     pub month: u32,
     pub day: u32,
-    pub photo_count: u32,
+    #[serde(rename = "photo_count")]
+    pub file_count: u32,
     pub file_ids: Vec<i64>,
 }
 
@@ -121,7 +125,8 @@ pub struct NewFace {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Favourites {
-    pub photo_count: u32,
+    #[serde(rename = "photo_count")]
+    pub file_count: u32,
     pub file_ids: Vec<i64>,
 }
 
@@ -203,7 +208,8 @@ pub struct TourStop {
     pub country_code: String,
     pub month: u32,
     pub day: u32,
-    pub photo_count: u32,
+    #[serde(rename = "photo_count")]
+    pub file_count: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -224,7 +230,8 @@ pub struct GlobePlace {
     pub country_code: String,
     pub latitude_microdegrees: i32,
     pub longitude_microdegrees: i32,
-    pub photo_count: u32,
+    #[serde(rename = "photo_count")]
+    pub file_count: u32,
     pub file_ids: Vec<i64>,
 }
 
@@ -410,10 +417,12 @@ impl RewindReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rewind::{
+        REWIND_VERSION, RewindState, RewindStatus, decode_rewind_state, encode_rewind_state,
+    };
 
-    #[test]
-    fn file_ids_cover_every_section_and_face_once_in_order() {
-        let report = RewindReport {
+    fn full_report() -> RewindReport {
+        RewindReport {
             totals: Some(Totals {
                 files: 3,
                 top_percent: None,
@@ -428,20 +437,20 @@ mod tests {
                 cities: vec![RewindCity {
                     name: "Pune".into(),
                     country: "India".into(),
-                    photo_count: 1,
+                    file_count: 1,
                     file_ids: vec![3],
                 }],
                 distance_km: 0,
             }),
             spots: Some(Spots {
                 spot_count: 1,
-                photo_count: 1,
+                file_count: 1,
                 file_ids: vec![4],
             }),
             people_race: Some(PeopleRace {
                 people: vec![RacePerson {
                     person_id: "person".into(),
-                    photo_count: 1,
+                    file_count: 1,
                     monthly_counts: vec![1],
                     face_ids: vec!["99_face".into()],
                     file_ids: vec![5],
@@ -450,7 +459,7 @@ mod tests {
             busiest_day: Some(BusiestDay {
                 month: 1,
                 day: 1,
-                photo_count: 1,
+                file_count: 1,
                 file_ids: vec![6],
             }),
             new_faces: Some(NewFaces {
@@ -463,7 +472,7 @@ mod tests {
                 }],
             }),
             favourites: Some(Favourites {
-                photo_count: 1,
+                file_count: 1,
                 file_ids: vec![8],
             }),
             weekly_habit: Some(WeeklyHabit {
@@ -485,7 +494,17 @@ mod tests {
             }),
             scrapbook: Some(Scrapbook { file_ids: vec![12] }),
             finale: Some(Finale { file_ids: vec![13] }),
-            tour: None,
+            tour: Some(Tour {
+                stops: vec![TourStop {
+                    city: "Pune".into(),
+                    country_code: "IN".into(),
+                    month: 1,
+                    day: 1,
+                    file_count: 1,
+                }],
+                city_count: 1,
+                country_count: 1,
+            }),
             globe: Some(Globe {
                 rows: vec![],
                 land: vec![],
@@ -495,7 +514,7 @@ mod tests {
                     country_code: "IN".into(),
                     latitude_microdegrees: 0,
                     longitude_microdegrees: 0,
-                    photo_count: 1,
+                    file_count: 1,
                     file_ids: vec![14],
                 }],
                 route: vec![],
@@ -515,14 +534,38 @@ mod tests {
             warp: Some(Warp {
                 file_ids: vec![16, 2],
             }),
-        };
+        }
+    }
 
+    #[test]
+    fn file_ids_cover_every_section_and_face_once_in_order() {
         assert_eq!(
-            report.file_ids(),
+            full_report().file_ids(),
             vec![
                 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 30, 95, 96, 97, 98, 99
             ]
         );
+    }
+
+    #[test]
+    fn cached_states_keep_their_photo_count_keys() {
+        let state = RewindState {
+            year: 2026,
+            version: REWIND_VERSION,
+            computed_at: 0,
+            local_gallery_mode: false,
+            ml_coverage: None,
+            ml_chapters_pending: false,
+            is_final: true,
+            status: RewindStatus::Ready {
+                report: Box::new(full_report()),
+            },
+        };
+        let cache = encode_rewind_state(&state).unwrap();
+        let json = String::from_utf8(cache.clone()).unwrap();
+        assert_eq!(json.matches("\"photo_count\"").count(), 7);
+        assert!(!json.contains("\"file_count\""));
+        assert_eq!(decode_rewind_state(&cache, 2026, false), Some(state));
     }
 
     #[test]

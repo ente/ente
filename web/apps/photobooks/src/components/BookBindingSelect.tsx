@@ -1,4 +1,6 @@
 import { useBook } from "@/context/book";
+import { useCurrency } from "@/context/currency";
+import { currencySymbol } from "@/lib/pricing";
 import {
     getBindingPrintSelection,
     getPrintBinding,
@@ -25,6 +27,7 @@ export default function BookBindingSelect({
         "processingPhotos",
     );
     const binding = getPrintBinding(book.printSelection);
+    const currency = useCurrency();
     return (
         <Select<PrintBinding | "">
             value={binding ?? ""}
@@ -135,7 +138,8 @@ export default function BookBindingSelect({
                             fontVariantNumeric: "tabular-nums",
                         }}
                     >
-                        ${PRINT_BINDING_PRICES[cover]}
+                        {currencySymbol[currency]}
+                        {PRINT_BINDING_PRICES[cover]}
                     </Box>
                 </MenuItem>
             ))}

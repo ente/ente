@@ -23,6 +23,9 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
   static WatchService? _instance;
   static WatchService get instance => _instance!;
 
+  static bool get isSupported =>
+      Platform.isIOS || (Platform.isAndroid && appFlavor != 'fdroid');
+
   static Future<void> initialize() async {
     if (!Platform.isIOS && !Platform.isAndroid) return;
     final service = WatchService._(await SharedPreferences.getInstance());
@@ -62,6 +65,7 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
   int omittedCount = 0;
   bool _available = false;
   bool get isPlatformSupported => _available;
+  bool get isUnlocked => !_locked && _foreground;
   bool _locked = true;
   bool _foreground = false;
   bool _pendingClear = false;
@@ -99,6 +103,7 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
     return (
       available: value['available']! as bool,
       vaultEpoch: value['vaultEpoch']! as String,
+      device: WatchDevice.values.byName(value['device']! as String),
       record: value['record'] as Uint8List?,
       statuses: [
         for (final status in value['statuses']! as List<Object?>)
@@ -118,7 +123,7 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
     final native = await _readNative();
     final epoch = native.vaultEpoch;
     if (!native.available) {
-      _accept(WatchState(vaultEpoch: epoch));
+      _accept(WatchState(device: native.device, vaultEpoch: epoch));
       return false;
     }
     final rust.WatchPhoneUpdate update;
@@ -138,6 +143,7 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
     _accept(
       WatchState(
         phase: WatchPhase.values.byName(update.phase.name),
+        device: native.device,
         enrollmentID: update.enrollmentId,
         requestID: update.requestId,
         vaultEpoch: epoch,
@@ -349,6 +355,8 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
+  Future<void> install() => _channel.invokeMethod<void>('install');
+
   Future<void> approve(WatchState target, String scope) => _enqueue(() async {
     await _prepareChange(target, scope);
     final id = state.requestID;
@@ -411,6 +419,7 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
 typedef _Native = ({
   bool available,
   String vaultEpoch,
+  WatchDevice device,
   Uint8List? record,
   List<rust.WatchSeenStatus> statuses,
 });

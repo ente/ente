@@ -40,6 +40,7 @@ import 'package:photos/services/social_sync_service.dart';
 import 'package:photos/services/sync/diff_fetcher.dart';
 import 'package:photos/services/sync/local_sync_service.dart';
 import 'package:photos/services/sync/sync_service.dart';
+import 'package:photos/utils/device_storage_error.dart';
 import 'package:photos/utils/network_util.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -216,6 +217,9 @@ class RemoteSyncService {
       _existingSync = null;
       _logger.warning("Error executing remote sync", e, s);
 
+      if (isDeviceStorageFullError(e)) {
+        throw DeviceStorageFullError();
+      }
       if (flagService.internalUser ||
           // The outer sync uses these errors to update UI state.
           {
@@ -445,6 +449,7 @@ class RemoteSyncService {
             : null;
         localIDsToSync.removeAll(alreadyClaimedLocalIDs);
         if (alreadyClaimedLocalIDs.isNotEmpty && !_hasCleanupStaleEntry) {
+          _hasCleanupStaleEntry = true;
           try {
             final removed = await _db.removeQueuedLocalFiles(
               alreadyClaimedLocalIDs,
@@ -454,7 +459,6 @@ class RemoteSyncService {
               // Cleanup can remove the last mapped row for a local ID.
               claimedLocalIDs = null;
             }
-            _hasCleanupStaleEntry = true;
           } catch (e, s) {
             claimedLocalIDs = null;
             _logger.severe("removeQueuedLocalFiles failed", e, s);

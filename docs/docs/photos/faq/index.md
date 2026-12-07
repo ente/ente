@@ -304,6 +304,7 @@ Jump to a category:
 - [How do I enable face recognition?](/photos/faq/search-and-discovery#enable-face-recognition)
 - [Does face recognition or Magic search include photos from albums shared with me?](/photos/faq/search-and-discovery#ml-shared-albums)
 - [Can I merge or de-merge persons recognized by the app?](/photos/faq/search-and-discovery#merge-persons)
+- [How do I merge two face groups that already have names?](/photos/faq/search-and-discovery#merge-named-people)
 - [Why is the same person split into several groups?](/photos/faq/search-and-discovery#same-person-several-groups)
 - [How can I remove an incorrectly grouped face from a person?](/photos/faq/search-and-discovery#remove-incorrect-face)
 - [How do I change the cover for a recognized person?](/photos/faq/search-and-discovery#change-person-cover)

@@ -4,6 +4,7 @@ import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/services/flagservice.dart';
 import 'package:ente_auth/services/review_service.dart';
 import 'package:ente_auth/services/update_service.dart';
+import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/ui/settings/about_settings_page.dart';
 import 'package:ente_auth/ui/settings/account_settings_page.dart';
 import 'package:ente_auth/ui/settings/data/data_settings_page.dart';
@@ -122,7 +123,7 @@ class SettingsSearchRegistry {
         l10n.general,
         l10n.language,
         if (Platform.isIOS || Platform.isAndroid) l10n.appIcon,
-        if (Platform.isIOS || Platform.isAndroid) pendingTranslation("Watch"),
+        if (WatchService.isSupported) pendingTranslation("Watch"),
         l10n.showLargeIcons,
         l10n.compactMode,
         l10n.shouldHideCode,
