@@ -136,7 +136,7 @@ To go back to the regular window, turn off **Settings → General → Menubar mo
 Add an additional layer of protection using the app lock. Choose from the following lock methods:
 
 - **Device lock:** Use the existing lock configured on your device (e.g., Face ID, Touch ID, system password).
-- **PIN lock:** Set up a 6-digit PIN code to unlock the app.
+- **PIN lock:** Set up a 4-digit PIN code to unlock the app.
 - **Password lock:** Set up a password to unlock the app.
 
 Additionally, configure **Auto lock** to automatically lock the app after a specified period of time (options: Immediately, 5s, 15s, 1m, 5m, 30m).

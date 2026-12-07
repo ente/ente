@@ -106,17 +106,19 @@ fn pins_stored_without_a_length_are_four_digits() {
 }
 
 #[test]
-fn new_pins_are_six_digits() {
-    for invalid in ["0451", "0451045", "04a104", "٠٤٥"] {
+fn new_pins_are_four_or_six_digits() {
+    for invalid in ["0451045", "04a104", "٠٤٥"] {
         assert!(
             Config::with_secret(SecretMethod::Pin, invalid, 5000).is_err(),
             "{invalid}"
         );
     }
-    let config = Config::with_secret(SecretMethod::Pin, "045104", 5000).unwrap();
-    let stored = Config::decode(&config.with_auto_lock(1).encode().unwrap()).unwrap();
-    assert_eq!(stored.pin_length(), Some(PIN_LENGTH));
-    assert!(stored.verify("045104", false).unwrap().is_some());
+    for (secret, length) in [("0451", 4), ("045104", PIN_LENGTH)] {
+        let config = Config::with_secret(SecretMethod::Pin, secret, 5000).unwrap();
+        let stored = Config::decode(&config.with_auto_lock(1).encode().unwrap()).unwrap();
+        assert_eq!(stored.pin_length(), Some(length));
+        assert!(stored.verify(secret, false).unwrap().is_some());
+    }
 
     let password = Config::with_secret(SecretMethod::Password, "0451", 5000).unwrap();
     assert_eq!(password.pin_length(), None);

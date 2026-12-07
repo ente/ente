@@ -393,10 +393,10 @@ void _tests() {
     expect(settings.cooldownRemaining(), Duration.zero);
   });
 
-  test('an older PIN stays four digits and a new one is six', () async {
+  test('an older PIN stays four digits and a debug PIN is six', () async {
     await load(secure: {'ls_salt': testLockSalt, 'ls_pin': testPinHash});
     expect(settings.pinLength, 4);
-    await expectLater(settings.setPin('1234'), throwsA(isA<String>()));
+    expect(settings.newPinLength, 6);
     expect(await settings.verifySecret('1234'), isTrue);
 
     await settings.setPin('123456');

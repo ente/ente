@@ -28,7 +28,7 @@ pub enum SecretMethod {
 pub enum Error {
     #[error("Invalid or unsupported app lock verifier")]
     InvalidRecord,
-    #[error("App lock PIN must be 6 digits")]
+    #[error("App lock PIN must be 4 or 6 digits")]
     InvalidPin,
     #[error("App lock key derivation failed")]
     Derivation(#[from] ente_core::crypto::Error),

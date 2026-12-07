@@ -101,9 +101,7 @@ impl Config {
         auto_lock_ms: i64,
     ) -> Result<Self, Error> {
         let is_pin = method == SecretMethod::Pin;
-        if is_pin
-            && (secret.len() != usize::from(PIN_LENGTH)
-                || !secret.bytes().all(|b| b.is_ascii_digit()))
+        if is_pin && (!matches!(secret.len(), 4 | 6) || !secret.bytes().all(|b| b.is_ascii_digit()))
         {
             return Err(Error::InvalidPin);
         }
@@ -111,7 +109,7 @@ impl Config {
         let mut config = Self::without_secret(false, Some(auto_lock_ms));
         config.set_verifier(method, verifier.hash, verifier.salt);
         if is_pin {
-            config.pin_length = Some(PIN_LENGTH);
+            config.pin_length = Some(secret.len() as u8);
         }
         Ok(config)
     }
