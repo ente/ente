@@ -19,6 +19,7 @@
     private let keys = PasscodeKeychain()
     private let envelope: DeviceFile
     private var visible = false
+    private var autoEnrolled = false
     private var phone: PhoneContext?
     private var codes: Codes?
 
@@ -89,6 +90,10 @@
         do { try send(state.status) } catch { syncFailed = true }
         issue = syncFailed ? .syncFailed : nil
         requestPhoneContext()
+        if visible, canEnroll, !enrolled, !autoEnrolled {
+          autoEnrolled = true
+          enroll()
+        }
       } catch is KeychainError {
         show(nil)
         canEnroll = false

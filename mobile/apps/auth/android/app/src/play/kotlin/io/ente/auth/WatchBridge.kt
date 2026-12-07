@@ -20,6 +20,7 @@ internal object WatchBridge {
                     "store" -> owner.store(call.argument("record"), call.argument("envelope"),
                         call.argument("enrollmentID")) { result.complete(it.map { null }) }
                     "clear" -> owner.clear { result.complete(it.map { null }) }
+                    "install" -> owner.install { result.complete(it.map { null }) }
                     else -> result.notImplemented()
                 }
             }
@@ -51,7 +52,7 @@ internal object WatchBridge {
 
 private fun PhoneCompanion.State.asMap(): Map<String, Any?> = mapOf(
     "available" to available, "vaultEpoch" to vaultEpoch, "record" to record,
-    "statuses" to statuses.map { mapOf("connected" to it.connected, "data" to it.data) })
+    "statuses" to statuses.map { mapOf("connected" to it.connected, "data" to it.data) }, "device" to device)
 
 private fun MethodChannel.Result.complete(outcome: Result<Any?>) =
     outcome.fold(this::success) { error("watchUnavailable", "Could not update the watch.", null) }

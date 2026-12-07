@@ -11,11 +11,13 @@ import 'package:ente_auth/events/icons_changed_event.dart';
 import 'package:ente_auth/events/multi_select_action_requested_event.dart';
 import 'package:ente_auth/events/trigger_logout_event.dart';
 import 'package:ente_auth/models/code.dart';
+import 'package:ente_auth/models/watch/state.dart';
 import 'package:ente_auth/onboarding/view/common/tag_chip.dart';
 import 'package:ente_auth/onboarding/view/setup_enter_secret_key_page.dart';
 import 'package:ente_auth/services/authenticator_service.dart';
 import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/store/code_display_store.dart';
 import 'package:ente_auth/store/code_store.dart';
 import 'package:ente_auth/theme/ente_theme.dart';
@@ -40,6 +42,7 @@ import 'package:ente_auth/ui/reorder_codes_page.dart';
 import 'package:ente_auth/ui/scanner_page.dart';
 import 'package:ente_auth/ui/settings/data/import/google_auth_import.dart';
 import 'package:ente_auth/ui/settings/data/import/import_success.dart';
+import 'package:ente_auth/ui/settings/watch_settings_page.dart';
 import 'package:ente_auth/ui/settings_page.dart';
 import 'package:ente_auth/ui/share/code_share.dart';
 import 'package:ente_auth/ui/sort_option_menu.dart';
@@ -113,6 +116,7 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription<IconsChangedEvent>? _iconsChangedEvent;
   StreamSubscription<MultiSelectActionRequestedEvent>?
   _multiSelectActionSubscription;
+  String? _promptedWatchRequest;
   String selectedTag = PreferenceService.instance.lastSelectedTag;
   final _tagChipKeys = <Object, GlobalKey>{};
   double _swipeDistance = 0;
@@ -158,6 +162,38 @@ class _HomePageState extends State<HomePage> {
 
     searchBoxFocusNode = FocusNode();
     ServicesBinding.instance.keyboard.addHandler(_handleKeyEvent);
+    if (WatchService.isSupported) {
+      WatchService.instance.addListener(_onWatchChanged);
+    }
+  }
+
+  void _onWatchChanged() {
+    final service = WatchService.instance;
+    final request = service.state.requestID;
+    if (service.state.phase != WatchPhase.approval ||
+        request == null ||
+        request == _promptedWatchRequest ||
+        !service.isUnlocked ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    _promptedWatchRequest = request;
+    showChoiceActionSheet(
+      context,
+      title: pendingTranslation("Share codes with your watch?"),
+      body: pendingTranslation(
+        "Your watch keeps a copy of all your codes so they work without your phone.",
+      ),
+      firstButtonLabel: pendingTranslation("Share codes"),
+      secondButtonLabel: pendingTranslation("Not now"),
+      firstButtonOnTap: () async {
+        try {
+          await changeWatchSharing(context, service.approve);
+        } on Object catch (error) {
+          if (mounted) showToast(context, watchErrorMessage(error));
+        }
+      },
+    ).ignore();
   }
 
   void _onAddTagPressed() {
@@ -1204,6 +1240,9 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    if (WatchService.isSupported) {
+      WatchService.instance.removeListener(_onWatchChanged);
+    }
     _streamSubscription?.cancel();
     _deepLinkSubscription?.cancel();
     _triggerLogoutEvent?.cancel();

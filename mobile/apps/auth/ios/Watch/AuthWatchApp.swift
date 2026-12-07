@@ -50,16 +50,13 @@ private struct WatchHome: View {
           if let issue = companion.issue {
             Text(message(for: issue)).foregroundStyle(.secondary)
           }
-          if !companion.enrolled {
+          if !companion.enrolled && !companion.canEnroll {
+            Text("Open Ente Auth on your iPhone to set up this watch.")
+          } else if !companion.enrolled {
             Text("Use your codes offline on this watch. Needs a watch passcode.")
-            Button("Set up watch", action: companion.enroll)
-              .tint(WatchStyle.accent)
-              .disabled(!companion.canEnroll)
-            if !companion.canEnroll {
-              Text("Open Ente Auth on your iPhone first.").foregroundStyle(.secondary)
-            }
+            Button("Set up watch", action: companion.enroll).tint(WatchStyle.accent)
           } else if !companion.active {
-            Text("On your iPhone, open Ente Auth → Settings → General → Watch and tap Share codes.")
+            Text("On your iPhone, open Ente Auth and tap Share codes.")
           } else if companion.entries.isEmpty {
             Text("No accounts yet. Add one in Ente Auth on your iPhone.")
           }

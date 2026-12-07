@@ -9,6 +9,7 @@
       public let vaultEpoch: String
       public let record: Data?
       public let status: Data?
+      public let device: String
     }
 
     struct UnavailableError: Error {}
@@ -33,11 +34,12 @@
     public func state() throws -> State {
       let vaultEpoch = try epoch.current()
       guard let file = recordFile else {
-        return State(available: false, vaultEpoch: vaultEpoch, record: nil, status: nil)
+        return State(
+          available: false, vaultEpoch: vaultEpoch, record: nil, status: nil, device: device)
       }
       return State(
         available: true, vaultEpoch: vaultEpoch, record: try file.read(),
-        status: WatchStatus.data(in: session.receivedApplicationContext))
+        status: WatchStatus.data(in: session.receivedApplicationContext), device: device)
     }
 
     public func store(record: Data?, envelope: Data?) throws {
@@ -55,6 +57,13 @@
 
     public func clear() throws {
       _ = try epoch.advance()
+    }
+
+    private var device: String {
+      guard WCSession.isSupported(), session.activationState == .activated, session.isPaired else {
+        return "none"
+      }
+      return session.isWatchAppInstalled ? "ready" : "missing"
     }
 
     private var recordFile: DeviceFile? {
