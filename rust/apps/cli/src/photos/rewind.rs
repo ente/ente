@@ -193,7 +193,7 @@ struct TotalsView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ColorView {
-    name: String,
+    color: String,
     percent: u32,
     file_ids: Vec<String>,
 }
@@ -250,7 +250,7 @@ struct WeeklyHabitView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BadgeView {
-    name: String,
+    id: String,
     value: Option<u32>,
 }
 
@@ -271,7 +271,7 @@ struct TourView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StopView {
-    name: String,
+    city: String,
     country_code: String,
     date: String,
     file_count: u32,
@@ -371,7 +371,7 @@ impl Chapters {
                 "Color",
                 color
                     .as_ref()
-                    .map(|color| format!("{} ({}% of photos)", color.name, color.percent)),
+                    .map(|color| format!("{} ({}% of photos)", color.color, color.percent)),
             ),
             (
                 "Places",
@@ -418,8 +418,8 @@ impl Chapters {
             (
                 "Badge",
                 badge.as_ref().map(|badge| match badge.value {
-                    Some(value) => format!("{} ({value})", badge.name),
-                    None => badge.name.clone(),
+                    Some(value) => format!("{} ({value})", badge.id),
+                    None => badge.id.clone(),
                 }),
             ),
             (
@@ -485,7 +485,7 @@ impl Chapters {
                 file_ids: ids(&totals.file_ids),
             }),
             color: report.colour.as_ref().map(|colour| ColorView {
-                name: color_name(colour.colour).to_owned(),
+                color: color_name(colour.colour).to_owned(),
                 percent: colour.percent,
                 file_ids: ids(&colour.file_ids),
             }),
@@ -506,7 +506,7 @@ impl Chapters {
             }),
             weekly_habit: report.weekly_habit.as_ref().map(weekly_habit_view),
             badge: report.badge.map(|badge| BadgeView {
-                name: badge_name(badge.id).to_owned(),
+                id: badge_name(badge.id).to_owned(),
                 value: badge.value,
             }),
             scrapbook: report.scrapbook.as_ref().map(|scrapbook| PicksView {
@@ -567,7 +567,7 @@ fn tour_view(tour: &Tour, date: impl Fn(u32, u32) -> String) -> TourView {
             .stops
             .iter()
             .map(|stop| StopView {
-                name: stop.city.clone(),
+                city: stop.city.clone(),
                 country_code: stop.country_code.clone(),
                 date: date(stop.month, stop.day),
                 file_count: stop.photo_count,
@@ -818,7 +818,7 @@ mod tests {
                 "mlCoveragePercent": 50,
                 "chapters": {
                     "totals": {"files": 120, "topPercent": 10, "fileIds": ["1", "2"]},
-                    "color": {"name": "hotCocoa", "percent": 31, "fileIds": ["3"]},
+                    "color": {"color": "hotCocoa", "percent": 31, "fileIds": ["3"]},
                     "places": {
                         "distanceKm": 270,
                         "cities": [{"name": "Lisbon", "country": "Portugal", "fileCount": 4, "fileIds": ["4"]}],
@@ -833,13 +833,13 @@ mod tests {
                         "hourFileIds": ["8"],
                         "fileIds": ["9"],
                     },
-                    "badge": {"name": "earlyBird", "value": 40},
+                    "badge": {"id": "earlyBird", "value": 40},
                     "scrapbook": {"fileIds": ["10"]},
                     "finale": {"fileIds": ["11"]},
                     "tour": {
                         "cityCount": 2,
                         "countryCount": 1,
-                        "stops": [{"name": "Porto", "countryCode": "PT", "date": "2025-11-30", "fileCount": 5}],
+                        "stops": [{"city": "Porto", "countryCode": "PT", "date": "2025-11-30", "fileCount": 5}],
                     },
                     "peopleRace": {
                         "people": [{

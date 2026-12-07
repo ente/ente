@@ -968,15 +968,15 @@ With --json, returns an object. Fields: year (integer); mlCoveragePercent (integ
 mlCoveragePercent is the percentage of the year's photos and videos that have both face and CLIP results.
 Each chapter is null when it does not appear. IDs, names and dates (YYYY-MM-DD) are strings; counts and percents are integers; fileIds lists picks, best first.
 totals: files, topPercent (null for smaller libraries), fileIds.
-color: name, percent, fileIds.
+color: color, percent, fileIds.
 places: distanceKm, cities (name, country, fileCount, fileIds).
 spots: spotCount, fileCount, fileIds.
 busiestDay: date, fileCount, fileIds.
 favorites: fileCount, fileIds.
 weeklyHabit: weekday (monday to sunday), hour, percent, hourFileIds, fileIds.
-badge: name, value (null when the badge has no number).
+badge: id, value (null when the badge has no number).
 scrapbook, finale: fileIds.
-tour: cityCount, countryCount, stops (name, countryCode, date, fileCount).
+tour: cityCount, countryCount, stops (city, countryCode, date, fileCount).
 peopleRace: people (personId, name, fileCount, monthlyCounts, faceIds, fileIds).
 newFaces: count, faces (personId, name, faceIds, fileIds).
 
@@ -1037,8 +1037,7 @@ pub enum SimilarSort {
 }
 
 const ML_EXPORT_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
-Writes the machine learning results the Ente apps saved for your files to stdout as JSON Lines, one line per file, ordered by file ID,
-including when --json is set.
+Writes the machine learning results the Ente apps saved for your files to stdout as JSON Lines, one line per file, ordered by file ID.
 The CLI does not analyze files itself. Covers your own files, including files in hidden albums; files others share with you are not included.
 A file has a line when it has face or CLIP results or people assigned to it.
 Requires machine learning to be on for your account in the Ente Photos app;

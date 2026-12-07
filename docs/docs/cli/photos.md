@@ -240,19 +240,19 @@ With `--json`, `rewind` returns `year`, `mlCoveragePercent` and `chapters`. Each
 | Chapter               | Fields                                                                            |
 | --------------------- | --------------------------------------------------------------------------------- |
 | `totals`              | `files`, `topPercent` (nullable), `fileIds`                                       |
-| `color`               | `name` (such as `berryBlue`), `percent`, `fileIds`                                |
+| `color`               | `color` (such as `berryBlue`), `percent`, `fileIds`                               |
 | `places`              | `distanceKm`, `cities` (`name`, `country`, `fileCount`, `fileIds`)                |
 | `spots`               | `spotCount`, `fileCount`, `fileIds`                                               |
 | `busiestDay`          | `date`, `fileCount`, `fileIds`                                                    |
 | `favorites`           | `fileCount`, `fileIds`                                                            |
 | `weeklyHabit`         | `weekday` (such as `monday`), `hour`, `percent`, `hourFileIds`, `fileIds`         |
-| `badge`               | `name` (such as `earlyBird`), `value` (nullable)                                  |
+| `badge`               | `id` (such as `earlyBird`), `value` (nullable)                                    |
 | `scrapbook`, `finale` | `fileIds`                                                                         |
-| `tour`                | `cityCount`, `countryCount`, `stops` (`name`, `countryCode`, `date`, `fileCount`) |
+| `tour`                | `cityCount`, `countryCount`, `stops` (`city`, `countryCode`, `date`, `fileCount`) |
 | `peopleRace`          | `people` (`personId`, `name`, `fileCount`, `monthlyCounts`, `faceIds`, `fileIds`) |
 | `newFaces`            | `count`, `faces` (`personId`, `name`, `faceIds`, `fileIds`)                       |
 
-Dates are `YYYY-MM-DD`. A `personId` is an `id` from `person list`, and a face ID starts with the ID of the file the face is in. `color.percent` is the share of the year's photos that have CLIP color scores, leaving out videos, hidden files and junk albums, whose main color is `name`.
+Dates are `YYYY-MM-DD`. A `personId` is an `id` from `person list`, and a face ID starts with the ID of the file the face is in. `color.percent` is the share of the year's photos that have CLIP color scores, leaving out videos, hidden files and junk albums, whose main color is `color`.
 
 ## Export machine learning data
 
