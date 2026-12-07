@@ -220,7 +220,6 @@ void main() {
 
   testWidgets("JPEG neighbors warm when a video page settles", (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
-    // Keep the video's disk cache pending while the JPEGs load.
     final cacheDirectory = Completer<String>();
     messenger.setMockMethodCallHandler(
       const MethodChannel("plugins.flutter.io/path_provider"),

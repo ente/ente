@@ -186,7 +186,6 @@ async fn run_legacy_reinvite_stage(pair: &mut legacy::LegacyPair) {
         legacy::trusted_contact(&trusted_info, pair.owner.user_id, pair.trusted.user_id).is_none()
     );
 
-    // The directory still lists the original key. Recovery must use the key supplied at Add.
     pair.trusted_session.secret_key = ente_core::crypto::SecretKey::generate();
     let recipient_key =
         ente_core::b64::encode(pair.trusted_session.secret_key.public_key().as_bytes());
