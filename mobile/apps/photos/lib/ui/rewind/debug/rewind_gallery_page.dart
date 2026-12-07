@@ -11,6 +11,7 @@ import "package:photos/ui/rewind/pages/ritual_streak_page.dart";
 import "package:photos/ui/rewind/pages/setup_pages.dart";
 import "package:photos/ui/rewind/pages/top_percent_page.dart";
 import "package:photos/ui/rewind/reel/rewind_video_export.dart";
+import "package:photos/ui/rewind/reel/rewind_video_job.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";
 import "package:photos/ui/rewind/shell/rewind_viewer.dart";
 import "package:photos/ui/rewind/story/rewind_composer.dart";
@@ -107,6 +108,9 @@ class _RewindGalleryPageState extends State<RewindGalleryPage> {
         await shareRewindVideo(
           context,
           pages: ready.pages,
+          audio: localSettings.isRewindMusicMuted()
+              ? RewindVideoAudio.silent
+              : RewindVideoAudio.music,
           loadMedia: ready.loadPhotosOf,
         );
       } finally {
