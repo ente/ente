@@ -141,7 +141,7 @@ export const AlbumDescription: React.FC<AlbumDescriptionProps> = ({
                 {
                     display: "-webkit-box",
                     overflow: "hidden",
-                    WebkitBoxOrient: "vertical",
+                    "-webkit-box-orient": "vertical",
                     WebkitLineClamp: expanded ? "unset" : 1,
                     overflowWrap: "anywhere",
                     textWrap: "pretty",

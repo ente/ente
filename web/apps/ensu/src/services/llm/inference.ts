@@ -571,7 +571,7 @@ class TauriInference implements InferenceBackend {
     }
 
     async createContext(
-        model: { modelPath: string },
+        _model: { modelPath: string },
         params: ContextParams = {},
     ) {
         log.info("LLM tauri create context", {
