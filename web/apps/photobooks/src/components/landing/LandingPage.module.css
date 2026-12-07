@@ -1,5 +1,15 @@
 .landing {
     display: block;
+    isolation: isolate;
+}
+.landing[data-fonts-ready="false"] {
+    opacity: 0;
+    pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .landing {
+        transition: opacity 0.25s ease-out;
+    }
 }
 :global(html):has(.landing),
 :global(html):has(.landing) :global(body) {
@@ -94,7 +104,7 @@
 }
 
 .landing :global(:is(nav)) {
-    position: sticky;
+    position: relative;
     top: 0;
     z-index: 20;
     background: var(--paper);
@@ -118,6 +128,8 @@
         400 30px/1 "Gochi Hand",
         cursive;
     color: var(--green);
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
     transform: translateY(2px);
 }
 .landing :global(:is(.btn)) {
@@ -132,15 +144,11 @@
     font:
         600 16px/1 "Outfit Variable",
         sans-serif;
-    background: var(--green);
     color: #fff;
     white-space: nowrap;
     transition:
         background-color 0.2s ease,
         transform 0.16s var(--out);
-}
-.landing :global(:is(.btn:hover)) {
-    background: var(--green-hover);
 }
 .landing :global(:is(.btn:active)) {
     transform: scale(0.97);
@@ -196,8 +204,7 @@
 }
 
 .landing :global(:is(.opener)) {
-    --run: 640px;
-    --pinh: calc(var(--pg) + 96px);
+    --pinh: calc(var(--pg) * 1.1 + 96px);
 }
 .landing :global(:is(.hero)) {
     position: relative;
@@ -210,19 +217,12 @@
 .landing :global(:is(.bookrun)) {
     position: relative;
     z-index: 3;
-    height: calc(var(--pinh) + var(--run));
 }
 .landing :global(:is(.bookpin)) {
-    position: sticky;
-    top: calc(var(--nav) + (var(--sv) - var(--nav) - var(--pinh)) / 2);
+    position: relative;
     height: var(--pinh);
 }
-.landing :global(:is(html:not(.anim) .bookrun)) {
-    height: auto;
-}
 .landing :global(:is(html:not(.anim) .bookpin)) {
-    position: relative;
-    top: 0;
     height: auto;
 }
 .landing :global(:is(.hero .copy)) {
@@ -231,13 +231,16 @@
     width: min(960px, calc(100% - 48px));
     margin: 0 auto;
 }
-.landing :global(:is(.hero h1 .ln)) {
+.landing :global(:is(.hero h1 .ln)),
+.landing :global(:is(.closing-cta h2 .ln)) {
     display: block;
 }
-.landing :global(:is(.hero h1 .w)) {
+.landing :global(:is(.hero h1 .w)),
+.landing :global(:is(.closing-cta h2 .w)) {
     display: inline-block;
 }
-.landing :global(:is(.hero h1 .mobile-break)) {
+.landing :global(:is(.hero h1 .mobile-break)),
+.landing :global(:is(.closing-cta h2 .mobile-break)) {
     display: none;
 }
 
@@ -291,11 +294,6 @@
     height: 100%;
     object-fit: cover;
 }
-.landing :global(:is(.colophon)) {
-    position: relative;
-    margin-top: 48px;
-    text-align: center;
-}
 
 .landing :global(:is(:is(.anim, .mobile-hero) .opener .print)) {
     opacity: 0;
@@ -318,11 +316,10 @@
     translate: 0 0;
 }
 .landing :global(:is(:is(.anim, .mobile-hero) .opener .book)) {
-    translate: 0 40px;
-    transition: translate 1s var(--out);
+    visibility: hidden;
 }
 .landing :global(:is(:is(.anim, .mobile-hero) .opener.go .book)) {
-    translate: 0 0;
+    visibility: visible;
 }
 
 .landing :global(:is(.opener)) {
@@ -356,15 +353,16 @@
         margin-top: 64px;
     }
     .landing :global(:is(.closing-cta .start)) {
-        margin-top: 48px;
+        margin-top: 40px;
     }
 }
 .landing :global(:is(.opener .hero h1)),
 .landing :global(:is(.closing-cta h2)) {
     font:
-        800 clamp(38px, 5vw, 84px)/1 "Outfit Variable",
+        700 clamp(38px, 5vw, 84px)/1.08 "Outfit Variable",
         sans-serif;
     letter-spacing: -0.025em;
+    word-spacing: 0.06em;
     color: #fff;
 }
 
@@ -378,6 +376,11 @@
     letter-spacing: 0;
     color: #fff;
     rotate: -3deg;
+}
+.landing :global(:is(.hero .bookw)),
+.landing :global(:is(.closing-cta .bookw)) {
+    color: inherit;
+    rotate: none;
 }
 .landing :global(:is(.bookw svg)) {
     position: absolute;
@@ -395,23 +398,7 @@
 }
 .landing :global(:is(.album .btn)) {
     height: 44px;
-    background: var(--ink);
     color: #fff;
-}
-.landing :global(:is(.opener .colophon)) {
-    font:
-        500 20px/1.4 "Outfit Variable",
-        sans-serif;
-    letter-spacing: -0.005em;
-    color: rgba(255, 255, 255, 0.95);
-}
-.landing :global(:is(.opener .glow)) {
-    position: sticky;
-    top: 0;
-    height: var(--sv);
-    margin: calc(-1 * var(--nav)) 0 calc(var(--nav) - var(--sv));
-    pointer-events: none;
-    z-index: 6;
 }
 .landing :global(:is(.opener)) {
     overflow: clip;
@@ -451,6 +438,7 @@
 }
 
 .landing :global(:is(.opener .book)) {
+    --ns: 12;
     --edge: clamp(10px, calc(var(--pg) * 0.045), 22px);
     --hinge: clamp(14px, calc(var(--pg) * 0.045), 30px);
     --cover: clamp(3px, calc(var(--pg) * 0.008), 5px);
@@ -617,25 +605,17 @@
     box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.12);
 }
 
-.landing :global(:is(.opener)) {
-    --pinh: calc(var(--pg) * 1.1 + 96px);
-}
 .landing :global(:is(.opener .bookstage)) {
     margin-top: 0;
 }
-@media (min-width: 901px) {
-    .landing :global(:is(.s2 .cur)) {
-        display: none;
-    }
-    .landing :global(:is(.anim .opener .bookstage)) {
-        translate: 0 0;
-    }
-    .landing :global(:is(.anim .opener .colophon)) {
-        margin-top: calc(36px + var(--pg) * 0.12);
-    }
+.landing :global(:is(.opener .bookstage.reading > .print)) {
+    visibility: hidden;
 }
-.landing :global(:is(.opener .colophon)) {
-    margin-top: calc(48px + var(--pg) * 0.23);
+.landing :global(:is(.opener .turn)) {
+    transform: translateZ(0.2px);
+}
+.landing :global(:is(.opener .cast)) {
+    transform: translateZ(0.1px);
 }
 .landing :global(:is(nav.on-green)) {
     background: transparent;
@@ -661,16 +641,43 @@
     padding: 128px 0;
 }
 
-.landing :global(:is(.faq-row)) {
+.landing :global(:is(.faq > .wrap)) {
+    position: relative;
+    z-index: 1;
+}
+.landing :global(:is(.faq-grid)) {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: 64px;
-    align-items: start;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 48px;
 }
-.landing :global(:is(.faq-intro)) {
-    padding-top: 8px;
+.landing :global(:is(.faq-card)) {
+    min-width: 0;
+    min-height: 260px;
+    padding: 32px;
+    border-radius: 28px;
+    background: #fff;
+    text-align: left;
 }
-.landing :global(:is(.faq details p a)) {
+.landing :global(:is(.faq-card h3)) {
+    font:
+        700 24px/1.2 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.02em;
+    color: #1d1d1f;
+}
+.landing :global(:is(.faq-toggle)) {
+    display: none;
+}
+.landing :global(:is(.faq-card p)) {
+    margin-top: 16px;
+    font:
+        400 17px/1.55 "Outfit Variable",
+        sans-serif;
+    color: #6e6e73;
+    text-wrap: pretty;
+}
+.landing :global(:is(.faq-card a)) {
     color: inherit;
     font-weight: 600;
     text-decoration: underline;
@@ -680,7 +687,7 @@
 .landing :global(:is(.sky)) {
     position: fixed;
     inset: 0;
-    z-index: 30;
+    z-index: -1;
     pointer-events: none;
 }
 .landing :global(:is(.sky canvas)) {
@@ -689,117 +696,6 @@
     width: 100%;
     height: 100%;
     opacity: 0.04;
-}
-
-.landing :global(:is(details)) {
-    border-bottom: 1px solid var(--line);
-    interpolate-size: allow-keywords;
-    transition:
-        background-color 0.3s var(--out),
-        box-shadow 0.3s var(--out),
-        border-color 0.3s var(--out),
-        border-radius 0.3s var(--out);
-}
-
-.landing :global(:is(details[open]:has(+ details[open]))) {
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
-    border-bottom-color: var(--line);
-}
-.landing :global(:is(details[open] + details[open])) {
-    border-top-left-radius: 0;
-    border-top-right-radius: 0;
-}
-.landing :global(:is(details[open])) {
-    background: #fff;
-    border-radius: 12px;
-    border-bottom-color: transparent;
-    box-shadow:
-        0 1px 2px rgba(19, 34, 26, 0.04),
-        0 12px 32px -16px rgba(19, 34, 26, 0.16);
-}
-.landing :global(:is(details:has(+ details[open]))) {
-    border-bottom-color: transparent;
-}
-
-.landing :global(:is(details)::details-content) {
-    height: 0;
-    overflow: clip;
-    transition:
-        height 0.3s var(--out),
-        content-visibility 0.3s allow-discrete;
-}
-.landing :global(:is(details[open])::details-content) {
-    height: auto;
-}
-.landing :global(:is(summary)) {
-    list-style: none;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    padding: 24px;
-    font:
-        700 18px/1.4 "Outfit Variable",
-        sans-serif;
-    letter-spacing: -0.01em;
-    -webkit-tap-highlight-color: transparent;
-    transition: padding-bottom 0.3s var(--out);
-}
-.landing :global(:is(details[open] summary)) {
-    padding-bottom: 8px;
-}
-.landing :global(:is(summary)::-webkit-details-marker) {
-    display: none;
-}
-.landing :global(:is(summary:focus-visible)) {
-    outline: 2px solid var(--green);
-    outline-offset: -2px;
-    border-radius: 12px;
-}
-
-.landing :global(:is(summary)::after) {
-    content: "";
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    color: var(--ink);
-    background:
-        linear-gradient(currentColor, currentColor) center / 12px 2px no-repeat,
-        linear-gradient(currentColor, currentColor) center / 2px 12px no-repeat,
-        rgba(19, 34, 26, 0.07);
-    transition:
-        background-color 0.2s ease,
-        background-size 0.2s var(--out),
-        color 0.2s ease;
-}
-.landing :global(:is(details[open] summary)::after) {
-    color: #fff;
-    background-color: var(--green);
-    background-size:
-        12px 2px,
-        2px 0;
-}
-@media (hover: hover) and (pointer: fine) {
-    .landing :global(:is(details:not([open]) summary:hover)::after) {
-        background-color: rgba(19, 34, 26, 0.12);
-    }
-}
-.landing :global(:is(details p)) {
-    padding: 0 24px 24px;
-    color: var(--muted);
-    max-width: calc(36em + 48px);
-    text-wrap: pretty;
-}
-@media (prefers-reduced-motion: reduce) {
-    .landing :global(:is(details)),
-    .landing :global(:is(details)::details-content),
-    .landing :global(:is(summary)),
-    .landing :global(:is(summary)::after) {
-        transition: none;
-    }
 }
 
 .landing :global(:is(.spread)) {
@@ -893,13 +789,16 @@
         sans-serif;
     letter-spacing: -0.01em;
     color: #6e6e73;
-    text-wrap: pretty;
+    text-wrap: wrap;
 }
 .landing :global(:is(.step .lead strong)) {
     font-weight: 600;
     color: #1d1d1f;
 }
 @media (max-width: 1100px) {
+    .landing :global(:is(.faq-card h3)) {
+        font-size: 20px;
+    }
     .landing :global(:is(.step .lead)) {
         font-size: 20px;
         line-height: 1.3;
@@ -909,7 +808,7 @@
     grid-area: vis;
     align-self: end;
     position: relative;
-    aspect-ratio: 1 / 1;
+    aspect-ratio: 5 / 4;
     container-type: size;
     overflow: hidden;
     margin: 24px -32px 0;
@@ -930,8 +829,8 @@
     background: #fff;
     border-radius: 999px;
     box-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.06),
-        0 12px 28px -14px rgba(0, 0, 0, 0.28);
+        0 1px 1px rgba(0, 0, 0, 0.03),
+        0 4px 10px -5px rgba(0, 0, 0, 0.12);
     font:
         500 clamp(10px, 3.4cqw, 14px)/1 "Inter Variable",
         sans-serif;
@@ -968,8 +867,8 @@
     background: #fff;
     border-radius: 0.5cqw;
     box-shadow:
-        0 1px 1px rgba(0, 0, 0, 0.08),
-        0 1.4cqw 2.6cqw -1.2cqw rgba(0, 0, 0, 0.3);
+        0 1px 1px rgba(0, 0, 0, 0.04),
+        0 0.6cqw 1cqw -0.3cqw rgba(0, 0, 0, 0.12);
     opacity: 0;
     transform: translateY(-14cqh) scale(0.6);
     animation: s1tile 7s cubic-bezier(0.23, 1, 0.32, 1) infinite;
@@ -993,9 +892,13 @@
         clip-path: inset(0 0 0 0);
         opacity: 1;
     }
-    94%,
-    100% {
+    94% {
         clip-path: inset(0 0 0 0);
+        opacity: 0;
+    }
+    94.001%,
+    100% {
+        clip-path: inset(0 100% 0 0);
         opacity: 0;
     }
 }
@@ -1037,7 +940,7 @@
     z-index: 6;
     width: 5.6cqw;
     margin: -0.84cqw 0 0 -0.84cqw;
-    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.2));
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.12));
 }
 
 .landing :global(:is(.step .cur .ink)) {
@@ -1182,8 +1085,8 @@
     background: #fff;
     border-radius: 999px;
     box-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.06),
-        0 12px 28px -14px rgba(0, 0, 0, 0.28);
+        0 1px 1px rgba(0, 0, 0, 0.03),
+        0 4px 10px -5px rgba(0, 0, 0, 0.12);
 }
 .landing :global(:is(.s2 .bar.mobile-layouts)) {
     display: none;
@@ -1445,23 +1348,32 @@
 }
 .landing :global(:is(.s3 .book3)) {
     position: absolute;
-    left: calc(8cqw + var(--sx, 0px));
-    top: calc(50% - (123cqw + var(--sw, 0px)) / 4 + var(--sy, 0px));
-    width: calc(123cqw + var(--sw, 0px));
+    left: calc(6cqw - var(--sw, 0px) / 2 + var(--sx, 0px));
+    top: calc(36cqh - var(--sw, 0px) / 4 + var(--sy, 0px));
+    width: calc(88cqw + var(--sw, 0px));
     aspect-ratio: 2 / 1;
     transform-style: preserve-3d;
+}
+.landing :global(:is(.s3 .book3)),
+.landing :global(:is(.s2 .book2)) {
+    --cover: 0.35cqw;
 }
 .landing :global(:is(.s3 .book3)::before),
 .landing :global(:is(.s2 .book2)::before) {
     content: "";
     position: absolute;
-    inset: -4px;
-    background: linear-gradient(180deg, #fbf6ea, #ebe2cf);
+    inset: calc(-1 * var(--cover));
+    background: linear-gradient(180deg, #fbf6ea, #e3dac6);
     box-shadow:
-        inset 0 1px 0 #fff,
-        inset 0 -1px 0 rgba(0, 0, 0, 0.1),
-        0 0 0 1px rgba(0, 0, 0, 0.06),
-        0 24px 32px -18px rgba(0, 0, 0, 0.35);
+        inset 0 0.5px 0 #fff,
+        inset 0 -0.5px 0 rgba(60, 45, 24, 0.12),
+        0 1px 2px rgba(0, 0, 0, 0.04),
+        0 5px 10px -5px rgba(0, 0, 0, 0.12);
+}
+.landing :global(:is(.s3 .pg3)),
+.landing :global(:is(.s2 .pg2)),
+.landing :global(:is(.s3 .pa)) {
+    background: linear-gradient(155deg, #fff 38%, #fbfaf6 75%, #f6f4ef);
 }
 .landing :global(:is(.s3 .pg3)),
 .landing :global(:is(.s2 .pg2)) {
@@ -1469,7 +1381,6 @@
     top: 0;
     width: 50%;
     height: 100%;
-    background: #fff;
     overflow: hidden;
 }
 .landing :global(:is(.s3 .pg3.l)),
@@ -1531,9 +1442,6 @@
     z-index: 2;
 }
 
-.landing :global(:is(.s3 .pa)) {
-    background: #fff;
-}
 .landing :global(:is(.s3 .p)) {
     position: absolute;
     overflow: hidden;
@@ -1581,7 +1489,6 @@
     margin-top: 48px;
     padding: 64px;
     border-radius: 28px;
-    background: #f5f5f7;
 }
 .landing :global(:is(.flipbook .spread)) {
     filter: drop-shadow(0 24px 32px rgba(0, 0, 0, 0.16))
@@ -1928,14 +1835,6 @@
     letter-spacing: -0.02em;
     color: #0e4420;
 }
-.landing :global(:is(.odet .price small)) {
-    margin-left: 12px;
-    font:
-        400 26px/1 "Gochi Hand",
-        cursive;
-    letter-spacing: 0;
-    color: #86868b;
-}
 .landing :global(:is(.odet ul)) {
     list-style: none;
     margin-top: 8px;
@@ -1977,7 +1876,6 @@
         font-size: 24px;
     }
     .landing :global(:is(.opener)) {
-        --run: 420px;
         --pg: clamp(140px, 44vw, 300px);
     }
 
@@ -2004,14 +1902,6 @@
     .landing :global(:is(section)) {
         padding: 96px 0;
     }
-
-    .landing :global(:is(.faq-row)) {
-        grid-template-columns: 1fr;
-        gap: 48px;
-    }
-    .landing :global(:is(summary)) {
-        gap: 16px;
-    }
 }
 @media (max-width: 900px) and (max-height: 700px) {
     .landing :global(:is(.opener)) {
@@ -2028,10 +1918,15 @@
         line-height: 0.9;
         letter-spacing: -0.03em;
     }
-    .landing :global(:is(html:not(.anim) .opener .hero h1 .ln)) {
+    .landing :global(:is(.closing-cta h2)) {
+        font-size: 10vw;
+    }
+    .landing :global(:is(html:not(.anim) .opener .hero h1 .ln)),
+    .landing :global(:is(.closing-cta h2 .ln)) {
         display: contents;
     }
-    .landing :global(:is(html:not(.anim) .opener .hero h1 .mobile-break)) {
+    .landing :global(:is(html:not(.anim) .opener .hero h1 .mobile-break)),
+    .landing :global(:is(.closing-cta h2 .mobile-break)) {
         display: initial;
     }
     .landing :global(:is(html:not(.anim) .opener .hero .start)),
@@ -2058,9 +1953,10 @@
         min-height: calc(var(--sv) - var(--nav));
         padding: min(32px, 4svh) 0 max(32px, env(safe-area-inset-bottom));
     }
-    .landing :global(:is(html:not(.anim) .opener .hero h1)) {
+    .landing :global(:is(html:not(.anim) .opener .hero h1)),
+    .landing :global(:is(.closing-cta h2)) {
         align-self: center;
-        line-height: 1.1;
+        line-height: 1;
     }
     .landing :global(:is(html:not(.anim) .opener .hero .start)) {
         justify-self: center;
@@ -2107,8 +2003,23 @@
         50% 50% / 24px 24px fixed;
 }
 :global(html):has(.landing) {
-    background: var(--g-dots), #17b02f;
-    background-blend-mode: normal;
+    background:
+        radial-gradient(circle, rgba(19, 34, 26, 0.06) 1px, transparent 1.6px)
+            50% 50% / 24px 24px fixed,
+        #f6f4ee;
+}
+.landing :global(:is(.opener-bg)) {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    opacity: 0;
+}
+.landing :global(:is(.opener-bg))::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--g-dots);
 }
 .landing :global(:is(.opener)),
 .landing :global(:is(.steps)),
@@ -2136,50 +2047,10 @@
 }
 .landing :global(:is(.steps > .wrap > h2)),
 .landing :global(:is(.pricing > .wrap > h2)),
-.landing :global(:is(.faq-intro)),
-.landing :global(:is(.faq-intro *)) {
-    color: #fff;
-}
-.landing :global(:is(.faq summary)) {
-    color: #fff;
-}
-.landing :global(:is(.faq details)) {
-    border-bottom-color: rgba(255, 255, 255, 0.28);
-}
-.landing :global(:is(.faq details[open] summary)) {
-    color: var(--ink);
+.landing :global(:is(.faq > .wrap > h2)) {
+    color: #443c34;
 }
 
-.landing :global(:is(.anim .opener .colophon)) {
-    opacity: 0;
-    translate: 0 10px;
-    transition:
-        opacity 0.2s ease,
-        translate 0.2s ease;
-}
-.landing :global(:is(.anim .opener .bookstage.full ~ .colophon)) {
-    opacity: 1;
-    translate: 0 0;
-    transition:
-        opacity 0.8s var(--out) 1.3s,
-        translate 0.8s var(--out) 1.3s;
-}
-
-:global(html:is(.anim, .mobile-hero)):has(.landing) {
-    transition: background-color 0.45s ease-in-out;
-}
-@media (prefers-reduced-motion: no-preference) {
-    :global(html):has(.landing):has(:global(body:not(.greened))) {
-        background:
-            radial-gradient(
-                    circle,
-                    rgba(19, 34, 26, 0.06) 1px,
-                    transparent 1.6px
-                )
-                50% 50% / 24px 24px fixed,
-            #f6f4ee;
-    }
-}
 .landing :global(:is(.opener .hero h1)),
 .landing :global(:is(.bookw)),
 .landing :global(:is(.linkbtn)),
@@ -2197,11 +2068,7 @@
     :global(
         :is(:is(.anim, .mobile-hero) body:not(.splashed) .opener .hero h1)
     ) {
-    color: #17130f;
-}
-.landing
-    :global(:is(:is(.anim, .mobile-hero) body:not(.splashed) .opener .bookw)) {
-    color: #17b02f;
+    color: #443c34;
 }
 .landing
     :global(
@@ -2282,190 +2149,291 @@
     stroke-linecap: round;
     vector-effect: non-scaling-stroke;
 }
-@media (min-width: 901px) {
-    .landing :global(:is(.pricing)) {
-        overflow: visible;
-    }
-    .landing :global(:is(.pricing > .wrap)) {
-        position: relative;
-        container-type: inline-size;
-        height: 61.75cqw;
-    }
-    .landing :global(:is(.pricing > .wrap > h2)) {
-        position: absolute;
-        left: 18.5cqw;
-        top: 17.3cqw;
-        margin: 0;
-        white-space: nowrap;
-        rotate: -5.7deg;
-        font:
-            400 5.95cqw/1 "Gochi Hand",
-            cursive;
-        letter-spacing: 0;
-        z-index: 2;
-    }
-    .landing :global(:is(.pricing .offer)) {
-        position: static;
-        display: block;
-        margin: 0;
-        padding: 0;
-        background: none;
-        border-radius: 0;
-    }
-    .landing :global(:is(.pricing .offer .vis)) {
-        position: absolute;
-        left: -19cqw;
-        top: 31.5cqw;
-        width: 76cqw;
-        rotate: -11.1deg;
-    }
-    .landing :global(:is(.pricing .odet)) {
-        position: absolute;
-        left: 68.17cqw;
-        top: 30cqw;
-        width: 31.8cqw;
-        gap: 0;
-    }
-    .landing :global(:is(.pricing .odet h3)) {
-        font:
-            700 3.33cqw/1.05 "Outfit Variable",
-            sans-serif;
-        letter-spacing: -0.02em;
-        color: #0e4420;
-    }
-    .landing :global(:is(.pricing .odet .price)) {
-        margin-top: 1.5cqw;
-        font:
-            700 9.17cqw/1 "Outfit Variable",
-            sans-serif;
-        letter-spacing: -0.02em;
-        color: #fff;
-    }
-    .landing :global(:is(.pricing .odet .price)) {
-        white-space: nowrap;
-    }
-    .landing :global(:is(.pricing .odet .price small)) {
-        margin-left: 0.6cqw;
-        font:
-            400 3.3cqw/1 "Gochi Hand",
-            cursive;
-        letter-spacing: 0;
-        display: inline-block;
-        rotate: -3deg;
-        color: #e6ff79;
-    }
-    .landing :global(:is(.pricing .odet ul)) {
-        margin-top: 2.6cqw;
-    }
-    .landing :global(:is(.pricing .odet li)) {
-        position: relative;
-        padding: 2px 0 2px 15px;
-        border: 0;
-        font:
-            500 17px/25px "Outfit Variable",
-            sans-serif;
-        color: #1d1d1f;
-    }
-    .landing :global(:is(.pricing .odet li)::before) {
-        content: "";
-        position: absolute;
-        left: 0;
-        top: 10px;
-        width: 5px;
-        height: 5px;
-        border-radius: 50%;
-        background: #0e4420;
-    }
-    .landing :global(:is(.pricing .odet .btn)) {
-        margin-top: 2.4cqw;
-        height: 60px;
-        padding: 0 36px;
-        font-size: 19px;
-        background: #0e4420;
-        color: #fff;
-    }
-    .landing :global(:is(.pricing .odet .btn:hover)) {
-        background: #0a3318;
-    }
-    .landing :global(:is(.pricing .odet .btn .heart)) {
-        width: 20px;
-        height: 20px;
-        margin-left: 10px;
-        fill: var(--yellow);
-        transition: transform 0.3s var(--out);
-    }
-    .landing :global(:is(.pricing .odet .btn:hover .heart)) {
-        transform: scale(1.18);
-    }
-
-    .landing :global(:is(.pricing)) {
-        container-type: inline-size;
-        min-height: calc(100vh / var(--zf, 1));
-        padding: 0;
-        display: flex;
-        align-items: center;
-    }
-    .landing :global(:is(.pricing > .wrap)) {
-        --u: min(
-            calc(min(1200px, 100cqw - 48px) / 100),
-            calc(88vh / var(--zf, 1) / 60.86)
-        );
-        width: calc(var(--u) * 100);
-        height: calc(var(--u) * 76.46);
-        margin: calc(var(--u) * -15.6) auto 0;
-    }
-    .landing :global(:is(.steps)) {
-        padding-top: 0;
-    }
-}
-.landing :global(:is(.sgrid)) {
-    gap: 16px;
-    background: #f5f5f7;
+.landing :global(:is(.pricing .offer)) {
+    grid-template-columns: minmax(300px, 0.75fr) minmax(0, 1.25fr);
+    grid-template-areas: "details book";
+    gap: clamp(24px, 3vw, 40px);
+    margin-top: 48px;
+    padding: clamp(36px, 4.5vw, 64px);
     border-radius: 28px;
 }
-.landing :global(:is(.step)) {
-    background: none;
-    border-radius: 0;
-    padding-top: 70px;
+.landing :global(:is(.pricing .offer .vis)) {
+    grid-area: book;
+    position: relative;
+    justify-self: end;
+    width: min(100%, 480px);
+    aspect-ratio: 1;
+    isolation: isolate;
+    rotate: -7deg;
 }
-.landing :global(:is(.step .lead)) {
-    padding: 0 31px;
-    text-align: center;
-}
-@media (min-width: 1101px) {
-    .landing :global(:is(.step .lead)) {
-        font-size: 19.5px;
-        line-height: 24px;
+@media (min-width: 901px) {
+    .landing :global(:is(.pricing .offer .vis)) {
+        translate: clamp(24px, 4vw, 64px) 0;
     }
 }
-@media (max-width: 900px) {
-    .landing :global(:is(.sgrid)) {
-        gap: 0;
+.landing :global(:is(.pricing-cover img)) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 2px;
+}
+.landing :global(:is(.pricing-cover))::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 2px;
+    background:
+        linear-gradient(
+            90deg,
+            transparent 3.8%,
+            rgba(0, 0, 0, 0.07) 4.2%,
+            rgba(255, 255, 255, 0.1) 5%,
+            transparent 5.6%
+        ),
+        linear-gradient(
+            120deg,
+            rgba(255, 255, 255, 0.12),
+            transparent 40% 65%,
+            rgba(0, 0, 0, 0.1)
+        );
+}
+.landing :global(:is(.pricing .odet)) {
+    grid-area: details;
+    min-width: 0;
+    gap: 0;
+}
+.landing :global(:is(.pricing .odet h3)) {
+    font:
+        700 clamp(32px, 3.2vw, 48px)/1.08 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.025em;
+    color: #fff;
+}
+.landing :global(:is(.pricing .odet .price)) {
+    position: relative;
+    margin: 0 0 32px;
+    font:
+        800 clamp(88px, 8.5vw, 120px)/0.86 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.04em;
+    color: #fff;
+    white-space: nowrap;
+}
+.landing :global(:is(.pricing .odet ul)) {
+    margin-top: 24px;
+}
+.landing :global(:is(.pricing .odet li)) {
+    position: relative;
+    padding: 3px 0 3px 26px;
+    border: 0;
+    font:
+        500 18px/26px "Outfit Variable",
+        sans-serif;
+    color: #064c16;
+}
+.landing :global(:is(.pricing .odet li)::before) {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 10px;
+    width: 10px;
+    height: 6px;
+    border-left: 2px solid #064c16;
+    border-bottom: 2px solid #064c16;
+    rotate: -45deg;
+}
+.landing :global(:is(.pricing .odet .btn)) {
+    margin-top: 28px;
+    height: 56px;
+    padding: 0 30px;
+    font-size: 18px;
+    background: #fff;
+    color: #064c16;
+}
+.landing :global(:is(.pricing .odet .btn:hover)) {
+    background: #f6f4ee;
+}
+.landing :global(:is(.pricing .odet .btn .heart)) {
+    width: 18px;
+    height: 18px;
+    margin-left: 10px;
+    fill: color(display-p3 0.031373 0.760784 0.145098);
+}
+@media (min-width: 901px) {
+    .landing :global(:is(.pricing .odet)) {
+        display: flex;
+        flex-direction: column;
+        align-self: stretch;
+        gap: 24px;
     }
-    .landing :global(:is(.step)) {
-        padding-top: 40px;
+    .landing :global(:is(.pricing .odet .price)) {
+        margin-bottom: 0;
     }
+    .landing :global(:is(.pricing .odet h3)) {
+        margin-top: auto;
+    }
+    .landing :global(:is(.pricing .odet ul)) {
+        margin: 0 0 auto;
+    }
+    .landing :global(:is(.pricing .odet li)) {
+        font-size: 19px;
+    }
+    .landing :global(:is(.pricing .odet .btn)) {
+        align-self: flex-start;
+        margin-top: 0;
+    }
+}
+.landing :global(:is(.pricing .n9)) {
+    position: relative;
+    display: inline-block;
+    z-index: 0;
+}
+.landing :global(:is(.pricing .kn)) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1em;
+    height: 0.86em;
+    fill: none;
+    stroke: #0b7d20;
+    stroke-width: 26;
+    stroke-linecap: round;
+    overflow: visible;
+}
+.landing :global(:is(.pricing .kb)) {
+    z-index: -1;
+}
+.landing :global(:is(.pricing .kf)) {
+    z-index: 1;
+}
+.landing :global(:is(.pricing .pr-hang)) {
+    position: absolute;
+    left: 0.61em;
+    top: 0.41em;
+    z-index: 2;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+    letter-spacing: 0;
+    filter: drop-shadow(1px 2px 1px rgba(40, 32, 8, 0.16))
+        drop-shadow(2px 4px 4px rgba(40, 32, 8, 0.12));
+}
+.landing :global(:is(.pricing .pr-tag)) {
+    position: absolute;
+    left: calc(0.05em - 0.117em);
+    top: calc(0.16em - 0.25em);
+    width: 1.62em;
+    height: 0.5em;
+    transform-origin: 0.117em 0.25em;
+    transform: rotate(10deg);
+}
+.landing :global(:is(.pricing .pr-card)) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+.landing :global(:is(.pricing .pr-paper)) {
+    fill: #fed500;
+}
+.landing :global(:is(.pricing .pr-ring)) {
+    fill: none;
+    stroke: #08c225;
+    stroke-width: 26;
+}
+.landing :global(:is(.pricing .pr-free)) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 1.3em;
+    right: 0.4em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font:
+        400 0.2em/1 "Gochi Hand",
+        cursive;
+    color: #212022;
+}
+.landing :global(:is(.pricing .pr-cord)) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1em;
+    height: 1em;
+    overflow: visible;
+    fill: none;
+    stroke: #0b7d20;
+    stroke-width: 26;
+    stroke-linecap: round;
 }
 .landing :global(:is(.pricing.rv-on > .wrap > h2)),
-.landing :global(:is(.pricing.rv-on .offer .vis)),
-.landing :global(:is(.pricing.rv-on .odet)) {
+.landing :global(:is(.pricing.rv-on .offer)) {
     opacity: 0;
-    translate: 0 80px;
+    translate: 0 56px;
     transition:
         opacity 0.9s var(--out),
         translate 1.1s var(--out);
 }
 .landing :global(:is(.pricing.rv-on.in > .wrap > h2)),
-.landing :global(:is(.pricing.rv-on.in .offer .vis)),
-.landing :global(:is(.pricing.rv-on.in .odet)) {
+.landing :global(:is(.pricing.rv-on.in .offer)) {
     opacity: 1;
     translate: 0 0;
 }
-.landing :global(:is(.pricing.rv-on.in .offer .vis)) {
-    transition-delay: 0.12s;
+.landing :global(:is(.pricing.rv-on.in .offer)) {
+    transition-delay: 0.1s;
 }
-.landing :global(:is(.pricing.rv-on.in .odet)) {
-    transition-delay: 0.24s;
+@media (prefers-reduced-motion: no-preference) {
+    .landing :global(:is(.pricing.in .pr-hang)) {
+        animation:
+            shippingTagIn 2.6s both,
+            shippingTagSway 6s 2.6s infinite;
+    }
+}
+@keyframes shippingTagIn {
+    0% {
+        transform: rotate(0deg);
+        animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+    }
+    14% {
+        transform: rotate(-16deg);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+    38% {
+        transform: rotate(10deg);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+    56% {
+        transform: rotate(-6deg);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+    72% {
+        transform: rotate(3deg);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+    86% {
+        transform: rotate(-1.2deg);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+    100% {
+        transform: rotate(0deg);
+    }
+}
+@keyframes shippingTagSway {
+    0%,
+    100% {
+        transform: rotate(0deg);
+        animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+    }
+    25% {
+        transform: rotate(1.6deg);
+        animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+    }
+    75% {
+        transform: rotate(-1.6deg);
+        animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+    }
 }
 
 .landing :global(:is(.rv-js [data-rv])) {
@@ -2497,25 +2465,12 @@
 .landing :global(:is(.youw svg)) {
     clip-path: inset(-200% -6% -200% -6%);
 }
-.landing :global(:is(.pricing.rv-on h2 .youw svg)),
-.landing :global(:is(.rv-js .faq-intro .youw svg)) {
-    transition: clip-path 0.6s var(--out);
-}
-.landing :global(:is(.pricing.rv-on:not(.in) h2 .youw svg)),
-.landing :global(:is(.rv-js .faq-intro:not(.in) .youw svg)) {
-    clip-path: inset(-200% 106% -200% -6%);
-}
-.landing :global(:is(.rv-js .faq-intro.in .youw svg)),
-.landing :global(:is(.pricing.rv-on.in h2 .youw svg)) {
-    transition: clip-path 0.7s var(--out) 0.5s;
-}
 .landing :global(:is(.jh .youw svg)) {
     clip-path: inset(-200% calc(var(--uw, 1) * 112% - 6%) -200% -6%);
 }
 .landing :global(:is(.album .btn)),
 .landing :global(:is(.s1 .go)),
 .landing :global(:is(.jgo)) {
-    background: #17b02f;
     color: #fff;
     font-family: "Outfit Variable", sans-serif;
     font-weight: 600;
@@ -2529,605 +2484,7 @@
 .landing :global(:is(.album .btn:hover)),
 .landing :global(:is(.s1 .go:hover)),
 .landing :global(:is(.jgo:hover)) {
-    background: #20b638;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
-}
-
-.landing :global(:is(.journey)) {
-    display: none;
-}
-@media (min-width: 901px) {
-    .landing :global(:is(.jon .steps .sgrid)),
-    .landing :global(:is(.jon .steps > .wrap > h2)) {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-    }
-    .landing :global(:is(.jon .journey)) {
-        display: block;
-        position: relative;
-        height: calc(300vh / var(--zf, 1));
-    }
-    .landing :global(:is(.jon .steps)) {
-        padding-top: 0;
-        padding-bottom: 0;
-    }
-}
-.landing :global(:is(.jstick)) {
-    position: sticky;
-    top: 0;
-    height: calc(100vh / var(--zf, 1));
-    display: grid;
-    grid-template-columns: minmax(0, 33fr) minmax(0, 67fr);
-    gap: 40px;
-    align-items: center;
-    padding-top: 70px;
-    box-sizing: border-box;
-}
-.landing :global(:is(.jh)) {
-    margin: 0 0 40px;
-    font:
-        400 clamp(48px, 4.6vw, 68px)/1 "Gochi Hand",
-        cursive;
-    letter-spacing: 0;
-    color: #fff;
-    rotate: -3deg;
-    transform-origin: 0 100%;
-}
-.landing :global(:is(.jsteps)) {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 26px;
-}
-.landing :global(:is(.jsteps li)) {
-    display: grid;
-    grid-template-columns: 52px 1fr;
-    align-items: start;
-    opacity: 0.4;
-    transition:
-        opacity 0.5s var(--out),
-        translate 0.5s var(--out);
-}
-.landing :global(:is(.jsteps li.on)) {
-    opacity: 1;
-    translate: 6px 0;
-}
-.landing :global(:is(.jsteps b)) {
-    font:
-        400 50px/0.8 "Gochi Hand",
-        cursive;
-    color: #fff;
-    transition: color 0.4s;
-}
-.landing :global(:is(.jsteps li.on b)) {
-    color: #e6ff79;
-}
-.landing :global(:is(.jsteps p)) {
-    margin: 0;
-    font:
-        500 19px/1.35 "Outfit Variable",
-        sans-serif;
-    color: rgba(255, 255, 255, 0.82);
-    text-wrap: pretty;
-}
-.landing :global(:is(.jsteps strong)) {
-    font-weight: 700;
-    color: #fff;
-}
-.landing :global(:is(.jbar)) {
-    margin-top: 34px;
-    height: 3px;
-    border-radius: 3px;
-    background: rgba(255, 255, 255, 0.22);
-    overflow: hidden;
-}
-.landing :global(:is(.jbar i)) {
-    display: block;
-    height: 100%;
-    background: #e6ff79;
-    transform-origin: 0 50%;
-    transform: scaleX(var(--jp, 0));
-}
-.landing :global(:is(.jstage)) {
-    position: relative;
-    width: min(100%, (100vh / var(--zf, 1) - 150px) * 4 / 3);
-    aspect-ratio: 4 / 3;
-    justify-self: center;
-    container-type: inline-size;
-    perspective: 160cqw;
-    perspective-origin: 50% 40%;
-}
-.landing :global(:is(.jpill)) {
-    position: absolute;
-    left: 22cqw;
-    top: 3cqw;
-    width: 56cqw;
-    height: 8.4cqw;
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    gap: 1cqw;
-    padding: 0 1cqw 0 3.4cqw;
-    background: #fff;
-    border-radius: 99px;
-    box-shadow: 0 1.6cqw 3cqw -1.6cqw rgba(0, 40, 10, 0.45);
-    font:
-        500 2.5cqw/1 "Inter Variable",
-        sans-serif;
-    color: #1d1d1f;
-}
-.landing :global(:is(.jt)) {
-    flex: 1;
-    overflow: hidden;
-    white-space: nowrap;
-    clip-path: inset(-20% calc(100% - var(--ty, 0) * 100%) -20% 0);
-}
-.landing :global(:is(.jt)::after) {
-    content: "";
-    display: inline-block;
-    width: 0.12em;
-    height: 1.1em;
-    margin-left: 0.05em;
-    vertical-align: -0.2em;
-    background: #17b02f;
-}
-.landing :global(:is(.jgo)) {
-    display: grid;
-    place-items: center;
-    height: 6.4cqw;
-    padding: 0 3cqw;
-    border-radius: 99px;
-    transform: scale(var(--gs, 1));
-}
-.landing :global(:is(.jlay)) {
-    position: absolute;
-    left: 50%;
-    top: 4.6cqw;
-    display: flex;
-    gap: 0.8cqw;
-    padding: 0.9cqw;
-    background: #fff;
-    border-radius: 99px;
-    translate: -50% 0;
-    opacity: 0;
-    box-shadow: 0 1.2cqw 2.4cqw -1.4cqw rgba(0, 40, 10, 0.4);
-}
-.landing :global(:is(.jlay i)) {
-    display: grid;
-    place-items: center;
-    width: 6.6cqw;
-    height: 4.8cqw;
-    border-radius: 99px;
-    color: #8e8e93;
-}
-.landing :global(:is(.jlay i.on)) {
-    color: #17b02f;
-    background: rgba(23, 176, 47, 0.12);
-}
-.landing :global(:is(.jlay svg)) {
-    width: 3.8cqw;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 3.5;
-}
-.landing :global(:is(.jbook)) {
-    position: absolute;
-    left: 7cqw;
-    top: 19cqw;
-    width: 86cqw;
-    height: 43cqw;
-    transform-style: preserve-3d;
-}
-.landing :global(:is(.jhalf)),
-.landing :global(:is(.jleaf)) {
-    position: absolute;
-    top: 0;
-    width: 50%;
-    height: 100%;
-}
-.landing :global(:is(.jhalf)) {
-    left: 50%;
-}
-.landing :global(:is(.jleaf)) {
-    left: 0;
-    transform-origin: 100% 50%;
-    transform-style: preserve-3d;
-    z-index: 2;
-}
-.landing :global(:is(.jface)) {
-    position: absolute;
-    inset: 0;
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-}
-.landing :global(:is(.jhalf)::before),
-.landing :global(:is(.jface.f)::before) {
-    content: "";
-    position: absolute;
-    top: -4px;
-    bottom: -4px;
-    background: linear-gradient(180deg, #fbf6ea, #ebe2cf);
-    box-shadow:
-        inset 0 1px 0 #fff,
-        0 0 0 1px rgba(0, 0, 0, 0.06),
-        0 3cqw 4cqw -2.4cqw rgba(0, 30, 8, 0.45);
-}
-.landing :global(:is(.jhalf)::before) {
-    left: 0;
-    right: -4px;
-}
-.landing :global(:is(.jface.f)::before) {
-    left: -2px;
-    right: 0;
-}
-.landing :global(:is(.jpage)) {
-    position: absolute;
-    inset: 0;
-    background: #fff;
-    overflow: hidden;
-}
-.landing :global(:is(.jhalf .jpage)::after),
-.landing :global(:is(.jface.f .jpage)::after) {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 6%;
-    pointer-events: none;
-}
-.landing :global(:is(.jhalf .jpage)::after) {
-    left: 0;
-    background: linear-gradient(
-        270deg,
-        rgba(30, 24, 16, 0),
-        rgba(30, 24, 16, 0.01) 55%,
-        rgba(30, 24, 16, 0.025) 88%,
-        rgba(30, 24, 16, 0.06)
-    );
-}
-.landing :global(:is(.jface.f .jpage)::after) {
-    right: 0;
-    background: linear-gradient(
-        90deg,
-        rgba(30, 24, 16, 0),
-        rgba(30, 24, 16, 0.01) 55%,
-        rgba(30, 24, 16, 0.025) 88%,
-        rgba(30, 24, 16, 0.06)
-    );
-}
-.landing :global(:is(.jpage img)) {
-    position: absolute;
-    width: 37.87%;
-    height: 37.87%;
-    object-fit: cover;
-    opacity: 0;
-}
-.landing :global(:is(.journey.landed1 .jpage .q1)),
-.landing :global(:is(.journey.landed1 .jpage .q2)),
-.landing :global(:is(.journey.landed1 .jpage .q3)),
-.landing :global(:is(.journey.landed1 .jpage .q4)),
-.landing :global(:is(.journey.landed1 .jpage .q5)),
-.landing :global(:is(.journey.landed2 .jpage .q6)),
-.landing :global(:is(.journey.landed2 .jpage .q7)),
-.landing :global(:is(.journey.landed2 .jpage .q8)) {
-    opacity: 1;
-}
-.landing :global(:is(.jhalf .jpage img)) {
-    transition: opacity 0.18s linear;
-}
-
-.landing :global(:is(.jturn)) {
-    position: absolute;
-    inset: 0;
-    transform-origin: 100% 50%;
-    transform-style: preserve-3d;
-}
-.landing :global(:is(.jturn > div)) {
-    position: absolute;
-    inset: 0;
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-}
-.landing :global(:is(.jturn .tb)) {
-    transform: rotateY(180deg);
-}
-.landing :global(:is(.jturn .tf .jpage)::after) {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    width: 6%;
-    background: linear-gradient(
-        90deg,
-        rgba(30, 24, 16, 0),
-        rgba(30, 24, 16, 0.01) 55%,
-        rgba(30, 24, 16, 0.025) 88%,
-        rgba(30, 24, 16, 0.06)
-    );
-}
-.landing :global(:is(.jturn .tb .jpage)::after) {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 6%;
-    background: linear-gradient(
-        270deg,
-        rgba(30, 24, 16, 0),
-        rgba(30, 24, 16, 0.01) 55%,
-        rgba(30, 24, 16, 0.025) 88%,
-        rgba(30, 24, 16, 0.06)
-    );
-}
-.landing :global(:is(.jpage .q6)) {
-    left: 11.905%;
-    top: 11.905%;
-    width: 76.19%;
-    height: 76.19%;
-}
-.landing :global(:is(.jpage .q7)),
-.landing :global(:is(.jpage .q8)) {
-    top: 11.905%;
-    height: 76.19%;
-}
-.landing :global(:is(.jpage .q7)) {
-    left: 11.905%;
-}
-.landing :global(:is(.jpage .q8)) {
-    left: 50.226%;
-}
-.landing :global(:is(.jpage .q1)) {
-    left: 11.905%;
-    top: 11.905%;
-    width: 76.19%;
-    height: 76.19%;
-}
-.landing :global(:is(.jpage .q2)) {
-    left: 11.905%;
-    top: 11.905%;
-}
-.landing :global(:is(.jpage .q3)) {
-    left: 50.226%;
-    top: 11.905%;
-}
-.landing :global(:is(.jpage .q4)) {
-    left: 11.905%;
-    top: 50.226%;
-}
-.landing :global(:is(.jpage .q5)) {
-    left: 50.226%;
-    top: 50.226%;
-}
-.landing :global(:is(.jface.b)) {
-    transform: rotateY(180deg);
-}
-.landing :global(:is(.jface.b)) {
-    left: -4px;
-    top: -4px;
-    bottom: -4px;
-    right: 0;
-    background: radial-gradient(120% 90% at 30% 20%, #145c2b, #0c3d1b 70%);
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.12),
-        inset -6px 0 8px -4px rgba(0, 0, 0, 0.35),
-        0 3cqw 4cqw -2.4cqw rgba(0, 30, 8, 0.5);
-}
-
-.landing :global(:is(.jcov)) {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: inherit;
-}
-.landing :global(:is(.jph)) {
-    position: absolute;
-    left: 0;
-    top: 0;
-    transform-origin: 50% 50%;
-    will-change: transform, opacity;
-    opacity: 0;
-    z-index: 3;
-    background: #fff;
-}
-.landing :global(:is(.jph img)) {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.landing :global(:is(.jdim)) {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-    pointer-events: none;
-}
-.landing :global(:is(.jdim path)) {
-    fill: none;
-    stroke: #fff;
-    stroke-width: 0.32;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-dasharray: 1;
-    stroke-dashoffset: var(--dd, 1);
-    opacity: min(1, calc((1 - var(--dd, 1)) * 20));
-}
-.landing :global(:is(.jlab)) {
-    position: absolute;
-    font:
-        400 3.4cqw/1 "Gochi Hand",
-        cursive;
-    color: #fff;
-    white-space: nowrap;
-    opacity: var(--lo, 0);
-    translate: 0 calc((1 - var(--lo, 0)) * 1cqw);
-}
-.landing :global(:is(.jlab.l1)) {
-    left: 53.35%;
-    top: 70.8cqw;
-    transform: translateX(-50%);
-}
-.landing :global(:is(.jlab.l2)) {
-    left: 86.4cqw;
-    top: 36.9cqw;
-    rotate: 90deg;
-    transform-origin: 0 0;
-}
-.landing :global(:is(.jlab.l3)) {
-    left: 3cqw;
-    top: 3.6cqw;
-    rotate: -6deg;
-    color: #e6ff79;
-    font-size: 3.8cqw;
-}
-
-.landing :global(:is(.steps .arranged-note)) {
-    position: absolute;
-    left: 3cqw;
-    top: 6cqw;
-    z-index: 4;
-    color: #e6ff79;
-    font:
-        400 3.8cqw/1 "Gochi Hand",
-        cursive;
-    white-space: nowrap;
-    pointer-events: none;
-    opacity: var(--ao, 1);
-    translate: 0 calc((1 - var(--ao, 1)) * 1cqw);
-}
-.landing :global(:is(.steps .arranged-note span)) {
-    display: block;
-    rotate: -6deg;
-}
-.landing :global(:is(.steps .arranged-note svg)) {
-    position: absolute;
-    left: 8cqw;
-    top: 4cqw;
-    width: 15cqw;
-    height: 8cqw;
-    overflow: visible;
-}
-.landing :global(:is(.steps .arranged-note path)) {
-    fill: none;
-    stroke: #fff;
-    stroke-width: 3.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-dasharray: 1;
-    stroke-dashoffset: calc(1 - var(--ao, 1));
-}
-.landing :global(:is(.journey .arranged-note)) {
-    --ao: 0;
-}
-.landing :global(:is(.s2 .arranged-note)) {
-    left: 10cqw;
-    top: 23cqh;
-    font-size: 5.4cqw;
-    color: #17b02f;
-}
-.landing :global(:is(.s2 .arranged-note path)) {
-    stroke: #17130f;
-}
-
-.landing :global(:is(.faq .fh)) {
-    margin: 0;
-    display: inline-block;
-    font:
-        400 clamp(48px, 4.6vw, 68px)/1 "Gochi Hand",
-        cursive;
-    letter-spacing: 0;
-    rotate: -3deg;
-    transform-origin: 0 100%;
-}
-.landing :global(:is(.faq-intro .sub)) {
-    margin-top: 18px;
-    font-size: 19px;
-}
-.landing :global(:is(.faq .list)) {
-    display: grid;
-    align-content: start;
-    gap: 12px;
-    min-height: var(--faq-expanded-height, 0);
-    overflow-anchor: none;
-}
-.landing :global(:is(.faq details)) {
-    --t: -0.7deg;
-    border: 0;
-    border-radius: 22px;
-    background: rgba(255, 255, 255, 0.1);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-    transition:
-        background-color 0.35s var(--out),
-        box-shadow 0.35s var(--out),
-        translate 0.45s var(--out),
-        rotate 0.45s var(--out);
-}
-.landing :global(:is(.faq details:nth-child(even))) {
-    --t: 0.7deg;
-}
-.landing :global(:is(.faq details[open])),
-.landing :global(:is(.faq details[open]:has(+ details[open]))),
-.landing :global(:is(.faq details[open] + details[open])) {
-    border-radius: 22px;
-    background: #fff;
-    box-shadow: 0 22px 44px -24px rgba(0, 40, 10, 0.6);
-    rotate: 0deg;
-}
-.landing :global(:is(.faq summary)) {
-    padding: 22px 24px;
-    font-size: 19px;
-}
-.landing :global(:is(.faq details[open] summary)) {
-    padding-bottom: 6px;
-}
-.landing :global(:is(.faq summary)::after) {
-    width: 36px;
-    height: 36px;
-    color: #fff;
-    background-color: rgba(255, 255, 255, 0.16);
-    transition:
-        background-color 0.25s ease,
-        color 0.25s ease,
-        rotate 0.4s var(--out);
-}
-.landing :global(:is(.faq details[open] summary)::after) {
-    color: #fff;
-    background-color: #17b02f;
-    background-size:
-        12px 2px,
-        2px 12px;
-    rotate: 135deg;
-}
-.landing :global(:is(.faq details p)) {
-    padding: 0 24px 24px;
-    font-size: 17px;
-}
-@media (hover: hover) and (pointer: fine) {
-    .landing :global(:is(.faq details:not([open]):hover)) {
-        background: rgba(255, 255, 255, 0.17);
-        translate: 0 -3px;
-        rotate: var(--t);
-    }
-    .landing :global(:is(.faq details:not([open]) summary:hover)::after) {
-        background-color: #fff;
-        color: #17b02f;
-        rotate: 90deg;
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .landing :global(:is(.faq details)) {
-        transition: none;
-    }
 }
 
 .landing :global(:is(.dotlamp)) {
@@ -3166,138 +2523,88 @@
     opacity: 1;
 }
 
-@media (min-width: 901px) {
-    .landing :global(:is(.anim .faq)) {
-        min-height: calc(100vh / var(--zf, 1));
-        box-sizing: border-box;
-        padding: 72px 0;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-    }
-    .landing :global(:is(.anim .faq > .wrap)) {
-        width: min(1200px, calc(100% - 48px));
-    }
+.landing :global(:is(.steps .step)) {
+    display: flex;
+    padding: 0;
+    background: none;
+    border-radius: 0;
 }
-
-.landing :global(:is(.hmore)) {
+.landing :global(:is(.steps > .wrap > h2)),
+.landing :global(:is(.pricing > .wrap > h2)),
+.landing :global(:is(.faq > .wrap > h2)) {
+    font:
+        700 clamp(44px, 4.6vw, 68px)/1.08 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.025em;
+}
+.landing :global(:is(.steps .step-panel)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    grid-template-areas: "t" "vis";
+    width: 100%;
+    padding: 36px 16px 16px;
+    background: rgba(255, 255, 255, 0.65);
+    border-radius: 28px;
+    overflow: hidden;
+}
+.landing :global(:is(.steps .step .lead)) {
+    padding: 0 8px;
+    text-align: left;
+}
+.landing :global(:is(.steps .step .vis)) {
+    width: min(100%, 420px);
+    margin: 24px auto 0;
+}
+.landing :global(:is(.s1 .field)) {
+    gap: 4px;
+    padding: 4px 4px 4px 5cqw;
+}
+.landing :global(:is(.s1 .go)) {
+    height: 100%;
+}
+.landing :global(:is(.s2 .hole)),
+.landing :global(:is(.s2 .drag)) {
     display: none;
 }
-@media (min-width: 901px) {
-    .landing :global(:is(.anim .opener .hmore)) {
-        display: grid;
-        place-items: center;
-        position: absolute;
-        left: 50%;
-        top: calc((var(--sv) - var(--nav) + var(--pinh)) / 2 - 46px);
-        width: 36px;
-        height: 36px;
-        margin-left: -18px;
-        border-radius: 50%;
-        color: #fff;
-        opacity: 0;
-        translate: 0 10px;
-        transition:
-            opacity 0.8s var(--out),
-            translate 0.8s var(--out);
-        pointer-events: none;
-        z-index: 7;
-    }
-    .landing :global(:is(.anim .opener .hmore svg)) {
-        width: 28px;
-        height: 28px;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 2.4;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-        filter: drop-shadow(0 1px 8px rgba(5, 60, 18, 0.45));
-        animation: hbob 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-    }
-    .landing :global(:is(.anim .opener .bookstage.full ~ .hmore)) {
-        opacity: 0.9;
-        translate: 0 0;
-        pointer-events: auto;
-        transition-delay: 1.7s;
-    }
-    .landing :global(:is(.anim .opener .hmore:hover)) {
-        opacity: 1;
-    }
+.landing :global(:is(.s2 .bar.mobile-layouts)) {
+    display: flex;
 }
-@keyframes hbob {
-    0%,
-    100% {
-        translate: 0 -4px;
-    }
-    50% {
-        translate: 0 6px;
-    }
+.landing :global(:is(.s2 .book2 .pg2.r .sl)),
+.landing :global(:is(.s2 .mobile-layouts .ic)),
+.landing :global(:is(.s2 .cur)) {
+    animation-duration: 12s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
-@media (prefers-reduced-motion: reduce) {
-    .landing :global(:is(.hmore svg)) {
-        animation: none;
-    }
+.landing :global(:is(.s2 .book2 .pg2.r .sl)) {
+    left: var(--layout-0-x);
+    top: var(--layout-0-y);
+    width: var(--layout-0-width);
+    height: var(--layout-0-height);
+    animation-name: mobilePageLayout;
 }
-
-.landing :global(:is(.faq summary)) {
-    transition: color 0.35s var(--out);
+.landing :global(:is(.s2 .mobile-layouts .ic)) {
+    animation-name: mobileLayoutChoice;
+    animation-delay: calc(var(--layout-index) * 3s - 12s);
+    animation-timing-function: steps(1, end);
 }
-.landing :global(:is(.faq details p)) {
-    opacity: 0;
-    translate: 0 -4px;
-    transition:
-        opacity 0.22s ease,
-        translate 0.35s var(--out);
+.landing :global(:is(.s2 .mobile-layouts .ic:first-child)) {
+    color: var(--green);
+    background: rgba(8, 194, 37, 0.1);
 }
-.landing :global(:is(.faq details[open] p)) {
-    opacity: 1;
-    translate: 0 0;
-    transition:
-        opacity 0.35s ease 0.08s,
-        translate 0.45s var(--out) 0.05s;
+.landing :global(:is(.s2 .mobile-layouts svg)) {
+    width: 6cqw;
+    stroke-width: 3.5;
 }
-.landing :global(:is(.faq details)::details-content) {
-    transition: none;
-}
-
-.landing :global(:is(.faq .list details[open].folding)) {
-    transition:
-        translate 0.45s var(--out),
-        rotate 0.45s var(--out);
-    background: rgba(255, 255, 255, 0.1);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-}
-.landing :global(:is(.faq details.folding summary)) {
-    color: #fff;
-    padding-bottom: 22px;
-}
-.landing :global(:is(.faq details.folding p)) {
-    opacity: 0;
-    translate: 0 -4px;
-    transition:
-        opacity 0.18s ease,
-        translate 0.35s var(--out);
-}
-.landing :global(:is(.faq details.folding summary)::after) {
-    background-color: rgba(255, 255, 255, 0.16);
-    background-size:
-        12px 2px,
-        2px 12px;
-    rotate: 0deg;
-}
-@media (prefers-reduced-motion: reduce) {
-    .landing :global(:is(.faq summary)),
-    .landing :global(:is(.faq details p)) {
-        transition: none;
-    }
+.landing :global(:is(.s2 .cur)) {
+    top: calc(11cqh + 4.7cqw);
+    transform-origin: 0.84cqw 0.84cqw;
+    animation-name: mobileLayoutCursor;
 }
 
 @media (max-width: 900px) {
     .landing {
         --nav: 88px;
-    }
-    .landing :global(:is(nav)) {
-        position: relative;
     }
     .landing :global(:is(nav.on-green.away)) {
         transform: none;
@@ -3321,148 +2628,99 @@
         padding: 64px 0;
     }
     .landing :global(:is(.pricing > .wrap > h2)),
-    .landing :global(:is(.steps > .wrap > h2)) {
-        display: inline-block;
-        font:
-            400 clamp(44px, 12vw, 60px)/1 "Gochi Hand",
-            cursive;
-        letter-spacing: 0;
-        rotate: -3deg;
-        transform-origin: 0 100%;
+    .landing :global(:is(.steps > .wrap > h2)),
+    .landing :global(:is(.faq > .wrap > h2)) {
+        font-size: clamp(36px, 10vw, 44px);
     }
     .landing :global(:is(.pricing)) {
-        position: relative;
         padding: 40px 0;
-        overflow: clip;
     }
     .landing :global(:is(.pricing > .wrap)) {
-        display: grid;
-        grid-template-rows: 1fr auto 1fr;
-        min-height: calc(var(--sv) - 80px);
+        width: calc(100% - 32px);
     }
     .landing :global(:is(.pricing > .wrap > h2)) {
-        align-self: start;
-        justify-self: start;
+        text-align: center;
     }
     .landing :global(:is(.pricing .offer)) {
-        margin: 16px 0;
-        padding: 0;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "details";
+        margin-top: 32px;
+        padding: 40px 24px;
         gap: 0;
-        background: none;
-        border-radius: 0;
     }
     .landing :global(:is(.pricing .offer .vis)) {
-        position: absolute;
-        display: block;
-        right: -24px;
-        bottom: 16px;
-        width: min(90vw, 40svh, 400px);
-        rotate: -12deg;
-        pointer-events: none;
-    }
-    .landing :global(:is(.pricing .odet)) {
-        gap: 0;
-    }
-    .landing :global(:is(.pricing .odet h3)) {
-        font:
-            700 30px/1.05 "Outfit Variable",
-            sans-serif;
-        letter-spacing: -0.02em;
-        color: #0e4420;
+        display: none;
     }
     .landing :global(:is(.pricing .odet .price)) {
-        margin-top: 16px;
-        font:
-            700 64px/1 "Outfit Variable",
-            sans-serif;
-        letter-spacing: -0.02em;
-        color: #fff;
-        white-space: nowrap;
-    }
-    .landing :global(:is(.pricing .odet .price small)) {
-        margin-left: 10px;
-        font:
-            400 26px/1 "Gochi Hand",
-            cursive;
-        letter-spacing: 0;
-        display: inline-block;
-        rotate: -3deg;
-        color: #e6ff79;
+        font-size: clamp(68px, 20vw, 88px);
+        margin-bottom: 36px;
     }
     .landing :global(:is(.pricing .odet ul)) {
-        margin-top: 16px;
-    }
-    .landing :global(:is(.pricing .odet li)) {
-        position: relative;
-        padding: 3px 0 3px 16px;
-        border: 0;
-        font:
-            500 17px/24px "Outfit Variable",
-            sans-serif;
-        color: #1d1d1f;
-    }
-    .landing :global(:is(.pricing .odet li)::before) {
-        content: "";
-        position: absolute;
-        left: 0;
-        top: 12px;
-        width: 5px;
-        height: 5px;
-        border-radius: 50%;
-        background: #0e4420;
+        margin-top: 32px;
     }
     .landing :global(:is(.pricing .odet .btn)) {
-        margin-top: 24px;
-        height: 56px;
-        padding: 0 30px;
-        font-size: 18px;
-        background: #0e4420;
-        color: #fff;
-    }
-    .landing :global(:is(.pricing .odet .btn .heart)) {
-        width: 18px;
-        height: 18px;
-        margin-left: 9px;
-        fill: var(--yellow);
+        width: 100%;
+        justify-self: stretch;
+        margin-top: 36px;
     }
     .landing :global(:is(.faq)) {
         padding: 40px 0;
     }
-    .landing :global(:is(.faq-row)) {
-        grid-template-rows: 1fr auto 1fr;
-        min-height: calc(var(--sv) - 80px);
-        gap: 0;
+    .landing :global(:is(.faq > .wrap)) {
+        width: calc(100% - 32px);
     }
-    .landing :global(:is(.faq-intro)) {
-        padding-top: 0;
+    .landing :global(:is(.faq > .wrap > h2)) {
+        text-align: center;
     }
-    .landing :global(:is(.faq-intro .sub)) {
-        display: none;
+    .landing :global(:is(.faq-grid)) {
+        grid-template-columns: minmax(0, 1fr);
+        margin-top: 32px;
     }
-    .landing :global(:is(.faq-answers)) {
-        margin: 16px 0;
+    .landing :global(:is(.faq-card)) {
+        min-height: 220px;
+        padding: 24px;
     }
-    .landing :global(:is(.faq .list)) {
+    .landing :global(:is(article.faq-card)) {
         min-height: 0;
     }
-    .landing :global(:is(.faq summary)) {
-        font-size: 17px;
+    .landing :global(:is(.faq-question)) {
+        display: none;
     }
-    .landing :global(:is(.faq details p)) {
+    .landing :global(:is(.faq-toggle)) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        width: 100%;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        letter-spacing: inherit;
+        text-align: left;
+        cursor: pointer;
+    }
+    .landing :global(:is(.faq-toggle svg)) {
+        flex-shrink: 0;
+    }
+    .landing :global(:is(.faq-card[data-expanded="false"] .faq-answer)) {
+        display: none;
+    }
+    .landing :global(:is(.faq-card p)) {
         font-size: 16px;
     }
     .landing :global(:is(.steps)) {
-        padding: 0;
+        padding: 48px 0 32px;
     }
     .landing :global(:is(.steps > .wrap)) {
         width: calc(100% - 32px);
     }
     .landing :global(:is(.steps > .wrap > h2)) {
-        display: none;
+        text-align: center;
     }
     .landing :global(:is(.steps > .wrap > h2 + .sgrid)) {
-        margin-top: 0;
-        gap: 0;
+        margin-top: 32px;
+        gap: 16px;
         background: none;
         border-radius: 0;
         opacity: 1;
@@ -3470,106 +2728,35 @@
         transition: none;
     }
     .landing :global(:is(.steps .step)) {
-        display: flex;
-        align-items: center;
-        min-height: var(--sv);
-        padding: 16px 0;
-        background: none;
-        border-radius: 0;
-    }
-    .landing :global(:is(.steps .step-panel)) {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto auto;
-        grid-template-areas: "t" "vis";
-        width: 100%;
-        padding: clamp(24px, 6svh, 64px) 16px;
-        background: #f5f5f7;
-        border-radius: 28px;
-        overflow: hidden;
-    }
-    .landing :global(:is(.steps .step .lead)) {
-        justify-self: center;
-        width: min(480px, 100%);
         padding: 0;
-    }
-    .landing :global(:is(.steps .step .lead strong)) {
-        display: block;
-        margin-bottom: 8px;
-    }
-    .landing :global(:is(.steps .step .vis)) {
-        width: min(100%, 48svh, 420px);
-        margin: 24px auto 0;
-    }
-    .landing :global(:is(.s1 .field)) {
-        gap: 4px;
-        padding: 4px 4px 4px 5cqw;
-    }
-    .landing :global(:is(.s1 .go)) {
-        height: 100%;
-    }
-    .landing :global(:is(.s2 .hole)),
-    .landing :global(:is(.s2 .drag)) {
-        display: none;
-    }
-    .landing :global(:is(.s2 .bar.mobile-layouts)) {
-        display: flex;
-    }
-    .landing :global(:is(.s2 .book2 .pg2.r .sl)) {
-        left: var(--layout-0-x);
-        top: var(--layout-0-y);
-        width: var(--layout-0-width);
-        height: var(--layout-0-height);
-        animation-name: mobilePageLayout;
-    }
-    .landing :global(:is(.s2 .mobile-layouts .ic)) {
-        animation-name: mobileLayoutChoice;
-        animation-delay: calc(var(--layout-index) * 4.5s - 18s);
-    }
-    .landing :global(:is(.s2 .mobile-layouts .ic:first-child)) {
-        color: var(--green);
-        background: rgba(8, 194, 37, 0.1);
-    }
-    .landing :global(:is(.s2 .mobile-layouts svg)) {
-        width: 6cqw;
-        stroke-width: 3.5;
-    }
-    .landing :global(:is(.s2 .cur)) {
-        animation-name: mobileLayoutCursor;
-    }
-}
-
-@media (max-width: 900px) and (max-height: 700px) {
-    .landing :global(:is(.pricing .offer .vis)) {
-        bottom: 0;
-        width: min(52vw, 28svh, 220px);
     }
 }
 
 @keyframes mobilePageLayout {
     0%,
     20%,
+    97.5%,
     100% {
         left: var(--layout-0-x);
         top: var(--layout-0-y);
         width: var(--layout-0-width);
         height: var(--layout-0-height);
     }
-    25%,
+    22.5%,
     45% {
         left: var(--layout-1-x);
         top: var(--layout-1-y);
         width: var(--layout-1-width);
         height: var(--layout-1-height);
     }
-    50%,
+    47.5%,
     70% {
         left: var(--layout-2-x);
         top: var(--layout-2-y);
         width: var(--layout-2-width);
         height: var(--layout-2-height);
     }
-    75%,
+    72.5%,
     95% {
         left: var(--layout-3-x);
         top: var(--layout-3-y);
@@ -3595,124 +2782,40 @@
 
 @keyframes mobileLayoutCursor {
     0%,
-    12%,
+    16.5%,
     96%,
     100% {
-        transform: translate(33.6cqw, 14.2cqh) scale(1);
+        transform: translateX(35cqw) scale(1);
     }
-    18%,
     19%,
     21%,
-    37% {
-        transform: translate(43.6cqw, 14.2cqh) scale(1);
+    41.5% {
+        transform: translateX(45cqw) scale(1);
     }
     20% {
-        transform: translate(43.6cqw, 14.2cqh) scale(0.88);
+        transform: translateX(45cqw) scale(0.88);
     }
-    43%,
     44%,
     46%,
-    62% {
-        transform: translate(53.6cqw, 14.2cqh) scale(1);
+    66.5% {
+        transform: translateX(55cqw) scale(1);
     }
     45% {
-        transform: translate(53.6cqw, 14.2cqh) scale(0.88);
+        transform: translateX(55cqw) scale(0.88);
     }
-    68%,
     69%,
     71%,
-    87% {
-        transform: translate(63.6cqw, 14.2cqh) scale(1);
+    91.5% {
+        transform: translateX(65cqw) scale(1);
     }
     70% {
-        transform: translate(63.6cqw, 14.2cqh) scale(0.88);
+        transform: translateX(65cqw) scale(0.88);
     }
-    93%,
     94% {
-        transform: translate(33.6cqw, 14.2cqh) scale(1);
+        transform: translateX(35cqw) scale(1);
     }
     95% {
-        transform: translate(33.6cqw, 14.2cqh) scale(0.88);
-    }
-}
-
-@media (min-width: 901px) {
-    .landing :global(:is(.anim .opener .bookstage)) {
-        transition: translate 1.4s cubic-bezier(0.25, 0.1, 0.25, 1);
-    }
-    .landing :global(:is(.anim .opener .bookstage.full)) {
-        translate: 0 calc(-8vh / var(--zf, 1));
-    }
-    .landing :global(:is(.anim .opener .bookstage.full ~ .colophon)) {
-        top: calc(-8vh / var(--zf, 1) - var(--fit, 0px));
-    }
-}
-
-.landing :global(:is(.anim .opener .colophon)) {
-    text-shadow: 0 1px 14px rgba(5, 60, 18, 0.45);
-}
-
-.landing :global(:is(.opener .hcta)) {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.landing :global(:is(.opener .hprice)) {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    font:
-        700 57px/1 "Outfit Variable",
-        sans-serif;
-    letter-spacing: -0.02em;
-    color: #fff;
-    white-space: nowrap;
-}
-.landing :global(:is(.opener .hprice small)) {
-    margin: 4px 0 0;
-    font:
-        400 29px/1 "Gochi Hand",
-        cursive;
-    letter-spacing: 0;
-    color: #e6ff79;
-    display: inline-block;
-    rotate: -3deg;
-}
-
-.landing :global(:is(.anim .opener .colophon.hcta)),
-.landing :global(:is(.anim .opener .bookstage.full ~ .colophon.hcta)) {
-    opacity: 1;
-    translate: 0 0;
-    transition: none;
-}
-.landing :global(:is(:is(.anim, .mobile-hero) .opener .hcta > *)) {
-    opacity: 0;
-    translate: 0 22px;
-    transition:
-        opacity 0.3s ease,
-        translate 0.3s ease;
-}
-.landing
-    :global(:is(:is(.anim, .mobile-hero) .opener .bookstage.full ~ .hcta > *)) {
-    opacity: 1;
-    translate: 0 0;
-    transition:
-        opacity 1.4s cubic-bezier(0.25, 0.1, 0.25, 1) 0.8s,
-        translate 1.8s cubic-bezier(0.16, 1, 0.3, 1) 0.8s;
-}
-.landing :global(:is(html:not(.anim) .opener .colophon.hcta)) {
-    display: none;
-}
-@media (max-width: 900px) {
-    .landing :global(:is(html:not(.anim) .opener .colophon.hcta)) {
-        display: flex;
-        margin-top: 48px;
-    }
-    .landing :global(:is(.opener .hprice)) {
-        font-size: 44px;
-    }
-    .landing :global(:is(.opener .hprice small)) {
-        font-size: 24px;
+        transform: translateX(35cqw) scale(0.88);
     }
 }
 
@@ -3731,17 +2834,6 @@
     }
 }
 
-.landing :global(:is(.pricing .odet .price small)) {
-    display: block;
-    width: fit-content;
-    margin: 0.9cqw 0 0 0.4cqw;
-}
-@media (max-width: 900px) {
-    .landing :global(:is(.pricing .odet .price small)) {
-        margin: 8px 0 0 4px;
-    }
-}
-
 .landing :global(:is(.closing)) {
     display: grid;
 }
@@ -3749,7 +2841,13 @@
 .landing :global(:is(.landing-footer)) {
     grid-area: 1 / 1;
 }
+.landing :global(:is(.closing-cta .bookw)),
+.landing :global(:is(.closing-cta .linkbtn)) {
+    color: #443c34;
+    text-decoration-color: rgba(68, 60, 52, 0.35);
+}
 .landing :global(:is(.closing-cta)) {
+    position: relative;
     min-height: var(--sv);
     display: flex;
     align-items: center;
@@ -3757,57 +2855,140 @@
     text-align: center;
     color: #fff;
 }
+.landing :global(:is(.closing-cta > .wrap)) {
+    position: relative;
+    z-index: 1;
+    width: min(960px, calc(100% - 48px));
+}
+.landing :global(:is(.closing-photos)) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    user-select: none;
+}
+.landing :global(:is(.closing-photos-bottom)) {
+    overflow: hidden;
+}
+.landing :global(:is(.closing-photos img)) {
+    position: absolute;
+    width: clamp(220px, 23vw, 340px);
+    height: auto;
+    border: 6px solid #fff;
+    border-radius: 5px;
+    box-shadow: 0 4px 12px rgba(19, 34, 26, 0.12);
+}
+.landing
+    :global(:is(.closing-photos:not(.closing-photos-bottom) img:nth-child(1))) {
+    top: -6%;
+    left: -5%;
+    width: clamp(220px, 23vw, 340px);
+    aspect-ratio: 1;
+    object-fit: cover;
+    rotate: 8deg;
+}
+.landing
+    :global(:is(.closing-photos:not(.closing-photos-bottom) img:nth-child(2))) {
+    top: 8%;
+    right: -8%;
+    width: clamp(240px, 25vw, 360px);
+    rotate: -17deg;
+}
+.landing :global(:is(.closing-photos-bottom img:nth-child(1))) {
+    bottom: 10%;
+    left: -7%;
+    width: clamp(200px, 22vw, 320px);
+    rotate: -8deg;
+}
+.landing :global(:is(.closing-photos-bottom img:nth-child(2))) {
+    right: 12%;
+    bottom: -10%;
+    width: clamp(220px, 24vw, 360px);
+    rotate: 12deg;
+}
 .landing :global(:is(.closing-cta h2)) {
-    max-width: 960px;
+    color: #443c34;
+    max-width: 800px;
     margin: 0 auto;
     text-wrap: balance;
 }
-.landing :global(:is(.closing-brand)) {
-    display: none;
-}
-.landing :global(:is(.closing-cta .album .btn)) {
-    background: #171717;
-}
-.landing :global(:is(.closing-cta .album .btn:hover)) {
-    background: #2c2c2c;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+.landing :global(:is(.closing-description)) {
+    max-width: 720px;
+    margin: 24px auto 0;
+    color: #6e6e73;
+    font:
+        400 22px/1.5 "Outfit Variable",
+        sans-serif;
+    text-wrap: balance;
 }
 @media (max-width: 900px) {
     .landing :global(:is(.closing-cta)) {
-        position: relative;
+        padding: 180px 0 240px;
     }
-    .landing :global(:is(.closing-brand)) {
-        position: absolute;
-        top: 32px;
-        left: 50%;
-        display: flex;
-        align-items: center;
-        transform: translateX(-50%);
+    .landing :global(:is(.closing-cta > .wrap)) {
+        width: calc(100% - 32px);
     }
-    .landing :global(:is(.closing-brand img)) {
-        filter: brightness(0) invert(1);
+    .landing :global(:is(.closing-description)) {
+        width: calc(100% + 16px);
+        max-width: none;
+        margin: 20px -8px 0;
+        font-size: 18px;
+        text-wrap: wrap;
     }
-    .landing :global(:is(.closing-brand span)) {
-        margin: 3px 0 0;
-        color: #e6ff79;
+    .landing :global(:is(.closing-photos img)) {
+        width: clamp(140px, 30vw, 220px);
+        border-width: 4px;
+    }
+    .landing
+        :global(
+            :is(.closing-photos:not(.closing-photos-bottom) img:nth-child(1))
+        ) {
+        top: -10%;
+        left: -24%;
+        width: clamp(230px, 45vw, 340px);
+        rotate: 10deg;
+    }
+    .landing
+        :global(
+            :is(.closing-photos:not(.closing-photos-bottom) img:nth-child(2))
+        ) {
+        top: -2%;
+        right: -17%;
+        width: clamp(170px, 30vw, 230px);
+        rotate: -13deg;
+    }
+    .landing :global(:is(.closing-photos-bottom img:nth-child(1))) {
+        bottom: 18%;
+        left: -32%;
+        width: clamp(180px, 32vw, 250px);
+        rotate: -7deg;
+    }
+    .landing :global(:is(.closing-photos-bottom img:nth-child(2))) {
+        right: 8%;
+        bottom: -3%;
+        width: clamp(150px, 30vw, 230px);
+        rotate: 17deg;
     }
     .landing :global(:is(.closing-cta .start)) {
-        width: min(480px, calc(100% + 16px));
-        margin-inline: max(-8px, calc((100% - 480px) / 2));
+        width: min(480px, 100%);
+        margin-top: 32px;
+        margin-inline: auto;
         gap: 16px;
     }
 }
 .landing :global(:is(.landing-footer)) {
+    position: relative;
     align-self: end;
-    padding: 32px 0;
-    background: #2c2c2c;
-    color: #fff;
+    padding: 0 0 24px;
+    color: #625b52;
 }
 .landing :global(:is(.footer-row)) {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+    padding: 24px clamp(24px, 3vw, 40px);
+    border-radius: 999px;
+    background: #e9e6df;
 }
 .landing :global(:is(.footer-logo)) {
     display: flex;
@@ -3824,4 +3005,16 @@
 .landing :global(:is(.footer-links a:focus-visible)) {
     text-decoration: underline;
     text-underline-offset: 4px;
+}
+@media (max-width: 900px) {
+    .landing :global(:is(.landing-footer)) {
+        padding-bottom: 16px;
+    }
+    .landing :global(:is(.footer-row)) {
+        width: calc(100% - 32px);
+        padding: 20px 24px;
+    }
+    .landing :global(:is(.footer-logo svg)) {
+        height: 18px;
+    }
 }

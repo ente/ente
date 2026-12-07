@@ -46,7 +46,7 @@ interface Ticket {
     pages: number;
     price: string;
     currency?: "USD" | "EUR";
-    title: string;
+    title?: string;
 }
 
 interface Receipt {
@@ -1080,7 +1080,6 @@ async function startUpload(request: Request, env: Env) {
         book.bytes < 5 ||
         book.bytes > maxBytes ||
         typeof book.title !== "string" ||
-        !book.title.trim() ||
         [...book.title].length > 150
     ) {
         return new Response(
@@ -1728,8 +1727,26 @@ export default {
                         event,
                     );
                     if (result.busy) throw new Error(result.message);
-                    if (result.fulfillmentId)
+                    if (result.fulfillmentId) {
                         await env.BOOKS.delete("books/" + bookId + ".pdf");
+                        const key = "orders/" + bookId + "/draft.json";
+                        const record = await env.BOOKS.get(key);
+                        if (record) {
+                            const ticket = await record.json<Ticket>();
+                            if (ticket.title !== undefined) {
+                                delete ticket.title;
+                                const saved = await env.BOOKS.put(
+                                    key,
+                                    JSON.stringify(ticket),
+                                    { onlyIf: { etagMatches: record.etag } },
+                                );
+                                if (!saved)
+                                    throw new Error(
+                                        "Order changed while removing the spine title.",
+                                    );
+                            }
+                        }
+                    }
                     console.info(
                         "Photobook shipment",
                         receipt.reference,

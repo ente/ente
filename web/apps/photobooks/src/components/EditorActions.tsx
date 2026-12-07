@@ -1,5 +1,4 @@
 import { useBook } from "@/context/book";
-import { useSpineTitlePrompt } from "@/hooks/useSpineTitlePrompt";
 import { normalizeBookPages } from "@/lib/bookPages";
 import {
     canInsertPage,
@@ -124,7 +123,6 @@ export function EditorPreviewButton() {
         "processingPhotos",
     );
     const [validation, setValidation] = useState<PrintValidation | null>(null);
-    const { withSpineTitle, spineTitleDialog } = useSpineTitlePrompt();
 
     const handlePreview = () => {
         const binding = getPrintBinding(book.printSelection);
@@ -137,7 +135,7 @@ export function EditorPreviewButton() {
             setValidation({ selection, pageCount: pages.length, error });
             return;
         }
-        withSpineTitle(() => setAppView("results"));
+        setAppView("results");
     };
 
     return (
@@ -157,7 +155,6 @@ export function EditorPreviewButton() {
                     Preview
                 </Box>
             </Button>
-            {spineTitleDialog}
             {validation && (
                 <PrintValidationDialog
                     validation={validation}

@@ -41,11 +41,11 @@ export default function LandingImportControls() {
                     onChange={(event) => setEnteUrl(event.target.value)}
                 />
                 <button
-                    className="btn"
+                    className="btn green-bg"
                     type="submit"
                     disabled={busy || !enteUrl.trim()}
                 >
-                    Import
+                    Start
                 </button>
             </form>
             <button

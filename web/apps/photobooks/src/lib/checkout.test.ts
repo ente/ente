@@ -8,40 +8,53 @@ const upload = { id: "book-1", uploadId: "upload-1", token: "book-token" };
 
 afterEach(() => vi.unstubAllGlobals());
 
-test("the default print selection uses Layflat for delivery and checkout", async () => {
-    const binding = getPrintBinding(DEFAULT_PRINT_SELECTION);
-    assert.ok(binding);
-    const destination = { countryCode: "US", postalCode: "10001" };
-    const pdf = new Blob(["%PDF-book"]);
-    const checkout = "https://shop.example/checkout";
-    const fetch = vi
-        .fn<typeof globalThis.fetch>()
-        .mockResolvedValueOnce(new Response(null, { status: 204 }))
-        .mockResolvedValueOnce(Response.json(upload))
-        .mockResolvedValueOnce(Response.json({ partNumber: 1, etag: "a" }))
-        .mockResolvedValueOnce(Response.json({ bytes: pdf.size }))
-        .mockResolvedValueOnce(Response.json({ checkout }));
-    vi.stubGlobal("fetch", fetch);
+test.each(["A weekend", ""])(
+    "the default print selection uses Layflat for delivery and checkout with spine title %j",
+    async (title) => {
+        const binding = getPrintBinding(DEFAULT_PRINT_SELECTION);
+        assert.ok(binding);
+        const destination = { countryCode: "US", postalCode: "10001" };
+        const pdf = new Blob(["%PDF-book"]);
+        const checkout = "https://shop.example/checkout";
+        const fetch = vi
+            .fn<typeof globalThis.fetch>()
+            .mockResolvedValueOnce(new Response(null, { status: 204 }))
+            .mockResolvedValueOnce(Response.json(upload))
+            .mockResolvedValueOnce(Response.json({ partNumber: 1, etag: "a" }))
+            .mockResolvedValueOnce(Response.json({ bytes: pdf.size }))
+            .mockResolvedValueOnce(Response.json({ checkout }));
+        vi.stubGlobal("fetch", fetch);
 
-    expect(await checkDelivery(binding, book.pages, destination)).toBe(true);
-    const uploaded = await uploadBook(pdf, { ...book, binding }, vi.fn());
-    expect(await createCheckout(uploaded, destination)).toBe(checkout);
-    expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toEqual({
-        cover: "layflat",
-        pages: book.pages,
-        destination,
-    });
-    expect(JSON.parse(fetch.mock.calls[1]![1]!.body as string)).toEqual({
-        cover: "layflat",
-        pages: book.pages,
-        title: book.title,
-        bytes: pdf.size,
-    });
-    const [url, init] = fetch.mock.calls[4]!;
-    expect(new URL(url as string).pathname).toBe("/uploads/book-1/checkout");
-    expect(new Headers(init!.headers).get("X-Upload-Token")).toBe(upload.token);
-    expect(JSON.parse(init!.body as string)).toEqual(destination);
-});
+        expect(await checkDelivery(binding, book.pages, destination)).toBe(
+            true,
+        );
+        const uploaded = await uploadBook(
+            pdf,
+            { ...book, binding, title },
+            vi.fn(),
+        );
+        expect(await createCheckout(uploaded, destination)).toBe(checkout);
+        expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toEqual({
+            cover: "layflat",
+            pages: book.pages,
+            destination,
+        });
+        expect(JSON.parse(fetch.mock.calls[1]![1]!.body as string)).toEqual({
+            cover: "layflat",
+            pages: book.pages,
+            title,
+            bytes: pdf.size,
+        });
+        const [url, init] = fetch.mock.calls[4]!;
+        expect(new URL(url as string).pathname).toBe(
+            "/uploads/book-1/checkout",
+        );
+        expect(new Headers(init!.headers).get("X-Upload-Token")).toBe(
+            upload.token,
+        );
+        expect(JSON.parse(init!.body as string)).toEqual(destination);
+    },
+);
 
 test("checks delivery for the selected destination and book", async () => {
     const destination = { countryCode: "US", postalCode: "10001" };
