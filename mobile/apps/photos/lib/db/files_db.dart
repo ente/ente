@@ -2061,7 +2061,7 @@ class FilesDB with SqlDbBase {
     await _readFilePages(
       columns:
           '$columnGeneratedID, $columnCreationTime, $columnUploadedFileID, '
-          '$columnCollectionID, $columnFileType',
+          '$columnCollectionID, $columnFileType, $columnOwnerID',
       whereClause:
           '$columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1',
       whereArguments: const [],
@@ -2075,6 +2075,7 @@ class FilesDB with SqlDbBase {
                 ? null
                 : row[columnCollectionID] as int?,
             fileType: getFileType(row[columnFileType] as int),
+            ownerID: row[columnOwnerID] as int?,
           ));
         }
       },
@@ -2543,6 +2544,7 @@ typedef UploadedFileRow = ({
   int uploadedFileID,
   int? collectionID,
   FileType fileType,
+  int? ownerID,
 });
 
 typedef _FilePageConverter =
