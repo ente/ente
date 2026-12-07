@@ -574,7 +574,6 @@ class TauriInference implements InferenceBackend {
         model: { modelPath: string },
         params: ContextParams = {},
     ) {
-        void model;
         log.info("LLM tauri create context", {
             contextSize: params.contextSize ?? null,
             nThreads: params.nThreads ?? null,
