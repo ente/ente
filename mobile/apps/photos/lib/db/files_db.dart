@@ -1064,7 +1064,7 @@ class FilesDB with SqlDbBase {
     }
 
     final db = await instance.sqliteAsyncDB;
-    const batchSize = 10000;
+    const batchSize = 500;
     int totalRemoved = 0;
     final localIDsList = localIDs.toList();
 
@@ -1075,14 +1075,29 @@ class FilesDB with SqlDbBase {
       final batch = localIDsList.sublist(i, endIndex);
       final placeholders = List.filled(batch.length, '?').join(',');
 
-      final result = await db.execute('''
-      SELECT DISTINCT $columnLocalID
+      final result = await db.getAll(
+        '''
+      SELECT $columnLocalID
       FROM $filesTable
-      WHERE 
-      $columnOwnerID = $ownerID
-      AND $columnLocalID IN ($placeholders)
-      AND ($columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1)
-    ''', batch);
+      WHERE $columnLocalID IN ($placeholders)
+      GROUP BY $columnLocalID
+      HAVING MAX(
+        CASE
+          WHEN $columnOwnerID = ?
+            AND $columnUploadedFileID IS NOT NULL
+            AND $columnUploadedFileID != -1
+          THEN 1 ELSE 0
+        END
+      ) = 1
+      AND MAX(
+        CASE
+          WHEN $columnUploadedFileID IS NULL OR $columnUploadedFileID = -1
+          THEN 1 ELSE 0
+        END
+      ) = 1
+    ''',
+        [...batch, ownerID],
+      );
 
       if (result.isNotEmpty) {
         final alreadyUploadedLocalIDs = result

@@ -449,6 +449,7 @@ class RemoteSyncService {
             : null;
         localIDsToSync.removeAll(alreadyClaimedLocalIDs);
         if (alreadyClaimedLocalIDs.isNotEmpty && !_hasCleanupStaleEntry) {
+          _hasCleanupStaleEntry = true;
           try {
             final removed = await _db.removeQueuedLocalFiles(
               alreadyClaimedLocalIDs,
@@ -458,7 +459,6 @@ class RemoteSyncService {
               // Cleanup can remove the last mapped row for a local ID.
               claimedLocalIDs = null;
             }
-            _hasCleanupStaleEntry = true;
           } catch (e, s) {
             claimedLocalIDs = null;
             _logger.severe("removeQueuedLocalFiles failed", e, s);
