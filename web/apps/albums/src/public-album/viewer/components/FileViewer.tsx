@@ -1282,7 +1282,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
                     color="critical"
                     onClick={() =>
                         showMiniDialog({
-                            title: t("remove_upload_question"),
+                            title: t("remove_upload"),
                             message: t("remove_upload_explanation"),
                             continue: {
                                 text: t("remove_upload"),
