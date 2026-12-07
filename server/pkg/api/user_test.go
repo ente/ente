@@ -10,13 +10,69 @@ import (
 	"testing"
 
 	"github.com/ente/museum/ente"
+	"github.com/ente/museum/ente/cache"
 	"github.com/ente/museum/internal/testutil"
 	museumcontroller "github.com/ente/museum/pkg/controller"
+	"github.com/ente/museum/pkg/controller/family"
 	usercontroller "github.com/ente/museum/pkg/controller/user"
+	"github.com/ente/museum/pkg/controller/usercache"
 	"github.com/ente/museum/pkg/repo"
+	"github.com/ente/museum/pkg/repo/passkey"
+	"github.com/ente/museum/pkg/repo/storagebonus"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+func TestGetDetailsV2ReferralStorageCap(t *testing.T) {
+	handler, db := setupUserHandlerTest(t)
+	controller := handler.UserController
+	controller.UserAuthRepo = &repo.UserAuthRepository{DB: db}
+	controller.PasskeyRepo = &passkey.Repository{DB: db}
+	controller.UsageRepo = &repo.UsageRepository{DB: db}
+	controller.BillingController = &museumcontroller.BillingController{BillingRepo: &repo.BillingRepository{DB: db}}
+	controller.UserCacheController = &usercache.Controller{
+		StoreBonusRepo: &storagebonus.Repository{DB: db}, UserCache: cache.NewUserCache(),
+	}
+	familyRepo := &repo.FamilyRepository{DB: db}
+	controller.FamilyController = &family.Controller{
+		UserRepo: controller.UserRepo, FamilyRepo: familyRepo, UserCacheCtrl: controller.UserCacheController,
+	}
+	router := gin.New()
+	router.GET("/users/details/v2", handler.GetDetailsV2)
+	check := func(userID, capBytes, bonusBytes int64) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/users/details/v2?memoryCount=false", nil)
+		request.Header.Set("X-Auth-User-ID", strconv.FormatInt(userID, 10))
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		var fields map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &fields))
+		require.Equal(t, strconv.FormatInt(capBytes, 10), string(fields["referralStorageCap"]))
+		require.Equal(t, strconv.FormatInt(bonusBytes, 10), string(fields["storageBonus"]))
+	}
+
+	const adminID, memberID, addon = 1, 2, 5 << 30
+	insertFreeFamilyTestUser(t, db, adminID, "admin@ente.com")
+	insertFreeFamilyTestUser(t, db, memberID, "member@ente.com")
+	_, err := db.Exec(`INSERT INTO storage_bonus (bonus_id, type, user_id, storage) VALUES
+		('addon', 'ADD_ON_SUPPORT', $1, $2), ('referral', 'REFERRAL', $1, $3)`,
+		adminID, addon, 2*(ente.FreePlanStorage+addon))
+	require.NoError(t, err)
+	check(memberID, ente.FreePlanStorage, 0)
+	_, err = db.Exec(`UPDATE subscriptions SET expiry_time = 0 WHERE user_id = $1`, memberID)
+	require.NoError(t, err)
+	check(memberID, 0, 0)
+
+	require.NoError(t, familyRepo.CreateFamily(t.Context(), adminID))
+	_, err = familyRepo.AddMemberInvite(t.Context(), adminID, memberID, "invite", nil)
+	require.NoError(t, err)
+	require.NoError(t, familyRepo.AcceptInvite(t.Context(), adminID, memberID, "invite"))
+	check(memberID, ente.FreePlanStorage+addon, ente.FreePlanStorage+2*addon)
+	_, err = db.Exec(`UPDATE subscriptions SET expiry_time = 0 WHERE user_id = $1`, adminID)
+	require.NoError(t, err)
+	check(memberID, addon, 2*addon)
+}
 
 func TestUserKeyHandlersRejectInvalidAttributes(t *testing.T) {
 	gin.SetMode(gin.TestMode)

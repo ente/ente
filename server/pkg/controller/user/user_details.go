@@ -131,13 +131,14 @@ func (c *UserController) GetDetailsV2(ctx *gin.Context, userID int64, fetchMemor
 			planStoreForBonusComputation = familyData.Storage
 		}
 	}
-	storageBonus := bonus.GetUsableBonus(planStoreForBonusComputation)
+	storageBonus, referralStorageCap := bonus.GetUsableBonusAndReferralCap(planStoreForBonusComputation)
 	var result = details.UserDetailsResponse{
-		Email:        user.Email,
-		FamilyData:   familyData,
-		Subscription: *subscription,
-		Usage:        usage,
-		StorageBonus: storageBonus,
+		Email:              user.Email,
+		FamilyData:         familyData,
+		Subscription:       *subscription,
+		Usage:              usage,
+		StorageBonus:       storageBonus,
+		ReferralStorageCap: referralStorageCap,
 		ProfileData: &ente.ProfileData{
 			CanDisableEmailMFA: canDisableEmailMFA,
 			IsEmailMFAEnabled:  *user.IsEmailMFAEnabled,
