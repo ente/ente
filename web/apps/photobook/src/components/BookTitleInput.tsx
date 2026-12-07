@@ -1,8 +1,9 @@
 import { useBook } from "@/context/book";
+import { getSpineTitle, MAX_SPINE_TITLE_LENGTH } from "@/lib/printProducts";
 import { headerButtonSx } from "@/theme/buttons";
 import { uiColors } from "@/theme/colors";
 import { Box, useMediaQuery } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MOBILE_QUERY } from "./editorLayout";
 import MobileTextDialog from "./MobileTextDialog";
 
@@ -14,37 +15,46 @@ export default function BookTitleInput({
     const compact = useMediaQuery(MOBILE_QUERY);
     const [editing, setEditing] = useState(false);
     const { book, setBook } = useBook("book", "setBook");
-    const bookTitle =
-        book.title === "Untitled photobook (for spine)"
-            ? ""
-            : (book.title ?? "");
+    const bookTitle = getSpineTitle(book.title);
     const [title, setTitle] = useState(bookTitle);
-    const [focused, setFocused] = useState(false);
+    const editingInline = useRef(false);
 
     useEffect(() => {
-        if (!focused) setTitle(bookTitle);
-    }, [bookTitle, focused]);
+        if (!editingInline.current) setTitle(bookTitle);
+    }, [bookTitle]);
 
     return (
         <>
             <Box
                 component="input"
                 aria-label="Photobook title"
+                title={`Maximum ${MAX_SPINE_TITLE_LENGTH} characters`}
                 value={title}
                 placeholder="Untitled photobook (for the spine)"
                 autoComplete="off"
                 disabled={disabled}
                 readOnly={compact}
                 onClick={compact ? () => setEditing(true) : undefined}
-                onChange={(event) => setTitle(event.target.value)}
+                onChange={(event) =>
+                    setTitle(
+                        Array.from(event.target.value)
+                            .slice(0, MAX_SPINE_TITLE_LENGTH)
+                            .join(""),
+                    )
+                }
                 onFocus={() => {
-                    if (!compact) setFocused(true);
+                    editingInline.current = !compact;
                 }}
                 onBlur={() => {
-                    setFocused(false);
-                    if (title !== bookTitle) {
-                        setBook((previous) => ({ ...previous, title }));
-                    }
+                    if (!editingInline.current) return;
+                    editingInline.current = false;
+                    const nextTitle = getSpineTitle(title);
+                    setTitle(nextTitle);
+                    if (nextTitle !== bookTitle)
+                        setBook((previous) => ({
+                            ...previous,
+                            title: nextTitle,
+                        }));
                 }}
                 onKeyDown={(event) => {
                     if (event.key === "Enter") {
@@ -66,13 +76,10 @@ export default function BookTitleInput({
                     color: uiColors.text,
                     textAlign: "left",
                     bgcolor: "transparent",
-                    border: compact
-                        ? "1px solid #484848"
-                        : "1px solid transparent",
+                    border: "1px solid #484848",
                     borderRadius: headerButtonSx.borderRadius,
                     outline: "none",
                     transition: "border-color 120ms ease",
-                    "&:enabled:hover": { borderColor: "#484848" },
                     "&:enabled:focus, &:enabled:active": {
                         borderColor: "#707070",
                     },
@@ -84,6 +91,7 @@ export default function BookTitleInput({
                     title="Book title"
                     description="Shown on the spine of your photobook."
                     value={bookTitle}
+                    maxLength={MAX_SPINE_TITLE_LENGTH}
                     onSave={(value) =>
                         setBook((previous) => ({ ...previous, title: value }))
                     }

@@ -1,10 +1,17 @@
 import { useBook } from "@/context/book";
-import { getBindingPrintSelection, getPrintBinding } from "@/lib/printProducts";
+import {
+    getBindingPrintSelection,
+    getPrintBinding,
+    getPrintBindingLabel,
+    PRINT_BINDING_PRICES,
+    PRINT_BINDINGS,
+    type PrintBinding,
+} from "@/lib/printProducts";
 import { accentGreen } from "@/theme/buttons";
-import { pageMenuColors, toolbarShadow } from "@/theme/colors";
+import { pageMenuColors, toolbarColors, toolbarShadow } from "@/theme/colors";
 import { dialogSelectSx } from "@/theme/dialogs";
 import { pageMenuItemSx, pageMenuPaperSx } from "@/theme/menus";
-import { MenuItem, Select } from "@mui/material";
+import { Box, MenuItem, Select } from "@mui/material";
 import { ChevronDownIcon } from "./icons";
 
 export default function BookBindingSelect({
@@ -19,12 +26,16 @@ export default function BookBindingSelect({
     );
     const binding = getPrintBinding(book.printSelection);
     return (
-        <Select
-            value={binding}
+        <Select<PrintBinding | "">
+            value={binding ?? ""}
+            displayEmpty
+            renderValue={(value) => value || "Choose type"}
             disabled={disabled || processingPhotos}
-            inputProps={{ "aria-label": "Cover type" }}
+            inputProps={{ "aria-label": "Photobook type" }}
             IconComponent={ChevronDownIcon}
             MenuProps={{
+                anchorOrigin: { vertical: "bottom", horizontal: "right" },
+                transformOrigin: { vertical: "top", horizontal: "right" },
                 sx: {
                     "& .MuiMenuItem-root": {
                         ...pageMenuItemSx,
@@ -46,6 +57,7 @@ export default function BookBindingSelect({
                     paper: {
                         sx: {
                             ...pageMenuPaperSx,
+                            width: 248,
                             borderRadius: "20px",
                             p: "6px",
                             boxShadow: toolbarShadow,
@@ -56,7 +68,7 @@ export default function BookBindingSelect({
             }}
             onChange={(event) => {
                 const next = event.target.value;
-                if (!book.printSelection || next !== binding)
+                if (next && next !== binding)
                     setBook((previous) => ({
                         ...previous,
                         printSelection: getBindingPrintSelection(next),
@@ -64,7 +76,8 @@ export default function BookBindingSelect({
             }}
             sx={{
                 ...dialogSelectSx,
-                bgcolor: "transparent",
+                bgcolor: toolbarColors.control,
+                "&:hover": { bgcolor: toolbarColors.hover },
                 width: "auto",
                 mr: "14px",
                 height: { xs: 48, sm: 52 },
@@ -99,12 +112,33 @@ export default function BookBindingSelect({
                 },
             }}
         >
-            <MenuItem value="Hardcover" disableRipple>
-                Hardcover
-            </MenuItem>
-            <MenuItem value="Softcover" disableRipple>
-                Softcover
-            </MenuItem>
+            {PRINT_BINDINGS.map((cover) => (
+                <MenuItem
+                    key={cover}
+                    value={cover}
+                    disableRipple
+                    sx={{ gap: 1 }}
+                >
+                    {getPrintBindingLabel(cover)}
+                    <Box
+                        component="span"
+                        sx={{
+                            ml: "auto",
+                            flexShrink: 0,
+                            px: 1,
+                            py: 0.25,
+                            borderRadius: "6px",
+                            bgcolor: toolbarColors.control,
+                            color: toolbarColors.text,
+                            fontSize: 13,
+                            fontWeight: 600,
+                            fontVariantNumeric: "tabular-nums",
+                        }}
+                    >
+                        ${PRINT_BINDING_PRICES[cover]}
+                    </Box>
+                </MenuItem>
+            ))}
         </Select>
     );
 }
