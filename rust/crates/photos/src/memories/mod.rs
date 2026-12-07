@@ -35,10 +35,7 @@ pub use output::{
     ThenAndNow, TimeMemory, TripMemory, TripName,
 };
 pub use store::compute_smart_memories_from_store;
-pub use video_end_card::{
-    MemoryVideoEndCard, MemoryVideoEndCardFrame, MemoryVideoEndCardHeart, MemoryVideoEndCardPhoto,
-    plan_memory_video_end_card,
-};
+pub use video_end_card::select_memory_video_end_card_photos;
 pub use video_opening::{MemoryVideoOpeningPlan, plan_memory_video_opening};
 
 use clip::ClipHistory;

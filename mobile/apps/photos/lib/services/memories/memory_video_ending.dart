@@ -7,7 +7,7 @@ import "package:flutter/painting.dart";
 import "package:flutter/services.dart";
 import "package:flutter_svg/flutter_svg.dart";
 import "package:native_video_editor/native_video_editor.dart";
-import "package:photos/src/rust/api/memories_api.dart";
+import "package:photos/services/memories/memory_video_end_card_animation.dart";
 
 class MemoryVideoEnding {
   const MemoryVideoEnding({
@@ -19,27 +19,29 @@ class MemoryVideoEnding {
   final TextDirection textDirection;
 
   Future<void> writeTo({
-    required MemoryVideoEndCard plan,
+    required List<int> photoIndices,
     required Map<int, File> photos,
     required VideoFrameStreamRequest streamRequest,
     required Future<Uint8List?> Function(int index) photoThumbnail,
     required void Function() checkCancellation,
     void Function(double progress)? onProgress,
   }) async {
+    const frameCount = MemoryVideoEndCardAnimation.frameCount;
+    final animation = MemoryVideoEndCardAnimation(photoIndices);
     final artwork = _EndCardArtwork(headline, textDirection);
     VideoFrameStream? stream;
     try {
       await artwork.load(
         photos,
-        plan.photoIndices.first,
+        photoIndices.first,
         photoThumbnail,
         checkCancellation,
       );
       checkCancellation();
       stream = await NativeVideoEditor.openFrameStream(streamRequest);
-      for (var index = 1; index < plan.frames.length; index++) {
+      for (var index = 1; index < frameCount; index++) {
         checkCancellation();
-        final image = await artwork.render(plan.frames[index]);
+        final image = await artwork.render(animation.frame(index));
         try {
           final bytes = await image.toByteData(
             format: ui.ImageByteFormat.rawRgba,
@@ -52,7 +54,7 @@ class MemoryVideoEnding {
         } finally {
           image.dispose();
         }
-        onProgress?.call(index / (plan.frames.length - 1));
+        onProgress?.call(index / (frameCount - 1));
       }
       checkCancellation();
       await stream.finish();
@@ -69,9 +71,15 @@ class MemoryVideoEnding {
 class _EndCardArtwork {
   _EndCardArtwork(this.headline, this.textDirection);
 
-  static const _stage = Size(1080, 1920);
+  static const _stage = Size(
+    MemoryVideoEndCardAnimation.width,
+    MemoryVideoEndCardAnimation.height,
+  );
   static const _assetDirectory = "assets/memories";
-  static const _markCenter = Offset(540, 878);
+  static const _markCenter = Offset(
+    MemoryVideoEndCardAnimation.markCenterX,
+    MemoryVideoEndCardAnimation.markCenterY,
+  );
   static const _white = Color(0xFFFFFFFF);
   static const _clear = Color(0x00FFFFFF);
   static const _wordMargin = 0.12 * 52;
@@ -372,7 +380,7 @@ class _EndCardArtwork {
     final scale = math.min(1.0, 960 / width);
     canvas
       ..save()
-      ..translate((1080 - width * scale) / 2, _headlineTop)
+      ..translate((_stage.width - width * scale) / 2, _headlineTop)
       ..scale(scale);
     var left = 0.0;
     var right = width;

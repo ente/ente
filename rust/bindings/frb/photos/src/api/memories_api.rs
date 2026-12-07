@@ -3,11 +3,10 @@ use ente_photos::memories;
 use ente_photos::memories::CityLookup;
 pub use ente_photos::memories::{
     BaseLocation, BaseMemory, Birthday, CachedTrip, ClipMemoryType, LocalDate, MemoriesRequest,
-    Memory, MemoryBoundary, MemoryFile, MemoryKind, MemoryPerson, MemoryVideoEndCard,
-    MemoryVideoEndCardFrame, MemoryVideoEndCardHeart, MemoryVideoEndCardPhoto, OneDay,
-    PeopleActivity, PeopleMemory, PeopleMemoryType, Period, ShownClipMemory, ShownPerson,
-    ShownSpecial, ShownTrip, SmartMemories, Special, SpecialFormat, ThenAndNow, TimeMemory,
-    TripDetection, TripMemory, TripName,
+    Memory, MemoryBoundary, MemoryFile, MemoryKind, MemoryPerson, OneDay, PeopleActivity,
+    PeopleMemory, PeopleMemoryType, Period, ShownClipMemory, ShownPerson, ShownSpecial, ShownTrip,
+    SmartMemories, Special, SpecialFormat, ThenAndNow, TimeMemory, TripDetection, TripMemory,
+    TripName,
 };
 use flutter_rust_bridge::frb;
 
@@ -15,46 +14,8 @@ use super::location_api::LocationIndex;
 use super::ml_db_api::{MlDbError, MlStore};
 use crate::frb_generated::RustAutoOpaque;
 
-#[frb(mirror(MemoryVideoEndCard))]
-pub struct _MemoryVideoEndCard {
-    pub photo_indices: Vec<u32>,
-    pub frames: Vec<MemoryVideoEndCardFrame>,
-}
-
-#[frb(mirror(MemoryVideoEndCardFrame))]
-pub struct _MemoryVideoEndCardFrame {
-    pub stars: Vec<f32>,
-    pub photos: Vec<MemoryVideoEndCardPhoto>,
-    pub hearts: Vec<MemoryVideoEndCardHeart>,
-    pub mark_scale: f32,
-    pub mark_shine_position: Option<f32>,
-    pub headline_offsets: Vec<f32>,
-    pub wordmark_opacity: f32,
-    pub wordmark_offset_y: f32,
-}
-
-#[frb(mirror(MemoryVideoEndCardPhoto))]
-pub struct _MemoryVideoEndCardPhoto {
-    pub source_index: u32,
-    pub center_x: f32,
-    pub center_y: f32,
-    pub width: f32,
-    pub height: f32,
-    pub corner_radius: f32,
-    pub brightness: f32,
-    pub sheen_position: Option<f32>,
-}
-
-#[frb(mirror(MemoryVideoEndCardHeart))]
-pub struct _MemoryVideoEndCardHeart {
-    pub center_x: f32,
-    pub center_y: f32,
-    pub scale: f32,
-    pub rotation_degrees: f32,
-}
-
-pub fn plan_memory_video_end_card(photo_slots: Vec<bool>) -> Option<MemoryVideoEndCard> {
-    memories::plan_memory_video_end_card(&photo_slots)
+pub fn select_memory_video_end_card_photos(photo_slots: Vec<bool>) -> Option<Vec<u32>> {
+    memories::select_memory_video_end_card_photos(&photo_slots)
 }
 
 #[frb(mirror(Coordinate))]

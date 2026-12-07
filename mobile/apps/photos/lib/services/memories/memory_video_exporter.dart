@@ -282,13 +282,13 @@ class MemoryVideoExporter {
     if (ending != null) {
       try {
         _throwIfCancelled();
-        final plan = await planMemoryVideoEndCard(
+        final photoIndices = await selectMemoryVideoEndCardPhotos(
           photoSlots: [
             for (final item in items) item.type == SlideshowItemType.photo,
           ],
         );
         _throwIfCancelled();
-        if (plan != null) {
+        if (photoIndices != null) {
           final directory = File(outputPath).parent.path;
           final hero = File("$directory/ending-hero.png");
           final clip = File("$directory/.ending.mp4");
@@ -302,9 +302,9 @@ class MemoryVideoExporter {
           );
           _throwIfCancelled();
           await ending.writeTo(
-            plan: plan,
+            photoIndices: photoIndices,
             photos: {
-              for (final index in plan.photoIndices)
+              for (final index in photoIndices)
                 index: index == items.length - 1 ? hero : resolvedFiles[index],
             },
             streamRequest: VideoFrameStreamRequest(
