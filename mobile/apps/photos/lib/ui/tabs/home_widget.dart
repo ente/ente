@@ -252,6 +252,7 @@ class _HomeWidgetState extends State<HomeWidget> {
     });
     _loggedOutEvent = Bus.instance.on<UserLoggedOutEvent>().listen((event) {
       _logger.info('logged out, selectTab index to 0');
+      _scaffoldKey.currentState?.closeDrawer();
       _selectedTabIndex = 0;
       _selectedTabIndexNotifier.value = 0;
       isOnSearchTabNotifier.value = false;
