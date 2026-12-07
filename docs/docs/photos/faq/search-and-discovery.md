@@ -251,6 +251,17 @@ De-merging a certain grouping can be done by going to the person, pressing `Revi
 
 Similarly, on desktop you can use the "Add a name" button to merge people by selecting an existing person, and use the "Review suggestions" sheet to de-merge previously merged persons (click the top right history icon on the suggestion sheet to see the previous merges, and if necessary, undo them).
 
+### How do I merge two face groups that already have names? {#merge-named-people}
+
+Choose the name you want to keep, then remove the label from the other group:
+
+1. Open the duplicate group. On mobile, open the three-dot menu and tap **Remove label**. On desktop, open the three-dot menu and select **Reset person**. This does not delete the photos.
+2. Open the now-unnamed group. Tap **Save person** on mobile, or select **Add a name** from the three-dot menu on desktop.
+3. Choose the name you want to keep from the list of existing people. The two groups merge under that name.
+4. Open the merged person and check **Review suggestions** for any other matching groups.
+
+See [Can I merge or de-merge persons recognized by the app?](#merge-persons) for the usual steps when one group has no name yet.
+
 ### Why is the same person split into several groups? {#same-person-several-groups}
 
 Ente groups faces cautiously so that different people aren't mixed together. Because of this, the same person can start out in several groups, for example across different ages, angles or lighting.
