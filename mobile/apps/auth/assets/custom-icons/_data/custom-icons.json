@@ -439,6 +439,14 @@
       "title": "Buenbit"
     },
     {
+      "title": "Bugcrowd",
+      "slug": "bugcrowd",
+      "altNames": [
+        "bugcrowd.com",
+        "login.hackers.bugcrowd.com"
+      ]
+    },
+    {
       "title": "Bugzilla"
     },
     {
@@ -1310,6 +1318,16 @@
     {
       "title": "ID.me",
       "slug": "id_me"
+    },
+    {
+      "title": "IDCiber",
+      "slug": "idciber",
+      "altNames": [
+        "IDCiber Membros",
+        "idciber.org",
+        "Instituto de Defesa Cibernetica",
+        "Instituto de Defesa Cibernética"
+      ]
     },
     {
       "title": "IDrive",
@@ -2298,6 +2316,15 @@
       "hex": "000000"
     },
     {
+      "title": "PUC Minas",
+      "slug": "pucminas",
+      "altNames": [
+        "PUC Minas Canvas",
+        "pucminas.br",
+        "pucminas.edu.br"
+      ]
+    },
+    {
       "title": "Pufferfish Host",
       "slug": "pufferfish_host"
     },
@@ -3013,6 +3040,13 @@
       "slug": "venice_ai",
       "altNames": [
         "Venice.ai"
+      ]
+    },
+    {
+      "title": "Verifact",
+      "slug": "verifact",
+      "altNames": [
+        "verifact.com.br"
       ]
     },
     {
