@@ -7,15 +7,15 @@ import {
     getPublicSocialDiff,
     getStoredAnonIdentity,
 } from "@/public-album/social/api/public-reaction";
+import AccessTimeOutlinedIcon from "@mui/icons-material/AccessTimeOutlined";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import FullscreenExitOutlinedIcon from "@mui/icons-material/FullscreenExitOutlined";
 import FullscreenOutlinedIcon from "@mui/icons-material/FullscreenOutlined";
 import {
-    Button,
     Dialog,
     DialogContent,
     DialogTitle,
-    GlobalStyles,
     Menu,
     MenuItem,
     Stack,
@@ -34,6 +34,7 @@ import { FileType } from "ente-media/file-type";
 import type { EnteFile } from "ente-media/file.js";
 import { t } from "i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { fileInfoExifForFile, type ItemData } from "../lib/data-source";
 import {
     FileViewerPhotoSwipe,
@@ -1249,64 +1250,87 @@ export const FileViewer: React.FC<FileViewerProps> = ({
 
     useEffect(updateFullscreenStatus, [updateFullscreenStatus]);
 
-    const pendingControls = open &&
-        activeViewerFileID &&
-        pendingFileIDs?.has(activeViewerFileID) &&
-        onRemovePendingFile && (
+    const isActiveFilePending =
+        open &&
+        !!activeViewerFileID &&
+        !!pendingFileIDs?.has(activeViewerFileID);
+    const showRemoveUpload = isActiveFilePending && !!onRemovePendingFile;
+
+    const [topBarSlot, setTopBarSlot] = useState<HTMLElement | undefined>(
+        undefined,
+    );
+
+    useEffect(() => {
+        if (!open) setActiveViewerFileID(undefined);
+    }, [open]);
+
+    useEffect(() => {
+        if (!isActiveFilePending) return;
+        const topBar = document.querySelector(".pswp-ente .pswp__top-bar");
+        if (!topBar) return;
+        const slot = document.createElement("div");
+        slot.style.display = "flex";
+        slot.style.alignItems = "center";
+        const button = topBar.querySelector<HTMLElement>(".pswp__button--info");
+        if (button) slot.style.height = `${button.offsetHeight}px`;
+        topBar.insertBefore(
+            slot,
+            topBar.querySelector(".pswp__button--download"),
+        );
+        setTopBarSlot(slot);
+        return () => {
+            slot.remove();
+            setTopBarSlot(undefined);
+        };
+    }, [isActiveFilePending]);
+
+    const handleRemoveUpload = () => {
+        handleMoreMenuCloseIfNeeded();
+        const fileID = activeViewerFileID;
+        if (!fileID || !onRemovePendingFile) return;
+        showMiniDialog({
+            title: t("remove_upload"),
+            message: t("remove_upload_explanation"),
+            continue: {
+                text: t("remove_upload"),
+                color: "critical",
+                action: async () => {
+                    await onRemovePendingFile(fileID);
+                    handleCloseRef.current();
+                },
+            },
+        });
+    };
+
+    const pendingLabel =
+        isActiveFilePending &&
+        topBarSlot &&
+        createPortal(
             <Stack
                 direction="row"
                 sx={{
-                    position: "fixed",
-                    zIndex: "drawer",
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    height: 64,
-                    px: 2,
                     alignItems: "center",
-                    justifyContent: "space-between",
-                    bgcolor: "black",
+                    gap: 0.75,
+                    mx: 1,
+                    px: 1.5,
+                    height: 32,
+                    borderRadius: "16px",
+                    bgcolor: "rgba(255 255 255 / 0.12)",
                     color: "white",
+                    whiteSpace: "nowrap",
                 }}
             >
-                <GlobalStyles
-                    styles={{
-                        ".pswp-ente .pswp__media-controls": { bottom: 64 },
-                    }}
-                />
-                <Typography variant="small">
-                    {t("awaiting_moderator_review")}
-                </Typography>
-                <Button
-                    variant="text"
-                    color="critical"
-                    onClick={() =>
-                        showMiniDialog({
-                            title: t("remove_upload"),
-                            message: t("remove_upload_explanation"),
-                            continue: {
-                                text: t("remove_upload"),
-                                color: "critical",
-                                action: async () => {
-                                    await onRemovePendingFile(
-                                        activeViewerFileID,
-                                    );
-                                    handleCloseRef.current();
-                                },
-                            },
-                        })
-                    }
-                >
-                    {t("remove_upload")}
-                </Button>
-            </Stack>
+                <AccessTimeOutlinedIcon sx={{ fontSize: 16 }} />
+                <Typography variant="small">{t("pending_review")}</Typography>
+            </Stack>,
+            topBarSlot,
         );
 
-    if (!activeAnnotatedFile) return pendingControls;
+    if (!activeAnnotatedFile) return <>{pendingLabel}</>;
 
     return (
         <>
-            {pendingControls}
+            {pendingLabel}
             <FileInfo
                 open={openFileInfo}
                 onClose={handleFileInfoClose}
@@ -1369,6 +1393,20 @@ export const FileViewer: React.FC<FileViewerProps> = ({
                 disableAutoFocusItem
                 slotProps={{ list: { "aria-labelledby": moreButtonID } }}
             >
+                {showRemoveUpload && (
+                    <MoreMenuItem
+                        onClick={handleRemoveUpload}
+                        sx={{
+                            color: "critical.main",
+                            "&:hover": { color: "critical.main" },
+                        }}
+                    >
+                        <MoreMenuItemTitle>
+                            {t("remove_upload")}
+                        </MoreMenuItemTitle>
+                        <DeleteOutlineIcon />
+                    </MoreMenuItem>
+                )}
                 {canCopyImage() && (
                     <MoreMenuItem onClick={handleCopyImage}>
                         <MoreMenuItemTitle>
@@ -1381,7 +1419,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
                 <MoreMenuItem
                     onClick={handleToggleFullscreen}
                     sx={{
-                        ...(canCopyImage()
+                        ...(canCopyImage() || showRemoveUpload
                             ? {
                                   borderTop: 1,
                                   borderColor: "fixed.dark.divider",

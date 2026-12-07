@@ -915,7 +915,7 @@
     "moderated_album": "Moderated album",
     "pending_uploads_count_one": "{{count}} of your photos is awaiting approval",
     "pending_uploads_count_other": "{{count}} of your photos are awaiting approval",
-    "awaiting_moderator_review": "Awaiting moderator review",
+    "pending_review": "Pending review",
     "remove_upload": "Remove upload",
     "remove_upload_explanation": "This photo will be removed from review and won't appear in the album.",
     "uploader_name_hint": "Let everyone know who's sharing these memories",
