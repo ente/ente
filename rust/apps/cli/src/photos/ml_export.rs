@@ -35,7 +35,7 @@ struct Person<'a> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Line<'a> {
-    id: String,
+    file_id: String,
     people: Vec<&'a Person<'a>>,
     faces: Option<Vec<Face<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -45,7 +45,7 @@ struct Line<'a> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Face<'a> {
-    id: String,
+    face_id: String,
     person: Option<&'a Person<'a>>,
     #[serde(rename = "box")]
     bounds: Bounds,
@@ -98,8 +98,8 @@ struct Clip {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Embedding {
+    Float32(Vec<f32>),
     Int8 { scale: f32, values: Vec<i8> },
-    Fp32(Vec<f32>),
 }
 
 struct Scope {
@@ -122,6 +122,7 @@ pub async fn run(
     replica: &mut Replica<'_>,
     options: &Options,
 ) -> Result<()> {
+    let format = args.embeddings.then_some(args.embedding_format);
     let scope = scope(replica, album, session.user_id)?;
     cache
         .download(replica, &scope.owned, session, options)
@@ -155,7 +156,7 @@ pub async fn run(
         for face in cache.faces(batch)? {
             faces.entry(face.file_id).or_default().push(face);
         }
-        let mut clips: HashMap<i64, ClipEmbedding> = match args.embeddings {
+        let mut clips: HashMap<i64, ClipEmbedding> = match format {
             Some(_) => cache
                 .clip(batch)?
                 .into_iter()
@@ -168,7 +169,7 @@ pub async fn run(
                 .contains(&file_id)
                 .then(|| faces.remove(&file_id).unwrap_or_default());
             let clip = clips.remove(&file_id);
-            match line(file_id, file_faces, clip, &labels, args.embeddings) {
+            match line(file_id, file_faces, clip, &labels, format) {
                 Ok(line) => {
                     face_count += line.faces.as_ref().map_or(0, Vec::len);
                     exported += 1;
@@ -248,7 +249,7 @@ fn line<'a>(
     format: Option<EmbeddingFormat>,
 ) -> Result<Line<'a>> {
     Ok(Line {
-        id: file_id.to_string(),
+        file_id: file_id.to_string(),
         people: labels
             .assigned
             .get(&file_id)
@@ -299,11 +300,11 @@ fn detected_faces<'a>(
                 score: row.score,
                 blur: row.blur,
                 embedding,
-                id: row.face_id,
+                face_id: row.face_id,
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    faces.sort_by(|a, b| a.id.cmp(&b.id));
+    faces.sort_by(|a, b| a.face_id.cmp(&b.face_id));
     Ok(faces)
 }
 
@@ -314,10 +315,10 @@ fn embedding(values: &[f64], format: EmbeddingFormat) -> Result<Embedding> {
         "the embedding has values outside the 32-bit float range"
     );
     Ok(match format {
+        EmbeddingFormat::Float32 => Embedding::Float32(values),
         EmbeddingFormat::Int8 => {
             let (scale, values) = quantize_i8(&values);
             Embedding::Int8 { scale, values }
         }
-        EmbeddingFormat::Fp32 => Embedding::Fp32(values),
     })
 }

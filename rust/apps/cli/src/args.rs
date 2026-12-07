@@ -964,7 +964,8 @@ Color, the people chapters and some badges use the machine learning results the 
 When machine learning is off for your account, those chapters are left out, and the people and machine learning data synced to this device are removed.
 Places and tour use the location data that `place list` downloads on first use.
 Data that could not be read or downloaded makes the report incomplete; later runs try again.
-With --json, returns an object. Fields: year (integer); mlCoverage (number, null without machine learning data); chapters (object).
+With --json, returns an object. Fields: year (integer); mlCoveragePercent (integer, null without machine learning data); chapters (object).
+mlCoveragePercent is the share of the year's photos and videos that have both face and CLIP results.
 Each chapter is null when it does not appear. IDs, names and dates (YYYY-MM-DD) are strings; counts and percents are integers; fileIds lists picks, best first.
 totals: files, topPercent (null for smaller libraries), fileIds.
 color: name, percent, fileIds.
@@ -1036,24 +1037,24 @@ pub enum SimilarSort {
 }
 
 const ML_EXPORT_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
-Writes the machine learning results the Ente apps saved for your files to stdout as JSON Lines, one line per file, ordered by file ID.
+Writes the machine learning results the Ente apps saved for your files to stdout as JSON Lines, one line per file, ordered by file ID,
+including when --json is set.
 The CLI does not analyze files itself. Covers your own files, including files in hidden albums; files others share with you are not included.
 A file has a line when it has face or CLIP results or people assigned to it.
 Requires machine learning to be on for your account in the Ente Photos app;
 when it is off, the people and machine learning data synced to this device are removed.
 Files whose machine learning data could not be read or downloaded make the export incomplete; later runs try them again.
-Each line has id (string); people (array); faces (array, null when the file has no usable face results).
+Each line has fileId (string); people (array); faces (array, null when the file has no usable face results).
 A person has id, name (strings); hidden (boolean), as in `person list`. people lists the named people assigned to the file.
-A face has id (string); person (null without a named person); box (x, y, width, height); landmarks (array of x, y); score, blur (numbers).
+A face has faceId (string); person (null without a named person); box (x, y, width, height); landmarks (array of x, y); score, blur (numbers).
 Box and landmark coordinates are fractions of the image width and height.
 With --embeddings, each face also has embedding, and each line has clip, an object with embedding, or null without CLIP results.
-An int8 embedding is an object with scale (number) and values (integers from -127 to 127); each value times scale approximates the original.
---embeddings fp32 writes each embedding as an array of numbers.
+An embedding is an array of numbers. With --embedding-format int8, it is an object with scale (number) and values (integers from -127 to 127);
+each value times scale approximates the original.
 
 Examples:
   ente photos ml export > ml.jsonl
-  ente photos ml export --album Holidays --embeddings > holidays.jsonl
-  ente photos ml export --embeddings fp32 > ml.jsonl";
+  ente photos ml export --album Holidays --embeddings > holidays.jsonl";
 
 #[derive(Subcommand)]
 pub enum MlCommand {
@@ -1064,21 +1065,23 @@ pub enum MlCommand {
 
 #[derive(Args)]
 pub struct MlExportArgs {
+    #[arg(long, help = "Include face and CLIP embeddings")]
+    pub embeddings: bool,
     #[arg(
         long,
         value_enum,
         value_name = "FORMAT",
-        num_args = 0..=1,
-        default_missing_value = "int8",
-        help = "Include face and CLIP embeddings, as int8 (default) or fp32"
+        requires = "embeddings",
+        default_value_t = EmbeddingFormat::Float32,
+        help = "Write embeddings as float32, or as int8 to save space"
     )]
-    pub embeddings: Option<EmbeddingFormat>,
+    pub embedding_format: EmbeddingFormat,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum EmbeddingFormat {
+    Float32,
     Int8,
-    Fp32,
 }
 
 fn similar_distance(input: &str) -> Result<f64, String> {

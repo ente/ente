@@ -202,7 +202,7 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
         let report = home.json(&["photos", "rewind", "--year", "2025"]);
         assert!(ml_directory(&home).exists());
         assert_eq!(report["year"], 2025);
-        assert_eq!(report["mlCoverage"], 1.0);
+        assert_eq!(report["mlCoveragePercent"], 100);
         let chapters = &report["chapters"];
         assert_eq!(chapters["totals"]["files"], 14);
         assert_eq!(chapters["busiestDay"]["date"], "2025-06-14");
@@ -297,7 +297,7 @@ fn rewind_reports_a_year_against_museum() -> TestResult {
 
         set_consent(&origin, &owner, false).await;
         let without_ml = home.json(&["photos", "rewind", "--year", "2025"]);
-        assert!(without_ml["mlCoverage"].is_null());
+        assert!(without_ml["mlCoveragePercent"].is_null());
         assert!(without_ml["chapters"]["peopleRace"].is_null());
         assert_eq!(without_ml["chapters"]["totals"]["files"], 14);
         assert_eq!(without_ml["chapters"]["busiestDay"]["fileCount"], 10);
@@ -387,7 +387,7 @@ fn rewind_names_only_people_first_photographed_that_year_as_new_faces() -> TestR
         }
 
         let report = home.json(&["photos", "rewind", "--year", "2025"]);
-        assert_eq!(report["mlCoverage"], 1.0);
+        assert_eq!(report["mlCoveragePercent"], 100);
         let new_faces = &report["chapters"]["newFaces"];
         assert_eq!(new_faces["count"], 1, "{report}");
         let people = new_faces["people"].as_array().unwrap();

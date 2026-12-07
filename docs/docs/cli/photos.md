@@ -209,7 +209,7 @@ Color         berryBlue (31% of photos)
 Places        Lisbon, Porto, Amsterdam (2140 km)
 Busiest day   2025-06-14 (182 files)
 Favorites     96 files
-Weekly habit  saturday (24% of files), mostly at 11:00
+Weekly habit  Saturday (24% of files), mostly at 11:00
 Badge         sunChaser (64)
 Scrapbook     12 picks
 Finale        12 picks
@@ -233,9 +233,9 @@ A chapter appears only when the year has enough photos for it, as in the app:
 
 Rewind covers files you own, by the file's date as `file list` shows it: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone; set `TZ` to use another zone. `totals` counts every file, but picks come only from photos and videos that are neither hidden nor archived. Once Rewind has synced your people, picks also leave out photos of people you hide from memories in Ente Photos.
 
-`color`, the people chapters and some badges use the machine learning results the Ente apps saved, downloaded as for Discover. `mlCoverage` is the share of the year's photos and videos that have both face and CLIP results; `color`, `peopleRace` and the badges use whatever results exist, so they can change as the Ente apps index more files; `newFaces` also needs results for 90% of your photos and videos from earlier years. `mlCoverage` is `null` when machine learning is off for your account or, offline, when this device has no machine learning data. If an earlier online run stopped during its first machine learning sync, an offline run stops too; run it online again. If machine learning is off, Rewind leaves those chapters out, removes the people and machine learning data the CLI synced, and reports the rest. If the people cannot be refreshed, Rewind uses the people synced earlier and reports the result as incomplete. If the details of an album cannot be read, Rewind stops, as `similar list` does, because the album could be hidden. People chapters cover the people you named in Ente Photos; you, the person linked to your account email, are left out of them. Groups of faces you have not named, and likes on shared photos, are not included.
+`color`, the people chapters and some badges use the machine learning results the Ente apps saved, downloaded as for Discover. `mlCoveragePercent` is the percentage of the year's photos and videos that have both face and CLIP results; `color`, `peopleRace` and the badges use whatever results exist, so they can change as the Ente apps index more files; `newFaces` also needs results for 90% of your photos and videos from earlier years. `mlCoveragePercent` is `null` when machine learning is off for your account or, offline, when this device has no machine learning data. If an earlier online run stopped during its first machine learning sync, an offline run stops too; run it online again. If machine learning is off, Rewind leaves those chapters out, removes the people and machine learning data the CLI synced, and reports the rest. If the people cannot be refreshed, Rewind uses the people synced earlier and reports the result as incomplete. If the details of an album cannot be read, Rewind stops, as `similar list` does, because the album could be hidden. People chapters cover the people you named in Ente Photos; you, the person linked to your account email, are left out of them. Groups of faces you have not named, and likes on shared photos, are not included.
 
-With `--json`, `rewind` returns `year`, `mlCoverage` and `chapters`. Each chapter is `null` when it does not appear:
+With `--json`, `rewind` returns `year`, `mlCoveragePercent` and `chapters`. Each chapter is `null` when it does not appear:
 
 | Chapter               | Fields                                                                      |
 | --------------------- | --------------------------------------------------------------------------- |
@@ -259,18 +259,18 @@ Dates are `YYYY-MM-DD`. A person's `id` is the one `person list` shows, and a fa
 ```sh
 ente photos ml export > ml.jsonl
 ente photos ml export --album Holidays --embeddings > holidays.jsonl
-ente photos ml export --embeddings fp32 > ml.jsonl
+ente photos ml export --embeddings --embedding-format int8 > ml.jsonl
 ```
 
-`ml export` writes the faces and people the Ente apps found in your photos and videos, and on request their embeddings, to stdout as JSON Lines: one JSON object per file, ordered by file ID. A file has a line when it has face or CLIP results or people assigned to it. Messages go to stderr, including how many files and faces were exported. A line looks like this, spread over several lines here for reading:
+`ml export` writes the faces and people the Ente apps found in your photos and videos, and on request their embeddings, to stdout as JSON Lines: one JSON object per file, ordered by file ID. `--json` does not change the output. A file has a line when it has face or CLIP results or people assigned to it. Messages go to stderr, including how many files and faces were exported. A line looks like this, spread over several lines here for reading:
 
 ```json
 {
-    "id": "1042",
+    "fileId": "1042",
     "people": [{ "id": "cgroup_1", "name": "Ada", "hidden": false }],
     "faces": [
         {
-            "id": "1042_41000_22000_53000_38000",
+            "faceId": "1042_41000_22000_53000_38000",
             "person": { "id": "cgroup_1", "name": "Ada", "hidden": false },
             "box": { "x": 0.41, "y": 0.22, "width": 0.12, "height": 0.16 },
             "landmarks": [
@@ -287,11 +287,11 @@ ente photos ml export --embeddings fp32 > ml.jsonl
 }
 ```
 
-- `id` is the file's ID, as `file list` shows it and as `ente.fileID` in the metadata files of `photos export`.
+- `fileId` is the file's ID, as `file list` shows it and as `ente.fileID` in the metadata files of `photos export`.
 - `people` lists the named people assigned to the file in Ente Photos, through one of its faces or by hand, with `id`, `name` and `hidden` as in `person list`. People you hid or ignored in the app keep their name and have `hidden` set to `true`.
-- `faces` lists the faces the Ente apps detected: `id`, `person` (`null` when the face is not assigned to a named person), `box` (`x`, `y`, `width`, `height`), `landmarks` (`x`, `y` of the eyes, the nose and the corners of the mouth), the detection `score` and `blur`, where lower values mean a blurrier face. Coordinates are fractions of the image's width and height, measured from the top left. `faces` is `[]` when no face was found and `null` when the file has no usable face results.
+- `faces` lists the faces the Ente apps detected: `faceId`, `person` (`null` when the face is not assigned to a named person), `box` (`x`, `y`, `width`, `height`), `landmarks` (`x`, `y` of the eyes, the nose and the corners of the mouth), the detection `score` and `blur`, where lower values mean a blurrier face. Coordinates are fractions of the image's width and height, measured from the top left. `faces` is `[]` when no face was found and `null` when the file has no usable face results.
 
-`--embeddings` adds an `embedding` to each face and a `clip` object with an `embedding` to each line, or `"clip":null` without CLIP results. Face embeddings are what the Ente apps compare to recognize people, and CLIP embeddings what magic search compares with your search text. By default each embedding is int8: an object with `scale` and `values`, integers from -127 to 127 that approximate the original when multiplied by `scale`. `--embeddings fp32` writes each embedding as an array of numbers instead, about three times larger.
+`--embeddings` adds an `embedding` to each face and a `clip` object with an `embedding` to each line, or `"clip":null` without CLIP results. Face embeddings are what the Ente apps compare to recognize people, and CLIP embeddings what magic search compares with your search text. Each embedding is an array of numbers, the values the Ente apps stored. `--embedding-format int8` writes it in about a third of the space instead, as an object with `scale` and `values`: integers from -127 to 127 that approximate the original when multiplied by `scale`.
 
 Like Discover, `ml export` uses the machine learning results the Ente apps saved and downloads them the same way, reads the people saved in Ente Photos, and needs machine learning to be on for your account. It covers files you own, including files in hidden albums; files others share with you are not included. Faces are linked only to people with a name; groups of faces you have not named are not included. If a file cannot be read, the server could not return its results, or they cannot be converted to the export format, the CLI reports that file; it also reports person records it cannot read. If selected files are still missing after a failed download request, it reports how many. In each case it still writes the other files and exits with an error; later runs try failed downloads again. If people cannot be refreshed, the command stops before writing anything.
 
@@ -331,7 +331,7 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 | `person list`              | `id`, `name`, `hidden` (boolean), `fileCount`                                                                                                                                                                                                                                                 |
 | `discover list`            | `name`, `fileCount`                                                                                                                                                                                                                                                                           |
 | `similar list`             | `tier` (`close`, `similar`, `related`), `distance`, `sizeBytes`, `files` (`id`, `name`, `createdAt`, `favorite`; nullable `sizeBytes`). `distance` is the largest distance between the photo the group was formed around and the others; `sizeBytes` is the total for the files in the group. |
-| `rewind`                   | `year`, `mlCoverage` (nullable), `chapters`; see [Summarize a year with Rewind](#summarize-a-year-with-rewind)                                                                                                                                                                                |
+| `rewind`                   | `year`, `mlCoveragePercent` (nullable), `chapters`; see [Summarize a year with Rewind](#summarize-a-year-with-rewind)                                                                                                                                                                                |
 | `ml export`                | JSON Lines on stdout; see [Export machine learning data](#export-machine-learning-data)                                                                                                                                                                                                       |
 | `usage`                    | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `id`, `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                                            |
 | `export`                   | See [Automation](./automation.md#export-summary)                                                                                                                                                                                                                                              |

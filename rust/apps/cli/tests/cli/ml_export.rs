@@ -74,13 +74,13 @@ fn lines(output: &Output) -> Vec<Value> {
 fn file_ids(lines: &[Value]) -> Vec<&str> {
     lines
         .iter()
-        .map(|line| line["id"].as_str().unwrap())
+        .map(|line| line["fileId"].as_str().unwrap())
         .collect()
 }
 
 fn exported_face(face_id: &str, person: Value) -> Value {
     json!({
-        "id": face_id,
+        "faceId": face_id,
         "person": person,
         "box": {"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.4},
         "landmarks": landmarks(),
@@ -107,7 +107,7 @@ fn assert_int8(embedding: &Value, original: &[f64]) {
     }
 }
 
-fn fp32_values(embedding: &Value) -> Vec<f32> {
+fn float32_values(embedding: &Value) -> Vec<f32> {
     embedding
         .as_array()
         .unwrap()
@@ -208,12 +208,12 @@ fn ml_export_writes_own_files_with_faces_people_and_optional_embeddings() {
         exported,
         [
             json!({
-                "id": "1",
+                "fileId": "1",
                 "people": [ada],
                 "faces": [exported_face("1_1_1_1_1", ada), exported_face("1_2_2_2_2", Value::Null)],
             }),
-            json!({"id": "2", "people": [], "faces": []}),
-            json!({"id": "3", "people": [{"id": "grace", "name": "Grace", "hidden": true}], "faces": null}),
+            json!({"fileId": "2", "people": [], "faces": []}),
+            json!({"fileId": "3", "people": [{"id": "grace", "name": "Grace", "hidden": true}], "faces": null}),
         ]
     );
     assert!(
@@ -232,6 +232,8 @@ fn ml_export_writes_own_files_with_faces_people_and_optional_embeddings() {
         "ml",
         "export",
         "--embeddings",
+        "--embedding-format",
+        "int8",
     ])));
     assert_eq!(file_ids(&int8), ["1", "2", "3"]);
     assert_int8(&int8[0]["faces"][0]["embedding"], &FACE_A);
@@ -243,27 +245,29 @@ fn ml_export_writes_own_files_with_faces_people_and_optional_embeddings() {
     assert_eq!(int8[1]["faces"], json!([]));
     assert_eq!(int8[2]["clip"], Value::Null);
 
-    let fp32 = lines(&success(home.run(&[
+    let float32 = lines(&success(home.run(&[
         "--offline",
         "photos",
         "ml",
         "export",
         "--embeddings",
-        "fp32",
     ])));
-    assert_eq!(file_ids(&fp32), ["1", "2", "3"]);
+    assert_eq!(file_ids(&float32), ["1", "2", "3"]);
     let as_f32 = |values: &[f64]| values.iter().map(|&value| value as f32).collect::<Vec<_>>();
     assert_eq!(
-        fp32_values(&fp32[0]["faces"][0]["embedding"]),
+        float32_values(&float32[0]["faces"][0]["embedding"]),
         as_f32(&FACE_A)
     );
     assert_eq!(
-        fp32_values(&fp32[0]["faces"][1]["embedding"]),
+        float32_values(&float32[0]["faces"][1]["embedding"]),
         as_f32(&FACE_B)
     );
-    assert_eq!(fp32_values(&fp32[0]["clip"]["embedding"]), clip(false));
-    assert_eq!(fp32_values(&fp32[1]["clip"]["embedding"]), clip(true));
-    assert_eq!(fp32[2]["clip"], Value::Null);
+    assert_eq!(
+        float32_values(&float32[0]["clip"]["embedding"]),
+        clip(false)
+    );
+    assert_eq!(float32_values(&float32[1]["clip"]["embedding"]), clip(true));
+    assert_eq!(float32[2]["clip"], Value::Null);
 }
 
 #[test]
@@ -415,7 +419,7 @@ fn unreadable_and_unexportable_files_are_reported_while_the_rest_is_written() {
         }),
     );
 
-    let output = home.run(&["photos", "ml", "export", "--embeddings", "fp32"]);
+    let output = home.run(&["photos", "ml", "export", "--embeddings"]);
     let error = failure(&output);
     assert_eq!(file_ids(&lines(&output)), ["1"]);
     assert!(

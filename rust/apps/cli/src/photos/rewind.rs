@@ -160,7 +160,7 @@ fn files(
 #[serde(rename_all = "camelCase")]
 struct RewindView {
     year: i32,
-    ml_coverage: Option<f32>,
+    ml_coverage_percent: Option<u32>,
     chapters: Chapters,
 }
 
@@ -318,7 +318,9 @@ impl RewindView {
         };
         Self {
             year: state.year,
-            ml_coverage: state.ml_coverage,
+            ml_coverage_percent: state
+                .ml_coverage
+                .map(|coverage| (coverage * 100.0).round() as u32),
             chapters,
         }
     }
@@ -332,8 +334,8 @@ impl RewindView {
         let mut fields = vec![("Year", self.year.to_string())];
         fields.extend(chapters);
         fields.extend(
-            self.ml_coverage
-                .map(|coverage| ("ML coverage", format!("{:.0}%", coverage * 100.0))),
+            self.ml_coverage_percent
+                .map(|percent| ("ML coverage", format!("{percent}%"))),
         );
         output::write_fields(&fields)
     }
@@ -403,9 +405,13 @@ impl Chapters {
             (
                 "Weekly habit",
                 weekly_habit.as_ref().map(|habit| {
+                    let mut weekday = habit.weekday.to_owned();
+                    if let Some(initial) = weekday.get_mut(..1) {
+                        initial.make_ascii_uppercase();
+                    }
                     format!(
-                        "{} ({}% of files), mostly at {:02}:00",
-                        habit.weekday, habit.percent, habit.hour
+                        "{weekday} ({}% of files), mostly at {:02}:00",
+                        habit.percent, habit.hour
                     )
                 }),
             ),
@@ -696,7 +702,7 @@ mod tests {
             [
                 (
                     "Weekly habit",
-                    "saturday (24% of files), mostly at 11:00".to_owned()
+                    "Saturday (24% of files), mostly at 11:00".to_owned()
                 ),
                 ("New faces", "14 (Ada, Grace)".to_owned()),
             ]
@@ -809,7 +815,7 @@ mod tests {
             serde_json::to_value(RewindView::new(&state, &names)).unwrap(),
             json!({
                 "year": 2025,
-                "mlCoverage": 0.5,
+                "mlCoveragePercent": 50,
                 "chapters": {
                     "totals": {"files": 120, "topPercent": 10, "fileIds": ["1", "2"]},
                     "color": {"name": "hotCocoa", "percent": 31, "fileIds": ["3"]},
