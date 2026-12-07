@@ -7,19 +7,11 @@ import 'package:photos/core/constants.dart';
 import 'package:photos/ui/common/web_page.dart';
 import 'package:photos/utils/email_util.dart';
 
-class SubscriptionHelpPage extends StatefulWidget {
+class SubscriptionHelpPage extends StatelessWidget {
   const SubscriptionHelpPage({super.key});
 
-  @override
-  State<SubscriptionHelpPage> createState() => _SubscriptionHelpPageState();
-}
-
-class _SubscriptionHelpPageState extends State<SubscriptionHelpPage> {
   static const _faqUrl = 'https://ente.com/help/photos/faq/';
   static const _plansFaqUrl = '${_faqUrl}storage-and-plans';
-  static final _whitespace = RegExp(r'\s+');
-
-  String _query = '';
 
   @override
   Widget build(BuildContext context) {
@@ -31,51 +23,38 @@ class _SubscriptionHelpPageState extends State<SubscriptionHelpPage> {
         ? 44.0
         : kMinInteractiveDimension;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
-    final searchTerms = _query.trim().toLowerCase().split(_whitespace);
-    final topics =
-        [
-          (
-            title: l10n.subscriptionHelpChangePlan,
-            description: l10n.subscriptionHelpChangePlanDescription,
-            icon: HugeIcons.strokeRoundedCalendar02,
-            url: '$_faqUrl#managing-your-subscription',
-            searchText: l10n.cancelSubscription,
-          ),
-          (
-            title: l10n.subscriptionHelpSwitchFromAppStore,
-            description: l10n.subscriptionHelpSwitchFromAppStoreDescription,
-            icon: HugeIcons.strokeRoundedArrowLeftRight,
-            url: '$_plansFaqUrl#update-payment',
-            searchText: '',
-          ),
-          (
-            title: l10n.subscriptionHelpPaymentsAndRefunds,
-            description: l10n.subscriptionHelpPaymentsAndRefundsDescription,
-            icon: HugeIcons.strokeRoundedCreditCard,
-            url: '$_plansFaqUrl#update-payment',
-            searchText: '',
-          ),
-          (
-            title: l10n.subscriptionHelpPlanExpiry,
-            description: l10n.subscriptionHelpPlanExpiryDescription,
-            icon: HugeIcons.strokeRoundedClock01,
-            url: '$_plansFaqUrl#subscription-expires',
-            searchText: l10n.yourSubscriptionHasExpired,
-          ),
-          (
-            title: l10n.subscriptionHelpStudentDiscount,
-            description: l10n.subscriptionHelpStudentDiscountDescription,
-            icon: HugeIcons.strokeRoundedMortarboard02,
-            url: '$_plansFaqUrl#student-discount',
-            searchText: '',
-          ),
-        ].where((topic) {
-          final text =
-              '${topic.title} ${topic.description} '
-                      '${topic.searchText} ${l10n.subscription}'
-                  .toLowerCase();
-          return searchTerms.every(text.contains);
-        }).toList();
+    final topics = [
+      (
+        title: l10n.subscriptionHelpChangePlan,
+        description: l10n.subscriptionHelpChangePlanDescription,
+        icon: HugeIcons.strokeRoundedCalendar02,
+        url: '$_faqUrl#managing-your-subscription',
+      ),
+      (
+        title: l10n.subscriptionHelpSwitchFromAppStore,
+        description: l10n.subscriptionHelpSwitchFromAppStoreDescription,
+        icon: HugeIcons.strokeRoundedArrowLeftRight,
+        url: '$_plansFaqUrl#apple-direct-billing',
+      ),
+      (
+        title: l10n.subscriptionHelpPaymentsAndRefunds,
+        description: l10n.subscriptionHelpPaymentsAndRefundsDescription,
+        icon: HugeIcons.strokeRoundedCreditCard,
+        url: '$_plansFaqUrl#update-payment',
+      ),
+      (
+        title: l10n.subscriptionHelpPlanExpiry,
+        description: l10n.subscriptionHelpPlanExpiryDescription,
+        icon: HugeIcons.strokeRoundedClock01,
+        url: '$_plansFaqUrl#subscription-expires',
+      ),
+      (
+        title: l10n.subscriptionHelpStudentDiscount,
+        description: l10n.subscriptionHelpStudentDiscountDescription,
+        icon: HugeIcons.strokeRoundedMortarboard02,
+        url: '$_plansFaqUrl#student-discount',
+      ),
+    ];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
@@ -89,7 +68,6 @@ class _SubscriptionHelpPageState extends State<SubscriptionHelpPage> {
         backgroundColor: colors.backgroundBase,
         body: SafeArea(
           child: ListView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.only(bottom: Spacing.xxl),
             children: [
               Align(
@@ -142,83 +120,41 @@ class _SubscriptionHelpPageState extends State<SubscriptionHelpPage> {
                       l10n.subscriptionHelpDescription,
                       style: TextStyles.mini.copyWith(color: colors.textLight),
                     ),
-                    const SizedBox(height: Spacing.lg),
-                    TextInputComponent(
-                      hintText: l10n.search,
-                      textInputAction: TextInputAction.search,
-                      isClearable: true,
-                      shouldUnfocusOnClearOrSubmit: true,
-                      onChanged: (value) {
-                        if (value != _query) setState(() => _query = value);
-                      },
-                      prefix: SizedBox(
-                        width: 33,
-                        child: Center(
-                          child: HugeIcon(
-                            icon: HugeIcons.strokeRoundedSearch01,
+                    const SizedBox(height: Spacing.xxl),
+                    for (final (index, topic) in topics.indexed) ...[
+                      if (index > 0) const SizedBox(height: Spacing.sm),
+                      Semantics(
+                        key: ValueKey(topic.icon),
+                        button: true,
+                        child: MenuComponent(
+                          title: topic.title,
+                          subtitle: topic.description,
+                          wrapText: true,
+                          leading: HugeIcon(
+                            icon: topic.icon,
                             size: IconSizes.small,
-                            color: colors.textLight,
+                            color: colors.textLighter,
                             strokeWidth: 2,
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: Spacing.xxl),
-                    if (topics.isEmpty) ...[
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          l10n.noResultsFound,
-                          textAlign: TextAlign.center,
-                          style: TextStyles.body.copyWith(
-                            color: colors.textLight,
-                          ),
-                        ),
-                      ),
-                      ButtonComponent(
-                        label: l10n.viewAllHelpTopics,
-                        wrapLabel: true,
-                        variant: ButtonComponentVariant.secondary,
-                        shouldSurfaceExecutionStates: false,
-                        onTap: () =>
-                            _openHelpTopic(l10n.storageAndPlans, _plansFaqUrl),
-                      ),
-                      const SizedBox(height: Spacing.xxl),
-                    ] else ...[
-                      for (final (index, topic) in topics.indexed) ...[
-                        if (index > 0) const SizedBox(height: Spacing.sm),
-                        Semantics(
-                          key: ValueKey(topic.icon),
-                          button: true,
-                          child: MenuComponent(
-                            title: topic.title,
-                            subtitle: topic.description,
-                            wrapText: true,
-                            leading: HugeIcon(
-                              icon: topic.icon,
-                              size: IconSizes.small,
-                              color: colors.textLighter,
-                              strokeWidth: 2,
-                            ),
-                            trailing: SizedBox(
-                              width: 46,
-                              child: Center(
-                                child: Transform.flip(
-                                  flipX: isRtl,
-                                  child: HugeIcon(
-                                    icon: HugeIcons.strokeRoundedArrowRight01,
-                                    size: IconSizes.medium,
-                                    color: colors.textBase,
-                                  ),
+                          trailing: SizedBox(
+                            width: 46,
+                            child: Center(
+                              child: Transform.flip(
+                                flipX: isRtl,
+                                child: HugeIcon(
+                                  icon: HugeIcons.strokeRoundedArrowRight01,
+                                  size: IconSizes.medium,
+                                  color: colors.textBase,
                                 ),
                               ),
                             ),
-                            onTap: () => _openHelpTopic(topic.title, topic.url),
                           ),
+                          onTap: () =>
+                              _openHelpTopic(context, topic.title, topic.url),
                         ),
-                      ],
-                      const SizedBox(height: Spacing.xxl),
+                      ),
                     ],
+                    const SizedBox(height: Spacing.xxl),
                     DecoratedBox(
                       decoration: BoxDecoration(
                         color: colors.fillLight,
@@ -271,8 +207,11 @@ class _SubscriptionHelpPageState extends State<SubscriptionHelpPage> {
     );
   }
 
-  Future<void> _openHelpTopic(String title, String url) async {
-    FocusScope.of(context).unfocus();
+  Future<void> _openHelpTopic(
+    BuildContext context,
+    String title,
+    String url,
+  ) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => WebPage(title, url, canOpenInBrowser: true),
