@@ -1,6 +1,10 @@
 # Migration
 
-Ente's original CLI was written in Go. The new CLI, written in Rust, was introduced in October 2026 starting with version 0.4.0. The previous CLI (the `cli-v0.3.x` releases) keeps working and stays supported during the transition, but new development happens only in the new CLI.
+Ente's original CLI was written in Go. The new CLI, written in Rust, was introduced in October 2026 starting with version 0.4.0. The previous CLI (the `cli-v0.3.x` releases) keeps working and stays supported during the transition, but new development happens only in the new CLI. We recommend switching to it.
+
+> [!NOTE]
+>
+> **When to switch:** before March 2027. The previous CLI does not support [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum), and may stop syncing from then. The date is tentative.
 
 The two can be installed side by side, and nothing changes until you act: the new CLI does not read the previous CLI's settings or credentials, and it leaves your exports alone until you ask it to adopt them. Commands have changed; `ente help migration` prints each old command next to its replacement.
 
@@ -110,7 +114,3 @@ Learn more in [Administration](./admin.md).
 ## Update scripts that parse output
 
 The previous CLI's output formats are not preserved. Use `--json` and the field names in [Photos](./photos.md#read-as-json), [Auth](./auth.md) and [Administration](./admin.md); check the exit status before parsing; and expect raw bytes from the commands listed in [Automation](./automation.md#commands-that-write-raw-bytes). Add `--no-input` so a script fails instead of waiting for a prompt.
-
-## When to switch
-
-Switch before March 2027. The previous CLI does not support [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum), and may stop syncing from then. The date is tentative.
