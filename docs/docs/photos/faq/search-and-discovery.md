@@ -257,8 +257,8 @@ Choose the name you want to keep. Resetting the other person removes its face gr
 
 1. Open the duplicate person. On mobile, open the three-dot menu and tap **Remove** (or **Remove label** if shown). On desktop, open the three-dot menu and select **Reset**. Confirm the reset.
 2. Open an unnamed group from that person. If you can't find it in People, select **Show more faces**. Tap **Save person** on mobile, or select **Add a name** from the three-dot menu on desktop.
-3. Choose the name you want to keep from the list of existing people. Repeat for every group that belonged to the duplicate person.
-4. Open the merged person and check **Review suggestions** for any other matching groups.
+3. On mobile, tap **Select person** under **Merge with existing**. Choose the name you want to keep from the list. On desktop, choose that existing person from the **Add a name** list. Repeat for every group that belonged to the duplicate person.
+4. Open the merged person. On mobile, tap **Review** in the menu to open **Review suggestions**. On desktop, open **Review suggestions**. Check for any other matching groups.
 
 See [Can I merge or de-merge persons recognized by the app?](#merge-persons) for the usual steps when one group has no name yet.
 
