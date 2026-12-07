@@ -1064,43 +1064,39 @@ class FilesDB with SqlDbBase {
     }
 
     final db = await instance.sqliteAsyncDB;
-    final queuedRows = await db.getAll('''
-      SELECT DISTINCT $columnLocalID
-      FROM $filesTable
-      WHERE $columnLocalID IS NOT NULL
-        AND ($columnUploadedFileID IS NULL OR $columnUploadedFileID = -1)
-    ''');
-    final candidateLocalIDs = <String>[];
-    for (final row in queuedRows) {
-      final localID = row[columnLocalID] as String;
-      if (localIDs.contains(localID)) {
-        candidateLocalIDs.add(localID);
-      }
-    }
-    if (candidateLocalIDs.isEmpty) {
-      _logger.finest("No queued duplicates found for uploaded files");
-      return 0;
-    }
-
     const batchSize = 500;
     int totalRemoved = 0;
+    final localIDsList = localIDs.toList();
 
-    for (int i = 0; i < candidateLocalIDs.length; i += batchSize) {
-      final endIndex = (i + batchSize > candidateLocalIDs.length)
-          ? candidateLocalIDs.length
+    for (int i = 0; i < localIDsList.length; i += batchSize) {
+      final endIndex = (i + batchSize > localIDsList.length)
+          ? localIDsList.length
           : i + batchSize;
-      final batch = candidateLocalIDs.sublist(i, endIndex);
+      final batch = localIDsList.sublist(i, endIndex);
       final placeholders = List.filled(batch.length, '?').join(',');
 
       final result = await db.getAll(
         '''
-      SELECT DISTINCT $columnLocalID
+      SELECT $columnLocalID
       FROM $filesTable
-      WHERE $columnOwnerID = ?
-        AND $columnLocalID IN ($placeholders)
-        AND ($columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1)
+      WHERE $columnLocalID IN ($placeholders)
+      GROUP BY $columnLocalID
+      HAVING MAX(
+        CASE
+          WHEN $columnOwnerID = ?
+            AND $columnUploadedFileID IS NOT NULL
+            AND $columnUploadedFileID != -1
+          THEN 1 ELSE 0
+        END
+      ) = 1
+      AND MAX(
+        CASE
+          WHEN $columnUploadedFileID IS NULL OR $columnUploadedFileID = -1
+          THEN 1 ELSE 0
+        END
+      ) = 1
     ''',
-        [ownerID, ...batch],
+        [...batch, ownerID],
       );
 
       if (result.isNotEmpty) {
