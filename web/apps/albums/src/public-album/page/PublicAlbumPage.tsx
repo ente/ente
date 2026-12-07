@@ -1372,7 +1372,7 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
     );
 
     return (
-        <>
+        <Box sx={{ width: "100%" }}>
             {showMobileMasonryCover ? (
                 <GalleryItemsHeaderAdapter
                     sx={{ pt: 0, mb: `${thumbnailGap}px` }}
@@ -1481,7 +1481,7 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
                     }}
                 />
             )}
-        </>
+        </Box>
     );
 };
 
