@@ -370,7 +370,10 @@ export const FileList: React.FC<FileListProps> = ({
                 (index - i) * direction >= 0;
                 i += direction
             ) {
-                checked = checked && !!selected[annotatedFiles[i]!.file.id];
+                const fileID = annotatedFiles[i]!.file.id;
+                checked =
+                    checked &&
+                    (!!pendingFileIDs?.has(fileID) || !!selected[fileID]);
             }
             for (
                 let i = rangeStartIndex;
@@ -381,7 +384,13 @@ export const FileList: React.FC<FileListProps> = ({
             }
             handleSelect(annotatedFiles[index]!.file, index)(!checked);
         },
-        [annotatedFiles, selected, rangeStartIndex, handleSelect],
+        [
+            annotatedFiles,
+            selected,
+            rangeStartIndex,
+            handleSelect,
+            pendingFileIDs,
+        ],
     );
 
     useEffect(() => {
