@@ -494,26 +494,36 @@ class UserService {
     await _preferences.setBool(kShouldAskReferralSource, shouldAsk);
   }
 
-  Future<void> submitReferralSource(String source) async {
-    await _preferences.setString(kPendingReferralSource, source);
-    await syncPendingReferralSource();
+  Future<void> setPendingReferralSource(String? source) async {
+    if (source == null) {
+      await _preferences.remove(kPendingReferralSource);
+    } else {
+      await _preferences.setString(kPendingReferralSource, source);
+    }
   }
 
   Future<void> syncPendingReferralSource() async {
     final source = _preferences.getString(kPendingReferralSource);
-    if (source == null) {
+    final token = _config.getToken();
+    if (source == null || token == null) {
       return;
     }
     try {
-      await _gateway.setSource(source);
-    } catch (e, s) {
-      _logger.warning("Failed to save referral source", e, s);
-      final statusCode = e is DioException ? e.response?.statusCode : null;
-      if (statusCode == null || statusCode == 429 || statusCode >= 500) {
+      final update = await _withAccountsClient(
+        (client) => client.setSource(token: token, source: source),
+      );
+      if (update == SourceUpdate.retryLater) {
         return;
       }
+    } on AccountsError catch (e, s) {
+      _logger.warning("Referral source was not accepted", e, s);
+    } catch (e, s) {
+      _logger.warning("Failed to send referral source", e, s);
+      return;
     }
-    await _preferences.remove(kPendingReferralSource);
+    if (_preferences.getString(kPendingReferralSource) == source) {
+      await _preferences.remove(kPendingReferralSource);
+    }
   }
 
   Future<void> changeEmail(

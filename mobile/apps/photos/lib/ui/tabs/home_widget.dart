@@ -56,7 +56,6 @@ import "package:photos/services/sync/remote_sync_service.dart";
 import "package:photos/services/update_service.dart";
 import "package:photos/states/user_details_state.dart";
 import "package:photos/theme/ente_theme.dart";
-import "package:photos/ui/account/referral_source_page.dart";
 import "package:photos/ui/collections/collection_action_sheet.dart";
 import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/components/models/button_type.dart";
@@ -71,6 +70,7 @@ import "package:photos/ui/home/home_bottom_nav_bar.dart";
 import "package:photos/ui/home/home_gallery_widget.dart";
 import "package:photos/ui/home/landing_page_widget.dart";
 import "package:photos/ui/home/loading_photos_widget.dart";
+import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/notification/update/change_log_page.dart";
 import "package:photos/ui/rewind/entry/rewind_entry.dart";
 import "package:photos/ui/rituals/ritual_camera_page.dart";
@@ -120,6 +120,7 @@ class _HomeWidgetState extends State<HomeWidget> {
   bool _mediaViewFallbackNavigationScheduled = false;
   bool _personSyncTriggered = false;
   bool _collectionsSyncTriggered = false;
+  bool _isLoadingPhotosOpen = false;
   bool _isShowingChangeLog = false;
   bool _startWithoutAccount = localSettings.isLocalGalleryOnboardingPending;
   final isOnSearchTabNotifier = ValueNotifier<bool>(false);
@@ -178,16 +179,6 @@ class _HomeWidgetState extends State<HomeWidget> {
         recoveryKeyNonce.isEmpty) {
       Bus.instance.fire(TriggerLogoutEvent());
     }
-  }
-
-  void _askReferralSourceIfPending() {
-    if (!mounted ||
-        !Configuration.instance.hasConfiguredAccount() ||
-        !UserService.instance.shouldAskReferralSource) {
-      return;
-    }
-    unawaited(UserService.instance.setShouldAskReferralSource(false));
-    unawaited(Navigator.of(context).push(ReferralSourcePage.route()));
   }
 
   @override
@@ -250,7 +241,6 @@ class _HomeWidgetState extends State<HomeWidget> {
       unawaited(localSettings.setLocalGalleryOnboardingPending(false));
       setState(() {});
       _handleMissingRecoveryKey();
-      _askReferralSourceIfPending();
       if (!isLocalGalleryMode) {
         flagService.flags;
       }
@@ -376,7 +366,6 @@ class _HomeWidgetState extends State<HomeWidget> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _handleMissingRecoveryKey();
-        _askReferralSourceIfPending();
       }
     });
   }
@@ -1060,6 +1049,7 @@ class _HomeWidgetState extends State<HomeWidget> {
     final bool localGalleryMode = isLocalGalleryMode;
     final tabIndices = _tabIndices;
     if (!Configuration.instance.hasConfiguredAccount()) {
+      _isLoadingPhotosOpen = false;
       _closeDrawerIfOpen();
       final shouldBootstrapLocalGalleryEntryFlow =
           _startWithoutAccount && !localGalleryMode;
@@ -1090,7 +1080,8 @@ class _HomeWidgetState extends State<HomeWidget> {
       return const GrantPermissionsWidget();
     }
     if (_shouldShowLoadingWidget()) {
-      return const LoadingPhotosWidget();
+      _isLoadingPhotosOpen = true;
+      return LoadingPhotosWidget(onDone: _closeLoadingPhotos);
     }
     if (_sharedFiles != null &&
         _sharedFiles!.isNotEmpty &&
@@ -1417,7 +1408,7 @@ class _HomeWidgetState extends State<HomeWidget> {
   bool _shouldEnableDrawer() {
     final isFirstImportCompleted = LocalSyncService.instance
         .hasCompletedFirstImportOrBypassed();
-    return isFirstImportCompleted;
+    return isFirstImportCompleted && !_shouldShowLoadingWidget();
   }
 
   bool _shouldShowPermissionWidget() {
@@ -1425,12 +1416,28 @@ class _HomeWidgetState extends State<HomeWidget> {
         !backupPreferenceService.hasSkippedOnboardingPermission;
   }
 
+  void _closeLoadingPhotos() {
+    _isLoadingPhotosOpen = false;
+    if (!mounted) return;
+    setState(() {});
+    if (backupPreferenceService.isOnlyNewBackupEnabled) {
+      showToast(context, context.strings.backingUpLastSevenDaysPhotos);
+    }
+  }
+
   bool _shouldShowLoadingWidget() {
+    if (_isLoadingPhotosOpen) {
+      return true;
+    }
     if (isLocalGalleryMode) {
       return false;
     }
     if (!permissionService.hasGrantedPermissions()) {
       return false;
+    }
+    if (UserService.instance.shouldAskReferralSource &&
+        !backupPreferenceService.hasSkippedOnboardingPermission) {
+      return true;
     }
     final isFirstImportCompletedOrBypassed = LocalSyncService.instance
         .hasCompletedFirstImportOrBypassed();

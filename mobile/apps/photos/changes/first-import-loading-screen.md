@@ -1,0 +1,1 @@
+- A new screen while Ente gets your photos ready for the first time, with your own photos in it.
