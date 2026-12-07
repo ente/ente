@@ -70,7 +70,6 @@ export const savedPublicCollectionFileState = async (accessToken: string) => {
     return {
         files: transformFilesIfNeeded(entry ? entry.files : []),
         anonUserID: entry?.anonUserID,
-        // Older caches kept the cursor separately. It is usable only with its files.
         sinceTime: entry
             ? (entry.sinceTime ??
               LocalTimestamp.parse(
