@@ -124,6 +124,9 @@ func (repo *UserAuthRepository) GetRecentOTTs(emailHash string, app ente.App) ([
 		otts = append(otts, ott)
 		latest = max(latest, creationTime)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, stacktrace.Propagate(err, "")
+	}
 
 	return otts, latest, nil
 }
