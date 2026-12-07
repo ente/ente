@@ -97,8 +97,9 @@ int _blockingTask(int delayMs) {
   return delayMs;
 }
 
-int _fireAndForgetErrorTask(int _) {
+Future<int> _fireAndForgetErrorTask(int _) async {
   unawaited(Future<void>.error(StateError('background boom')));
+  await Future<void>.delayed(const Duration(milliseconds: 50));
   return 42;
 }
 
@@ -345,7 +346,14 @@ void main() {
       final (error, stack) = await reported.future.timeout(
         const Duration(seconds: 2),
       );
-      expect(error, isA<WorkerException>());
+      expect(
+        error,
+        isA<WorkerException>().having(
+          (e) => e.taskName,
+          'taskName',
+          'fireForget',
+        ),
+      );
       expect(error.toString(), contains('background boom'));
       expect(stack.toString(), isNotEmpty);
       expect(await pool.run(_syncDouble, 10, name: 'afterUncaught'), 20);

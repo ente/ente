@@ -168,10 +168,6 @@ class WorkerPool {
       await worker.stopAndAwaitExit();
       return;
     }
-    if (worker.hasExited) {
-      await worker.stopAndAwaitExit();
-      throw WorkerException('Worker isolate exited during startup');
-    }
     _workers.add(worker);
     if (_state == _PoolState.starting) {
       _state = _PoolState.running;
@@ -255,12 +251,15 @@ class WorkerPool {
     if (worker.generation != _generation || worker.disposed) {
       return;
     }
+    final activeId = worker.activeTaskId;
+    final taskName = activeId == null ? null : _inFlight[activeId]?.taskName;
     final parsedStack = stackTrace.isEmpty
         ? StackTrace.current
         : StackTrace.fromString(stackTrace);
     _reportError(
       WorkerException(
         'Uncaught isolate error on ${worker.name}: $errorMessage',
+        taskName: taskName,
       ),
       parsedStack,
     );
@@ -270,9 +269,7 @@ class WorkerPool {
     if (worker.generation != _generation || worker.disposed) {
       return;
     }
-    if (!_workers.remove(worker)) {
-      return;
-    }
+    _workers.remove(worker);
     final activeId = worker.activeTaskId;
     worker.activeTaskId = null;
     unawaited(worker.stopAndAwaitExit());
@@ -357,8 +354,6 @@ class _IsolateWorker {
   StreamSubscription<dynamic>? _exitSub;
   int? activeTaskId;
   bool disposed = false;
-
-  bool get hasExited => _exitCompleter.isCompleted;
 
   _IsolateWorker({
     required this.name,
