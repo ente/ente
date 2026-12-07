@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import "package:locker/core/constants.dart";
 import "package:locker/services/collections/collections_api_client.dart";
 import "package:locker/services/collections/models/collection.dart";
+import "package:locker/utils/bottom_sheet_illustration.dart";
 import "package:locker/utils/error_sheet.dart";
 import "package:url_launcher/url_launcher.dart";
 
@@ -137,12 +138,18 @@ class _DeviceLimitPickerPageState extends State<DeviceLimitPickerPage> {
           }
         } on SharingNotPermittedForFreeAccountsError {
           if (mounted) {
-            await showErrorBottomSheetComponent<void>(
+            await showBottomSheetComponent<void>(
               context: context,
-              title: l10n.sorry,
-              message: l10n.linkDeviceLimitRenewPlan,
-              actionLabel: l10n.renewSubscription,
-              onActionTap: _openPlans,
+              builder: (_) => BottomSheetComponent(
+                illustration: LockerBottomSheetIllustration.warningGrey,
+                message: l10n.linkDeviceLimitRenewPlan,
+                actions: [
+                  ButtonComponent(
+                    label: l10n.renewSubscription,
+                    onTap: _openPlans,
+                  ),
+                ],
+              ),
             );
           }
         } on LinkEditNotAllowedError {

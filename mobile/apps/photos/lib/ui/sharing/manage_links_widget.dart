@@ -537,9 +537,15 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
                 }).toList(),
               ),
               if (isFree)
-                TextButton(
+                TextButton.icon(
+                  iconAlignment: IconAlignment.end,
                   onPressed: () => Navigator.of(sheetContext).pop(true),
-                  child: Text.rich(
+                  icon: HugeIcon(
+                    icon: HugeIcons.strokeRoundedArrowUpRight01,
+                    color: colors.primary,
+                    size: IconSizes.small,
+                  ),
+                  label: Text.rich(
                     TextSpan(
                       text: upgradeParts.first,
                       children: [
@@ -557,7 +563,7 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
                       ],
                     ),
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: colors.textBase),
+                    style: TextStyles.mini.copyWith(color: colors.textBase),
                   ),
                 ),
             ],
@@ -630,12 +636,18 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
 
   Future<void> _showDeviceLimitRenewalSheet(BuildContext context) async {
     final l10n = context.strings;
-    final renew = await showErrorBottomSheetComponent<bool>(
+    final renew = await showBottomSheetComponent<bool>(
       context: context,
-      title: l10n.sorry,
-      message: l10n.linkDeviceLimitRenewPlan,
-      actionLabel: l10n.renewSubscription,
-      onActionTap: () => Navigator.of(context).pop(true),
+      builder: (sheetContext) => BottomSheetComponent(
+        illustration: Image.asset("assets/warning-grey.png"),
+        message: l10n.linkDeviceLimitRenewPlan,
+        actions: [
+          ButtonComponent(
+            label: l10n.renewSubscription,
+            onTap: () => Navigator.of(sheetContext).pop(true),
+          ),
+        ],
+      ),
     );
     if (renew == true && context.mounted) {
       await routeToPage(context, getSubscriptionPage());
