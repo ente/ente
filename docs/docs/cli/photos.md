@@ -237,20 +237,20 @@ Rewind covers files you own, by the file's date as `file list` shows it: `dateTi
 
 With `--json`, `rewind` returns `year`, `mlCoveragePercent` and `chapters`. Each chapter is `null` when it does not appear:
 
-| Chapter               | Fields                                                                      |
-| --------------------- | --------------------------------------------------------------------------- |
-| `totals`              | `files`, `topPercent` (nullable), `fileIds`                                 |
-| `color`               | `name` (such as `berryBlue`), `percent`, `fileIds`                          |
-| `places`              | `distanceKm`, `cities` (`name`, `country`, `fileCount`, `fileIds`)          |
-| `spots`               | `spotCount`, `fileCount`, `fileIds`                                         |
-| `busiestDay`          | `date`, `fileCount`, `fileIds`                                              |
-| `favorites`           | `fileCount`, `fileIds`                                                      |
-| `weeklyHabit`         | `weekday` (such as `monday`), `hour`, `percent`, `hourFileIds`, `fileIds`   |
-| `badge`               | `name` (such as `earlyBird`), `value` (nullable)                            |
-| `scrapbook`, `finale` | `fileIds`                                                                   |
+| Chapter               | Fields                                                                            |
+| --------------------- | --------------------------------------------------------------------------------- |
+| `totals`              | `files`, `topPercent` (nullable), `fileIds`                                       |
+| `color`               | `name` (such as `berryBlue`), `percent`, `fileIds`                                |
+| `places`              | `distanceKm`, `cities` (`name`, `country`, `fileCount`, `fileIds`)                |
+| `spots`               | `spotCount`, `fileCount`, `fileIds`                                               |
+| `busiestDay`          | `date`, `fileCount`, `fileIds`                                                    |
+| `favorites`           | `fileCount`, `fileIds`                                                            |
+| `weeklyHabit`         | `weekday` (such as `monday`), `hour`, `percent`, `hourFileIds`, `fileIds`         |
+| `badge`               | `name` (such as `earlyBird`), `value` (nullable)                                  |
+| `scrapbook`, `finale` | `fileIds`                                                                         |
 | `tour`                | `cityCount`, `countryCount`, `stops` (`name`, `countryCode`, `date`, `fileCount`) |
-| `peopleRace`          | `people` (`id`, `name`, `fileCount`, `monthlyCounts`, `faceIds`, `fileIds`) |
-| `newFaces`            | `count`, `people` (`id`, `name`, `faceIds`, `fileIds`)                      |
+| `peopleRace`          | `people` (`id`, `name`, `fileCount`, `monthlyCounts`, `faceIds`, `fileIds`)       |
+| `newFaces`            | `count`, `people` (`id`, `name`, `faceIds`, `fileIds`)                            |
 
 Dates are `YYYY-MM-DD`. A person's `id` is the one `person list` shows, and a face ID starts with the ID of the file the face is in. `color.percent` is the share of the year's photos that have CLIP color scores, leaving out videos, hidden files and junk albums, whose main color is `name`.
 
@@ -331,7 +331,7 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 | `person list`              | `id`, `name`, `hidden` (boolean), `fileCount`                                                                                                                                                                                                                                                 |
 | `discover list`            | `name`, `fileCount`                                                                                                                                                                                                                                                                           |
 | `similar list`             | `tier` (`close`, `similar`, `related`), `distance`, `sizeBytes`, `files` (`id`, `name`, `createdAt`, `favorite`; nullable `sizeBytes`). `distance` is the largest distance between the photo the group was formed around and the others; `sizeBytes` is the total for the files in the group. |
-| `rewind`                   | `year`, `mlCoveragePercent` (nullable), `chapters`; see [Summarize a year with Rewind](#summarize-a-year-with-rewind)                                                                                                                                                                                |
+| `rewind`                   | `year`, `mlCoveragePercent` (nullable), `chapters`; see [Summarize a year with Rewind](#summarize-a-year-with-rewind)                                                                                                                                                                         |
 | `ml export`                | JSON Lines on stdout; see [Export machine learning data](#export-machine-learning-data)                                                                                                                                                                                                       |
 | `usage`                    | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `id`, `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                                            |
 | `export`                   | See [Automation](./automation.md#export-summary)                                                                                                                                                                                                                                              |
