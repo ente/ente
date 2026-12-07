@@ -196,9 +196,12 @@ void main() {
 
   test('queues FIFO on 1 worker and runs concurrently on 2 workers', () async {
     await pool.start(workers: 1);
-    final a = pool.run(_slowTask, 30);
-    final b = pool.run(_slowTask, 10);
-    expect(await Future.wait([a, b]), [30, 10]);
+    final order = <String>[];
+    final first = pool.run(_slowTask, 40).then((_) => order.add('first'));
+    final second = pool.run(_slowTask, 20).then((_) => order.add('second'));
+    final third = pool.run(_slowTask, 10).then((_) => order.add('third'));
+    await Future.wait([first, second, third]);
+    expect(order, ['first', 'second', 'third']);
 
     await pool.stop();
     await pool.start(workers: 2);
