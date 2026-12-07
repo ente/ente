@@ -101,7 +101,6 @@ testWithPhotos(
             '[aria-hidden="false"] img.pswp__img:not(.pswp__img--placeholder)',
         );
         await expect(counter).toHaveText("1 / 4");
-        // Wait for the original image to replace the thumbnail before zooming.
         await expect(activeImage).toHaveJSProperty("naturalWidth", 1600);
         const displayedWidth = () =>
             activeImage.evaluate((image) =>
