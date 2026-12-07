@@ -135,6 +135,16 @@ export default function LandingContent() {
                         />
                     </div>
                 </div>
+                <div className="mobile-hero-book s3" aria-hidden="true">
+                    <div className="stage3">
+                        <div
+                            className="book3"
+                            dangerouslySetInnerHTML={{
+                                __html: bookScenes.steps,
+                            }}
+                        />
+                    </div>
+                </div>
             </div>
 
             <section className="steps" id="how">

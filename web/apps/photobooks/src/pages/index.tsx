@@ -22,9 +22,8 @@ export default function Home() {
                         backgroundColor: "#f6f4ee",
                         colorScheme: "light",
                     },
-                    "@media (prefers-reduced-motion: reduce)": {
-                        "html, html body": { backgroundColor: "#17b02f" },
-                    },
+                    "@media (min-width: 901px) and (prefers-reduced-motion: reduce)":
+                        { "html, html body": { backgroundColor: "#17b02f" } },
                 }}
             />
             {loading || hasBook ? (
