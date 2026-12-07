@@ -2,7 +2,6 @@ use crate::{
     Attempt, Error, LEGACY_PIN_LENGTH, PIN_LENGTH, SecretMethod, V1_PARAMS, Verifier, create_secret,
 };
 use serde::{Deserialize, Serialize};
-use std::num::NonZeroU8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -78,7 +77,7 @@ pub struct Config {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) ops_limit: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pin_length: Option<NonZeroU8>,
+    pin_length: Option<u8>,
 }
 
 impl Config {
@@ -112,7 +111,7 @@ impl Config {
         let mut config = Self::without_secret(false, Some(auto_lock_ms));
         config.set_verifier(method, verifier.hash, verifier.salt);
         if is_pin {
-            config.pin_length = NonZeroU8::new(PIN_LENGTH);
+            config.pin_length = Some(PIN_LENGTH);
         }
         Ok(config)
     }
@@ -127,7 +126,11 @@ impl Config {
 
     pub fn decode(encoded: &str) -> Result<Self, Error> {
         let config: Self = serde_json::from_str(encoded).map_err(|_| Error::InvalidRecord)?;
-        if config.v != 1 {
+        if config.v != 1
+            || config
+                .pin_length
+                .is_some_and(|length| !matches!(length, LEGACY_PIN_LENGTH | PIN_LENGTH))
+        {
             return Err(Error::InvalidRecord);
         }
         if matches!(config.method, Some(LockMethod::Pin | LockMethod::Password)) {
@@ -153,8 +156,7 @@ impl Config {
         self.legacy_pin_hash.is_some()
     }
     pub fn pin_length(&self) -> Option<u8> {
-        (self.method == Some(LockMethod::Pin))
-            .then(|| self.pin_length.map_or(LEGACY_PIN_LENGTH, NonZeroU8::get))
+        (self.method == Some(LockMethod::Pin)).then(|| self.pin_length.unwrap_or(LEGACY_PIN_LENGTH))
     }
 
     pub fn with_auto_lock(&self, auto_lock_ms: i64) -> Self {
