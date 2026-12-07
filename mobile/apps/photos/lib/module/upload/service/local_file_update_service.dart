@@ -12,6 +12,7 @@ import 'package:photos/models/file/file.dart';
 import 'package:photos/models/file/file_type.dart';
 import 'package:photos/module/download/file.dart';
 import "package:photos/module/upload/upload_data.dart";
+import 'package:photos/utils/device_storage_error.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LocalFileUpdateService {
@@ -53,7 +54,11 @@ class LocalFileUpdateService {
       await _markFilesWhichAreActuallyUpdated();
       _cleanUpOlderMigration().ignore();
     } catch (e, s) {
-      _logger.severe('failed to perform migration', e, s);
+      if (isDeviceStorageFullError(e)) {
+        _logger.warning('Device storage is full during migration', e);
+      } else {
+        _logger.severe('failed to perform migration', e, s);
+      }
     } finally {
       _existingMigration?.complete();
       _existingMigration = null;
@@ -205,6 +210,9 @@ class LocalFileUpdateService {
         }
         processedIDs.add(localID);
       } catch (e, s) {
+        if (isDeviceStorageFullError(e)) {
+          rethrow;
+        }
         _logger.severe("Failed to check hash", e, s);
       }
     }

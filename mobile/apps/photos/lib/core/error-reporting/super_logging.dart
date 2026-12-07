@@ -17,6 +17,7 @@ import 'package:photos/core/error-reporting/tunneled_transport.dart';
 import "package:photos/core/exceptions.dart";
 import 'package:photos/models/typedefs.dart';
 import "package:photos/utils/device_info.dart";
+import "package:photos/utils/device_storage_error.dart";
 import "package:photos/utils/ram_check_util.dart";
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -297,6 +298,7 @@ class SuperLogging {
     final bool result =
         error is LocallyHandledError ||
         error is WorkerCancelledException ||
+        isDeviceStorageFullError(error) ||
         error is TaskQueueTimeoutException ||
         error is TaskQueueOverflowException ||
         error is TaskQueueCancelledException;

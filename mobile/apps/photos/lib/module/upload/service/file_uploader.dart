@@ -436,11 +436,14 @@ class FileUploader {
     try {
       mediaUploadData = await getUploadDataFromEnteFile(file);
     } catch (e) {
-      if (e is InvalidFileError) {
-        _logInvalidUploadError(file, e);
-        await _onInvalidFileError(file, e);
+      try {
+        if (e is InvalidFileError) {
+          _logInvalidUploadError(file, e);
+          await _onInvalidFileError(file, e);
+        }
+      } finally {
+        await _uploadLocks.releaseLock(lockKey, _processType.toString());
       }
-      await _uploadLocks.releaseLock(lockKey, _processType.toString());
       rethrow;
     }
 
@@ -806,16 +809,16 @@ class FileUploader {
           e is FileTooLargeForPlanError)) {
         _logger.severe("File upload failed for " + file.toString(), e, s);
       }
-      if (e is InvalidFileError) {
-        _logInvalidUploadError(file, e);
-        await _onInvalidFileError(file, e);
-      }
       if ((e is StorageLimitExceededError ||
           e is FileTooLargeForPlanError ||
           e is NoActiveSubscriptionError ||
           e is InvalidFileError)) {
         // These failures cannot be retried without user intervention.
         uploadHardFailure = true;
+      }
+      if (e is InvalidFileError) {
+        _logInvalidUploadError(file, e);
+        await _onInvalidFileError(file, e);
       }
       if ((isMultipartUpload || hasExistingMultiPart) &&
           shouldDiscardMultipartUpload(e, duringCommit: isCommitting)) {
@@ -992,6 +995,9 @@ class FileUploader {
         await LocalSyncService.instance.ignoreUpload(file, e);
       }
     } catch (e, s) {
+      if (isDeviceStorageFullError(e)) {
+        rethrow;
+      }
       _logger.severe("Failed to handle invalid file error", e, s);
     }
   }
