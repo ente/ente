@@ -253,11 +253,11 @@ Similarly, on desktop you can use the "Add a name" button to merge people by sel
 
 ### How do I merge two face groups that already have names? {#merge-named-people}
 
-Choose the name you want to keep, then remove the label from the other group:
+Choose the name you want to keep. Resetting the other person removes its face groupings, manual assignments and suggestion history, but does not delete any photos. If that person has several groups, you will need to add each one to the person you are keeping. You may need to assign manually added photos again.
 
-1. Open the duplicate group. On mobile, open the three-dot menu and tap **Remove label**. On desktop, open the three-dot menu and select **Reset person**. This does not delete the photos.
-2. Open the now-unnamed group. Tap **Save person** on mobile, or select **Add a name** from the three-dot menu on desktop.
-3. Choose the name you want to keep from the list of existing people. The two groups merge under that name.
+1. Open the duplicate person. On mobile, open the three-dot menu and tap **Remove** (or **Remove label** if shown). On desktop, open the three-dot menu and select **Reset**. Confirm the reset.
+2. Open an unnamed group from that person. Tap **Save person** on mobile, or select **Add a name** from the three-dot menu on desktop.
+3. Choose the name you want to keep from the list of existing people. Repeat for every group that belonged to the duplicate person.
 4. Open the merged person and check **Review suggestions** for any other matching groups.
 
 See [Can I merge or de-merge persons recognized by the app?](#merge-persons) for the usual steps when one group has no name yet.
