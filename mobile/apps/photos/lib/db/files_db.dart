@@ -3,7 +3,6 @@ import "dart:convert";
 import "dart:io";
 import "dart:math";
 
-import "package:computer/computer.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
@@ -20,6 +19,7 @@ import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/services/filter/db_filters.dart";
 import 'package:sqlite_async/sqlite_async.dart';
+import "package:worker_pool/worker_pool.dart";
 
 class FilesDB with SqlDbBase {
   /*
@@ -2106,10 +2106,9 @@ class FilesDB with SqlDbBase {
   Future<List<EnteFile>> _convertPageInWorkerIsolate(
     List<Map<String, dynamic>> rows,
   ) {
-    return Computer.shared().compute(
-      _convertFilesDBRowsForIsolate,
-      param: {"result": rows},
-    );
+    return WorkerPool.shared.run(_convertFilesDBRowsForIsolate, {
+      "result": rows,
+    }, name: "convertFilesDBRows");
   }
 
   Future<List<EnteFile>> _convertPageOnCallerIsolate(

@@ -1,10 +1,10 @@
 import "dart:io";
 
 import "package:archive/archive_io.dart";
-import "package:computer/computer.dart";
 import "package:path/path.dart";
 import "package:photos/src/rust/api/live_photo_api.dart" as rust;
 import "package:photos/utils/device_storage_error.dart";
+import "package:worker_pool/worker_pool.dart";
 
 class LivePhotoArchivePart {
   const LivePhotoArchivePart({required this.fileName, required this.file});
@@ -34,15 +34,11 @@ Future<void> createLivePhotoArchive({
   required String imagePath,
   required String videoPath,
 }) {
-  return Computer.shared().compute(
-    _computeLivePhotoArchive,
-    param: {
-      'archivePath': archivePath,
-      'imagePath': imagePath,
-      'videoPath': videoPath,
-    },
-    taskName: 'zip',
-  );
+  return WorkerPool.shared.run(_computeLivePhotoArchive, {
+    'archivePath': archivePath,
+    'imagePath': imagePath,
+    'videoPath': videoPath,
+  }, name: 'zip');
 }
 
 Future<ExtractedLivePhotoArchive> extractLivePhotoArchive({

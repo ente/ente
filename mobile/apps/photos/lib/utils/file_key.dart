@@ -1,9 +1,9 @@
 import "dart:typed_data";
 
-import "package:computer/computer.dart";
 import "package:ente_crypto/ente_crypto.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/services/collections_service.dart";
+import "package:worker_pool/worker_pool.dart";
 
 Uint8List getFileKey(EnteFile file) {
   final collectionKey = CollectionsService.instance.getCollectionKey(
@@ -43,14 +43,11 @@ Future<Uint8List> getFileKeyWithCollectionKeyUsingBgWorker(
   EnteFile file,
   Uint8List collectionKey,
 ) async {
-  return await Computer.shared().compute(
-    _decryptFileKey,
-    param: <String, dynamic>{
-      "encryptedKey": file.encryptedKey,
-      "keyDecryptionNonce": file.keyDecryptionNonce,
-      "collectionKey": collectionKey,
-    },
-  );
+  return await WorkerPool.shared.run(_decryptFileKey, <String, dynamic>{
+    "encryptedKey": file.encryptedKey,
+    "keyDecryptionNonce": file.keyDecryptionNonce,
+    "collectionKey": collectionKey,
+  }, name: "decryptFileKey");
 }
 
 Uint8List _decryptFileKey(Map<String, dynamic> args) {

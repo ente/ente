@@ -18,10 +18,6 @@ dependencies:
     path: ../../packages/backup_exclusion
   camera: 0.12.1
   collection: 1.19.1
-  computer: # logged task name in verbose in fork
-    git:
-      url: https://github.com/ente/computer.git
-      ref: 82e365fed8a1a76f6eea0220de98389eed7b0445
   connectivity_plus: 6.1.4
   crypto: 3.0.7
   cupertino_http: 3.1.1
@@ -192,6 +188,8 @@ dependencies:
   visibility_detector: 0.4.0+2
   wakelock_plus: 1.3.2
   widgets_to_image: 1.0.0
+  worker_pool:
+    path: ../../packages/worker_pool
   workmanager: 0.9.0+3
   xml: 6.6.1
 dev_dependencies:

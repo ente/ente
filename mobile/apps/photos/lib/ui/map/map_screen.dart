@@ -2,7 +2,6 @@ import "dart:async";
 import "dart:math";
 import "dart:typed_data";
 
-import "package:computer/computer.dart";
 import "package:ente_components/theme/motion.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -40,6 +39,7 @@ import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/viewer/file/detail_page.dart";
 import "package:photos/ui/viewer/file/gallery_photo_page_route.dart";
 import "package:photos/ui/viewer/file/hero_image.dart";
+import "package:worker_pool/worker_pool.dart";
 
 class MapScreen extends StatefulWidget {
   final Future<List<EnteFile>> Function() filesFutureFn;
@@ -202,10 +202,10 @@ class _MapScreenState extends State<MapScreen>
 
   Future<void> processFiles(List<EnteFile> files, int loadID) async {
     final previousCenter = center;
-    final result = await Computer.shared().compute(
-      _findRecentImageAndMapPoints,
-      param: {"files": files, "center": previousCenter},
-    );
+    final result = await WorkerPool.shared.run(_findRecentImageAndMapPoints, {
+      "files": files,
+      "center": previousCenter,
+    }, name: "mapPoints");
     if (!mounted || loadID != _loadID) return;
 
     final int? initialCenterImageIndex = result.$1;

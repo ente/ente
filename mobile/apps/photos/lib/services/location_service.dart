@@ -1,7 +1,6 @@
 import "dart:convert";
 import "dart:math";
 
-import "package:computer/computer.dart";
 import "package:connectivity_plus/connectivity_plus.dart";
 import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:logging/logging.dart";
@@ -19,12 +18,13 @@ import "package:photos/service_locator.dart";
 import "package:photos/services/native_country_locales.dart";
 import "package:photos/src/rust/api/location_api.dart" as rust;
 import "package:photos/utils/rust_isolate_util.dart";
+import "package:worker_pool/worker_pool.dart";
 
 typedef CountryFiles = ({String name, List<EnteFile> files});
 
 class LocationService {
   final Logger _logger = Logger((LocationService).toString());
-  final Computer _computer = Computer.shared();
+  final WorkerPool _workerPool = WorkerPool.shared;
 
   // Refresh discovery if it ran before the city index loaded.
   bool reloadLocationDiscoverySection = false;
@@ -67,9 +67,10 @@ class LocationService {
   ) async {
     final locationTagEntities = await locationService.getLocationTags();
 
-    final locationTagToOccurrence = await _computer.compute(
+    final locationTagToOccurrence = await _workerPool.run(
       _getLocationTagsToOccurrenceForIsolate,
-      param: {"files": files, "locationTagEntities": locationTagEntities},
+      {"files": files, "locationTagEntities": locationTagEntities},
+      name: "locationTagsToOccurrence",
     );
 
     return locationTagToOccurrence;

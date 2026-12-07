@@ -337,15 +337,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.1"
-  computer:
-    dependency: transitive
-    description:
-      path: "."
-      ref: "82e365fed8a1a76f6eea0220de98389eed7b0445"
-      resolved-ref: "82e365fed8a1a76f6eea0220de98389eed7b0445"
-      url: "https://github.com/ente/computer.git"
-    source: git
-    version: "3.2.1"
   confetti:
     dependency: transitive
     description:
