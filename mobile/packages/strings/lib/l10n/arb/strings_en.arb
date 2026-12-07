@@ -2519,6 +2519,15 @@
   "linkCopiedToClipboard": "Link copied to clipboard",
   "linkDeletedSuccessfully": "Link deleted successfully",
   "linkDeviceLimit": "Device limit",
+  "linkDeviceLimitFreePlan": "Your free plan supports up to 10 devices per link.",
+  "linkDeviceLimitPaidPlanRequired": "Needs a paid Ente Photos plan",
+  "linkDeviceLimitUpgrade": "Unlock paid features with any {plan}",
+  "@linkDeviceLimitUpgrade": {
+    "placeholders": {
+      "plan": {}
+    }
+  },
+  "linkDeviceLimitUpgradePlan": "Ente Photos plan.",
   "linkEnabled": "Enabled",
   "linkExpired": "Expired",
   "linkExpiresOn": "Link will expire on {expiryTime}",
