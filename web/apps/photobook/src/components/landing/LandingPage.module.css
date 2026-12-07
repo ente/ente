@@ -3762,6 +3762,9 @@
     margin: 0 auto;
     text-wrap: balance;
 }
+.landing :global(:is(.closing-brand)) {
+    display: none;
+}
 .landing :global(:is(.closing-cta .album .btn)) {
     background: #171717;
 }
@@ -3770,6 +3773,24 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 @media (max-width: 900px) {
+    .landing :global(:is(.closing-cta)) {
+        position: relative;
+    }
+    .landing :global(:is(.closing-brand)) {
+        position: absolute;
+        top: 32px;
+        left: 50%;
+        display: flex;
+        align-items: center;
+        transform: translateX(-50%);
+    }
+    .landing :global(:is(.closing-brand img)) {
+        filter: brightness(0) invert(1);
+    }
+    .landing :global(:is(.closing-brand span)) {
+        margin: 3px 0 0;
+        color: #e6ff79;
+    }
     .landing :global(:is(.closing-cta .start)) {
         width: min(480px, calc(100% + 16px));
         margin-inline: max(-8px, calc((100% - 480px) / 2));

@@ -799,6 +799,10 @@ export default function LandingContent() {
                     className="closing-cta"
                     aria-labelledby="closing-cta-heading"
                 >
+                    <a className="brand closing-brand" href="#">
+                        <img src="/ente-branding.svg" alt="ente" />
+                        <span>photobook</span>
+                    </a>
                     <div className="wrap">
                         <h2 id="closing-cta-heading">
                             Make a book of your favorite{" "}
