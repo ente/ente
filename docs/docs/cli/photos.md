@@ -205,11 +205,11 @@ ente photos rewind --year 2025 --json
 ```
 Year          2025
 Files         5210 (top 10% of Ente users)
-Color         berryBlue (31% of photos)
+Color         berryBlue (31% of classified photos)
 Places        Lisbon, Porto, Amsterdam (2140 km)
 Busiest day   2025-06-14 (182 files)
 Favorites     96 files
-Weekly habit  Saturday (24% of photos), mostly at 11:00
+Weekly habit  Saturday (24% of photos and videos), mostly at 11:00
 Badge         sunChaser (64)
 Scrapbook     12 picks
 Finale        12 picks

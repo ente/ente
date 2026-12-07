@@ -959,7 +959,7 @@ Examples:
 const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
 Reports the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your own files.
 A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone.
-A chapter appears only when the year has enough files for it, as in the app. Picks leave out hidden and archived files.
+A chapter appears only when the year has enough photos for it, as in the app. Picks leave out hidden and archived files.
 Color, the people chapters and some badges use the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
 When machine learning is off for your account, those chapters are left out, and the people and machine learning data synced to this device are removed.
 Places and tour use the location data that `place list` downloads on first use.

@@ -369,9 +369,9 @@ impl Chapters {
             ),
             (
                 "Color",
-                color
-                    .as_ref()
-                    .map(|color| format!("{} ({}% of photos)", color.color, color.percent)),
+                color.as_ref().map(|color| {
+                    format!("{} ({}% of classified photos)", color.color, color.percent)
+                }),
             ),
             (
                 "Places",
@@ -410,7 +410,7 @@ impl Chapters {
                         initial.make_ascii_uppercase();
                     }
                     format!(
-                        "{weekday} ({}% of photos), mostly at {:02}:00",
+                        "{weekday} ({}% of photos and videos), mostly at {:02}:00",
                         habit.percent, habit.hour
                     )
                 }),
@@ -702,7 +702,7 @@ mod tests {
             [
                 (
                     "Weekly habit",
-                    "Saturday (24% of photos), mostly at 11:00".to_owned()
+                    "Saturday (24% of photos and videos), mostly at 11:00".to_owned()
                 ),
                 ("New faces", "14 (Ada, Grace)".to_owned()),
             ]
