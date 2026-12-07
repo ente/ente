@@ -1,5 +1,6 @@
 import PhotoImportControls from "@/components/PhotoImportControls";
 import { BookProvider } from "@/context/BookContext";
+import { CurrencyProvider } from "@/context/CurrencyContext";
 import { PhotoImportProvider } from "@/hooks/usePhotoImport";
 import theme from "@/theme/theme";
 import "@fontsource-variable/inter";
@@ -68,12 +69,14 @@ export default function App({ Component, pageProps }: AppProps) {
                 )}
             </CustomHead>
             <CssBaseline enableColorScheme />
-            <BookProvider>
-                <PhotoImportProvider>
-                    <Component {...pageProps} />
-                    <PhotoImportControls />
-                </PhotoImportProvider>
-            </BookProvider>
+            <CurrencyProvider>
+                <BookProvider>
+                    <PhotoImportProvider>
+                        <Component {...pageProps} />
+                        <PhotoImportControls />
+                    </PhotoImportProvider>
+                </BookProvider>
+            </CurrencyProvider>
         </ThemeProvider>
     );
 }

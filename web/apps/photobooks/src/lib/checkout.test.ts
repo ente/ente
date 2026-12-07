@@ -25,7 +25,7 @@ test("the default print selection uses Layflat for delivery and checkout", async
 
     expect(await checkDelivery(binding, book.pages, destination)).toBe(true);
     const uploaded = await uploadBook(pdf, { ...book, binding }, vi.fn());
-    expect(await createCheckout(uploaded, destination)).toBe(checkout);
+    expect(await createCheckout(uploaded, destination, "USD")).toBe(checkout);
     expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toEqual({
         cover: "layflat",
         pages: book.pages,
@@ -40,7 +40,27 @@ test("the default print selection uses Layflat for delivery and checkout", async
     const [url, init] = fetch.mock.calls[4]!;
     expect(new URL(url as string).pathname).toBe("/uploads/book-1/checkout");
     expect(new Headers(init!.headers).get("X-Upload-Token")).toBe(upload.token);
-    expect(JSON.parse(init!.body as string)).toEqual(destination);
+    expect(JSON.parse(init!.body as string)).toEqual({
+        ...destination,
+        currency: "USD",
+    });
+});
+
+test("uses the displayed EUR currency even when shipping outside Europe", async () => {
+    const destination = { countryCode: "US", postalCode: "10001" };
+    const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(
+            Response.json({ checkout: "https://shop.example/checkout" }),
+        );
+    vi.stubGlobal("fetch", fetch);
+
+    await createCheckout(upload, destination, "EUR");
+
+    expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toEqual({
+        ...destination,
+        currency: "EUR",
+    });
 });
 
 test("checks delivery for the selected destination and book", async () => {

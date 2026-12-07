@@ -1,8 +1,11 @@
+import { useCurrency } from "@/context/currency";
 import {
     getVariantPreview,
     getVariantsForCount,
     type SlotPosition,
 } from "@/lib/layouts";
+import { currencySymbol } from "@/lib/pricing";
+import { PRINT_BINDING_PRICES } from "@/lib/printProducts";
 import { EnteLogo } from "ente-base/components/EnteLogo";
 import type { CSSProperties } from "react";
 import LandingImportControls from "./LandingImportControls";
@@ -53,6 +56,8 @@ function LayoutPreview({ slots }: { slots: SlotPosition[] }) {
 }
 
 export default function LandingContent() {
+    const currency = useCurrency();
+    const price = `${currencySymbol[currency]}${PRINT_BINDING_PRICES.Layflat}`;
     return (
         <>
             <nav className="on-green">
@@ -109,7 +114,8 @@ export default function LandingContent() {
                         />
                         <p className="colophon hcta">
                             <span className="hprice">
-                                $99<small>free shipping!</small>
+                                {price}
+                                <small>free shipping!</small>
                             </span>
                         </p>
                         <a
@@ -673,7 +679,8 @@ export default function LandingContent() {
                         <div className="odet">
                             <h3>Layflat photobook</h3>
                             <p className="price">
-                                $99<small>free shipping!</small>
+                                {price}
+                                <small>free shipping!</small>
                             </p>
                             <ul>
                                 <li>8.3 × 8.3” (210 × 210 mm)</li>
@@ -739,9 +746,9 @@ export default function LandingContent() {
                                         How much does a photobook cost?
                                     </summary>
                                     <p>
-                                        $99 USD, with free standard shipping.
-                                        Customs duties and import taxes, if any,
-                                        aren’t included.
+                                        {price} {currency}, with free standard
+                                        shipping. Customs duties and import
+                                        taxes, if any, aren’t included.
                                     </p>
                                 </details>
                                 <details name="faq">

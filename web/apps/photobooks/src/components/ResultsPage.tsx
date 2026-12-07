@@ -1,4 +1,5 @@
 import { useBook } from "@/context/book";
+import { useCurrency } from "@/context/currency";
 import { usePhotoImport } from "@/hooks/usePhotoImport";
 import { useSpineTitlePrompt } from "@/hooks/useSpineTitlePrompt";
 import { useSpreads } from "@/hooks/useSpreads";
@@ -101,6 +102,7 @@ function ResultsPage({
         "setDeliveryDestination",
     );
     const viewerRef = useRef<BookViewerHandle>(null);
+    const currency = useCurrency();
     const previewContainerRef = useRef<HTMLElement>(null);
     const [spreadIndex, setSpreadIndex] = useState(0);
     const [desktopEditingOpen, setDesktopEditingOpen] = useState(false);
@@ -326,7 +328,7 @@ function ResultsPage({
             }
             setCheckoutProgress({ stage: "opening" });
             window.location.assign(
-                await createCheckout(attempt.uploaded, destination),
+                await createCheckout(attempt.uploaded, destination, currency),
             );
         } catch (error) {
             if (error instanceof UploadSessionExpiredError)

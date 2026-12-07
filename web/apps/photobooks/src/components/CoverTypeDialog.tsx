@@ -1,3 +1,5 @@
+import { useCurrency } from "@/context/currency";
+import { currencySymbol } from "@/lib/pricing";
 import {
     getPrintBindingLabel,
     PRINT_BINDING_PRICES,
@@ -35,6 +37,7 @@ export default function CoverTypeDialog({
     onClose: () => void;
 }) {
     const [cover, setCover] = useState<PrintBinding>();
+    const currency = useCurrency();
     return (
         <Dialog
             open
@@ -119,7 +122,8 @@ export default function CoverTypeDialog({
                                             fontVariantNumeric: "tabular-nums",
                                         }}
                                     >
-                                        ${PRINT_BINDING_PRICES[option]}
+                                        {currencySymbol[currency]}
+                                        {PRINT_BINDING_PRICES[option]}
                                     </Box>
                                 </Box>
                             }
