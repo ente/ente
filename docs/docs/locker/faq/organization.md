@@ -121,9 +121,13 @@ Search currently looks through all your items. To view only items in a specific 
 
 ### What does search look for? {#locker-search-scope}
 
-Search matches item and collection names, note text, usernames, locations, and contact details. It skips password fields and the contents of uploaded files. Search matches partial words and ignores case.
+Search matches against:
 
-Learn more about [Search](/locker/features/organization/search#what-is-searched).
+- Item titles and names
+- Collection names
+- Note text, usernames, locations, and contact details
+
+Search is case-insensitive and finds partial matches. Use descriptive titles to make items easier to find.
 
 ### Why are my results not what I expected? {#locker-search-results}
 
