@@ -16,9 +16,10 @@ import "../globals.css";
 
 const description =
     "Turn your favorite moments into a layflat photobook. Add your photos, customize the pages, and have it delivered to your door.";
-const canonicalURL = "https://photobook.ente.com/";
+const canonicalURL = "https://photobooks.ente.com/";
 const previewImage = `${canonicalURL}images/photobook-preview.png`;
-const previewImageAlt = "Ente Photobook: Your favorite moments, in a photobook";
+const previewImageAlt =
+    "Ente Photobooks: Your favorite moments, in a photobook";
 
 export default function App({ Component, pageProps }: AppProps) {
     useSetupLogs({ disableDiskLogs: true });

@@ -1,4 +1,4 @@
-name: "Deploy (Photobook)"
+name: "Deploy (Photobooks)"
 
 on:
     workflow_dispatch:
@@ -10,7 +10,7 @@ jobs:
     deploy:
         uses: ./.github/workflows/deploy-web-apps.yml
         with:
-            apps: photobook
+            apps: photobooks
         secrets:
             CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
             CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

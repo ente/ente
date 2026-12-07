@@ -59,7 +59,7 @@ export default function LandingContent() {
                 <div className="wrap">
                     <a className="brand" href="#">
                         <img src="/ente-branding.svg" alt="ente" />
-                        <span>photobook</span>
+                        <span>photobooks</span>
                     </a>
                 </div>
             </nav>
@@ -801,7 +801,7 @@ export default function LandingContent() {
                 >
                     <a className="brand closing-brand" href="#">
                         <img src="/ente-branding.svg" alt="ente" />
-                        <span>photobook</span>
+                        <span>photobooks</span>
                     </a>
                     <div className="wrap">
                         <h2 id="closing-cta-heading">

@@ -19,13 +19,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCollectionLinkAllowsConfiguredPhotobookOrigin(t *testing.T) {
-	previousOrigin := viper.Get("apps.photobook")
-	t.Cleanup(func() { viper.Set("apps.photobook", previousOrigin) })
+func TestCollectionLinkAllowsConfiguredPhotobooksOrigin(t *testing.T) {
+	previousOrigin := viper.Get("apps.photobooks")
+	t.Cleanup(func() { viper.Set("apps.photobooks", previousOrigin) })
 
-	for _, origin := range []string{"https://photobook.ente.com", "https://photobook.example.org"} {
+	for _, origin := range []string{"https://photobooks.ente.com", "https://photobooks.example.org"} {
 		t.Run(origin, func(t *testing.T) {
-			viper.Set("apps.photobook", origin)
+			viper.Set("apps.photobooks", origin)
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
 			c.Request = httptest.NewRequest(http.MethodGet, "/public-collection/info", nil)
 			c.Request.Header.Set("Origin", origin)
