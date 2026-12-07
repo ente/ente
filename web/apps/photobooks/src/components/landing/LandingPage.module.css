@@ -2199,11 +2199,14 @@
     background: #fff;
 }
 .landing :global(:is(.pricing-book-pages))::before {
-    background: repeating-linear-gradient(
-        180deg,
-        #faf8f2 0 3px,
-        #e1ddd3 3px 4px
-    );
+    background:
+        linear-gradient(
+            180deg,
+            rgba(40, 35, 25, 0.3),
+            rgba(40, 35, 25, 0.12) 45%,
+            rgba(40, 35, 25, 0.18)
+        ),
+        repeating-linear-gradient(180deg, #faf8f2 0 3px, #e1ddd3 3px 4px);
 }
 .landing :global(:is(.pricing-book-pages))::after {
     content: "";
@@ -2214,11 +2217,14 @@
     height: 100%;
     transform-origin: 0 50%;
     transform: rotateY(90deg);
-    background: repeating-linear-gradient(
-        90deg,
-        #faf8f2 0 3px,
-        #e1ddd3 3px 4px
-    );
+    background:
+        linear-gradient(
+            90deg,
+            rgba(40, 35, 25, 0.23),
+            rgba(40, 35, 25, 0.07) 45%,
+            rgba(40, 35, 25, 0.12)
+        ),
+        repeating-linear-gradient(90deg, #faf8f2 0 3px, #e1ddd3 3px 4px);
 }
 .landing :global(:is(.pricing-book-front img)) {
     width: 100%;
@@ -2235,10 +2241,10 @@
     background:
         linear-gradient(
             90deg,
-            rgba(255, 255, 255, 0.12),
+            rgba(255, 255, 255, 0.06),
             transparent 2.8%,
-            rgba(0, 0, 0, 0.1) 3.6%,
-            rgba(255, 255, 255, 0.14) 4.2%,
+            rgba(0, 0, 0, 0.05) 3.6%,
+            rgba(255, 255, 255, 0.07) 4.2%,
             transparent 5%
         ),
         linear-gradient(145deg, rgba(255, 255, 255, 0.06), transparent 50%);
