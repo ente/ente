@@ -1,5 +1,3 @@
-// Synthetic WebAuthn messages exercise the real verifier in enrollment tests.
-// The fixed scalar below is a public test value, never a real credential.
 package api
 
 import (
@@ -45,8 +43,6 @@ func passkeyTestAuthData(rpID string, flags byte) []byte {
 	return append(b, flags, 0, 0, 0, 1)
 }
 
-// passkeyTestRegistration uses attestation=none, a well-formed ES256 COSE public key,
-// and caller-specified challenge/RP/origin/UP+UV flags. No verifier is replaced.
 func passkeyTestRegistration(challenge string, id []byte, origin, rpID string, flags byte) (*http.Request, error) {
 	k := passkeyTestKey()
 	pub, err := cbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: k.X.FillBytes(make([]byte, 32)), -3: k.Y.FillBytes(make([]byte, 32))})

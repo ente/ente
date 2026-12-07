@@ -36,7 +36,6 @@ internal class MediaStoreUriResolver(
                 MediaStore.Files.FileColumns._ID,
                 MediaStore.Files.FileColumns.MEDIA_TYPE,
             )
-            // Chunk below SQLite's 999 bind-variable limit and avoid DATA/FUSE checks.
             for (chunk in numericIds.chunked(QUERY_CHUNK_SIZE)) {
                 val placeholders = chunk.joinToString(",") { "?" }
                 val selection = "${MediaStore.Files.FileColumns._ID} IN ($placeholders)"

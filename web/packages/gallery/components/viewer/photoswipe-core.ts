@@ -358,7 +358,6 @@ export class FileViewerPhotoSwipe<
                 if (offset == 1) _currentAnnotatedFile = undefined;
             });
 
-            // PhotoSwipe still needs change to refresh the counter and arrows.
             shouldUpdateVideoOnChange = pswp.currSlide != previousSlide;
         });
 

@@ -16,7 +16,6 @@ bool isDeviceStorageFullError(Object error) {
   }
   if (error is FileSystemException) {
     final code = error.osError?.errorCode;
-    // ENOSPC / EDQUOT / Windows ERROR_DISK_FULL.
     if (Platform.isWindows) {
       return code == 112;
     }

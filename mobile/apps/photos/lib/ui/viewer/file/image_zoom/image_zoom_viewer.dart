@@ -101,7 +101,6 @@ class ImageZoomViewer extends StatefulWidget {
   final ImageProvider? imageProvider;
   final ImageZoomController? controller;
   final Size? imageSizeHint;
-  // Use the original dimensions for zoom stops across preview and detail frames.
   final Size? sourceImageSize;
   final Object? heroTag;
   final Decoration? backgroundDecoration;

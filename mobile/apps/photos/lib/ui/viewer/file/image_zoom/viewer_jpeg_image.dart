@@ -114,7 +114,6 @@ class ViewerJpegImage extends ImageProvider<ViewerJpegImage> {
   int get hashCode => Object.hash(file.path, width, height);
 }
 
-// A cache hit reuses the stream without reading the original's header again.
 class _ViewerJpegStream extends MultiFrameImageStreamCompleter {
   late Size sourceSize;
 

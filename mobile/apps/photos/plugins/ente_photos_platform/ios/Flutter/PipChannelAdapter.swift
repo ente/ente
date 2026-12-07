@@ -33,7 +33,6 @@ final class PipChannelAdapter: NSObject {
     private let channel: FlutterMethodChannel
     private let player: AVPlayer = {
         let player = AVPlayer()
-        // A locked phone hides the PiP window; keep playing anyway.
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         return player
     }()
@@ -269,10 +268,8 @@ final class PipChannelAdapter: NSObject {
     private func load(_ playback: Playback) {
         player.replaceCurrentItem(with: playback.item)
         player.isMuted = playback.muted
-        // A background app can't restart a paused loop while the phone is locked.
         player.actionAtItemEnd = playback.loop ? .none : .pause
         if #available(iOS 16.0, *) {
-            // Used by the PiP window's play button.
             player.defaultRate = playback.speed
         }
     }
@@ -311,7 +308,6 @@ final class PipChannelAdapter: NSObject {
         channel.invokeMethod("held", arguments: ["paths": Array(paths)])
     }
 
-    // PiP requires a window-attached layer, kept behind Flutter until restore.
     private func preparePipController() -> AVPictureInPictureController? {
         if let pipController, playerView?.window != nil {
             return pipController
@@ -356,7 +352,6 @@ final class PipChannelAdapter: NSObject {
         }
     }
 
-    // iOS can animate toward a rejected restore. Shrink the layer to protect the lock screen.
     private func collapsePlayerView() {
         guard let playerView, let window = playerView.window else { return }
         playerView.frame = CGRect(x: window.bounds.midX, y: window.bounds.midY, width: 1, height: 1)
@@ -456,7 +451,6 @@ extension PipChannelAdapter: AVPictureInPictureControllerDelegate {
             return
         }
         guard !isHandingBack else { return }
-        // A stop from the previous restore must preserve a new start.
         if wasRestoring && pendingStart != nil { return }
         endPendingStart(code: "CLOSED")
         tearDown()
@@ -508,7 +502,6 @@ private final class PlayerView: UIView {
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
 }
 
-// AVPlayer needs custom URLs for the local playlist and its inline keys.
 private final class HLSStreamLoader: NSObject, AVAssetResourceLoaderDelegate {
     private static let playlistScheme = "ente-pip-playlist"
     private static let keyScheme = "ente-pip-key"
