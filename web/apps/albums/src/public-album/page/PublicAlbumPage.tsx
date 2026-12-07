@@ -877,11 +877,6 @@ export default function PublicAlbumPage() {
             {layout === "trip" ? (
                 <LazyTripLayout
                     files={publicFiles}
-                    pendingFiles={pendingFiles}
-                    onRemovePendingFile={handleRemovePendingFile}
-                    moderated={
-                        !!publicCollection?.publicURLs[0]?.requireApproval
-                    }
                     collection={publicCollection}
                     onAddPhotos={onAddPhotos}
                     enableDownload={downloadEnabled}

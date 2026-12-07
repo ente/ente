@@ -1,5 +1,4 @@
 import { Box, Skeleton, styled, Typography } from "@mui/material";
-import { ModeratedAlbumShield } from "ente-base/components/ModeratedAlbumShield";
 import { AlbumDescription } from "ente-new/photos/components/gallery/ListHeader";
 import { memo } from "react";
 import type { JourneyPoint } from "./types";
@@ -9,17 +8,10 @@ interface MobileCoverProps {
     albumTitle?: string;
     albumDescription?: string;
     coverImageUrl?: string | null;
-    moderated?: boolean;
 }
 
 export const MobileCover = memo<MobileCoverProps>(
-    ({
-        journeyData,
-        albumTitle,
-        albumDescription,
-        coverImageUrl,
-        moderated,
-    }) => {
+    ({ journeyData, albumTitle, albumDescription, coverImageUrl }) => {
         const sortedData = [...journeyData].sort(
             (a, b) => a.timestamp - b.timestamp,
         );
@@ -73,10 +65,7 @@ export const MobileCover = memo<MobileCoverProps>(
                 <ContentContainer>
                     {coverImageUrl ? (
                         <>
-                            <Box sx={{ display: "flex", alignItems: "center" }}>
-                                <TripTitle>{albumTitle || "Trip"}</TripTitle>
-                                {moderated && <ModeratedAlbumShield />}
-                            </Box>
+                            <TripTitle>{albumTitle || "Trip"}</TripTitle>
                             <TripSubtitle
                                 sx={{ pb: albumDescription ? 0 : undefined }}
                             >

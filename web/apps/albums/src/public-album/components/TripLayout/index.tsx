@@ -13,13 +13,12 @@ import type { PublicAlbumsCredentials } from "ente-base/http";
 import { useSaveGroupsActions } from "ente-gallery/components/utils/save-groups";
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { MobileCover } from "./MobileCover";
 import { MobileNavBar } from "./MobileNavBar";
 import { MobileTimelineLocation } from "./MobileTimelineLocation";
 import { MobileTripStarted } from "./MobileTripStarted";
-import { PendingUploadsButton } from "./PendingUploadsButton";
 import { TimelineBaseLine } from "./TimelineBaseLine";
 import { TimelineLocation } from "./TimelineLocation";
 import { TimelineProgressLine } from "./TimelineProgressLine";
@@ -37,8 +36,6 @@ import type { PositionInfo } from "./utils/scroll-utils";
 
 export interface TripLayoutProps {
     files: EnteFile[];
-    pendingFiles?: EnteFile[];
-    onRemovePendingFile?: (fileID: number) => Promise<void>;
     collection?: Collection;
     albumTitle?: string;
     enableDownload?: boolean;
@@ -49,13 +46,10 @@ export interface TripLayoutProps {
     credentials?: React.RefObject<PublicAlbumsCredentials | undefined>;
     enableComment?: boolean;
     enableJoin?: boolean;
-    moderated?: boolean;
 }
 
 export const TripLayout: React.FC<TripLayoutProps> = ({
     files,
-    pendingFiles,
-    onRemovePendingFile,
     collection,
     albumTitle,
     enableDownload,
@@ -66,7 +60,6 @@ export const TripLayout: React.FC<TripLayoutProps> = ({
     credentials,
     enableComment = true,
     enableJoin = false,
-    moderated,
 }) => {
     const collectionTitle = collection?.name || albumTitle || "Trip";
     const albumDescription = collection?.pubMagicMetadata?.data.caption?.trim();
@@ -98,23 +91,6 @@ export const TripLayout: React.FC<TripLayoutProps> = ({
         handleOpenFileViewer,
         handleCloseFileViewer,
     } = useFileViewer({ files, onSetOpenFileViewer });
-
-    const [openPendingViewer, setOpenPendingViewer] = useState(false);
-    const pendingFileIDs = useMemo(
-        () => new Set((pendingFiles ?? []).map((file) => file.id)),
-        [pendingFiles],
-    );
-    const hasPendingFiles = pendingFileIDs.size > 0;
-
-    const handleOpenPendingViewer = useCallback(() => {
-        setOpenPendingViewer(true);
-        onSetOpenFileViewer?.(true);
-    }, [onSetOpenFileViewer]);
-
-    const handleClosePendingViewer = useCallback(() => {
-        setOpenPendingViewer(false);
-        onSetOpenFileViewer?.(false);
-    }, [onSetOpenFileViewer]);
 
     const { handleJoinAlbum } = useJoinAlbum({
         publicCollection: collection,
@@ -348,15 +324,7 @@ export const TripLayout: React.FC<TripLayoutProps> = ({
 
     return (
         <TripLayoutContainer>
-            {!openFileViewer && !openPendingViewer && hasPendingFiles && (
-                <PendingUploadsButton
-                    count={pendingFileIDs.size}
-                    isMobile={isMobileOrTablet}
-                    onClick={handleOpenPendingViewer}
-                />
-            )}
             {!openFileViewer &&
-                !openPendingViewer &&
                 (isMobileOrTablet ? (
                     <MobileNavBar
                         onAddPhotos={onAddPhotos}
@@ -400,7 +368,6 @@ export const TripLayout: React.FC<TripLayoutProps> = ({
                                     albumTitle={collectionTitle}
                                     albumDescription={albumDescription}
                                     coverImageUrl={coverImageUrl}
-                                    moderated={moderated}
                                 />
                             </MobileCoverOverlay>
                         )}
@@ -502,7 +469,6 @@ export const TripLayout: React.FC<TripLayoutProps> = ({
                                         albumTitle={collectionTitle}
                                         albumDescription={albumDescription}
                                         coverImageUrl={coverImageUrl}
-                                        moderated={moderated}
                                     />
 
                                     {isLoadingLocations ? (
@@ -602,22 +568,6 @@ export const TripLayout: React.FC<TripLayoutProps> = ({
                     onJoinAlbum={handleJoinAlbum}
                     enableComment={enableComment}
                     enableJoin={enableJoin}
-                />
-            )}
-
-            {openPendingViewer && hasPendingFiles && (
-                <LazyFileViewer
-                    open={openPendingViewer}
-                    onClose={handleClosePendingViewer}
-                    initialIndex={0}
-                    files={pendingFiles!}
-                    disableDownload
-                    pendingFileIDs={pendingFileIDs}
-                    onRemovePendingFile={onRemovePendingFile}
-                    publicAlbumsCredentials={credentials?.current}
-                    collectionKey={collectionKey}
-                    enableComment={false}
-                    enableJoin={false}
                 />
             )}
 
