@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/ente/cache"
@@ -60,7 +61,7 @@ func TestGetDetailsV2ReferralStorageCap(t *testing.T) {
 		adminID, addon, 2*(ente.FreePlanStorage+addon))
 	require.NoError(t, err)
 	check(memberID, ente.FreePlanStorage, 0)
-	_, err = db.Exec(`UPDATE subscriptions SET expiry_time = 0 WHERE user_id = $1`, memberID)
+	_, err = db.Exec(`UPDATE subscriptions SET expiry_time = 0, payment_provider = $2 WHERE user_id = $1`, memberID, ente.AppStore)
 	require.NoError(t, err)
 	check(memberID, 0, 0)
 
@@ -68,6 +69,9 @@ func TestGetDetailsV2ReferralStorageCap(t *testing.T) {
 	_, err = familyRepo.AddMemberInvite(t.Context(), adminID, memberID, "invite", nil)
 	require.NoError(t, err)
 	require.NoError(t, familyRepo.AcceptInvite(t.Context(), adminID, memberID, "invite"))
+	check(memberID, ente.FreePlanStorage+addon, ente.FreePlanStorage+2*addon)
+	_, err = db.Exec(`UPDATE subscriptions SET expiry_time = $2 WHERE user_id = $1`, adminID, time.Now().AddDate(0, 0, -7).UnixMicro())
+	require.NoError(t, err)
 	check(memberID, ente.FreePlanStorage+addon, ente.FreePlanStorage+2*addon)
 	_, err = db.Exec(`UPDATE subscriptions SET expiry_time = 0 WHERE user_id = $1`, adminID)
 	require.NoError(t, err)
