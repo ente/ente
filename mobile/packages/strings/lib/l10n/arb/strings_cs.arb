@@ -1578,7 +1578,6 @@
       }
     }
   },
-  "loadMessage3": "Vaše data uchováváme ve 3 kopiích, z nichž jedna je uložena v podzemním protiatomovém krytu",
   "loadMessage4": "Všechny naše aplikace jsou open source",
   "loadMessage5": "Náš zdrojový kód a kryptografie byly podrobeny externímu auditu",
   "loadMessage6": "Můžete sdílet odkazy na svá alba se svými blízkými",
@@ -1919,7 +1918,6 @@
   "offlineFacesBannerSubtitle": "Zaregistrujte se, abyste mohli označovat lidi a snadno je později najít.",
   "offlineFacesBannerTitle": "Chcete tyto tváře uložit?",
   "offlineHomeSignupBannerAction": "Zálohovat nyní",
-  "offlineHomeSignupBannerDescription": "Šifrované zálohy na 3 místech, aby byly Vaše vzpomínky v bezpečí.",
   "offlineHomeSignupBannerTitle": "Chraňte si své vzpomínky navždy",
   "offlineModeWarning": "Rozhodli jste se pokračovat bez zálohování. Provádějte prosím manuální zálohy a ujistěte se, že Vaše kódy jsou v bezpečí.",
   "offlineNameFaceBannerSubtitle": "Zaregistrujte se, abyste je mohli označit a později snadno najít jejich fotografie.",

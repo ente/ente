@@ -1457,7 +1457,6 @@
       }
     }
   },
-  "loadMessage3": "Laikome 3 jūsų duomenų kopijas, vieną iš jų – požeminėje priešgaisrinėje slėptuvėje.",
   "loadMessage4": "Visos mūsų programos yra atvirojo kodo.",
   "loadMessage5": "Mūsų šaltinio kodas ir kriptografija buvo išoriškai audituoti.",
   "loadMessage6": "Galite bendrinti savo albumų nuorodas su artimaisiais.",
@@ -1792,7 +1791,6 @@
   "offlineFacesBannerSubtitle": "Užsiregistruokite, kad pažymėtumėte asmenis ir vėliau juos lengvai rastumėte.",
   "offlineFacesBannerTitle": "Norite išsaugoti šiuos veidus?",
   "offlineHomeSignupBannerAction": "Kurti atsarginę kopiją dabar",
-  "offlineHomeSignupBannerDescription": "Užšifruotos atsarginės kopijos tarp 3 vietų, kad jūsų prisiminimai būtų saugūs.",
   "offlineHomeSignupBannerTitle": "Apsaugokite savo prisiminimus amžinai",
   "offlineKeyUnavailableMessage": "„Ente Auth“ negali pasiekti raktą jūsų neprisijungimo kodams.",
   "offlineModeWarning": "Pasirinkote tęsti be atsarginių kopijų. Kad įsitikintumėte, jog jūsų kodai yra saugūs, pasidarykite atsargines kopijas rankiniu būdu.",

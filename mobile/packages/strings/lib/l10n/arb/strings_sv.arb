@@ -2439,7 +2439,6 @@
       }
     }
   },
-  "loadMessage3": "Vi behåller 3 kopior av dina data, varav en i ett underjordiskt skyddsrum.",
   "loadMessage4": "Alla våra appar är öppen källkod",
   "loadMessage5": "Vår källkod och kryptografi har granskats externt",
   "loadMessage6": "Du kan dela länkar till dina album med personer du tycker om",
@@ -2912,7 +2911,6 @@
   "offlineFacesBannerSubtitle": "Registrera dig för att märka personer och enkelt hitta deras foton senare.",
   "offlineFacesBannerTitle": "Vill du spara dessa ansikten?",
   "offlineHomeSignupBannerAction": "Säkerhetskopiera nu",
-  "offlineHomeSignupBannerDescription": "Krypterade säkerhetskopiar på 3 platser för att hålla dina minnen säkra.",
   "offlineHomeSignupBannerTitle": "Skydda dina minnen för evigt",
   "offlineKeyUnavailableMessage": "Ente Auth kan inte komma åt nyckeln till dina offlinekoder.",
   "offlineModeWarning": "Du har valt att fortsätta utan säkerhetskopior. Vänligen ta manuella säkerhetskopior för att se till att dina koder är säkra.",

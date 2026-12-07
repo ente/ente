@@ -1973,7 +1973,6 @@
       }
     }
   },
-  "loadMessage3": "Mantemos 3 cópias dos seus dados, uma em um abrigo subterrâneo",
   "loadMessage4": "Todos os nossos aplicativos são de código aberto",
   "loadMessage5": "Nosso código-fonte e criptografia foram auditadas externamente",
   "loadMessage6": "Você pode compartilhar links para seus álbuns com seus entes queridos",
@@ -2337,7 +2336,6 @@
   "offlineFacesBannerSubtitle": "Registre-se para marcar pessoas e encontrá-las facilmente depois.",
   "offlineFacesBannerTitle": "Deseja salvar estes rostos?",
   "offlineHomeSignupBannerAction": "Fazer backup agora",
-  "offlineHomeSignupBannerDescription": "Backups criptografados entre 3 locais para manter suas memórias a salvo.",
   "offlineHomeSignupBannerTitle": "Proteja suas memórias para sempre",
   "offlineModeWarning": "Você decidiu prosseguir sem cópias. Faça cópias manuais para garantir que seus códigos estejam seguros.",
   "offlineNameFaceBannerSubtitle": "Registre-se para marcá-las e encontrar suas fotos facilmente depois.",

@@ -2445,7 +2445,6 @@
       }
     }
   },
-  "loadMessage3": "Verilerinizin 3 kopyasını saklıyoruz, biri yer altı serpinti sığınağında",
   "loadMessage4": "Tüm uygulamalarımız açık kaynaktır",
   "loadMessage5": "Kaynak kodumuz ve şifrelememiz harici olarak denetlenmiştir",
   "loadMessage6": "Albümlerinizin bağlantılarını sevdiklerinizle paylaşabilirsiniz",
@@ -2921,7 +2920,6 @@
   "offlineFacesBannerSubtitle": "Kişileri etiketlemek ve daha sonra kolayca bulmak için kaydolun.",
   "offlineFacesBannerTitle": "Bu yüzleri kaydetmek ister misiniz?",
   "offlineHomeSignupBannerAction": "Şimdi yedekle",
-  "offlineHomeSignupBannerDescription": "Anılarınızı güvende tutmak için 3 farklı konumda şifreli yedekler.",
   "offlineHomeSignupBannerTitle": "Anılarınızı sonsuza kadar koruyun",
   "offlineKeyUnavailableMessage": "Ente Auth çevrimdışı kodlarınızın anahtarına erişemiyor.",
   "offlineModeWarning": "Yedekleme yapmadan devam etmeyi seçtiniz. Kodlarınızın güvende olduğundan emin olmak için lütfen manuel yedekleme yapın.",

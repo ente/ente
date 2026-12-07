@@ -122,13 +122,50 @@
   },
   "add": "اضافه کردن",
   "addANameAndPhoto": "اضافه کردن یک نام و عکس",
+  "addAnyway": "در هر حال اضافه شود",
   "addCode": "اضافه کردن کد",
+  "addedAMemoryTo": "خاطره به {albumName} اضافه شد",
+  "@addedAMemoryTo": {
+    "description": "Social notification action text shown after a person's name, for example 'John added a memory to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
+    "placeholders": {
+      "albumName": {
+        "type": "String"
+      }
+    }
+  },
   "addedBy": "اضافه شده، توسط {emailOrName}",
   "@addedBy": {
     "placeholders": {
       "emailOrName": {}
     }
   },
+  "addedNMemoriesTo": "{count} خاطره به {albumName} اضافه شد",
+  "@addedNMemoriesTo": {
+    "description": "Social notification action text shown after a person's name, for example 'John added 4 memories to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
+    "placeholders": {
+      "albumName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addedSuccessfullyTo": "با موفقیت به {albumName} اضافه شد",
+  "@addedSuccessfullyTo": {
+    "placeholders": {
+      "albumName": {}
+    }
+  },
+  "addedToQueue": "به صف افزوده شد",
+  "addEmail": "افزودن ایمیل",
+  "addFamilyMember": "اضافه کردن عضو خانواده",
+  "addFiles": "افزودن فایل",
+  "addFromDevice": "اضافه کردن از دیوایس",
+  "addingPhotos": "درحال افزودن عکس ها",
+  "addingToFavorites": "درحال افزودن به علاقه مندیها...",
+  "addItems": "افزودن آیتم",
+  "addLocation": "افزودن موقعیت مکانی",
   "addLocationButton": "اضافه کردن",
   "addMember": "افزودن عضو",
   "addMore": "افزودن بیشتر",
@@ -138,7 +175,12 @@
     "description": "Text to add a new item (location tag, album, caption etc)"
   },
   "addNewEmail": "افزودن ایمیل جدید",
+  "addOnPageSubtitle": "جزئیات افزونه",
   "addOns": "افزونه‌ها",
+  "addPage": "افزودن صفحه",
+  "@addPage": {
+    "description": "Button to capture another page in the document scanner"
+  },
   "addPerson": "اضافه کردن فرد",
   "@addPerson": {
     "description": "Title for the manual tagging flow where user selects a person to tag files with."
@@ -149,8 +191,14 @@
   "addTo": "افزودن به",
   "addToAlbum": "افزودن به آلبوم",
   "addToCollection": "افزودن به مجموعه",
+  "addToCollections": "افزودن به مجموعه",
   "addToEnte": "افزودن به Ente",
   "addToHiddenAlbum": "افزودن به آلبوم پنهان",
+  "addToPerson": "افزودن به فرد",
+  "@addToPerson": {
+    "description": "Action label to add selected files to an existing person."
+  },
+  "addTrustedContact": "افزودن مخاطب مورد اعتماد",
   "advanced": "پیشرفته",
   "after1Year": "بعد از 1 سال",
   "albumLayout": "چینش آلبوم",

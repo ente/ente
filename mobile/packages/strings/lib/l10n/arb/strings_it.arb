@@ -2055,7 +2055,6 @@
       }
     }
   },
-  "loadMessage3": "Teniamo 3 copie dei tuoi dati, uno in un rifugio sotterraneo antiatomico",
   "loadMessage4": "Tutte le nostre app sono open source",
   "loadMessage5": "Il nostro codice sorgente e la crittografia hanno ricevuto audit esterni",
   "loadMessage6": "Puoi condividere i link ai tuoi album con i tuoi cari",
@@ -2423,7 +2422,6 @@
   "offlineFacesBannerSubtitle": "Iscriviti per etichettare le persone e facilmente trovarle più tardi.",
   "offlineFacesBannerTitle": "Vuoi salvare questi volti?",
   "offlineHomeSignupBannerAction": "Esegui backup ora",
-  "offlineHomeSignupBannerDescription": "Backup crittografati in 3 posizioni per proteggere i tuoi ricordi.",
   "offlineHomeSignupBannerTitle": "Proteggi i tuoi ricordi per sempre",
   "offlineModeWarning": "Hai scelto di procedere senza backup. Si prega di eseguire backup manuali per assicurarsi che i codici siano al sicuro.",
   "offlineNameFaceBannerSubtitle": "Iscriviti per etichettarli e trovare facilmente le loro foto più tardi.",

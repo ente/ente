@@ -2110,7 +2110,6 @@
       }
     }
   },
-  "loadMessage3": "Nous conservons 3 copies de vos données, l'une dans un abri anti-atomique",
   "loadMessage4": "Toutes nos applications sont open source",
   "loadMessage5": "Notre code source et notre cryptographie ont été audités en externe",
   "loadMessage6": "Vous pouvez partager des liens vers vos albums avec vos proches",
@@ -2497,7 +2496,6 @@
   "offlineFacesBannerSubtitle": "Inscrivez-vous pour taguer des gens et les retrouver facilement plus tard.",
   "offlineFacesBannerTitle": "Vous voulez sauvegarder ces visages ?",
   "offlineHomeSignupBannerAction": "Sauvegarder maintenant",
-  "offlineHomeSignupBannerDescription": "Sauvegardes chiffrées et stockées dans 3 endroits pour garder vos souvenirs en sécurité.",
   "offlineHomeSignupBannerTitle": "Protégez vos souvenirs pour toujours",
   "offlineModeWarning": "Vous avez choisi de procéder sans sauvegarde. Veuillez prendre des sauvegardes manuelles pour vous assurer que vos codes sont sûrs.",
   "offlineNameFaceBannerSubtitle": "Inscrivez-vous pour les taguer et retrouvez facilement leurs photos plus tard.",

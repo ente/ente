@@ -482,6 +482,7 @@
   "autoUploadFromThisDeviceFolder": "Pujada automàtica des d'aquesta carpeta del dispositiu",
   "autumnColors": "Esplendor de tardor",
   "babySmiles": "Somriures de nadó",
+  "backedUp": "Amb còpia de seguretat",
   "backedUpAutomatically": "Còpia de seguretat automàtica",
   "backedUpFolders": "Carpetes amb còpia de seguretat",
   "background": "Fons",
@@ -883,6 +884,7 @@
       }
     }
   },
+  "couldNotStartPictureInPicture": "No s'ha pogut iniciar el mode d'imatge sobre imatge",
   "couldNotUpdateSubscription": "No s'ha pogut actualitzar la subscripció",
   "count": "Recompte",
   "cozyCafes": "Racons de cafeteria acollidors",
@@ -976,6 +978,63 @@
   "deleteAlbum": "Esborra àlbum",
   "deleteAlbumDialog": "Esborrar també les fotos (i vídeos) presents en aquest àlbum de <bold>tots</bold> els altres àlbums dels quals formen part?",
   "deleteAlbumQuestion": "Voleu esborrar aquest àlbum?",
+  "requireApproval": "Requereix aprovació",
+  "requireApprovalDescription": "El propietari i els administradors de l'àlbum revisen les pujades fetes amb l'enllaç públic",
+  "turnOffApprovalQuestion": "Voleu desactivar l'aprovació?",
+  "turnOffApprovalWarning": "Les pujades noves apareixeran immediatament. Les pujades que encara estan pendents de revisió continuaran ocultes fins que torneu a activar l'aprovació.",
+  "turnOffApproval": "Desactiva l'aprovació",
+  "reviewUploads": "Revisa les pujades",
+  "approve": "Aprova",
+  "reject": "Rebutja",
+  "refreshUploads": "Actualitza les pujades",
+  "noPhotosToReview": "No hi ha cap foto per revisar",
+  "newUploadsAppearHere": "Les pujades noves apareixeran aquí.",
+  "backToAlbum": "Torna a l'àlbum",
+  "reviewChoices": "Revisa les decisions",
+  "photosApproved": "Fotos aprovades",
+  "photosRejected": "Fotos rebutjades",
+  "photosReviewed": "Fotos revisades",
+  "continueReview": "Continua la revisió",
+  "approvePhotosQuestion": "Voleu aprovar {count, plural, one{1 foto} other{{count} fotos}}?",
+  "approvePhotos": "Aprova {count, plural, one{1 foto} other{{count} fotos}}",
+  "rejectPhotosQuestion": "Voleu rebutjar {count, plural, one{1 foto} other{{count} fotos}}?",
+  "rejectPhotos": "Rebutja {count, plural, one{1 foto} other{{count} fotos}}",
+  "finishThisReview": "Voleu acabar aquesta revisió?",
+  "reviewChoiceCounts": "{approveCount} per aprovar, {rejectCount} per rebutjar",
+  "@reviewChoiceCounts": {
+    "placeholders": {
+      "approveCount": {
+        "type": "int"
+      },
+      "rejectCount": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewCompletedCounts": "Aprovades: {approveCount} · Rebutjades: {rejectCount}",
+  "@reviewCompletedCounts": {
+    "placeholders": {
+      "approveCount": {
+        "type": "int"
+      },
+      "rejectCount": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewOwnerTrashRecovery": "Podeu restaurar-les des de la paperera de l'aplicació.",
+  "reviewAdminTrashRecovery": "El propietari pot restaurar-les des de la paperera de l'aplicació.",
+  "reviewApprovalVisibility": "{count, plural, one{1 foto serà visible} other{{count} fotos seran visibles}} per a tothom que tingui accés a {albumName}.",
+  "@reviewApprovalVisibility": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "albumName": {
+        "type": "String"
+      }
+    }
+  },
   "deleteAlbumsDialogBody": "Això esborrarà tots els àlbums buits. Això és útil quan vols reduir el desordre a la teva llista d'àlbums.",
   "deleteAll": "Esborra tot",
   "deleteCodeAuthMessage": "Autentica't per esborrar el codi",
@@ -1434,6 +1493,7 @@
   },
   "enterAlbumName": "Introdueix nom de l'àlbum",
   "enterAnEmailAddress": "Introduïu una adreça de correu electrònic",
+  "enterAnIssuerOrAccount": "Introduïu un emissor o un compte",
   "enterAppLockPassword": "Introduïu la contrasenya del bloqueig de l'aplicació",
   "@enterAppLockPassword": {
     "description": "Enter App lock password prompt for lock screen"
@@ -1442,6 +1502,7 @@
   "@enterAppLockPin": {
     "description": "Enter App lock PIN prompt for lock screen"
   },
+  "enterASecretKey": "Introduïu una clau secreta",
   "enterAValidEmailAddress": "Introduïu una adreça de correu electrònic vàlida",
   "enterCode": "Introdueix el codi",
   "enterCodeDescription": "Introdueix el codi proporcionat pel teu amic per reclamar emmagatzematge gratuït per a tots dos",
@@ -1611,6 +1672,7 @@
     "description": "Fallback message when the Memory Lane cannot be displayed yet"
   },
   "faceThumbnailGenerationFailed": "No s'han pogut generar miniatures de cares",
+  "failed": "Amb errors",
   "failedToApplyCode": "No s'ha pogut aplicar el codi",
   "failedToCancel": "No s'ha pogut cancel·lar",
   "failedToDecrypt2FASExport": "No s'ha pogut desxifrar l'exportació 2FAS",
@@ -2174,6 +2236,7 @@
   "invalidQRCode": "Codi QR no vàlid",
   "invalidRecoveryKey": "La clau de recuperació que heu introduït no és vàlida. Assegureu-vos que conté 24 paraules i reviseu l'ortografia de cadascuna.\n\nSi heu introduït un codi de recuperació antic, assegureu-vos que té 64 caràcters i reviseu-los tots.",
   "invalidReferralCode": "Codi invàlid",
+  "invalidSecretKey": "Clau secreta no vàlida",
   "invite": "Convida",
   "inviteLimitReached": "Heu afegit 5 invitacions. Elimineu-ne una per afegir-ne una altra",
   "inviteMembers": "Convida membres",
@@ -2513,7 +2576,7 @@
       }
     }
   },
-  "loadMessage3": "Guardem 3 còpies de les teves dades, una en un refugi nuclear subterrani",
+  "loadMessage3": "Conservem 2 còpies de les vostres dades, en 2 països diferents",
   "loadMessage4": "Totes les nostres aplicacions són de codi obert",
   "loadMessage5": "El nostre codi font i criptografia han estat auditats externament",
   "loadMessage6": "Pots compartir enllaços als teus àlbums amb els teus éssers estimats",
@@ -2989,7 +3052,7 @@
   "offlineFacesBannerSubtitle": "Registreu-vos per etiquetar persones i trobar-les fàcilment més endavant.",
   "offlineFacesBannerTitle": "Voleu desar aquestes cares?",
   "offlineHomeSignupBannerAction": "Fes una còpia de seguretat ara",
-  "offlineHomeSignupBannerDescription": "Còpies de seguretat xifrades en 3 ubicacions per mantenir els vostres records segurs.",
+  "offlineHomeSignupBannerDescription": "Còpies de seguretat xifrades en 2 ubicacions per mantenir els vostres records segurs.",
   "offlineHomeSignupBannerTitle": "Protegiu els vostres records per sempre",
   "offlineKeyUnavailableMessage": "Ente Auth no pot accedir a la clau dels vostres codis fora de línia.",
   "offlineModeWarning": "Has triat procedir sense còpies de seguretat. Realitza còpies manuals per garantir la seguretat dels teus codis.",
@@ -3229,6 +3292,7 @@
   "physicalRecordsDescription": "Deseu la ubicació d'objectes del món real.",
   "pickCenterPoint": "Tria punt central",
   "picnicDays": "Records de pícnic",
+  "pictureInPicture": "Imatge sobre imatge",
   "pin": "Fixa",
   "pinLock": "Bloqueig amb PIN",
   "@pinLock": {
@@ -4788,6 +4852,14 @@
       "year": {}
     }
   },
+  "tripLocationPair": "{firstLocation} & {secondLocation}",
+  "@tripLocationPair": {
+    "description": "Two place names joined for a trip memory title, used as the location in 'Trip to {location}'",
+    "placeholders": {
+      "firstLocation": {},
+      "secondLocation": {}
+    }
+  },
   "tripToLocation": "Viatge a {location}",
   "@tripToLocation": {
     "placeholders": {
@@ -5250,6 +5322,49 @@
   "youveNoDuplicateCodesThatCanBeCleared": "No tens cap codi duplicat que es pugui esborrar",
   "youveNoDuplicateFilesThatCanBeCleared": "No tens cap fitxer duplicat que es pugui netejar",
   "youveNoFilesInThisAlbumThatCanBeDeleted": "No tens fitxers en aquest àlbum que es puguin esborrar",
+  "go": "Vés-hi",
+  "placesCount": "{count, plural, one{{count} lloc} other{{count} llocs}}",
+  "@placesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "countriesCount": "{count, plural, one{{count} país} other{{count} països}}",
+  "@countriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "nearestMapPlace": "Lloc més proper: {place} · {distance}",
+  "@nearestMapPlace": {
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Kochi"
+      },
+      "distance": {
+        "type": "String",
+        "example": "52 km"
+      }
+    }
+  },
+  "nearestPhotosAway": "Les fotos més properes són a {distance}",
+  "@nearestPhotosAway": {
+    "placeholders": {
+      "distance": {
+        "type": "String",
+        "example": "52 km"
+      }
+    }
+  },
+  "zoomIn": "Apropa",
+  "zoomOut": "Allunya",
   "zoomOutToSeePhotos": "Allunya per veure fotos",
   "backupPausedFreeUpDeviceStorage": "La còpia de seguretat està en pausa. Allibereu emmagatzematge en aquest dispositiu per reprendre-la.",
   "cameraPermissionRequired": "Cal accés a la càmera per fer fotos.",
