@@ -187,10 +187,8 @@ When the receiver has a `pqPublicKey`, the sender also encrypts the
 `collectionKey` with it, and an updated app on the receiver's side decrypts that
 copy with their `pqPrivateKey`.
 
-This is part of Ente's move to post-quantum encryption, which began with [the
-cast flow](https://ente.com/blog/first-steps-to-post-quantum/). Its steps and
-their dates are
-[in our help](https://ente.com/help/photos/faq/security-and-privacy#post-quantum).
+This is being rolled out in steps: see
+[where things stand](https://ente.com/help/photos/faq/security-and-privacy#post-quantum).
 
 ### Privacy
 

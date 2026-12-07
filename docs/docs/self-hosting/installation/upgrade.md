@@ -73,4 +73,4 @@ You can pull in the latest source code from Git and build a new cluster based on
 
 ## Post-quantum encryption
 
-Ente is moving to [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum) in steps. There is nothing to configure. Museum and the apps can be upgraded in any order, and use it once both are up to date. Upgrade the web apps you host along with Museum.
+Ente is moving to [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum) in steps. Keep Museum, the web apps you host and your other apps up to date, and everything keeps working through each step.

@@ -722,7 +722,7 @@ Learn more about [public link encryption](/photos/faq/security-and-privacy#publi
 
 The information required to decrypt an album is encrypted with the recipient's public key such that only they can decrypt them.
 
-You can read more about this in our [architecture documentation](https://ente.com/architecture#sharing). Sharing is one of the places that is moving to [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum).
+You can read more about this in our [architecture documentation](https://ente.com/architecture#sharing). We are upgrading this encryption to be [safe against quantum computers](/photos/faq/security-and-privacy#post-quantum).
 
 In case of sharable links, the key to decrypt the album is appended by the client as a [fragment to the URL](https://en.wikipedia.org/wiki/URI_fragment), and is never sent to our servers.
 
