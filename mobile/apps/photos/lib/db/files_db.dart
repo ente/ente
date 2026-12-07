@@ -1064,25 +1064,44 @@ class FilesDB with SqlDbBase {
     }
 
     final db = await instance.sqliteAsyncDB;
-    const batchSize = 10000;
-    int totalRemoved = 0;
-    final localIDsList = localIDs.toList();
-
-    for (int i = 0; i < localIDsList.length; i += batchSize) {
-      final endIndex = (i + batchSize > localIDsList.length)
-          ? localIDsList.length
-          : i + batchSize;
-      final batch = localIDsList.sublist(i, endIndex);
-      final placeholders = List.filled(batch.length, '?').join(',');
-
-      final result = await db.execute('''
+    final queuedRows = await db.getAll('''
       SELECT DISTINCT $columnLocalID
       FROM $filesTable
-      WHERE 
-      $columnOwnerID = $ownerID
-      AND $columnLocalID IN ($placeholders)
-      AND ($columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1)
-    ''', batch);
+      WHERE $columnLocalID IS NOT NULL
+        AND ($columnUploadedFileID IS NULL OR $columnUploadedFileID = -1)
+    ''');
+    final candidateLocalIDs = <String>[];
+    for (final row in queuedRows) {
+      final localID = row[columnLocalID] as String;
+      if (localIDs.contains(localID)) {
+        candidateLocalIDs.add(localID);
+      }
+    }
+    if (candidateLocalIDs.isEmpty) {
+      _logger.finest("No queued duplicates found for uploaded files");
+      return 0;
+    }
+
+    const batchSize = 500;
+    int totalRemoved = 0;
+
+    for (int i = 0; i < candidateLocalIDs.length; i += batchSize) {
+      final endIndex = (i + batchSize > candidateLocalIDs.length)
+          ? candidateLocalIDs.length
+          : i + batchSize;
+      final batch = candidateLocalIDs.sublist(i, endIndex);
+      final placeholders = List.filled(batch.length, '?').join(',');
+
+      final result = await db.getAll(
+        '''
+      SELECT DISTINCT $columnLocalID
+      FROM $filesTable
+      WHERE $columnOwnerID = ?
+        AND $columnLocalID IN ($placeholders)
+        AND ($columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1)
+    ''',
+        [ownerID, ...batch],
+      );
 
       if (result.isNotEmpty) {
         final alreadyUploadedLocalIDs = result

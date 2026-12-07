@@ -171,6 +171,7 @@ void registerPreparationTests({
         await fixture.folder('first', 1000, ['edge']);
         fixture.db.failCleanupOnce = failsAfterDelete;
         await fixture.prepare();
+        expect(fixture.db.cleanupCalls, 1);
         expect(fixture.db.claimedReads, 2);
         expect(await fixture.pendingIDs(), isEmpty);
         final row = await fixture.raw.get(
@@ -357,6 +358,7 @@ class PreparationFixture {
   Future<Map<String, Object?>> prepare() async {
     db.claimedReads = 0;
     db.claimedRows = 0;
+    db.cleanupCalls = 0;
     db.mappingCalls = 0;
     db.trackedMappings = 0;
     db.claimedQueryMs = 0;
@@ -428,6 +430,7 @@ class PreparationDatabase extends Fake implements FilesDB {
   double claimedQueryMs = 0;
   int claimedReads = 0;
   int claimedRows = 0;
+  int cleanupCalls = 0;
   int mappingCalls = 0;
   int trackedMappings = 0;
   bool failCleanupOnce = false;
@@ -447,6 +450,7 @@ class PreparationDatabase extends Fake implements FilesDB {
 
   @override
   Future<int> removeQueuedLocalFiles(Set<String> ids, int ownerID) async {
+    cleanupCalls++;
     final result = await real.removeQueuedLocalFiles(ids, ownerID);
     if (failCleanupOnce) {
       failCleanupOnce = false;
