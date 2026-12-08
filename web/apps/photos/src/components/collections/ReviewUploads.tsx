@@ -1,4 +1,8 @@
 import {
+    pendingUploads,
+    reviewPendingUploads,
+} from "@/services/pending-uploads";
+import {
     Cancel01Icon,
     RefreshIcon,
     Shield01Icon,
@@ -31,10 +35,6 @@ import {
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { SlideUpTransition } from "ente-new/photos/components/mui/SlideUpTransition";
-import {
-    pendingCollectionFiles,
-    reviewPendingCollectionFiles,
-} from "ente-new/photos/services/collection";
 import { t } from "i18next";
 import React, { useCallback, useEffect, useId, useState } from "react";
 import AutoSizer from "react-virtualized-auto-sizer";
@@ -77,7 +77,7 @@ export const ReviewUploads: React.FC<ReviewUploadsProps> = ({
         setFailed(false);
         setSelected(new Set());
         try {
-            setFiles(await pendingCollectionFiles(collection));
+            setFiles(await pendingUploads(collection));
         } catch (e) {
             log.error("Failed to load pending uploads", e);
             setFailed(true);
@@ -124,11 +124,7 @@ export const ReviewUploads: React.FC<ReviewUploadsProps> = ({
                 text: action == "approve" ? t("approve") : t("reject"),
                 color: action == "approve" ? "accent" : "critical",
                 action: async () => {
-                    await reviewPendingCollectionFiles(
-                        collection.id,
-                        action,
-                        ids,
-                    );
+                    await reviewPendingUploads(collection.id, action, ids);
                     onReviewed();
                     await refresh();
                 },

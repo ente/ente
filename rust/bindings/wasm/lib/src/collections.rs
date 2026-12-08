@@ -3,8 +3,13 @@ use wasm_bindgen::prelude::*;
 use crate::session::Session;
 
 #[derive(Debug, thiserror::Error)]
-#[error(transparent)]
-pub struct Error(#[from] ente_collections::Error);
+pub enum Error {
+    #[error(transparent)]
+    Collections(#[from] ente_collections::Error),
+    #[cfg(feature = "collections-review")]
+    #[error(transparent)]
+    Serde(#[from] serde_wasm_bindgen::Error),
+}
 
 impl From<Error> for JsValue {
     fn from(error: Error) -> Self {
@@ -28,4 +33,37 @@ pub fn open_key(
         )?
         .as_bytes(),
     ))
+}
+
+#[cfg(feature = "collections-review")]
+#[wasm_bindgen(js_name = collectionsPendingFiles, unchecked_return_type = "unknown[]")]
+pub async fn pending_files(session: &Session, collection_id: i64) -> Result<JsValue, Error> {
+    use serde::Serialize;
+
+    let files = ente_collections::client::pending_files(session.inner(), collection_id).await?;
+    Ok(files.serialize(&serde_wasm_bindgen::Serializer::json_compatible())?)
+}
+
+#[cfg(feature = "collections-review")]
+#[wasm_bindgen(js_name = collectionsReviewPendingFiles)]
+pub async fn review_pending_files(
+    session: &Session,
+    collection_id: i64,
+    approve: bool,
+    file_ids: Vec<i64>,
+) -> Result<(), Error> {
+    use ente_collections::client::Review;
+
+    let review = if approve {
+        Review::Approve
+    } else {
+        Review::Reject
+    };
+    Ok(ente_collections::client::review_pending_files(
+        session.inner(),
+        collection_id,
+        review,
+        &file_ids,
+    )
+    .await?)
 }
