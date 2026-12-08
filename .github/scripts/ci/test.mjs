@@ -45,6 +45,8 @@ test("shared build inputs select their consumers", (t) => {
     assert.deepEqual(select(t, ["rust/crates/core/src/lib.rs"]), [
         "android-lint",
         "apple-lint",
+        "auth-watch-rust",
+        "desktop-lint",
         "mobile-lint",
         "repo-lint",
         "rust-cli-test",

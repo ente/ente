@@ -7,6 +7,13 @@ description: Release notes of recent updates to Ensu
 
 A short summary list of changes to the Ensu mobile and desktop apps. For a more descriptive list with screenshots and blog post links, see the [news](https://ente.com/news).
 
+## v0.1.23 - Dec 2026
+
+- Add and complete To Do tasks directly in chat.
+- Get notified when background replies finish on Android and iOS.
+- Use live dictation on desktop and supported mobile devices.
+- Refresh changed folders with “Update now” in Your Notes.
+
 ## v0.1.22 - Oct 2026
 
 - Added Ensu Pack and Notes setup as part of onboarding

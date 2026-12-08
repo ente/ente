@@ -1,0 +1,1 @@
+- Reduced local database lock stalls during sync for large photo libraries.

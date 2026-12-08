@@ -3,7 +3,6 @@ import "dart:io";
 
 import 'package:dio/dio.dart';
 import 'package:ente_accounts/models/errors.dart';
-import 'package:ente_accounts/models/sessions.dart';
 import 'package:ente_accounts/models/set_recovery_key_request.dart';
 import 'package:ente_accounts/models/user_details.dart';
 import 'package:ente_accounts/pages/login_page.dart';
@@ -37,7 +36,6 @@ class UserService {
   static const keyHasEnabledTwoFactor = "has_enabled_two_factor";
   static const keyUserDetails = "user_details";
   static const kReferralSource = "referral_source";
-  static const kCanDisableEmailMFA = "can_disable_email_mfa";
   static const kIsEmailMFAEnabled = "is_email_mfa_enabled";
   final _dio = Network.instance.getDio();
   final _enteDio = Network.instance.enteDio;
@@ -184,10 +182,6 @@ class UserService {
             kIsEmailMFAEnabled,
             userDetails.profileData!.isEmailMFAEnabled,
           );
-          await _preferences.setBool(
-            kCanDisableEmailMFA,
-            userDetails.profileData!.canDisableEmailMFA,
-          );
         }
         if (userDetails.email != _config.getEmail()) {
           await setEmail(userDetails.email);
@@ -209,28 +203,6 @@ class UserService {
       return UserDetails.fromJson(_preferences.getString(keyUserDetails)!);
     }
     return null;
-  }
-
-  Future<Sessions> getActiveSessions() async {
-    try {
-      final response = await _enteDio.get("/users/sessions");
-      return Sessions.fromMap(response.data);
-    } on DioException catch (e) {
-      _logger.info(e);
-      rethrow;
-    }
-  }
-
-  Future<void> terminateSession(String token) async {
-    try {
-      await _enteDio.delete(
-        "/users/session",
-        queryParameters: {"token": token},
-      );
-    } on DioException catch (e) {
-      _logger.info(e);
-      rethrow;
-    }
   }
 
   Future<void> leaveFamilyPlan() async {
@@ -990,22 +962,12 @@ class UserService {
     await _installSourceHandler?.autoAttributePendingSource();
   }
 
-  bool? canDisableEmailMFA() {
-    return _preferences.getBool(kCanDisableEmailMFA);
-  }
-
   bool hasEmailMFAEnabled() {
     return _preferences.getBool(kIsEmailMFAEnabled) ?? false;
   }
 
-  Future<void> updateEmailMFA(bool isEnabled) async {
-    try {
-      await _enteDio.put("/users/email-mfa", data: {"isEnabled": isEnabled});
-      await _preferences.setBool(kIsEmailMFAEnabled, isEnabled);
-    } catch (e) {
-      _logger.severe("Failed to update email mfa", e);
-      rethrow;
-    }
+  Future<void> setEmailMFAStatus(bool isEnabled) async {
+    await _preferences.setBool(kIsEmailMFAEnabled, isEnabled);
   }
 
   Future<void> setRefSource(String refSource) async {

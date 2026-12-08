@@ -257,21 +257,9 @@ pub async fn recover_two_factor(
     )
     .map_err(|_| Error::IncorrectRecoveryKey)?;
     let secret = Zeroizing::new(b64::encode(&secret));
-    let (secret, proof) = if auth::payload::enforce_auth_payloads(&client.api) {
-        (
-            None,
-            Some(auth::payload::recovery_proof(
-                &secret,
-                two_factor_type,
-                session_id,
-            )?),
-        )
-    } else {
-        (Some(secret.to_string()), None)
-    };
+    let proof = auth::payload::recovery_proof(&secret, two_factor_type, session_id)?;
     let request = RemoveTwoFactorRequest {
         session_id: session_id.to_string(),
-        secret,
         proof,
         two_factor_type,
     };

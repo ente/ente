@@ -9,9 +9,11 @@ use ente_accounts::{
         change_password, check_session_validity, enable_two_factor, passkey_management_url,
         recover_two_factor,
     },
-    login::{LoginFlow, LoginStep},
+    login::{
+        LoginFlow, LoginStep, recover_account, unlock, unlock_with_master_key, unlock_with_password,
+    },
     models::TwoFactorType,
-    security::{EmailMfaStatus, change_email, get_email_mfa_status, set_email_mfa},
+    security::{EmailMfaStatus, change_email, get_email_mfa_status, set_email_mfa, setup_srp},
     signup::Signup,
 };
 use ente_core::{b64, crypto::SecretVec};
@@ -26,7 +28,7 @@ fn accounts() -> TestResult {
 }
 
 async fn run(museum: &Museum) -> TestResult {
-    let endpoint = &museum.endpoint().replace("127.0.0.1", "localhost");
+    let endpoint = museum.endpoint();
     let email = format!(
         "accounts-e2e-{}{HARDCODED_OTT_EMAIL_SUFFIX}",
         Uuid::new_v4()
@@ -89,9 +91,8 @@ async fn run(museum: &Museum) -> TestResult {
     .await?;
     assert_eq!(recovered.id, created.user_id);
     let response = recovered.into();
-    let recovered = recovery_client.unlock_with_password(&response, &password)?;
-    let restored =
-        recovery_client.unlock_with_master_key(&response, &created.secrets.master_key)?;
+    let recovered = unlock_with_password(&response, &password)?;
+    let restored = unlock_with_master_key(&response, &created.secrets.master_key)?;
     assert_eq!(restored.secrets.token, recovered.secrets.token);
     assert_eq!(restored.recovery_key, recovered.recovery_key);
     let recovery_client =
@@ -137,7 +138,6 @@ async fn run(museum: &Museum) -> TestResult {
     ));
 
     let new_password = format!("Changed-{}!", Uuid::new_v4().simple());
-    // A master key that is not the account's is rejected and leaves the password untouched.
     let foreign_key = ente_core::crypto::Key::generate();
     assert!(matches!(
         change_password(
@@ -156,7 +156,7 @@ async fn run(museum: &Museum) -> TestResult {
     let (response, kek) = unchanged_client
         .login_with_srp(&password, &original_srp_attributes)
         .await?;
-    let unchanged_login = unchanged_client.unlock(&response, &kek)?;
+    let unchanged_login = unlock(&response, &kek)?;
     assert_eq!(
         unchanged_login.secrets.master_key,
         created.secrets.master_key
@@ -217,13 +217,13 @@ async fn run(museum: &Museum) -> TestResult {
     let (response, kek) = login_client
         .login_with_srp(&new_password, &updated_srp_attributes)
         .await?;
-    let changed_login = login_client.unlock(&response, &kek)?;
+    let changed_login = unlock(&response, &kek)?;
     assert_eq!(changed_login.secrets.master_key, created.secrets.master_key);
     login_client.send_otp(&email, "login", false).await?;
     let response = login_client
         .verify_email(&email, HARDCODED_OTT, None)
         .await?;
-    let recovered = login_client.recover_account(&response, &created.recovery_key)?;
+    let recovered = recover_account(&response, &created.recovery_key)?;
     assert_eq!(recovered.secrets.secret_key, created.secrets.secret_key);
     let recovered_client =
         login_client.with_auth_token(b64::encode_url_safe(&recovered.secrets.token));
@@ -257,7 +257,7 @@ async fn run(museum: &Museum) -> TestResult {
         .login_with_srp(&reset_password, &reset_srp_attributes)
         .await?;
     assert_eq!(
-        login_client.unlock(&response, &kek)?.secrets.master_key,
+        unlock(&response, &kek)?.secrets.master_key,
         created.secrets.master_key
     );
 
@@ -276,7 +276,7 @@ async fn run(museum: &Museum) -> TestResult {
                 &recovered.secrets.token,
             ))),
             client_package: Some("io.ente.photos".into()),
-            ..ente_core::http::ApiConfig::new(endpoint.clone())
+            ..ente_core::http::ApiConfig::new(endpoint.to_string())
         },
         recovered.user_id,
         ente_core::crypto::Key::try_from_slice(&recovered.secrets.master_key)?,
@@ -338,19 +338,51 @@ async fn run_security_settings(museum: &Museum) -> TestResult {
     let verified = unconfigured
         .verify_email(&unconfigured_email, HARDCODED_OTT, None)
         .await?;
+    let unconfigured_token = verified.token.ok_or("signup should return a token")?;
+    unconfigured
+        .with_auth_token(unconfigured_token.clone())
+        .set_user_key_attributes(account.key_attributes.clone())
+        .await?;
     let unconfigured = fixture_session(
         endpoint,
         &TestAccount {
             user_id: verified.id,
-            auth_token: verified.token.ok_or("signup should return a token")?,
+            auth_token: unconfigured_token,
             ..account.clone()
         },
     )?;
-    assert!(!get_email_mfa_status(&unconfigured).await?.can_disable);
+    set_email_mfa(&unconfigured, true).await?;
+    assert_eq!(
+        get_email_mfa_status(&unconfigured).await?,
+        EmailMfaStatus {
+            enabled: true,
+            can_disable: false
+        }
+    );
     assert!(matches!(
         set_email_mfa(&unconfigured, false).await,
         Err(Error::SrpNotConfigured)
     ));
+    assert!(matches!(
+        setup_srp(&unconfigured, "not the password", &account.key_attributes).await,
+        Err(Error::IncorrectPassword)
+    ));
+    assert!(!get_email_mfa_status(&unconfigured).await?.can_disable);
+    setup_srp(&unconfigured, &account.password, &account.key_attributes).await?;
+    set_email_mfa(&unconfigured, false).await?;
+    assert_eq!(
+        get_email_mfa_status(&unconfigured).await?,
+        EmailMfaStatus {
+            enabled: false,
+            can_disable: true
+        }
+    );
+    let login_client = accounts_client(endpoint);
+    let attributes = login_client.get_srp_attributes(&unconfigured_email).await?;
+    let (response, _) = login_client
+        .login_with_srp(&account.password, &attributes)
+        .await?;
+    assert_eq!(response.id, verified.id);
 
     let setup =
         TwoFactorSetup::start(&client, &account.master_key, &account.key_attributes).await?;
@@ -396,7 +428,6 @@ async fn run_security_settings(museum: &Museum) -> TestResult {
         client.get_srp_attributes(&account.email).await,
         Err(Error::SrpNotConfigured)
     ));
-    let login_client = accounts_client(endpoint);
     let (mut flow, step) = LoginFlow::prepare(&login_client, new_email).await?;
     assert!(matches!(step, LoginStep::Password));
     let LoginStep::Complete(login) = flow

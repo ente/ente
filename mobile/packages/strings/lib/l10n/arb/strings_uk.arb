@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Зберіть свої спогади разом",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Створити мій акаунт",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Надайте дозвіл на доступ до фотографій і їх упорядкування за допомогою розпізнавання облич. Уся обробка виконується на вашому пристрої.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Упорядкуйте свої фото й відео. Усі спогади в одному місці.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "wallpaper": "Шпалери",
   "setWallpaper": "Установити шпалери",
   "wallpaperHome": "Робочий стіл",
@@ -299,7 +311,6 @@
   "birthdays": "Дні народження",
   "black": "Чорний",
   "blog": "Блог",
-  "bothIssuerAndAccountCanNotBeEmpty": "Не може бути пустим як емітент, так і акаунт",
   "bringYourFamilyAlong": "Запросіть свою сім'ю",
   "browseHelpPages": "Переглянути довідку",
   "brushColor": "Колір пензля",
@@ -1061,7 +1072,7 @@
       }
     }
   },
-  "failedToRefreshStripeSubscription": "Не вдалося поновити підписку",
+  "failedToRefreshStripeSubscription": "Не вдалося оновити передплату",
   "failedToRenew": "Не вдалося поновити",
   "failedToUpdateFile": "Не вдалося оновити елемент: {error}",
   "@failedToUpdateFile": {
@@ -1081,7 +1092,6 @@
     "description": "FAQ link label"
   },
   "faqs": "ЧаПи",
-  "fasterUploads": "Швидші завантаження",
   "favorite": "Додати до улюбленого",
   "featureBackupCodes": "Наскрізне шифрування\nрезервного копіювання та синхронізація",
   "featureOpenSource": "Відкритий вихідний код та\nперевірка експертами з безпеки",
@@ -1449,7 +1459,7 @@
   "limit": "Ліміт",
   "linkCopiedToClipboard": "Посилання скопійовано в буфер обміну",
   "linkDeletedSuccessfully": "Посилання успішно видалено",
-  "linkDeviceLimit": "Досягнуто ліміту пристроїв",
+  "linkDeviceLimit": "Ліміт пристроїв",
   "linkEnabled": "Увімкнено",
   "linkExpired": "Закінчився",
   "linkExpiresOn": "Посилання закінчується через {expiryTime}",
@@ -2411,7 +2421,6 @@
     }
   },
   "secret": "Секретний ключ",
-  "secretCanNotBeEmpty": "Секретний ключ не може бути порожнім",
   "security": "Безпека",
   "seeAllCollections": "Переглянути всі колекції",
   "seePublicAlbumLinksInApp": "Посилання на публічні альбоми в застосунку",

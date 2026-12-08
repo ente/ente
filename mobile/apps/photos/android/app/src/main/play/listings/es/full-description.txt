@@ -6,7 +6,7 @@ Tenemos aplicaciones en Android, iOS, web y escritorio, y tus fotos se sincroniz
 
 ente también hace fácil compartir tus álbumes con tus seres queridos, incluso si no están en ente. Puedes compartir enlaces visibles públicamente, donde pueden ver tu álbum y colaborar añadiendo fotos a él, incluso sin una cuenta o aplicación.
 
-Sus datos cifrados se replican en 3 ubicaciones diferentes, incluyendo un bunker en París. Nos tomamos la posteridad en serio y facilitamos que sus recuerdos sobrevivan a usted.
+Sus datos cifrados se replican en 2 proveedores diferentes, en 2 países distintos. Nos tomamos la posteridad en serio y facilitamos que sus recuerdos sobrevivan a usted.
 
 Estamos aquí para hacer la aplicación de fotos más segura jamás creada, ¡únete a nuestro viaje!
 

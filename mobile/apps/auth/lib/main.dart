@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ente_account_deletion/account_deletion.dart';
+import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/services/user_service.dart';
 import 'package:ente_auth/app/view/app.dart';
 import 'package:ente_auth/core/configuration.dart';
@@ -15,6 +15,7 @@ import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_auth/services/notification_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/update_service.dart';
+import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/services/window_listener_service.dart';
 import 'package:ente_auth/src/rust/frb_generated.dart';
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/accounts.dart'
@@ -146,6 +147,7 @@ Future<void> _runInForeground() async {
     _logger.info("Starting app in foreground");
     try {
       await _init();
+      await WatchService.initialize();
     } catch (e, s) {
       _logger.severe("Failed to init", e, s);
       rethrow;
@@ -157,7 +159,7 @@ Future<void> _runInForeground() async {
         builder: (args) => App(locale: locale, savedThemeMode: savedThemeMode),
         debugShowCheckedModeBanner: false,
         lockScreen: LockScreen(configuration),
-        enabled: await LockScreenSettings.instance.shouldShowLockScreen(),
+        onLockStateChanged: WatchService.appLockChanged,
         locale: locale,
         lightTheme: lightThemeData,
         darkTheme: darkThemeData,
@@ -167,7 +169,6 @@ Future<void> _runInForeground() async {
           ...StringsLocalizations.localizationsDelegates,
         ],
         supportedLocales: appSupportedLocales,
-        backgroundLockLatency: const Duration(seconds: 0),
       ),
     );
   });
@@ -224,13 +225,12 @@ Future<void> _init() async {
   await IconUtils.instance.init();
   await LockScreenSettings.instance.init(
     Configuration.instance,
-    hasOptedForOfflineMode: Configuration.instance.hasOptedForOfflineMode(),
     hideAppContentDefault: true,
   );
   if (shouldAllowAuthScreenCapture) {
     await LockScreenSettings.instance.setHideAppContent(false, persist: false);
   }
-  AccountDeletionSettings.instance.init(host: Configuration.instance);
+  AccountSettings.instance.init(host: Configuration.instance);
   await LocalBackupService.instance.init(
     hasOptedForOfflineMode: Configuration.instance.hasOptedForOfflineMode(),
   );

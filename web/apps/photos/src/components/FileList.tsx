@@ -8,6 +8,7 @@ import {
     FileContextMenu,
     type ContextMenuPosition,
 } from "@/components/FileContextMenu";
+import { GalleryCornerControlsContext } from "@/components/gallery/navigation/PhotosNavigationContext";
 import type { GalleryBarMode } from "@/components/gallery/reducer";
 import { AlbumEmptyState } from "@/components/gallery/sections/albums/AlbumEmptyState";
 import {
@@ -32,6 +33,7 @@ import {
     Box,
     Checkbox,
     Fab,
+    Portal,
     Typography,
     styled,
     useMediaQuery,
@@ -209,10 +211,27 @@ export const FileList: React.FC<FileListProps> = ({
 }) => {
     const [_items, setItems] = useState<FileListItem[]>([]);
     const items = useDeferredValue(_items);
+    const cornerControls = useContext(GalleryCornerControlsContext);
+    const ScrollToTopButton = cornerControls
+        ? DockedBackToTopButton
+        : BackToTopButton;
     const theme = useTheme();
     const desktop = useMediaQuery(theme.breakpoints.up("md"));
     const scrubberEnabled = enableDateScrubber && desktop;
     const [scrollOffset, setScrollOffset] = useState(0);
+    const dateRows = useMemo(() => {
+        const offsets: number[] = [];
+        const indices: number[] = [];
+        let offset = 0;
+        items.forEach((item, index) => {
+            if (item.type === "date") {
+                offsets.push(offset);
+                indices.push(index);
+            }
+            offset += item.height;
+        });
+        return { offsets, indices };
+    }, [items]);
     const timeline = useMemo(() => {
         if (!scrubberEnabled) return emptyTimeline;
         return createTimeline(
@@ -727,7 +746,7 @@ export const FileList: React.FC<FileListProps> = ({
     );
 
     const renderListItem = useCallback(
-        (item: FileListItem, isScrolling: boolean) => {
+        (item: FileListItem, isScrolling: boolean, labelsOnly = false) => {
             const haveSelection =
                 !!enableSelect && !suppressSelectionUI && selected.count > 0;
             const showGroupCheckbox =
@@ -738,7 +757,7 @@ export const FileList: React.FC<FileListProps> = ({
                         item.groups,
                         ({ date, dateSpan }) => [
                             <DateListItem key={date} span={dateSpan}>
-                                {showGroupCheckbox && (
+                                {!labelsOnly && showGroupCheckbox && (
                                     <Checkbox
                                         key={date}
                                         name={date}
@@ -870,7 +889,8 @@ export const FileList: React.FC<FileListProps> = ({
             onScroll?.(scrollOffset);
 
             setShowBackToTop(scrollOffset > 500);
-            if (showScrubber) setScrollOffset(scrollOffset);
+            if (showScrubber || dateRows.offsets.length)
+                setScrollOffset(scrollOffset);
 
             if (onVisibleDateChange && items.length > 0) {
                 let cumulativeHeight = 0;
@@ -892,7 +912,7 @@ export const FileList: React.FC<FileListProps> = ({
                 }
             }
         },
-        [onScroll, onVisibleDateChange, items, showScrubber],
+        [onScroll, onVisibleDateChange, items, showScrubber, dateRows],
     );
 
     const handleScrollToTop = useCallback(() => {
@@ -902,6 +922,13 @@ export const FileList: React.FC<FileListProps> = ({
     if (!items.length) {
         return <></>;
     }
+
+    const dateIndex = indexAtOffset(dateRows.offsets, scrollOffset);
+    const stickyDateRow =
+        scrollOffset > (dateRows.offsets[dateIndex] ?? Infinity)
+            ? dateRows.indices[dateIndex]
+            : undefined;
+    const nextDateOffset = dateRows.offsets[dateIndex + 1] ?? Infinity;
 
     // A new key resets virtualization state when the view changes.
     let key = `${activeCollectionID}`;
@@ -957,6 +984,37 @@ export const FileList: React.FC<FileListProps> = ({
                     {FileListRow}
                 </VariableSizeList>
             </ListInnerHeightContext.Provider>
+            {stickyDateRow !== undefined && (
+                <Box
+                    aria-hidden
+                    sx={{
+                        position: "absolute",
+                        top: 0,
+                        insetInline: 0,
+                        height: dateListItemHeight,
+                        overflow: "clip",
+                        pointerEvents: "none",
+                        zIndex: 1,
+                        "& > div": { bgcolor: "background.default" },
+                    }}
+                >
+                    <FileListRow
+                        index={stickyDateRow}
+                        data={itemData}
+                        labelsOnly
+                        style={{
+                            position: "absolute",
+                            top: Math.min(
+                                0,
+                                nextDateOffset -
+                                    scrollOffset -
+                                    dateListItemHeight,
+                            ),
+                            height: dateListItemHeight,
+                        }}
+                    />
+                </Box>
+            )}
             {showScrubber && (
                 <DateScrubber
                     {...{ timeline, height, scrollOffset }}
@@ -965,14 +1023,19 @@ export const FileList: React.FC<FileListProps> = ({
                 />
             )}
             {showBackToTop && (
-                <BackToTopButton
-                    className="back-to-top"
-                    size="small"
-                    aria-label="scroll to top"
-                    onClick={handleScrollToTop}
+                <Portal
+                    container={cornerControls}
+                    disablePortal={!cornerControls}
                 >
-                    <KeyboardArrowUpIcon />
-                </BackToTopButton>
+                    <ScrollToTopButton
+                        className="back-to-top"
+                        size="small"
+                        aria-label="scroll to top"
+                        onClick={handleScrollToTop}
+                    >
+                        <KeyboardArrowUpIcon />
+                    </ScrollToTopButton>
+                </Portal>
             )}
             {onContextMenuAction && (
                 <FileContextMenu
@@ -1029,6 +1092,18 @@ const BackToTopButton = styled(Fab)(({ theme }) => ({
     [theme.breakpoints.down("sm")]: { display: "none" },
 }));
 
+const DockedBackToTopButton = styled(BackToTopButton)(({ theme }) => ({
+    position: "static",
+    width: 44,
+    height: 44,
+    borderRadius: "12px",
+    backgroundColor: theme.vars.palette.secondary.main,
+    pointerEvents: "auto",
+    "&:hover": { backgroundColor: theme.vars.palette.secondary.dark },
+    "& svg": { fontSize: 20 },
+    ...theme.applyStyles("light", { backgroundColor: "#FFFFFF" }),
+}));
+
 const asFullSpanFileListItem = ({
     component,
     ...rest
@@ -1062,6 +1137,7 @@ interface FileListItemData {
     renderListItem: (
         item: FileListItem,
         isScrolling: boolean,
+        labelsOnly?: boolean,
     ) => React.ReactNode;
 }
 
@@ -1071,7 +1147,10 @@ const FileListRow = memo(
         style,
         isScrolling,
         data,
-    }: ListChildComponentProps<FileListItemData>) => {
+        labelsOnly,
+    }: ListChildComponentProps<FileListItemData> & {
+        labelsOnly?: boolean;
+    }) => {
         const { items, layoutParams, renderListItem } = data;
         const { itemWidth, paddingInline, gap } = layoutParams;
 
@@ -1103,7 +1182,7 @@ const FileListRow = memo(
                     },
                 ]}
             >
-                {renderListItem(item, !!isScrolling)}
+                {renderListItem(item, !!isScrolling, labelsOnly)}
             </Box>
         );
     },

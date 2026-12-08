@@ -27,8 +27,8 @@
         "build:paste": "npm run build:paste-wasm && npm exec --workspace paste -- next build --webpack && npm run build:post --workspace paste",
         "build:paste-wasm": "npm run build --workspace ente-paste-wasm",
         "build:payments": "npm run build --workspace payments",
-        "build:photobook": "npm run build:prelogin-wasm && npm run build:photobook-wasm && npm exec --workspace photobook -- next build --webpack",
         "build:photobook-wasm": "npm run build --workspace ente-photobook-wasm",
+        "build:photobooks": "npm run build:prelogin-wasm && npm run build:photobook-wasm && npm exec --workspace photobooks -- next build --webpack",
         "build:photos": "npm run build:prelogin-wasm && npm run build:photos-wasm && npm exec --workspace photos -- next build --webpack",
         "build:photos-wasm": "npm run build --workspace ente-photos-wasm",
         "build:prelogin-wasm": "npm run build --workspace ente-prelogin-wasm",
@@ -49,15 +49,16 @@
         "dev:memories": "npm run build:prelogin-wasm && npm exec --workspace memories -- next dev --webpack -p 3010",
         "dev:paste": "npm run build:paste-wasm && npm exec --workspace paste -- next dev --webpack -p 3008",
         "dev:payments": "npm run dev --workspace payments",
-        "dev:photobook": "npm run build:prelogin-wasm && npm run build:photobook-wasm && npm exec --workspace photobook -- next dev --webpack -p 3014",
+        "dev:photobooks": "npm run build:prelogin-wasm && npm run build:photobook-wasm && npm exec --workspace photobooks -- next dev --webpack -p 3014",
         "dev:photos": "npm run build:prelogin-wasm && npm run build:photos-wasm && npm exec --workspace photos -- next dev --webpack -p 3000",
         "dev:share": "npm run build:prelogin-wasm && npm exec --workspace share -- next dev --webpack -p 3005",
         "dev:space": "npm run build:prelogin-wasm && npm run build:space-wasm && npm exec --workspace space -- next dev --webpack -p 3013",
         "dev:twoof3": "npm exec --workspace twoof3 -- next dev --webpack -p 3012",
         "lint": "node scripts/lint.mjs",
         "lint:fix": "node scripts/lint.mjs --fix",
-        "test": "npm run test --workspace ente-wasm-tests && npm run test --workspace ente-prelogin-wasm && npm run test --workspace ente-locker-wasm && npm run test --workspace ente-paste-wasm && npm run test --workspace ente-contacts && npm run test --workspace ensu && npm run test --workspace locker && npm run test --workspace paste && npm run test --workspace photos && npm run test --workspace space && npm run test --workspace photobook",
-        "test:e2e": "cargo run --locked --manifest-path ../rust/Cargo.toml -p ente-test-support --bin with-museum -- node e2e/run.ts"
+        "test": "npm run test --workspace ente-wasm-tests && npm run test --workspace ente-prelogin-wasm && npm run test --workspace ente-locker-wasm && npm run test --workspace ente-paste-wasm && npm run test --workspace ente-contacts && npm run test --workspace ensu && npm run test --workspace locker && npm run test --workspace paste && npm run test --workspace photos && npm run test --workspace space && npm run test --workspace photobooks",
+        "test:e2e": "cargo run --locked --manifest-path ../rust/Cargo.toml -p ente-test-support --bin with-museum -- node e2e/run.ts",
+        "test:e2e:desktop": "cargo run --locked --manifest-path ../rust/Cargo.toml -p ente-test-support --bin with-museum -- node e2e/run-desktop.ts"
     },
     "overrides": {
         "@types/react": "19.3.0",
@@ -74,12 +75,12 @@
         }
     },
     "dependencies": {
-        "@rive-app/canvas-lite": "2.43.1"
+        "@rive-app/canvas-lite": "2.51.0"
     },
     "devDependencies": {
-        "@playwright/test": "1.65.0",
-        "concurrently": "10.0.6",
-        "eslint": "10.12.0",
+        "@playwright/test": "1.65.1",
+        "concurrently": "10.0.7",
+        "eslint": "10.15.0",
         "knip": "6.41.0",
         "prettier": "3.9.9",
         "typescript": "6.0.3"

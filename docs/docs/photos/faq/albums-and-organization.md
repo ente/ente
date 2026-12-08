@@ -19,17 +19,23 @@ On mobile, an album in Ente shows its cover once at least one photo or video in 
 
 Albums under **On device** use the photos on your phone, so they show a cover without backup.
 
+### How do I remove a photo from an album without deleting it? {#remove-from-album}
+
+On mobile, open the album, long-press to select the photos and tap **Remove from album**. If you don't see it, swipe up on the action panel to show all actions. For a single photo, you can also open it, select **Info** from the three-dot menu and tap the remove button next to the album name under **Albums**.
+
+Removing a photo from an album doesn't delete it from Ente. If you uploaded the photo and it was in no other album, it moves to your Uncategorized. A photo uploaded by another person won't appear in your Uncategorized. See [Remove a photo from an album on mobile](/photos/features/albums-and-organization/albums#remove-a-photo-from-an-album-on-mobile).
+
 ### Can I manually arrange photos and videos within an album? {#manual-album-order}
 
 Ente does not currently support dragging photos and videos into a custom order within an album. To change the order using the options available in your app:
 
 1. Open the album.
 2. Open the three-dot menu.
-3. Select **Sort by** and choose an option.
+3. Select **Sort** (**Sort by** on web and desktop) and choose an option.
 
 ### Can I sort my home timeline oldest first? {#timeline-sort}
 
-No. The home timeline always shows your newest photos first, by the date each photo was taken. To see photos oldest first, open an album, open the three-dot menu, select **Sort by** and choose **Oldest first**.
+No. The home timeline always shows your newest photos first, by the date each photo was taken. To see photos oldest first, open an album, open the three-dot menu, select **Sort** (**Sort by** on web and desktop) and choose **Oldest first**.
 
 ### Can I sort my albums by the date of the photos in them? {#sort-albums-list}
 
@@ -189,6 +195,12 @@ Yes. Open an **On device** album and tap the play button on the album cover. If 
 Use the **Favorites** album. On mobile or desktop, open a photo and tap or click the **star** to add it to Favorites. Open **Albums** and open **Favorites** to see only those photos.
 
 **Likes** (the heart on photos in shared albums and public links) are collaboration reactions. They are not a library filter. There is no way to filter your library to only photos you liked with the heart. See [Comments and Likes](/photos/features/sharing-and-collaboration/comments-and-likes).
+
+### Do favorites from my phone's gallery app carry over to Ente? {#device-favorites}
+
+No. Favorites you set in your phone's own gallery app, such as Samsung Gallery or Apple Photos, are not added to Ente's **Favorites** album when your photos back up. To favorite a photo in Ente, open it and tap the **star**.
+
+If you're moving from Google Photos, Google Takeout can carry your Google Photos favorites over. See [Migrating from Google Photos](/photos/migration/from-google-photos/).
 
 ## Uncategorized
 
@@ -350,6 +362,8 @@ For detailed guides, see [Hide](/photos/features/albums-and-organization/hide) a
 
 You can hide an album shared with you, but you can't hide an individual photo shared with you since hiding of individual files only works for files you own.
 
+If you just want photos shared by others, such as a partner or family member, out of your home gallery, turn on **Hide shared items from home gallery**. They stay in the shared albums. See [Why do photos shared by others appear in my main gallery?](/photos/faq/sharing-and-collaboration#shared-photos-in-gallery).
+
 ### Do archived photos appear in search results? {#archive-search}
 
 Yes, archived photos still appear in search results and in their respective albums. Archiving only removes photos from your home timeline and memories section. If you want photos completely hidden from search results too, use the "Hide" feature instead of archiving.
@@ -406,7 +420,7 @@ Open `Settings > Backup > Free up space > Remove duplicates`, review the duplica
 
 **On desktop:**
 
-Open `Settings > Deduplicate files`, review the duplicates found, and confirm to remove them.
+Open `Settings > Free up space > Duplicates`, review the duplicates found, and confirm to remove them.
 
 This keeps one copy of each unique file and creates symlinks in all albums, freeing up storage while maintaining your album structure.
 
@@ -526,10 +540,9 @@ To restore photos deleted from your device on Android 11 and newer, select **Dev
 
 **On web/desktop:**
 
-- Open the sidebar menu
-- Click on "Trash"
+- Click **Albums** in the navigation rail and select **Trash**
 - Select the items to restore
-- Click the "Restore" button
+- Click the **Restore** button (clock icon) in the selection bar
 
 Restored photos will be moved to an album of choice.
 

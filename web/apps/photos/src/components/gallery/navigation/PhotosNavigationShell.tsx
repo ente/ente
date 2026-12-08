@@ -1,28 +1,14 @@
-import { headerIconSize } from "@/components/gallery/header-styles";
+import { navigationRailTopPadding } from "@/components/gallery/header-styles";
 import { SearchBar } from "@/components/SearchBar";
+import { EntePhotosIcon } from "@/components/sidebar/EnteAppIcon";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { useIsOffline } from "@/components/utils/use-is-offline";
 import { uploadManager } from "@/services/upload-manager";
-import {
-    Home01Icon,
-    Settings01Icon,
-    Upload01Icon,
-} from "@hugeicons/core-free-icons";
+import { Settings01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-    Box,
-    Stack,
-    SvgIcon,
-    Tooltip,
-    useMediaQuery,
-    useTheme,
-} from "@mui/material";
-import { EnteLogo, EnteLogoBox } from "ente-base/components/EnteLogo";
+import { Box, Stack, Tooltip, useMediaQuery, useTheme } from "@mui/material";
 import { TranslucentLoadingOverlay } from "ente-base/components/loaders";
-import type { ButtonishProps } from "ente-base/components/mui";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
-import { NavbarBase } from "ente-base/components/Navbar";
-import { useIsSmallWidth } from "ente-base/components/utils/hooks";
 import { useModalVisibility } from "ente-base/components/utils/modal";
 import { ut } from "ente-base/i18n";
 import { PseudoCollectionID } from "ente-new/photos/services/collection-summary";
@@ -48,7 +34,10 @@ import {
 
 import type { GallerySectionPresentation } from "./GallerySectionLayout";
 import { NavigationSlide } from "./NavigationSlide";
-import { usePhotosNavigation } from "./PhotosNavigationContext";
+import {
+    GalleryCornerControlsContext,
+    usePhotosNavigation,
+} from "./PhotosNavigationContext";
 
 interface PhotosNavigationShellProps {
     onUpload: () => void;
@@ -74,7 +63,7 @@ export const PhotosNavigationShell: React.FC<
     collectionNameByID,
     onAuthenticateUser,
     children,
-    ...props
+    onUpload,
 }) => {
     const actions = usePhotosNavigation();
     const { showCleanupView } = actions;
@@ -90,6 +79,9 @@ export const PhotosNavigationShell: React.FC<
     const [pendingSidebarAction, setPendingSidebarAction] =
         useState<SidebarActionID>();
     const [settingsLoading, setSettingsLoading] = useState(false);
+    const [cornerControls, setCornerControls] = useState<HTMLDivElement | null>(
+        null,
+    );
     const showSettings = useCallback(
         (action?: SidebarActionID) => {
             setPendingSidebarAction(action);
@@ -106,13 +98,12 @@ export const PhotosNavigationShell: React.FC<
     const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
     const [navigationCollapsed, setNavigationCollapsed] = useState(isHome);
     const mobile = useMediaQuery(useTheme().breakpoints.down("md"));
-    const navigationAvailable = hasNavigation;
-    const panelOpen = navigationAvailable && !navigationCollapsed;
+    const panelOpen = hasNavigation && !navigationCollapsed;
     const { show: showMobileNavigation, props: mobileDrawerProps } =
         useModalVisibility();
     const { onClose: closeMobileNavigation } = mobileDrawerProps;
     const navigationOpen =
-        navigationAvailable && (mobile ? mobileDrawerProps.open : panelOpen);
+        hasNavigation && (mobile ? mobileDrawerProps.open : panelOpen);
     const toggleNavigation = () => {
         if (mobile) {
             if (mobileDrawerProps.open) closeMobileNavigation();
@@ -135,32 +126,13 @@ export const PhotosNavigationShell: React.FC<
                 flex: 1,
                 minWidth: 0,
                 minHeight: 0,
-                bgcolor: "#F4F4F4",
-                ...theme.applyStyles("light", {
-                    "& > :first-child .MuiButton-colorSecondary": {
-                        "--mui-palette-secondary-main": "#FFFFFF",
-                    },
+                "--photos-gallery-frame": "#F4F4F4",
+                bgcolor: "var(--photos-gallery-frame)",
+                ...theme.applyStyles("dark", {
+                    "--photos-gallery-frame": "#161616",
                 }),
-                ...theme.applyStyles("dark", { bgcolor: "#161616" }),
             })}
         >
-            <NavbarBase
-                sx={{
-                    pl: { xs: "9px", sm: "16px" },
-                    pr: { xs: "12px", sm: "16px" },
-                    flexBasis: { xs: "60px", sm: "76px" },
-                    borderBottom: "none",
-                }}
-            >
-                <NormalHeaderContents
-                    onUpload={props.onUpload}
-                    {...{
-                        navigationAvailable,
-                        navigationOpen,
-                        toggleNavigation,
-                    }}
-                />
-            </NavbarBase>
             <Stack
                 direction="row"
                 sx={{
@@ -168,7 +140,7 @@ export const PhotosNavigationShell: React.FC<
                     minWidth: 0,
                     minHeight: 0,
                     overflow: "clip",
-                    p: { xs: "0 8px 8px 0", sm: "0 11px 11px 0" },
+                    p: { xs: "16px 8px 8px 0", sm: "20px 11px 11px 0" },
                 }}
             >
                 <NavigationSlide
@@ -179,26 +151,39 @@ export const PhotosNavigationShell: React.FC<
                 >
                     <Box
                         component="nav"
-                        sx={(theme) => ({
+                        sx={{
                             display: "flex",
                             height: "100%",
                             flexDirection: "column",
                             alignItems: "center",
                             flexShrink: 0,
                             width: "100%",
-                            overflowY: "auto",
-                            scrollbarWidth: "none",
-                            px: { xs: "9px", sm: "14px" },
-                            // Leave room for the first button's focus outline.
-                            pt: "4px",
+                            pt: `${navigationRailTopPadding}px`,
                             gap: "12px",
-                            ...theme.applyStyles("light", {
-                                "& .MuiButton-colorSecondary": {
-                                    "--mui-palette-secondary-main": "#FFFFFF",
+                            "& .MuiButton-colorSecondary": {
+                                bgcolor: "transparent",
+                                "&:hover": { bgcolor: "fill.fainter" },
+                                '&[aria-pressed="true"]': {
+                                    color: "accent.main",
                                 },
-                            }),
-                        })}
+                                "& > svg": { width: 24, height: 24 },
+                            },
+                        }}
                     >
+                        <FocusVisibleButton
+                            color="secondary"
+                            aria-label={ut("Go to Home")}
+                            onClick={actions.goHome}
+                            sx={{
+                                minWidth: 0,
+                                flexShrink: 0,
+                                mb: "14px",
+                                p: 0,
+                                borderRadius: "8px",
+                            }}
+                        >
+                            <EntePhotosIcon size={30} />
+                        </FocusVisibleButton>
                         <NormalNavigationRail
                             navigation={navigation}
                             isHome={isHome}
@@ -222,14 +207,55 @@ export const PhotosNavigationShell: React.FC<
                         />
                     </Box>
                 </NavigationSlide>
-                {children({
-                    collapsed: !panelOpen,
-                    mobile,
-                    mobileDrawerProps,
-                    reduceMotion,
-                    isFirstLoad,
-                    isOffline,
-                })}
+                <Stack
+                    sx={{
+                        position: "relative",
+                        flex: 1,
+                        minWidth: 0,
+                        minHeight: 0,
+                    }}
+                >
+                    <GalleryCornerControlsContext value={cornerControls}>
+                        {children({
+                            collapsed: !panelOpen,
+                            mobile,
+                            mobileDrawerProps,
+                            reduceMotion,
+                            isFirstLoad,
+                            isOffline,
+                        })}
+                    </GalleryCornerControlsContext>
+                    <Box
+                        sx={{
+                            position: "absolute",
+                            right: {
+                                xs: "calc(16px + env(safe-area-inset-right, 0px))",
+                                sm: "calc(20px + env(safe-area-inset-right, 0px))",
+                            },
+                            bottom: {
+                                xs: "calc(16px + env(safe-area-inset-bottom, 0px))",
+                                sm: "calc(20px + env(safe-area-inset-bottom, 0px))",
+                            },
+                            zIndex: "appBar",
+                            display: "flex",
+                            alignItems: "center",
+                            pointerEvents: "none",
+                        }}
+                    >
+                        <Box
+                            ref={setCornerControls}
+                            sx={{
+                                position: "absolute",
+                                right: "calc(100% + 8px)",
+                                top: "50%",
+                                transform: "translateY(-50%)",
+                                display: "flex",
+                                pointerEvents: "auto",
+                            }}
+                        />
+                        <UploadButton onClick={onUpload} />
+                    </Box>
+                </Stack>
             </Stack>
             <Sidebar
                 {...sidebarVisibilityProps}
@@ -243,84 +269,6 @@ export const PhotosNavigationShell: React.FC<
             />
             {settingsLoading && <TranslucentLoadingOverlay />}
         </Stack>
-    );
-};
-
-const NormalHeaderContents: React.FC<
-    Pick<PhotosNavigationShellProps, "onUpload"> & {
-        navigationAvailable: boolean;
-        navigationOpen: boolean;
-        toggleNavigation: () => void;
-    }
-> = ({ onUpload, navigationAvailable, navigationOpen, toggleNavigation }) => {
-    return (
-        <Box
-            sx={{
-                position: "relative",
-                display: "flex",
-                alignItems: "center",
-                flex: 1,
-            }}
-        >
-            <Tooltip
-                title={
-                    !navigationAvailable
-                        ? ""
-                        : navigationOpen
-                          ? ut("Hide navigation panel")
-                          : ut("Show navigation panel")
-                }
-            >
-                <FocusVisibleButton
-                    color="secondary"
-                    aria-label={
-                        navigationOpen
-                            ? ut("Hide navigation panel")
-                            : ut("Show navigation panel")
-                    }
-                    aria-expanded={navigationOpen}
-                    disabled={!navigationAvailable}
-                    onClick={toggleNavigation}
-                    sx={{
-                        minWidth: 0,
-                        width: 38,
-                        height: 38,
-                        p: 0,
-                        borderRadius: "12px",
-                    }}
-                >
-                    <SvgIcon
-                        sx={{ fontSize: headerIconSize, fill: "none" }}
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    >
-                        <rect x="3" y="4" width="18" height="16" rx="3" />
-                        <path
-                            d={
-                                navigationOpen
-                                    ? "M9 4v16M15 10l-2 2 2 2"
-                                    : "M9 4v16M13 10l2 2-2 2"
-                            }
-                        />
-                    </SvgIcon>
-                </FocusVisibleButton>
-            </Tooltip>
-            <EnteLogoBox
-                sx={{
-                    position: "absolute",
-                    left: "50%",
-                    transform: "translateX(-50%)",
-                    pointerEvents: "none",
-                    "& svg": { height: { xs: "18px", sm: "20px" } },
-                }}
-            >
-                <EnteLogo height={15} />
-            </EnteLogoBox>
-            <Box sx={{ flex: 1 }} />
-            <UploadButton onClick={onUpload} />
-        </Box>
     );
 };
 
@@ -342,74 +290,75 @@ const NormalNavigationRail = ({
     onSelect: (id: GallerySectionID) => void;
 }) => (
     <>
-        <HomeButton selected={isHome} />
-        <SearchBar
-            isInSearchMode={navigation.overlay?.section === "search"}
-            isSettingsOpen={isSettingsOpen}
-        />
-        <Box
-            aria-hidden
-            sx={(theme) => ({
-                width: 38,
-                height: "2px",
-                flexShrink: 0,
-                opacity: 0.5,
-                bgcolor: "#E0E0E0",
-                ...theme.applyStyles("dark", { bgcolor: "#3E3E3E" }),
-            })}
-        />
-        {(Object.keys(gallerySections) as GallerySectionID[]).map((id) => {
-            const definition = sectionDefinition(id);
-            const rail = definition.rail;
-            if (!rail || (rail.available && !rail.available())) return null;
-            const selected = rail.selected
-                ? rail.selected(navigation, navigationOpen)
-                : navigationOpen &&
-                  !isHome &&
-                  navigation.overlay?.section !== "search" &&
-                  navigation.destination.section === id;
-            return (
-                <Tooltip
-                    key={id}
-                    title={rail.label()}
-                    placement="right"
-                    disableInteractive
-                >
-                    <FocusVisibleButton
-                        color="secondary"
-                        aria-label={rail.label()}
-                        aria-pressed={selected}
-                        aria-haspopup={
-                            mobile && definition.hasNavigation
-                                ? "dialog"
-                                : undefined
-                        }
-                        onClick={() => onSelect(id)}
-                        sx={{
-                            minWidth: 0,
-                            width: 38,
-                            height: 38,
-                            flexShrink: 0,
-                            p: 0,
-                            borderRadius: "12px",
-                            color: "text.base",
-                            '&[aria-pressed="true"]': {
-                                color: "#FFFFFF",
-                                bgcolor: "accent.main",
-                                "&:hover": { bgcolor: "accent.main" },
-                            },
-                        }}
+        <Stack
+            sx={{
+                flex: 1,
+                minHeight: 0,
+                width: "100%",
+                alignItems: "center",
+                gap: "20px",
+                overflowY: "auto",
+                scrollbarWidth: "none",
+                mt: "-4px",
+                p: "4px 0",
+            }}
+        >
+            <SearchBar
+                isInSearchMode={navigation.overlay?.section === "search"}
+                isSettingsOpen={isSettingsOpen}
+            />
+            {(Object.keys(gallerySections) as GallerySectionID[]).map((id) => {
+                const definition = sectionDefinition(id);
+                const rail = definition.rail;
+                if (!rail || (rail.available && !rail.available())) return null;
+                const SelectedIcon = rail.selectedIcon;
+                const selected = rail.selected
+                    ? rail.selected(navigation, navigationOpen)
+                    : navigationOpen &&
+                      !isHome &&
+                      navigation.overlay?.section !== "search" &&
+                      navigation.destination.section === id;
+                return (
+                    <Tooltip
+                        key={id}
+                        title={rail.label()}
+                        placement="right"
+                        disableInteractive
                     >
-                        <HugeiconsIcon
-                            icon={rail.icon}
-                            size={20}
-                            strokeWidth={1.8}
-                        />
-                    </FocusVisibleButton>
-                </Tooltip>
-            );
-        })}
-        <Box sx={{ flex: 1 }} />
+                        <FocusVisibleButton
+                            color="secondary"
+                            aria-label={rail.label()}
+                            aria-pressed={selected}
+                            aria-haspopup={
+                                mobile && definition.hasNavigation
+                                    ? "dialog"
+                                    : undefined
+                            }
+                            onClick={() => onSelect(id)}
+                            sx={{
+                                minWidth: 0,
+                                width: 38,
+                                height: 38,
+                                flexShrink: 0,
+                                p: 0,
+                                borderRadius: "12px",
+                                color: "text.base",
+                            }}
+                        >
+                            {selected && SelectedIcon ? (
+                                <SelectedIcon />
+                            ) : (
+                                <HugeiconsIcon
+                                    icon={rail.icon}
+                                    strokeWidth={1.8}
+                                    fill={selected ? "currentColor" : "none"}
+                                />
+                            )}
+                        </FocusVisibleButton>
+                    </Tooltip>
+                );
+            })}
+        </Stack>
         <Tooltip title={t("settings")} placement="right" disableInteractive>
             <FocusVisibleButton
                 color="secondary"
@@ -426,98 +375,38 @@ const NormalNavigationRail = ({
                     borderRadius: "12px",
                 }}
             >
-                <HugeiconsIcon
-                    icon={Settings01Icon}
-                    size={20}
-                    strokeWidth={1.8}
-                />
+                <HugeiconsIcon icon={Settings01Icon} strokeWidth={1.8} />
             </FocusVisibleButton>
         </Tooltip>
     </>
 );
 
-const HomeButton: React.FC<{ selected: boolean }> = ({ selected }) => {
-    const { goHome } = usePhotosNavigation();
-    return (
-        <Tooltip title={ut("Home")} placement="right" disableInteractive>
-            <FocusVisibleButton
-                color="secondary"
-                aria-label={ut("Home")}
-                aria-pressed={selected}
-                onClick={goHome}
-                sx={{
-                    minWidth: 0,
-                    width: 38,
-                    height: 38,
-                    flexShrink: 0,
-                    p: 0,
-                    borderRadius: "12px",
-                    color: "text.base",
-                    '&[aria-pressed="true"]': {
-                        color: "#FFFFFF",
-                        bgcolor: "accent.main",
-                        "&:hover": { bgcolor: "accent.main" },
-                    },
-                }}
-            >
-                <HugeiconsIcon icon={Home01Icon} size={20} strokeWidth={1.8} />
-            </FocusVisibleButton>
-        </Tooltip>
-    );
-};
-
-const UploadButton: React.FC<ButtonishProps> = ({ onClick }) => {
-    const disabled = uploadManager.isUploadInProgress();
-    const isSmallWidth = useIsSmallWidth();
-
-    const icon = (
-        <HugeiconsIcon
-            icon={Upload01Icon}
-            size={headerIconSize}
-            strokeWidth={1.8}
-        />
-    );
-
-    return (
-        <>
-            {isSmallWidth ? (
-                <FocusVisibleButton
-                    color="secondary"
-                    aria-label={t("upload")}
-                    sx={{
-                        minWidth: 0,
-                        width: 38,
-                        height: 38,
-                        p: 0,
-                        borderRadius: "12px",
-                    }}
-                    {...{ onClick, disabled }}
-                >
-                    {icon}
-                </FocusVisibleButton>
-            ) : (
-                <FocusVisibleButton
-                    color="secondary"
-                    startIcon={icon}
-                    sx={{
-                        minWidth: "140px",
-                        flexShrink: 0,
-                        whiteSpace: "nowrap",
-                        height: "52px",
-                        p: "18px 24px",
-                        borderRadius: "20px",
-                        border: 0,
-                        fontSize: "14px",
-                        fontWeight: 600,
-                        lineHeight: "20px",
-                        gap: "8px",
-                        "& .MuiButton-startIcon": { m: 0 },
-                    }}
-                    {...{ onClick, disabled }}
-                >
-                    {t("upload")}
-                </FocusVisibleButton>
-            )}
-        </>
-    );
-};
+const UploadButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+    <FocusVisibleButton
+        onClick={onClick}
+        disabled={uploadManager.isUploadInProgress()}
+        sx={{
+            minWidth: 0,
+            height: 52,
+            px: "30px",
+            gap: "12px",
+            pointerEvents: "auto",
+            borderRadius: "16px",
+            textTransform: "none",
+            fontSize: "15px",
+            fontWeight: 600,
+            color: "#fff",
+            bgcolor: "#08C225",
+            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.16)",
+            "&:hover": { bgcolor: "#07AE21" },
+            "&.Mui-disabled": {
+                opacity: 1,
+                bgcolor: "#08C225",
+                color: "rgba(255, 255, 255, 0.6)",
+            },
+        }}
+    >
+        <HugeiconsIcon icon={Upload01Icon} size={18} strokeWidth={2} />
+        {t("upload")}
+    </FocusVisibleButton>
+);

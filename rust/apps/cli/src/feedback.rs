@@ -56,7 +56,7 @@ pub async fn run(args: FeedbackArgs, options: &Options) -> Result<()> {
         "os": std::env::consts::OS,
     });
     let response = api::http()?
-        .post(api::normalize_host(&args.host)?)
+        .post(api::normalize_host(&args.feedback_origin)?)
         .json(&body)
         .send()
         .await

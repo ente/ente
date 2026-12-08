@@ -15,6 +15,21 @@ struct EnsuCard<Content: View>: View {
     }
 }
 
+extension View {
+    func ensuNavigationTitle(_ title: String) -> some View {
+        navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title)
+                        .font(EnsuTypography.large)
+                        .foregroundStyle(EnsuColor.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+    }
+}
+
 struct AttributionSheet<Content: View>: View {
     let title: String
     @ViewBuilder var content: () -> Content
@@ -22,21 +37,21 @@ struct AttributionSheet<Content: View>: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            SheetScrollView {
                 VStack(alignment: .leading, spacing: EnsuSpacing.lg, content: content)
                     .padding(EnsuSpacing.lg)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(EnsuColor.backgroundBase)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetPage()
+            .ensuNavigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Done") { dismiss() }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .contentSizedSheet()
         .presentationDragIndicator(.visible)
     }
 }

@@ -13,7 +13,7 @@ import "package:photos/events/notification_event.dart";
 import "package:photos/events/tab_changed_event.dart";
 import "package:photos/models/home_tab.dart";
 import "package:photos/service_locator.dart";
-import "package:photos/services/machine_learning/ml_indexing_isolate.dart";
+import "package:photos/services/machine_learning/ml_indexing_runtime.dart";
 import "package:photos/services/machine_learning/ml_model_download_service.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
 import "package:photos/services/machine_learning/ml_service.dart";
@@ -41,25 +41,18 @@ class _MachineLearningSettingsPageState
   bool _hasAcknowledgedMLConsent = false;
   bool _isEnabling = false;
   bool _mlDecryptionRecordsReady = false;
+  bool _isCheckingModelsOnDisk = true;
 
   @override
   void initState() {
     super.initState();
     unawaited(_pruneMlDecryptionRecords());
+    unawaited(_checkModelsOnDisk());
     wakeLockService.updateWakeLock(
       enable: true,
       wakeLockFor: WakeLockFor.machineLearningSettingsScreen,
     );
     computeController.forceOverrideML(turnOn: true);
-    if (!MLModelDownloadService.instance.areModelsDownloaded(
-      onlyIndexingModels: false,
-    )) {
-      _timer = Timer.periodic(const Duration(seconds: 10), (timer) {
-        if (mounted) {
-          setState(() {});
-        }
-      });
-    }
     _advancedOptionsTimer = Timer.periodic(const Duration(seconds: 7), (timer) {
       _titleTapCount = 0;
     });
@@ -98,6 +91,59 @@ class _MachineLearningSettingsPageState
       }
     }
   }
+
+  Future<void> _checkModelsOnDisk() async {
+    try {
+      await MLModelDownloadService.instance.syncDownloadStateFromDisk();
+    } catch (error, stackTrace) {
+      _logger.warning("Failed to check ML models on disk", error, stackTrace);
+    }
+    if (!mounted) {
+      return;
+    }
+    if (!MLModelDownloadService.instance.areModelsDownloaded(
+      onlyIndexingModels: false,
+    )) {
+      unawaited(_fetchMissingModels());
+      _timer = Timer.periodic(const Duration(seconds: 10), (timer) {
+        if (mounted) {
+          unawaited(_fetchMissingModels());
+          setState(() {});
+        }
+      });
+    }
+    _isCheckingModelsOnDisk = false;
+    if (!_showsStatus) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _fetchMissingModels() async {
+    if (!hasGrantedMLConsent || !localSettings.isMLLocalIndexingEnabled) {
+      return;
+    }
+    try {
+      final canDownload = isLocalGalleryMode || await canUseHighBandwidth();
+      if (canDownload && mounted) {
+        MLModelDownloadService.instance.triggerModelsDownload(
+          onlyIndexingModels: false,
+        );
+      }
+    } catch (error, stackTrace) {
+      _logger.warning(
+        "Failed to check connectivity for ML model download",
+        error,
+        stackTrace,
+      );
+    }
+  }
+
+  bool get _showsStatus =>
+      _isCheckingModelsOnDisk ||
+      MLModelDownloadService.instance.areModelsDownloaded(
+        onlyIndexingModels: true,
+      ) ||
+      !localSettings.isMLLocalIndexingEnabled;
 
   @override
   void dispose() {
@@ -247,7 +293,7 @@ class _MachineLearningSettingsPageState
     memoriesCacheService.queueUpdateCache();
     Bus.instance.fire(NotificationEvent());
     MLService.instance.stopActiveRun(MlStopReason.manual);
-    unawaited(MLIndexingIsolate.instance.cleanupLocalIndexingModels());
+    unawaited(MLIndexingRuntime.instance.releaseRustRuntime());
     if (wasMlEnabled) {
       await memoriesCacheService.purgeMlOnlyMemoriesFromCache();
     }
@@ -294,9 +340,7 @@ class _MachineLearningSettingsPageState
                 unawaited(MLService.instance.runAllML(force: true));
               } else {
                 MLService.instance.stopActiveRun(MlStopReason.manual);
-                unawaited(
-                  MLIndexingIsolate.instance.cleanupLocalIndexingModels(),
-                );
+                unawaited(MLIndexingRuntime.instance.releaseRustRuntime());
                 if (oldMlEnabled && !newMlEnabled) {
                   await memoriesCacheService.purgeMlOnlyMemoriesFromCache();
                 }
@@ -309,10 +353,7 @@ class _MachineLearningSettingsPageState
           ),
         ),
         const SizedBox(height: 12),
-        MLModelDownloadService.instance.areModelsDownloaded(
-                  onlyIndexingModels: true,
-                ) ||
-                !localSettings.isMLLocalIndexingEnabled
+        _showsStatus
             ? MLStatusWidget(showDecryptionWarning: _mlDecryptionRecordsReady)
             : const ModelLoadingState(),
       ],
@@ -348,7 +389,7 @@ class _ModelLoadingStateState extends State<ModelLoadingState> {
       } else if (model == "face-embedding") {
         title = "Face Embedding Model";
       }
-      if (title.isNotEmpty) {
+      if (title.isNotEmpty && event.$3 > 0) {
         _progressMap[title] = (event.$2, event.$3);
         setState(() {});
       }
@@ -417,9 +458,7 @@ class _ModelLoadingStateState extends State<ModelLoadingState> {
                 size: IconSizes.small,
               ),
               trailing: Text(
-                entry.value.$2 > 0
-                    ? '${(entry.value.$1 * 100) ~/ entry.value.$2}%'
-                    : '0%',
+                '${(entry.value.$1 * 100) ~/ entry.value.$2}%',
                 style: TextStyles.mini.copyWith(color: colors.textLight),
               ),
             ),

@@ -1,4 +1,5 @@
 use crate::{
+    background_priority::run_at_background_priority,
     clip::{run_clip_image, run_clip_text_query, tokenize_clip_text as tokenize_clip_text_impl},
     decode::decode_image,
     diagnostics::{AnalysisContext, AnalysisOperation, AnalysisStage, log_public_ml_error},
@@ -77,6 +78,10 @@ pub fn release_ml_runtime() {
     runtime::release_runtime();
 }
 
+pub fn release_clip_text_model() {
+    runtime::release_clip_text();
+}
+
 pub fn analyze_image(req: AnalyzeImageRequest) -> MlResult<AnalyzeImageResult> {
     let context = AnalysisContext {
         file_id: req.file_id,
@@ -85,7 +90,7 @@ pub fn analyze_image(req: AnalyzeImageRequest) -> MlResult<AnalyzeImageResult> {
         run_pets: req.run_pets,
     };
     let mut operation = AnalysisOperation::start(context);
-    let result = analyze_image_inner(req, &mut operation);
+    let result = run_at_background_priority(|| analyze_image_inner(req, &mut operation));
     operation.finish(&result);
     result
 }

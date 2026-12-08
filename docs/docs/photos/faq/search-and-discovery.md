@@ -251,6 +251,23 @@ De-merging a certain grouping can be done by going to the person, pressing `Revi
 
 Similarly, on desktop you can use the "Add a name" button to merge people by selecting an existing person, and use the "Review suggestions" sheet to de-merge previously merged persons (click the top right history icon on the suggestion sheet to see the previous merges, and if necessary, undo them).
 
+### How do I merge two face groups that already have names? {#merge-named-people}
+
+Choose the name you want to keep. Resetting the other person removes its face groupings, manual assignments and suggestion history, but does not delete any photos. If that person has several groups, you will need to add each one to the person you are keeping. You may need to assign manually added photos again.
+
+1. Open the duplicate person. On mobile, open the three-dot menu and tap **Remove** (or **Remove label** if shown). On desktop, open the three-dot menu and select **Reset**. Confirm the reset.
+2. Open an unnamed group from that person. If you can't find it in People, select **Show more faces**. Tap **Save person** on mobile, or select **Add a name** from the three-dot menu on desktop.
+3. On mobile, tap **Select person** under **Merge with existing**. Choose the name you want to keep from the list. On desktop, choose that existing person from the **Add a name** list. Repeat for every group that belonged to the duplicate person.
+4. Open the merged person. On mobile, tap **Review** in the menu to open **Review suggestions**. On desktop, open **Review suggestions**. Check for any other matching groups.
+
+See [Can I merge or de-merge persons recognized by the app?](#merge-persons) for the usual steps when one group has no name yet.
+
+### Why is the same person split into several groups? {#same-person-several-groups}
+
+Ente groups faces cautiously so that different people aren't mixed together. Because of this, the same person can start out in several groups, for example across different ages, angles or lighting.
+
+To bring them together, name the people who appear most often in your library first. On mobile, naming a person can automatically merge the closest matching groups. On desktop, open the person and use **Review suggestions**, or give matching groups the same name. You can also review suggestions on mobile and accept or reject the matches. Accepted merges sync across your devices. Rejected suggestions are remembered on the device where you rejected them. See [Can I merge or de-merge persons?](#merge-persons).
+
 ### How can I remove an incorrectly grouped face from a person? {#remove-incorrect-face}
 
 You can fix this in bulk on the mobile app:

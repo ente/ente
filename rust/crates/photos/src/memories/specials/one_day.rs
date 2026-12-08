@@ -182,6 +182,8 @@ mod tests {
     };
 
     const HAARLEM: (f64, f64) = (52.3874, 4.6462);
+    const TOKYO_HANEDA: (f64, f64) = (35.55, 139.78);
+    const SAN_FRANCISCO: (f64, f64) = (37.62, -122.38);
 
     struct Cities;
 
@@ -272,6 +274,51 @@ mod tests {
         assert_eq!(
             memory.file_ids,
             (1000..1012).chain([1100, 1101]).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn locates_a_day_with_photos_on_both_sides_of_the_antimeridian() {
+        for longitude in [179.99, -179.99] {
+            let mut travel = travel_day(1000, "2026-04-16", &FULL_DAY, (-16.8, longitude));
+            for file in travel.iter_mut().skip(1).step_by(2) {
+                file.location = Some(Coordinate::new(-16.8, -longitude.signum() * 179.98));
+            }
+
+            let stories = stories(&request(travel), None);
+
+            assert_eq!(stories.len(), 1);
+            let (story, memory) = &stories[0];
+            assert_eq!(story.date, LocalDate::new(2026, 4, 16));
+            assert_eq!(memory.file_ids, (1000..1016).collect::<Vec<_>>());
+            assert!((story.location.latitude + 16.8).abs() < 1e-9);
+            let expected_longitude = -longitude.signum() * 179.995;
+            assert!(
+                (story.location.longitude - expected_longitude).abs() < 1e-9,
+                "expected {expected_longitude}, got {}",
+                story.location.longitude
+            );
+        }
+    }
+
+    #[test]
+    fn locates_a_day_across_the_pacific_between_its_photos() {
+        let mut travel = travel_day(1000, "2026-04-16", &FULL_DAY[..4], TOKYO_HANEDA);
+        travel.extend(travel_day(
+            1100,
+            "2026-04-16",
+            &FULL_DAY[4..],
+            SAN_FRANCISCO,
+        ));
+
+        let stories = stories(&request(travel), None);
+
+        assert_eq!(stories.len(), 1);
+        let (story, _) = &stories[0];
+        assert!(
+            (story.location.longitude + 141.4629351442811).abs() < 1e-9,
+            "{}",
+            story.location.longitude
         );
     }
 

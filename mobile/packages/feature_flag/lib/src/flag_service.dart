@@ -81,14 +81,6 @@ class FlagService {
 
   bool get enableVectorDb => hasGrantedMLConsent;
 
-  bool get usearchForSearch => true;
-
-  bool get usearchForSuggestions => true;
-
-  bool get rustMlDb => true;
-
-  bool get rustMemories => true;
-
   bool get newMemories => internalUser;
 
   bool get rewind => true;
@@ -123,7 +115,7 @@ class FlagService {
 
   bool get enableMLInBackground => true;
 
-  bool get useRustForHeicDecoder => internalUser;
+  bool get useRustForHeicDecoder => true;
 
   bool get petEnabled => false;
 

@@ -31,7 +31,10 @@ const (
 	slowUploadThreshold             = 2 * time.Second
 	slowSpeedThreshold              = 0.5 // MB/s
 	replicationDelayForStaleObjects = 30
+	replicationErrorDrainLimit      = 4096
 )
+
+var replicationErrorDrainTimeout = 2 * time.Second
 
 type ReplicationController3 struct {
 	S3Config          *s3config.S3Config
@@ -337,30 +340,35 @@ func (c *ReplicationController3) downloadFromSource(objectKey string, file *os.F
 		return 0, stacktrace.Propagate(err, "Could not create presigned URL for downloading object")
 	}
 
-	client := &http.Client{}
+	reqCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
-	request, err := http.NewRequest("GET", presignedURL, nil)
-	if err != nil {
-		return 0, stacktrace.Propagate(err, "Could not create download request")
-	}
-
+	var request *http.Request
 	if source.DC == c.S3Config.GetHotBackblazeDC() && !c.S3Config.AreLocalBuckets() && c.workerURL != "" {
-		request, err = http.NewRequest("GET", c.workerURL, nil)
+		request, err = http.NewRequestWithContext(reqCtx, http.MethodGet, c.workerURL, nil)
 		if err != nil {
 			return 0, stacktrace.Propagate(err, "Could not create request for worker %s", c.workerURL)
 		}
 		q := request.URL.Query()
 		q.Add("src", base64.StdEncoding.EncodeToString([]byte(presignedURL)))
 		request.URL.RawQuery = q.Encode()
+	} else {
+		request, err = http.NewRequestWithContext(reqCtx, http.MethodGet, presignedURL, nil)
+		if err != nil {
+			return 0, stacktrace.Propagate(err, "Could not create download request")
+		}
 	}
 
-	response, err := client.Do(request)
+	response, err := c.S3Config.HTTPClient().Do(request)
 	if err != nil {
 		return 0, stacktrace.Propagate(err, "Download failed for object %s", objectKey)
 	}
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
+		drainTimer := time.AfterFunc(replicationErrorDrainTimeout, cancel)
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, replicationErrorDrainLimit))
+		drainTimer.Stop()
 		if response.StatusCode == http.StatusNotFound {
 			c.notifyDiscord("🔥 Could not find object in HotStorage: " + objectKey)
 		}

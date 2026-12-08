@@ -12,7 +12,13 @@ pub mod location;
 pub mod memories;
 pub mod metadata;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod ml_carry_over;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ml_commit;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod ml_consent;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ml_data;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ml_db;
 #[cfg(not(target_arch = "wasm32"))]
@@ -22,6 +28,8 @@ pub mod motion_photo;
 pub mod people;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod rewind;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod similar_images;
 pub mod source;
 
 pub use motion_photo::{

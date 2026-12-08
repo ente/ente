@@ -341,7 +341,6 @@
   "birthdayJoy": "سالگرہ کی خوشی",
   "birthdays": "سالگرہ",
   "blog": "بلاگ",
-  "bothIssuerAndAccountCanNotBeEmpty": "جاری کنندہ اور اکاؤنٹ دونوں خالی نہیں ہو سکتے",
   "bringYourFamilyAlong": "اپنی فیملی کو ساتھ لائیں",
   "browseHelpPages": "مدد کے صفحات دیکھیں",
   "brushColor": "برش کا رنگ",
@@ -1125,7 +1124,6 @@
   "family": "فیملی",
   "familyMoments": "فیملی ٹائم",
   "faqs": "اکثر پوچھے گئے سوالات",
-  "fasterUploads": "تیز اپ لوڈز",
   "favorite": "پسندیدہ",
   "feastingWithThem": "{name} کے ساتھ دعوت",
   "@feastingWithThem": {
@@ -2498,7 +2496,6 @@
   },
   "searchSettings": "تلاش کی ترتیبات",
   "secret": "خفیہ (Secret)",
-  "secretCanNotBeEmpty": "خفیہ کوڈ (Secret) خالی نہیں ہو سکتا",
   "security": "سیکیورٹی",
   "seePublicAlbumLinksInApp": "ایپ میں عوامی البم لنکس دیکھیں",
   "selectAlbumsToBackUpToEnte": "Ente میں بیک اپ کرنے کے لیے البمز منتخب کریں",

@@ -5,7 +5,6 @@ import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:flutter/foundation.dart" show kDebugMode;
 import "package:flutter/widgets.dart" show AppLifecycleState, WidgetsBinding;
 import "package:logging/logging.dart";
-import "package:photo_manager/photo_manager.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/base.dart";
@@ -24,19 +23,18 @@ import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/ml_versions.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/service_locator.dart";
-import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import "package:photos/services/machine_learning/ml_exceptions.dart";
-import "package:photos/services/machine_learning/ml_indexing_isolate.dart";
+import "package:photos/services/machine_learning/ml_indexing_runtime.dart";
 import "package:photos/services/machine_learning/ml_model_download_service.dart";
 import "package:photos/services/machine_learning/ml_process_lock.dart";
 import "package:photos/services/machine_learning/ml_result.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/services/video_preview_service.dart";
-import "package:photos/utils/isolate/isolate_operations.dart";
+import "package:photos/utils/file_key.dart";
 import "package:photos/utils/ml_util.dart";
 import "package:photos/utils/network_util.dart";
 import "package:photos/utils/ram_check_util.dart";
@@ -600,18 +598,18 @@ class MLService {
   void _installRunControl(MlRunControl control) {
     _activeRunControl = control;
     control.attachOnStop(() {
-      MLIndexingIsolate.instance.shouldPauseIndexingAndClustering = true;
+      MLIndexingRuntime.instance.shouldPauseIndexingAndClustering = true;
     });
   }
 
-  // The isolate stop flag is cleared here, from the outer run cleanup, and
+  // The indexing stop flag is cleared here, from the outer run cleanup, and
   // nowhere else: a durable stop must survive stage-level finally blocks.
   void _clearRunControl(MlRunControl control) {
     control.detachOnStop();
     if (identical(_activeRunControl, control)) {
       _activeRunControl = null;
     }
-    MLIndexingIsolate.instance.shouldPauseIndexingAndClustering = false;
+    MLIndexingRuntime.instance.shouldPauseIndexingAndClustering = false;
   }
 
   void triggerML() {
@@ -672,7 +670,7 @@ class MLService {
           control,
           beforeClustering: () async {
             if (!rustRuntimePrepared) return;
-            await MLIndexingIsolate.instance.releaseRustRuntime();
+            await MLIndexingRuntime.instance.releaseRustRuntime();
             rustRuntimePrepared = false;
           },
         );
@@ -682,6 +680,7 @@ class MLService {
           fetchEmbeddingsAndInstructions(
             fileDownloadMlLimit,
             mode: mode,
+            client: client,
             control: control,
             afterRemoteBatch: checkRewind,
           );
@@ -697,7 +696,7 @@ class MLService {
           break;
         }
         if (!allowImageIndexing || !localSettings.isMLLocalIndexingEnabled) {
-          await MLIndexingIsolate.instance.releaseRustRuntime();
+          await MLIndexingRuntime.instance.releaseRustRuntime();
           rustRuntimePrepared = false;
           continue;
         } else if (!(isLocalGalleryMode || await canUseHighBandwidth())) {
@@ -714,7 +713,7 @@ class MLService {
             onlyIndexingModels: true,
           );
           if (!rustRuntimePrepared) {
-            await MLIndexingIsolate.instance.prepareRustRuntime();
+            await MLIndexingRuntime.instance.prepareRustRuntime();
             rustRuntimePrepared = true;
           }
         }
@@ -769,8 +768,7 @@ class MLService {
     } catch (e, s) {
       _logger.severe("indexAllImages failed", e, s);
     } finally {
-      await MLIndexingIsolate.instance.releaseRustRuntime();
-      MLModelDownloadService.instance.invalidateModelDownloadCache();
+      await MLIndexingRuntime.instance.releaseRustRuntime();
     }
   }
 
@@ -874,6 +872,7 @@ class MLService {
 
     final mlDataDB = _dbForMode(instruction.mode);
     String? pathToDeleteAfterMLProcessing;
+    MLResult? result;
     // True once result or skip-marker rows are stored, meaning the file
     // won't be retried and its cached download/export can be dropped.
     bool indexedOrSkipped = false;
@@ -883,13 +882,13 @@ class MLService {
         pathToDeleteAfterMLProcessing = filePath;
       }
 
-      final MLResult? result = await MLIndexingIsolate.instance.analyzeImage(
+      result = await MLIndexingRuntime.instance.analyzeImage(
         instruction,
         filePath,
       );
       if (result == null) {
         if (!(_activeRunControl?.stopRequested ?? false) &&
-            !MLIndexingIsolate.instance.shouldPauseIndexingAndClustering) {
+            !MLIndexingRuntime.instance.shouldPauseIndexingAndClustering) {
           _logger.severe(
             "Failed to analyze image with fileID: ${instruction.fileKey}",
           );
@@ -898,67 +897,18 @@ class MLService {
       }
       actuallyRanML = result.ranML;
       if (!actuallyRanML) return actuallyRanML;
-      final bool isLocalGallery = instruction.isLocalGallery;
-      final FileDataEntity? dataEntity = isLocalGallery
-          ? null
-          : (instruction.existingRemoteFileML ??
-                FileDataEntity.empty(
-                  instruction.file.uploadedFileID!,
-                  DataType.mlData,
-                ));
-      final List<Face> faces = [];
-      if (result.facesRan) {
-        if (result.faces!.isEmpty) {
-          faces.add(Face.empty(result.fileId));
-        }
-        if (result.faces!.isNotEmpty) {
-          for (int i = 0; i < result.faces!.length; ++i) {
-            faces.add(
-              Face.fromFaceResult(
-                result.faces![i],
-                result.fileId,
-                result.decodedImageSize,
-              ),
-            );
-          }
-        }
-        if (!isLocalGallery) {
-          dataEntity!.putFace(
-            RemoteFaceEmbedding(
-              faces,
-              faceMlVersion,
-              client: client,
-              height: result.decodedImageSize.height,
-              width: result.decodedImageSize.width,
-              flags: result.remoteFlags,
-            ),
+      if (result.facesRan || result.clipRan) {
+        if (instruction.isLocalGallery) {
+          await mlDataDB.storeAnalysis(result.analysis);
+        } else {
+          await mlDataDB.commitAnalysis(
+            result.analysis,
+            fileKey: getFileKey(instruction.file),
+            remoteJson: instruction.existingRemoteMLJson,
+            client: client,
+            flags: result.remoteFlags,
           );
         }
-      }
-      if (result.clipRan) {
-        if (!isLocalGallery) {
-          dataEntity!.putClip(
-            RemoteClipEmbedding(
-              result.clip!.embedding,
-              version: clipMlVersion,
-              client: client,
-              flags: result.remoteFlags,
-            ),
-          );
-        }
-      }
-      if (!isLocalGallery && (result.facesRan || result.clipRan)) {
-        await fileDataService.putFileData(instruction.file, dataEntity!);
-      }
-      if (result.facesRan) await mlDataDB.bulkInsertFaces(faces);
-      if (result.clipRan) {
-        await mlDataDB.putClip([
-          ClipEmbedding(
-            fileID: result.fileId,
-            embedding: result.clip!.embedding,
-            version: clipMlVersion,
-          ),
-        ]);
       }
 
       _logger.info("ML result for fileID ${result.fileId} stored remote+local");
@@ -1013,6 +963,7 @@ class MLService {
       );
       return false;
     } finally {
+      result?.analysis.dispose();
       if (indexedOrSkipped) {
         if (pathToDeleteAfterMLProcessing != null) {
           try {
@@ -1044,17 +995,11 @@ class MLService {
       return false;
     }
     try {
-      if (await permissionService.getPermissionState() !=
-          PermissionState.authorized) {
-        return false;
-      }
       if (await LocalMediaClient.instance.assetExists(localID) != false) {
         _logger.info("Retaining localID $localID: absence is not confirmed");
         return false;
       }
-      if (await permissionService.getPermissionState() !=
-              PermissionState.authorized ||
-          !isLocalGalleryMode ||
+      if (!isLocalGalleryMode ||
           file.localID != localID ||
           (file.uploadedFileID != null && file.uploadedFileID != -1)) {
         return false;

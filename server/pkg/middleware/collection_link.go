@@ -145,11 +145,12 @@ func (m *CollectionLinkMiddleware) Authenticate(urlSanitizer func(_ *gin.Context
 		}
 
 		publicCtx := ente.PublicAccessContext{
-			ID:            publicCollectionSummary.ID,
-			IP:            clientIP,
-			UserAgent:     userAgent,
-			CollectionID:  publicCollectionSummary.CollectionID,
-			EnableComment: publicCollectionSummary.EnableComment,
+			ID:              publicCollectionSummary.ID,
+			IP:              clientIP,
+			UserAgent:       userAgent,
+			CollectionID:    publicCollectionSummary.CollectionID,
+			EnableComment:   publicCollectionSummary.EnableComment,
+			RequireApproval: publicCollectionSummary.RequireApproval,
 		}
 		c.Set(auth.PublicAccessKey, publicCtx)
 
@@ -289,7 +290,7 @@ func (m *CollectionLinkMiddleware) validateOrigin(c *gin.Context, ownerID int64)
 		// origin to embed.ente.com. Custom embed origins should not inherit this.
 		(embedAlbumsOrigin == "https://embed.ente.com" && origin == "https://embed.ente.io") ||
 		origin == viper.GetString("apps.public-locker") ||
-		origin == viper.GetString("apps.photobook") ||
+		origin == viper.GetString("apps.photobooks") ||
 		network.IsLoopbackOrigin(origin) {
 		return nil
 	}
@@ -338,7 +339,7 @@ func (m *CollectionLinkMiddleware) attachAnonIdentity(c *gin.Context, collection
 	}
 	claim, err := ente.ParseAnonymousIdentityToken(m.AnonIdentitySecret, token)
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return ente.ErrAuthenticationRequired
 	}
 	anonID := claim.Subject
 	if anonID == "" {

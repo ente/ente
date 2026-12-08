@@ -153,14 +153,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.13"
-  bip39:
-    dependency: transitive
-    description:
-      name: bip39
-      sha256: de1ee27ebe7d96b84bb3a04a4132a0a3007dcdd5ad27dd14aa87a29d97c45edc
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.6"
   boolean_selector:
     dependency: transitive
     description:
@@ -345,15 +337,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.1"
-  computer:
-    dependency: transitive
-    description:
-      path: "."
-      ref: "82e365fed8a1a76f6eea0220de98389eed7b0445"
-      resolved-ref: "82e365fed8a1a76f6eea0220de98389eed7b0445"
-      url: "https://github.com/ente/computer.git"
-    source: git
-    version: "3.2.1"
   confetti:
     dependency: transitive
     description:
@@ -1208,14 +1191,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.6.0"
-  hex:
-    dependency: transitive
-    description:
-      name: hex
-      sha256: "4e7cd54e4b59ba026432a6be2dd9d96e4c5205725194997193bf871703b82c4a"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.0"
   home_widget:
     dependency: transitive
     description:
@@ -1669,14 +1644,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.0"
-  ml_linalg:
-    dependency: transitive
-    description:
-      name: ml_linalg
-      sha256: abbbd506dc894f8b0394cf5c5d45aab45b7e2a89b86bba9c9b5b8a412b4bec5d
-      url: "https://pub.dev"
-    source: hosted
-    version: "13.12.6"
   mockito:
     dependency: transitive
     description:
@@ -2088,14 +2055,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.1.0"
-  quiver:
-    dependency: transitive
-    description:
-      name: quiver
-      sha256: ea0b925899e64ecdfbf9c7becb60d5b50e706ade44a85b2363be2a22d88117d2
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.2.2"
   random_access_source:
     dependency: transitive
     description:
@@ -2125,18 +2084,18 @@ packages:
     dependency: transitive
     description:
       name: rive
-      sha256: "20d91e17b1bae5f4030d252336227f990782c942cb44e41685a13ae5f885e641"
+      sha256: "0319f216b753f5d8f3f624413cd5b5a18f6ed8f0a677f80d97b53ecd3d2080c3"
       url: "https://pub.dev"
     source: hosted
-    version: "0.14.0-dev.13"
+    version: "0.14.11"
   rive_native:
     dependency: transitive
     description:
       name: rive_native
-      sha256: "1b65b473939b008feb30c1f43785996063cefaf4ceddfa1a2ffe6051201e8d3a"
+      sha256: f1ae8a9ec4dab6b803fed006745e55c7de6cd568bd30750d4a6770479b9f8294
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.16"
+    version: "0.1.11"
   rxdart:
     dependency: transitive
     description:

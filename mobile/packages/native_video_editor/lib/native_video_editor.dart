@@ -337,6 +337,24 @@ class SlideshowMusic {
   };
 }
 
+class SlideshowOpening {
+  const SlideshowOpening({
+    required this.path,
+    required this.hold,
+    required this.fade,
+  });
+
+  final String path;
+  final Duration hold;
+  final Duration fade;
+
+  Map<String, dynamic> toMap() => {
+    'path': path,
+    'holdMs': hold.inMilliseconds,
+    'fadeMs': fade.inMilliseconds,
+  };
+}
+
 class SlideshowExportRequest {
   const SlideshowExportRequest({
     required this.outputPath,
@@ -347,6 +365,7 @@ class SlideshowExportRequest {
     required this.videoBitrate,
     required this.items,
     this.music,
+    this.opening,
   });
 
   final String outputPath;
@@ -357,6 +376,7 @@ class SlideshowExportRequest {
   final int videoBitrate;
   final List<SlideshowItem> items;
   final SlideshowMusic? music;
+  final SlideshowOpening? opening;
 
   Map<String, dynamic> toMap() => {
     'outputPath': outputPath,
@@ -367,6 +387,7 @@ class SlideshowExportRequest {
     'videoBitrate': videoBitrate,
     'items': items.map((item) => item.toMap()).toList(),
     'music': ?music?.toMap(),
+    'opening': ?opening?.toMap(),
   };
 }
 

@@ -1,0 +1,1 @@
+- Stopped retrying photos moved to Android's system trash during backup.

@@ -19,6 +19,12 @@ import { setPublicAlbumsCredentials } from "@/public-album/data/auth/public-link
 import { ActiveDownloadStatusNotifications } from "@/public-album/download/components/ActiveDownloadStatusNotifications";
 import { downloadManager } from "@/public-album/download/services/download-manager";
 import { thumbnailManager } from "@/public-album/media/thumbnails/thumbnail-manager";
+import {
+    clearAnonIdentity,
+    createAnonIdentity,
+    getStoredAnonIdentity,
+    type AnonIdentity,
+} from "@/public-album/social/api/public-reaction";
 import type { UploadProps } from "@/public-album/upload/components/Upload";
 import {
     getSelectedFiles,
@@ -29,6 +35,7 @@ import type { PublicAlbumSingleFileViewerProps } from "@/public-album/viewer/com
 import type { PublicFeedItemClickInfo } from "@/public-album/viewer/components/PublicFeedSidebar";
 import { LazyPublicFeedSidebar } from "@/public-album/viewer/lib/lazy";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
+import AccessTimeOutlinedIcon from "@mui/icons-material/AccessTimeOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import {
     Box,
@@ -46,6 +53,7 @@ import {
     LoadingIndicator,
     TranslucentLoadingOverlay,
 } from "ente-base/components/loaders";
+import { ModeratedAlbumShield } from "ente-base/components/ModeratedAlbumShield";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
 import { NavbarBase } from "ente-base/components/Navbar";
 import { useModalVisibility } from "ente-base/components/utils/modal";
@@ -148,8 +156,43 @@ export default function PublicAlbumPage() {
     const [publicCollection, setPublicCollection] = useState<
         Collection | undefined
     >(undefined);
-    const [publicFiles, setPublicFiles] = useState<EnteFile[] | undefined>(
+    const [syncedFiles, setPublicFiles] = useState<EnteFile[] | undefined>(
         undefined,
+    );
+    const [anonUserID, setAnonUserID] = useState<string | undefined>(undefined);
+    const publicFiles = useMemo(
+        () =>
+            syncedFiles?.some((file) => file.moderationStatus === "PENDING")
+                ? syncedFiles.filter(
+                      (file) => file.moderationStatus !== "PENDING",
+                  )
+                : syncedFiles,
+        [syncedFiles],
+    );
+    const pendingFiles = useMemo(
+        () =>
+            (syncedFiles ?? []).filter(
+                (file) =>
+                    file.moderationStatus === "PENDING" &&
+                    !!anonUserID &&
+                    file.anonUserID === anonUserID,
+            ),
+        [syncedFiles, anonUserID],
+    );
+    const displayFiles = useMemo(
+        () =>
+            pendingFiles.length
+                ? syncedFiles?.filter(
+                      (file) =>
+                          file.moderationStatus !== "PENDING" ||
+                          file.anonUserID === anonUserID,
+                  )
+                : publicFiles,
+        [syncedFiles, anonUserID, pendingFiles.length, publicFiles],
+    );
+    const pendingFileIDs = useMemo(
+        () => new Set(pendingFiles.map((file) => file.id)),
+        [pendingFiles],
     );
     const [errorMessage, setErrorMessage] = useState<string>("");
     const [loading, setLoading] = useState(true);
@@ -167,6 +210,7 @@ export default function PublicAlbumPage() {
     // TODO: Can we convert these to state
     const credentials = useRef<PublicAlbumsCredentials | undefined>(undefined);
     const collectionKey = useRef<string | undefined>(undefined);
+    const latestCollection = useRef<Collection | undefined>(undefined);
 
     const isRedirectingToAlbumsAppRef = useRef<boolean>(false);
 
@@ -198,9 +242,9 @@ export default function PublicAlbumPage() {
     }, []);
 
     const handleFeedItemClick = (info: PublicFeedItemClickInfo) => {
-        if (!publicFiles) return;
+        if (!displayFiles) return;
 
-        const fileIndex = publicFiles.findIndex((f) => f.id === info.fileID);
+        const fileIndex = displayFiles.findIndex((f) => f.id === info.fileID);
         if (fileIndex === -1) return;
 
         publicFeedVisibilityProps.onClose();
@@ -297,12 +341,24 @@ export default function PublicAlbumPage() {
                 collectionKey.current = ck;
                 const collection = await savedPublicCollectionByKey(ck);
                 const currentAPIOrigin = await apiOrigin();
-                let accessTokenJWT: string | undefined;
                 const linkDeviceToken =
                     await savedPublicCollectionLinkDeviceToken(
                         currentAPIOrigin,
                         accessToken,
                     );
+                credentials.current = {
+                    accessToken,
+                    accessTokenJWT: collection
+                        ? await savedPublicCollectionAccessTokenJWT(accessToken)
+                        : undefined,
+                    linkDeviceToken,
+                };
+                setPublicAlbumsCredentials(credentials.current);
+                setAnonIdentity(
+                    collection
+                        ? getStoredAnonIdentity(collection.id)
+                        : undefined,
+                );
                 if (collection) {
                     setPublicCollection(collection);
                     setIsPasswordProtected(
@@ -314,15 +370,7 @@ export default function PublicAlbumPage() {
                             collection,
                         ),
                     );
-                    accessTokenJWT =
-                        await savedPublicCollectionAccessTokenJWT(accessToken);
                 }
-                credentials.current = {
-                    accessToken,
-                    accessTokenJWT,
-                    linkDeviceToken,
-                };
-                setPublicAlbumsCredentials(credentials.current);
                 await publicAlbumsRemotePull();
             } finally {
                 if (
@@ -360,13 +408,20 @@ export default function PublicAlbumPage() {
         }
     }, [dragAndDropFiles.length, isUploadInProgress, uploadTypeSelectorView]);
 
+    const setAnonIdentity = useCallback((identity?: AnonIdentity) => {
+        if (credentials.current) {
+            credentials.current.anonUserToken = identity?.token;
+        }
+        setAnonUserID(identity?.anonUserID);
+    }, []);
+
     const publicAlbumsRemotePull = useCallback(async () => {
-        const accessToken = credentials.current!.accessToken;
-        showLoadingBar();
-        setLoading(true);
-        try {
+        const currentCredentials = credentials.current!;
+        const { accessToken } = currentCredentials;
+        const pull = async () => {
             const [
                 {
+                    isGuestIdentityRejected,
                     pullCollection,
                     pullPublicCollectionFiles,
                     removePublicCollectionFileData,
@@ -380,7 +435,7 @@ export default function PublicAlbumPage() {
                 loadPublicAlbumsFDB(),
             ]);
             const { collection, linkDeviceToken } = await pullCollection(
-                credentials.current!,
+                { ...currentCredentials, anonUserToken: undefined },
                 collectionKey.current!,
             );
             if (linkDeviceToken) {
@@ -397,7 +452,10 @@ export default function PublicAlbumPage() {
                 return;
             }
 
+            latestCollection.current = collection;
             setPublicCollection(collection);
+            const identity = getStoredAnonIdentity(collection.id);
+            setAnonIdentity(identity);
             const isPasswordProtected =
                 !!collection.publicURLs[0]?.passwordEnabled;
             setIsPasswordProtected(isPasswordProtected);
@@ -411,27 +469,44 @@ export default function PublicAlbumPage() {
 
             if (isPasswordProtected && !credentials.current?.accessTokenJWT) {
                 await removePublicCollectionFileData(accessToken);
-            } else {
-                try {
-                    await pullPublicCollectionFiles(
-                        credentials.current!,
-                        collection,
-                        (files) =>
-                            setPublicFiles(
-                                sortFilesForCollection(files, collection),
-                            ),
-                    );
-                } catch (e) {
-                    // Collection access already succeeded.
-                    // A 401 here means the password JWT is invalid.
-                    if (isHTTP401Error(e)) {
-                        credentials.current!.accessTokenJWT = undefined;
-                        setPublicAlbumsCredentials(credentials.current);
-                    } else {
-                        throw e;
-                    }
-                }
+                return;
             }
+
+            const pullFiles = (anonUserID?: string) =>
+                pullPublicCollectionFiles(
+                    currentCredentials,
+                    collection,
+                    (files) =>
+                        setPublicFiles(
+                            sortFilesForCollection(files, collection),
+                        ),
+                    anonUserID,
+                );
+            try {
+                await pullFiles(identity?.anonUserID);
+            } catch (e) {
+                if (!isHTTP401Error(e)) throw e;
+                if (
+                    identity &&
+                    (await isGuestIdentityRejected(
+                        currentCredentials,
+                        collection,
+                    ))
+                ) {
+                    clearAnonIdentity(collection.id);
+                    setAnonIdentity(undefined);
+                    await pullFiles();
+                    return;
+                }
+                currentCredentials.accessTokenJWT = undefined;
+                setPublicAlbumsCredentials(currentCredentials);
+            }
+        };
+
+        showLoadingBar();
+        setLoading(true);
+        try {
+            await pull();
         } catch (e) {
             const isDeviceLimitExceeded = await isMuseumHTTPError(
                 e,
@@ -470,7 +545,7 @@ export default function PublicAlbumPage() {
                 setLoading(false);
             }
         }
-    }, [showLoadingBar, hideLoadingBar, onGenericError]);
+    }, [showLoadingBar, hideLoadingBar, onGenericError, setAnonIdentity]);
 
     // Briefly show the loading bar when an action has no other visible effect.
     const handleVisualFeedback = useCallback(() => {
@@ -542,8 +617,71 @@ export default function PublicAlbumPage() {
 
     const handleUploadFile = (file: EnteFile) =>
         setPublicFiles(
-            sortFilesForCollection([...publicFiles!, file], publicCollection),
+            sortFilesForCollection([...syncedFiles!, file], publicCollection),
         );
+
+    const handleRemovePendingFile = async (fileID: number) => {
+        try {
+            const { removePendingFile } = await loadPublicCollectionService();
+            await removePendingFile(credentials.current!, fileID);
+            setPublicFiles((files) =>
+                files?.filter((file) => file.id !== fileID),
+            );
+        } catch (e) {
+            if (isHTTPErrorWithStatus(e, 404)) {
+                await publicAlbumsRemotePull();
+                return;
+            }
+            if (isHTTP401Error(e)) await publicAlbumsRemotePull();
+            throw e;
+        }
+    };
+
+    const handleUploadUnauthorized = async () => {
+        const currentCredentials = credentials.current;
+        const collection = latestCollection.current;
+        if (currentCredentials?.anonUserToken && collection) {
+            const { isGuestIdentityRejected } =
+                await loadPublicCollectionService();
+            if (await isGuestIdentityRejected(currentCredentials, collection)) {
+                clearAnonIdentity(collection.id);
+                setAnonIdentity(undefined);
+                showMiniDialog({
+                    title: t("upload_reason_failed"),
+                    message: t("generic_error_retry"),
+                    cancel: t("ok"),
+                });
+                return;
+            }
+        }
+        showPublicLinkExpiredMessage();
+    };
+
+    const ensureUploadAnonIdentity = async (
+        uploadCollection: Collection,
+        name: string | undefined,
+    ) => {
+        const collection =
+            latestCollection.current?.id == uploadCollection.id
+                ? latestCollection.current
+                : uploadCollection;
+        const publicURL = collection.publicURLs[0];
+        if (!publicURL?.requireApproval && !publicURL?.enableComment) return;
+        const stored = getStoredAnonIdentity(collection.id);
+        if (stored) {
+            setAnonIdentity(stored);
+            return;
+        }
+        if (!name) throw new Error("Missing public album uploader name");
+        setAnonIdentity(
+            await createAnonIdentity(
+                credentials.current!,
+                collection.id,
+                name,
+                collection.key,
+            ),
+        );
+    };
 
     const downloadFilesHelper = async () => {
         try {
@@ -611,7 +749,8 @@ export default function PublicAlbumPage() {
                 ? mobileMasonryFileListHeaderHeight(viewportWidth)
                 : fileListHeaderHeightMobile
             : fileListHeaderHeight) +
-        (hasSummaryDescription ? descriptionHeight : 0);
+        (hasSummaryDescription ? descriptionHeight : 0) +
+        (pendingFiles.length > 0 ? 56 : 0);
 
     const fileListHeader = useMemo<FileListHeaderOrFooter | undefined>(
         () =>
@@ -631,6 +770,7 @@ export default function PublicAlbumPage() {
                                   addPhotosDisabled: isUploadInProgress,
                                   hasSelection,
                                   showMobileMasonryCover,
+                                  pendingCount: pendingFiles.length,
                               }}
                               onDescriptionHeightChange={setDescriptionHeight}
                           />
@@ -649,6 +789,7 @@ export default function PublicAlbumPage() {
             isUploadInProgress,
             hasSelection,
             showMobileMasonryCover,
+            pendingFiles.length,
             fileListHeaderHeightForViewport,
         ],
     );
@@ -708,7 +849,8 @@ export default function PublicAlbumPage() {
                     publicCollection.name,
                     fileCreationTime(publicFiles[0]!),
                 )));
-    const shouldShowSingleFileViewer = isQuickLinkAlbum && isSingleFileAlbum;
+    const shouldShowSingleFileViewer =
+        isQuickLinkAlbum && isSingleFileAlbum && pendingFiles.length === 0;
 
     if (shouldShowSingleFileViewer) {
         return (
@@ -788,7 +930,9 @@ export default function PublicAlbumPage() {
                         )}
                     </NavbarBase>
                     <FileListWithViewer
-                        files={publicFiles}
+                        files={displayFiles!}
+                        pendingFileIDs={pendingFileIDs}
+                        onRemovePendingFile={handleRemovePendingFile}
                         disableGrouping={disableGrouping}
                         layout={layout === "masonry" ? "masonry" : "grid"}
                         header={fileListHeader}
@@ -828,9 +972,12 @@ export default function PublicAlbumPage() {
                     setShouldDisableDropzone={setShouldDisableDropzone}
                     uploadTypeSelectorView={uploadTypeSelectorView}
                     onRemotePull={publicAlbumsRemotePull}
+                    onEnsureUploadAnonIdentity={ensureUploadAnonIdentity}
                     onUploadFile={handleUploadFile}
                     closeUploadTypeSelector={closeUploadTypeSelectorView}
-                    onShowSessionExpiredDialog={showPublicLinkExpiredMessage}
+                    onShowSessionExpiredDialog={() =>
+                        void handleUploadUnauthorized().catch(onGenericError)
+                    }
                     onUploadInProgressChange={setIsUploadInProgress}
                     {...{ dragAndDropFiles }}
                 />
@@ -1123,6 +1270,7 @@ interface FileListHeaderProps {
     addPhotosDisabled: boolean;
     hasSelection: boolean;
     showMobileMasonryCover: boolean;
+    pendingCount: number;
     onDescriptionHeightChange?: (height: number) => void;
 }
 
@@ -1140,6 +1288,7 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
     addPhotosDisabled,
     hasSelection,
     showMobileMasonryCover,
+    pendingCount,
     onDescriptionHeightChange,
 }) => {
     const [showCopiedMessage, setShowCopiedMessage] = useState(false);
@@ -1223,7 +1372,7 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
     );
 
     return (
-        <>
+        <Box sx={{ width: "100%" }}>
             {showMobileMasonryCover ? (
                 <GalleryItemsHeaderAdapter
                     sx={{ pt: 0, mb: `${thumbnailGap}px` }}
@@ -1231,6 +1380,9 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
                     <PublicAlbumCoverHero
                         coverFile={coverFile}
                         title={publicCollection.name}
+                        moderated={
+                            !!publicCollection.publicURLs[0]?.requireApproval
+                        }
                         description={albumDescription}
                         fileCount={publicFiles.length}
                         dateRange={
@@ -1260,6 +1412,12 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
                         >
                             <GalleryItemsSummary
                                 name={publicCollection.name}
+                                nameEndIcon={
+                                    publicCollection.publicURLs[0]
+                                        ?.requireApproval ? (
+                                        <ModeratedAlbumShield />
+                                    ) : undefined
+                                }
                                 description={albumDescription}
                                 onDescriptionHeightChange={
                                     onDescriptionHeightChange
@@ -1284,15 +1442,32 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
                                         </Typography>
                                     ) : undefined
                                 }
-                                nameProps={{
-                                    noWrap: true,
-                                    sx: { width: "100%", maxWidth: "100%" },
-                                }}
+                                nameProps={{ noWrap: true }}
                             />
                         </Box>
                         {actions}
                     </SpacedRow>
                 </GalleryItemsHeaderAdapter>
+            )}
+            {pendingCount > 0 && (
+                <Box
+                    sx={{
+                        mx: showMobileMasonryCover ? 3 : 0,
+                        mt: 1,
+                        px: 1.5,
+                        py: 1.5,
+                        bgcolor: "background.paper",
+                        borderRadius: 1,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 1,
+                    }}
+                >
+                    <AccessTimeOutlinedIcon sx={{ fontSize: 18 }} />
+                    <Typography variant="small">
+                        {t("pending_uploads_count", { count: pendingCount })}
+                    </Typography>
+                </Box>
             )}
             {showCopiedMessage && (
                 <LazyNotification
@@ -1306,7 +1481,7 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
                     }}
                 />
             )}
-        </>
+        </Box>
     );
 };
 
@@ -1410,6 +1585,7 @@ const actionButtonSx = (variant: "default" | "cover") =>
 interface PublicAlbumCoverHeroProps {
     coverFile: EnteFile | undefined;
     title: string;
+    moderated?: boolean;
     description?: string;
     fileCount: number;
     dateRange?: string;
@@ -1419,6 +1595,7 @@ interface PublicAlbumCoverHeroProps {
 const PublicAlbumCoverHero: React.FC<PublicAlbumCoverHeroProps> = ({
     coverFile,
     title,
+    moderated,
     description,
     fileCount,
     dateRange,
@@ -1540,7 +1717,10 @@ const PublicAlbumCoverHero: React.FC<PublicAlbumCoverHeroProps> = ({
             )}
             <MobileMasonryCoverGradient $isPlaceholder={isPlaceholder} />
             <MobileMasonryCoverContent>
-                <MobileMasonryCoverTitle>{title}</MobileMasonryCoverTitle>
+                <Stack direction="row" sx={{ alignItems: "center" }}>
+                    <MobileMasonryCoverTitle>{title}</MobileMasonryCoverTitle>
+                    {moderated && <ModeratedAlbumShield />}
+                </Stack>
                 <AlbumDescription
                     description={description}
                     sx={{

@@ -46,7 +46,7 @@ jobs:
               uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
               with:
                   script: |
-                      const excludePrefixes = [".github/", "server/"];
+                      const excludePrefixes = [".github/", "server/", "rust/crates/core/src/crypto/"];
                       const rules = {
                           // mnvr
                           24503581: {},
@@ -68,6 +68,7 @@ jobs:
                                   "rust/crates/space/",
                                   "rust/bindings/wasm/space/",
                                   "docs/docs/",
+                                  "infra/workers/photobook-orders/",
                               ],
                           },
                           // aman-pilot
@@ -253,7 +254,7 @@ jobs:
         steps:
             - name: Mint App token
               id: app_token
-              uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
               with:
                   client-id: ${{ secrets.ENTE_APPROVER_GH_CLIENT_ID }}
                   private-key: ${{ secrets.ENTE_APPROVER_GH_APP_PRIVATE_KEY }}

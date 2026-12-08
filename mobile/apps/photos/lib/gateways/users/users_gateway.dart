@@ -1,6 +1,5 @@
 import "package:dio/dio.dart";
 import "package:photos/core/network/endpoint_config.dart";
-import "package:photos/gateways/users/models/sessions.dart";
 import "package:photos/gateways/users/models/set_recovery_key_request.dart";
 import "package:photos/models/user_details.dart";
 
@@ -55,47 +54,8 @@ class UsersGateway {
     return UserDetails.fromMap(response.data);
   }
 
-  Future<Sessions> getActiveSessions() async {
-    final response = await _enteDio.get("/users/sessions");
-    return Sessions.fromMap(response.data);
-  }
-
-  Future<void> terminateSession(String token) async {
-    await _enteDio.delete("/users/session", queryParameters: {"token": token});
-  }
-
   Future<void> logout() async {
     await _enteDio.post("/users/logout");
-  }
-
-  Future<void> leaveFamilyPlan() async {
-    await _enteDio.delete("/family/leave");
-  }
-
-  Future<void> createFamily() async {
-    await _enteDio.post("/family/create");
-  }
-
-  Future<void> inviteFamilyMember({required String email}) async {
-    await _enteDio.post("/family/add-member", data: {"email": email});
-  }
-
-  Future<void> removeFamilyMember(String id) async {
-    await _enteDio.delete("/family/remove-member/$id");
-  }
-
-  Future<void> revokeFamilyInvite(String id) async {
-    await _enteDio.delete("/family/revoke-invite/$id");
-  }
-
-  Future<void> updateFamilyMemberStorage({
-    required String id,
-    int? storageLimit,
-  }) async {
-    await _enteDio.post(
-      "/family/modify-storage",
-      data: {"id": id, "storageLimit": storageLimit},
-    );
   }
 
   Future<void> setRecoveryKey(SetRecoveryKeyRequest request) async {
@@ -104,10 +64,6 @@ class UsersGateway {
 
   Future<void> disableTwoFactor() async {
     await _enteDio.post("/users/two-factor/disable");
-  }
-
-  Future<void> updateEmailMFA({required bool isEnabled}) async {
-    await _enteDio.put("/users/email-mfa", data: {"isEnabled": isEnabled});
   }
 
   Future<String?> getPaymentToken() async {

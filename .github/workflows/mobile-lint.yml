@@ -57,7 +57,6 @@ jobs:
             - name: Install Flutter
               uses: $/.github/actions/setup-flutter
 
-            # Restore-only; primed on main by warm-caches.yml.
             - name: Restore pub packages
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
@@ -84,6 +83,18 @@ jobs:
               with:
                   shared-key: rust-flutter
 
+            - name: Restore localizations
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  key: mobile-l10n-${{ hashFiles('.github/actions/setup-flutter/action.yml', 'mobile/analysis_options.yaml', 'mobile/packages/strings/*.yaml', 'mobile/packages/strings/lib/l10n/arb/*.arb') }}
+                  path: |
+                      mobile/packages/strings/build
+                      mobile/packages/strings/lib/l10n/strings_localizations*.dart
+                      mobile/packages/strings/lib/l10n/untranslated_messages.json
+
+            - run: flutter pub get --enforce-lockfile
+              working-directory: mobile
+
             - if: steps.frb.outputs.cache-hit != 'true'
               run: cargo codegen frb
               working-directory: rust
@@ -99,18 +110,6 @@ jobs:
             - if: steps.frb.outputs.cache-hit != 'true'
               run: cargo clippy -p ente-locker-frb --features flutter --all-targets --locked
               working-directory: rust
-
-            - name: Restore localizations
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  key: mobile-l10n-${{ hashFiles('.github/actions/setup-flutter/action.yml', 'mobile/analysis_options.yaml', 'mobile/packages/strings/*.yaml', 'mobile/packages/strings/lib/l10n/arb/*.arb') }}
-                  path: |
-                      mobile/packages/strings/build
-                      mobile/packages/strings/lib/l10n/strings_localizations*.dart
-                      mobile/packages/strings/lib/l10n/untranslated_messages.json
-
-            - run: flutter pub get --enforce-lockfile
-              working-directory: mobile
 
             - run: dart format --output=none --set-exit-if-changed .
               working-directory: mobile

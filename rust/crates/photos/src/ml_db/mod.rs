@@ -6,15 +6,15 @@ pub(crate) mod vector_encoding;
 use std::num::NonZeroUsize;
 use std::path::Path;
 
-use crate::db::{self, Database, OpenOptions};
+use crate::db::{self, Connection, Database, OpenOptions};
 
-pub use queries::clip::{
-    CLIP_EMBEDDING_BYTES_LENGTH, CLIP_EMBEDDING_DIMENSIONS, CLIP_ML_VERSION, ClipEmbedding,
-    ClipRow, EmbeddingVector,
-};
+pub use queries::clip::{CLIP_EMBEDDING_DIMENSIONS, CLIP_ML_VERSION, ClipEmbedding, ClipRow};
 pub use queries::clusters::{ClusterCentroidRow, ClusterSummary};
 pub(crate) use queries::faces::try_file_id_from_face_id;
-pub use queries::faces::{FACE_ML_VERSION, FaceForClustering, FaceRow, FaceWithoutEmbedding};
+pub use queries::faces::{
+    FACE_ML_VERSION, FaceBox, FaceDetection, FaceForClustering, FaceRow, FaceWithoutEmbedding,
+    Landmark,
+};
 pub use queries::filedata::{FdStatus, PreviewInfo};
 pub use queries::persons::PersonToClusterIdToFaceIds;
 pub use queries::pets::PET_ML_VERSION;
@@ -55,12 +55,20 @@ const CLEAR_PET_TABLES: [&str; 4] = [
 
 impl MlDb {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        Self::open_with_setup(path, |_| Ok(()))
+    }
+
+    pub fn open_with_setup(
+        path: impl AsRef<Path>,
+        setup: impl Fn(&Connection) -> db::Result<()>,
+    ) -> Result<Self> {
         Ok(Self {
-            db: Database::open(
+            db: Database::open_with_setup(
                 path,
                 OpenOptions {
                     reader_count: const { NonZeroUsize::new(2).unwrap() },
                 },
+                setup,
                 |connection| {
                     connection.execute_batch(
                         "PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = 6291456;",
@@ -69,6 +77,12 @@ impl MlDb {
                 },
             )?,
         })
+    }
+
+    pub fn sync_every_commit(&self) -> Result<()> {
+        self.db
+            .write(|connection| connection.pragma_update("synchronous", "FULL"))?;
+        Ok(())
     }
 
     pub fn clear_non_pet_tables(&self) -> Result<()> {
@@ -116,6 +130,22 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().unwrap();
         let db = MlDb::open(directory.path().join("ente.ml.db")).unwrap();
         (directory, db)
+    }
+
+    #[test]
+    fn commits_can_be_synced_to_disk_one_by_one() {
+        let (_directory, db) = open();
+        let synchronous = |db: &MlDb| -> i64 {
+            db.db
+                .write(|connection| {
+                    connection.pragma_query_value("synchronous", |row| Ok(row.get(0)?))
+                })
+                .unwrap()
+        };
+
+        assert_eq!(synchronous(&db), 1);
+        db.sync_every_commit().unwrap();
+        assert_eq!(synchronous(&db), 2);
     }
 
     fn user_version(path: &Path) -> i64 {
@@ -202,7 +232,15 @@ pub(crate) mod tests {
 
     #[test]
     fn clear_non_pet_tables_leaves_caches() {
-        let (_directory, db) = seeded_all();
+        let (directory, db) = seeded_all();
+        let connection = Connection::open(directory.path().join("ente.ml.db")).unwrap();
+        connection
+            .execute(
+                "INSERT INTO text_embeddings_cache (text_query, embedding, ml_version, created_at)
+                 VALUES ('dog', x'00', 1, 1)",
+                (),
+            )
+            .unwrap();
         db.clear_non_pet_tables().unwrap();
         assert_eq!(db.get_total_face_count().unwrap(), 0);
         assert!(db.cluster_id_to_face_count().unwrap().is_empty());
@@ -220,10 +258,12 @@ pub(crate) mod tests {
             db.get_face_id_used_for_person_or_cluster("p1").unwrap(),
             Some("1_0".to_string())
         );
-        assert_eq!(
-            db.get_repeated_text_embedding_cache("dog").unwrap(),
-            Some(vec![0.5f32, -1.0])
-        );
+        let text_cache_rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM text_embeddings_cache", (), |row| {
+                Ok(row.get(0)?)
+            })
+            .unwrap();
+        assert_eq!(text_cache_rows, 1);
     }
 
     #[test]

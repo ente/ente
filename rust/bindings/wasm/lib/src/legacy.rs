@@ -1,3 +1,5 @@
+use ente_accounts::auth;
+use ente_core::b64;
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen as swb;
 use tsify::Tsify;
@@ -192,7 +194,8 @@ pub async fn legacy_public_key(session: &Session, email: String) -> Result<Optio
 
 #[wasm_bindgen(js_name = legacyVerificationID)]
 pub fn legacy_verification_id(public_key_b64: String) -> Result<String, Error> {
-    ente_legacy::verification_id(&public_key_b64).map_err(Into::into)
+    let public_key = b64::decode(&public_key_b64).map_err(ente_legacy::Error::from)?;
+    Ok(auth::verification_id(&public_key).map_err(ente_legacy::Error::from)?)
 }
 
 #[wasm_bindgen(js_name = legacyAddContact)]

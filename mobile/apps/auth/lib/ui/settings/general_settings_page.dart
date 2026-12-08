@@ -4,10 +4,12 @@ import 'package:ente_auth/app/view/app.dart';
 import 'package:ente_auth/events/icons_changed_event.dart';
 import 'package:ente_auth/locale.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/ui/settings/app_icon_selection_screen.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_navigation.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dart';
 import 'package:ente_auth/ui/settings/language_picker.dart';
+import 'package:ente_auth/ui/settings/watch_settings_page.dart';
 import 'package:ente_auth/utils/toast_util.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_components/hugeicons.dart';
@@ -39,6 +41,15 @@ class GeneralSettingsPage extends StatelessWidget {
             onTap: () =>
                 pushAuthSettingsPage(context, const AppIconSelectionScreen()),
           ),
+          if (WatchService.isSupported) ...[
+            const SizedBox(height: Spacing.sm),
+            SettingsItem(
+              title: pendingTranslation("Watch"),
+              icon: HugeIcons.strokeRoundedWatch01,
+              onTap: () =>
+                  pushAuthSettingsPage(context, const WatchSettingsPage()),
+            ),
+          ],
         ],
         const SizedBox(height: Spacing.lg),
         MenuGroupComponent(

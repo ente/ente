@@ -59,7 +59,7 @@ Open `Settings > Machine learning`, enable **Machine learning** and/or **Local i
 
 Open `Settings > Preferences > Machine learning`, enable **Machine learning** and/or **Local indexing**, and monitor indexing progress.
 
-![Enable machine learning button highlighted on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-ml-enable-callout.png){width=720px}
+![Machine learning prompt on Ente Photos desktop with the I understand checkbox and Enable machine learning button highlighted](https://docs-assets.ente.com/screenshots/desktop-ml-enable-callout.png){width=720px}
 
 > [!NOTE]
 >
@@ -80,7 +80,7 @@ After enabling magic search:
 - Enable before importing photos to avoid downloading them twice
 - Once indexed on one device, the indexes sync to other devices
 
-![Machine learning indexing progress showing Enabled and Processed percent on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-ml-indexing-progress.png){width=720px}
+![Machine learning in Settings on Ente Photos desktop showing Enabled, Indexing Done, and Processed 100%](https://docs-assets.ente.com/screenshots/desktop-ml-indexing-progress.png){width=720px}
 
 Learn more about [Machine learning](/photos/features/search-and-discovery/machine-learning).
 
@@ -108,7 +108,7 @@ Magic search understands more complex, descriptive queries:
 - **"mountain landscape"** - finds scenic mountain photos
 - **"night city"** - finds urban nighttime photos
 
-![Magic search results for dog playing in the snow on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-magic-search-long.png){width=720px}
+![Magic search results for kids blowing out birthday candles on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-magic-search-long.png){width=720px}
 
 ### Search best practices
 

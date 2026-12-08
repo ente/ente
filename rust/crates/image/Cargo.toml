@@ -18,9 +18,57 @@ thiserror.workspace = true
 tiff = "0.11.3"
 zune-jpeg = { git = "https://github.com/etemesi254/zune-image.git", rev = "2f9086b07cdf5a36621ce18f79d310f99b751de9" }
 
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = { version = "0.6.4", optional = true }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CFCGTypes",
+    "CFData",
+    "CFDictionary",
+    "CFNumber",
+    "CFString",
+    "CFURL",
+], optional = true }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CGColorSpace",
+], optional = true }
+objc2-core-image = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CIContext",
+    "CIImage",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+], optional = true }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "NSData",
+    "NSDictionary",
+    "NSObject",
+    "NSString",
+    "NSURL",
+    "NSValue",
+], optional = true }
+objc2-image-io = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CGImageProperties",
+    "CGImageSource",
+], optional = true }
+
 [dev-dependencies]
 jpeg-encoder.workspace = true
 tempfile.workspace = true
+
+[features]
+apple-decoder = [
+    "dep:objc2",
+    "dep:objc2-core-foundation",
+    "dep:objc2-core-graphics",
+    "dep:objc2-core-image",
+    "dep:objc2-foundation",
+    "dep:objc2-image-io",
+]
 
 [lints]
 workspace = true

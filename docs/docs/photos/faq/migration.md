@@ -47,7 +47,7 @@ Google includes duplicate copies of the same photos inside multiple album folder
 
 If any duplicates slip through and you temporarily hit your storage limit, you can clean them up using the desktop app's built-in deduplication tool:
 
-`Desktop app → Settings → Deduplicate files`
+`Desktop app → Settings → Free up space → Duplicates`
 
 This removes exact duplicates while keeping one original safely.
 
@@ -91,7 +91,7 @@ This usually occurs due to a network connectivity issue:
 - Try switching networks (WiFi to mobile data or vice versa)
 - If using VPN, try disabling it temporarily
 - Check if your firewall is blocking Ente's servers
-- On desktop/web, try disabling "Faster uploads" in Settings > Preferences > Advanced
+- On desktop/web, try turning off **Smart routing** in `Settings > Preferences > Advanced`
 
 For more check: [Troubleshooting](https://ente.com/help/photos/faq/troubleshooting#desktop-app-issues)
 
@@ -195,7 +195,7 @@ Google Photos and Ente count storage differently:
 - **Older uploads**: Photos from before Google's storage policy change didn't count toward Google's quota but are stored fully in Ente.
 - **Duplicates in Takeout**: Google repeats files across album folders. Ente tries to deduplicate, but some can slip through.
 
-To clean up duplicates after import, use `Desktop app > Settings > Deduplicate files`. See [How do I prevent duplicates while migrating from Google Photos?](#prevent-duplicates-migration).
+To clean up duplicates after import, use `Desktop app > Settings > Free up space > Duplicates`. See [How do I prevent duplicates while migrating from Google Photos?](#prevent-duplicates-migration).
 
 ### Does Google Photos show the full size of my library? {#google-photos-full-size}
 
@@ -263,6 +263,8 @@ A [Family plan](/photos/features/account/family-plans) lets both partners share 
 
 Yes, you can start fresh.
 
+If you still have the Google Takeout files on your computer, follow the steps below.
+
 - Open home gallery view and press Ctrl + A to select everything, then delete all items.
 - After that, open Trash. It may take a little while for all deleted items to sync into Trash.
 - Once synced, empty Trash to permanently remove all items from your account.
@@ -279,33 +281,22 @@ This only applies to partner-shared photos that Google included in your Takeout.
 
 ### Why is it recommended to migrate Apple Photos from mobile? {#why-migrate-apple-photos-from-mobile}
 
-It is highly recommended to import from Apple Photos via mobile rather than desktop, as mobile upload preserves metadata, while desktop upload may lose metadata (reason stated [below](#can-i-import-apple-photos-via-desktop)), requires manual export and sequential naming for live photos.
+The iPhone app reads your library directly, including photos stored in iCloud, and backs up the originals with their metadata. There is nothing to export first. Importing on desktop needs a manual export from the Photos app on a Mac. Learn more in [Can I import Apple Photos via desktop?](#can-i-import-apple-photos-via-desktop).
 
 ### Can I import Apple Photos via desktop? {#can-i-import-apple-photos-via-desktop}
 
-It is highly recommended to import from Apple Photos via mobile rather than desktop.
+Yes. Export the photos from the Photos app on a Mac, then import the exported folder with the **Apple Photos** option in the Ente desktop app.
 
-Some photos may not have EXIF metadata embedded directly within the image file. In these cases, Apple Photos exports metadata into separate `.XMP` sidecar files instead of writing it into the photo itself.
+Photos does not always write dates, locations, and captions into the photo file itself. When you select **Export IPTC as XMP** during export, Photos writes them to a `.xmp` sidecar file next to each photo. Ente reads those sidecar files during import.
 
-Currently, the desktop app does not read metadata from separate XMP sidecar files - it can only recognize metadata that is embedded within the file.
+1. In Photos, select the photos to export (`Command + A` selects everything), then choose **File > Export > Export Unmodified Originals**.
+2. Select **Export IPTC as XMP** and leave **File Name** set to **Use File Name**. Ente uses the original file names to pair each Live Photo's still image with its video.
+3. Click **Export** and choose a folder.
+4. In the [Ente desktop app](https://ente.com/download/), click **Upload**, select **Apple Photos**, click **Exported folder**, and select the exported folder.
 
-We recommend to upload the photos using the iPhone app as iOS exports typically include embedded metadata, which ensures dates and other details are preserved correctly.
+Keep each `.xmp` file in the same folder as its photo, with the same name. If an import is interrupted, select the same folder again. Ente skips files already uploaded to the same album and uploads the rest.
 
-However, for any reason, if desktop is the only way to import, you can follow the steps below:
-
-#### 1. Export your data from the Apple Photos app.
-
-Select the files you want to export (`Command + A` to select them all), and click on `File` > `Export` > `Export Unmodified Originals`.
-
-In the dialog that pops up, select File Name as `Sequential` and provide any prefix you'd like. This is to make sure that we combine the photo and video portions of your Live Photos correctly.
-
-Finally, choose an export directory and confirm by clicking `Export Originals`. You will receive a notification from the app once your export is complete.
-
-#### 2. Import into Ente
-
-Now simply drag and drop the downloaded folders into [our desktop app](https://ente.com/download/desktop) and grab a cup of coffee (or a good night's sleep, depending on the size of your library) while we handle the rest.
-
-> Note: In case your uploads get interrupted, just drag and drop the folders into the same albums again, and we will ignore already backed up files and upload just the rest.
+Learn more in [Import from Apple Photos](/photos/migration/from-apple-photos/#desktop).
 
 ## Importing from other cloud services
 

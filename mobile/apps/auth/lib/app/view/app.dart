@@ -137,6 +137,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         GlobalWidgetsLocalizations.delegate,
       ],
       routes: _getRoutes,
+      navigatorObservers: [homeRouteObserver],
       builder: _materialAppBuilder,
     );
   }

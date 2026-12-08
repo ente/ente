@@ -459,13 +459,11 @@
   },
   "backupModeCheckingForMoreItems": "Söker efter fler objekt",
   "backupModeFinishYourBackup": "Slutför din säkerhetskopia",
-  "backupModeKeepAppOpen": "Håll appen öppen",
   "backupModeNoBackupInProgress": "Ingen säkerhetskopiering pågår",
   "backupModeNoBackupInProgressDescription": "Starta en säkerhetskopiering och återgå sedan till säkerhetskopieringsläget.",
   "backupModePlugInPhone": "Anslut telefonen till ström. Säkerhetskopiering använder batteri.",
   "backupModePreservingYourMemories": "Bevarar dina minnen",
   "backupModeScreenDimmingDescription": "Skärmen dimmas för att spara batteri. Tryck när som helst för att återgå.",
-  "backupModeScreenWillDim": "Skärmen tonar ned automatiskt för att spara batteri",
   "backupModeSettingsDescription": "Låt appen vara öppen för att slutföra säkerhetskopieringen",
   "backupModeStart": "Starta säkerhetskopieringsläge",
   "backupModeStayInEnte": "Stanna i Ente. Säkerhetskopieringen pausas om du byter app.",
@@ -500,7 +498,6 @@
   "blockLegacyKitRecoveryMessage": "Blockera det aktuella återställningsförsöket\nObservera att ett nytt återställningsförsök kan påbörjas",
   "blog": "Blogg",
   "blurred": "Oskarp",
-  "bothIssuerAndAccountCanNotBeEmpty": "Både utgivare och konto kan inte vara tomma",
   "bringYourFamilyAlong": "Ta med din familj",
   "browseHelpPages": "Bläddra i hjälpsidor",
   "brushColor": "Penselfärg",
@@ -636,7 +633,7 @@
   "clearSelection": "Rensa markering",
   "clickToInstallOurBestVersionYet": "Klicka för att installera vår bästa version hittills",
   "close": "Stäng",
-  "closeBy": "Stäng",
+  "closeBy": "Snarlika",
   "@closeBy": {
     "description": "Appears in the similar images page, to indicate that the images are close in terms of appearance"
   },
@@ -1525,7 +1522,7 @@
       },
       "now": {
         "type": "String",
-        "description": "The localized word for now, rendered in a handwritten style. Keep this placeholder rather than writing the word directly."
+        "description": "The localized word for now, styled like the year numbers. Keep this placeholder rather than writing the word directly."
       }
     }
   },
@@ -1639,7 +1636,6 @@
     "description": "FAQ link label"
   },
   "faqs": "Vanliga frågor",
-  "fasterUploads": "Snabbare uppladdningar",
   "favorite": "Favorit",
   "feastingWithThem": "Måltid med {name}",
   "@feastingWithThem": {
@@ -3911,7 +3907,6 @@
     }
   },
   "secret": "Säkerhetsnyckel",
-  "secretCanNotBeEmpty": "Secret kan inte vara tomt",
   "security": "Säkerhet",
   "securityDesc": "Kryptering, återställningsnycklar, applås och kontoskydd",
   "seeAllCollections": "Se alla samlingar",
@@ -4553,6 +4548,7 @@
   },
   "totalSize": "Total storlek",
   "trash": "Papperskorg",
+  "trashAutoDeleteNotice": "Objekt i papperskorgen raderas permanent efter 30 dagar",
   "restoreOrPermanentlyDeleteItems": "Återställ eller ta bort objekt permanent",
   "trashClearedSuccessfully": "Papperskorgen tömdes",
   "trashCode": "Ta bort kod?",

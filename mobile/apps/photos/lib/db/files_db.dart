@@ -3,7 +3,6 @@ import "dart:convert";
 import "dart:io";
 import "dart:math";
 
-import "package:computer/computer.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
@@ -20,6 +19,7 @@ import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/services/filter/db_filters.dart";
 import 'package:sqlite_async/sqlite_async.dart';
+import "package:worker_pool/worker_pool.dart";
 
 class FilesDB with SqlDbBase {
   /*
@@ -550,10 +550,13 @@ class FilesDB with SqlDbBase {
 
   Future<EnteFile?> getUploadedFile(int uploadedID, int collectionID) async {
     final db = await instance.sqliteAsyncDB;
-    final results = await db.getAll(
-      'SELECT * FROM $filesTable WHERE $columnUploadedFileID = ? AND $columnCollectionID = ?',
-      [uploadedID, collectionID],
-    );
+    var query =
+        'SELECT * FROM $filesTable WHERE $columnUploadedFileID = ? AND $columnCollectionID = ?';
+    if (uploadedID != -1 && collectionID != -1) {
+      // Match cid_uid's partial predicate so SQLite can use the pair index.
+      query += ' AND $columnCollectionID != -1 AND $columnUploadedFileID != -1';
+    }
+    final results = await db.getAll(query, [uploadedID, collectionID]);
     if (results.isEmpty) {
       return null;
     }
@@ -1061,7 +1064,7 @@ class FilesDB with SqlDbBase {
     }
 
     final db = await instance.sqliteAsyncDB;
-    const batchSize = 10000;
+    const batchSize = 500;
     int totalRemoved = 0;
     final localIDsList = localIDs.toList();
 
@@ -1072,14 +1075,29 @@ class FilesDB with SqlDbBase {
       final batch = localIDsList.sublist(i, endIndex);
       final placeholders = List.filled(batch.length, '?').join(',');
 
-      final result = await db.execute('''
-      SELECT DISTINCT $columnLocalID
+      final result = await db.getAll(
+        '''
+      SELECT $columnLocalID
       FROM $filesTable
-      WHERE 
-      $columnOwnerID = $ownerID
-      AND $columnLocalID IN ($placeholders)
-      AND ($columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1)
-    ''', batch);
+      WHERE $columnLocalID IN ($placeholders)
+      GROUP BY $columnLocalID
+      HAVING MAX(
+        CASE
+          WHEN $columnOwnerID = ?
+            AND $columnUploadedFileID IS NOT NULL
+            AND $columnUploadedFileID != -1
+          THEN 1 ELSE 0
+        END
+      ) = 1
+      AND MAX(
+        CASE
+          WHEN $columnUploadedFileID IS NULL OR $columnUploadedFileID = -1
+          THEN 1 ELSE 0
+        END
+      ) = 1
+    ''',
+        [...batch, ownerID],
+      );
 
       if (result.isNotEmpty) {
         final alreadyUploadedLocalIDs = result
@@ -2053,13 +2071,59 @@ class FilesDB with SqlDbBase {
     return files;
   }
 
+  Future<List<UploadedFileRow>> getUploadedFileRows() async {
+    final files = <UploadedFileRow>[];
+    await _readFilePages(
+      columns:
+          '$columnGeneratedID, $columnCreationTime, $columnUploadedFileID, '
+          '$columnCollectionID, $columnFileType, $columnOwnerID',
+      whereClause:
+          '$columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1',
+      whereArguments: const [],
+      order: _MaterializedFileOrder.creationThenIdDescending,
+      onPage: (rows) {
+        for (final row in rows) {
+          files.add((
+            generatedID: row[columnGeneratedID] as int,
+            uploadedFileID: row[columnUploadedFileID] as int,
+            collectionID: row[columnCollectionID] == -1
+                ? null
+                : row[columnCollectionID] as int?,
+            fileType: getFileType(row[columnFileType] as int),
+            ownerID: row[columnOwnerID] as int?,
+          ));
+        }
+      },
+    );
+    return files;
+  }
+
+  Future<List<EnteFile>> getFilesByGeneratedIDs(List<int> generatedIDs) async {
+    final db = await instance.sqliteAsyncDB;
+    final files = <EnteFile>[];
+    for (
+      var start = 0;
+      start < generatedIDs.length;
+      start += _maxMaterializationPageSize
+    ) {
+      final page = generatedIDs.sublist(
+        start,
+        min(start + _maxMaterializationPageSize, generatedIDs.length),
+      );
+      final rows = await db.getAll(
+        'SELECT * FROM $filesTable WHERE $columnGeneratedID IN (${page.join(',')})',
+      );
+      files.addAll(await _convertPageInWorkerIsolate(rows));
+    }
+    return files;
+  }
+
   Future<List<EnteFile>> _convertPageInWorkerIsolate(
     List<Map<String, dynamic>> rows,
   ) {
-    return Computer.shared().compute(
-      _convertFilesDBRowsForIsolate,
-      param: {"result": rows},
-    );
+    return WorkerPool.shared.run(_convertFilesDBRowsForIsolate, {
+      "result": rows,
+    }, name: "convertFilesDBRows");
   }
 
   Future<List<EnteFile>> _convertPageOnCallerIsolate(
@@ -2255,19 +2319,6 @@ class FilesDB with SqlDbBase {
       [processingVersion, capturedFrom, capturedBefore],
     );
     return (total: row['total'] as int, unread: row['unread'] as int);
-  }
-
-  Future<int> remoteFileCount() async {
-    final db = await instance.sqliteAsyncDB;
-    final results = await db.getAll('''
-      SELECT DISTINCT $columnUploadedFileID FROM $filesTable
-      WHERE  $columnUploadedFileID IS NOT NULL AND $columnUploadedFileID IS NOT -1
-    ''');
-    final ids = <int>{};
-    for (final result in results) {
-      ids.add(result[columnUploadedFileID] as int);
-    }
-    return ids.length;
   }
 
   Future<List<EnteFile>> getHiddenFilesWithLocalCopy(
@@ -2500,6 +2551,14 @@ typedef OwnedFileDate = ({
   int creationTime,
   String? localDateTime,
   FileType fileType,
+});
+
+typedef UploadedFileRow = ({
+  int generatedID,
+  int uploadedFileID,
+  int? collectionID,
+  FileType fileType,
+  int? ownerID,
 });
 
 typedef _FilePageConverter =

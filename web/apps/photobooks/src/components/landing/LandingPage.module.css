@@ -1,0 +1,3060 @@
+.landing {
+    display: block;
+    isolation: isolate;
+}
+.landing[data-fonts-ready="false"] {
+    opacity: 0;
+    pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .landing {
+        transition: opacity 0.25s ease-out;
+    }
+}
+:global(html):has(.landing),
+:global(html):has(.landing) :global(body) {
+    height: auto;
+    overflow-x: clip;
+    color-scheme: light;
+}
+
+:global(html):has(.landing):global(:is(html)) {
+    --sv: calc(100svh / var(--zf, 1));
+    --green: #08c225;
+    --green-hover: #07ad21;
+    --yellow: #f2c14e;
+    --paper: #fbf8f2;
+    --ink: #13221a;
+    --muted: #5e6b63;
+    --line: rgba(19, 34, 26, 0.12);
+    --nav: 72px;
+    --out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+.landing :global(:is(*)) {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+.landing .dropOverlay {
+    position: fixed;
+    inset: 16px;
+    z-index: 1000;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 20px;
+    padding: 24px;
+    border: 2px dashed rgba(255, 255, 255, 0.65);
+    border-radius: 20px;
+    color: #fff;
+    font:
+        500 clamp(20px, 2.5vw, 26px)/1.4 "Outfit Variable",
+        sans-serif;
+    text-align: center;
+    pointer-events: none;
+}
+:global(html):has(.landing):global(:is(html)) {
+    scroll-behavior: smooth;
+    overflow-x: clip;
+}
+:global(html):has(.landing) :global(:is(body)) {
+    background: transparent;
+    color: var(--ink);
+    font:
+        400 16px/1.55 "Inter Variable",
+        system-ui,
+        sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+}
+.landing :global(:is(img)) {
+    display: block;
+    max-width: 100%;
+}
+.landing :global(:is(a)) {
+    color: inherit;
+    text-decoration: none;
+}
+.landing :global(:is(.wrap)) {
+    width: min(1200px, calc(100% - 48px));
+    margin: 0 auto;
+}
+.landing :global(:is(h1)),
+.landing :global(:is(h2)),
+.landing :global(:is(h3)) {
+    font-family: "Outfit Variable", sans-serif;
+    font-weight: 700;
+}
+.landing :global(:is(h2)) {
+    font-size: clamp(32px, 3.4vw, 44px);
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+}
+.landing :global(:is(h3)) {
+    font-size: 18px;
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+.landing :global(:is(.sub)) {
+    margin-top: 12px;
+    font-size: 18px;
+    color: var(--muted);
+}
+
+.landing :global(:is(nav)) {
+    position: relative;
+    top: 0;
+    z-index: 20;
+    background: var(--paper);
+}
+.landing :global(:is(nav .wrap)) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--nav);
+}
+.landing :global(:is(.brand)) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.landing :global(:is(.brand img)) {
+    height: 22px;
+}
+.landing :global(:is(.brand span)) {
+    font:
+        400 30px/1 "Gochi Hand",
+        cursive;
+    color: var(--green);
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    transform: translateY(2px);
+}
+.landing :global(:is(.btn)) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 48px;
+    padding: 0 24px;
+    border-radius: 999px;
+    border: 0;
+    cursor: pointer;
+    font:
+        600 16px/1 "Outfit Variable",
+        sans-serif;
+    color: #fff;
+    white-space: nowrap;
+    transition:
+        background-color 0.2s ease,
+        transform 0.16s var(--out);
+}
+.landing :global(:is(.btn:active)) {
+    transform: scale(0.97);
+}
+
+.landing :global(:is(.album)) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    background: #fff;
+    border-radius: 999px;
+    padding: 4px 4px 4px 24px;
+}
+.landing :global(:is(.album input)) {
+    flex: 1;
+    min-width: 0;
+    width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font:
+        500 16px "Inter Variable",
+        sans-serif;
+    color: var(--ink);
+}
+.landing :global(:is(.album input)::placeholder) {
+    color: #8b958f;
+}
+.landing :global(:is(.start)) {
+    display: grid;
+    gap: 12px;
+    justify-items: center;
+    width: min(480px, 100%);
+    margin: 32px auto 0;
+}
+.landing :global(:is(.linkbtn)) {
+    background: none;
+    border: 0;
+    cursor: pointer;
+    padding: 8px;
+    font:
+        500 16px/1 "Outfit Variable",
+        sans-serif;
+    color: #fff;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.7);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+}
+.landing :global(:is(.linkbtn:hover)) {
+    text-decoration-color: #fff;
+}
+
+.landing :global(:is(.opener)) {
+    --pinh: calc(var(--pg) * 1.1 + 96px);
+}
+.landing :global(:is(.hero)) {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+}
+.landing :global(:is(.bookrun)) {
+    position: relative;
+    z-index: 3;
+}
+.landing :global(:is(.bookpin)) {
+    position: relative;
+    height: var(--pinh);
+}
+.landing :global(:is(html:not(.anim) .bookpin)) {
+    height: auto;
+}
+.landing :global(:is(.hero .copy)) {
+    position: relative;
+    z-index: 4;
+    width: min(960px, calc(100% - 48px));
+    margin: 0 auto;
+}
+.landing :global(:is(.hero h1 .ln)),
+.landing :global(:is(.closing-cta h2 .ln)) {
+    display: block;
+}
+.landing :global(:is(.hero h1 .w)),
+.landing :global(:is(.closing-cta h2 .w)) {
+    display: inline-block;
+}
+.landing :global(:is(.hero h1 .mobile-break)),
+.landing :global(:is(.closing-cta h2 .mobile-break)) {
+    display: none;
+}
+
+.landing :global(:is(.bookstage)) {
+    position: relative;
+    width: calc(var(--pg) * 2);
+    height: var(--pg);
+    margin: 0 auto;
+    perspective: 1600px;
+    perspective-origin: 50% 50%;
+}
+.landing :global(:is(.book)) {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    transform-style: preserve-3d;
+    transform-origin: 50% 100%;
+    transform: rotateX(calc(var(--tilt) * 1deg));
+}
+.landing :global(:is(.pg)) {
+    position: relative;
+    width: var(--pg);
+    height: var(--pg);
+}
+
+.landing :global(:is(.pg)::after) {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    pointer-events: none;
+}
+.landing :global(:is(.pg.l)::after) {
+    right: 0;
+}
+.landing :global(:is(.pg.r)::after) {
+    left: 0;
+}
+.landing :global(:is(.print)) {
+    position: absolute;
+    z-index: 3;
+    left: calc((var(--pp, 0) + var(--sx)) * var(--pg));
+    top: calc(var(--sy) * var(--pg));
+    width: calc(var(--sw) * var(--pg));
+    height: calc(var(--sh) * var(--pg));
+    transform-origin: 0 0;
+    will-change: transform;
+}
+.landing :global(:is(.print img)) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.landing :global(:is(.anim .opener .print)) {
+    opacity: 0;
+    transition: opacity 0.8s var(--out);
+}
+.landing :global(:is(.anim .opener .print[data-order="1"])) {
+    transition-delay: 0.08s;
+}
+.landing :global(:is(.anim .opener .print[data-order="2"])) {
+    transition-delay: 0.16s;
+}
+.landing :global(:is(.anim .opener .print[data-order="3"])) {
+    transition-delay: 0.24s;
+}
+.landing :global(:is(.anim .opener.go .print)) {
+    opacity: 1;
+}
+.landing :global(:is(.anim .opener .book)) {
+    visibility: hidden;
+}
+.landing :global(:is(.anim .opener.go .book)) {
+    visibility: visible;
+}
+
+.landing :global(:is(.opener)) {
+    --ink: #17130f;
+    position: relative;
+    background: #17b02f;
+    margin-top: calc(-1 * var(--nav));
+    padding-top: var(--nav);
+    --tilt: 32;
+    --pg: clamp(
+        180px,
+        min(calc(44vw / var(--zf, 1)), calc(var(--sv) - 200px)),
+        680px
+    );
+}
+.landing :global(:is(.opener .hero)) {
+    --peek: calc(var(--pg) * 0.62);
+    min-height: max(360px, calc(var(--sv) - var(--nav) - var(--peek)));
+    padding: 16px 0 24px;
+}
+
+@media (min-width: 901px) {
+    .landing :global(:is(.opener .hero)) {
+        margin-top: clamp(16px, calc(4svh / var(--zf, 1)), 48px);
+        padding-top: 112px;
+        padding-bottom: calc(
+            24px + clamp(48px, calc(9svh / var(--zf, 1)), 96px)
+        );
+    }
+    .landing :global(:is(.opener .hero .start)) {
+        margin-top: 64px;
+    }
+    .landing :global(:is(.closing-cta .start)) {
+        margin-top: 40px;
+    }
+}
+.landing :global(:is(.opener .hero h1)),
+.landing :global(:is(.closing-cta h2)) {
+    font:
+        700 clamp(38px, 5vw, 84px)/1.08 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.025em;
+    word-spacing: 0.06em;
+    color: #fff;
+}
+
+.landing :global(:is(.bookw)) {
+    position: relative;
+    display: inline-block;
+    margin-left: 0.04em;
+    font:
+        400 1.16em/1 "Gochi Hand",
+        cursive;
+    letter-spacing: 0;
+    color: #fff;
+    rotate: -3deg;
+}
+.landing :global(:is(.hero .bookw)),
+.landing :global(:is(.closing-cta .bookw)) {
+    color: inherit;
+    rotate: none;
+}
+.landing :global(:is(.bookw svg)) {
+    position: absolute;
+    left: -2%;
+    width: 104%;
+    bottom: -0.04em;
+    height: 0.22em;
+    overflow: visible;
+}
+.landing :global(:is(.bookw path)) {
+    fill: none;
+    stroke: var(--yellow);
+    stroke-width: 8;
+    stroke-linecap: round;
+}
+.landing :global(:is(.album .btn)) {
+    height: 44px;
+    color: #fff;
+}
+.landing :global(:is(.opener)) {
+    overflow: clip;
+}
+
+.landing :global(:is(.opener .print)) {
+    --c: 0px;
+}
+
+.landing :global(:is(.opener .print)) {
+    --b: 0px;
+    --ir: 0px;
+}
+.landing :global(:is(.opener .stk)) {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    border-radius: inherit;
+    clip-path: polygon(
+        0 0,
+        100% 0,
+        100% calc(100% - var(--c)),
+        calc(100% - var(--c)) 100%,
+        0 100%
+    );
+}
+.landing :global(:is(.opener .stk img)) {
+    position: absolute;
+    left: var(--b);
+    top: var(--b);
+    width: calc(100% - 2 * var(--b));
+    height: calc(100% - 2 * var(--b));
+    border-radius: var(--ir);
+}
+.landing :global(:is(.opener .bookrun)) {
+    padding-bottom: 48px;
+}
+
+.landing :global(:is(.opener .book)) {
+    --ns: 12;
+    --edge: clamp(10px, calc(var(--pg) * 0.045), 22px);
+    --hinge: clamp(14px, calc(var(--pg) * 0.045), 30px);
+    --cover: clamp(3px, calc(var(--pg) * 0.008), 5px);
+    --cover-overhang: 4px;
+    --cover-shadow:
+        0 12px 18px -8px rgba(0, 0, 0, 0.24),
+        0 28px 48px -16px rgba(0, 0, 0, 0.22);
+}
+.landing :global(:is(.opener .hinge-shadow)) {
+    position: absolute;
+    top: calc(100% + var(--cover-overhang) * 0.875 - var(--hinge) * 0.5);
+    left: 50%;
+    width: calc(var(--hinge) * 3);
+    height: calc(var(--hinge) * 3);
+    overflow: visible;
+    transform-origin: 50% calc(var(--hinge) * 0.5);
+    transform: translateX(-50%)
+        translateZ(
+            calc(-1 * var(--edge) - var(--cover) - var(--cover-overhang) * 0.25)
+        )
+        rotateX(-90deg);
+    mask-image: linear-gradient(
+        90deg,
+        transparent,
+        #000 33%,
+        #000 67%,
+        transparent
+    );
+    pointer-events: none;
+}
+.landing :global(:is(.opener .cover-board)) {
+    position: absolute;
+    top: calc(-1 * var(--cover-overhang));
+    bottom: calc(-1 * var(--cover-overhang));
+    background: linear-gradient(180deg, #fbf6ea, #e3dac6);
+    box-shadow:
+        inset 0 1px 0 #fff,
+        var(--cover-shadow);
+}
+.landing :global(:is(.opener .cover-board)) {
+    transform-style: preserve-3d;
+    transform: translateZ(calc(-1 * var(--edge)));
+}
+.landing :global(:is(.opener .cover-board))::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 100%;
+    width: 100%;
+    height: var(--cover);
+    transform-origin: 50% 0;
+    transform: rotateX(-90deg);
+    background: linear-gradient(#e2d9c6, #c9bda6);
+    box-shadow: inset 0 0.5px 0 #f6f0e3;
+}
+.landing :global(:is(.opener .cover-board))::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    height: 100%;
+    width: var(--cover);
+    transform-origin: 0 50%;
+    transform: rotateY(90deg);
+    background: #d3c8b3;
+}
+.landing :global(:is(.opener .cover-board.l))::after {
+    left: 0;
+}
+.landing :global(:is(.opener .cover-board.r))::after {
+    left: 100%;
+}
+.landing :global(:is(.opener .cover-board.l)) {
+    left: calc(-1 * var(--cover-overhang));
+    right: calc(50% + var(--hinge) / 2);
+}
+.landing :global(:is(.opener .cover-board.r)) {
+    left: calc(50% + var(--hinge) / 2);
+    right: calc(-1 * var(--cover-overhang));
+}
+.landing :global(:is(.opener .cover-curve)) {
+    position: absolute;
+    left: 50%;
+    top: calc(-1 * var(--cover-overhang));
+    height: calc(100% + var(--cover-overhang) * 2);
+    width: calc(var(--hinge) * var(--hw) + 0.15px);
+    transform-origin: 0 0;
+    transform-style: preserve-3d;
+    transform: translateX(calc(var(--hinge) * var(--hx)))
+        translateZ(calc(-1 * var(--edge) - var(--hinge) * var(--hz)))
+        rotateY(var(--ha));
+    background: linear-gradient(
+        180deg,
+        #bdb6aa calc(100% - var(--hinge) * 0.3),
+        var(--hc)
+    );
+}
+.landing :global(:is(.opener .cover-curve))::after {
+    content: "";
+    position: absolute;
+    left: calc(-2 * var(--cover));
+    top: 100%;
+    width: calc(100% + 4 * var(--cover));
+    height: var(--cover);
+    transform-origin: 50% 0;
+    transform: rotateX(-90deg);
+    background: linear-gradient(#e2d9c6, #c9bda6);
+    clip-path: polygon(
+        calc(2 * var(--cover)) 0,
+        calc(100% - 2 * var(--cover)) 0,
+        calc(100% - var(--cover) * (2 - var(--he))) 100%,
+        calc(var(--cover) * (2 + var(--hs))) 100%
+    );
+    box-shadow: inset 0 -0.5px 0 rgba(60, 45, 24, 0.2);
+}
+.landing :global(:is(.opener .pg)) {
+    transform-style: preserve-3d;
+    background: linear-gradient(155deg, #fff 38%, #fbfaf6 75%, #f6f4ef);
+    box-shadow: inset 0 0 0 1px rgba(60, 45, 24, 0.05);
+}
+.landing :global(:is(.opener .pg)::before),
+.landing :global(:is(.pricing-book-pages)::before) {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: var(--edge);
+    transform-origin: 50% 0;
+    transform: rotateX(-90deg);
+    background: repeating-linear-gradient(
+        180deg,
+        #faf7ef 0 1.5px,
+        #d5ccbb 1.5px 2px
+    );
+    box-shadow: inset 0 -1px 0 rgba(60, 45, 24, 0.16);
+}
+.landing :global(:is(.opener .pg.l)::before) {
+    border-right: 1px solid rgba(60, 45, 24, 0.18);
+}
+.landing :global(:is(.opener .pg.r)::before) {
+    border-left: 1px solid rgba(255, 255, 255, 0.65);
+}
+.landing :global(:is(.opener .pg.l)::after) {
+    width: 6%;
+    z-index: 2;
+    background: linear-gradient(
+        90deg,
+        rgba(30, 24, 16, 0),
+        rgba(30, 24, 16, 0.01) 55%,
+        rgba(30, 24, 16, 0.025) 88%,
+        rgba(30, 24, 16, 0.06)
+    );
+    box-shadow: inset -1px 0 0 rgba(30, 24, 16, 0.05);
+}
+.landing :global(:is(.opener .pg.r)::after) {
+    width: 6%;
+    z-index: 2;
+    background: linear-gradient(
+        270deg,
+        rgba(30, 24, 16, 0),
+        rgba(30, 24, 16, 0.01) 55%,
+        rgba(30, 24, 16, 0.025) 88%,
+        rgba(30, 24, 16, 0.06)
+    );
+    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.12);
+}
+
+.landing :global(:is(.opener .bookstage)) {
+    margin-top: 0;
+}
+.landing :global(:is(.opener .bookstage.reading > .print)) {
+    visibility: hidden;
+}
+.landing :global(:is(.opener .turn)) {
+    transform: translateZ(0.2px);
+}
+.landing :global(:is(.opener .cast)) {
+    transform: translateZ(0.1px);
+}
+.landing :global(:is(nav.on-green)) {
+    background: transparent;
+}
+
+.landing :global(:is(nav)) {
+    transition: transform 0.32s var(--out);
+}
+.landing :global(:is(nav.on-green.away)) {
+    transform: translateY(-100%);
+}
+.landing :global(:is(nav.on-white)) {
+    background: #fff;
+}
+.landing :global(:is(nav.on-green .brand img)) {
+    filter: brightness(0) invert(1);
+}
+.landing :global(:is(nav.on-green .brand span)) {
+    color: var(--yellow);
+}
+
+.landing :global(:is(section)) {
+    padding: 128px 0;
+}
+
+.landing :global(:is(.faq > .wrap)) {
+    position: relative;
+    z-index: 1;
+}
+.landing :global(:is(.faq-grid)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 48px;
+}
+.landing :global(:is(.faq-card)) {
+    min-width: 0;
+    min-height: 260px;
+    padding: 32px;
+    border-radius: 28px;
+    background: #fff;
+    text-align: left;
+}
+.landing :global(:is(.faq-card h3)) {
+    font:
+        700 24px/1.2 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.02em;
+    color: #1d1d1f;
+}
+.landing :global(:is(.faq-toggle)) {
+    display: none;
+}
+.landing :global(:is(.faq-card p)) {
+    margin-top: 16px;
+    font:
+        400 17px/1.55 "Outfit Variable",
+        sans-serif;
+    color: #6e6e73;
+    text-wrap: pretty;
+}
+.landing :global(:is(.faq-card a)) {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.landing :global(:is(.sky)) {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+}
+.landing :global(:is(.sky canvas)) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.04;
+}
+
+.landing :global(:is(.spread)) {
+    display: flex;
+    width: 100%;
+    aspect-ratio: 2 / 1;
+}
+.landing :global(:is(.leaf)) {
+    position: relative;
+    flex: 1;
+    container-type: inline-size;
+}
+.landing :global(:is(.leaf.l)) {
+    box-shadow:
+        -1px 1px 0 #f3f2ef,
+        -2px 2px 0 #e2e0db;
+}
+.landing :global(:is(.leaf.r)) {
+    box-shadow:
+        1px 1px 0 #f3f2ef,
+        2px 2px 0 #e2e0db;
+}
+.landing :global(:is(.leaf.l)::after) {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    box-shadow: inset -1px 0 0 rgba(40, 30, 20, 0.04);
+}
+.landing :global(:is(.ph)) {
+    position: absolute;
+    left: calc(var(--x) * 1%);
+    top: calc(var(--y) * 1%);
+    width: calc(var(--w) * 1%);
+    height: calc(var(--h) * 1%);
+    overflow: hidden;
+    background: #eee;
+}
+.landing :global(:is(.ph img)) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.landing :global(:is(.lcap)) {
+    position: absolute;
+    left: 4.762%;
+    width: 90.476%;
+    top: 92.857%;
+    height: 2.381%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font:
+        300 1.6cqw / 1.4 "Inter Variable",
+        sans-serif;
+    color: #555;
+    white-space: nowrap;
+}
+
+.landing :global(:is(.sgrid)) {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-top: 48px;
+}
+
+.landing :global(:is(.steps)) {
+    background: #fff;
+}
+
+.landing :global(:is(.step)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "t" "vis";
+    background: #f5f5f7;
+    border-radius: 28px;
+    padding: 32px 32px 0;
+    overflow: hidden;
+}
+.landing :global(:is(.step-panel)) {
+    display: contents;
+}
+.landing :global(:is(.step .lead)) {
+    grid-area: t;
+    margin: 0;
+    font:
+        600 24px/1.25 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.01em;
+    color: #6e6e73;
+    text-wrap: wrap;
+}
+.landing :global(:is(.step .lead strong)) {
+    font-weight: 600;
+    color: #1d1d1f;
+}
+@media (max-width: 1100px) {
+    .landing :global(:is(.faq-card h3)) {
+        font-size: 20px;
+    }
+    .landing :global(:is(.step .lead)) {
+        font-size: 20px;
+        line-height: 1.3;
+    }
+}
+.landing :global(:is(.step .vis)) {
+    grid-area: vis;
+    align-self: end;
+    position: relative;
+    aspect-ratio: 5 / 4;
+    container-type: size;
+    overflow: hidden;
+    margin: 24px -32px 0;
+}
+.landing :global(:is(.steps:not(.play) .vis *)) {
+    animation-play-state: paused !important;
+}
+
+.landing :global(:is(.s1 .field)) {
+    position: absolute;
+    left: 8cqw;
+    right: 8cqw;
+    top: 14cqh;
+    height: 13cqh;
+    display: flex;
+    align-items: center;
+    padding: 0 1.6cqh 0 5cqw;
+    background: #fff;
+    border-radius: 999px;
+    box-shadow:
+        0 1px 1px rgba(0, 0, 0, 0.03),
+        0 4px 10px -5px rgba(0, 0, 0, 0.12);
+    font:
+        500 clamp(10px, 3.4cqw, 14px)/1 "Inter Variable",
+        sans-serif;
+    color: var(--ink);
+    white-space: nowrap;
+}
+.landing :global(:is(.s1 .typed)) {
+    flex: 1;
+    overflow: hidden;
+    clip-path: inset(0 100% 0 0);
+    animation: s1type 7s steps(22, end) infinite;
+}
+.landing :global(:is(.s1 .go)) {
+    flex: none;
+    display: grid;
+    place-items: center;
+    height: 9.4cqh;
+    padding: 0 4cqw;
+    border-radius: 999px;
+    animation: s1press 7s var(--out) infinite;
+}
+.landing :global(:is(.s1 .tiles)) {
+    position: absolute;
+    left: 14cqw;
+    right: 14cqw;
+    top: 36cqh;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2cqw;
+}
+.landing :global(:is(.s1 .tile)) {
+    aspect-ratio: 1;
+    padding: 0.9cqw;
+    background: #fff;
+    border-radius: 0.5cqw;
+    box-shadow:
+        0 1px 1px rgba(0, 0, 0, 0.04),
+        0 0.6cqw 1cqw -0.3cqw rgba(0, 0, 0, 0.12);
+    opacity: 0;
+    transform: translateY(-14cqh) scale(0.6);
+    animation: s1tile 7s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+    animation-delay: calc(var(--i) * 70ms);
+}
+.landing :global(:is(.s1 .tile img)) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 0.2cqw;
+}
+@keyframes s1type {
+    0%,
+    10% {
+        clip-path: inset(0 100% 0 0);
+        opacity: 1;
+    }
+    26%,
+    88% {
+        clip-path: inset(0 0 0 0);
+        opacity: 1;
+    }
+    94% {
+        clip-path: inset(0 0 0 0);
+        opacity: 0;
+    }
+    94.001%,
+    100% {
+        clip-path: inset(0 100% 0 0);
+        opacity: 0;
+    }
+}
+@keyframes s1press {
+    0%,
+    32% {
+        transform: scale(1);
+    }
+    34% {
+        transform: scale(0.9);
+    }
+    38%,
+    100% {
+        transform: scale(1);
+    }
+}
+@keyframes s1tile {
+    0%,
+    35% {
+        opacity: 0;
+        transform: translateY(-14cqh) scale(0.6);
+    }
+    45%,
+    88% {
+        opacity: 1;
+        transform: none;
+    }
+    95%,
+    100% {
+        opacity: 0;
+        transform: translateY(4px) scale(0.98);
+    }
+}
+
+.landing :global(:is(.step .cur)) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 6;
+    width: 5.6cqw;
+    margin: -0.84cqw 0 0 -0.84cqw;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.12));
+}
+
+.landing :global(:is(.step .cur .ink)) {
+    fill: var(--c);
+    stroke: var(--c);
+}
+.landing :global(:is(.step .cur svg)) {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.landing :global(:is(.step .cur b)) {
+    position: absolute;
+    left: 80%;
+    top: 95%;
+    padding: 0.5em 0.8em;
+    border-radius: 999px;
+    background: var(--c);
+    color: #fff;
+    font:
+        600 clamp(10px, 3.2cqw, 13px)/1 "Inter Variable",
+        sans-serif;
+    white-space: nowrap;
+}
+.landing :global(:is(.s1 .cur)) {
+    --c: #ffc21a;
+    animation: s1cur 7s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+.landing :global(:is(.s1 .cur b)) {
+    color: #1d1d1f;
+}
+.landing :global(:is(.s2 .cur)) {
+    --c: #ff4f9a;
+}
+@keyframes s1cur {
+    0% {
+        transform: translate(104cqw, 64cqh) scale(1);
+    }
+    8% {
+        transform: translate(22cqw, 21cqh) scale(1);
+    }
+    9% {
+        transform: translate(22cqw, 21cqh) scale(0.88);
+    }
+    10% {
+        transform: translate(22cqw, 21cqh) scale(1);
+    }
+    16%,
+    24% {
+        transform: translate(34cqw, 31cqh) scale(1);
+    }
+    32% {
+        transform: translate(79cqw, 21cqh) scale(1);
+    }
+    33% {
+        transform: translate(79cqw, 21cqh) scale(0.88);
+    }
+    34%,
+    38% {
+        transform: translate(79cqw, 21cqh) scale(1);
+    }
+    50%,
+    100% {
+        transform: translate(104cqw, 64cqh) scale(1);
+    }
+}
+
+.landing :global(:is(.s2 .book2)) {
+    position: absolute;
+    left: 6cqw;
+    top: 36cqh;
+    width: 88cqw;
+    aspect-ratio: 2 / 1;
+}
+.landing :global(:is(.s2 .book2 .sl)) {
+    position: absolute;
+    overflow: hidden;
+    background: #eee;
+    animation: 18s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+.landing :global(:is(.s2 .book2 .sl img)),
+.landing :global(:is(.s2 .drag img)) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.landing :global(:is(.s2 .l1)) {
+    left: 11.905%;
+    top: 11.905%;
+    width: 76.19%;
+    height: 76.19%;
+    animation: none !important;
+}
+.landing :global(:is(.s2 .book2 .r1)) {
+    left: 11.905%;
+    top: 11.905%;
+    width: 37.87%;
+    height: 37.87%;
+    animation-name: s2r1;
+}
+.landing :global(:is(.s2 .book2 .r2)) {
+    left: 50.226%;
+    top: 11.905%;
+    width: 37.87%;
+    height: 37.87%;
+    animation-name: s2r2;
+}
+.landing :global(:is(.s2 .book2 .r3)) {
+    left: 11.905%;
+    top: 50.226%;
+    width: 37.87%;
+    height: 37.87%;
+    animation-name: s2r3;
+}
+.landing :global(:is(.s2 .book2 .r4)) {
+    left: 50.226%;
+    top: 50.226%;
+    width: 37.87%;
+    height: 37.87%;
+    animation-name: s2r4;
+}
+.landing :global(:is(.s2 .hole)) {
+    position: absolute;
+    left: 50.226%;
+    top: 50.226%;
+    width: 37.87%;
+    height: 37.87%;
+    box-sizing: border-box;
+    border: 1px dashed rgba(0, 0, 0, 0.28);
+    border-radius: 2px;
+    animation: s2hole 18s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+
+.landing :global(:is(.s2 .bar)) {
+    position: absolute;
+    left: 29.3cqw;
+    top: 11cqh;
+    display: flex;
+    gap: 1cqw;
+    padding: 1.2cqw;
+    background: #fff;
+    border-radius: 999px;
+    box-shadow:
+        0 1px 1px rgba(0, 0, 0, 0.03),
+        0 4px 10px -5px rgba(0, 0, 0, 0.12);
+}
+.landing :global(:is(.s2 .bar.mobile-layouts)) {
+    display: none;
+}
+.landing :global(:is(.s2 .ic)) {
+    display: grid;
+    place-items: center;
+    width: 9cqw;
+    height: 7cqw;
+    border-radius: 999px;
+    color: #8e8e93;
+    animation: 18s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+.landing :global(:is(.s2 .ic svg)) {
+    display: block;
+    width: 5.4cqw;
+    height: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+}
+.landing :global(:is(.s2 .drag)) {
+    position: absolute;
+    z-index: 5;
+    left: 72.1cqw;
+    top: calc(36cqh + 22.1cqw);
+    width: 16.66cqw;
+    aspect-ratio: 1;
+    box-shadow: 0 1.6cqw 3.2cqw -1.2cqw rgba(0, 0, 0, 0.4);
+    animation: s2drag 18s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+.landing :global(:is(.s2 .cur)) {
+    animation: s2cur 18s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+
+@keyframes s2r1 {
+    0%,
+    11.333% {
+        left: 11.905%;
+        top: 11.905%;
+        width: 76.19%;
+        height: 76.19%;
+    }
+    15.778%,
+    48.333% {
+        left: 11.905%;
+        top: 11.905%;
+        width: 37.87%;
+        height: 76.19%;
+    }
+    52.222%,
+    89.167% {
+        left: 11.905%;
+        top: 11.905%;
+        width: 37.87%;
+        height: 37.87%;
+    }
+    93.611%,
+    100% {
+        left: 11.905%;
+        top: 11.905%;
+        width: 76.19%;
+        height: 76.19%;
+    }
+}
+
+@keyframes s2r2 {
+    0%,
+    14.889% {
+        left: 50.226%;
+        top: 11.905%;
+        width: 37.87%;
+        height: 76.19%;
+        opacity: 0;
+        transform: scale(0.94);
+    }
+    17.667%,
+    29.833% {
+        left: 50.226%;
+        top: 11.905%;
+        width: 37.87%;
+        height: 76.19%;
+        opacity: 1;
+        transform: none;
+    }
+    34.278%,
+    86.667% {
+        left: 50.226%;
+        top: 11.905%;
+        width: 37.87%;
+        height: 37.87%;
+        opacity: 1;
+        transform: none;
+    }
+    89.167%,
+    100% {
+        left: 50.226%;
+        top: 11.905%;
+        width: 37.87%;
+        height: 37.87%;
+        opacity: 0;
+        transform: none;
+    }
+}
+
+@keyframes s2r3 {
+    0%,
+    33.389% {
+        left: 50.226%;
+        top: 50.226%;
+        width: 37.87%;
+        height: 37.87%;
+        opacity: 0;
+        transform: scale(0.94);
+    }
+    36.167%,
+    51.444% {
+        left: 50.226%;
+        top: 50.226%;
+        width: 37.87%;
+        height: 37.87%;
+        opacity: 1;
+        transform: none;
+    }
+    55.889%,
+    86.667% {
+        left: 11.905%;
+        top: 50.226%;
+        width: 37.87%;
+        height: 37.87%;
+        opacity: 1;
+        transform: none;
+    }
+    89.167%,
+    100% {
+        left: 11.905%;
+        top: 50.226%;
+        width: 37.87%;
+        height: 37.87%;
+        opacity: 0;
+        transform: none;
+    }
+}
+@keyframes s2hole {
+    0%,
+    53.111% {
+        opacity: 0;
+    }
+    55.889%,
+    73.889% {
+        opacity: 1;
+    }
+    74.222%,
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes s2r4 {
+    0%,
+    73.889% {
+        opacity: 0;
+    }
+    74.222%,
+    86.667% {
+        opacity: 1;
+    }
+    89.167%,
+    100% {
+        opacity: 0;
+    }
+}
+
+@keyframes s2drag {
+    0%,
+    62.778% {
+        opacity: 1;
+        transform: translate(40cqw, 50cqh) rotate(8deg) scale(1.06);
+    }
+    72.222% {
+        opacity: 1;
+        transform: translate(0cqw, 0cqh) rotate(-2deg) scale(1.06);
+    }
+    73.889% {
+        opacity: 1;
+        transform: translate(0cqw, 0cqh) rotate(0deg) scale(1);
+    }
+    74.222% {
+        opacity: 0;
+        transform: translate(0cqw, 0cqh) rotate(0deg) scale(1);
+    }
+    74.556%,
+    100% {
+        opacity: 0;
+        transform: translate(40cqw, 50cqh) rotate(8deg) scale(1.06);
+    }
+}
+@keyframes s2cur {
+    0%,
+    2.778% {
+        transform: translate(122cqw, 40cqh) scale(1);
+    }
+    9.444%,
+    10% {
+        transform: translate(43.6cqw, 14.2cqh) scale(1);
+    }
+    10.389% {
+        transform: translate(43.6cqw, 14.2cqh) scale(0.88);
+    }
+    11.333%,
+    22.111% {
+        transform: translate(43.6cqw, 14.2cqh) scale(1);
+    }
+    25.444%,
+    28.5% {
+        transform: translate(53.6cqw, 14.2cqh) scale(1);
+    }
+    28.889% {
+        transform: translate(53.6cqw, 14.2cqh) scale(0.88);
+    }
+    29.833%,
+    40.611% {
+        transform: translate(53.6cqw, 14.2cqh) scale(1);
+    }
+    43.944%,
+    47% {
+        transform: translate(63.6cqw, 14.2cqh) scale(1);
+    }
+    47.389% {
+        transform: translate(63.6cqw, 14.2cqh) scale(0.88);
+    }
+    48.333%,
+    53.889% {
+        transform: translate(63.6cqw, 14.2cqh) scale(1);
+    }
+    62.778% {
+        transform: translate(122cqw, calc(86cqh + 32cqw)) scale(1);
+    }
+    72.222% {
+        transform: translate(82cqw, calc(36cqh + 32cqw)) scale(1);
+    }
+    73.222% {
+        transform: translate(82cqw, calc(36cqh + 32cqw)) scale(0.88);
+    }
+    74.222%,
+    75.556% {
+        transform: translate(82cqw, calc(36cqh + 32cqw)) scale(1);
+    }
+    82.222%,
+    100% {
+        transform: translate(122cqw, 40cqh) scale(1);
+    }
+}
+
+.landing :global(:is(.s3 .stage3)) {
+    position: absolute;
+    inset: 0;
+    perspective: 1400px;
+    perspective-origin: 40% 50%;
+}
+.landing :global(:is(.s3 .book3)) {
+    position: absolute;
+    left: calc(6cqw - var(--sw, 0px) / 2 + var(--sx, 0px));
+    top: calc(36cqh - var(--sw, 0px) / 4 + var(--sy, 0px));
+    width: calc(88cqw + var(--sw, 0px));
+    aspect-ratio: 2 / 1;
+    transform-style: preserve-3d;
+}
+.landing :global(:is(.s3 .book3)),
+.landing :global(:is(.s2 .book2)) {
+    --cover: 0.35cqw;
+}
+.landing :global(:is(.s3 .book3)::before),
+.landing :global(:is(.s2 .book2)::before) {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--cover));
+    background: linear-gradient(180deg, #fbf6ea, #e3dac6);
+    box-shadow:
+        inset 0 0.5px 0 #fff,
+        inset 0 -0.5px 0 rgba(60, 45, 24, 0.12),
+        0 1px 2px rgba(0, 0, 0, 0.04),
+        0 5px 10px -5px rgba(0, 0, 0, 0.12);
+}
+.landing :global(:is(.s3 .pg3)),
+.landing :global(:is(.s2 .pg2)),
+.landing :global(:is(.s3 .pa)) {
+    background: linear-gradient(155deg, #fff 38%, #fbfaf6 75%, #f6f4ef);
+}
+.landing :global(:is(.s3 .pg3)),
+.landing :global(:is(.s2 .pg2)) {
+    position: absolute;
+    top: 0;
+    width: 50%;
+    height: 100%;
+    overflow: hidden;
+}
+.landing :global(:is(.s3 .pg3.l)),
+.landing :global(:is(.s2 .pg2.l)) {
+    left: 0;
+}
+.landing :global(:is(.s3 .pg3.r)),
+.landing :global(:is(.s2 .pg2.r)) {
+    left: 50%;
+}
+
+.landing :global(:is(.s3 .pg3.l)::after),
+.landing :global(:is(.s2 .pg2.l)::after) {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 6%;
+    pointer-events: none;
+    background: linear-gradient(
+        90deg,
+        rgba(30, 24, 16, 0),
+        rgba(30, 24, 16, 0.01) 55%,
+        rgba(30, 24, 16, 0.025) 88%,
+        rgba(30, 24, 16, 0.06)
+    );
+    box-shadow: inset -1px 0 0 rgba(30, 24, 16, 0.05);
+}
+.landing :global(:is(.s3 .pg3.r)::after),
+.landing :global(:is(.s2 .pg2.r)::after) {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 6%;
+    pointer-events: none;
+    background: linear-gradient(
+        270deg,
+        rgba(30, 24, 16, 0),
+        rgba(30, 24, 16, 0.01) 55%,
+        rgba(30, 24, 16, 0.025) 88%,
+        rgba(30, 24, 16, 0.06)
+    );
+    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.12);
+}
+
+.landing :global(:is(.s3 .leaf3)) {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 50%;
+    height: 100%;
+    transform-origin: 0 50%;
+    transform-style: preserve-3d;
+    z-index: 2;
+}
+
+.landing :global(:is(.s3 .p)) {
+    position: absolute;
+    overflow: hidden;
+    background: #eee;
+}
+.landing :global(:is(.s3 .p img)) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .landing :global(:is(.s1 .typed)) {
+        animation: none;
+        clip-path: none;
+    }
+    .landing :global(:is(.s1 .cur)) {
+        display: none;
+    }
+    .landing :global(:is(.s1 .tile)) {
+        animation: none;
+        opacity: 1;
+        transform: none;
+    }
+    .landing :global(:is(.s2 .book2 .sl)),
+    .landing :global(:is(.s2 .ic)) {
+        animation: none;
+    }
+    .landing :global(:is(.s2 .hole)),
+    .landing :global(:is(.s2 .drag)),
+    .landing :global(:is(.s2 .cur)) {
+        display: none;
+    }
+}
+
+.landing :global(:is(.pricing)) {
+    background: #fff;
+}
+
+.landing :global(:is(.offer)) {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 64px;
+    align-items: center;
+    margin-top: 48px;
+    padding: 64px;
+    border-radius: 28px;
+}
+.landing :global(:is(.flipbook .spread)) {
+    filter: drop-shadow(0 24px 32px rgba(0, 0, 0, 0.16))
+        drop-shadow(0 1px 1px rgba(0, 0, 0, 0.1));
+}
+
+.landing :global(:is(.flipbook .spread)) {
+    position: relative;
+}
+.landing :global(:is(.flipbook .turn)) {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 50%;
+    height: 100%;
+    transform-origin: 0 50%;
+    transform-style: preserve-3d;
+    z-index: 2;
+}
+.landing :global(:is(.flipbook .turn .face)) {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    container-type: inline-size;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+.landing :global(:is(.flipbook .turn .face.b)) {
+    transform: rotateY(180deg);
+}
+.landing :global(:is(.flipbook .turn .face.b)::after) {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    box-shadow: inset -1px 0 0 rgba(40, 30, 20, 0.04);
+}
+.landing :global(:is(.flipbook .turn .shade)) {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0;
+}
+.landing :global(:is(.flipbook .turn .face.f .shade)) {
+    background: linear-gradient(
+        90deg,
+        rgba(20, 20, 20, 0.04),
+        rgba(20, 20, 20, 0.22)
+    );
+}
+.landing :global(:is(.flipbook .turn .face.b .shade)) {
+    background: linear-gradient(
+        270deg,
+        rgba(20, 20, 20, 0.04),
+        rgba(20, 20, 20, 0.18)
+    );
+}
+
+.landing :global(:is(.flipbook .turn .face.cover)) {
+    background: #8a6a55;
+    border-radius: 0 4px 4px 0;
+    box-shadow:
+        inset -1px -1px 0 rgba(0, 0, 0, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.landing :global(:is(.flipbook .turn .cover img)) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.landing :global(:is(.flipbook .turn .cover)::before) {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 4.2%;
+    width: 1.4%;
+    z-index: 1;
+    background: linear-gradient(
+        90deg,
+        rgba(0, 0, 0, 0.3),
+        rgba(0, 0, 0, 0.05) 45%,
+        rgba(255, 255, 255, 0.25) 70%,
+        rgba(255, 255, 255, 0)
+    );
+}
+.landing :global(:is(.flipbook .turn .cover)::after) {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    background: linear-gradient(
+        120deg,
+        rgba(255, 255, 255, 0.12),
+        rgba(255, 255, 255, 0) 40%,
+        rgba(0, 0, 0, 0) 65%,
+        rgba(0, 0, 0, 0.14)
+    );
+}
+
+.landing :global(:is(.flipbook .bd)) {
+    position: absolute;
+    z-index: -1;
+    top: -4px;
+    bottom: calc(-1px * 7 - 5px);
+    border-radius: 3px;
+    background: linear-gradient(180deg, #fbf6ea, #ebe2cf);
+    box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -1px 0 rgba(0, 0, 0, 0.1),
+        0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+.landing :global(:is(.flipbook .bd.l)) {
+    left: calc(-1px * 7 - 5px);
+    right: 50%;
+    border-radius: 3px 0 0 3px;
+}
+.landing :global(:is(.flipbook .bd.r)) {
+    right: calc(-1px * 7 - 5px);
+    left: 50%;
+    border-radius: 0 3px 3px 0;
+}
+.landing :global(:is(.flipbook .leaf)),
+.landing :global(:is(.flipbook .turn .face:not(.cover))) {
+    background: linear-gradient(155deg, #fff 38%, #fbfaf6 75%, #f6f4ef);
+}
+.landing :global(:is(.flipbook .leaf.l)::after),
+.landing :global(:is(.flipbook .turn .face.b)::after) {
+    width: 6%;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(
+        90deg,
+        rgba(30, 24, 16, 0),
+        rgba(30, 24, 16, 0.01) 55%,
+        rgba(30, 24, 16, 0.025) 88%,
+        rgba(30, 24, 16, 0.06)
+    );
+    box-shadow: inset -1px 0 0 rgba(30, 24, 16, 0.05);
+}
+
+.landing :global(:is(.flipbook .turn .face.bb)) {
+    top: -4px;
+    bottom: calc(-1px * 7 - 5px);
+    right: calc(-1px * 7 - 5px);
+    overflow: visible;
+    border-radius: 3px 0 0 3px;
+    background: linear-gradient(180deg, #fbf6ea, #ebe2cf);
+    box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -1px 0 rgba(0, 0, 0, 0.1),
+        0 0 0 1px rgba(0, 0, 0, 0.06);
+    transform: rotateY(180deg) translateZ(-0.5px);
+}
+.landing :global(:is(.flipbook .leaf.r)::before) {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 6%;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(
+        270deg,
+        rgba(30, 24, 16, 0),
+        rgba(30, 24, 16, 0.01) 55%,
+        rgba(30, 24, 16, 0.025) 88%,
+        rgba(30, 24, 16, 0.06)
+    );
+    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.12);
+}
+.landing :global(:is(.flipbook .cast)) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    z-index: 1;
+    opacity: 0;
+    pointer-events: none;
+}
+.landing :global(:is(.flipbook .cast.l)) {
+    left: 0;
+    background: linear-gradient(
+        270deg,
+        rgba(20, 16, 12, 0.22),
+        rgba(20, 16, 12, 0.06) 45%,
+        rgba(20, 16, 12, 0) 80%
+    );
+}
+.landing :global(:is(.flipbook .cast.r)) {
+    right: 0;
+    background: linear-gradient(
+        90deg,
+        rgba(20, 16, 12, 0.22),
+        rgba(20, 16, 12, 0.06) 45%,
+        rgba(20, 16, 12, 0) 80%
+    );
+}
+
+.landing :global(:is(.sk)) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(100% / var(--ns, 6));
+    height: 100%;
+    transform-origin: 0 50%;
+    transform-style: preserve-3d;
+}
+.landing :global(:is(.sk .sk)) {
+    left: 100%;
+    width: 100%;
+}
+.landing :global(:is(.sf)),
+.landing :global(:is(.sb)) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -1px;
+    width: calc(100% + 3px);
+    overflow: hidden;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+.landing :global(:is(.sb)) {
+    transform: rotateY(180deg);
+    visibility: hidden;
+}
+.landing :global(:is(.pp)),
+.landing :global(:is(.pa)) {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    width: calc((100% - 3px) * var(--ns, 6));
+}
+.landing :global(:is(.offer .flipbook .spread)) {
+    will-change: transform;
+}
+.landing :global(:is(.offer .flipbook .leaf)) {
+    transform: translateZ(0);
+    box-shadow: none;
+}
+.landing :global(:is(.offer .flipbook .bd)),
+.landing :global(:is(.offer .flipbook .turn .face.bb)),
+.landing :global(:is(.offer .flipbook .turn .face.cover)) {
+    top: -4px;
+    bottom: -4px;
+    border-radius: 0;
+}
+.landing :global(:is(.offer .flipbook .bd.l)) {
+    left: -4px;
+}
+.landing :global(:is(.offer .flipbook .bd.r)),
+.landing :global(:is(.offer .flipbook .turn .face.bb)),
+.landing :global(:is(.offer .flipbook .turn .face.cover)) {
+    right: -4px;
+}
+.landing :global(:is(.offer .flipbook)) {
+    --ns: 12;
+}
+.landing :global(:is(.pp)) {
+    container-type: inline-size;
+}
+.landing :global(:is(.flipbook .pa)) {
+    background: linear-gradient(155deg, #fff 38%, #fbfaf6 75%, #f6f4ef);
+}
+.landing :global(:is(.pp.f)::after),
+.landing :global(:is(.pp.b)::after) {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    width: 6%;
+    pointer-events: none;
+}
+.landing :global(:is(.pp.b)::after) {
+    right: 0;
+    background: linear-gradient(
+        90deg,
+        rgba(30, 24, 16, 0),
+        rgba(30, 24, 16, 0.01) 55%,
+        rgba(30, 24, 16, 0.025) 88%,
+        rgba(30, 24, 16, 0.06)
+    );
+    box-shadow: inset -1px 0 0 rgba(30, 24, 16, 0.05);
+}
+.landing :global(:is(.pp.f)::after) {
+    left: 0;
+    background: linear-gradient(
+        270deg,
+        rgba(30, 24, 16, 0),
+        rgba(30, 24, 16, 0.01) 55%,
+        rgba(30, 24, 16, 0.025) 88%,
+        rgba(30, 24, 16, 0.06)
+    );
+    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.12);
+}
+.landing :global(:is(.sh)) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 1px;
+    right: 2px;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0;
+    background: rgba(20, 20, 20, 0.2);
+}
+.landing :global(:is(.sb .sh)) {
+    left: 2px;
+    right: 1px;
+}
+.landing :global(:is(.offer .sh)) {
+    background: rgba(20, 20, 20, 0.2);
+}
+
+.landing :global(:is(.flipbook .turn .face.cover)) {
+    top: -4px;
+    bottom: calc(-1px * 7 - 5px);
+    right: calc(-1px * 7 - 5px);
+}
+.landing :global(:is(.odet)) {
+    display: grid;
+    gap: 16px;
+    align-content: center;
+}
+.landing :global(:is(.odet h3)) {
+    font:
+        700 40px/1.05 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.02em;
+    color: #1d1d1f;
+}
+.landing :global(:is(.odet .price)) {
+    font:
+        700 56px/1 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.02em;
+    color: #0e4420;
+}
+.landing :global(:is(.odet ul)) {
+    list-style: none;
+    margin-top: 8px;
+}
+.landing :global(:is(.odet li)) {
+    padding: 12px 0;
+    color: #1d1d1f;
+}
+.landing :global(:is(.odet li + li)) {
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.landing :global(:is(.odet .btn)) {
+    justify-self: start;
+    margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+    .landing :global(:is(.sgrid)) {
+        grid-template-columns: 1fr;
+    }
+    .landing :global(:is(.offer)) {
+        grid-template-columns: 1fr;
+        gap: 32px;
+        padding: 32px 24px;
+    }
+    .landing :global(:is(.odet h3)) {
+        font-size: 32px;
+    }
+    .landing :global(:is(.odet .price)) {
+        font-size: 44px;
+    }
+}
+
+.landing :global(:is(.mobile-hero-book)) {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .landing :global(:is(.brand img)) {
+        height: 18px;
+    }
+    .landing :global(:is(.brand span)) {
+        font-size: 24px;
+    }
+    .landing :global(:is(.opener)) {
+        display: flex;
+        flex-direction: column;
+        min-height: var(--sv);
+        padding-bottom: max(24px, env(safe-area-inset-bottom));
+    }
+    .landing :global(:is(.opener .bookrun)),
+    .landing :global(:is(.opener-bg)) {
+        display: none;
+    }
+    .landing :global(:is(.opener .hero)) {
+        flex: 1;
+        min-height: 0;
+        justify-content: center;
+        padding: clamp(24px, 4svh, 40px) 0;
+    }
+    .landing :global(:is(.opener .hero .copy)) {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: clamp(24px, 4svh, 32px);
+    }
+    .landing :global(:is(.opener .hero h1)) {
+        font-size: min(8.1vw, 6svh);
+        line-height: 1;
+        color: #443c34;
+    }
+    .landing :global(:is(.opener .hero .start)) {
+        width: min(480px, calc(100% + 16px));
+        gap: 12px;
+        margin: 0;
+    }
+    .landing :global(:is(.opener .album)) {
+        box-shadow: 0 6px 20px rgba(19, 34, 26, 0.06);
+    }
+    .landing :global(:is(.opener .linkbtn)) {
+        color: #17130f;
+        text-decoration-color: rgba(23, 19, 15, 0.35);
+    }
+    .landing :global(:is(nav.on-green .brand img)) {
+        filter: none;
+    }
+    .landing :global(:is(.mobile-hero-book)) {
+        display: block;
+        position: relative;
+        flex: none;
+        width: min(calc(100% - 32px), 760px);
+        aspect-ratio: 2 / 1;
+        margin: 0 auto;
+        container-type: inline-size;
+    }
+    .landing :global(:is(.mobile-hero-book .book3)) {
+        left: calc(var(--sx, 0px) - var(--sw, 0px) / 2);
+        top: calc(var(--sy, 0px) - var(--sw, 0px) / 4);
+        width: calc(100% + var(--sw, 0px));
+    }
+    .landing :global(:is(.closing-cta h2)) {
+        align-self: center;
+        font-size: 8.1vw;
+        line-height: 1;
+    }
+    .landing :global(:is(section)) {
+        padding: 96px 0;
+    }
+}
+@media (max-width: 600px) {
+    .landing :global(:is(.opener .hero h1)),
+    .landing :global(:is(.closing-cta h2)) {
+        letter-spacing: -0.03em;
+    }
+    .landing :global(:is(.opener .hero h1)) {
+        font-size: min(12vw, 6svh);
+    }
+    .landing :global(:is(.closing-cta h2)) {
+        font-size: 10vw;
+    }
+    .landing :global(:is(.opener .hero h1 .ln)),
+    .landing :global(:is(.closing-cta h2 .ln)) {
+        display: contents;
+    }
+    .landing :global(:is(.opener .hero h1 .mobile-break)),
+    .landing :global(:is(.closing-cta h2 .mobile-break)) {
+        display: initial;
+    }
+    .landing :global(:is(.closing-cta .start)) {
+        width: calc(100% - 24px);
+        margin: 44px auto 0;
+        gap: 0;
+    }
+    .landing :global(:is(.opener .hero .album .btn)),
+    .landing :global(:is(.closing-cta .album .btn)) {
+        height: 40px;
+    }
+    .landing :global(:is(.opener .hero .linkbtn)),
+    .landing :global(:is(.closing-cta .linkbtn)) {
+        font-size: 15px;
+    }
+}
+
+:global(html):has(.landing):global(:is(html)) {
+    --green: #17b02f;
+    --green-hover: #139a28;
+    --g-dots: radial-gradient(
+            circle,
+            rgba(255, 255, 255, 0.12) 1px,
+            transparent 1.6px
+        )
+        50% 50% / 24px 24px fixed;
+}
+:global(html):has(.landing) {
+    background:
+        radial-gradient(circle, rgba(19, 34, 26, 0.06) 1px, transparent 1.6px)
+            50% 50% / 24px 24px fixed,
+        #f6f4ee;
+}
+.landing :global(:is(.opener-bg)) {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    opacity: 0;
+}
+.landing :global(:is(.opener-bg))::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--g-dots);
+}
+.landing :global(:is(.opener)),
+.landing :global(:is(.steps)),
+.landing :global(:is(.pricing)),
+.landing :global(:is(nav)),
+.landing :global(:is(nav:not(.on-green))),
+.landing :global(:is(nav.on-white)) {
+    background: transparent;
+    background-image: none;
+}
+@media (max-width: 900px) {
+    .landing :global(:is(nav:not(.on-green))),
+    .landing :global(:is(nav.on-white)) {
+        background: #17b02f;
+    }
+}
+.landing :global(:is(nav.on-green)) {
+    background: transparent;
+}
+.landing :global(:is(nav .brand img)) {
+    filter: brightness(0) invert(1);
+}
+.landing :global(:is(nav .brand span)) {
+    color: var(--yellow);
+}
+.landing :global(:is(.steps > .wrap > h2)),
+.landing :global(:is(.pricing > .wrap > h2)),
+.landing :global(:is(.faq > .wrap > h2)) {
+    color: #443c34;
+}
+
+.landing :global(:is(.opener .hero h1)),
+.landing :global(:is(.bookw)),
+.landing :global(:is(.linkbtn)),
+.landing :global(:is(nav .brand img)),
+.landing :global(:is(nav .brand span)),
+.landing :global(:is(.album)) {
+    transition:
+        color 0.45s ease-in-out,
+        filter 0.45s ease-in-out,
+        background-color 0.45s ease-in-out,
+        box-shadow 0.45s ease-in-out,
+        text-decoration-color 0.45s ease-in-out;
+}
+.landing :global(:is(.anim body:not(.splashed) .opener .hero h1)) {
+    color: #443c34;
+}
+.landing :global(:is(.anim body:not(.splashed) .opener .linkbtn)) {
+    color: #17130f;
+    text-decoration-color: rgba(23, 19, 15, 0.35);
+}
+.landing :global(:is(.anim body:not(.splashed) .opener .album)) {
+    box-shadow: 0 6px 20px rgba(19, 34, 26, 0.06);
+}
+.landing :global(:is(.anim body:not(.splashed) nav)),
+.landing :global(:is(.anim body:not(.splashed) nav.on-white)) {
+    background: transparent;
+}
+.landing :global(:is(.anim body:not(.splashed) nav .brand img)) {
+    filter: none;
+}
+.landing :global(:is(.anim body:not(.splashed) nav .brand span)) {
+    color: #17b02f;
+}
+.landing :global(:is(.brand)) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+}
+.landing :global(:is(.brand span)) {
+    transform: none;
+    margin: -1px 0 0 3px;
+}
+.landing :global(:is(nav .brand span)),
+.landing :global(:is(nav.on-green .brand span)) {
+    color: #e6ff79;
+}
+.landing :global(:is(.anim body:not(.splashed) nav .brand span)) {
+    color: #17b02f;
+}
+.landing :global(:is(nav .wrap)) {
+    align-items: flex-start;
+    padding-top: 25px;
+}
+.landing :global(:is(nav .brand)) {
+    transform-origin: 0 0;
+    transition: transform 0.3s var(--out);
+}
+.landing :global(:is(nav.on-foot)) {
+    background: transparent !important;
+}
+@media (max-width: 900px) {
+    .landing :global(:is(nav.on-foot)) {
+        background: #2c2c2c !important;
+    }
+}
+.landing :global(:is(nav.on-foot .brand)) {
+    transform: translateY(-9px) scale(0.72);
+}
+.landing :global(:is(.youw)) {
+    position: relative;
+    display: inline-block;
+}
+.landing :global(:is(.youw svg)) {
+    position: absolute;
+    left: 2%;
+    width: 96%;
+    bottom: -0.04em;
+    height: 0.16em;
+    overflow: visible;
+}
+.landing :global(:is(.youw path)) {
+    fill: none;
+    stroke: var(--yellow);
+    stroke-width: 8;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+}
+.landing :global(:is(.pricing .offer)) {
+    grid-template-columns: minmax(300px, 0.75fr) minmax(0, 1.25fr);
+    grid-template-areas: "details book";
+    gap: clamp(24px, 3vw, 40px);
+    margin-top: 48px;
+    padding: clamp(36px, 4.5vw, 64px);
+    border-radius: 28px;
+}
+.landing :global(:is(.pricing .offer .vis)) {
+    grid-area: book;
+    position: relative;
+    justify-self: end;
+    width: min(100%, 480px);
+    aspect-ratio: 1;
+    isolation: isolate;
+    rotate: -7deg;
+}
+@media (min-width: 901px) {
+    .landing :global(:is(.pricing .offer .vis)) {
+        width: min(100%, 36vw, 480px);
+        translate: clamp(0px, calc(10vw - 110px), 32px) -48px;
+        rotate: -12deg;
+        scale: 1.1;
+    }
+}
+.landing :global(:is(.pricing-cover)) {
+    --edge: clamp(20px, 2.2vw, 28px);
+    --cover: 4px;
+}
+.landing :global(:is(.pricing-book)) {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform: perspective(2400px) rotateY(28deg) rotateX(18deg);
+    transform-style: preserve-3d;
+}
+.landing :global(:is(.pricing-book-front, .pricing-book-back)) {
+    position: absolute;
+    inset: 0;
+    border-radius: 2px 3px 3px 2px;
+    background: #fff;
+    transform-style: preserve-3d;
+}
+.landing :global(:is(.pricing-book-front, .pricing-book-back))::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 100%;
+    width: 100%;
+    height: var(--cover);
+    transform-origin: 50% 0;
+    transform: rotateX(-90deg);
+    background: linear-gradient(#f8f7f3, #e4e2dc);
+}
+.landing :global(:is(.pricing-book-back)) {
+    transform: translateZ(calc(-1 * var(--edge) - var(--cover)));
+    box-shadow:
+        0 12px 18px -8px rgba(0, 0, 0, 0.24),
+        0 28px 48px -16px rgba(0, 0, 0, 0.22);
+}
+.landing :global(:is(.pricing-book-spine)) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--edge) + 2 * var(--cover));
+    height: 100%;
+    transform-origin: 0 50%;
+    transform: translateZ(calc(-1 * var(--edge) - 2 * var(--cover)))
+        rotateY(-90deg);
+    background: linear-gradient(90deg, #dedcd5, #f9f8f4 15%, #fff 65%, #eeece6);
+}
+.landing :global(:is(.pricing-book-pages)) {
+    position: absolute;
+    inset: 2px 2px 2px 0;
+    transform: translateZ(calc(-1 * var(--cover)));
+    transform-style: preserve-3d;
+    background: #fff;
+}
+.landing :global(:is(.pricing-book-pages))::before {
+    background:
+        linear-gradient(
+            180deg,
+            rgba(40, 35, 25, 0.3),
+            rgba(40, 35, 25, 0.12) 45%,
+            rgba(40, 35, 25, 0.18)
+        ),
+        repeating-linear-gradient(180deg, #faf8f2 0 3px, #e1ddd3 3px 4px);
+}
+.landing :global(:is(.pricing-book-pages))::after {
+    content: "";
+    position: absolute;
+    left: 100%;
+    top: 0;
+    width: var(--edge);
+    height: 100%;
+    transform-origin: 0 50%;
+    transform: rotateY(90deg);
+    background:
+        linear-gradient(
+            90deg,
+            rgba(40, 35, 25, 0.23),
+            rgba(40, 35, 25, 0.07) 45%,
+            rgba(40, 35, 25, 0.12)
+        ),
+        repeating-linear-gradient(90deg, #faf8f2 0 3px, #e1ddd3 3px 4px);
+}
+.landing :global(:is(.pricing-book-front img)) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+}
+.landing :global(:is(.pricing-book-front))::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgba(60, 45, 24, 0.08);
+    background:
+        linear-gradient(
+            90deg,
+            rgba(255, 255, 255, 0.06),
+            transparent 2.8%,
+            rgba(0, 0, 0, 0.05) 3.6%,
+            rgba(255, 255, 255, 0.07) 4.2%,
+            transparent 5%
+        ),
+        linear-gradient(145deg, rgba(255, 255, 255, 0.06), transparent 50%);
+}
+.landing :global(:is(.pricing .odet)) {
+    grid-area: details;
+    min-width: 0;
+    gap: 0;
+}
+.landing :global(:is(.pricing .odet h3)) {
+    font:
+        700 clamp(32px, 3.2vw, 48px)/1.08 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.025em;
+    color: #fff;
+}
+.landing :global(:is(.pricing .odet .price)) {
+    position: relative;
+    margin: 0 0 32px;
+    font:
+        800 clamp(88px, 8.5vw, 120px)/0.86 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.04em;
+    color: #fff;
+    white-space: nowrap;
+}
+.landing :global(:is(.pricing .odet ul)) {
+    margin-top: 24px;
+}
+.landing :global(:is(.pricing .odet li)) {
+    position: relative;
+    padding: 3px 0 3px 26px;
+    border: 0;
+    font:
+        500 18px/26px "Outfit Variable",
+        sans-serif;
+    color: #064c16;
+}
+.landing :global(:is(.pricing .odet li)::before) {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 10px;
+    width: 10px;
+    height: 6px;
+    border-left: 2px solid #064c16;
+    border-bottom: 2px solid #064c16;
+    rotate: -45deg;
+}
+.landing :global(:is(.pricing .odet .btn)) {
+    margin-top: 28px;
+    height: 56px;
+    padding: 0 30px;
+    font-size: 18px;
+    background: #fff;
+    color: #064c16;
+}
+.landing :global(:is(.pricing .odet .btn:hover)) {
+    background: #f6f4ee;
+}
+.landing :global(:is(.pricing .odet .btn .heart)) {
+    width: 18px;
+    height: 18px;
+    margin-left: 10px;
+    fill: color(display-p3 0.031373 0.760784 0.145098);
+}
+@media (min-width: 901px) {
+    .landing :global(:is(.pricing .odet)) {
+        display: flex;
+        flex-direction: column;
+        align-self: stretch;
+        gap: 24px;
+    }
+    .landing :global(:is(.pricing .odet .price)) {
+        margin-bottom: 0;
+    }
+    .landing :global(:is(.pricing .odet h3)) {
+        margin-top: auto;
+    }
+    .landing :global(:is(.pricing .odet ul)) {
+        margin: 0 0 auto;
+    }
+    .landing :global(:is(.pricing .odet li)) {
+        font-size: 19px;
+    }
+    .landing :global(:is(.pricing .odet .btn)) {
+        align-self: flex-start;
+        margin-top: 0;
+    }
+}
+.landing :global(:is(.pricing .n9)) {
+    position: relative;
+    display: inline-block;
+    z-index: 0;
+}
+.landing :global(:is(.pricing .kn)) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1em;
+    height: 0.86em;
+    fill: none;
+    stroke: #0b7d20;
+    stroke-width: 26;
+    stroke-linecap: round;
+    overflow: visible;
+}
+.landing :global(:is(.pricing .kb)) {
+    z-index: -1;
+}
+.landing :global(:is(.pricing .kf)) {
+    z-index: 1;
+}
+.landing :global(:is(.pricing .pr-hang)) {
+    position: absolute;
+    left: 0.61em;
+    top: 0.41em;
+    z-index: 2;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+    letter-spacing: 0;
+    filter: drop-shadow(1px 2px 1px rgba(40, 32, 8, 0.16))
+        drop-shadow(2px 4px 4px rgba(40, 32, 8, 0.12));
+}
+.landing :global(:is(.pricing .pr-tag)) {
+    position: absolute;
+    left: calc(0.05em - 0.117em);
+    top: calc(0.16em - 0.25em);
+    width: 1.62em;
+    height: 0.5em;
+    transform-origin: 0.117em 0.25em;
+    transform: rotate(10deg);
+}
+.landing :global(:is(.pricing .pr-card)) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+.landing :global(:is(.pricing .pr-paper)) {
+    fill: #fed500;
+}
+.landing :global(:is(.pricing .pr-ring)) {
+    fill: none;
+    stroke: #08c225;
+    stroke-width: 26;
+}
+.landing :global(:is(.pricing .pr-free)) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 1.3em;
+    right: 0.4em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font:
+        400 0.2em/1 "Gochi Hand",
+        cursive;
+    color: #212022;
+}
+.landing :global(:is(.pricing .pr-cord)) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1em;
+    height: 1em;
+    overflow: visible;
+    fill: none;
+    stroke: #0b7d20;
+    stroke-width: 26;
+    stroke-linecap: round;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .landing :global(:is(.pricing.in .pr-hang)) {
+        animation:
+            shippingTagIn 2.6s both,
+            shippingTagSway 6s 2.6s infinite;
+    }
+}
+@keyframes shippingTagIn {
+    0% {
+        transform: rotate(0deg);
+        animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+    }
+    14% {
+        transform: rotate(-16deg);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+    38% {
+        transform: rotate(10deg);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+    56% {
+        transform: rotate(-6deg);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+    72% {
+        transform: rotate(3deg);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+    86% {
+        transform: rotate(-1.2deg);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    }
+    100% {
+        transform: rotate(0deg);
+    }
+}
+@keyframes shippingTagSway {
+    0%,
+    100% {
+        transform: rotate(0deg);
+        animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+    }
+    25% {
+        transform: rotate(1.6deg);
+        animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+    }
+    75% {
+        transform: rotate(-1.6deg);
+        animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .landing :global(:is(.btn)) {
+        transition:
+            background-color 0.2s ease,
+            transform 0.16s var(--out),
+            translate 0.3s var(--out),
+            box-shadow 0.3s var(--out);
+    }
+    .landing :global(:is(.btn:hover)) {
+        translate: 0 -2px;
+        box-shadow: 0 10px 20px -10px rgba(0, 30, 8, 0.55);
+    }
+}
+
+.landing :global(:is(.youw svg)) {
+    clip-path: inset(-200% -6% -200% -6%);
+}
+.landing :global(:is(.jh .youw svg)) {
+    clip-path: inset(-200% calc(var(--uw, 1) * 112% - 6%) -200% -6%);
+}
+.landing :global(:is(.album .btn)),
+.landing :global(:is(.s1 .go)),
+.landing :global(:is(.jgo)) {
+    color: #fff;
+    font-family: "Outfit Variable", sans-serif;
+    font-weight: 600;
+    translate: none;
+    box-shadow: none;
+    transition:
+        background-color 0.18s ease,
+        box-shadow 0.18s ease,
+        transform 0.16s var(--out);
+}
+.landing :global(:is(.album .btn:hover)),
+.landing :global(:is(.s1 .go:hover)),
+.landing :global(:is(.jgo:hover)) {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.landing :global(:is(.dotlamp)) {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+    background: radial-gradient(
+            circle,
+            rgba(255, 255, 255, 0.7) 1.5px,
+            transparent 2.3px
+        )
+        50% 50% / 24px 24px;
+    -webkit-mask-image: radial-gradient(
+        var(--lr, 170px) circle at var(--mx, -999px) var(--my, -999px),
+        #000 0%,
+        rgba(0, 0, 0, 0.35) 45%,
+        transparent 100%
+    );
+    mask-image: radial-gradient(
+        var(--lr, 170px) circle at var(--mx, -999px) var(--my, -999px),
+        #000 0%,
+        rgba(0, 0, 0, 0.35) 45%,
+        transparent 100%
+    );
+}
+.landing :global(:is(.dotlamp.on)) {
+    opacity: 0.5;
+}
+.landing :global(:is(body:not(.greened) .dotlamp)) {
+    background-image: radial-gradient(circle, #fff 2px, transparent 2.8px);
+}
+.landing :global(:is(body:not(.greened) .dotlamp.on)) {
+    opacity: 1;
+}
+
+.landing :global(:is(.steps .step)) {
+    display: flex;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+}
+.landing :global(:is(.steps > .wrap > h2)),
+.landing :global(:is(.pricing > .wrap > h2)),
+.landing :global(:is(.faq > .wrap > h2)) {
+    font:
+        700 clamp(44px, 4.6vw, 68px)/1.08 "Outfit Variable",
+        sans-serif;
+    letter-spacing: -0.025em;
+}
+.landing :global(:is(.steps .step-panel)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    grid-template-areas: "t" "vis";
+    width: 100%;
+    padding: 36px 16px 16px;
+    background: rgba(255, 255, 255, 0.65);
+    border-radius: 28px;
+    overflow: hidden;
+}
+.landing :global(:is(.steps .step .lead)) {
+    padding: 0 8px;
+    text-align: left;
+}
+.landing :global(:is(.steps .step .vis)) {
+    width: min(100%, 420px);
+    margin: 24px auto 0;
+}
+.landing :global(:is(.s1 .field)) {
+    gap: 4px;
+    padding: 4px 4px 4px 5cqw;
+}
+.landing :global(:is(.s1 .go)) {
+    height: 100%;
+}
+.landing :global(:is(.s2 .hole)),
+.landing :global(:is(.s2 .drag)) {
+    display: none;
+}
+.landing :global(:is(.s2 .bar.mobile-layouts)) {
+    display: flex;
+}
+.landing :global(:is(.s2 .book2 .pg2.r .sl)),
+.landing :global(:is(.s2 .mobile-layouts .ic)),
+.landing :global(:is(.s2 .cur)) {
+    animation-duration: 12s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.landing :global(:is(.s2 .book2 .pg2.r .sl)) {
+    left: var(--layout-0-x);
+    top: var(--layout-0-y);
+    width: var(--layout-0-width);
+    height: var(--layout-0-height);
+    animation-name: mobilePageLayout;
+}
+.landing :global(:is(.s2 .mobile-layouts .ic)) {
+    animation-name: mobileLayoutChoice;
+    animation-delay: calc(var(--layout-index) * 3s - 12s);
+    animation-timing-function: steps(1, end);
+}
+.landing :global(:is(.s2 .mobile-layouts .ic:first-child)) {
+    color: var(--green);
+    background: rgba(8, 194, 37, 0.1);
+}
+.landing :global(:is(.s2 .mobile-layouts svg)) {
+    width: 6cqw;
+    stroke-width: 3.5;
+}
+.landing :global(:is(.s2 .cur)) {
+    top: calc(11cqh + 4.7cqw);
+    transform-origin: 0.84cqw 0.84cqw;
+    animation-name: mobileLayoutCursor;
+}
+
+@media (max-width: 900px) {
+    .landing {
+        --nav: 88px;
+    }
+    .landing :global(:is(.s1 .typed)),
+    .landing :global(:is(.s1 .go)),
+    .landing :global(:is(.s1 .tile)),
+    .landing :global(:is(.s2 .book2 .pg2.r .sl)),
+    .landing :global(:is(.s2 .mobile-layouts .ic)) {
+        animation: none;
+    }
+    .landing :global(:is(.s1 .typed)) {
+        clip-path: none;
+    }
+    .landing :global(:is(.s1 .tile)) {
+        opacity: 1;
+        transform: none;
+    }
+    .landing :global(:is(.s1 .cur)),
+    .landing :global(:is(.s2 .cur)) {
+        display: none;
+    }
+    .landing :global(:is(nav.on-green.away)) {
+        transform: none;
+    }
+    .landing :global(:is(nav .wrap)) {
+        justify-content: center;
+        padding-top: 32px;
+    }
+    .landing :global(:is(nav .brand)) {
+        align-items: center;
+    }
+    .landing :global(:is(nav .brand span)) {
+        margin-top: 3px;
+        margin-left: 0;
+        line-height: 1;
+    }
+    .landing :global(:is(nav.on-foot .brand)) {
+        transform: none;
+    }
+    .landing :global(:is(section)) {
+        padding: 64px 0;
+    }
+    .landing :global(:is(.pricing > .wrap > h2)),
+    .landing :global(:is(.steps > .wrap > h2)),
+    .landing :global(:is(.faq > .wrap > h2)) {
+        font-size: clamp(36px, 10vw, 44px);
+    }
+    .landing :global(:is(.pricing)) {
+        padding: 40px 0;
+    }
+    .landing :global(:is(.pricing > .wrap)) {
+        width: calc(100% - 32px);
+    }
+    .landing :global(:is(.pricing > .wrap > h2)) {
+        text-align: center;
+    }
+    .landing :global(:is(.pricing .offer)) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "details";
+        margin-top: 32px;
+        padding: 40px 24px;
+        gap: 0;
+    }
+    .landing :global(:is(.pricing .offer .vis)) {
+        display: none;
+    }
+    .landing :global(:is(.pricing .odet .price)) {
+        font-size: clamp(68px, 20vw, 88px);
+        margin-bottom: 36px;
+    }
+    .landing :global(:is(.pricing .odet ul)) {
+        margin-top: 32px;
+    }
+    .landing :global(:is(.pricing .odet .btn)) {
+        width: 100%;
+        justify-self: stretch;
+        margin-top: 36px;
+    }
+    .landing :global(:is(.faq)) {
+        padding: 40px 0;
+    }
+    .landing :global(:is(.faq > .wrap)) {
+        width: calc(100% - 32px);
+    }
+    .landing :global(:is(.faq > .wrap > h2)) {
+        text-align: center;
+    }
+    .landing :global(:is(.faq-grid)) {
+        grid-template-columns: minmax(0, 1fr);
+        margin-top: 32px;
+    }
+    .landing :global(:is(.faq-card)) {
+        min-height: 220px;
+        padding: 24px;
+    }
+    .landing :global(:is(article.faq-card)) {
+        min-height: 0;
+    }
+    .landing :global(:is(.faq-question)) {
+        display: none;
+    }
+    .landing :global(:is(.faq-toggle)) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        width: 100%;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        letter-spacing: inherit;
+        text-align: left;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .landing :global(:is(.faq-toggle svg)) {
+        flex-shrink: 0;
+    }
+    .landing :global(:is(.faq-card[data-expanded="false"] .faq-answer)) {
+        display: none;
+    }
+    .landing :global(:is(.faq-card p)) {
+        font-size: 16px;
+    }
+    .landing :global(:is(.steps)) {
+        padding: 48px 0 32px;
+    }
+    .landing :global(:is(.steps > .wrap)) {
+        width: calc(100% - 32px);
+    }
+    .landing :global(:is(.steps > .wrap > h2)) {
+        text-align: center;
+    }
+    .landing :global(:is(.steps > .wrap > h2 + .sgrid)) {
+        margin-top: 32px;
+        gap: 16px;
+        background: none;
+        border-radius: 0;
+    }
+    .landing :global(:is(.steps .step)) {
+        padding: 0;
+    }
+}
+
+@keyframes mobilePageLayout {
+    0%,
+    20%,
+    97.5%,
+    100% {
+        left: var(--layout-0-x);
+        top: var(--layout-0-y);
+        width: var(--layout-0-width);
+        height: var(--layout-0-height);
+    }
+    22.5%,
+    45% {
+        left: var(--layout-1-x);
+        top: var(--layout-1-y);
+        width: var(--layout-1-width);
+        height: var(--layout-1-height);
+    }
+    47.5%,
+    70% {
+        left: var(--layout-2-x);
+        top: var(--layout-2-y);
+        width: var(--layout-2-width);
+        height: var(--layout-2-height);
+    }
+    72.5%,
+    95% {
+        left: var(--layout-3-x);
+        top: var(--layout-3-y);
+        width: var(--layout-3-width);
+        height: var(--layout-3-height);
+    }
+}
+
+@keyframes mobileLayoutChoice {
+    0%,
+    19.999%,
+    95%,
+    100% {
+        color: var(--green);
+        background: rgba(8, 194, 37, 0.1);
+    }
+    20%,
+    94.999% {
+        color: #8e8e93;
+        background: transparent;
+    }
+}
+
+@keyframes mobileLayoutCursor {
+    0%,
+    16.5%,
+    96%,
+    100% {
+        transform: translateX(35cqw) scale(1);
+    }
+    19%,
+    21%,
+    41.5% {
+        transform: translateX(45cqw) scale(1);
+    }
+    20% {
+        transform: translateX(45cqw) scale(0.88);
+    }
+    44%,
+    46%,
+    66.5% {
+        transform: translateX(55cqw) scale(1);
+    }
+    45% {
+        transform: translateX(55cqw) scale(0.88);
+    }
+    69%,
+    71%,
+    91.5% {
+        transform: translateX(65cqw) scale(1);
+    }
+    70% {
+        transform: translateX(65cqw) scale(0.88);
+    }
+    94% {
+        transform: translateX(35cqw) scale(1);
+    }
+    95% {
+        transform: translateX(35cqw) scale(0.88);
+    }
+}
+
+@media (min-width: 901px) {
+    .landing :global(:is(nav.on-green .wrap)) {
+        justify-content: center;
+    }
+    .landing :global(:is(nav.on-green .brand)) {
+        align-items: center;
+    }
+    .landing :global(:is(nav.on-green .brand span)) {
+        margin-left: 0;
+    }
+    .landing :global(:is(nav.on-green .brand)) {
+        translate: 0 36px;
+    }
+}
+
+.landing :global(:is(.closing)) {
+    display: grid;
+}
+.landing :global(:is(.closing-cta)),
+.landing :global(:is(.landing-footer)) {
+    grid-area: 1 / 1;
+}
+.landing :global(:is(.closing-cta .bookw)),
+.landing :global(:is(.closing-cta .linkbtn)) {
+    color: #443c34;
+    text-decoration-color: rgba(68, 60, 52, 0.35);
+}
+.landing :global(:is(.closing-cta)) {
+    position: relative;
+    min-height: var(--sv);
+    display: flex;
+    align-items: center;
+    padding: 96px 0;
+    text-align: center;
+    color: #fff;
+}
+.landing :global(:is(.closing-cta > .wrap)) {
+    position: relative;
+    z-index: 1;
+    width: min(960px, calc(100% - 48px));
+}
+.landing :global(:is(.closing-photos)) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    user-select: none;
+}
+.landing :global(:is(.closing-photos-bottom)) {
+    overflow: hidden;
+}
+.landing :global(:is(.closing-photos img)) {
+    position: absolute;
+    width: clamp(220px, 23vw, 340px);
+    height: auto;
+    border: 6px solid #fff;
+    border-radius: 5px;
+    box-shadow: 0 4px 12px rgba(19, 34, 26, 0.12);
+}
+.landing
+    :global(:is(.closing-photos:not(.closing-photos-bottom) img:nth-child(1))) {
+    top: -6%;
+    left: -5%;
+    width: clamp(220px, 23vw, 340px);
+    aspect-ratio: 1;
+    object-fit: cover;
+    rotate: 8deg;
+}
+.landing
+    :global(:is(.closing-photos:not(.closing-photos-bottom) img:nth-child(2))) {
+    top: 8%;
+    right: -8%;
+    width: clamp(240px, 25vw, 360px);
+    rotate: -17deg;
+}
+.landing :global(:is(.closing-photos-bottom img:nth-child(1))) {
+    bottom: 10%;
+    left: -7%;
+    width: clamp(200px, 22vw, 320px);
+    rotate: -8deg;
+}
+.landing :global(:is(.closing-photos-bottom img:nth-child(2))) {
+    right: 12%;
+    bottom: -10%;
+    width: clamp(220px, 24vw, 360px);
+    rotate: 12deg;
+}
+.landing :global(:is(.closing-cta h2)) {
+    color: #443c34;
+    max-width: 800px;
+    margin: 0 auto;
+    text-wrap: balance;
+}
+.landing :global(:is(.closing-description)) {
+    max-width: 720px;
+    margin: 24px auto 0;
+    color: #6e6e73;
+    font:
+        400 22px/1.5 "Outfit Variable",
+        sans-serif;
+    text-wrap: balance;
+}
+@media (max-width: 900px) {
+    .landing :global(:is(.closing-cta)) {
+        padding: 180px 0 240px;
+    }
+    .landing :global(:is(.closing-cta > .wrap)) {
+        width: calc(100% - 32px);
+    }
+    .landing :global(:is(.closing-description)) {
+        width: calc(100% - 32px);
+        max-width: none;
+        margin: 20px auto 0;
+        font-size: 18px;
+        text-wrap: wrap;
+    }
+    .landing :global(:is(.closing-photos img)) {
+        width: clamp(140px, 30vw, 220px);
+        border-width: 4px;
+    }
+    .landing
+        :global(
+            :is(.closing-photos:not(.closing-photos-bottom) img:nth-child(1))
+        ) {
+        top: -10%;
+        left: -24%;
+        width: clamp(230px, 45vw, 340px);
+        rotate: 10deg;
+    }
+    .landing
+        :global(
+            :is(.closing-photos:not(.closing-photos-bottom) img:nth-child(2))
+        ) {
+        top: -2%;
+        right: -17%;
+        width: clamp(170px, 30vw, 230px);
+        rotate: -13deg;
+    }
+    .landing :global(:is(.closing-photos-bottom img:nth-child(1))) {
+        bottom: 18%;
+        left: -32%;
+        width: clamp(180px, 32vw, 250px);
+        rotate: -7deg;
+    }
+    .landing :global(:is(.closing-photos-bottom img:nth-child(2))) {
+        right: 8%;
+        bottom: -3%;
+        width: clamp(150px, 30vw, 230px);
+        rotate: 17deg;
+    }
+    .landing :global(:is(.closing-cta .start)) {
+        width: min(480px, 100%);
+        margin-top: 32px;
+        margin-inline: auto;
+        gap: 16px;
+    }
+}
+.landing :global(:is(.landing-footer)) {
+    position: relative;
+    align-self: end;
+    padding: 0 0 24px;
+    color: #625b52;
+}
+.landing :global(:is(.footer-row)) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 24px clamp(24px, 3vw, 40px);
+    border-radius: 999px;
+    background: #e9e6df;
+}
+.landing :global(:is(.footer-logo)) {
+    display: flex;
+    flex: none;
+}
+.landing :global(:is(.footer-links)) {
+    display: flex;
+    gap: clamp(12px, 2vw, 24px);
+    font:
+        500 14px/1.4 "Outfit Variable",
+        sans-serif;
+}
+.landing :global(:is(.footer-links a:hover)),
+.landing :global(:is(.footer-links a:focus-visible)) {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+@media (max-width: 900px) {
+    .landing :global(:is(.landing-footer)) {
+        padding-bottom: 16px;
+    }
+    .landing :global(:is(.footer-row)) {
+        width: calc(100% - 32px);
+        padding: 20px 24px;
+    }
+    .landing :global(:is(.footer-logo svg)) {
+        height: 18px;
+    }
+}

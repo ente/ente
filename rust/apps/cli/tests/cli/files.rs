@@ -213,6 +213,25 @@ fn replica_resumes_failed_pages_and_only_refreshes_changed_albums() {
         failure(&home.run(&["--offline", "photos", "file", "list", "--album", "First"]))
             .contains("have not finished syncing")
     );
+    {
+        let connection = open_replica_db(&home);
+        let state: (i64, Option<i64>) = connection
+            .query_row(
+                "SELECT files_cursor, files_synced_to FROM photos_collections WHERE id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(state, (10, None));
+        let row: (i64, String, i64) = connection
+            .query_row(
+                "SELECT id, name, failed FROM photos_files WHERE collection_id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (10, "Edited 🌧.jpg".into(), 0));
+    }
     first_page.assert();
     broken_page.assert();
     broken_page.remove();
@@ -551,17 +570,7 @@ fn photos_lists_limit_output_and_stream_complete_results() {
         assert!(error.contains("More matches omitted"));
     }
 
-    let state = home.read_vault();
-    let database = home
-        .dir
-        .path()
-        .join("accounts")
-        .join(state["accounts"][0]["storage_id"].as_str().unwrap())
-        .join("data.db");
-    let connection = rusqlite::Connection::open(database).unwrap();
-    connection
-        .pragma_update(None, "key", format!("x'{}'", "2a".repeat(32)))
-        .unwrap();
+    let connection = open_replica_db(&home);
     let encoded: String = connection
         .query_row("SELECT record FROM photos_files WHERE id=150", [], |r| {
             r.get(0)
@@ -591,7 +600,7 @@ fn photos_lists_limit_output_and_stream_complete_results() {
             args.push("--json");
         }
         if sorted {
-            args.extend(["--sort", "created"]);
+            args.extend(["--sort", "date"]);
         }
         let output = home.run(&args);
         assert!(failure(&output).contains("timestamp is outside the supported range"));
@@ -678,9 +687,9 @@ fn file_lists_handle_size_and_date_boundaries() {
     drop(server);
 
     for (args, expected) in [
-        (vec!["--since", "2024-06-01"], vec![2, 3]),
-        (vec!["--before", "2024-06-01"], vec![1, 4, 5]),
-        (vec!["--since", "2024-03-10T01:00:00+01:00"], vec![2, 3, 4]),
+        (vec!["--since", "2024-06-01T00:00:00Z"], vec![2, 3]),
+        (vec!["--before", "2024-06-01T00:00:00Z"], vec![1, 4, 5]),
+        (vec!["--since", "2024-03-10T00:00:00Z"], vec![2, 3, 4]),
         (vec!["--no-location"], vec![2, 3, 4, 5]),
         (vec!["--near", "60,3", "--radius", "60"], vec![1]),
         (vec!["--near", "60,3", "--radius", "50"], vec![]),
@@ -773,14 +782,31 @@ pub(super) fn remote_file_with(
     metadata: &Value,
     public: &Value,
 ) -> (Value, Vec<u8>) {
-    let key = Key::generate();
+    remote_file_with_key(
+        id,
+        collection_key,
+        &Key::generate(),
+        original,
+        metadata,
+        public,
+    )
+}
+
+pub(super) fn remote_file_with_key(
+    id: i64,
+    collection_key: &Key,
+    key: &Key,
+    original: &[u8],
+    metadata: &Value,
+    public: &Value,
+) -> (Value, Vec<u8>) {
     let wrapped = secretbox::encrypt(key.as_bytes(), collection_key);
-    let metadata = blob::encrypt_json(metadata, &key).unwrap();
-    let public = blob::encrypt_json(public, &key).unwrap();
-    let private = blob::encrypt_json(&json!({"visibility": 1}), &key).unwrap();
+    let metadata = blob::encrypt_json(metadata, key).unwrap();
+    let public = blob::encrypt_json(public, key).unwrap();
+    let private = blob::encrypt_json(&json!({"visibility": 1}), key).unwrap();
     let mut encrypted = Vec::new();
     let header =
-        stream::encrypt_file(&mut std::io::Cursor::new(original), &mut encrypted, &key).unwrap();
+        stream::encrypt_file(&mut std::io::Cursor::new(original), &mut encrypted, key).unwrap();
     (
         json!({
             "id": id, "ownerID": 9007199254740993i64, "collectionID": 1, "updationTime": 10,
@@ -799,13 +825,128 @@ pub(super) fn remote_file_with(
     )
 }
 
+#[test]
+fn file_dates_follow_the_photos_own_clock() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let key = Key::generate();
+    let albums = server
+        .mock("GET", "/collections/v2")
+        .match_query(mockito::Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "Album", &key)]}).to_string())
+        .create();
+    let file = |id: i64, created: &str, public: Value| {
+        let created = chrono::DateTime::parse_from_rfc3339(created)
+            .unwrap()
+            .timestamp_micros();
+        let metadata = json!({"title": "Photo.jpg", "fileType": 0, "creationTime": created});
+        remote_file_with(id, &key, b"original", &metadata, &public).0
+    };
+    let files = page(
+        &mut server,
+        1,
+        0,
+        json!([
+            file(
+                1,
+                "2024-05-31T20:30:00Z",
+                json!({"dateTime": "2024-06-01T05:30:00"})
+            ),
+            file(
+                2,
+                "2024-06-01T03:00:00Z",
+                json!({"dateTime": "2024-05-31T22:00:00"})
+            ),
+            file(3, "2024-05-31T20:30:00Z", json!({})),
+        ]),
+        false,
+    )
+    .expect(1)
+    .create();
+    home.json(&["photos", "file", "list"]);
+    albums.assert();
+    files.assert();
+    drop(server);
+
+    let list = |zone: &str, args: &[&str]| {
+        let mut command = vec!["--offline", "photos", "file", "list", "--json"];
+        command.extend(args);
+        let output = success(home.command(&command).env("TZ", zone).output().unwrap());
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let photo = &list("UTC", &[])[0];
+    assert_eq!(photo["dateTime"], "2024-06-01T05:30:00");
+    assert_eq!(photo["createdAt"], "2024-05-31T20:30:00.000000Z");
+    assert_eq!(list("UTC", &[])[2]["dateTime"], Value::Null);
+    #[cfg(unix)]
+    {
+        let ids = |zone: &str, args: &[&str]| {
+            list(zone, args)
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|file| file["id"].as_str().unwrap().parse::<i64>().unwrap())
+                .collect::<Vec<_>>()
+        };
+        let date = |zone: &str| {
+            let list = ["--offline", "photos", "file", "list"];
+            let output = success(home.command(&list).env("TZ", zone).output().unwrap());
+            let table = String::from_utf8(output.stdout).unwrap();
+            let row = table.lines().find(|row| row.starts_with("3 ")).unwrap();
+            row.split_whitespace().nth(3).unwrap().to_owned()
+        };
+        assert_eq!(date("UTC"), "2024-05-31T20:30:00");
+        assert_eq!(date("Asia/Kolkata"), "2024-06-01T02:00:00");
+        assert_eq!(ids("UTC", &["--since", "2024-06-01"]), [1]);
+        assert_eq!(ids("UTC", &["--before", "2024-06-01"]), [2, 3]);
+        assert_eq!(ids("Asia/Kolkata", &["--since", "2024-06-01"]), [1, 3]);
+        assert_eq!(ids("UTC", &["--since", "2024-05-31T21:00"]), [1, 2]);
+        let instant = ["--since", "2024-05-31T20:00:00Z"];
+        assert_eq!(ids("UTC", &instant), [1, 2, 3]);
+        assert_eq!(ids("Asia/Kolkata", &instant), [1, 3]);
+        assert_eq!(ids("Asia/Kolkata", &["--sort", "date"]), [1, 3, 2]);
+    }
+    let table = success(home.run(&["--offline", "photos", "file", "list"]));
+    assert!(String::from_utf8_lossy(&table.stdout).contains("2024-06-01T05:30:00"));
+    let view = success(home.run(&["--offline", "photos", "file", "view", "1"]));
+    let view = String::from_utf8_lossy(&view.stdout);
+    let row = |label: &str| view.lines().find(|line| line.starts_with(label)).unwrap();
+    assert!(row("Date").ends_with("2024-06-01T05:30:00"));
+    assert!(row("Created").ends_with("2024-05-31T20:30:00.000000Z"));
+}
+
+fn open_replica_db(home: &TestHome) -> rusqlite::Connection {
+    let state = home.read_vault();
+    let database = home
+        .dir
+        .path()
+        .join("accounts")
+        .join(state["accounts"][0]["storage_id"].as_str().unwrap())
+        .join("data.db");
+    let connection = rusqlite::Connection::open(database).unwrap();
+    connection
+        .pragma_update(None, "key", format!("x'{}'", "2a".repeat(32)))
+        .unwrap();
+    connection
+}
+
 pub(super) fn page(
     server: &mut mockito::ServerGuard,
     collection: i64,
     since: i64,
-    diff: Value,
+    mut diff: Value,
     more: bool,
 ) -> mockito::Mock {
+    if let Some(items) = diff.as_array_mut() {
+        for item in items {
+            if let Some(object) = item.as_object_mut()
+                && object.contains_key("collectionID")
+            {
+                object.insert("collectionID".into(), json!(collection));
+            }
+        }
+    }
     server
         .mock("GET", "/collections/v2/diff")
         .match_query(mockito::Matcher::AllOf(vec![

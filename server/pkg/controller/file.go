@@ -58,6 +58,17 @@ type FileController struct {
 	cleanupCronRunning    bool
 	outdatedCronRunning   bool
 	outdatedQueueDisabled bool
+	rollbackWG            sync.WaitGroup
+}
+
+func (c *FileController) WaitForRollbacks() {
+	c.rollbackWG.Wait()
+}
+
+func (c *FileController) startObjectRollback(ctx *gin.Context, file ente.File) {
+	c.rollbackWG.Go(func() {
+		c.onExistingObjectsReplaced(ctx, file)
+	})
 }
 
 const StorageOverflowAboveSubscriptionLimit = int64(1024 * 1024 * 50)
@@ -147,19 +158,33 @@ type sizeResult struct {
 }
 
 func (c *FileController) Create(ctx *gin.Context, userID int64, file ente.File, userAgent string, app ente.App) (ente.File, error) {
+	return c.create(ctx, userID, file, userAgent, app, false)
+}
+
+func (c *FileController) CreatePublicCollectionFile(ctx *gin.Context, userID int64, file ente.File, userAgent string, app ente.App) (ente.File, error) {
+	return c.create(ctx, userID, file, userAgent, app, true)
+}
+
+func (c *FileController) create(ctx *gin.Context, userID int64, file ente.File, userAgent string, app ente.App, isPublicCollection bool) (ente.File, error) {
 	err := c.validateFileCreateOrUpdateReq(userID, file, app)
 	if err != nil {
 		return file, stacktrace.Propagate(err, "")
+	}
+	var scopeCollectionID *int64
+	var anonUserID *string
+	if isPublicCollection {
+		scopeCollectionID = &file.CollectionID
+		anonUserID, _ = auth.GetPublicAnonUserID(ctx)
 	}
 	requestCtx := ctx.Request.Context()
 	fileChan := make(chan sizeResult, 1)
 	thumbChan := make(chan sizeResult, 1)
 	go func() {
-		object, err := c.getUploadedObject(requestCtx, file.File.ObjectKey, userID, app)
+		object, err := c.getUploadedObjectForCollection(requestCtx, file.File.ObjectKey, userID, app, scopeCollectionID, anonUserID)
 		fileChan <- sizeResult{object, err}
 	}()
 	go func() {
-		object, err := c.getUploadedObject(requestCtx, file.Thumbnail.ObjectKey, userID, app)
+		object, err := c.getUploadedObjectForCollection(requestCtx, file.Thumbnail.ObjectKey, userID, app, scopeCollectionID, anonUserID)
 		thumbChan <- sizeResult{object, err}
 	}()
 	fileResult := <-fileChan
@@ -222,7 +247,7 @@ func (c *FileController) Create(ctx *gin.Context, userID int64, file ente.File, 
 			if err != nil {
 				return file, stacktrace.Propagate(err, "")
 			}
-			return c.onDuplicateObjectDetected(ctx, file, existing, app)
+			return c.handleDuplicateObject(ctx, file, existing, app, isPublicCollection)
 		}
 		return file, stacktrace.Propagate(err, "")
 	}
@@ -538,7 +563,8 @@ func (c *FileController) getSignedURLForOwnedObject(ctx *gin.Context, ownerID in
 }
 
 func (c *FileController) getSignedURLForCollectionObject(ctx *gin.Context, collectionID int64, fileID int64, objType ente.ObjectType) (string, error) {
-	s3Object, dcs, err := c.ObjectRepo.GetCollectionObjectWithDCs(ctx, collectionID, fileID, objType)
+	anonUserID, _ := auth.GetPublicAnonUserID(ctx)
+	s3Object, dcs, err := c.ObjectRepo.GetCollectionObjectWithDCs(ctx, collectionID, fileID, objType, anonUserID)
 	if err != nil {
 		return "", stacktrace.Propagate(err, "")
 	}
@@ -589,7 +615,7 @@ func (c *FileController) Trash(ctx *gin.Context, userID int64, request ente.Tras
 			return stacktrace.Propagate(ente.ErrPermissionDenied, "user doesn't own collection")
 		}
 	}
-	return c.TrashRepository.TrashFiles(ctx.Request.Context(), userID, request)
+	return c.TrashRepository.TrashFiles(ctx.Request.Context(), userID, request, ente.ModerationRejected)
 }
 
 func (c *FileController) GetSize(userID int64, fileIDs []int64) (int64, error) {
@@ -891,10 +917,18 @@ func (c *FileController) getPreSignedURLForDC(objectKey string, dc string, objTy
 }
 
 func (c *FileController) getUploadedObject(ctx context.Context, objectKey string, userID int64, app ente.App) (uploadedObject, error) {
+	return c.getUploadedObjectForCollection(ctx, objectKey, userID, app, nil, nil)
+}
+
+func (c *FileController) getUploadedObjectForCollection(ctx context.Context, objectKey string, userID int64, app ente.App, collectionID *int64, anonUserID *string) (uploadedObject, error) {
 	object := uploadedObject{}
 	bucketID, err := c.ObjectCleanupRepo.GetFileUploadBucket(ctx, objectKey, userID, app)
 	if errors.Is(err, sql.ErrNoRows) {
-		bucketID, err = c.ObjectRepo.GetObjectUploadBucket(ctx, objectKey, userID)
+		if collectionID != nil {
+			bucketID, err = c.ObjectRepo.GetCollectionObjectUploadBucket(ctx, objectKey, userID, *collectionID, anonUserID)
+		} else {
+			bucketID, err = c.ObjectRepo.GetObjectUploadBucket(ctx, objectKey, userID)
+		}
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return object, ente.NewBadRequestWithMessage("staged upload not found")
@@ -930,6 +964,10 @@ func (c *FileController) getUploadedObject(ctx context.Context, objectKey string
 }
 
 func (c *FileController) onDuplicateObjectDetected(ctx *gin.Context, file ente.File, existing ente.File, app ente.App) (ente.File, error) {
+	return c.handleDuplicateObject(ctx, file, existing, app, false)
+}
+
+func (c *FileController) handleDuplicateObject(ctx *gin.Context, file ente.File, existing ente.File, app ente.App, isPublicCollection bool) (ente.File, error) {
 	newJSON, _ := json.Marshal(file)
 	existingJSON, _ := json.Marshal(existing)
 	log.Info("Comparing " + string(newJSON) + " against " + string(existingJSON))
@@ -949,10 +987,27 @@ func (c *FileController) onDuplicateObjectDetected(ctx *gin.Context, file ente.F
 		if existingApp != "" && existingApp != app {
 			return file, stacktrace.Propagate(ente.ErrPermissionDenied, "file app does not match request app")
 		}
+		if isPublicCollection {
+			anonUserID, _ := auth.GetPublicAnonUserID(ctx)
+			access, err := c.CollectionRepo.GetPublicCollectionFileAccess(ctx, file.CollectionID, existing.ID, anonUserID)
+			if err != nil {
+				return file, stacktrace.Propagate(err, "")
+			}
+			if access.IsPending {
+				pending := ente.ModerationPending
+				file.ModerationStatus = &pending
+				file.AnonUserID = access.AnonUserID
+			} else {
+				file.ModerationStatus = nil
+				file.AnonUserID = nil
+			}
+		}
 		file.ID = existing.ID
 		return file, nil
 	}
-	go c.onExistingObjectsReplaced(ctx, file)
+	if !isPublicCollection {
+		c.startObjectRollback(ctx, file)
+	}
 	return ente.File{}, ente.ErrFileUploadConflict
 }
 

@@ -183,7 +183,14 @@ fn generate_frb(target: FrbTarget) -> Result<(), DynError> {
             fs::remove_dir_all(&generated_dir)?;
         }
         generate_frb_package(&package_dir)?;
-        for name in ["account_deletion", "accounts", "contacts", "legacy"] {
+        for name in [
+            "account_deletion",
+            "accounts",
+            "active_sessions",
+            "contacts",
+            "legacy",
+            "lock",
+        ] {
             if *app == "auth" && matches!(name, "contacts" | "legacy") {
                 continue;
             }
@@ -224,6 +231,18 @@ fn generate_frb(target: FrbTarget) -> Result<(), DynError> {
             )?;
             shared_types.insert(name, types);
         }
+    }
+    if apps.contains(&"auth") {
+        let watch = UniffiCrate {
+            crate_name: "ente_auth_watch",
+            crate_dir: rust_root.join("bindings/uniffi/auth-watch"),
+        };
+        generate_swift(&watch, "mobile/apps/auth/ios/AuthWatchRust/Generated")?;
+        generate_kotlin(
+            &watch,
+            "mobile/apps/auth/wear/app/src/main/kotlin",
+            "io/ente/auth/watch/bindings/ente_auth_watch.kt",
+        )?;
     }
     if apps.contains(&"photos") {
         let notifications = UniffiCrate {
@@ -415,7 +434,8 @@ fn repo_root() -> Result<PathBuf, DynError> {
 }
 
 fn target_dir() -> Result<PathBuf, DynError> {
-    Ok(rust_root()?.join("target"))
+    let target = env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
+    Ok(rust_root()?.join(target))
 }
 
 fn build_host_library(crate_dir: &Path) -> Result<(), DynError> {
@@ -494,6 +514,7 @@ fn generate_bindings(
         format: false,
         crate_filter: Some(uniffi_crate.crate_name.to_owned()),
         metadata_no_deps: false,
+        ..GenerateOptions::default()
     });
 
     env::set_current_dir(&previous_dir).map_err(|error| {

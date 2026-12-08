@@ -75,7 +75,6 @@ test("adds a trusted contact using the key shown during verification", async ({
     const [session] = info.othersRecoverySession;
     if (!session) throw new Error("Expected a recovery session for the owner");
 
-    // Locker Web has no owner approval button. Approve through the owner's API.
     const ownerHeaders = invitation.request().headers();
     const approved = await page.request.post(
         new URL("approve-recovery", invitation.url()).href,

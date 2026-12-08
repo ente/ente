@@ -1,22 +1,32 @@
+mod discover;
 mod duplicates;
 mod export;
+pub mod ml;
+mod ml_export;
 pub mod people;
 mod places;
 pub mod replica;
+mod rewind;
+mod similar;
 
 use std::{cmp::Ordering, io::Seek, path::Path};
 
 use anyhow::{Context, Result, ensure};
+use chrono::{DateTime, Local, Offset, TimeZone};
 use ente_core::Session;
 use ente_location::Coordinate;
-use ente_photos::files::{self, File, Kind};
+use ente_photos::{
+    files::{self, File, Kind},
+    metadata::photo_local_time,
+    ml_consent,
+};
 use serde_json::json;
 
 use crate::{
     api,
     args::{
-        AlbumCommand, App, FileCommand, FileQuery, FileSort, FileType, Options, PersonCommand,
-        PhotosCommand, PlaceCommand,
+        AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType, MlCommand,
+        Options, PersonCommand, PhotosCommand, PlaceCommand, SimilarCommand,
     },
     core_db::SqliteResult,
     db, home,
@@ -46,10 +56,54 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
     );
     let (account, home) = home::open_account(selected, !options.offline)?;
     let session = api::session(&account, App::Photos)?;
-    let mut db = db::open(&home.path, &account.db_key, !options.offline)?;
-    if needs_people(&command) {
-        people::sync(&mut db, &session, options).await?;
+    let ml_optional = matches!(command, PhotosCommand::Rewind(_));
+    let mut ml_used = !options.offline || !ml_optional || ml::exists(&home.path);
+    if !ml_used {
+        eprintln!("no local machine learning data; Rewind leaves out the chapters that need it");
     }
+    if !options.offline
+        && (needs_people(&command) || needs_ml(&command))
+        && !ml_consent::granted(&session).await?
+    {
+        let removed = ml::remove(&home.path);
+        let forgotten =
+            db::open(&home.path, &account.db_key, true).and_then(|mut db| people::forget(&mut db));
+        let failures: Vec<_> = [removed, forgotten]
+            .into_iter()
+            .filter_map(Result::err)
+            .collect();
+        for error in &failures {
+            eprintln!("{error:#}");
+        }
+        ensure!(
+            ml_optional,
+            "machine learning is off for this account; turn it on in the Ente Photos app under Settings > Machine learning to {}",
+            consent_purpose(&command)
+        );
+        ensure!(
+            failures.is_empty(),
+            "machine learning is off for this account, but the people and machine learning data on this device could not be removed"
+        );
+        ml_used = false;
+    }
+    let people_needed = ml_used && needs_people(&command);
+    let ml_needed = ml_used && needs_ml(&command);
+    let mut db = db::open(&home.path, &account.db_key, !options.offline)?;
+    let mut people_refresh_failed = false;
+    if people_needed {
+        match people::sync(&mut db, &session, options).await {
+            Err(error) if ml_optional && !options.offline => {
+                eprintln!("cannot refresh people: {error:#}");
+                people_refresh_failed = true;
+            }
+            synced => synced?,
+        }
+    }
+    let mut cache = if ml_needed {
+        Some(ml::sync(&home.path, &account.db_key, &session, options).await?)
+    } else {
+        None
+    };
     let mut replica = Replica::new(&mut db, session.user_id);
     if !options.offline {
         replica.sync_collections(&session).await?;
@@ -67,7 +121,15 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
             duplicates::run(command, &session, &mut replica, options).await
         }
         PhotosCommand::File { album, command } => {
-            file(command, album.as_deref(), &session, &mut replica, options).await
+            file(
+                command,
+                album.as_deref(),
+                cache.as_mut(),
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
         }
         PhotosCommand::Person { album, command } => {
             person(command, album.as_deref(), &session, &mut replica, options).await
@@ -75,12 +137,92 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Place { album, command } => {
             place(command, album.as_deref(), &session, &mut replica, options).await
         }
+        PhotosCommand::Discover { album, command } => {
+            let Some(cache) = cache.as_mut() else {
+                unreachable!()
+            };
+            discover(
+                command,
+                album.as_deref(),
+                cache,
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
+        }
+        PhotosCommand::Similar { album, command } => {
+            let Some(cache) = cache.as_mut() else {
+                unreachable!()
+            };
+            similar(
+                command,
+                album.as_deref(),
+                cache,
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
+        }
+        PhotosCommand::Ml { album, command } => {
+            let Some(cache) = cache.as_mut() else {
+                unreachable!()
+            };
+            export_ml(
+                command,
+                album.as_deref(),
+                cache,
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
+        }
+        PhotosCommand::Rewind(args) => {
+            rewind::report(
+                &args,
+                &account.email,
+                people_refresh_failed,
+                cache.as_mut(),
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
+        }
+    }
+}
+
+fn consent_purpose(command: &PhotosCommand) -> &'static str {
+    match command {
+        PhotosCommand::Similar { .. } => "find similar photos",
+        PhotosCommand::Ml { .. } => "export machine learning data",
+        _ if needs_ml(command) => "use Discover",
+        _ => "see people",
+    }
+}
+
+fn needs_ml(command: &PhotosCommand) -> bool {
+    match command {
+        PhotosCommand::Discover { .. }
+        | PhotosCommand::Similar { .. }
+        | PhotosCommand::Ml { .. }
+        | PhotosCommand::Rewind(_) => true,
+        PhotosCommand::File {
+            command: FileCommand::List { query, .. },
+            ..
+        } => query.discover.is_some(),
+        _ => false,
     }
 }
 
 fn needs_people(command: &PhotosCommand) -> bool {
     match command {
-        PhotosCommand::Person { .. } => true,
+        PhotosCommand::Person { .. }
+        | PhotosCommand::Similar { .. }
+        | PhotosCommand::Ml { .. }
+        | PhotosCommand::Rewind(_) => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },
             ..
@@ -187,6 +329,7 @@ async fn sync_files(
 async fn file(
     command: FileCommand,
     album: Option<&str>,
+    cache: Option<&mut ml::Cache>,
     session: &Session,
     replica: &mut Replica<'_>,
     options: &Options,
@@ -198,6 +341,28 @@ async fn file(
             .as_deref()
             .map(|selector| people::file_ids(replica.db, selector))
             .transpose()?,
+        _ => None,
+    };
+    let discovered = match (&command, cache) {
+        (
+            FileCommand::List {
+                query:
+                    FileQuery {
+                        discover: Some(category),
+                        ..
+                    },
+                ..
+            },
+            Some(cache),
+        ) => {
+            let scope = replica.file_ids(album_id)?;
+            cache.download(replica, &scope, session, options).await?;
+            let candidates = scope
+                .into_iter()
+                .filter(|id| person_files.as_ref().is_none_or(|ids| ids.contains(id)))
+                .collect();
+            Some(discover::Selection::new(cache, category, &candidates)?)
+        }
         _ => None,
     };
     let placed = match &command {
@@ -226,6 +391,15 @@ async fn file(
         let file = entry.file.with_context(|| format!("file {}", entry.id))?;
         Ok::<_, anyhow::Error>((file, entry.album_ids))
     };
+    let selected = |query: &FileQuery, file: &File, photo_time: i64| {
+        matches(query, file, photo_time) && placed.as_ref().is_none_or(|ids| ids.contains(&file.id))
+    };
+    if let (FileCommand::List { query, .. }, Some(selection)) = (&command, &discovered) {
+        let missing = selection.missing(replica, album_id, |file| {
+            selected(query, file, photo_time(file))
+        })?;
+        incomplete |= ml::report_missing(missing, options);
+    }
     match command {
         FileCommand::List { query, list } => replica.files(album_id, None, None, |rows| {
             let files = rows.filter_map(|row| {
@@ -236,20 +410,26 @@ async fn file(
                 if person_files
                     .as_ref()
                     .is_some_and(|ids| !ids.contains(&entry.id))
+                    || discovered
+                        .as_ref()
+                        .is_some_and(|selection| !selection.may_include(entry.id))
                 {
                     return None;
                 }
                 let listed = entry.file.and_then(|file| {
-                    if !matches(&query, &file)
-                        || placed.as_ref().is_some_and(|ids| !ids.contains(&file.id))
+                    let photo_time = photo_time(&file);
+                    if !selected(&query, &file, photo_time)
+                        || discovered
+                            .as_ref()
+                            .is_some_and(|selection| !selection.includes(&file))
                     {
                         return Ok(None);
                     }
                     let key = SortKey {
-                        created_at_micros: file.created_at_micros,
+                        photo_time,
                         size: file.size,
                     };
-                    FileView::new(file, &entry.album_ids).map(|view| Some((key, view)))
+                    FileView::new(file, &entry.album_ids, photo_time).map(|view| Some((key, view)))
                 });
                 match listed {
                     Ok(listed) => listed.map(Ok),
@@ -278,7 +458,9 @@ async fn file(
         FileCommand::View { file } => {
             let (file, album_ids) = find(&file)?;
             let id = file.id;
-            let view = FileView::new(file, &album_ids).with_context(|| format!("file {id}"))?;
+            let photo_time = photo_time(&file);
+            let view = FileView::new(file, &album_ids, photo_time)
+                .with_context(|| format!("file {id}"))?;
             if options.json {
                 output::json(&view)
             } else {
@@ -333,6 +515,55 @@ async fn person(
     people::list(replica, album_id, incomplete, &list, options.json)
 }
 
+async fn discover(
+    command: DiscoverCommand,
+    album: Option<&str>,
+    cache: &mut ml::Cache,
+    session: &Session,
+    replica: &mut Replica<'_>,
+    options: &Options,
+) -> Result<()> {
+    let (album_id, mut incomplete) = sync_files(album, session, replica, options).await?;
+    let scope = replica.file_ids(album_id)?;
+    cache.download(replica, &scope, session, options).await?;
+    let missing = cache.pending()?.intersection(&scope).count();
+    incomplete |= ml::report_missing(missing, options);
+    let DiscoverCommand::List(list) = command;
+    discover::list(cache, replica, album_id, incomplete, &list, options.json)
+}
+
+async fn similar(
+    command: SimilarCommand,
+    album: Option<&str>,
+    cache: &mut ml::Cache,
+    session: &Session,
+    replica: &mut Replica<'_>,
+    options: &Options,
+) -> Result<()> {
+    let (album_id, incomplete) = sync_files(album, session, replica, options).await?;
+    let SimilarCommand::List(args) = command;
+    similar::list(
+        &args, album_id, incomplete, cache, session, replica, options,
+    )
+    .await
+}
+
+async fn export_ml(
+    command: MlCommand,
+    album: Option<&str>,
+    cache: &mut ml::Cache,
+    session: &Session,
+    replica: &mut Replica<'_>,
+    options: &Options,
+) -> Result<()> {
+    let (album_id, incomplete) = sync_files(album, session, replica, options).await?;
+    let MlCommand::Export(args) = command;
+    ml_export::run(
+        &args, album_id, incomplete, cache, session, replica, options,
+    )
+    .await
+}
+
 async fn place(
     command: PlaceCommand,
     album: Option<&str>,
@@ -376,18 +607,31 @@ fn located(
 }
 
 struct SortKey {
-    created_at_micros: i64,
+    photo_time: i64,
     size: Option<u64>,
 }
 
-fn matches(query: &FileQuery, file: &File) -> bool {
+fn photo_time(file: &File) -> i64 {
+    photo_local_time(
+        file.created_at_micros,
+        file.date_time.as_deref(),
+        local_offset_seconds(file.created_at_micros),
+    )
+}
+
+fn local_offset_seconds(micros: i64) -> i32 {
+    DateTime::from_timestamp_micros(micros).map_or(0, |time| {
+        Local
+            .offset_from_utc_datetime(&time.naive_utc())
+            .fix()
+            .local_minus_utc()
+    })
+}
+
+fn matches(query: &FileQuery, file: &File, photo_time: i64) -> bool {
     (query.types.is_empty() || query.types.iter().any(|&kind| file_kind(kind) == file.kind))
-        && query
-            .since
-            .is_none_or(|since| file.created_at_micros >= since)
-        && query
-            .before
-            .is_none_or(|before| file.created_at_micros < before)
+        && query.since.is_none_or(|since| photo_time >= since)
+        && query.before.is_none_or(|before| photo_time < before)
         && (!query.no_location || file.location.is_none())
         && query
             .near
@@ -426,7 +670,7 @@ fn contains_words(file: &File, text: &str) -> bool {
 
 fn compare(sort: FileSort, reverse: bool, a: &SortKey, b: &SortKey) -> Ordering {
     let newest_or_largest_first = match sort {
-        FileSort::Created => b.created_at_micros.cmp(&a.created_at_micros),
+        FileSort::Date => b.photo_time.cmp(&a.photo_time),
         FileSort::Size => b.size.cmp(&a.size),
     };
     if reverse {

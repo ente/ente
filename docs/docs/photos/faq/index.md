@@ -38,6 +38,7 @@ Jump to a category:
 - [Why is the latest version not available on F-Droid?](/photos/faq/account-creation#fdroid-delay)
 - [How can I manually setup Ente Photos installation with Obtainium?](/photos/faq/account-creation#manual-obtanium)
 - [How do I update to the latest version?](/photos/faq/account-creation#update-latest)
+- [How do I change the app's language?](/photos/faq/account-creation#change-app-language)
 - [Why is my language not an option in Ente?](/photos/faq/account-creation#language-not-available)
 
 ### Multi-Device Setup
@@ -70,6 +71,7 @@ Jump to a category:
 
 - [How do I change an album's cover or description?](/photos/faq/albums-and-organization#edit-album-details)
 - [Why does an album show a blank cover?](/photos/faq/albums-and-organization#album-cover-missing)
+- [How do I remove a photo from an album without deleting it?](/photos/faq/albums-and-organization#remove-from-album)
 - [Can I sort my home timeline oldest first?](/photos/faq/albums-and-organization#timeline-sort)
 - [Can I sort my albums by the date of the photos in them?](/photos/faq/albums-and-organization#sort-albums-list)
 - [Can Ente albums be nested?](/photos/faq/albums-and-organization#nested-albums)
@@ -84,6 +86,7 @@ Jump to a category:
 - [How do I change the gallery layout?](/photos/faq/albums-and-organization#gallery-layout)
 - [How do I change how many photos fit on my screen?](/photos/faq/albums-and-organization#gallery-photos-per-row)
 - [How do I view only my starred or Favorite photos?](/photos/faq/albums-and-organization#view-favorites)
+- [Do favorites from my phone's gallery app carry over to Ente?](/photos/faq/albums-and-organization#device-favorites)
 
 ### Uncategorized
 
@@ -301,6 +304,8 @@ Jump to a category:
 - [How do I enable face recognition?](/photos/faq/search-and-discovery#enable-face-recognition)
 - [Does face recognition or Magic search include photos from albums shared with me?](/photos/faq/search-and-discovery#ml-shared-albums)
 - [Can I merge or de-merge persons recognized by the app?](/photos/faq/search-and-discovery#merge-persons)
+- [How do I merge two face groups that already have names?](/photos/faq/search-and-discovery#merge-named-people)
+- [Why is the same person split into several groups?](/photos/faq/search-and-discovery#same-person-several-groups)
 - [How can I remove an incorrectly grouped face from a person?](/photos/faq/search-and-discovery#remove-incorrect-face)
 - [How do I change the cover for a recognized person?](/photos/faq/search-and-discovery#change-person-cover)
 - [Can I tell the app to ignore certain recognized person?](/photos/faq/search-and-discovery#ignore-person)
@@ -454,8 +459,10 @@ Jump to a category:
 - [Can I switch between monthly and yearly plans?](/photos/faq/storage-and-plans#switch-billing-cycle)
 - [Can I choose the day my subscription renews?](/photos/faq/storage-and-plans#choose-renewal-date)
 - [How can I update my payment method?](/photos/faq/storage-and-plans#update-payment)
+- [Switching from Apple to direct billing](/photos/faq/storage-and-plans#apple-direct-billing)
 - [Why did I get an "Ente account on hold" email?](/photos/faq/storage-and-plans#account-on-hold)
 - [How can I cancel my subscription?](/photos/faq/storage-and-plans#cancel-subscription)
+- [I cancelled my plan or it expired. How do I go back to the free plan?](/photos/faq/storage-and-plans#return-to-free-plan)
 
 ## Troubleshooting
 
@@ -547,6 +554,7 @@ Jump to a category:
 - [Why does a video look lower quality than the original?](/photos/faq/advanced-features#video-lower-quality)
 - [How does Cast work?](/photos/faq/advanced-features#how-does-cast-work)
 - [Can I use Ente as a photo frame on a tablet or TV?](/photos/faq/advanced-features#photo-frame)
+- [Can I change how long each photo stays on the TV when casting?](/photos/faq/advanced-features#cast-slide-timing)
 - [Can I use Cast without Chromecast?](/photos/faq/advanced-features#cast-without-chromecast)
 - [App crashes with video streaming enabled](/photos/faq/advanced-features#app-crashes-video-streaming)
 - [Video upload failures with streaming enabled](/photos/faq/advanced-features#video-upload-failures-streaming)
@@ -572,6 +580,7 @@ Jump to a category:
 
 - [What are the different ways to share in Ente?](/photos/faq/sharing-and-collaboration#sharing-methods)
 - [What's the difference between public links and quick links?](/photos/faq/sharing-and-collaboration#link-types)
+- [Why doesn't Links show all my public links?](/photos/faq/sharing-and-collaboration#links-view-missing-albums)
 - [Can I use my own domain for public links?](/photos/faq/sharing-and-collaboration#custom-domains)
 - [Do Trip albums work with custom domains?](/photos/faq/sharing-and-collaboration#trip-custom-domains)
 

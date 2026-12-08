@@ -15,7 +15,6 @@ import 'package:photos/events/signed_in_event.dart';
 import 'package:photos/events/user_details_changed_event.dart';
 import 'package:photos/events/user_logged_out_event.dart';
 import 'package:photos/gateways/users/models/key_attributes.dart';
-import 'package:photos/gateways/users/models/sessions.dart';
 import 'package:photos/gateways/users/models/set_recovery_key_request.dart';
 import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/models/api/collection/user.dart";
@@ -274,23 +273,6 @@ class UserService {
       }
     }
     return userDetails;
-  }
-
-  Future<Sessions> getActiveSessions() async {
-    return _gateway.getActiveSessions();
-  }
-
-  Future<void> terminateSession(String token) async {
-    await _gateway.terminateSession(token);
-  }
-
-  Future<void> leaveFamilyPlan() async {
-    try {
-      await _gateway.leaveFamilyPlan();
-    } on DioException catch (e) {
-      _logger.warning('failed to leave family plan', e);
-      rethrow;
-    }
   }
 
   Future<void> logout(BuildContext context) async {
@@ -1150,24 +1132,12 @@ class UserService {
 
   Future<void> setEmailMFAStatus(bool isEnabled) async {
     await _preferences.setBool(kIsEmailMFAEnabled, isEnabled);
-  }
-
-  Future<void> updateEmailMFA(bool isEnabled) async {
-    try {
-      await _gateway.updateEmailMFA(isEnabled: isEnabled);
-
-      await _preferences.setBool(kIsEmailMFAEnabled, isEnabled);
-
-      final UserDetails? profile = getCachedUserDetails();
-      if (profile != null && profile.profileData != null) {
-        profile.profileData!.isEmailMFAEnabled = isEnabled;
-        await _preferences.setString(keyUserDetails, profile.toJson());
-      }
-      Bus.instance.fire(UserDetailsChangedEvent());
-    } catch (e) {
-      _logger.severe("Failed to update email mfa", e);
-      rethrow;
+    final UserDetails? profile = getCachedUserDetails();
+    if (profile != null && profile.profileData != null) {
+      profile.profileData!.isEmailMFAEnabled = isEnabled;
+      await _preferences.setString(keyUserDetails, profile.toJson());
     }
+    Bus.instance.fire(UserDetailsChangedEvent());
   }
 
   List<UserSuggestion> getRelevantContacts() {

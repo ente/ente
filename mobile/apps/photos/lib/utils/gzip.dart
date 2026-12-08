@@ -2,8 +2,8 @@ import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
 
-import "package:computer/computer.dart";
 import "package:ente_crypto/ente_crypto.dart";
+import "package:worker_pool/worker_pool.dart";
 
 class ChaChaEncryptionResult {
   final String encData;
@@ -51,17 +51,16 @@ Future<Map<String, dynamic>> decryptAndUnzipJson(
   required String header,
   int? maxOutputBytes,
 }) async {
-  final Computer computer = Computer.shared();
-  final response = await computer
-      .compute<Map<String, dynamic>, Map<String, dynamic>>(
+  final response = await WorkerPool.shared
+      .run<Map<String, dynamic>, Map<String, dynamic>>(
         _decryptAndUnzipJsonSync,
-        param: {
+        {
           "key": key,
           "encryptedData": encryptedData,
           "header": header,
           "maxOutputBytes": maxOutputBytes,
         },
-        taskName: "decryptAndUnzipJson",
+        name: "decryptAndUnzipJson",
       );
   return response;
 }
@@ -105,12 +104,11 @@ Future<ChaChaEncryptionResult> gzipAndEncryptJson(
   Map<String, dynamic> jsonData,
   Uint8List key,
 ) async {
-  final Computer computer = Computer.shared();
-  final response = await computer
-      .compute<Map<String, dynamic>, ChaChaEncryptionResult>(
+  final response = await WorkerPool.shared
+      .run<Map<String, dynamic>, ChaChaEncryptionResult>(
         _gzipAndEncryptJsonSync,
-        param: {"jsonData": jsonData, "key": key},
-        taskName: "gzipAndEncryptJson",
+        {"jsonData": jsonData, "key": key},
+        name: "gzipAndEncryptJson",
       );
   return response;
 }

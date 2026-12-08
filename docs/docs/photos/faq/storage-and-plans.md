@@ -134,7 +134,7 @@ No. We keep a single price globally because our infrastructure and payment costs
 
 ### Is there a forever-free plan? {#free-plan}
 
-Yes, we offer 10 GB of storage for free, forever.
+Yes, we offer 10 GB of storage for free, forever. The 10 GB is your total storage, not a monthly allowance, so it doesn't reset each month. Everything you back up counts toward it, including items in Trash.
 
 ### Does Ente offer a lifetime plan? {#lifetime-plan}
 
@@ -595,6 +595,8 @@ The date in the email is several months after your plan expires.
 
 This applies to Ente Photos and Ente Locker data. Ente Auth codes stored in the same account are not deleted when a Photos subscription expires.
 
+If you can't sign in to renew after your plan expired, email support@ente.com from your account's email address. Support can check your account and help you renew or export your data if it is still available.
+
 If you need more time or are having trouble paying, reply to a warning email if you received one, or contact [support@ente.com](mailto:support@ente.com) as soon as possible.
 
 If you are on a family plan, the family members' data and access are affected too.
@@ -665,7 +667,7 @@ You're 15 days into a 50 GB monthly plan ($2.99/month) and upgrade to 200 GB mon
 
 Plan changes made through the App Store follow Apple's rules. Some changes, such as switching to a plan with a different billing period, start on your next renewal date instead of immediately. The app shows the new plan with the date it starts. You can check the pending change in your Apple subscription settings.
 
-If you'd rather start the new plan now, see [Switching from Apple to direct billing](#update-payment).
+If you'd rather start the new plan now, see [Switching from Apple to direct billing](#apple-direct-billing).
 
 ### What happens when I downgrade my plan? {#downgrade-plan}
 
@@ -759,7 +761,7 @@ You will be able to see all of your previous invoices, with details regarding th
 
 If you would like to change your payment method entirely (for example, switch between an app store, card, PayPal, or crypto), please contact [support@ente.com](mailto:support@ente.com).
 
-**Switching from Apple to direct billing**
+### Switching from Apple to direct billing {#apple-direct-billing}
 
 1. Cancel renewal in your Apple subscription settings. Cancelling renewal can leave your current paid period active until the end date shown by Apple.
 2. Contact [support@ente.com](mailto:support@ente.com) about switching the same Ente account to direct billing. Support can check when your account can be moved to the free plan so you can purchase directly.
@@ -797,11 +799,19 @@ For a subscription purchased directly from Ente, open `Settings > Storage/Subscr
 
 For a subscription billed through an app store, cancel renewal in that store's subscription settings. Check the end date shown by the store; cancelling renewal does not necessarily end the current paid period immediately.
 
-If you want to switch from Apple to direct billing, follow the [payment-provider transition steps](#update-payment).
+If you want to switch from Apple to direct billing, follow the [payment-provider transition steps](#apple-direct-billing).
 
 Cancelling renewal does not delete your Ente account. Your paid plan continues until its expiry date. See [What happens when my subscription expires?](#subscription-expires) for what happens next. If you want to keep your photos, export them promptly and before any deletion date in a warning email.
 
 If support helps move your account back to the free plan, the [inactive free-account policy](#inactive-free-account) applies if the account is not used for 12 consecutive months. We will notify you, any family plan members, and any Legacy trusted contacts multiple times before any account deletion.
+
+### I cancelled my plan or it expired. How do I go back to the free plan? {#return-to-free-plan}
+
+When a paid plan is cancelled and runs out, or expires, your account doesn't move to the free plan by itself. Until it does, new backups stay blocked, even if you use less than 10 GB.
+
+To go back to the free plan, email support@ente.com from your account's email address and ask to be moved to the free plan. Support will switch your account. You can then back up again within the free 10 GB, or subscribe again at any time.
+
+If you use more than 10 GB, delete files you no longer need and empty Trash, or ask support about your options. Before removing anything, keep a verified export of the files you want to keep.
 
 ## Storage
 

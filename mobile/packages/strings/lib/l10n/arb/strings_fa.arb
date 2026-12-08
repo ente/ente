@@ -1,7 +1,121 @@
 {
+  "allCleanedUp": "همه چیز پاکسازی شد!",
+  "collectionCount": "{count, plural, one{{count} مورد انتخاب‌شده} other{{count} مورد انتخاب‌شده}}",
+  "@collectionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bringMemoriesTogether": "خاطراتت رو یکجا بیار",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
+  "createMyAccount": "ایجاد حساب کاربری",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
+  "dragToCompare": "برای مقایسه بکشید",
+  "@dragToCompare": {
+    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
+  },
+  "localGalleryPermissionDesc": "اجازه دسترسی به عکس‌هایتان را بدهید تا بتوانید آن‌ها را با استفاده از قابلیت تشخیص چهره سازماندهی کنید؛ فرآیندی که تماماً روی دستگاه شما انجام می‌شود.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
+  "onboardingOrganizeDesc": "عکس‌ها و ویدیوهای خود را سازماندهی کنید. تمام خاطرات، در یک مکان.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
+  "oneDayInMonth": "یک روز در {month}",
+  "@oneDayInMonth": {
+    "description": "Title of a memory telling the story of a single day, when the place is unknown",
+    "placeholders": {
+      "month": {
+        "type": "String",
+        "example": "April 2022"
+      }
+    }
+  },
+  "oneDayInPlace": "یک روز در {place}",
+  "@oneDayInPlace": {
+    "description": "Title of a memory telling the story of a single day spent in a city",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Kyoto"
+      }
+    }
+  },
+  "replay": "بازپخش",
+  "@replay": {
+    "description": "Button that plays a memory again from the start"
+  },
+  "thatWasYear": "برای سال {year}",
+  "@thatWasYear": {
+    "description": "Closing line of a memory that flips quickly through the photos of one year",
+    "placeholders": {
+      "year": {
+        "type": "int",
+        "example": "2023"
+      }
+    }
+  },
+  "thenAndNow": "آن‌گاه و اکنون",
+  "@thenAndNow": {
+    "description": "Title of a memory comparing two photos of the same scene taken years apart"
+  },
+  "thenAndNowInPlace": "{place}, آن‌گاه و اکنون",
+  "@thenAndNowInPlace": {
+    "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Zandvoort"
+      }
+    }
+  },
+  "wallpaper": "تصویر زمینه",
+  "setWallpaper": "تنظیم تصویر زمینه",
+  "wallpaperHome": "صفحه اصلی",
+  "wallpaperLock": "صفحه قفل.",
+  "wallpaperBoth": "صفحه اصلی و قفل",
+  "wallpaperSet": "تصویر زمینه ثبت شد",
+  "wallpaperFailed": "تصویر زمینه ثبت نشد",
+  "wallpaperUnavailable": "تغییر تصویر زمینه در این دیوایس امکان‌پذیر نیست",
   "about": "درباره ما",
   "acceptTrustInvite": "پذیرفتن دعوت",
   "account": "حساب کاربری",
+  "accountCredentials": "کلید محرمانه",
+  "accountCredentialsDescription": "اطلاعات ورود به حساب را حفظ کنید.",
+  "accountIsAlreadyConfigured": "حساب از قبل تنظیم شده.",
+  "accountOwnerPersonAppbarTitle": "{title} (من)",
+  "@accountOwnerPersonAppbarTitle": {
+    "description": "Title of appbar for account owner person",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "accountRecovery": "بازیابی حساب",
+  "accountSetupIncompleteCreateAccount": "راه‌اندازی حساب کامل نشده است. برای تکمیل، حساب کاربری خود را بسازید.",
+  "@accountSetupIncompleteCreateAccount": {
+    "description": "Error shown when account exists but signup is incomplete"
+  },
+  "actionNotSupportedForSharedFiles": "{count, plural, one{عملکرد برای {count} فایل اشتراکی پشتیبانی نمی‌شود} other{عملکرد برای {count} فایل‌های اشتراکی پشتیبانی نمی‌شود}}",
+  "@actionNotSupportedForSharedFiles": {
+    "description": "Message when action is not supported for shared files",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "actionNotSupportedOnFavouritesAlbum": "این عملیات برای آلبوم علاقه مندی پشتیبانی نمی شود",
+  "activeLinksWillShowUpHere": "لینک های فعال اینحا نمایش داده می شن",
   "activeSessions": "نشست های فعال",
   "@activeSessions": {
     "description": "Title for active sessions page"
@@ -9,6 +123,12 @@
   "add": "اضافه کردن",
   "addANameAndPhoto": "اضافه کردن یک نام و عکس",
   "addCode": "اضافه کردن کد",
+  "addedBy": "اضافه شده، توسط {emailOrName}",
+  "@addedBy": {
+    "placeholders": {
+      "emailOrName": {}
+    }
+  },
   "addLocationButton": "اضافه کردن",
   "addMember": "افزودن عضو",
   "addMore": "افزودن بیشتر",
@@ -137,7 +257,6 @@
   "backupPasswordCleared": "رمزعبور برای نسخهٔ پشتیبان حذف شد",
   "backupPasswordHint": "نسخهٔ پشتیبان شما با این رمز عبور رمزگذاری خواهد شد.",
   "blog": "وبلاگ",
-  "bothIssuerAndAccountCanNotBeEmpty": "هیچکدام از «صادر کننده» و «حساب کاربری» نمی‌توانند خالی باشند",
   "cancel": "لغو",
   "@cancel": {
     "description": "Cancel button label"
@@ -789,7 +908,6 @@
   "search": "جستجو",
   "searchHint": "جستجو...",
   "secret": "سکرت",
-  "secretCanNotBeEmpty": "رمز محرمانه نمیتواند خالی باشد",
   "security": "امنیت",
   "selectAll": "انتخاب همه",
   "selectBackupFolder": "انتخاب پوشهٔ پشتیبان گیری",

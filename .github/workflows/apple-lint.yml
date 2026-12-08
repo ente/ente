@@ -34,4 +34,9 @@ jobs:
 
             - name: Build and test Ensu
               working-directory: apple/apps/ensu
-              run: xcodebuild test -scheme Ensu -destination 'platform=iOS Simulator,name=iPhone 17'
+              run: |
+                  if ! udid=$(xcrun simctl create Ensu-CI 'iPhone 17'); then
+                      xcrun simctl list runtimes
+                      exit 1
+                  fi
+                  xcodebuild test -scheme Ensu -destination "id=$udid"

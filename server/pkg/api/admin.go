@@ -39,6 +39,7 @@ import (
 
 type AdminHandler struct {
 	UserRepo               *repo.UserRepository
+	EmailSubscriptionRepo  *repo.EmailSubscriptionRepository
 	CollectionRepo         *repo.CollectionRepository
 	AuthenticatorRepo      *authenticator.Repository
 	UserAuthRepo           *repo.UserAuthRepository
@@ -52,6 +53,7 @@ type AdminHandler struct {
 	FamilyController       *family.Controller
 	RemoteStoreController  *remotestore.Controller
 	MailingListsController *controller.MailingListsController
+	DynamicListsController DynamicListSyncer
 	DiscordController      *discord.DiscordController
 	HashingKey             []byte
 	PasskeyController      *controller.PasskeyController
@@ -78,16 +80,6 @@ func (h *AdminHandler) SendMail(c *gin.Context) {
 func (h *AdminHandler) SubscribeMail(c *gin.Context) {
 	email := c.Query("email")
 	err := h.MailingListsController.Subscribe(email)
-	if err != nil {
-		handler.Error(c, stacktrace.Propagate(err, ""))
-		return
-	}
-	c.Status(http.StatusOK)
-}
-
-func (h *AdminHandler) UnsubscribeMail(c *gin.Context) {
-	email := c.Query("email")
-	err := h.MailingListsController.Unsubscribe(email)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return

@@ -23,7 +23,6 @@ jobs:
                   cache: "npm"
                   cache-dependency-path: "web/package-lock.json"
 
-            # Restore-only; primed on main by warm-caches.yml.
             - name: Restore Rust cache
               uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
@@ -51,6 +50,7 @@ jobs:
                   path: |
                       web/apps/photos/.next/cache
                       web/apps/*/*.tsbuildinfo
+                      web/e2e/*.tsbuildinfo
                       web/packages/*/*.tsbuildinfo
                       web/packages/wasm/*/*.tsbuildinfo
 
@@ -58,9 +58,9 @@ jobs:
 
             - run: npm audit --audit-level critical
 
-            - run: _ENTE_IS_DESKTOP=1 npm run build:photos
-
             - run: npm run build:wasm
+
+            - run: _ENTE_IS_DESKTOP=1 npm exec --workspace photos -- next build --webpack
 
             - run: node scripts/lint.mjs
 

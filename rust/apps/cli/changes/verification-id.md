@@ -1,0 +1,1 @@
+- Added `account verification-id` to print your account's verification words offline.

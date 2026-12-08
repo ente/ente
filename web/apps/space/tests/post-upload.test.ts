@@ -674,7 +674,7 @@ test.each([1, 5, 10])(
                               "test-space",
                               key,
                               videoBytes,
-                              { width: 1280, height: 720, durationMs: 10000 },
+                              { width: 1280, height: 720, durationMs: 20000 },
                           )
                         : undefined;
                 items.push({ preview, video });
@@ -700,7 +700,7 @@ test.each([1, 5, 10])(
                     await ctx.downloadPostAsset(item.asset, "test-space"),
                 ).toEqual(photo(index).bytes);
                 if (item.video) {
-                    expect(item.video.durationMs).toBe(10000);
+                    expect(item.video.durationMs).toBe(20000);
                     expect(
                         await ctx.downloadPostAsset(
                             item.video.asset,
@@ -739,7 +739,7 @@ test.each([1, 5, 10])(
     },
 );
 
-test.each([0, 10001])(
+test.each([0, 20001])(
     "rejects an invalid video duration of %i ms before uploading",
     async (duration) => {
         const { ctx, calls } = await uploadFixture();

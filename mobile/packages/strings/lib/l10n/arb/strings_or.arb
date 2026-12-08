@@ -42,7 +42,7 @@
   "@contactSupport": {
     "description": "Contact support button label"
   },
-  "continueInMailApp": "ପାସୱାର୍ଡ ସଫଳପୂର୍ବକ ପରିବର୍ତ୍ତନ ହୋଇଛି",
+  "continueInMailApp": "ଇମେଲ ଆପ୍ଲିକେସନରେ ଜାରି ରଖନ୍ତୁ",
   "continueLabel": "ଜାରି ରଖ |",
   "@continueLabel": {
     "description": "Continue button label"

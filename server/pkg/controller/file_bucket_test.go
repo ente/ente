@@ -21,7 +21,8 @@ import (
 	"github.com/ente/museum/pkg/controller/usercache"
 	"github.com/ente/museum/pkg/repo"
 	"github.com/ente/museum/pkg/repo/public"
-	storagebonusrepo "github.com/ente/museum/pkg/repo/storagebonus"
+	"github.com/ente/museum/pkg/repo/storagebonus"
+	"github.com/ente/museum/pkg/utils/auth"
 	"github.com/ente/museum/pkg/utils/s3config"
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
@@ -207,6 +208,7 @@ func TestFileRegistrationConflictResetsMixedBucketReplicas(t *testing.T) {
 				_, err = test.controller.Create(fileBucketContext(http.MethodPost), file.OwnerID, file, "test", ente.Photos)
 			}
 			require.ErrorIs(t, err, ente.ErrFileUploadConflict)
+			test.controller.WaitForRollbacks()
 			require.Eventually(t, func() bool {
 				var reset bool
 				err := test.db.QueryRow(`SELECT COUNT(*) = 2 AND bool_and(CASE WHEN object_key = $1
@@ -316,6 +318,7 @@ func TestFileUpdateRejectsUnchangedObjectChanges(t *testing.T) {
 					_, err = test.controller.Update(t.Context(), file.OwnerID, file, ente.Photos)
 				}
 				require.ErrorIs(t, err, ente.ErrFileUploadConflict)
+				test.controller.WaitForRollbacks()
 				require.Equal(t, beforeUpdate, test.replicationState(t))
 				test.assertObject(t, file.ID, ente.FILE, existing.File.ObjectKey, 100, []string{fileBucketB2})
 				test.assertObject(t, file.ID, ente.THUMBNAIL, existing.Thumbnail.ObjectKey, 10, []string{fileBucketB2})
@@ -412,10 +415,8 @@ func newFileBucketTest(t *testing.T) *fileBucketTest {
 			CollectionRepo: &repo.CollectionRepository{DB: db, CollectionLinkRepo: &public.CollectionLinkRepo{DB: db}},
 			UsageCtrl: &UsageController{UploadURLRepo: &repo.UploadURLRepository{DB: db},
 				UserRepo: users, UsageRepo: &repo.UsageRepository{DB: db}, UploadResultCache: make(map[int64]bool),
-				BillingCtrl: &BillingController{UserRepo: users, BillingRepo: &repo.BillingRepository{DB: db}},
-				UserCacheCtrl: &usercache.Controller{
-					UserCache: cache.NewUserCache(), StoreBonusRepo: &storagebonusrepo.Repository{DB: db},
-				},
+				UserCacheCtrl: &usercache.Controller{UserCache: cache.NewUserCache(), StoreBonusRepo: &storagebonus.Repository{DB: db}},
+				BillingCtrl:   &BillingController{UserRepo: users, BillingRepo: &repo.BillingRepository{DB: db}},
 			},
 		},
 	}
@@ -494,6 +495,325 @@ func (test *fileBucketTest) replicationState(t *testing.T) string {
 	var state string
 	require.NoError(t, test.db.QueryRow(`SELECT jsonb_agg(to_jsonb(object_copies) ORDER BY object_key)::text FROM object_copies`).Scan(&state))
 	return state
+}
+
+func TestPublicCollectionFileRegistration(t *testing.T) {
+	t.Run("normal upload and idempotent retry", func(t *testing.T) {
+		test := newFileBucketTest(t)
+		file := test.newFile(t, fileBucketB2, fileBucketWasabi)
+		created, err := test.controller.CreatePublicCollectionFile(fileBucketContext(http.MethodPost), file.OwnerID, file, "test", ente.Photos)
+		require.NoError(t, err)
+		beforeRetry := test.replicationState(t)
+
+		retried, err := test.controller.CreatePublicCollectionFile(fileBucketContext(http.MethodPost), file.OwnerID, file, "test", ente.Photos)
+		require.NoError(t, err)
+		require.Equal(t, created.ID, retried.ID)
+		test.controller.WaitForRollbacks()
+		require.Equal(t, beforeRetry, test.replicationState(t))
+		test.storageMutex.Lock()
+		require.Empty(t, test.versionLists)
+		test.storageMutex.Unlock()
+	})
+
+	t.Run("mismatched reuse in same collection skips rollback and replication reset", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			staged int
+			mutate func(t *testing.T, test *fileBucketTest, file *ente.File)
+		}{
+			{
+				name: "header mismatch",
+				mutate: func(_ *testing.T, _ *fileBucketTest, file *ente.File) {
+					file.File.DecryptionHeader = "attacker-header"
+				},
+			},
+			{
+				name: "swapped file and thumbnail keys",
+				mutate: func(_ *testing.T, _ *fileBucketTest, file *ente.File) {
+					file.File.ObjectKey, file.Thumbnail.ObjectKey = file.Thumbnail.ObjectKey, file.File.ObjectKey
+				},
+			},
+			{
+				name:   "existing file with newly staged thumbnail",
+				staged: 1,
+				mutate: func(t *testing.T, test *fileBucketTest, file *ente.File) {
+					file.Thumbnail.ObjectKey = test.upload(t, fileBucketB2, 10)
+				},
+			},
+			{
+				name:   "newly staged file with existing thumbnail",
+				staged: 1,
+				mutate: func(t *testing.T, test *fileBucketTest, file *ente.File) {
+					file.File.ObjectKey = test.upload(t, fileBucketB2, 100)
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				test := newFileBucketTest(t)
+				file := test.newFile(t, fileBucketB2, fileBucketWasabi)
+				_, err := test.controller.CreatePublicCollectionFile(fileBucketContext(http.MethodPost), file.OwnerID, file, "test", ente.Photos)
+				require.NoError(t, err)
+				_, err = test.db.Exec(`UPDATE object_copies SET b2 = 1, wasabi = 1, scw = CASE WHEN want_scw THEN 1 END`)
+				require.NoError(t, err)
+				beforeReplication := test.replicationState(t)
+
+				attempt := file
+				tc.mutate(t, test, &attempt)
+				_, err = test.controller.CreatePublicCollectionFile(fileBucketContext(http.MethodPost), attempt.OwnerID, attempt, "test", ente.Photos)
+				require.ErrorIs(t, err, ente.ErrFileUploadConflict)
+
+				test.controller.WaitForRollbacks()
+				test.storageMutex.Lock()
+				require.Empty(t, test.versionLists)
+				test.storageMutex.Unlock()
+				require.Equal(t, beforeReplication, test.replicationState(t))
+				test.assertUsageAndStaging(t, 111, tc.staged)
+			})
+		}
+	})
+
+	t.Run("rejects existing object from another collection", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			mutate func(t *testing.T, test *fileBucketTest, file *ente.File)
+		}{
+			{
+				name: "exact match",
+				mutate: func(_ *testing.T, _ *fileBucketTest, _ *ente.File) {
+				},
+			},
+			{
+				name: "mismatch",
+				mutate: func(_ *testing.T, _ *fileBucketTest, file *ente.File) {
+					file.File.DecryptionHeader = "attacker-header"
+				},
+			},
+			{
+				name: "staged file with existing thumbnail",
+				mutate: func(t *testing.T, test *fileBucketTest, file *ente.File) {
+					file.File.ObjectKey = test.upload(t, fileBucketB2, 100)
+				},
+			},
+			{
+				name: "existing file with staged thumbnail",
+				mutate: func(t *testing.T, test *fileBucketTest, file *ente.File) {
+					file.Thumbnail.ObjectKey = test.upload(t, fileBucketB2, 10)
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				test := newFileBucketTest(t)
+				privateCollectionID := insertObjectCleanupTestCollection(t, test.db, 1)
+				privateFile := objectCleanupTestFile(1, privateCollectionID, test.upload(t, fileBucketB2, 100), test.upload(t, fileBucketWasabi, 10))
+				privateCreated, err := test.controller.Create(fileBucketContext(http.MethodPost), privateFile.OwnerID, privateFile, "test", ente.Photos)
+				require.NoError(t, err)
+				_, err = test.db.Exec(`UPDATE object_copies SET b2 = 1, wasabi = 1, scw = CASE WHEN want_scw THEN 1 END`)
+				require.NoError(t, err)
+				beforeReplication := test.replicationState(t)
+
+				attempt := privateFile
+				attempt.CollectionID = test.collectionID
+				tc.mutate(t, test, &attempt)
+				_, err = test.controller.CreatePublicCollectionFile(fileBucketContext(http.MethodPost), attempt.OwnerID, attempt, "test", ente.Photos)
+				var apiErr *ente.ApiError
+				require.ErrorAs(t, err, &apiErr)
+				require.Equal(t, ente.BadRequest, apiErr.Code)
+				require.Equal(t, "staged upload not found", apiErr.Message)
+
+				if tc.name == "exact match" {
+					crossExisting := privateCreated
+					crossExisting.CollectionID = test.collectionID
+					_, err = test.controller.handleDuplicateObject(fileBucketContext(http.MethodPost), crossExisting, privateCreated, ente.Photos, true)
+					require.ErrorIs(t, err, ente.ErrPermissionDenied)
+
+					crossMismatch := crossExisting
+					crossMismatch.File.DecryptionHeader = "attacker-header"
+					_, err = test.controller.handleDuplicateObject(fileBucketContext(http.MethodPost), crossMismatch, privateCreated, ente.Photos, true)
+					require.ErrorIs(t, err, ente.ErrFileUploadConflict)
+				}
+
+				test.controller.WaitForRollbacks()
+				test.storageMutex.Lock()
+				require.Empty(t, test.versionLists)
+				test.storageMutex.Unlock()
+				require.Equal(t, beforeReplication, test.replicationState(t))
+				staged := 0
+				if attempt.File.ObjectKey != privateFile.File.ObjectKey || attempt.Thumbnail.ObjectKey != privateFile.Thumbnail.ObjectKey {
+					staged = 1
+				}
+				test.assertUsageAndStaging(t, 111, staged)
+			})
+		}
+	})
+
+	t.Run("inactive collection membership blocks retry and duplicate lookup", func(t *testing.T) {
+		for _, mutation := range []string{
+			`UPDATE collection_files SET is_deleted = TRUE WHERE collection_id = $1 AND file_id = $2`,
+			`UPDATE collection_files SET action = 'REMOVE' WHERE collection_id = $1 AND file_id = $2`,
+		} {
+			t.Run(mutation, func(t *testing.T) {
+				test := newFileBucketTest(t)
+				file := test.newFile(t, fileBucketB2, fileBucketWasabi)
+				created, err := test.controller.CreatePublicCollectionFile(fileBucketContext(http.MethodPost), file.OwnerID, file, "test", ente.Photos)
+				require.NoError(t, err)
+				_, err = test.db.Exec(`UPDATE object_copies SET b2 = 1, wasabi = 1, scw = CASE WHEN want_scw THEN 1 END`)
+				require.NoError(t, err)
+				beforeReplication := test.replicationState(t)
+
+				_, err = test.db.Exec(mutation, test.collectionID, created.ID)
+				require.NoError(t, err)
+
+				_, err = test.controller.CreatePublicCollectionFile(fileBucketContext(http.MethodPost), file.OwnerID, file, "test", ente.Photos)
+				var apiErr *ente.ApiError
+				require.ErrorAs(t, err, &apiErr)
+				require.Equal(t, ente.BadRequest, apiErr.Code)
+				require.Equal(t, "staged upload not found", apiErr.Message)
+
+				mismatchedAttempt := file
+				mismatchedAttempt.File.DecryptionHeader = "attacker-header"
+				_, err = test.controller.CreatePublicCollectionFile(fileBucketContext(http.MethodPost), mismatchedAttempt.OwnerID, mismatchedAttempt, "test", ente.Photos)
+				apiErr = nil
+				require.ErrorAs(t, err, &apiErr)
+				require.Equal(t, ente.BadRequest, apiErr.Code)
+				require.Equal(t, "staged upload not found", apiErr.Message)
+
+				_, err = test.controller.handleDuplicateObject(fileBucketContext(http.MethodPost), created, created, ente.Photos, true)
+				require.ErrorIs(t, err, ente.ErrPermissionDenied)
+
+				mismatched := created
+				mismatched.File.DecryptionHeader = "attacker-header"
+				_, err = test.controller.handleDuplicateObject(fileBucketContext(http.MethodPost), mismatched, created, ente.Photos, true)
+				require.ErrorIs(t, err, ente.ErrFileUploadConflict)
+
+				test.controller.WaitForRollbacks()
+				test.storageMutex.Lock()
+				require.Empty(t, test.versionLists)
+				test.storageMutex.Unlock()
+				require.Equal(t, beforeReplication, test.replicationState(t))
+			})
+		}
+	})
+
+	t.Run("moderated pending guest uploads", func(t *testing.T) {
+		for _, terminalStatus := range []string{ente.ModerationRejected, ente.ModerationRemoved} {
+			t.Run(terminalStatus, func(t *testing.T) {
+				test := newFileBucketTest(t)
+				file := test.newFile(t, fileBucketB2, fileBucketWasabi)
+				pending := ente.ModerationPending
+				guestA := "guest-a"
+				file.ModerationStatus = &pending
+				file.AnonUserID = &guestA
+
+				guestCtx := func(guestID string) *gin.Context {
+					ctx := fileBucketContext(http.MethodPost)
+					if guestID != "" {
+						auth.SetPublicAnonUserID(ctx, guestID)
+					}
+					return ctx
+				}
+
+				created, err := test.controller.CreatePublicCollectionFile(guestCtx(guestA), file.OwnerID, file, "test", ente.Photos)
+				require.NoError(t, err)
+				require.NotNil(t, created.ModerationStatus)
+				require.Equal(t, ente.ModerationPending, *created.ModerationStatus)
+				require.NotNil(t, created.AnonUserID)
+				require.Equal(t, guestA, *created.AnonUserID)
+				_, err = test.db.Exec(`UPDATE object_copies SET b2 = 1, wasabi = 1, scw = CASE WHEN want_scw THEN 1 END`)
+				require.NoError(t, err)
+				beforeReplication := test.replicationState(t)
+
+				retried, err := test.controller.CreatePublicCollectionFile(guestCtx(guestA), file.OwnerID, file, "test", ente.Photos)
+				require.NoError(t, err)
+				require.Equal(t, created.ID, retried.ID)
+				require.NotNil(t, retried.ModerationStatus)
+				require.Equal(t, ente.ModerationPending, *retried.ModerationStatus)
+				require.NotNil(t, retried.AnonUserID)
+				require.Equal(t, guestA, *retried.AnonUserID)
+
+				unmoderatedRetry := file
+				unmoderatedRetry.ModerationStatus = nil
+				unmoderatedRetry.AnonUserID = nil
+				restoredRetry, err := test.controller.CreatePublicCollectionFile(guestCtx(guestA), unmoderatedRetry.OwnerID, unmoderatedRetry, "test", ente.Photos)
+				require.NoError(t, err)
+				require.Equal(t, created.ID, restoredRetry.ID)
+				require.NotNil(t, restoredRetry.ModerationStatus)
+				require.Equal(t, ente.ModerationPending, *restoredRetry.ModerationStatus)
+				require.NotNil(t, restoredRetry.AnonUserID)
+				require.Equal(t, guestA, *restoredRetry.AnonUserID)
+
+				mismatched := file
+				mismatched.File.DecryptionHeader = "attacker-header"
+				_, err = test.controller.CreatePublicCollectionFile(guestCtx(guestA), mismatched.OwnerID, mismatched, "test", ente.Photos)
+				require.ErrorIs(t, err, ente.ErrFileUploadConflict)
+
+				for _, caller := range []string{"guest-b", ""} {
+					callerFile := file
+					if caller == "" {
+						callerFile.AnonUserID = nil
+					} else {
+						callerID := caller
+						callerFile.AnonUserID = &callerID
+					}
+					_, err = test.controller.CreatePublicCollectionFile(guestCtx(caller), callerFile.OwnerID, callerFile, "test", ente.Photos)
+					var apiErr *ente.ApiError
+					require.ErrorAs(t, err, &apiErr)
+					require.Equal(t, ente.BadRequest, apiErr.Code)
+					require.Equal(t, "staged upload not found", apiErr.Message)
+
+					callerMismatch := callerFile
+					callerMismatch.File.DecryptionHeader = "attacker-header"
+					_, err = test.controller.CreatePublicCollectionFile(guestCtx(caller), callerMismatch.OwnerID, callerMismatch, "test", ente.Photos)
+					apiErr = nil
+					require.ErrorAs(t, err, &apiErr)
+					require.Equal(t, ente.BadRequest, apiErr.Code)
+					require.Equal(t, "staged upload not found", apiErr.Message)
+
+					_, err = test.controller.handleDuplicateObject(guestCtx(caller), created, created, ente.Photos, true)
+					require.ErrorIs(t, err, ente.ErrPermissionDenied)
+
+					directMismatch := created
+					directMismatch.File.DecryptionHeader = "attacker-header"
+					_, err = test.controller.handleDuplicateObject(guestCtx(caller), directMismatch, created, ente.Photos, true)
+					require.ErrorIs(t, err, ente.ErrFileUploadConflict)
+				}
+
+				_, err = test.db.Exec(`UPDATE collection_files SET moderation_status = $1 WHERE collection_id = $2 AND file_id = $3`,
+					ente.ModerationApproved, test.collectionID, created.ID)
+				require.NoError(t, err)
+
+				approvedRetry, err := test.controller.CreatePublicCollectionFile(guestCtx(guestA), file.OwnerID, file, "test", ente.Photos)
+				require.NoError(t, err)
+				require.Equal(t, created.ID, approvedRetry.ID)
+				require.Nil(t, approvedRetry.ModerationStatus)
+				require.Nil(t, approvedRetry.AnonUserID)
+
+				_, err = test.controller.CreatePublicCollectionFile(guestCtx(guestA), mismatched.OwnerID, mismatched, "test", ente.Photos)
+				require.ErrorIs(t, err, ente.ErrFileUploadConflict)
+
+				_, err = test.db.Exec(`UPDATE collection_files SET is_deleted = TRUE, moderation_status = $1 WHERE collection_id = $2 AND file_id = $3`,
+					terminalStatus, test.collectionID, created.ID)
+				require.NoError(t, err)
+
+				_, err = test.controller.CreatePublicCollectionFile(guestCtx(guestA), file.OwnerID, file, "test", ente.Photos)
+				var deletedErr *ente.ApiError
+				require.ErrorAs(t, err, &deletedErr)
+				require.Equal(t, ente.BadRequest, deletedErr.Code)
+				require.Equal(t, "staged upload not found", deletedErr.Message)
+
+				_, err = test.controller.CreatePublicCollectionFile(guestCtx(guestA), mismatched.OwnerID, mismatched, "test", ente.Photos)
+				deletedErr = nil
+				require.ErrorAs(t, err, &deletedErr)
+				require.Equal(t, ente.BadRequest, deletedErr.Code)
+				require.Equal(t, "staged upload not found", deletedErr.Message)
+
+				test.controller.WaitForRollbacks()
+				test.storageMutex.Lock()
+				require.Empty(t, test.versionLists)
+				test.storageMutex.Unlock()
+				require.Equal(t, beforeReplication, test.replicationState(t))
+			})
+		}
+	})
 }
 
 func fileBucketContext(method string) *gin.Context {

@@ -17,9 +17,11 @@ import 'package:photos/core/error-reporting/tunneled_transport.dart';
 import "package:photos/core/exceptions.dart";
 import 'package:photos/models/typedefs.dart';
 import "package:photos/utils/device_info.dart";
+import "package:photos/utils/device_storage_error.dart";
 import "package:photos/utils/ram_check_util.dart";
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:worker_pool/worker_pool.dart';
 
 extension SuperString on String {
   Iterable<String> chunked(int chunkSize) sync* {
@@ -295,6 +297,8 @@ class SuperLogging {
     }
     final bool result =
         error is LocallyHandledError ||
+        error is WorkerCancelledException ||
+        isDeviceStorageFullError(error) ||
         error is TaskQueueTimeoutException ||
         error is TaskQueueOverflowException ||
         error is TaskQueueCancelledException;
@@ -329,6 +333,7 @@ class SuperLogging {
             scope.setTag('logger', rec.loggerName);
             scope.setTag('level', rec.level.name);
             scope.setTag('execution_context', executionContext);
+            _setWorkerExceptionTags(scope, error);
           },
         );
       } else {
@@ -337,12 +342,25 @@ class SuperLogging {
           stackTrace: stack,
           withScope: (scope) {
             scope.setTag('execution_context', executionContext);
+            _setWorkerExceptionTags(scope, error);
           },
         );
       }
     } catch (e) {
       $.info('Sending report to sentry failed: $e');
       $.info('Original error: $error');
+    }
+  }
+
+  static void _setWorkerExceptionTags(Scope scope, Object error) {
+    if (error is! WorkerException) {
+      return;
+    }
+    if (error.taskName != null) {
+      scope.setTag('worker_task', error.taskName!);
+    }
+    if (error.errorType != null) {
+      scope.setTag('worker_error_type', error.errorType!);
     }
   }
 

@@ -60,23 +60,30 @@ export const watchTodos = <T>(
     let disposed = false;
     let revision = 0;
     let stop: UnlistenFn | undefined;
+    let latestRefresh = Promise.resolve();
     const refresh = () => {
-        if (disposed) return;
+        if (disposed) return Promise.resolve();
         const requestRevision = ++revision;
-        void query()
+        const read = query()
             .then((value) => {
                 if (!disposed && requestRevision === revision) onLoad(value);
             })
             .catch((error: unknown) => {
                 if (!disposed && requestRevision === revision) onError(error);
             });
+        latestRefresh = read.then(() =>
+            !disposed && requestRevision !== revision
+                ? latestRefresh
+                : undefined,
+        );
+        return latestRefresh;
     };
-    refresh();
+    void refresh();
     void subscribe(refresh)
         .then((unlisten) => {
             stop = unlisten;
             if (disposed) stop();
-            else refresh();
+            else void refresh();
         })
         .catch((error: unknown) => {
             if (!disposed) onError(error);
@@ -87,6 +94,41 @@ export const watchTodos = <T>(
             if (disposed) return;
             disposed = true;
             stop?.();
+        },
+    };
+};
+
+export const todoChanges = () => {
+    const applied = new Map<string, { fromVersion: number; todo: Todo }>();
+    let queue: Promise<void> = Promise.resolve();
+    return {
+        change(
+            todo: Todo,
+            action: (latest: Todo) => Promise<Todo> | Promise<void>,
+        ): Promise<void> {
+            const next = queue.then(async () => {
+                const previous = applied.get(todo.id);
+                const latest =
+                    previous &&
+                    todo.version >= previous.fromVersion &&
+                    todo.version <= previous.todo.version
+                        ? previous.todo
+                        : todo;
+                const updated = await action(latest);
+                if (updated) {
+                    applied.set(todo.id, {
+                        fromVersion:
+                            previous?.todo.version === latest.version
+                                ? previous.fromVersion
+                                : latest.version,
+                        todo: updated,
+                    });
+                } else {
+                    applied.delete(todo.id);
+                }
+            });
+            queue = next.catch(() => undefined);
+            return next;
         },
     };
 };

@@ -229,14 +229,13 @@ private fun SessionGroups(
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(vertical = EnsuSpacing.lg.dp),
-        verticalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
+        contentPadding = PaddingValues(vertical = EnsuSpacing.md.dp),
     ) {
         orderedGroups.forEachIndexed { index, (label, groupSessions) ->
             item(key = "header_$label") {
                 Column {
                     if (index > 0) {
-                        Spacer(modifier = Modifier.height(EnsuSpacing.md.dp))
+                        Spacer(modifier = Modifier.height(EnsuSpacing.sm.dp))
                     }
                     Text(
                         text = label,
@@ -266,51 +265,34 @@ private fun SessionTile(
     onSelect: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Column(
+    Row(
         modifier =
             Modifier.fillMaxWidth()
                 .clickable(onClick = onSelect)
-                .padding(horizontal = EnsuSpacing.lg.dp, vertical = EnsuSpacing.sm.dp)
+                .padding(horizontal = EnsuSpacing.lg.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
+        Text(
+            text = session.title,
+            modifier = Modifier.weight(1f),
+            style = if (isSelected) EnsuTypography.body else EnsuTypography.small,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            color = EnsuColor.textPrimary(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            modifier =
+                Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = session.title,
-                    style = if (isSelected) EnsuTypography.body else EnsuTypography.small,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = EnsuColor.textPrimary(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val subtitle = session.lastMessagePreview ?: "Nothing here"
-                Text(
-                    text = subtitle,
-                    style = EnsuTypography.mini,
-                    color = EnsuColor.textMuted(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Box(
-                modifier =
-                    Modifier.size(36.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable(onClick = onDelete),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(HugeIcons.Delete01Icon),
-                    contentDescription = "Delete",
-                    modifier = Modifier.size(18.dp),
-                    tint = EnsuColor.textMuted(),
-                )
-            }
+            Icon(
+                painter = painterResource(HugeIcons.Delete01Icon),
+                contentDescription = "Delete",
+                modifier = Modifier.size(18.dp),
+                tint = EnsuColor.textMuted(),
+            )
         }
     }
 }

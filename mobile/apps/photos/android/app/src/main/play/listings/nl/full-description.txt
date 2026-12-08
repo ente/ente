@@ -6,7 +6,7 @@ We hebben open-source apps op Android, iOS, web en Desktop, en je foto's zullen 
 
 ente maakt het ook simpeler om album te delen met je dierbaren, zelfs als die ente niet gebruiken. Je kunt openbaar zichtbare links delen, waar anderen jouw album kunnen bekijken en er foto's aan toe kunnen voegen, zelfs zonder account of app.
 
-Jouw versleutelde gegevens worden drievoudig opgeslagen op meerdere locaties, waaronder een kernbunker in Parijs. Wij nemen opslag voor de lange termijn serieus, en zorgen ervoor dat je herinneringen minstens je hele leven bewaard worden.
+Jouw versleutelde gegevens worden opgeslagen bij 2 verschillende providers, in 2 verschillende landen. Wij nemen opslag voor de lange termijn serieus, en zorgen ervoor dat je herinneringen minstens je hele leven bewaard worden.
 
 Ons doel is om de veiligste foto app ooit te maken, sluit je bij ons aan!
 

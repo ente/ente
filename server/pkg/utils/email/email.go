@@ -218,7 +218,6 @@ func sendMailWithEncryption(host, port string, auth smtp.Auth, from string, to [
 		return sendWithClient(client, auth, from, to, msg)
 
 	case "none":
-		// Credentials must not be sent over an unencrypted connection.
 		if auth != nil {
 			return stacktrace.NewError("smtp.encryption none cannot be used with smtp.username and smtp.password")
 		}
@@ -287,6 +286,10 @@ func SendTemplatedEmailV2(to []string, fromName string, fromEmail string, subjec
 	}
 
 	return Send(to, fromName, fromEmail, subject, body, inlineImages)
+}
+
+func RenderMailBodyWithBase(baseTemplateName, templateName string, templateData map[string]interface{}) (string, error) {
+	return getMailBodyWithBase(baseTemplateName, templateName, templateData)
 }
 
 func GetMaskedEmail(email string) string {

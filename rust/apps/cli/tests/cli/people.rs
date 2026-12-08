@@ -34,7 +34,7 @@ fn consent(server: &mut Server, granted: bool, hits: usize) -> Mock {
         .create()
 }
 
-fn people_key(server: &mut Server, key: &Key) -> Mock {
+pub(super) fn people_key(server: &mut Server, key: &Key) -> Mock {
     let wrapped = secretbox::encrypt(key.as_bytes(), &Key::from_bytes([0; 32]));
     server
         .mock("GET", "/user-entity/key")
@@ -44,7 +44,7 @@ fn people_key(server: &mut Server, key: &Key) -> Mock {
         .create()
 }
 
-fn person(key: &Key, id: &str, updated_at: i64, data: &Value) -> Value {
+pub(super) fn person(key: &Key, id: &str, updated_at: i64, data: &Value) -> Value {
     let mut compressed = GzEncoder::new(Vec::new(), Compression::default());
     compressed.write_all(data.to_string().as_bytes()).unwrap();
     let encrypted = blob::encrypt(&compressed.finish().unwrap(), key).unwrap();

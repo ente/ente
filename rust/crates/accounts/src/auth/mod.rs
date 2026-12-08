@@ -20,6 +20,8 @@ pub use key_gen::{
 };
 
 pub(crate) use recovery::get_recovery_key_bytes;
-pub use recovery::{get_recovery_key, recovery_key_from_mnemonic_or_hex, recovery_key_to_mnemonic};
+pub use recovery::{
+    get_recovery_key, recovery_key_from_mnemonic_or_hex, recovery_key_to_mnemonic, verification_id,
+};
 
 pub use types::{KeyAttributes, KeyGenResult, PrivateKeyAttributes, SrpAttributes};

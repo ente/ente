@@ -65,6 +65,44 @@ func TestValidateOwnedCollectionKey(t *testing.T) {
 	}
 }
 
+func TestValidateCollectionName(t *testing.T) {
+	name := b64OfLen(secretboxMACBytes)
+	nonce := b64OfLen(secretboxNonceBytes)
+	urlSafe := strings.Repeat("_", len(nonce))
+	for _, tt := range []struct {
+		label         string
+		encryptedName string
+		nonce         string
+		wantErr       bool
+	}{
+		{"empty plaintext", name, nonce, false},
+		{"longer name", b64OfLen(3 * 1024), nonce, false},
+		{"missing encrypted name", "", nonce, true},
+		{"missing nonce", name, "", true},
+		{"short encrypted name", b64OfLen(secretboxMACBytes - 1), nonce, true},
+		{"short nonce", name, b64OfLen(secretboxNonceBytes - 1), true},
+		{"long nonce", name, b64OfLen(secretboxNonceBytes + 1), true},
+		{"invalid base64 name", strings.Repeat("!", len(name)), nonce, true},
+		{"invalid base64 nonce", name, strings.Repeat("!", len(nonce)), true},
+		{"unpadded name", strings.TrimRight(name, "="), nonce, true},
+		{"URL-safe name", urlSafe, nonce, true},
+		{"URL-safe nonce", name, urlSafe, true},
+		{"line break in name", name[:4] + "\r\n" + name[4:], nonce, true},
+	} {
+		t.Run(tt.label, func(t *testing.T) {
+			err := validateCollectionName("", tt.encryptedName, tt.nonce)
+			if tt.wantErr {
+				requireBadRequestError(t, err)
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	t.Run("non-empty plaintext name", func(t *testing.T) {
+		requireBadRequestError(t, validateCollectionName("Album", name, nonce))
+	})
+}
+
 func TestValidateSealedCollectionKey(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -120,9 +158,11 @@ func TestCollectionControllerRejectsInvalidCollectionKeysBeforeRepoAccess(t *tes
 	ctx := testGinContext()
 
 	if _, err := controller.Create(ente.Collection{
-		EncryptedKey:       b64OfLen(encryptedCollectionKeyLen + 1),
-		KeyDecryptionNonce: b64OfLen(secretboxNonceBytes),
-		Type:               "album",
+		EncryptedKey:        b64OfLen(encryptedCollectionKeyLen + 1),
+		KeyDecryptionNonce:  b64OfLen(secretboxNonceBytes),
+		EncryptedName:       b64OfLen(secretboxMACBytes),
+		NameDecryptionNonce: b64OfLen(secretboxNonceBytes),
+		Type:                "album",
 	}, 1); err == nil {
 		t.Fatal("Create() error = nil, want invalid key error")
 	}
@@ -141,6 +181,16 @@ func TestCollectionControllerRejectsInvalidCollectionKeysBeforeRepoAccess(t *tes
 	}); err == nil {
 		t.Fatal("JoinViaLink() error = nil, want invalid key error")
 	}
+}
+
+func TestCollectionControllerRejectsMissingEncryptedNameBeforeRepoAccess(t *testing.T) {
+	controller := CollectionController{}
+	_, err := controller.Create(ente.Collection{
+		EncryptedKey:       b64OfLen(encryptedCollectionKeyLen),
+		KeyDecryptionNonce: b64OfLen(secretboxNonceBytes),
+		Type:               "album",
+	}, 1)
+	requireBadRequestError(t, err)
 }
 
 func testGinContext() *gin.Context {

@@ -182,7 +182,6 @@
   "albumsOnDevicePermissionCta": "Allow access",
   "albumsOnEnteEmptyCta": "Select albums to backup",
   "albumsOnEnteEmptyTitle": "Back up your memories",
-  "albumsReceivedEmptyTitle": "View memories shared with you",
   "albumsSharedEmptyTitle": "Share your memories",
   "albumsWidgetDesc": "Select the albums you want to see on your home screen.",
   "albumTitle": "Album title",
@@ -417,7 +416,6 @@
   "birthdays": "Birthdays",
   "blockLegacyKitRecoveryMessage": "Block the current recovery attempt\nNote that they can start a new recovery attempt",
   "blog": "Блог",
-  "bothIssuerAndAccountCanNotBeEmpty": "И издателят, и акаунтът не могат да бъдат празни",
   "bringYourFamilyAlong": "Bring your family along",
   "browseHelpPages": "Browse help pages",
   "brushColor": "Brush color",
@@ -1480,7 +1478,6 @@
     "description": "FAQ link label"
   },
   "faqs": "FAQs",
-  "fasterUploads": "Faster uploads",
   "favorite": "Favorite",
   "feastingWithThem": "Feasting with {name}",
   "@feastingWithThem": {
@@ -2378,7 +2375,6 @@
   },
   "nightLights": "Neon nights",
   "no": "Не",
-  "noAlbumsOnThisDevice": "No albums on this device",
   "noAppToOpenFileDownloadInstead": "No app is available to preview this file. You can download it and open it with another app.",
   "@noAppToOpenFileDownloadInstead": {
     "description": "Message shown when Android cannot find an app to open or preview a file"
@@ -3381,7 +3377,6 @@
   },
   "searchSettings": "Настройки на търсенето",
   "secret": "Код",
-  "secretCanNotBeEmpty": "Кодът не може да бъде празен",
   "security": "Сигурност",
   "securityDesc": "Шифроване, ключове за възстановяване, заключване на приложението и защита на профила",
   "seeAllCollections": "All collections",
@@ -3750,7 +3745,6 @@
       }
     }
   },
-  "startSnappingYourPhotosWillShowUpHere": "Start snapping, your photos will show up here",
   "startWithAddingPhotosOrFamiliarFaces": "Start with adding\nphotos or familiar faces",
   "status": "Status",
   "sticker": "Sticker",

@@ -34,6 +34,7 @@ Future<void> openAllMemoriesPage({
   int initialFileIndex = 0,
   bool isFromWidgetOrNotifications = false,
 }) async {
+  memoriesCacheService.onMemoriesOpened();
   final page = AllMemoriesPage(
     allMemories: allMemories,
     memoryLane: memoryLane,

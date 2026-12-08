@@ -25,7 +25,7 @@ workspace:
   - apps/photos/plugins/ffmpeg
   - apps/photos/plugins/media_extension
   - packages/accounts
-  - packages/account_deletion
+  - packages/account_settings
   - packages/backup_exclusion
   - packages/base
   - packages/configuration
@@ -54,10 +54,12 @@ workspace:
   - packages/qr
   - packages/scoped_dir_access
   - packages/screen_cover
+  - packages/secure_storage
   - packages/sharing
   - packages/strings
   - packages/ui
   - packages/utils
+  - packages/worker_pool
 
 dev_dependencies:
   flutter_lints: 6.0.0

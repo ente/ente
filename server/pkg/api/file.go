@@ -50,6 +50,7 @@ func (h *FileHandler) CreateOrUpdate(c *gin.Context) {
 	if file.ID == 0 {
 		file.OwnerID = userID
 		file.IsDeleted = false
+		file.ModerationStatus, file.AnonUserID = nil, nil
 		file, err := h.Controller.Create(c, userID, file, c.Request.UserAgent(), enteApp)
 		if err != nil {
 			handler.Error(c, stacktrace.Propagate(err, ""))
@@ -417,6 +418,10 @@ func (h *FileHandler) UpdatePublicMagicMetadata(c *gin.Context) {
 	var request ente.UpdateMultipleMagicMetadataRequest
 	if err := handler.BindJSON(c, &request); err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	if len(request.MetadataList) > DefaultMaxBatchSize {
+		handler.Error(c, stacktrace.Propagate(ente.ErrBatchSizeTooLarge, ""))
 		return
 	}
 	err := h.Controller.UpdateMagicMetadata(c, request, true)

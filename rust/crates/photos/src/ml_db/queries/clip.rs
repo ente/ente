@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::ops::RangeInclusive;
 
-use super::helpers::pair;
-use crate::db::{self, Row};
+use super::helpers::{MAX_SQL_BIND_PARAMS_PER_QUERY, bind_placeholders, pair};
+use crate::db::{self, Row, params_from_iter};
 use crate::ml_db::schema;
 use crate::ml_db::vector_encoding::{decode_f32, encode_f32};
 use crate::ml_db::{MlDb, Result};
@@ -11,19 +11,12 @@ use crate::ml_db::{MlDb, Result};
 pub const CLIP_ML_VERSION: i64 = 1;
 
 pub const CLIP_EMBEDDING_DIMENSIONS: usize = 512;
-pub const CLIP_EMBEDDING_BYTES_LENGTH: i64 = CLIP_EMBEDDING_DIMENSIONS as i64 * 4;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClipEmbedding {
     pub file_id: i64,
     pub embedding: Vec<f64>,
     pub version: i64,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct EmbeddingVector {
-    pub file_id: i64,
-    pub embedding: Vec<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,39 +26,52 @@ pub struct ClipRow {
 }
 
 impl MlDb {
-    pub fn get_all_clip_vectors(&self) -> Result<Vec<EmbeddingVector>> {
-        let rows: Vec<(i64, Vec<u8>)> =
-            self.read_all("SELECT file_id, embedding FROM clip", (), pair)?;
-        Ok(rows
-            .into_iter()
-            .map(|(file_id, embedding)| EmbeddingVector {
-                file_id,
-                embedding: decode_f32(&embedding),
-            })
-            .filter(|vector| !vector.embedding.is_empty())
-            .collect())
-    }
-
     pub fn clip_indexed_file_with_version(&self) -> Result<HashMap<i64, i64>> {
         self.read_all("SELECT file_id , ml_version FROM clip", (), pair)
+    }
+
+    pub fn get_clip_embeddings_for_file_ids(
+        &self,
+        file_ids: &[i64],
+        ml_version: i64,
+    ) -> Result<Vec<ClipEmbedding>> {
+        self.clip_embeddings_for_file_ids(file_ids, "=", ml_version)
+    }
+
+    pub fn get_clip_embeddings_for_file_ids_from_version(
+        &self,
+        file_ids: &[i64],
+        minimum_ml_version: i64,
+    ) -> Result<Vec<ClipEmbedding>> {
+        self.clip_embeddings_for_file_ids(file_ids, ">=", minimum_ml_version)
+    }
+
+    fn clip_embeddings_for_file_ids(
+        &self,
+        file_ids: &[i64],
+        version_comparison: &str,
+        ml_version: i64,
+    ) -> Result<Vec<ClipEmbedding>> {
+        let mut embeddings = Vec::new();
+        for chunk in file_ids.chunks(MAX_SQL_BIND_PARAMS_PER_QUERY - 1) {
+            let sql = format!(
+                "SELECT file_id, embedding, ml_version FROM clip WHERE file_id IN ({}) AND ml_version {version_comparison} ?",
+                bind_placeholders(chunk.len())
+            );
+            let rows: Vec<ClipEmbedding> = self.read_all(
+                &sql,
+                params_from_iter(chunk.iter().chain([&ml_version])),
+                read_clip_embedding,
+            )?;
+            embeddings.extend(rows);
+        }
+        Ok(embeddings)
     }
 
     pub fn get_clip_indexed_file_count(&self, minimum_ml_version: i64) -> Result<i64> {
         self.read_value(
             "SELECT COUNT(DISTINCT file_id) as count FROM clip WHERE ml_version >= ?",
             [minimum_ml_version],
-        )
-    }
-
-    pub fn get_clip_vectorizable_file_count(&self, minimum_ml_version: i64) -> Result<i64> {
-        self.read_value(
-            r#"
-                SELECT COUNT(DISTINCT file_id) as count
-                FROM clip
-                WHERE ml_version >= ?
-                    AND LENGTH(embedding) = ?
-                "#,
-            [minimum_ml_version, CLIP_EMBEDDING_BYTES_LENGTH],
         )
     }
 
@@ -148,6 +154,15 @@ impl MlDb {
     }
 }
 
+fn read_clip_embedding(row: &Row<'_>) -> db::Result<ClipEmbedding> {
+    let embedding: Vec<u8> = row.get(1)?;
+    Ok(ClipEmbedding {
+        file_id: row.get(0)?,
+        embedding: decode_f32(&embedding).into_iter().map(f64::from).collect(),
+        version: row.get(2)?,
+    })
+}
+
 fn read_clip_row(row: &Row<'_>) -> db::Result<ClipRow> {
     Ok(ClipRow {
         file_id: row.get(0)?,
@@ -212,8 +227,6 @@ pub(in crate::ml_db) mod tests {
             &cases![
                 "clip files": 4 => |db| db.get_clip_indexed_file_count(1),
                 "clip files v2": 1 => |db| db.get_clip_indexed_file_count(2),
-                "clip vectorizable": 2 => |db| db.get_clip_vectorizable_file_count(1),
-                "clip vectorizable v2": 1 => |db| db.get_clip_vectorizable_file_count(2),
                 "clip rows": 4 => |db| db.count_clip_rows(),
             ],
         );
@@ -234,21 +247,6 @@ pub(in crate::ml_db) mod tests {
     #[test]
     fn seeded_rows() {
         let (_directory, db) = seeded();
-        let mut vectors = db.get_all_clip_vectors().unwrap();
-        vectors.sort_by_key(|vector| vector.file_id);
-        let dimensions: Vec<(i64, usize)> = vectors
-            .iter()
-            .map(|v| (v.file_id, v.embedding.len()))
-            .collect();
-        assert_eq!(
-            dimensions,
-            vec![
-                (1, CLIP_EMBEDDING_DIMENSIONS),
-                (2, CLIP_EMBEDDING_DIMENSIONS),
-                (3, 2)
-            ]
-        );
-        assert_eq!(vectors[2].embedding, vec![1.0f32, 2.0]);
         let page = db.get_clip_rows_page(2, 1).unwrap();
         let clip_row = |file_id, embedding: Vec<f32>| ClipRow {
             file_id,
@@ -260,6 +258,53 @@ pub(in crate::ml_db) mod tests {
                 clip_row(3, vec![1.0, 2.0]),
                 clip_row(2, vec![0.25; CLIP_EMBEDDING_DIMENSIONS])
             ]
+        );
+    }
+
+    #[test]
+    fn clip_embeddings_for_file_ids_at_exact_version() {
+        let (_directory, db) = seeded();
+        let mut embeddings = db
+            .get_clip_embeddings_for_file_ids(&[1, 2, 3, 4, 99], 1)
+            .unwrap();
+        embeddings.sort_by_key(|embedding| embedding.file_id);
+        assert_eq!(
+            embeddings,
+            vec![full_clip(1), clip(3, vec![1.0, 2.0]), clip(4, vec![])]
+        );
+        assert_eq!(
+            db.get_clip_embeddings_for_file_ids(&[1, 2], 2).unwrap(),
+            vec![ClipEmbedding {
+                version: 2,
+                ..full_clip(2)
+            }]
+        );
+        assert!(
+            db.get_clip_embeddings_for_file_ids(&[], 1)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn clip_embeddings_for_file_ids_from_a_minimum_version() {
+        let (_directory, db) = seeded();
+        let mut embeddings = db
+            .get_clip_embeddings_for_file_ids_from_version(&[1, 2, 3, 99], 1)
+            .unwrap();
+        embeddings.sort_by_key(|embedding| embedding.file_id);
+        let version_two = ClipEmbedding {
+            version: 2,
+            ..full_clip(2)
+        };
+        assert_eq!(
+            embeddings,
+            vec![full_clip(1), version_two.clone(), clip(3, vec![1.0, 2.0])]
+        );
+        assert_eq!(
+            db.get_clip_embeddings_for_file_ids_from_version(&[1, 2], 2)
+                .unwrap(),
+            vec![version_two]
         );
     }
 
@@ -292,11 +337,19 @@ pub(in crate::ml_db) mod tests {
             db.clip_indexed_file_with_version().unwrap(),
             HashMap::from([(1, 1), (2, 2), (3, 1), (4, 1), (5, 1)])
         );
-        let mut vectors = db.get_all_clip_vectors().unwrap();
-        vectors.sort_by_key(|vector| vector.file_id);
-        assert_eq!(vectors[0].embedding, vec![1.0f32]);
-        assert_eq!(vectors[2].embedding, vec![3.0f32]);
-        assert_eq!(db.get_clip_vectorizable_file_count(1).unwrap(), 2);
+        let mut replaced = db.get_clip_embeddings_for_file_ids(&[1, 3, 5], 1).unwrap();
+        replaced.sort_by_key(|embedding| embedding.file_id);
+        assert_eq!(
+            replaced,
+            vec![clip(1, vec![1.0]), clip(3, vec![3.0]), full_clip(5)]
+        );
+        assert_eq!(
+            db.get_clip_embeddings_for_file_ids(&[2], 2).unwrap(),
+            vec![ClipEmbedding {
+                version: 2,
+                ..full_clip(2)
+            }]
+        );
 
         db.delete_clip_rows(&[]).unwrap();
         db.delete_clip_rows(&[1, 3]).unwrap();

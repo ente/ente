@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Samle minnene dine",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Opprett kontoen min",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Gi tilgang til bildene dine og organiser dem med ansiktsgjenkjenning. All behandling skjer på enheten din.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organiser bildene og videoene dine. Alle minnene dine på ett sted.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "about": "Om",
   "acceptTrustInvite": "Godta invitasjonen",
   "account": "Konto",

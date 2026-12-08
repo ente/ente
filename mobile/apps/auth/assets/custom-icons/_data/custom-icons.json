@@ -153,6 +153,15 @@
       "slug": "anycoindirect"
     },
     {
+      "title": "AppFolio",
+      "altNames": [
+        "FolioSpace"
+      ]
+    },
+    {
+      "title": "AppQR"
+    },
+    {
       "title": "AR24",
       "altNames": [
         "Docaposte AR24"
@@ -242,6 +251,13 @@
       "slug": "band"
     },
     {
+      "title": "Barberia",
+      "slug": "barberia",
+      "altNames": [
+        "Barberia Master"
+      ]
+    },
+    {
       "title": "Basebuilder",
       "slug": "basebuilder",
       "hex": "ff6900"
@@ -273,6 +289,9 @@
       "altNames": [
         "Bethesda Softworks"
       ]
+    },
+    {
+      "title": "Betterment"
     },
     {
       "title": "Binance",
@@ -427,6 +446,12 @@
       "slug": "bundesagentur_fur_arbeit",
       "altNames": [
         "Agentur für Arbeit"
+      ]
+    },
+    {
+      "title": "Businessolver",
+      "altNames": [
+        "benefitsolver"
       ]
     },
     {
@@ -614,6 +639,14 @@
       "slug": "computershare"
     },
     {
+      "title": "CommunityAmerica Credit Union",
+      "slug": "cacu",
+      "altNames": [
+        "CommunityAmerica",
+        "CACU"
+      ]
+    },
+    {
       "title": "ConfigCat"
     },
     {
@@ -729,6 +762,10 @@
       "title": "DeepSeek",
       "slug": "deepseek"
     },
+	{
+	  "title": "Defence Housing Australia",
+	  "slug": "defencehousingaustralia"
+	},
     {
       "title": "DEGIRO"
     },
@@ -753,6 +790,13 @@
       "title": "Deutsche Post",
       "slug": "deutschepost",
       "hex": "ffcc00"
+    },
+	{
+      "title": "Dex",
+      "slug": "dexidp",
+      "altNames": [
+        "dexidp.io"
+      ]
     },
     {
       "title": "DigiFinex",
@@ -1181,6 +1225,14 @@
       "title": "Hover"
     },
     {
+      "title": "HPE",
+      "altNames": [
+        "HP Enterprise",
+        "Hewlett Packard Enterprise",
+        "Hewlett-Packard Enterprise"
+      ]
+    },
+    {
       "title": "HRDocumentBox",
       "slug": "hrdocumentbox",
       "altNames": [
@@ -1202,6 +1254,9 @@
     },
     {
       "title": "HTX"
+    },
+    {
+      "title": "Hudu"
     },
     {
       "title": "Hueber",
@@ -1283,6 +1338,14 @@
     },
     {
       "title": "Instagram"
+    },
+    {
+      "title": "InstantOn",
+      "hex": "FFFFFF",
+      "altNames": [
+        "Aruba InstantOn",
+        "HPE InstantOn"
+      ]
     },
     {
       "title": "Instant Gaming",
@@ -1386,6 +1449,10 @@
       "altNames": [
         "keygen.sh"
       ]
+    },
+    {
+      "title": "KeyHelp",
+      "slug": "keyhelp"
     },
     {
       "title": "Kick"
@@ -1502,6 +1569,21 @@
       ]
     },
     {
+      "title": "Liaison International",
+      "slug": "liaison_edu",
+      "altNames": [
+        "GradCAS",
+        "MyLiaison",
+        "SlideRoom",
+        "Othot",
+        "TargetX",
+        "Outcomes",
+        "Time2Track",
+        "WebAdMIT",
+        "Living Profile"
+      ]
+    },
+    {
       "title": "Lightyear",
       "hex": "000000",
       "altNames": [
@@ -1578,6 +1660,10 @@
     },
     {
       "title": "magento2"
+    },
+    {
+      "title": "Mail-in-a-Box",
+      "slug": "mailinabox"
     },
     {
       "title": "MailCow",
@@ -1698,6 +1784,10 @@
       "altNames": [
         "M01"
       ]
+    },
+    {
+      "title": "Monstercat",
+      "hex": "000000"
     },
     {
       "title": "Mozilla",
@@ -1838,6 +1928,10 @@
       "hex": "858585"
     },
     {
+      "title": "NI Direct",
+      "hex": "003e7e"
+    },
+    {
       "title": "Ninety One",
       "slug": "ninety_one"
     },
@@ -1918,6 +2012,9 @@
         "my.ny.gov",
         "login.ny.gov"
       ]
+    },
+    {
+      "title": "NZBGeek"
     },
     {
       "title": "OCENSA",
@@ -2105,6 +2202,11 @@
       "hex": "DEC685"
     },
     {
+      "title": "Pirate Ship",
+      "slug": "pirateship",
+      "hex": "000000"
+    },
+    {
       "title": "Poloniex"
     },
     {
@@ -2204,6 +2306,9 @@
       "slug": "pushover"
     },
     {
+      "title": "Quinncia"
+    },
+    {
       "title": "qiniuyun",
       "hex": "02A7E0",
       "altNames": [
@@ -2267,6 +2372,10 @@
       "title": "RealVNC",
       "slug": "realvnc",
       "hex": "488aec"
+    },
+    {
+      "title": "Rebrandly",
+      "hex": "FFFFFF"
     },
     {
       "title": "Recruit",
@@ -2419,6 +2528,9 @@
       "slug": "sherweb"
     },
     {
+      "title": "SignWell"
+    },
+    {
       "title": "SimpleLogin"
     },
     {
@@ -2478,6 +2590,12 @@
     },
     {
       "title": "Snapchat"
+    },
+    {
+      "title": "SoFi",
+      "slug": "sofi",
+      "hex": "00A2C7",
+      "altNames": ["SoFi Bank", "Social Finance"]
     },
     {
       "title": "Sony",
@@ -2741,6 +2859,15 @@
       ]
     },
     {
+      "title": "TU Dortmund",
+      "slug": "tu-dortmund",
+      "altNames": [
+        "Technische Universität Dortmund",
+        "Technical University Dortmund",
+        "TUDO"
+      ]
+    },
+    {
       "title": "TU Dresden",
       "slug": "tu_dresden",
       "altNames": [
@@ -2802,6 +2929,13 @@
     },
     {
       "title": "UFile"
+    },
+    {
+      "title": "UltiMaker"
+    },
+    {
+      "title": "Union Ground",
+      "slug": "unionground"
     },
     {
       "title": "unitedhealthgroup",
@@ -2867,6 +3001,14 @@
       ]
     },
     {
+      "title": "UW Credit Union",
+      "slug": "uwcu",
+      "altNames": [
+        "UWCU",
+        "University of Wisconsin Credit Union"
+      ]
+    },
+    {
       "title": "Venice AI",
       "slug": "venice_ai",
       "altNames": [
@@ -2924,6 +3066,10 @@
         "voopesistemas.com.br",
         "voope.com.br"
       ]
+    },
+    {
+      "title": "Verkada",
+      "hex": "000000"
     },
     {
       "title": "WARGAMING.NET",

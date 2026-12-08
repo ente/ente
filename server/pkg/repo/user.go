@@ -107,7 +107,7 @@ func (repo *UserRepository) DeleteTx(ctx context.Context, tx *sql.Tx, userID int
 
 func deleteUser(ctx context.Context, executor userMutationExecutor, userID int64) error {
 	deletedEmailHash := fmt.Sprintf(DELETED_EMAIL_HASH_FORMAT, userID)
-	_, err := executor.ExecContext(ctx, `UPDATE users SET encrypted_email = null, email_decryption_nonce = null, email_hash = $1 WHERE user_id = $2`, deletedEmailHash, userID)
+	_, err := executor.ExecContext(ctx, `UPDATE users SET encrypted_email = NULL, email_decryption_nonce = NULL, email_hash = $1 WHERE user_id = $2`, deletedEmailHash, userID)
 	return stacktrace.Propagate(err, "")
 }
 
@@ -279,11 +279,11 @@ func (repo *UserRepository) GetLatestActivity(userID int64) (int64, bool, error)
 }
 
 func (repo *UserRepository) GetUserUsageWithSubData(ctx context.Context, userIds []int64) ([]ente.UserUsageWithSubData, error) {
-	rows, err := repo.DB.QueryContext(ctx, `select encrypted_email, email_decryption_nonce, u.user_id, coalesce(storage_consumed , 0) as storage_used, storage, expiry_time 
+	rows, err := repo.DB.QueryContext(ctx, `select encrypted_email, email_decryption_nonce, u.user_id, coalesce(storage_consumed , 0) as storage_used, storage, expiry_time, payment_provider
 	from users as u
 	left join (select storage_consumed, user_id from usage where user_id = ANY($1)) as us 
 	    on us.user_id=u.user_id
-	left join (select user_id,expiry_time, storage from subscriptions where user_id = ANY($1)) as s 
+	left join (select user_id,expiry_time, storage, payment_provider from subscriptions where user_id = ANY($1)) as s
 	    on s.user_id = u.user_id
 			where u.user_id = ANY($1)`, pq.Array(userIds))
 	if err != nil {
@@ -296,7 +296,7 @@ func (repo *UserRepository) GetUserUsageWithSubData(ctx context.Context, userIds
 			usageData             ente.UserUsageWithSubData
 			encryptedEmail, nonce []byte
 		)
-		err = rows.Scan(&encryptedEmail, &nonce, &usageData.UserID, &usageData.StorageConsumed, &usageData.Storage, &usageData.ExpiryTime)
+		err = rows.Scan(&encryptedEmail, &nonce, &usageData.UserID, &usageData.StorageConsumed, &usageData.Storage, &usageData.ExpiryTime, &usageData.PaymentProvider)
 		if err != nil {
 			return result, stacktrace.Propagate(err, "")
 		}

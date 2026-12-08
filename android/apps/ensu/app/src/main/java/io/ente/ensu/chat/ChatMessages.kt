@@ -58,6 +58,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -1026,20 +1028,12 @@ private fun StreamingMessageBubble(
             )
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(EnsuSpacing.sm.dp),
-        ) {
-            GeneratingDotsIndicator()
-            preparationStatus?.let {
-                Text(text = it, style = EnsuTypography.small, color = EnsuColor.textMuted())
-            }
-        }
+        GeneratingDotsIndicator(preparationStatus ?: "Generating reply")
     }
 }
 
 @Composable
-private fun GeneratingDotsIndicator() {
+private fun GeneratingDotsIndicator(label: String) {
     var dotCount by remember { mutableIntStateOf(1) }
 
     LaunchedEffect(Unit) {
@@ -1053,7 +1047,8 @@ private fun GeneratingDotsIndicator() {
         text = ".".repeat(dotCount),
         style = EnsuTypography.message,
         color = EnsuColor.textMuted(),
-        modifier = Modifier.widthIn(min = 24.dp),
+        modifier =
+            Modifier.widthIn(min = 24.dp).clearAndSetSemantics { contentDescription = label },
     )
 }
 
