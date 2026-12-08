@@ -74,7 +74,7 @@ fn pending_uploads_list_approve_and_reject_against_museum() -> TestResult {
                 "photos", "pending", "approve", &album_id, &first.to_string(), "--yes", "--no-input",
             ]);
             assert_eq!(approved, json!({
-                "dryRun": false, "action": "approve", "albumId": album_id, "fileIds": [first.to_string()], "skippedFileIds": []
+                "dryRun": false, "action": "approve", "albumId": album_id, "fileIds": [first.to_string()]
             }));
             let rejected = home.json(&[
                 "photos", "pending", "reject", "Party", &second.to_string(), "--yes", "--no-input",

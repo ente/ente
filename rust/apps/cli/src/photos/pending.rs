@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use anyhow::{Context, Result, ensure};
 use dialoguer::{Confirm, MultiSelect, console::Term};
-use ente_collections::client::{Review, file_pages, review_pending_files};
+use ente_collections::client::{Review, review_pending_files};
 use ente_core::Session;
 use ente_photos::{collections::Collection, files};
 use serde_json::json;
@@ -88,7 +88,11 @@ pub async fn run(
         Review::Approve => ("Approve", "Approved", "Would approve"),
         Review::Reject => ("Reject", "Rejected", "Would reject"),
     };
-    let mut skipped = Vec::new();
+    let noun = if selected.len() == 1 {
+        "upload"
+    } else {
+        "uploads"
+    };
     for upload in uploads
         .iter()
         .filter(|upload| selected.contains(&upload.id))
@@ -100,8 +104,8 @@ pub async fn run(
             ensure!(
                 Confirm::new()
                     .with_prompt(format!(
-                        "{verb} {} in {:?}?",
-                        count(selected.len()),
+                        "{verb} {} {noun} in {:?}?",
+                        selected.len(),
                         album.name
                     ))
                     .default(false)
@@ -109,33 +113,9 @@ pub async fn run(
                 "cancelled"
             );
         }
-        let since = selected
-            .iter()
-            .map(|id| {
-                uploads
-                    .iter()
-                    .find(|upload| upload.id == *id)
-                    .map_or(0, |upload| upload.updated_at)
-            })
-            .min()
-            .unwrap_or(0);
-        let approving = matches!(review, Review::Approve);
         review_pending_files(session, album.id, review, &selected)
             .await
             .context("review did not finish; some uploads may have changed; list pending uploads again before retrying")?;
-        let live = live(session, album.id, since, &selected).await.context(
-            "review was sent but its result could not be confirmed; list pending uploads again",
-        )?;
-        (selected, skipped) = selected
-            .into_iter()
-            .partition(|id| live.contains(id) == approving);
-        if !skipped.is_empty() {
-            eprintln!(
-                "{} no longer pending and left unchanged: {}",
-                count(skipped.len()),
-                ids(&skipped).join(" ")
-            );
-        }
     }
     output::action(
         options.json,
@@ -143,44 +123,19 @@ pub async fn run(
             "dryRun": dry_run,
             "action": verb.to_lowercase(),
             "albumId": album.id.to_string(),
-            "fileIds": ids(&selected),
-            "skippedFileIds": ids(&skipped),
+            "fileIds": selected.iter().map(i64::to_string).collect::<Vec<_>>(),
         }),
         &format!(
-            "{} {} in {:?}.",
+            "{} {} {noun} in {:?}.",
             if dry_run { planned } else { done },
-            count(selected.len()),
+            selected.len(),
             album.name,
         ),
     )
 }
 
-fn count(uploads: usize) -> String {
-    format!("{uploads} upload{}", if uploads == 1 { "" } else { "s" })
-}
-
-fn ids(ids: &[i64]) -> Vec<String> {
-    ids.iter().map(i64::to_string).collect()
-}
-
-async fn live(session: &Session, album_id: i64, since: i64, ids: &[i64]) -> Result<HashSet<i64>> {
-    let mut live = HashSet::new();
-    let mut pages = file_pages(session, album_id, since);
-    while let Some(page) = pages.next().await? {
-        for file in page.files.iter().filter(|file| ids.contains(&file.id)) {
-            if file.is_deleted() {
-                live.remove(&file.id);
-            } else {
-                live.insert(file.id);
-            }
-        }
-    }
-    Ok(live)
-}
-
 struct Upload {
     id: i64,
-    updated_at: i64,
     label: String,
     view: FileView,
 }
@@ -204,7 +159,6 @@ async fn load(session: &Session, album: &Collection) -> Result<(Vec<Upload>, Vec
     let mut uploads = Vec::with_capacity(pending.files.len());
     for upload in pending.files {
         let id = upload.remote.id;
-        let updated_at = upload.remote.updation_time;
         let view = files::interpret(
             &upload.remote,
             &upload.key,
@@ -218,12 +172,7 @@ async fn load(session: &Session, album: &Collection) -> Result<(Vec<Upload>, Vec
             Ok((label, FileView::new(file, &[album.id], photo_time)?))
         });
         match view {
-            Ok((label, view)) => uploads.push(Upload {
-                id,
-                updated_at,
-                label,
-                view,
-            }),
+            Ok((label, view)) => uploads.push(Upload { id, label, view }),
             Err(error) => {
                 eprintln!("file {id}: {error:#}");
                 unreadable.push(id);
@@ -239,7 +188,11 @@ async fn load(session: &Session, album: &Collection) -> Result<(Vec<Upload>, Vec
             } else {
                 "uploads"
             },
-            ids(&unreadable).join(" ")
+            unreadable
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(" ")
         );
     }
     Ok((uploads, unreadable))
