@@ -1,6 +1,6 @@
 use crate::error::MlResult;
-use crate::onnx::{
-    ExecutionMode, GpuOptions, OnnxSession, ProviderUsage, SessionHandle, SessionRunResult,
+use crate::inference::{
+    DefaultSession, ExecutionMode, GpuOptions, InferenceSession, ProviderUsage, SessionRunResult,
 };
 
 #[derive(Clone, Copy)]
@@ -11,7 +11,7 @@ pub(super) enum OcrModel {
 }
 
 pub(super) struct OcrSession {
-    session: OnnxSession,
+    session: InferenceSession,
 }
 
 impl OcrSession {
@@ -32,7 +32,7 @@ impl OcrSession {
             ExecutionMode::GpuPreferred
         };
         Self {
-            session: OnnxSession::new(model_path, namespace, execution)
+            session: InferenceSession::new(model_path, namespace, execution)
                 .with_gpu_options(options)
                 .with_unvalidated_acceleration(),
         }
@@ -48,7 +48,7 @@ impl OcrSession {
 
     pub(super) fn run<T>(
         &mut self,
-        operation: impl FnMut(&mut SessionHandle) -> SessionRunResult<T>,
+        operation: impl FnMut(&mut DefaultSession) -> SessionRunResult<T>,
     ) -> MlResult<(T, ProviderUsage)> {
         self.session.run(operation)
     }

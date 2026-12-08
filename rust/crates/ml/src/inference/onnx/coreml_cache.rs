@@ -51,24 +51,25 @@ pub(super) fn remove(model_path: &str) {
     }
 }
 
+#[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(super) fn finalize(cache_dir: &Path, model_path: &str) {
     match trim_weights(cache_dir) {
         Ok(0) => {}
         Ok(reclaimed) => log::info!(
             "primed CoreML cache for '{}': trimmed {} MiB of generated package weights",
-            super::model_file_label(model_path),
+            crate::inference::model_file_label(model_path),
             reclaimed / (1024 * 1024)
         ),
         Err(error) => log::warn!(
             "failed to trim CoreML cache weights for '{}': {error}",
-            super::model_file_label(model_path)
+            crate::inference::model_file_label(model_path)
         ),
     }
 
     if let Err(error) = mark_complete(cache_dir) {
         log::warn!(
             "failed to mark CoreML cache complete for '{}': {error}",
-            super::model_file_label(model_path)
+            crate::inference::model_file_label(model_path)
         );
     }
 }
