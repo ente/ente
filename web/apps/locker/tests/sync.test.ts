@@ -1,3 +1,4 @@
+import log from "ente-base/log";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
     getLockerCacheSnapshot,
@@ -373,4 +374,56 @@ test("failed file pagination does not persist a partial diff or advance its curs
     expect(db.saveCollectionSinceTime).not.toHaveBeenCalled();
     expect(db.saveTrashSinceTime).not.toHaveBeenCalled();
     expect(getLockerCacheSnapshot()).toEqual(existing);
+});
+
+test("deleted collection tombstones skip key opening and local payload encryption", async () => {
+    vi.mocked(db.loadLockerSnapshotFromDB).mockResolvedValue({
+        collections: new Map(),
+        files: [],
+        trashFiles: [],
+        collectionsSinceTime: 0,
+        collectionSinceTimeByID: new Map(),
+        trashSinceTime: 0,
+        hasPersistedState: false,
+    });
+    openCollectionKey.mockRejectedValue(new Error("Missing share key"));
+    fetchMock
+        .mockResolvedValueOnce(
+            response({
+                collections: [
+                    {
+                        id: 9,
+                        owner: { id: 2, email: "owner@example.com" },
+                        encryptedKey: "",
+                        type: "folder",
+                        updationTime: 25,
+                        isDeleted: true,
+                    },
+                ],
+            }),
+        )
+        .mockResolvedValueOnce(response({ diff: [], hasMore: false }));
+
+    await syncLockerState();
+
+    expect(openCollectionKey).not.toHaveBeenCalled();
+    expect(log.error).not.toHaveBeenCalled();
+    expect(db.saveCollectionRecords).toHaveBeenCalledExactlyOnceWith([
+        {
+            id: 9,
+            ownerID: 2,
+            encryptedKey: "",
+            keyDecryptionNonce: undefined,
+            encryptedName: undefined,
+            nameDecryptionNonce: undefined,
+            type: "folder",
+            isDeleted: true,
+            updationTime: 25,
+        },
+    ]);
+    expect(db.deleteFileRecordsForCollection).toHaveBeenCalledExactlyOnceWith(
+        9,
+    );
+    expect(db.deleteCollectionSinceTime).toHaveBeenCalledExactlyOnceWith(9);
+    expect(db.saveCollectionsSinceTime).toHaveBeenCalledExactlyOnceWith(25);
 });
