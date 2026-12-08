@@ -68,6 +68,7 @@ class FileUploader {
   final UploadLocksDB _uploadLocks;
   final Future<MediaUploadData> Function(EnteFile) _getUploadData;
   final bool Function(int) _allowUpload;
+  final String Function() _getTempDirectory;
   late final UploadArtifactLifecycle _uploadArtifactLifecycle =
       UploadArtifactLifecycle(_uploadLocks, FilesDB.instance);
   late final ExistingUploadResolver _existingUploadResolver =
@@ -90,7 +91,8 @@ class FileUploader {
   FileUploader._privateConstructor()
     : _uploadLocks = UploadLocksDB.instance,
       _getUploadData = getUploadDataFromEnteFile,
-      _allowUpload = CollectionsService.instance.allowUpload;
+      _allowUpload = CollectionsService.instance.allowUpload,
+      _getTempDirectory = Configuration.instance.getTempDirectory;
 
   @visibleForTesting
   FileUploader.forTesting({
@@ -98,20 +100,20 @@ class FileUploader {
     ProcessType processType = ProcessType.foreground,
     Future<MediaUploadData> Function(EnteFile)? getUploadData,
     bool Function(int)? allowUpload,
+    String Function()? getTempDirectory,
+    MultiPartUploader? multiPartUploader,
   }) : _uploadLocks = uploadLocks,
        _getUploadData = getUploadData ?? getUploadDataFromEnteFile,
-       _allowUpload = allowUpload ?? CollectionsService.instance.allowUpload {
+       _allowUpload = allowUpload ?? CollectionsService.instance.allowUpload,
+       _getTempDirectory =
+           getTempDirectory ?? Configuration.instance.getTempDirectory {
     _processType = processType;
+    if (multiPartUploader != null) {
+      _multiPartUploader = multiPartUploader;
+    }
   }
 
   static FileUploader instance = FileUploader._privateConstructor();
-
-  @visibleForTesting
-  Future<EnteFile> tryToUploadForTesting(
-    EnteFile file,
-    int collectionID, {
-    bool forcedUpload = true,
-  }) => _tryToUpload(file, collectionID, forcedUpload);
 
   Future<void> init(SharedPreferences preferences, bool isBackground) async {
     _prefs = preferences;
@@ -155,7 +157,7 @@ class FileUploader {
     );
     _multiPartUploader = MultiPartUploader(
       _dio,
-      UploadLocksDB.instance,
+      _uploadLocks,
       flagService,
       _gateway,
     );
@@ -483,7 +485,7 @@ class FileUploader {
             );
         final sourceLength = await mediaUploadData.sourceFile.length();
         hasExistingMultiPart = existingMultipartEncFileName != null;
-        final tempDirectory = Configuration.instance.getTempDirectory();
+        final tempDirectory = _getTempDirectory();
         final String uniqueID =
             '${const Uuid().v4().toString()}_${file.generatedID}';
 
@@ -854,8 +856,10 @@ class FileUploader {
         if ((isMultipartUpload || hasExistingMultiPart) &&
             shouldDiscardMultipartUpload(e, duringCommit: isCommitting)) {
           await _uploadLocks.deleteMultipartTrack(lockKey);
+          hasExistingMultiPart = false;
+          isMultipartUpload = false;
           if (encryptedFilePath != null) {
-            await deleteFileSystemEntityIfPresent(File(encryptedFilePath));
+            await _deleteArtifact(File(encryptedFilePath));
           }
         }
         rethrow;
@@ -867,11 +871,23 @@ class FileUploader {
           file,
           encryptedFilePath,
           encryptedThumbnailPath,
-          isMultiPartUpload: isMultipartUpload,
+          isMultiPartUpload: isMultipartUpload || hasExistingMultiPart,
         );
       }
     } finally {
-      await _uploadLocks.releaseLock(lockKey, _processType.toString());
+      try {
+        await _uploadLocks.releaseLock(lockKey, _processType.toString());
+      } catch (e, s) {
+        _logger.warning("Failed to release upload lock for ${file.tag}", e, s);
+      }
+    }
+  }
+
+  Future<void> _deleteArtifact(FileSystemEntity entity) async {
+    try {
+      await deleteFileSystemEntityIfPresent(entity);
+    } catch (e, s) {
+      _logger.warning("Failed to delete upload artifact ${entity.path}", e, s);
     }
   }
 
@@ -899,7 +915,7 @@ class FileUploader {
                     uploadCompleted ||
                     uploadHardFailure);
       if (shouldDeleteSource) {
-        await deleteFileSystemEntityIfPresent(mediaUploadData.sourceFile);
+        await _deleteArtifact(mediaUploadData.sourceFile);
       }
     }
     if (encryptedFilePath != null) {
@@ -910,11 +926,11 @@ class FileUploader {
           );
         }
       } else {
-        await deleteFileSystemEntityIfPresent(File(encryptedFilePath));
+        await _deleteArtifact(File(encryptedFilePath));
       }
     }
     if (encryptedThumbnailPath != null) {
-      await deleteFileSystemEntityIfPresent(File(encryptedThumbnailPath));
+      await _deleteArtifact(File(encryptedThumbnailPath));
     }
   }
 

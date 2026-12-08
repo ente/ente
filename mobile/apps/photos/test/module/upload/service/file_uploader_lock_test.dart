@@ -1,120 +1,81 @@
 import "dart:io";
 
-import "package:flutter_secure_storage/flutter_secure_storage.dart";
+import "package:ente_crypto/ente_crypto.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:logging/logging.dart";
 import "package:path/path.dart" as p;
-import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
-import "package:photos/core/configuration.dart";
 import "package:photos/core/errors.dart";
 import "package:photos/db/upload_locks_db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/module/upload/model/media_upload_data.dart";
 import "package:photos/module/upload/service/file_uploader.dart";
-import "package:shared_preferences/shared_preferences.dart";
+import "package:photos/module/upload/service/multipart.dart";
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  late Directory directory;
-  late PathProviderPlatform previousPathProvider;
-  late _TestUploadLocksDB locksDB;
-
-  setUpAll(() async {
-    directory = await Directory.systemTemp.createTemp("file_uploader_lock_");
-    previousPathProvider = PathProviderPlatform.instance;
-    PathProviderPlatform.instance = _TestPaths(directory.path);
-    FlutterSecureStorage.setMockInitialValues({});
-    SharedPreferences.setMockInitialValues({});
-    await Configuration.instance.init(await SharedPreferences.getInstance());
-    locksDB = _TestUploadLocksDB(UploadLocksDB.instance);
-  });
+  late Directory tempDir;
+  late _InMemoryUploadLocksDB locksDB;
+  late _FakeMultiPartUploader multiPartUploader;
 
   setUp(() async {
-    locksDB.reset();
-    await UploadLocksDB.instance.clearTable();
+    tempDir = await Directory.systemTemp.createTemp("file_uploader_lock_");
+    locksDB = _InMemoryUploadLocksDB();
+    multiPartUploader = _FakeMultiPartUploader();
   });
 
-  tearDownAll(() async {
-    PathProviderPlatform.instance = previousPathProvider;
-    await (await UploadLocksDB.instance.database).close();
-    if (await directory.exists()) {
-      await directory.delete(recursive: true);
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
     }
   });
 
   test("releases lock when sourceFile vanishes before length()", () async {
-    final missingFile = File(p.join(directory.path, "missing_source.jpg"));
+    final missingFile = File(p.join(tempDir.path, "missing_source.jpg"));
     final uploader = _uploader(
       locksDB,
+      tempDir,
+      multiPartUploader: multiPartUploader,
       getUploadData: (_) async => _mediaData(missingFile),
     );
     final file = _enteFile("local-missing-source");
 
     await expectLater(
-      uploader.tryToUploadForTesting(file, 1),
+      uploader.forceUpload(file, 1),
       throwsA(isA<PathNotFoundException>()),
     );
 
-    expect(await _isStillLocked("local-missing-source"), isFalse);
+    expect(locksDB.isCurrentlyLocked("local-missing-source"), isFalse);
   });
 
   test("releases lock when getEncryptedFileName throws", () async {
-    final sourceFile = File(p.join(directory.path, "source_ok.jpg"))
+    final sourceFile = File(p.join(tempDir.path, "source_ok.jpg"))
       ..writeAsStringSync("ok");
     locksDB.throwOnGetEncryptedFileName = true;
     final uploader = _uploader(
       locksDB,
+      tempDir,
+      multiPartUploader: multiPartUploader,
       getUploadData: (_) async => _mediaData(sourceFile),
     );
     final file = _enteFile("local-encrypted-name-error");
 
-    await expectLater(
-      uploader.tryToUploadForTesting(file, 1),
-      throwsStateError,
-    );
+    await expectLater(uploader.forceUpload(file, 1), throwsStateError);
 
-    expect(await _isStillLocked("local-encrypted-name-error"), isFalse);
-  });
-
-  test("releases lock even when _onUploadDone cleanup fails", () async {
-    final sourceFile = File(p.join(directory.path, "cleanup_fail_source.jpg"))
-      ..writeAsStringSync("ok");
-    final tempDir = Configuration.instance.getTempDirectory();
-    const blockingDirName = "non_empty_encrypted_dir";
-    final blockingDir = Directory(p.join(tempDir, blockingDirName))
-      ..createSync(recursive: true);
-    File(p.join(blockingDir.path, "child.bin")).writeAsStringSync("keep");
-
-    locksDB.encryptedFileName = blockingDirName;
-    final uploader = _uploader(
-      locksDB,
-      getUploadData: (_) async => _mediaData(sourceFile),
-    );
-    final file = _enteFile("local-cleanup-fail");
-
-    await expectLater(
-      uploader.tryToUploadForTesting(file, 1),
-      throwsA(isA<FileSystemException>()),
-    );
-
-    expect(await _isStillLocked("local-cleanup-fail"), isFalse);
+    expect(locksDB.isCurrentlyLocked("local-encrypted-name-error"), isFalse);
   });
 
   test("releases lock when getUploadData throws", () async {
     final uploader = _uploader(
       locksDB,
+      tempDir,
+      multiPartUploader: multiPartUploader,
       getUploadData: (_) => Future<MediaUploadData>.error(StateError("prep")),
     );
     final file = _enteFile("local-prep-error");
 
-    await expectLater(
-      uploader.tryToUploadForTesting(file, 1),
-      throwsStateError,
-    );
+    await expectLater(uploader.forceUpload(file, 1), throwsStateError);
 
-    expect(await _isStillLocked("local-prep-error"), isFalse);
+    expect(locksDB.isCurrentlyLocked("local-prep-error"), isFalse);
   });
 
   test(
@@ -128,6 +89,8 @@ void main() {
 
       final uploader = _uploader(
         locksDB,
+        tempDir,
+        multiPartUploader: multiPartUploader,
         getUploadData: (_) => Future<MediaUploadData>.error(
           InvalidFileError("invalid", InvalidReason.tooLargeFile),
         ),
@@ -135,7 +98,7 @@ void main() {
       final file = _enteFile("local-prep-invalid")..uploadedFileID = 123;
 
       await expectLater(
-        uploader.tryToUploadForTesting(file, 1),
+        uploader.forceUpload(file, 1),
         throwsA(isA<InvalidFileError>()),
       );
 
@@ -147,34 +110,87 @@ void main() {
         logs.where((msg) => msg.contains("File upload failed for")),
         isEmpty,
       );
-      expect(await _isStillLocked("local-prep-invalid"), isFalse);
+      expect(locksDB.isCurrentlyLocked("local-prep-invalid"), isFalse);
+    },
+  );
+
+  test(
+    "preserves primary error when artifact cleanup and lock release fail",
+    () async {
+      final sourceFile = File(p.join(tempDir.path, "cleanup_fail_source.jpg"))
+        ..writeAsStringSync("ok");
+      const blockingDirName = "non_empty_encrypted_dir";
+      final blockingDir = Directory(p.join(tempDir.path, blockingDirName))
+        ..createSync(recursive: true);
+      File(p.join(blockingDir.path, "child.bin")).writeAsStringSync("keep");
+
+      final primaryError = MultiPartError("corrupt multipart");
+      locksDB.encryptedFileName = blockingDirName;
+      locksDB.throwOnReleaseLock = true;
+      multiPartUploader.getEncryptionResultError = primaryError;
+
+      final uploader = _uploader(
+        locksDB,
+        tempDir,
+        multiPartUploader: multiPartUploader,
+        getUploadData: (_) async => _mediaData(sourceFile),
+      );
+      final file = _enteFile("local-cleanup-fail");
+
+      await expectLater(
+        uploader.forceUpload(file, 1),
+        throwsA(same(primaryError)),
+      );
+
+      expect(locksDB.deletedMultipartTracks, ["local-cleanup-fail"]);
+      expect(locksDB.releaseAttempts, 1);
+    },
+  );
+
+  test(
+    "preserves resumed multipart encrypted file on transient error and releases lock",
+    () async {
+      final sourceFile = File(p.join(tempDir.path, "resume_source.jpg"))
+        ..writeAsStringSync("ok");
+      const encFileName = "upload_file_existing.encrypted";
+      final encFile = File(p.join(tempDir.path, encFileName))
+        ..writeAsStringSync("ciphertext");
+
+      final transientError = StateError("transient");
+      locksDB.encryptedFileName = encFileName;
+      multiPartUploader.getEncryptionResultError = transientError;
+
+      final uploader = _uploader(
+        locksDB,
+        tempDir,
+        multiPartUploader: multiPartUploader,
+        getUploadData: (_) async => _mediaData(sourceFile),
+      );
+      final file = _enteFile("local-resume-transient");
+
+      await expectLater(
+        uploader.forceUpload(file, 1),
+        throwsA(same(transientError)),
+      );
+
+      expect(encFile.existsSync(), isTrue);
+      expect(locksDB.deletedMultipartTracks, isEmpty);
+      expect(locksDB.isCurrentlyLocked("local-resume-transient"), isFalse);
     },
   );
 }
 
-Future<bool> _isStillLocked(String localID) async {
-  final owner = ProcessType.foreground.toString();
-  if (await UploadLocksDB.instance.isLocked(localID, owner)) {
-    return true;
-  }
-  final reacquired = await UploadLocksDB.instance.tryAcquireLock(
-    localID,
-    owner,
-    DateTime.now().microsecondsSinceEpoch,
-  );
-  if (reacquired) {
-    await UploadLocksDB.instance.releaseLock(localID, owner);
-  }
-  return !reacquired;
-}
-
 FileUploader _uploader(
-  UploadLocksDB uploadLocks, {
+  UploadLocksDB uploadLocks,
+  Directory tempDir, {
+  required MultiPartUploader multiPartUploader,
   required Future<MediaUploadData> Function(EnteFile) getUploadData,
 }) => FileUploader.forTesting(
   uploadLocks: uploadLocks,
   getUploadData: getUploadData,
   allowUpload: (_) => true,
+  getTempDirectory: () => "${tempDir.path}/",
+  multiPartUploader: multiPartUploader,
 );
 
 EnteFile _enteFile(String localID) => EnteFile()
@@ -191,28 +207,54 @@ MediaUploadData _mediaData(File sourceFile) => MediaUploadData(
   derivedMetadata: const DerivedMediaMetadata(),
 );
 
-class _TestUploadLocksDB extends Fake implements UploadLocksDB {
-  _TestUploadLocksDB(this._real);
+class _FakeMultiPartUploader extends Fake implements MultiPartUploader {
+  Object? getEncryptionResultError;
 
-  final UploadLocksDB _real;
+  @override
+  Future<FileEncryptResult> getEncryptionResult(
+    String localId,
+    String fileHash,
+    int collectionID,
+    String encFileName,
+  ) {
+    if (getEncryptionResultError != null) {
+      return Future<FileEncryptResult>.error(getEncryptionResultError!);
+    }
+    throw UnimplementedError();
+  }
+}
+
+class _InMemoryUploadLocksDB extends Fake implements UploadLocksDB {
+  final Map<String, String> _locks = {};
+  final List<String> deletedMultipartTracks = [];
+  int releaseAttempts = 0;
   bool throwOnGetEncryptedFileName = false;
+  bool throwOnReleaseLock = false;
   String? encryptedFileName;
 
-  void reset() {
-    throwOnGetEncryptedFileName = false;
-    encryptedFileName = null;
+  bool isCurrentlyLocked(String id) => _locks.containsKey(id);
+
+  @override
+  Future<bool> tryAcquireLock(String id, String owner, int time) async {
+    if (_locks.containsKey(id)) {
+      return false;
+    }
+    _locks[id] = owner;
+    return true;
   }
 
   @override
-  Future<bool> tryAcquireLock(String id, String owner, int time) =>
-      _real.tryAcquireLock(id, owner, time);
+  Future<int> releaseLock(String id, String owner) async {
+    releaseAttempts++;
+    if (throwOnReleaseLock) {
+      throw StateError("release failure");
+    }
+    return _locks.remove(id) == owner ? 1 : 0;
+  }
 
   @override
-  Future<int> releaseLock(String id, String owner) =>
-      _real.releaseLock(id, owner);
-
-  @override
-  Future<String> getLockData(String id) => _real.getLockData(id);
+  Future<String> getLockData(String id) async =>
+      _locks[id] ?? "No lock for $id";
 
   @override
   Future<String?> getEncryptedFileName(
@@ -225,19 +267,9 @@ class _TestUploadLocksDB extends Fake implements UploadLocksDB {
     }
     return encryptedFileName;
   }
-}
-
-class _TestPaths extends PathProviderPlatform {
-  _TestPaths(this.path);
-
-  final String path;
 
   @override
-  Future<String?> getApplicationDocumentsPath() async => path;
-
-  @override
-  Future<String?> getApplicationSupportPath() async => path;
-
-  @override
-  Future<String?> getTemporaryPath() async => path;
+  Future<void> deleteMultipartTrack(String localId) async {
+    deletedMultipartTracks.add(localId);
+  }
 }
