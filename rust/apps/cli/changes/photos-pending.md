@@ -1,1 +1,1 @@
-- Review uploads waiting for approval in an album with `photos pending list`, `approve` and `reject`, using the same Rust logic as the web app.
+- Review pending album uploads with `photos pending list`, `approve` and `reject`.
