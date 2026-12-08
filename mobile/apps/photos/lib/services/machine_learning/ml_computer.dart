@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import "package:logging/logging.dart";
 import "package:photos/core/errors.dart";
 import "package:photos/service_locator.dart" show isLocalGalleryMode;
@@ -7,23 +5,14 @@ import "package:photos/services/machine_learning/ml_exceptions.dart";
 import "package:photos/services/machine_learning/ml_model_download_service.dart";
 import "package:photos/services/machine_learning/webgpu_execution_policy.dart";
 import "package:photos/src/rust/api/ml_indexing_api.dart" as rust_ml;
-import "package:photos/utils/isolate/isolate_operations.dart";
-import "package:photos/utils/isolate/super_isolate.dart";
 import "package:photos/utils/network_util.dart";
+import "package:synchronized/synchronized.dart";
 
-@pragma('vm:entry-point')
-class MLComputer extends SuperIsolate {
-  @override
-  Logger get logger => _logger;
+class MLComputer {
   final _logger = Logger('MLComputer');
+  final _clipTextLock = Lock();
 
   Future<void>? _clipTextWarmupFuture;
-
-  @override
-  String get isolateName => "MLComputerIsolate";
-
-  @override
-  bool get shouldAutomaticDispose => false;
 
   MLComputer._privateConstructor();
   static final MLComputer instance = MLComputer._privateConstructor();
@@ -44,19 +33,9 @@ class MLComputer extends SuperIsolate {
         );
       }
       final enableWebGpu = await webGpuExecutionPolicy.isEligible();
-      final isolateResult = await runInIsolate(IsolateOperation.runClipText, {
-        "text": query,
-        "assetsDir": assetsDir,
-        "enableWebGpu": enableWebGpu,
-      });
-      if (isolateResult is RustCorruptModelException) {
-        throw isolateResult;
-      }
-      if (isolateResult is ModelDownloadNetworkException) {
-        throw isolateResult;
-      }
-      final textEmbedding = isolateResult as List<double>;
-      return textEmbedding;
+      return await _clipTextLock.synchronized(
+        () => _encodeClipText(query, assetsDir, enableWebGpu),
+      );
     } on WiFiUnavailableError catch (e, s) {
       _logger.warning(
         "Could not run clip text because model is unavailable",
@@ -68,8 +47,26 @@ class MLComputer extends SuperIsolate {
       _logger.severe("Rust ML reported a corrupt model at ${e.modelPath}");
       rethrow;
     } catch (e, s) {
-      _logger.severe("Could not run clip text in isolate", e, s);
+      _logger.severe("Could not run clip text", e, s);
       rethrow;
+    }
+  }
+
+  Future<List<double>> _encodeClipText(
+    String text,
+    String assetsDir,
+    bool enableWebGpu,
+  ) async {
+    await rust_ml.setMlExecutionConfig(enableWebgpu: enableWebGpu);
+    try {
+      final result = await rust_ml.runClipTextRust(
+        req: rust_ml.RunClipTextRequest(text: text, assetsDir: assetsDir),
+      );
+      return List<double>.from(result.embedding, growable: false);
+    } on rust_ml.RustMlError_CorruptModel catch (e) {
+      throw RustCorruptModelException(e.message);
+    } on rust_ml.RustMlError_ModelDownloadNetwork catch (e) {
+      throw ModelDownloadNetworkException(e.message);
     }
   }
 

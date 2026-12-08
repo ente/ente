@@ -41,9 +41,8 @@ extension SuperString on String {
 }
 
 extension SuperLogRecord on LogRecord {
-  String toPrettyString([String? extraLines, bool inIsolate = false]) {
-    final header =
-        "[$loggerName${inIsolate ? " (in isolate)" : ""}] [$level] [$time]";
+  String toPrettyString([String? extraLines]) {
+    final header = "[$loggerName] [$level] [$time]";
 
     var msg = "$header $message";
 
@@ -436,12 +435,7 @@ class SuperLogging {
     saveLogString(str, rec.error, rec: rec);
   }
 
-  static void saveLogString(
-    String str,
-    Object? error, {
-    LogRecord? rec,
-    StackTrace? stackTrace,
-  }) {
+  static void saveLogString(String str, Object? error, {LogRecord? rec}) {
     if (fileIsEnabled) {
       fileQueueEntries.add(str + '\n');
       if (fileQueueEntries.length == 1) {
@@ -450,11 +444,7 @@ class SuperLogging {
     }
 
     if (sentryIsEnabled && error != null) {
-      _sendErrorToSentry(
-        error,
-        rec?.stackTrace ?? stackTrace,
-        rec: rec,
-      ).ignore();
+      _sendErrorToSentry(error, rec?.stackTrace, rec: rec).ignore();
     }
   }
 
