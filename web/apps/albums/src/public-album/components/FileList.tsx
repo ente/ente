@@ -5,6 +5,8 @@ import {
     handleSelectCreator,
     handleSelectCreatorMulti,
 } from "@/public-album/utils/photo-frame";
+import { Shield01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import AlbumOutlinedIcon from "@mui/icons-material/AlbumOutlined";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import PlayCircleOutlineOutlinedIcon from "@mui/icons-material/PlayCircleOutlineOutlined";
@@ -1262,7 +1264,7 @@ const FileThumbnail: React.FC<FileThumbnailProps> = ({
             onMouseEnter={handleHover}
             disabled={!imageURL}
             $disableBottomMargin={!!isMasonry}
-            style={{ ...style, opacity: pending ? 0.4 : undefined }}
+            style={style}
             {...(enableSelect && longPressHandlers)}
         >
             {enableSelect && (
@@ -1289,6 +1291,22 @@ const FileThumbnail: React.FC<FileThumbnailProps> = ({
                 file.metadata.fileType == FileType.video && (
                     <VideoDurationOverlay duration={fileDurationString(file)} />
                 )
+            )}
+            {pending && (
+                <PendingOverlay>
+                    <HugeiconsIcon
+                        icon={Shield01Icon}
+                        size={22}
+                        strokeWidth={1.8}
+                    />
+                    <Typography
+                        variant="mini"
+                        className="pending-label"
+                        sx={{ color: "inherit" }}
+                    >
+                        {t("awaiting_approval")}
+                    </Typography>
+                </PendingOverlay>
             )}
             {selected && <SelectedOverlay />}
 
@@ -1332,6 +1350,10 @@ const FileThumbnail_ = styled("div")<{
 
             .preview-card-hover-overlay {
                 opacity: 1;
+            }
+
+            .pending-label {
+                display: block;
             }
         }
     }
@@ -1441,6 +1463,23 @@ const FileTypeIndicatorOverlay = styled(Overlay)`
         rgba(0 0 0 / 0.05) 30%,
         transparent 50%
     );
+`;
+
+const PendingOverlay = styled(Overlay)`
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px;
+    text-align: center;
+    color: white;
+    background: rgba(0 0 0 / 0.5);
+    pointer-events: none;
+
+    .pending-label {
+        display: none;
+    }
 `;
 
 const InSelectRangeOverlay = styled(Overlay)(

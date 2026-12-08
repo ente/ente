@@ -35,7 +35,6 @@ import type { PublicAlbumSingleFileViewerProps } from "@/public-album/viewer/com
 import type { PublicFeedItemClickInfo } from "@/public-album/viewer/components/PublicFeedSidebar";
 import { LazyPublicFeedSidebar } from "@/public-album/viewer/lib/lazy";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
-import AccessTimeOutlinedIcon from "@mui/icons-material/AccessTimeOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import {
     Box,
@@ -749,8 +748,7 @@ export default function PublicAlbumPage() {
                 ? mobileMasonryFileListHeaderHeight(viewportWidth)
                 : fileListHeaderHeightMobile
             : fileListHeaderHeight) +
-        (hasSummaryDescription ? descriptionHeight : 0) +
-        (pendingFiles.length > 0 ? 56 : 0);
+        (hasSummaryDescription ? descriptionHeight : 0);
 
     const fileListHeader = useMemo<FileListHeaderOrFooter | undefined>(
         () =>
@@ -770,7 +768,6 @@ export default function PublicAlbumPage() {
                                   addPhotosDisabled: isUploadInProgress,
                                   hasSelection,
                                   showMobileMasonryCover,
-                                  pendingCount: pendingFiles.length,
                               }}
                               onDescriptionHeightChange={setDescriptionHeight}
                           />
@@ -789,7 +786,6 @@ export default function PublicAlbumPage() {
             isUploadInProgress,
             hasSelection,
             showMobileMasonryCover,
-            pendingFiles.length,
             fileListHeaderHeightForViewport,
         ],
     );
@@ -1270,7 +1266,6 @@ interface FileListHeaderProps {
     addPhotosDisabled: boolean;
     hasSelection: boolean;
     showMobileMasonryCover: boolean;
-    pendingCount: number;
     onDescriptionHeightChange?: (height: number) => void;
 }
 
@@ -1288,7 +1283,6 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
     addPhotosDisabled,
     hasSelection,
     showMobileMasonryCover,
-    pendingCount,
     onDescriptionHeightChange,
 }) => {
     const [showCopiedMessage, setShowCopiedMessage] = useState(false);
@@ -1448,26 +1442,6 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
                         {actions}
                     </SpacedRow>
                 </GalleryItemsHeaderAdapter>
-            )}
-            {pendingCount > 0 && (
-                <Box
-                    sx={{
-                        mx: showMobileMasonryCover ? 3 : 0,
-                        mt: 1,
-                        px: 1.5,
-                        py: 1.5,
-                        bgcolor: "background.paper",
-                        borderRadius: 1,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 1,
-                    }}
-                >
-                    <AccessTimeOutlinedIcon sx={{ fontSize: 18 }} />
-                    <Typography variant="small">
-                        {t("pending_uploads_count", { count: pendingCount })}
-                    </Typography>
-                </Box>
             )}
             {showCopiedMessage && (
                 <LazyNotification
