@@ -85,7 +85,11 @@ Tap an uploaded image to open it directly in the Locker mobile app. Pinch or dou
 
 ![Uploaded image open in the Ente Locker mobile viewer](https://docs-assets.ente.com/screenshots/locker-image-viewer-v1013.png){width=560px}
 
-If an image cannot be displayed, use the option to open it in another app. PDFs and other document types open in a compatible app on your device.
+If an image cannot be displayed, use the option to open it in another app.
+
+From Locker 1.0.14, PDFs open directly in the Locker mobile app on iOS and Android. Other document types open in a compatible app on your device.
+
+![Sample PDF open in the Ente Locker mobile PDF viewer](https://docs-assets.ente.com/screenshots/locker-pdf-viewer-v1014.png){width=560px}
 
 Files are decrypted on your device for viewing and remain encrypted in storage.
 
