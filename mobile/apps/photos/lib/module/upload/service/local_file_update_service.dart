@@ -3,12 +3,16 @@ import 'dart:async';
 import 'package:logging/logging.dart';
 import "package:photos/core/configuration.dart";
 import 'package:photos/core/errors.dart';
+import 'package:photos/core/event_bus.dart';
 import 'package:photos/db/file_updation_db.dart';
 import 'package:photos/db/files_db.dart';
+import 'package:photos/events/files_updated_event.dart';
+import 'package:photos/events/local_photos_updated_event.dart';
 import 'package:photos/models/file/file.dart';
 import 'package:photos/models/file/file_type.dart';
 import 'package:photos/module/download/file.dart';
 import "package:photos/module/upload/upload_data.dart";
+import 'package:photos/utils/device_storage_error.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LocalFileUpdateService {
@@ -50,7 +54,11 @@ class LocalFileUpdateService {
       await _markFilesWhichAreActuallyUpdated();
       _cleanUpOlderMigration().ignore();
     } catch (e, s) {
-      _logger.severe('failed to perform migration', e, s);
+      if (isDeviceStorageFullError(e)) {
+        _logger.warning('Device storage is full during migration', e);
+      } else {
+        _logger.severe('failed to perform migration', e, s);
+      }
     } finally {
       _existingMigration?.complete();
       _existingMigration = null;
@@ -139,6 +147,7 @@ class LocalFileUpdateService {
         processedIDs.add(file.localID!);
         continue;
       }
+      final localID = file.localID!;
       try {
         final contentHash = await getFileContentIdentity(file);
         if (file.hash != null && file.hash == contentHash) {
@@ -150,7 +159,7 @@ class LocalFileUpdateService {
           await clearCache(file);
           await FilesDB.instance.markFilesForReUpload(
             userID,
-            file.localID!,
+            localID,
             file.title,
             file.location,
             file.creationTime!,
@@ -158,7 +167,7 @@ class LocalFileUpdateService {
             file.fileType,
           );
         }
-        processedIDs.add(file.localID!);
+        processedIDs.add(localID);
       } on InvalidFileError catch (e) {
         if (e.reason == InvalidReason.livePhotoToImageTypeChanged ||
             e.reason == InvalidReason.imageToLivePhotoTypeChanged) {
@@ -170,7 +179,7 @@ class LocalFileUpdateService {
           }
           await FilesDB.instance.markFilesForReUpload(
             userID,
-            file.localID!,
+            localID,
             file.title,
             file.location,
             file.creationTime!,
@@ -178,11 +187,32 @@ class LocalFileUpdateService {
             fileType,
           );
           _logger.info('fileType changed for ${file.tag} to ${e.reason} for ');
+        } else if (e.reason == InvalidReason.assetTrashed) {
+          _logger.info(
+            "Skipping hash check for trashed device file ${file.tag}",
+          );
+          final uploadedFileID = file.uploadedFileID;
+          if (uploadedFileID != null) {
+            await FilesDB.instance.clearLocalIDsForUploadedFileIDs([
+              uploadedFileID,
+            ]);
+            final updatedFile = file.copyWith()..localID = null;
+            Bus.instance.fire(
+              LocalPhotosUpdatedEvent(
+                [updatedFile],
+                type: EventType.deletedFromDevice,
+                source: "assetTrashed",
+              ),
+            );
+          }
         } else {
           _logger.severe("failed to check hash: invalid file ${file.tag}", e);
         }
-        processedIDs.add(file.localID!);
+        processedIDs.add(localID);
       } catch (e, s) {
+        if (isDeviceStorageFullError(e)) {
+          rethrow;
+        }
         _logger.severe("Failed to check hash", e, s);
       }
     }

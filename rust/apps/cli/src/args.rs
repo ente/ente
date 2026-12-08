@@ -363,6 +363,7 @@ Quote queries containing spaces.
 A code in Trash must be restored in Ente Auth first.
 JSON fields: id, name, issuer, accountName, type, otp, validUntil (UTC).
 HOTP values are not supported yet.
+TOTP accounts can use a single-character Base32 secret.
 Codes use your computer's clock. Make sure its date and time are correct.
 
 Examples:
@@ -506,6 +507,18 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         album: Option<String>,
         #[command(subcommand)]
         command: SimilarCommand,
+    },
+    #[command(about = "Export the machine learning data of your photos")]
+    Ml {
+        #[arg(
+            long,
+            global = true,
+            value_name = "ALBUM",
+            help = "Limit to an album ID or exact name"
+        )]
+        album: Option<String>,
+        #[command(subcommand)]
+        command: MlCommand,
     },
     #[command(about = "Summarize a year of your photos, as Ente Rewind does")]
     #[command(after_long_help = REWIND_HELP)]
@@ -928,13 +941,12 @@ pub enum DiscoverCommand {
 const SIMILAR_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
 Groups photos that look alike, as Similar images in the Ente Photos app does.
 Uses the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
-Covers your own photos, not videos, and leaves out any photo that is in a hidden album, as the app does; --album with a hidden album lists nothing.
+Covers your own photos, not videos, and leaves out any photo that is in a hidden album, as the app does.
 Near-identical copies are grouped first, whoever is in them. Then each remaining photo, newest first, is grouped with the photos
 within --threshold of it that show the same people. Each photo is compared with its 100 closest matches among the photos covered.
 A group's distance is the largest distance from the photo it was formed around, and its tier comes from that distance:
 close up to 0.001, similar up to 0.02, related above that.
-Files in a group are listed favorites first, then largest first. With --album, your Favorites and hidden albums are refreshed too; --offline uses the last online run.
-Stops if the details of one of your albums cannot be read, because that album could be hidden.
+Files in a group are listed favorites first, then largest first.
 Requires machine learning to be on for your account in the Ente Photos app;
 when it is off, the people and machine learning data synced to this device are removed.
 Files whose machine learning data could not be downloaded make the list incomplete; later runs try them again.
@@ -943,25 +955,31 @@ Each file has id, name, createdAt (strings); sizeBytes (integer, null when unkno
 
 Examples:
   ente photos similar list
-  ente photos similar list --threshold 0.02 --sort recent";
+  ente photos similar list --threshold 0.02 --sort date";
 
 const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
-Computes the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your files.
-Covers the files you own. A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone; set TZ to use another zone.
-Totals count every file from the year; picks come only from files that are neither hidden nor archived and, once people are synced, leave out people you hide from memories.
-Each chapter appears only when the year has enough photos for it, as in the app.
-Colour, people and some badges use the machine learning results the Ente apps saved; the CLI does not analyze files itself.
+Reports the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your own files.
+A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone.
+A chapter appears only when the year has enough photos for it, as in the app. Picks leave out hidden and archived files.
+Color, the people chapters and some badges use the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
 When machine learning is off for your account, those chapters are left out, and the people and machine learning data synced to this device are removed.
-People chapters cover the people you named in the app, leaving out you, the person linked to your account email.
-Places and tour need the location data the CLI downloads on first use; without it, they are left out.
-Rewind stops if the details of an album cannot be read, because the album could be hidden, or if file metadata or the machine learning status
-cannot be refreshed. Unreadable files or person records, a failed people refresh, machine learning results that could not be downloaded for some
-files, and missing location data make the report incomplete: it is still printed and the command exits with an error; later runs try again.
-With --json, returns an object. Fields: year (integer); mlCoverage (share of the year's photos and videos with both face and CLIP results,
-null when machine learning is off or, offline, when this device has no machine learning data; if an earlier online run stopped during its
-first machine learning sync, run online again); chapters (object). Each chapter is null when it does not appear.
-File IDs are strings, best first; dates are YYYY-MM-DD.
-Chapters: totals, colour, places, spots, busiestDay, favourites, weeklyHabit, badge, scrapbook, finale, tour, peopleRace, newFaces.
+Places and tour use the location data that `place list` downloads on first use.
+Data that could not be read or downloaded makes the report incomplete; later runs try again.
+With --json, returns an object. Fields: year (integer); mlCoveragePercent (integer, null without machine learning data); chapters (object).
+mlCoveragePercent is the percentage of the year's photos and videos that have both face and CLIP results.
+Each chapter is null when it does not appear. IDs, names and dates (YYYY-MM-DD) are strings; counts and percents are integers; fileIds lists picks, best first.
+totals: files, topPercent (null for smaller libraries), fileIds.
+color: color, percent, fileIds.
+places: distanceKm, cities (name, country, fileCount, fileIds).
+spots: spotCount, fileCount, fileIds.
+busiestDay: date, fileCount, fileIds.
+favorites: fileCount, fileIds.
+weeklyHabit: weekday (monday to sunday), hour, percent, hourFileIds, fileIds.
+badge: id, value (null when the badge has no number).
+scrapbook, finale: fileIds.
+tour: cityCount, countryCount, stops (city, countryCode, date, fileCount).
+peopleRace: people (personId, name, fileCount, monthlyCounts, faceIds, fileIds).
+newFaces: count, faces (personId, name, faceIds, fileIds).
 
 Examples:
   ente photos rewind
@@ -1003,8 +1021,9 @@ pub struct SimilarListArgs {
     #[arg(
         long,
         value_enum,
+        value_name = "ORDER",
         default_value_t = SimilarSort::Size,
-        help = "Order groups by total size, newest photo or number of photos"
+        help = "Sort groups by total size, newest photo or number of photos"
     )]
     pub sort: SimilarSort,
     #[command(flatten)]
@@ -1014,8 +1033,55 @@ pub struct SimilarListArgs {
 #[derive(Clone, Copy, ValueEnum)]
 pub enum SimilarSort {
     Size,
-    Recent,
+    Date,
     Count,
+}
+
+const ML_EXPORT_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
+Writes the machine learning results the Ente apps saved for your files to stdout as JSON Lines, one line per file, ordered by file ID.
+The CLI does not analyze files itself. Covers your own files, including files in hidden albums; files others share with you are not included.
+A file has a line when it has face or CLIP results or people assigned to it.
+Requires machine learning to be on for your account in the Ente Photos app;
+when it is off, the people and machine learning data synced to this device are removed.
+Files whose machine learning data could not be read or downloaded make the export incomplete; later runs try them again.
+Each line has fileId (string); people (array); faces (array, null when the file has no usable face results).
+A person has id, name (strings); hidden (boolean), as in `person list`. people lists the named people assigned to the file.
+A face has faceId (string); person (null without a named person); box (x, y, width, height); landmarks (array of x, y); score, blur (numbers).
+Box and landmark coordinates are fractions of the image width and height.
+With --embeddings, each face also has embedding, and each line has clip, an object with embedding, or null without CLIP results.
+An embedding is an object with scale (number) and values (integers from -127 to 127); each value times scale approximates the original.
+With --embedding-format float32, it is an array of numbers, the values the Ente apps stored.
+
+Examples:
+  ente photos ml export > ml.jsonl
+  ente photos ml export --album Holidays --embeddings > holidays.jsonl";
+
+#[derive(Subcommand)]
+pub enum MlCommand {
+    #[command(about = "Write faces, people and embeddings as JSON Lines")]
+    #[command(after_long_help = ML_EXPORT_HELP)]
+    Export(MlExportArgs),
+}
+
+#[derive(Args)]
+pub struct MlExportArgs {
+    #[arg(long, help = "Include face and CLIP embeddings")]
+    pub embeddings: bool,
+    #[arg(
+        long,
+        value_enum,
+        value_name = "FORMAT",
+        requires = "embeddings",
+        default_value_t = EmbeddingFormat::Int8,
+        help = "Write embeddings as int8, or as float32 for the stored values"
+    )]
+    pub embedding_format: EmbeddingFormat,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum EmbeddingFormat {
+    Int8,
+    Float32,
 }
 
 fn similar_distance(input: &str) -> Result<f64, String> {

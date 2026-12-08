@@ -69,7 +69,6 @@ const CheckboxInput = styled("input")({
     padding: 0,
     position: "absolute",
     overflow: "hidden",
-    clip: "rect(0 0 0 0)",
     clipPath: "inset(50%)",
     whiteSpace: "nowrap",
 });

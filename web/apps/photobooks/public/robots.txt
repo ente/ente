@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://photobooks.ente.com/sitemap.xml

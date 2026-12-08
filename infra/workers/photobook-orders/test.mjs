@@ -3,12 +3,12 @@ import { createHmac } from "node:crypto";
 import test from "node:test";
 import worker from "./src/index.ts";
 
-const origin = "https://photobook.ente.com";
+const origin = "https://photobooks.ente.com";
 const host = "https://orders.example";
 const orderId = "gid://shopify/Order/123";
 const variant = "gid://shopify/ProductVariant/22";
 
-function fixture(t) {
+function fixture(t, paidCurrency = "USD", paidAmount = "99.00") {
     const records = new Map();
     const jobs = [];
     const calls = { drafts: [], prints: [], fulfillments: [] };
@@ -107,7 +107,10 @@ function fixture(t) {
             { key: "Pages", value: "24" },
         ],
         discountedUnitPriceAfterAllDiscountsSet: {
-            presentmentMoney: { amount: "99.00", currencyCode: "USD" },
+            presentmentMoney: {
+                amount: paidAmount,
+                currencyCode: paidCurrency,
+            },
         },
     });
     t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -222,13 +225,16 @@ function fixture(t) {
             },
         });
     });
-    const request = (path, method, body, headers = {}) =>
+    const request = (path, method, body, headers = {}, country) =>
         worker.fetch(
-            new Request(new URL(path, host), {
-                headers: { Origin: origin, ...headers },
-                method,
-                body,
-            }),
+            Object.assign(
+                new Request(new URL(path, host), {
+                    headers: { Origin: origin, ...headers },
+                    method,
+                    body,
+                }),
+                { cf: country ? { country } : undefined },
+            ),
             env,
         );
     const webhook = (edit, signature) => {
@@ -310,14 +316,14 @@ function exportedTail(pages) {
     );
 }
 
-async function upload(request, pdf, cover = "layflat") {
+async function upload(request, pdf, cover = "layflat", title = "Italy Trip") {
     const start = await request(
         "/uploads",
         "POST",
         JSON.stringify({
             pages: 24,
             cover,
-            title: "Italy Trip",
+            title,
             bytes: pdf.length,
         }),
     );
@@ -340,8 +346,8 @@ async function upload(request, pdf, cover = "layflat") {
     return { id, headers, checkout: "/uploads/" + id + "/checkout" };
 }
 
-test("paid draft submits the uploaded book once, dispatch notifies Shopify once, and the PDF is removed", async (t) => {
-    const { request, jobs, webhook, consume, calls } = fixture(t);
+test("paid draft submits the uploaded book once, dispatch notifies Shopify once, and the PDF and spine title are removed", async (t) => {
+    const { request, jobs, webhook, consume, calls, records } = fixture(t);
     const pdf = exportedTail(24);
     const { id, checkout, headers } = await upload(request, pdf);
     assert.equal((await request(checkout, "POST")).status, 403);
@@ -358,6 +364,9 @@ test("paid draft submits the uploaded book once, dispatch notifies Shopify once,
         currencyCode: "USD",
     });
     assert.equal(calls.drafts[0].allowDiscountCodesInCheckout, false);
+    const draftKey = `orders/${id}/draft.json`;
+    const ticket = await records.get(draftKey).json();
+    assert.equal(ticket.title, "Italy Trip");
     assert.equal(calls.prints.length, 0);
     assert.equal((await webhook({}, "wrong")).status, 401);
     for (const edit of [
@@ -406,7 +415,330 @@ test("paid draft submits the uploaded book once, dispatch notifies Shopify once,
         "https://carrier.example/track",
     );
     assert.equal((await request(pdfUrl, "GET")).status, 404);
+    delete ticket.title;
+    assert.deepEqual(await records.get(draftKey).json(), ticket);
+    await consume(paid);
+    assert.equal(calls.prints.length, 1);
+    assert.deepEqual(await records.get(draftKey).json(), ticket);
 });
+
+test("shipment checks preserve the PDF and spine title before dispatch", async (t) => {
+    const { request, webhook, consume, jobs, calls, records } = fixture(t);
+    const { id, checkout, headers } = await upload(request, exportedTail(24));
+    await request(checkout, "POST", null, headers);
+    await webhook({});
+    await consume(jobs.shift());
+    const fetch = globalThis.fetch;
+    t.mock.method(globalThis, "fetch", async (url, init) => {
+        const response = await fetch(url, init);
+        if (url !== "https://api.prodigi.com/v5/orders/456") return response;
+        const value = await response.json();
+        value.data.status = "in_progress";
+        value.data.shipments = [];
+        return Response.json(value);
+    });
+    await consume({
+        type: "shipment",
+        bookId: id,
+        reference: "ente-shopify-123",
+        event: { id: "processing", dispatch: false },
+    });
+    assert.equal(records.has(`books/${id}.pdf`), true);
+    assert.equal(
+        (await records.get(`orders/${id}/draft.json`).json()).title,
+        "Italy Trip",
+    );
+    assert.equal(calls.fulfillments.length, 0);
+});
+
+for (const failure of [
+    "PDF deletion failure",
+    "title read failure",
+    "title write failure",
+    "concurrent change",
+    "lost write response",
+]) {
+    test(`shipment cleanup recovers from ${failure} without repeating fulfillment`, async (t) => {
+        const { env, request, jobs, webhook, consume, calls, records } =
+            fixture(t);
+        const { id, checkout, headers } = await upload(
+            request,
+            exportedTail(24),
+        );
+        await request(checkout, "POST", null, headers);
+        await webhook({});
+        await consume(jobs.shift());
+        const draftKey = `orders/${id}/draft.json`;
+        const pdfKey = `books/${id}.pdf`;
+        const expectedTicket = await records.get(draftKey).json();
+        delete expectedTicket.title;
+        const get = env.BOOKS.get.bind(env.BOOKS);
+        const put = env.BOOKS.put.bind(env.BOOKS);
+        const remove = env.BOOKS.delete.bind(env.BOOKS);
+        let fail = true;
+        t.mock.method(env.BOOKS, "delete", async (key) => {
+            if (key === pdfKey && fail && failure === "PDF deletion failure") {
+                fail = false;
+                throw new Error("Bucket unavailable");
+            }
+            return remove(key);
+        });
+        t.mock.method(env.BOOKS, "get", async (key, options) => {
+            if (
+                key === draftKey &&
+                !records.has(pdfKey) &&
+                fail &&
+                failure === "title read failure"
+            ) {
+                fail = false;
+                throw new Error("Bucket unavailable");
+            }
+            return get(key, options);
+        });
+        t.mock.method(env.BOOKS, "put", async (key, value, options) => {
+            if (key === draftKey && fail) {
+                fail = false;
+                if (failure === "title write failure")
+                    throw new Error("Bucket unavailable");
+                if (failure === "lost write response") {
+                    await put(key, value, options);
+                    throw new Error("Response lost");
+                }
+                const ticket = await records.get(key).json();
+                await put(key, JSON.stringify({ ...ticket, updated: true }), {
+                    onlyIf: { etagMatches: records.get(key).etag },
+                });
+            }
+            return put(key, value, options);
+        });
+        const shipment = {
+            type: "shipment",
+            bookId: id,
+            reference: "ente-shopify-123",
+            event: { id: "dispatch", dispatch: true },
+        };
+        let acknowledged = false;
+        let retry;
+        await worker.queue(
+            {
+                messages: [
+                    {
+                        body: shipment,
+                        attempts: 1,
+                        ack() {
+                            acknowledged = true;
+                        },
+                        retry(options) {
+                            retry = options;
+                        },
+                    },
+                ],
+            },
+            env,
+        );
+        assert.equal(acknowledged, false);
+        assert.deepEqual(retry, { delaySeconds: 30 });
+        assert.equal(records.has(pdfKey), failure === "PDF deletion failure");
+        assert.equal(
+            (await records.get(draftKey).json()).title,
+            failure === "lost write response" ? undefined : "Italy Trip",
+        );
+        await consume(shipment);
+        await consume(shipment);
+        const ticket = await records.get(draftKey).json();
+        assert.equal(Object.hasOwn(ticket, "title"), false);
+        if (failure === "concurrent change") expectedTicket.updated = true;
+        assert.deepEqual(ticket, expectedTicket);
+        assert.equal(records.has(pdfKey), false);
+        assert.equal(calls.fulfillments.length, 1);
+        assert.equal(calls.prints.length, 1);
+    });
+}
+
+for (const [name, title] of [
+    ["empty", ""],
+    ["whitespace-only", " \t\n "],
+]) {
+    test(`${name} spine titles complete checkout and print without spine text`, async (t) => {
+        const { request, jobs, webhook, consume, calls, records } = fixture(t);
+        const { id, checkout, headers } = await upload(
+            request,
+            exportedTail(24),
+            "layflat",
+            title,
+        );
+        assert.equal(records.get(`books/${id}.pdf`).customMetadata.title, "");
+        assert.equal(
+            (await request(checkout, "POST", null, headers)).status,
+            200,
+        );
+        await webhook({});
+        await consume(jobs.shift());
+        assert.equal(calls.prints.length, 1);
+        const spine = calls.prints[0].items[0].spineDetails.dynamicSpineDetails;
+        assert.equal(Object.hasOwn(spine, "spineText"), false);
+        assert.equal(spine.spineColorHex, "#FFFFFF");
+        await consume({
+            type: "shipment",
+            bookId: id,
+            reference: "ente-shopify-123",
+            event: { id: "dispatch", dispatch: true },
+        });
+        assert.equal(records.has(`books/${id}.pdf`), false);
+        assert.equal(
+            Object.hasOwn(
+                await records.get(`orders/${id}/draft.json`).json(),
+                "title",
+            ),
+            false,
+        );
+    });
+}
+
+test("creates and fulfills a fixed EUR checkout regardless of shipping country", async (t) => {
+    const { request, calls, records, webhook, jobs, consume } = fixture(
+        t,
+        "EUR",
+    );
+    const { id, checkout, headers } = await upload(request, exportedTail(24));
+    const destination = {
+        countryCode: "US",
+        postalCode: "10001",
+    };
+    assert.equal(
+        (
+            await request(
+                checkout,
+                "POST",
+                JSON.stringify(destination),
+                headers,
+                "DE",
+            )
+        ).status,
+        200,
+    );
+    assert.equal(calls.drafts[0].presentmentCurrencyCode, "EUR");
+    assert.deepEqual(calls.drafts[0].lineItems[0].priceOverride, {
+        amount: "99.00",
+        currencyCode: "EUR",
+    });
+    assert.equal(
+        (await records.get(`orders/${id}/draft.json`).json()).currency,
+        "EUR",
+    );
+    assert.equal(
+        (
+            await request(
+                checkout,
+                "POST",
+                JSON.stringify({ ...destination, currency: "USD" }),
+                headers,
+            )
+        ).status,
+        200,
+    );
+    assert.equal(calls.drafts.length, 1);
+    await webhook({});
+    const paid = jobs.shift();
+    await consume(paid);
+    await consume(paid);
+    assert.equal(calls.prints.length, 1);
+});
+
+for (const [country, clientCurrency, expectedCurrency] of [
+    ["DE", "USD", "EUR"],
+    ["GB", "USD", "EUR"],
+    ["CH", "USD", "EUR"],
+    ["CY", "USD", "EUR"],
+    ["US", "EUR", "USD"],
+    ["IN", "EUR", "USD"],
+    ["XX", "EUR", "USD"],
+    [undefined, "EUR", "USD"],
+    ["DE", undefined, "EUR"],
+    [undefined, "GBP", "USD"],
+]) {
+    test(`uses ${expectedCurrency} for Cloudflare country ${country} despite client currency ${clientCurrency}`, async (t) => {
+        const { request, calls, records } = fixture(t);
+        const { id, checkout, headers } = await upload(
+            request,
+            exportedTail(24),
+        );
+        const destination = {
+            countryCode: expectedCurrency === "EUR" ? "US" : "DE",
+            postalCode: "10001",
+            currency: clientCurrency,
+        };
+        assert.equal(
+            (
+                await request(
+                    checkout,
+                    "POST",
+                    JSON.stringify(destination),
+                    headers,
+                    country,
+                )
+            ).status,
+            200,
+        );
+        assert.equal(calls.drafts[0].presentmentCurrencyCode, expectedCurrency);
+        assert.deepEqual(calls.drafts[0].lineItems[0].priceOverride, {
+            amount: "99.00",
+            currencyCode: expectedCurrency,
+        });
+        assert.equal(
+            (await records.get(`orders/${id}/draft.json`).json()).currency,
+            expectedCurrency,
+        );
+    });
+}
+
+test("fulfills existing USD tickets without a saved currency", async (t) => {
+    const { request, records, webhook, jobs, consume, calls } = fixture(t);
+    const { id, checkout, headers } = await upload(request, exportedTail(24));
+    await request(checkout, "POST", null, headers);
+    const record = records.get(`orders/${id}/draft.json`);
+    const ticket = await record.json();
+    delete ticket.currency;
+    record.json = async () => ticket;
+    await webhook({});
+    await consume(jobs.shift());
+    assert.equal(calls.prints.length, 1);
+});
+
+for (const [currency, paidCurrency, paidAmount] of [
+    ["EUR", "USD", "99.00"],
+    ["USD", "EUR", "99.00"],
+    ["EUR", "EUR", "98.99"],
+]) {
+    test(`does not print a ${currency} 99.00 book paid as ${paidCurrency} ${paidAmount}`, async (t) => {
+        const { env, request, webhook, jobs, calls } = fixture(
+            t,
+            paidCurrency,
+            paidAmount,
+        );
+        const { checkout, headers } = await upload(request, exportedTail(24));
+        await request(
+            checkout,
+            "POST",
+            JSON.stringify({
+                countryCode: "DE",
+                postalCode: "10115",
+            }),
+            headers,
+            currency === "EUR" ? "DE" : "US",
+        );
+        await webhook({});
+        const ack = t.mock.fn();
+        const retry = t.mock.fn();
+        await worker.queue(
+            { messages: [{ body: jobs.shift(), attempts: 1, ack, retry }] },
+            env,
+        );
+        assert.equal(ack.mock.callCount(), 0);
+        assert.equal(retry.mock.callCount(), 1);
+        assert.equal(calls.prints.length, 0);
+    });
+}
 
 test("reports prices and validates the live key and page count before charging", async (t) => {
     const { env, request, calls } = fixture(t);
@@ -534,7 +866,11 @@ function cleanupFixture(t) {
             ...overrides,
         });
         records.set(draftKey, {
-            json: async () => ({ shop: env.SHOPIFY_SHOP_DOMAIN, draftId: id }),
+            json: async () => ({
+                shop: env.SHOPIFY_SHOP_DOMAIN,
+                draftId: id,
+                title: "Italy Trip",
+            }),
         });
         records.set(pdfKey, {});
         return { id, bookId, draftKey, pdfKey };
@@ -694,7 +1030,14 @@ test("editor requests enforce origins, preflight headers, and invalid book input
         "{}",
         "[]",
         JSON.stringify({ cover: "unknown", pages: 24 }),
-        JSON.stringify({ cover: "layflat", pages: 24, bytes: 123, title: " " }),
+        JSON.stringify({ cover: "layflat", pages: 24, bytes: 123 }),
+        JSON.stringify({
+            cover: "layflat",
+            pages: 24,
+            bytes: 123,
+            title: null,
+        }),
+        JSON.stringify({ cover: "layflat", pages: 24, bytes: 123, title: 123 }),
         JSON.stringify({
             cover: "layflat",
             pages: 24,

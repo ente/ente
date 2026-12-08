@@ -6,7 +6,6 @@ fn retained_binding_handle_recovers_after_failed_commit() {
     let path = root.path().join("chat.db").to_string_lossy().into_owned();
     let key = vec![7; 32];
     let db = EnsuDb::open(path.clone(), key.clone()).unwrap();
-    // Keep a second binding object referencing the same application ChatDb.
     let retained = EnsuDb {
         inner: db.inner.clone(),
     };

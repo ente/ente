@@ -32,6 +32,14 @@ final class WatchPlugin: NSObject, @preconcurrency FlutterPlugin,
       case "clear":
         try companion.clear()
         result(nil)
+      case "install":
+        UIApplication.shared.open(URL(string: "itms-watchs://")!) { opened in
+          result(
+            opened
+              ? nil
+              : FlutterError(
+                code: "watchUnavailable", message: "Could not open the Watch app.", details: nil))
+        }
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -51,6 +59,7 @@ final class WatchPlugin: NSObject, @preconcurrency FlutterPlugin,
       "vaultEpoch": state.vaultEpoch,
       "record": (state.record.map(FlutterStandardTypedData.init(bytes:)) as Any?) ?? NSNull(),
       "statuses": statuses,
+      "device": state.device,
     ]
   }
 

@@ -1,4 +1,3 @@
-#[cfg(not(target_arch = "wasm32"))]
 use ente_core::Session;
 use ente_core::{
     b64,
@@ -157,6 +156,58 @@ pub fn decrypt(remote: &RemoteFile, collection_key: &Key) -> Result<(Key, Docume
         shared: None,
     };
     Ok((key, documents))
+}
+
+pub struct PendingFile {
+    pub remote: RemoteFile,
+    pub key: Key,
+    pub metadata: serde_json::Value,
+    pub private_metadata: Option<serde_json::Value>,
+    pub public_metadata: Option<serde_json::Value>,
+}
+
+pub struct PendingFiles {
+    pub files: Vec<PendingFile>,
+    pub unreadable: Vec<i64>,
+}
+
+pub async fn pending(
+    session: &Session,
+    collection_id: i64,
+    collection_key: &Key,
+) -> Result<PendingFiles, Error> {
+    let remotes = ente_collections::client::pending_files(session, collection_id).await?;
+    let mut pending = PendingFiles {
+        files: Vec::with_capacity(remotes.len()),
+        unreadable: Vec::new(),
+    };
+    for remote in remotes {
+        let id = remote.id;
+        match open_pending(remote, collection_key) {
+            Ok(file) => pending.files.push(file),
+            Err(_) => pending.unreadable.push(id),
+        }
+    }
+    Ok(pending)
+}
+
+fn open_pending(remote: RemoteFile, collection_key: &Key) -> Result<PendingFile, Error> {
+    let (key, documents) = decrypt(&remote, collection_key)?;
+    Ok(PendingFile {
+        metadata: source::parse(&documents.original, "invalid original file metadata")?,
+        private_metadata: documents
+            .private
+            .as_deref()
+            .map(|bytes| source::parse(bytes, "invalid private file metadata"))
+            .transpose()?,
+        public_metadata: documents
+            .public
+            .as_deref()
+            .map(|bytes| source::parse(bytes, "invalid public file metadata"))
+            .transpose()?,
+        remote,
+        key,
+    })
 }
 
 pub fn interpret(

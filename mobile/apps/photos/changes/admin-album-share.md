@@ -1,0 +1,1 @@
+- Fixed Share missing for album admins when selecting albums in the Albums tab.

@@ -194,6 +194,10 @@ pub fn release_ml_runtime() {
     indexing::release_ml_runtime();
 }
 
+pub fn release_clip_text_model() {
+    indexing::release_clip_text_model();
+}
+
 pub async fn analyze_image_rust(req: AnalyzeImageRequest) -> Result<MlAnalysis, RustMlError> {
     let store = AssetStore::new(&req.assets_dir);
     let model_paths = assets::ensure_indexing_models(

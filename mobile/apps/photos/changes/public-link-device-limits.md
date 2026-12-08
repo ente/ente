@@ -1,0 +1,1 @@
+- Clarified which public link device limits are available on free and paid plans.

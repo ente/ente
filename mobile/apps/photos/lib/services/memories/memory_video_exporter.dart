@@ -14,8 +14,10 @@ import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
 import "package:photos/services/memories/memory_music_service.dart";
+import "package:photos/services/memories/memory_video_ending.dart";
 import "package:photos/services/memories/memory_video_opening.dart";
 import "package:photos/services/remote_assets_service.dart";
+import "package:photos/src/rust/api/memories_api.dart";
 import "package:photos/src/rust/api/metadata_api.dart";
 import "package:photos/utils/device_info.dart";
 import "package:photos/utils/image_util.dart";
@@ -60,6 +62,7 @@ class MemoryVideoExporter {
   static const _farScale = 1.05;
   static const _maxPanFraction = 0.0125;
   static const _downloadProgressShare = 0.2;
+  static const _endingProgressShare = 0.35;
   static const _resolveConcurrency = 3;
   static const _maxFileNameBytes = 120;
   static final _unsafeFileNameCharacters = RegExp(r'[\\/:*?"<>|\x00-\x1F]');
@@ -112,6 +115,7 @@ class MemoryVideoExporter {
     required bool muteVideos,
     String? title,
     MemoryVideoOpening? opening,
+    MemoryVideoEnding? ending,
     void Function(double progress)? onProgress,
   }) async {
     if (files.isEmpty) {
@@ -129,6 +133,7 @@ class MemoryVideoExporter {
         musicTrack: musicTrack,
         muteVideos: muteVideos,
         opening: opening,
+        ending: ending,
         outputPath: "${outputDirectory.path}/${_videoFileName(title)}",
         scratchFiles: scratchFiles,
         onProgress: onProgress,
@@ -178,6 +183,7 @@ class MemoryVideoExporter {
     required MemoryMusicTrack? musicTrack,
     required bool muteVideos,
     required MemoryVideoOpening? opening,
+    required MemoryVideoEnding? ending,
     required String outputPath,
     required List<File> scratchFiles,
     void Function(double progress)? onProgress,
@@ -271,6 +277,59 @@ class MemoryVideoExporter {
         );
       }
     }
+    String? endingPath;
+    var exportStart = _downloadProgressShare;
+    if (ending != null) {
+      try {
+        _throwIfCancelled();
+        final photoIndices = await selectMemoryVideoEndCardPhotos(
+          photoSlots: [
+            for (final item in items) item.type == SlideshowItemType.photo,
+          ],
+        );
+        _throwIfCancelled();
+        if (photoIndices != null) {
+          final directory = File(outputPath).parent.path;
+          final hero = File("$directory/ending-hero.png");
+          final clip = File("$directory/.ending.mp4");
+          scratchFiles.addAll([hero, clip]);
+          await NativeVideoEditor.renderSlideshowPhotoEnd(
+            photo: items.last,
+            outputPath: hero.path,
+            width: frameWidth,
+            height: frameHeight,
+            frameRate: frameRate,
+          );
+          _throwIfCancelled();
+          await ending.writeTo(
+            photoIndices: photoIndices,
+            photos: {
+              for (final index in photoIndices)
+                index: index == items.length - 1 ? hero : resolvedFiles[index],
+            },
+            streamRequest: VideoFrameStreamRequest(
+              outputPath: clip.path,
+              width: frameWidth,
+              height: frameHeight,
+              frameRate: frameRate,
+              bitrate: _photoTransitionBitrate,
+            ),
+            photoThumbnail: (index) => _resolveThumbnail(files[index]),
+            checkCancellation: _throwIfCancelled,
+            onProgress: (progress) {
+              exportStart =
+                  _downloadProgressShare +
+                  (_endingProgressShare - _downloadProgressShare) * progress;
+              onProgress?.call(exportStart);
+            },
+          );
+          endingPath = clip.path;
+        }
+      } catch (error, stackTrace) {
+        _throwIfCancelled();
+        _logger.warning("Could not render memory end card", error, stackTrace);
+      }
+    }
     final hasPhotoTransitions =
         items.length > 1 &&
         items.any((item) => item.type == SlideshowItemType.photo);
@@ -280,12 +339,13 @@ class MemoryVideoExporter {
       height: frameHeight,
       frameRate: frameRate,
       crossfade: crossfade,
-      videoBitrate: hasPhotoTransitions
+      videoBitrate: hasPhotoTransitions || endingPath != null
           ? _photoTransitionBitrate
           : _defaultVideoBitrate,
       items: items,
       music: music,
       opening: openingOverlay,
+      endingPath: endingPath,
     );
     _throwIfCancelled();
     _logger.info(
@@ -296,9 +356,8 @@ class MemoryVideoExporter {
     try {
       exportedPath = await _export(
         request,
-        onProgress: (progress) => onProgress?.call(
-          _downloadProgressShare + (1 - _downloadProgressShare) * progress,
-        ),
+        onProgress: (progress) =>
+            onProgress?.call(exportStart + (1 - exportStart) * progress),
       );
     } catch (_) {
       _throwIfCancelled();

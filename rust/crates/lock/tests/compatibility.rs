@@ -1,4 +1,4 @@
-use ente_lock::{Config, SecretMethod, Verifier};
+use ente_lock::{Config, SecretMethod, Verifier, new_pin_length};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -11,7 +11,6 @@ struct Fixture {
     config: Value,
 }
 
-// Synthetic records written and read back by Dart LockScreenSettings using libsodium.
 fn fixtures() -> serde_json::Result<BTreeMap<String, Fixture>> {
     serde_json::from_str(include_str!("fixtures/dart-v1.json"))
 }
@@ -82,9 +81,46 @@ fn rejects_invalid_or_non_secret_records_before_derivation() {
         ("legacyPinHash", config["hash"].clone()),
         ("method", "device".into()),
         ("method", Value::Null),
+        ("pinLength", 0.into()),
     ] {
         let mut invalid = config.clone();
         invalid[field] = value;
         assert!(Config::decode(&invalid.to_string()).is_err(), "{field}");
     }
+}
+
+#[test]
+fn pins_stored_without_a_length_are_four_digits() {
+    let fixtures = fixtures().unwrap();
+    let decode = |name: &str| Config::decode(&fixtures[name].config.to_string()).unwrap();
+    assert_eq!(decode("pin").pin_length(), Some(4));
+    assert_eq!(decode("password").pin_length(), None);
+
+    let recovered = decode("switchToPin")
+        .verify(&fixtures["switchToPin"].secret, false)
+        .unwrap()
+        .and_then(|v| v.replacement)
+        .unwrap();
+    assert_eq!(recovered.pin_length(), Some(4));
+}
+
+#[test]
+fn new_pins_are_four_or_six_digits() {
+    for invalid in ["0451045", "04a104", "٠٤٥"] {
+        assert!(
+            Config::with_secret(SecretMethod::Pin, invalid, 5000).is_err(),
+            "{invalid}"
+        );
+    }
+    for (secret, debug_build) in [("0451", false), ("045104", true)] {
+        let length = new_pin_length(debug_build);
+        assert_eq!(usize::from(length), secret.len());
+        let config = Config::with_secret(SecretMethod::Pin, secret, 5000).unwrap();
+        let stored = Config::decode(&config.with_auto_lock(1).encode().unwrap()).unwrap();
+        assert_eq!(stored.pin_length(), Some(length));
+        assert!(stored.verify(secret, false).unwrap().is_some());
+    }
+
+    let password = Config::with_secret(SecretMethod::Password, "0451", 5000).unwrap();
+    assert_eq!(password.pin_length(), None);
 }

@@ -5,6 +5,7 @@ import "dart:typed_data" show Uint8List;
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/services.dart" show PlatformException;
 import "package:logging/logging.dart";
+import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/base.dart";
@@ -38,8 +39,6 @@ import "package:photos/utils/network_util.dart";
 
 final _logger = Logger("MlUtil");
 const _kMlStaleCleanupMaxIds = 5;
-
-enum FileDataForML { thumbnailData, fileData }
 
 enum MLMode { enteGallery, localGallery }
 
@@ -114,11 +113,11 @@ Future<IndexStatus> getIndexStatus() async {
     final Set<int> indexedFileKeys = await mlDataDB.getFullyIndexedFileIds(
       includePets: petActive,
     );
-    final enteFiles = await SearchService.instance.getAllFilesForSearch();
-    final Set<int> seenKeys = {};
     int total = 0;
     int indexed = 0;
     if (localGallery) {
+      final enteFiles = await SearchService.instance.getAllFilesForSearch();
+      final Set<int> seenKeys = {};
       final localIds = <String>[];
       for (final EnteFile enteFile in enteFiles) {
         if (enteFile.fileType == FileType.other) {
@@ -145,20 +144,12 @@ Future<IndexStatus> getIndexStatus() async {
         }
       }
     } else {
-      final hiddenFiles = await SearchService.instance.getHiddenFiles();
-      for (final EnteFile enteFile in enteFiles.followedBy(hiddenFiles)) {
-        if (enteFile.skipIndex) {
-          continue;
-        }
-        final id = enteFile.uploadedFileID;
-        if (id == null || id == -1 || !seenKeys.add(id)) {
-          continue;
-        }
-        total++;
-        if (indexedFileKeys.contains(id)) {
-          indexed++;
-        }
-      }
+      final (:visible, :hidden) = await _getIndexableFileRows();
+      final fileIDs = [
+        for (final row in [...visible, ...hidden]) row.uploadedFileID,
+      ];
+      total = fileIDs.length;
+      indexed = fileIDs.where(indexedFileKeys.contains).length;
     }
     final hasWifiEnabled = await canUseHighBandwidth();
     _logger.info(
@@ -171,12 +162,64 @@ Future<IndexStatus> getIndexStatus() async {
   }
 }
 
+Future<({List<UploadedFileRow> visible, List<UploadedFileRow> hidden})>
+_getIndexableFileRows() async {
+  final rows = await FilesDB.instance.getUploadedFileRows();
+  final hiddenCollectionIDs = CollectionsService.instance
+      .getHiddenCollectionIds();
+  final hiddenRows = [
+    for (final row in rows)
+      if (hiddenCollectionIDs.contains(row.collectionID)) row,
+  ]..sort(_byCollectionThenGeneratedID);
+  final hiddenFileIDs = {for (final row in hiddenRows) row.uploadedFileID};
+  final visibleFileIDs = <int>{};
+  final indexableHiddenFileIDs = <int>{};
+  return (
+    visible: [
+      for (final row in rows)
+        if (!hiddenFileIDs.contains(row.uploadedFileID) &&
+            visibleFileIDs.add(row.uploadedFileID) &&
+            row.fileType != FileType.other)
+          row,
+    ],
+    hidden: [
+      for (final row in hiddenRows)
+        if (row.fileType != FileType.other &&
+            indexableHiddenFileIDs.add(row.uploadedFileID))
+          row,
+    ],
+  );
+}
+
+int _byCollectionThenGeneratedID(UploadedFileRow a, UploadedFileRow b) =>
+    a.collectionID == b.collectionID
+    ? a.generatedID.compareTo(b.generatedID)
+    : a.collectionID!.compareTo(b.collectionID!);
+
+Future<List<EnteFile>> _loadUnchangedFiles(List<UploadedFileRow> rows) async {
+  final filesByGeneratedID = {
+    for (final file in await FilesDB.instance.getFilesByGeneratedIDs(
+      rows.map((row) => row.generatedID).toList(),
+    ))
+      file.generatedID!: file,
+  };
+  return [
+    for (final row in rows)
+      if (filesByGeneratedID[row.generatedID] case final file?
+          when file.uploadedFileID == row.uploadedFileID &&
+              file.collectionID == row.collectionID &&
+              file.fileType == row.fileType)
+        file,
+  ];
+}
+
 // Throttles remote embedding checks for files owned by others when local
 // indexing is disabled.
 int _lastFetchTimeForOthersIndexed = 0;
 
-Future<_OnlineMLIndexingCandidates>
-_getOnlineFilesForMlIndexingCandidates() async {
+Future<_OnlineMLIndexingCandidates> _getOnlineFilesForMlIndexingCandidates({
+  bool forOwnedRemoteHydration = false,
+}) async {
   final mlDataDB = MLDataDB.instance;
   final time = DateTime.now();
   final Map<int, int> faceIndexedFileIDs = await mlDataDB.faceIndexedFileIds();
@@ -189,100 +232,52 @@ _getOnlineFilesForMlIndexingCandidates() async {
   final Map<int, int> petIndexedFileIDs = petEnabled
       ? await mlDataDB.petIndexedFileIds()
       : const {};
-  final Set<int> queuedFiledIDs = {};
+  bool shouldRunFaces(int fileID) =>
+      _shouldRunIndexingWithFileId(fileID, faceIndexedFileIDs, faceMlVersion);
+  bool shouldRunClip(int fileID) =>
+      _shouldRunIndexingWithFileId(fileID, clipIndexedFileIDs, clipMlVersion);
+  bool shouldRunPets(int fileID) =>
+      petEnabled &&
+      _shouldRunIndexingWithFileId(fileID, petIndexedFileIDs, petMlVersion);
+  bool needsIndexing(int fileID) =>
+      shouldRunFaces(fileID) || shouldRunClip(fileID) || shouldRunPets(fileID);
 
   final Set<int> filesWithFDStatus = await mlDataDB.getFileIDsWithFDData(
     type: DataType.mlData,
   );
-
-  final enteFiles = await SearchService.instance.getAllFilesForSearch();
-  final hiddenFiles = await SearchService.instance.getHiddenFiles();
-
-  final List<FileMLInstruction> filesWithLocalID = [];
-  final List<FileMLInstruction> filesWithoutLocalID = [];
-  final List<FileMLInstruction> hiddenFilesToIndex = [];
-  for (final EnteFile enteFile in enteFiles) {
-    if (enteFile.skipIndex) {
-      continue;
+  final userID = Configuration.instance.getUserID();
+  bool isCandidate(UploadedFileRow row) {
+    final fileID = row.uploadedFileID;
+    if (!forOwnedRemoteHydration) {
+      return needsIndexing(fileID);
     }
-    if (enteFile.uploadedFileID == null || enteFile.uploadedFileID == -1) {
-      continue;
-    }
-    if (queuedFiledIDs.contains(enteFile.uploadedFileID)) {
-      continue;
-    }
-    queuedFiledIDs.add(enteFile.uploadedFileID!);
-
-    final shouldRunFaces = _shouldRunIndexing(
-      enteFile,
-      faceIndexedFileIDs,
-      faceMlVersion,
-    );
-    final shouldRunClip = _shouldRunIndexing(
-      enteFile,
-      clipIndexedFileIDs,
-      clipMlVersion,
-    );
-    final shouldRunPets =
-        petEnabled &&
-        _shouldRunIndexing(enteFile, petIndexedFileIDs, petMlVersion);
-    if (!shouldRunFaces && !shouldRunClip && !shouldRunPets) {
-      continue;
-    }
-    final instruction = FileMLInstruction(
-      file: enteFile,
-      mode: MLMode.enteGallery,
-      shouldRunFaces: shouldRunFaces,
-      shouldRunClip: shouldRunClip,
-      shouldRunPets: shouldRunPets,
-    );
-    if ((enteFile.localID ?? '').isEmpty) {
-      filesWithoutLocalID.add(instruction);
-    } else {
-      filesWithLocalID.add(instruction);
-    }
+    return (row.ownerID == null || row.ownerID == userID) &&
+        filesWithFDStatus.contains(fileID) &&
+        (shouldRunFaces(fileID) || shouldRunClip(fileID));
   }
-  for (final EnteFile enteFile in hiddenFiles) {
-    if (enteFile.skipIndex) {
-      continue;
-    }
-    if (enteFile.uploadedFileID == null || enteFile.uploadedFileID == -1) {
-      continue;
-    }
-    if (queuedFiledIDs.contains(enteFile.uploadedFileID)) {
-      continue;
-    }
-    queuedFiledIDs.add(enteFile.uploadedFileID!);
-    final shouldRunFaces = _shouldRunIndexing(
-      enteFile,
-      faceIndexedFileIDs,
-      faceMlVersion,
-    );
-    final shouldRunClip = _shouldRunIndexing(
-      enteFile,
-      clipIndexedFileIDs,
-      clipMlVersion,
-    );
-    final shouldRunPets =
-        petEnabled &&
-        _shouldRunIndexing(enteFile, petIndexedFileIDs, petMlVersion);
-    if (!shouldRunFaces && !shouldRunClip && !shouldRunPets) {
-      continue;
-    }
-    hiddenFilesToIndex.add(
-      FileMLInstruction(
-        file: enteFile,
-        mode: MLMode.enteGallery,
-        shouldRunFaces: shouldRunFaces,
-        shouldRunClip: shouldRunClip,
-        shouldRunPets: shouldRunPets,
-      ),
-    );
-  }
+
+  final (:visible, :hidden) = await _getIndexableFileRows();
+  final visibleFiles = await _loadUnchangedFiles([
+    for (final row in visible)
+      if (isCandidate(row)) row,
+  ]);
+  final hiddenFiles = await _loadUnchangedFiles([
+    for (final row in hidden)
+      if (isCandidate(row)) row,
+  ]);
   final sortedBylocalID = <FileMLInstruction>[
-    ...filesWithLocalID,
-    ...filesWithoutLocalID,
-    ...hiddenFilesToIndex,
+    for (final file in [
+      ...visibleFiles.where((file) => (file.localID ?? '').isNotEmpty),
+      ...visibleFiles.where((file) => (file.localID ?? '').isEmpty),
+      ...hiddenFiles,
+    ])
+      FileMLInstruction(
+        file: file,
+        mode: MLMode.enteGallery,
+        shouldRunFaces: shouldRunFaces(file.uploadedFileID!),
+        shouldRunClip: shouldRunClip(file.uploadedFileID!),
+        shouldRunPets: shouldRunPets(file.uploadedFileID!),
+      ),
   ];
   final splitResult = sortedBylocalID.splitMatch(
     (i) => filesWithFDStatus.contains(i.file.uploadedFileID!),
@@ -481,11 +476,9 @@ Future<RemoteMLHydrationSummary> hydrateOwnedRemoteMLData({
   MlRunControl? control,
   int? skipHydrationIfCandidateFileCountAtMost,
 }) async {
-  final candidateSplit = await _getOnlineFilesForMlIndexingCandidates();
-  final ownedCandidates = candidateSplit.matched.where((instruction) {
-    return instruction.file.isOwner &&
-        (instruction.shouldRunFaces || instruction.shouldRunClip);
-  }).toList();
+  final ownedCandidates = (await _getOnlineFilesForMlIndexingCandidates(
+    forOwnedRemoteHydration: true,
+  )).matched;
   if (ownedCandidates.isEmpty) {
     return const RemoteMLHydrationSummary();
   }
@@ -740,15 +733,6 @@ Future<String> getImagePathForML(EnteFile enteFile) async {
   }
 
   return imagePath;
-}
-
-bool _shouldRunIndexing(
-  EnteFile enteFile,
-  Map<int, int> indexedFileIds,
-  int newestVersion,
-) {
-  final id = enteFile.uploadedFileID!;
-  return _shouldRunIndexingWithFileId(id, indexedFileIds, newestVersion);
 }
 
 bool _shouldRunIndexingWithFileId(

@@ -11,7 +11,6 @@ import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/file/file.dart';
 import 'package:photos/services/pending_uploads_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
-import 'package:photos/theme/ente_theme.dart';
 import 'package:photos/ui/components/bottom_action_bar/action_bar_widget.dart';
 import 'package:photos/ui/components/bottom_action_bar/selection_action_sheet.dart';
 import 'package:photos/ui/tools/photo_review/widgets/review_swipe_stack.dart';
@@ -45,7 +44,8 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
   List<PendingUpload> _files = [];
   _View _view = _View.grid;
   (int, int) _result = (0, 0);
-  bool _loading = true;
+  bool _loading = false;
+  bool _hasLoaded = false;
   String? _error;
   int? _cardStartID;
 
@@ -56,8 +56,9 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
   }
 
   Future<void> _refresh() async {
+    if (_loading) return;
     setState(() {
-      _loading = _files.isEmpty;
+      _loading = true;
       _error = null;
     });
     try {
@@ -67,13 +68,14 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       setState(() {
         _files = files;
         _selected.clear();
+        _hasLoaded = true;
         _loading = false;
       });
     } catch (error, stack) {
       _logger.warning('Failed to load pending uploads', error, stack);
       if (!mounted) return;
       setState(() {
-        _error = context.strings.somethingWentWrong;
+        _error = context.strings.couldNotLoadUploads;
         _loading = false;
       });
     }
@@ -256,11 +258,6 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
                 : ButtonComponentVariant.primary,
             onTap: () => Navigator.of(sheetContext).pop(true),
           ),
-          ButtonComponent(
-            label: l10n.cancel,
-            variant: ButtonComponentVariant.secondary,
-            onTap: () => Navigator.of(sheetContext).pop(false),
-          ),
         ],
       ),
     );
@@ -297,14 +294,12 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       },
       child: Scaffold(
         backgroundColor: colors.backgroundBase,
-        body: _loading
-            ? const Center(child: LoadingComponent())
-            : switch (_view) {
-                _View.grid => _buildGridView(context),
-                _View.cards => _buildSwipeView(context),
-                _View.choices => _buildChoicesView(context),
-                _View.done => _buildDoneView(context),
-              },
+        body: switch (_view) {
+          _View.grid => _buildGridView(context),
+          _View.cards => _buildSwipeView(context),
+          _View.choices => _buildChoicesView(context),
+          _View.done => _buildDoneView(context),
+        },
       ),
     );
   }
@@ -333,22 +328,25 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       children: [
         AppBarComponent(
           title: l10n.reviewUploads,
-          subtitle:
-              '${widget.collection.displayName} · ${l10n.photosCount(count: _files.length)}',
+          subtitle: _hasLoaded
+              ? '${widget.collection.displayName} · ${l10n.photosCount(count: _files.length)}'
+              : widget.collection.displayName,
           actions: [
             IconButtonComponent(
               variant: IconButtonComponentVariant.primary,
               shouldSurfaceExecutionStates: false,
               tooltip: l10n.refreshUploads,
               icon: const HugeIcon(icon: HugeIcons.strokeRoundedRefresh),
-              onTap: _refresh,
+              onTap: _loading ? null : _refresh,
             ),
           ],
           slivers: [
             if (_files.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: _error != null
+                child: _loading
+                    ? const Center(child: LoadingComponent())
+                    : _error != null
                     ? _buildMessage(
                         context,
                         message: _error!,
@@ -363,10 +361,36 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
                         onTap: () => Navigator.of(context).pop(),
                       ),
               )
-            else
+            else ...[
+              if (_error != null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(Spacing.lg),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _error!,
+                            style: TextStyles.body.copyWith(
+                              color: colors.textLight,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: Spacing.sm),
+                        ButtonComponent(
+                          label: l10n.retry,
+                          size: ButtonComponentSize.small,
+                          variant: ButtonComponentVariant.secondary,
+                          shouldSurfaceExecutionStates: false,
+                          onTap: _refresh,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               for (final session in _sessions) ...[
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
                   sliver: SliverToBoxAdapter(
                     child: _SessionHeader(
                       label: DateFormat.MMMd(locale).add_jm().format(
@@ -412,6 +436,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
                   }, childCount: session.length),
                 ),
               ],
+            ],
             SliverToBoxAdapter(
               child: SizedBox(
                 height: selectionMode
@@ -801,9 +826,7 @@ class _SessionHeader extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyles.body.copyWith(
-              color: getEnteColorScheme(context).textMuted,
-            ),
+            style: TextStyles.mini.copyWith(color: colors.textLight),
           ),
         ),
         Semantics(

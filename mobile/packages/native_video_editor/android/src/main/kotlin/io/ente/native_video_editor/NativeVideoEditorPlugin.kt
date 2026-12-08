@@ -93,6 +93,7 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
             "cancelFrameExtraction" -> cancelFrameExtraction(call, result, pluginScope)
             "processVideo" -> processVideo(call, result, pluginScope)
             "exportSlideshow" -> exportSlideshow(call, result, pluginScope)
+            "renderSlideshowPhotoEnd" -> renderSlideshowPhotoEnd(call, result, pluginScope)
             "cancelProcessing" -> cancelProcessing(result, pluginScope)
             "openFrameStream" -> openFrameStream(call, result, pluginScope)
             "finishFrameStream" -> finishFrameStream(result, pluginScope)
@@ -276,28 +277,60 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
     }
 
     private fun exportSlideshow(call: MethodCall, result: Result, pluginScope: CoroutineScope) {
-        if (currentExportJob?.isActive == true) {
-            result.error("CONCURRENT_EXPORT", "A video export is already active", null)
-            return
-        }
+        if (rejectConcurrentExport(result)) return
         val request = parseSlideshowRequest(call)
         if (request == null) {
             result.error("INVALID_ARGS", "Invalid slideshow arguments", null)
             return
         }
 
+        runSlideshowExportOperation(result, pluginScope, "Export slideshow") {
+            videoExporter.exportSlideshow(request) { progress ->
+                if (canReply(pluginScope)) progressEventSink?.success(progress)
+            }
+        }
+    }
+
+    private fun renderSlideshowPhotoEnd(call: MethodCall, result: Result, pluginScope: CoroutineScope) {
+        if (rejectConcurrentExport(result)) return
+        val photo = runCatching {
+            parseSlideshowPhoto(requireNotNull(call.argument<Map<String, Any?>>("photo")))
+        }.getOrNull()
+        val outputPath = call.argument<String>("outputPath")
+        val width = call.argument<Int>("width")
+        val height = call.argument<Int>("height")
+        val frameRate = call.argument<Int>("frameRate")
+        if (photo == null || outputPath == null || width == null || height == null || frameRate == null) {
+            result.error("INVALID_ARGS", "Invalid slideshow photo arguments", null)
+            return
+        }
+        runSlideshowExportOperation(result, pluginScope, "Render final slideshow photo") {
+            videoExporter.renderSlideshowPhotoEnd(photo, outputPath, width, height, frameRate)
+        }
+    }
+
+    private fun rejectConcurrentExport(result: Result): Boolean {
+        if (currentExportJob?.isActive != true) return false
+        result.error("CONCURRENT_EXPORT", "A video export is already active", null)
+        return true
+    }
+
+    private fun runSlideshowExportOperation(
+        result: Result,
+        pluginScope: CoroutineScope,
+        operation: String,
+        run: suspend () -> String
+    ) {
         val job = pluginScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val outputPath = videoExporter.exportSlideshow(request) { progress ->
-                    if (canReply(pluginScope)) progressEventSink?.success(progress)
-                }
+                val outputPath = run()
                 if (canReply(pluginScope)) result.success(mapOf("outputPath" to outputPath))
             } catch (error: LinkageError) {
-                replyError(result, "PROCESS_LINKAGE_ERROR", "Export slideshow", error, pluginScope)
+                replyError(result, "PROCESS_LINKAGE_ERROR", operation, error, pluginScope)
             } catch (error: CancellationException) {
-                replyError(result, "PROCESS_CANCELLED", "Export slideshow", error, pluginScope)
+                replyError(result, "PROCESS_CANCELLED", operation, error, pluginScope)
             } catch (error: Exception) {
-                replyError(result, "PROCESS_ERROR", "Export slideshow", error, pluginScope)
+                replyError(result, "PROCESS_ERROR", operation, error, pluginScope)
             } finally {
                 if (currentExportJob == coroutineContext[Job]) currentExportJob = null
             }
@@ -453,23 +486,11 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
 
     private fun parseSlideshowRequest(call: MethodCall): SlideshowExportRequest? = runCatching {
         val items = requireNotNull(call.argument<List<Map<String, Any?>>>("items")).map { value ->
-            val path = requireNotNull(value["path"] as? String)
             when (value["type"]) {
-                "photo" -> SlideshowItem.Photo(
-                    path = path,
-                    durationMs = requireNotNull(value["durationMs"] as? Number).toLong(),
-                    motion = SlideshowMotion(
-                        startScale = requireNotNull(value["startScale"] as? Number).toFloat(),
-                        endScale = requireNotNull(value["endScale"] as? Number).toFloat(),
-                        startX = requireNotNull(value["startX"] as? Number).toFloat(),
-                        startY = requireNotNull(value["startY"] as? Number).toFloat(),
-                        endX = requireNotNull(value["endX"] as? Number).toFloat(),
-                        endY = requireNotNull(value["endY"] as? Number).toFloat()
-                    )
-                )
+                "photo" -> parseSlideshowPhoto(value)
 
                 "video" -> SlideshowItem.Video(
-                    path = path,
+                    path = requireNotNull(value["path"] as? String),
                     isMuted = value["isMuted"] as? Boolean ?: false,
                     maxDurationMs = (value["maxDurationMs"] as? Number)?.toLong()
                 )
@@ -502,9 +523,26 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
             videoBitrate = requireNotNull(call.argument<Number>("videoBitrate")).toInt(),
             items = items,
             music = music,
-            opening = opening
+            opening = opening,
+            endingPath = call.argument<String>("endingPath")
         )
     }.getOrNull()
+
+    private fun parseSlideshowPhoto(value: Map<String, Any?>): SlideshowItem.Photo {
+        require(value["type"] == "photo") { "Invalid slideshow photo type" }
+        return SlideshowItem.Photo(
+            path = requireNotNull(value["path"] as? String),
+            durationMs = requireNotNull(value["durationMs"] as? Number).toLong(),
+            motion = SlideshowMotion(
+                startScale = requireNotNull(value["startScale"] as? Number).toFloat(),
+                endScale = requireNotNull(value["endScale"] as? Number).toFloat(),
+                startX = requireNotNull(value["startX"] as? Number).toFloat(),
+                startY = requireNotNull(value["startY"] as? Number).toFloat(),
+                endX = requireNotNull(value["endX"] as? Number).toFloat(),
+                endY = requireNotNull(value["endY"] as? Number).toFloat()
+            )
+        )
+    }
 
     private suspend fun replyError(
         result: Result,

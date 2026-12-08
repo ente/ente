@@ -8,14 +8,14 @@ use ente_core::{Session, b64, http};
 use flate2::Compression;
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
+use serde::Deserialize;
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
-use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::{Map, Number, Value, json};
 
 use crate::ml_db::{
-    CLIP_EMBEDDING_DIMENSIONS, CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceRow,
-    try_file_id_from_face_id,
+    CLIP_EMBEDDING_DIMENSIONS, CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceBox,
+    FaceDetection, FaceRow, Landmark, try_file_id_from_face_id,
 };
 use crate::ml_store::{self, MlStore};
 
@@ -547,29 +547,8 @@ struct RemoteFace {
     embedding: Vec<f64>,
     score: f64,
     blur: f64,
-    bounds: Bounds,
-    landmarks: Vec<Point>,
-}
-
-#[derive(Serialize)]
-struct Detection<'a> {
-    #[serde(rename = "box")]
-    bounds: Bounds,
-    landmarks: &'a [Point],
-}
-
-#[derive(Serialize)]
-struct Bounds {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-}
-
-#[derive(Clone, Copy, Serialize)]
-struct Point {
-    x: f64,
-    y: f64,
+    bounds: FaceBox,
+    landmarks: Vec<Landmark>,
 }
 
 fn face_rows(file_id: i64, face_index: &Value) -> Option<Vec<FaceRow>> {
@@ -602,7 +581,7 @@ fn remote_face(face: &Value) -> Option<RemoteFace> {
         embedding: numbers(face.get("embedding")?)?,
         score: number(face, "score")?,
         blur: number(face, "blur").unwrap_or(DEFAULT_BLUR),
-        bounds: Bounds {
+        bounds: FaceBox {
             x: number(bounds, "x").or_else(|| number(bounds, "xMin"))?,
             y: number(bounds, "y").or_else(|| number(bounds, "yMin"))?,
             width: number(bounds, "width")?,
@@ -625,8 +604,8 @@ fn numbers(values: &Value) -> Option<Vec<f64>> {
     values.as_array()?.iter().map(Value::as_f64).collect()
 }
 
-fn point(value: &Value) -> Option<Point> {
-    Some(Point {
+fn point(value: &Value) -> Option<Landmark> {
+    Some(Landmark {
         x: number(value, "x")?,
         y: number(value, "y")?,
     })
@@ -658,14 +637,14 @@ fn face_row(file_id: i64, face: RemoteFace, width: i64, height: i64) -> Option<F
     if try_file_id_from_face_id(&face.face_id) != Some(file_id) {
         return None;
     }
+    let detection = FaceDetection {
+        bounds: face.bounds,
+        landmarks: face.landmarks,
+    };
     Some(FaceRow {
         file_id,
-        is_sideways: is_sideways(&face.landmarks),
-        detection_json: serde_json::to_string(&Detection {
-            bounds: face.bounds,
-            landmarks: &face.landmarks,
-        })
-        .ok()?,
+        is_sideways: is_sideways(&detection.landmarks),
+        detection_json: serde_json::to_string(&detection).ok()?,
         face_id: face.face_id,
         embedding: face.embedding,
         score: face.score,
@@ -676,7 +655,7 @@ fn face_row(file_id: i64, face: RemoteFace, width: i64, height: i64) -> Option<F
     })
 }
 
-fn is_sideways(landmarks: &[Point]) -> bool {
+fn is_sideways(landmarks: &[Landmark]) -> bool {
     let [left_eye, right_eye, nose, left_mouth, right_mouth, ..] = landmarks else {
         return false;
     };
@@ -949,6 +928,36 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn stored_detections_read_back_as_written() {
+        let faces = decode(face_data(1, vec![face("7_a", STRAIGHT)]), Value::Null)
+            .faces
+            .unwrap();
+        let detection = faces[0].detection().unwrap();
+        assert_eq!(
+            detection.bounds,
+            FaceBox {
+                x: 0.1,
+                y: 0.2,
+                width: 0.3,
+                height: 0.4,
+            }
+        );
+        assert_eq!(
+            detection.landmarks,
+            landmarks(STRAIGHT)
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|value| point(value).unwrap())
+                .collect::<Vec<_>>()
+        );
+        assert!(faces[0].is_detected());
+        let no_face = decode(face_data(1, vec![]), Value::Null).faces.unwrap();
+        assert!(!no_face[0].is_detected());
+        assert!(no_face[0].detection().unwrap().landmarks.is_empty());
+    }
+
+    #[test]
     fn unusable_clip_data_is_left_out_without_losing_faces() {
         for clip in [
             clip_data(0),
@@ -1064,7 +1073,7 @@ pub(crate) mod tests {
 
     #[test]
     fn sideways_needs_an_upright_face_with_the_nose_beyond_the_eyes() {
-        let points = |json: &str| -> Vec<Point> {
+        let points = |json: &str| -> Vec<Landmark> {
             landmarks(json)
                 .as_array()
                 .unwrap()

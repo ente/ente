@@ -667,7 +667,7 @@ You're 15 days into a 50 GB monthly plan ($2.99/month) and upgrade to 200 GB mon
 
 Plan changes made through the App Store follow Apple's rules. Some changes, such as switching to a plan with a different billing period, start on your next renewal date instead of immediately. The app shows the new plan with the date it starts. You can check the pending change in your Apple subscription settings.
 
-If you'd rather start the new plan now, see [Switching from Apple to direct billing](#update-payment).
+If you'd rather start the new plan now, see [Switching from Apple to direct billing](#apple-direct-billing).
 
 ### What happens when I downgrade my plan? {#downgrade-plan}
 
@@ -761,7 +761,7 @@ You will be able to see all of your previous invoices, with details regarding th
 
 If you would like to change your payment method entirely (for example, switch between an app store, card, PayPal, or crypto), please contact [support@ente.com](mailto:support@ente.com).
 
-**Switching from Apple to direct billing**
+### Switching from Apple to direct billing {#apple-direct-billing}
 
 1. Cancel renewal in your Apple subscription settings. Cancelling renewal can leave your current paid period active until the end date shown by Apple.
 2. Contact [support@ente.com](mailto:support@ente.com) about switching the same Ente account to direct billing. Support can check when your account can be moved to the free plan so you can purchase directly.
@@ -799,7 +799,7 @@ For a subscription purchased directly from Ente, open `Settings > Storage/Subscr
 
 For a subscription billed through an app store, cancel renewal in that store's subscription settings. Check the end date shown by the store; cancelling renewal does not necessarily end the current paid period immediately.
 
-If you want to switch from Apple to direct billing, follow the [payment-provider transition steps](#update-payment).
+If you want to switch from Apple to direct billing, follow the [payment-provider transition steps](#apple-direct-billing).
 
 Cancelling renewal does not delete your Ente account. Your paid plan continues until its expiry date. See [What happens when my subscription expires?](#subscription-expires) for what happens next. If you want to keep your photos, export them promptly and before any deletion date in a warning email.
 

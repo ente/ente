@@ -12,13 +12,17 @@ import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/events/force_reload_home_gallery_event.dart";
+import "package:photos/models/ffmpeg/ffprobe_keys.dart";
+import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/models/user_details.dart";
+import "package:photos/module/download/file.dart" show getSharedMediaFilePath;
 import "package:photos/module/upload/service/file_uploader.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/account/user_service.dart";
 import "package:photos/services/collections_service.dart";
+import "package:photos/services/ffmpeg_service.dart";
 import "package:photos/services/rewind/rewind_edition.dart";
 import "package:photos/services/wake_lock_service.dart";
 import "package:photos/ui/actions/collection/collection_file_actions.dart";
@@ -40,12 +44,15 @@ import "package:photos/ui/rewind/widgets/rewind_stage.dart";
 import "package:photos/ui/rewind/widgets/rewind_swap_in.dart";
 import "package:photos/ui/rewind/widgets/rewind_text.dart";
 import "package:photos/utils/dialog_util.dart";
+import "package:photos/utils/ffprobe_util.dart";
 import "package:photos/utils/gallery_save_title.dart";
 import "package:receive_sharing_intent/receive_sharing_intent.dart";
 import "package:share_plus/share_plus.dart";
 
-final _videos = Expando<File>();
-final _galleryAssets = Expando<AssetEntity>();
+typedef _ExportedVideo = ({File file, RewindVideoAudio audio});
+
+final _videos = Expando<_ExportedVideo>();
+final _pendingGallerySaves = Expando<Map<RewindVideoAudio, AssetEntity>>();
 final _saveLogger = Logger("RewindVideoSave");
 final _pregenerationLogger = Logger("RewindVideoPregeneration");
 const _saveCheckTimeout = Duration(seconds: 10);
@@ -57,14 +64,13 @@ Future<RewindVideoJob?> pregenerateRewindVideo(
   BuildContext context, {
   required List<RewindPage> pages,
   required bool Function() wanted,
+  required RewindVideoAudio audio,
   Future<bool> Function(List<RewindPage> pages)? loadMedia,
   MemoryMusicTrack? track,
 }) async {
   if (!context.mounted) return null;
-  final key = _videoKeyOf(context, pages);
-  await _recallKeptVideo(pages, key);
-  final cached = _videos[pages];
-  if (cached != null && await cached.exists()) return null;
+  final key = _videoKeyOf(context, pages, audio);
+  if (await _cachedVideo(pages, audio, key) != null) return null;
   if (!context.mounted) return null;
   final refreshRate = View.of(context).display.refreshRate;
   if (!await _hasFrameHeadroom(refreshRate) || !context.mounted || !wanted()) {
@@ -73,6 +79,7 @@ Future<RewindVideoJob?> pregenerateRewindVideo(
   return _fullVideoJob(
     context,
     pages: pages,
+    audio: audio,
     videoKey: key,
     loadMedia: loadMedia,
     track: track,
@@ -81,24 +88,42 @@ Future<RewindVideoJob?> pregenerateRewindVideo(
 
 typedef _VideoKey = ({String fingerprint, int generation});
 
-_VideoKey? _videoKeyOf(BuildContext context, List<RewindPage> pages) {
+_VideoKey? _videoKeyOf(
+  BuildContext context,
+  List<RewindPage> pages,
+  RewindVideoAudio audio,
+) {
   final fingerprint = rewindService.videoFingerprint(
     pages,
     Localizations.maybeLocaleOf(context) ??
         WidgetsBinding.instance.platformDispatcher.locale,
   );
   if (fingerprint == null) return null;
-  return (fingerprint: fingerprint, generation: rewindService.videoGeneration);
+  return (
+    fingerprint: "$fingerprint|${audio.name}",
+    generation: rewindService.videoGeneration,
+  );
 }
 
-Future<void> _recallKeptVideo(List<RewindPage> pages, _VideoKey? key) async {
-  if (key == null || _videos[pages] != null) return;
-  _videos[pages] = await rewindService.keptVideo(key.fingerprint);
+Future<_ExportedVideo?> _cachedVideo(
+  Object cacheKey,
+  RewindVideoAudio audio,
+  _VideoKey? key,
+) async {
+  final cached = _videos[cacheKey];
+  if (cached != null && cached.audio == audio && await cached.file.exists()) {
+    return cached;
+  }
+  if (key == null) return null;
+  final kept = await rewindService.keptVideo(key.fingerprint);
+  if (kept == null) return null;
+  return _videos[cacheKey] = (file: kept, audio: audio);
 }
 
 RewindVideoJob _fullVideoJob(
   BuildContext context, {
   required List<RewindPage> pages,
+  required RewindVideoAudio audio,
   required _VideoKey? videoKey,
   Future<bool> Function(List<RewindPage> pages)? loadMedia,
   MemoryMusicTrack? track,
@@ -107,13 +132,15 @@ RewindVideoJob _fullVideoJob(
   final job = RewindVideoJob(
     context,
     pages: pages,
+    audio: audio,
     directory: videoKey == null ? null : rewindService.videoDirectory,
     loadMedia: loadMedia,
     track: track,
     foreground: foreground,
   );
   job.video.then((video) async {
-    _videos[pages] = video;
+    if (job.exportedAudio != audio) return;
+    _videos[pages] = (file: video, audio: audio);
     if (videoKey != null) {
       await rewindService.keepVideo(
         videoKey.fingerprint,
@@ -167,6 +194,7 @@ Future<bool> _hasFrameHeadroom(double refreshRate) async {
 Future<void> shareRewindVideo(
   BuildContext context, {
   required List<RewindPage> pages,
+  required RewindVideoAudio audio,
   Future<bool> Function(List<RewindPage> pages)? loadMedia,
   MemoryMusicTrack? track,
   RewindVideoJob? job,
@@ -175,17 +203,19 @@ Future<void> shareRewindVideo(
   final video = await _exportRewindVideo(
     context,
     pages: pages,
+    audio: audio,
     loadMedia: loadMedia,
     track: track,
     job: job,
   );
   if (!context.mounted) return;
-  await _shareVideoFile(context, video, origin);
+  await _shareVideoFile(context, video?.file, origin);
 }
 
 Future<void> shareRewindClip(
   BuildContext context, {
   required RewindPage page,
+  required RewindVideoAudio audio,
   Future<bool> Function(List<RewindPage> pages)? loadMedia,
   MemoryMusicTrack? track,
   Rect? origin,
@@ -193,9 +223,11 @@ Future<void> shareRewindClip(
   final video = await _export(
     context,
     cacheKey: page.clipKey,
+    audio: audio,
     start: () => RewindVideoJob(
       context,
       pages: [?page.clipIntro, page],
+      audio: audio,
       reelOf: RewindReel.clipOf,
       filePrefix: "ente-rewind-${page.key}-",
       loadMedia: loadMedia,
@@ -204,7 +236,7 @@ Future<void> shareRewindClip(
     ),
   );
   if (!context.mounted) return;
-  await _shareVideoFile(context, video, origin);
+  await _shareVideoFile(context, video?.file, origin);
 }
 
 Future<void> _shareVideoFile(
@@ -221,9 +253,10 @@ Future<void> _shareVideoFile(
   );
 }
 
-Future<bool> saveRewindVideo(
+Future<RewindVideoAudio?> saveRewindVideo(
   BuildContext context, {
   required List<RewindPage> pages,
+  required RewindVideoAudio audio,
   Future<bool> Function(List<RewindPage> pages)? loadMedia,
   MemoryMusicTrack? track,
   RewindVideoJob? job,
@@ -232,32 +265,50 @@ Future<bool> saveRewindVideo(
   final uncategorized = await CollectionsService.instance
       .getUncategorizedCollection()
       .timeout(_saveCheckTimeout);
-  if (await _hasSavedVideo(uncategorized.id, tappedAt)) {
+  final savedAudio = await _savedVideoAudioModes(
+    uncategorized.id,
+    tappedAt,
+    audio,
+  );
+  if (savedAudio.contains(audio)) {
     if (context.mounted) {
       showShortToast(context, RewindCopy.of(context).alreadySaved);
     }
-    return true;
+    return audio;
   }
-  if (!context.mounted) return false;
-  final video = await _exportRewindVideo(
+  if (!context.mounted) return null;
+  final exported = await _exportRewindVideo(
     context,
     pages: pages,
+    audio: audio,
     loadMedia: loadMedia,
     track: track,
     job: job,
   );
-  if (video == null || !context.mounted) return false;
+  if (exported == null || !context.mounted) return null;
+  if (savedAudio.contains(exported.audio)) {
+    showShortToast(context, RewindCopy.of(context).alreadySaved);
+    return exported.audio;
+  }
+  final video = exported.file;
   final fits = await _fitsInFreeStorage(video);
-  if (!context.mounted) return false;
+  if (!context.mounted) return null;
   if (!fits) {
     await showStorageFullSheet(context);
-    return false;
+    return null;
   }
   final appContext = Navigator.of(context, rootNavigator: true).context;
-  final asset = await _saveToGallery(video, tappedAt);
-  if (!appContext.mounted) return false;
+  final name = "${_savedVideoTitle(exported.audio)}.mp4";
+  final asset = await _saveToGallery(exported, pages, tappedAt, name);
+  if (!appContext.mounted) return null;
   final saved = asset == null
-      ? await _uploadFromAppStorage(appContext, video, uncategorized.id, pages)
+      ? await _uploadFromAppStorage(
+          appContext,
+          video,
+          name,
+          uncategorized.id,
+          pages,
+        )
       : await CollectionActions(CollectionsService.instance)
             .addToCollection(
               appContext,
@@ -266,8 +317,8 @@ Future<bool> saveRewindVideo(
               picketAssets: [asset],
             )
             .catchError((_) => false);
-  if (!saved) return false;
-  _galleryAssets[video] = null;
+  if (!saved) return null;
+  _pendingGallerySaves[pages]?.remove(exported.audio);
   Bus.instance.fire(ForceReloadHomeGalleryEvent("rewindVideoSaved"));
   if (appContext.mounted) {
     final copy = RewindCopy.of(appContext);
@@ -276,17 +327,25 @@ Future<bool> saveRewindVideo(
       asset == null ? copy.backingUp : copy.savedAndBackingUp,
     );
   }
-  return true;
+  return exported.audio;
 }
 
-String get _savedVideoName => "Ente Rewind ${RewindEdition.year}.mp4";
+const _legacySavedVideoTitle = "Ente Rewind ${RewindEdition.year}";
 
-final _savedVideoTitles = RegExp(
-  "^Ente Rewind ${RewindEdition.year}( \\(\\d+\\))?\\.mp4\$",
+String _savedVideoTitle(RewindVideoAudio audio) =>
+    "$_legacySavedVideoTitle "
+    "(${audio == RewindVideoAudio.music ? "with music" : "without music"})";
+
+RegExp _savedVideoTitlePattern(String title) => RegExp(
+  "^${RegExp.escape(title)}( \\(\\d+\\))?\\.mp4\$",
   caseSensitive: false,
 );
 
-Future<bool> _hasSavedVideo(int collectionID, DateTime tappedAt) async {
+Future<Set<RewindVideoAudio>> _savedVideoAudioModes(
+  int collectionID,
+  DateTime tappedAt,
+  RewindVideoAudio requestedAudio,
+) async {
   final since = tappedAt.year > RewindEdition.year
       ? DateTime(RewindEdition.year + 1)
       : DateTime(tappedAt.year, tappedAt.month, tappedAt.day);
@@ -296,26 +355,80 @@ Future<bool> _hasSavedVideo(int collectionID, DateTime tappedAt) async {
     since.microsecondsSinceEpoch,
     until.microsecondsSinceEpoch,
   );
-  return result.files.any(
-    (file) =>
-        file.localID != null &&
-        file.fileType == FileType.video &&
-        _savedVideoTitles.hasMatch(file.title ?? ""),
+  final videos = result.files.where(
+    (file) => file.localID != null && file.fileType == FileType.video,
   );
+  final titles = videos.map((file) => file.title ?? "");
+  final modes = {
+    for (final audio in RewindVideoAudio.values)
+      if (titles.any(_savedVideoTitlePattern(_savedVideoTitle(audio)).hasMatch))
+        audio,
+  };
+  final legacyTitle = _savedVideoTitlePattern(_legacySavedVideoTitle);
+  final elapsed = Stopwatch()..start();
+  for (final file in videos) {
+    if (modes.contains(requestedAudio)) break;
+    if (!legacyTitle.hasMatch(file.title ?? "")) continue;
+    final remaining = _saveCheckTimeout - elapsed.elapsed;
+    if (remaining <= Duration.zero) break;
+    try {
+      final audio = await _readSavedVideoAudio(file).timeout(remaining);
+      if (audio != null) modes.add(audio);
+    } on TimeoutException {
+      break;
+    } catch (error, stackTrace) {
+      _saveLogger.warning(
+        "Could not read saved Rewind audio",
+        error,
+        stackTrace,
+      );
+    }
+  }
+  return modes;
 }
 
-Future<AssetEntity?> _saveToGallery(File video, DateTime tappedAt) async {
+Future<RewindVideoAudio?> _readSavedVideoAudio(EnteFile file) async {
+  final File? video;
+  if (file.isSharedMediaToAppSandbox) {
+    video = File(getSharedMediaFilePath(file));
+  } else {
+    final asset = await file.getAsset;
+    if (asset == null || !await asset.isLocallyAvailable(isOrigin: true)) {
+      return null;
+    }
+    video = await asset.originFile;
+  }
+  if (video == null || !await video.exists()) return null;
+  final info = await FfmpegService.instance.getVideoInfo(video.path);
+  final streams = info[FFProbeUtil.streamsKey];
+  if (streams is! List) return null;
+  final types = streams.whereType<Map>().map((stream) {
+    return stream[FFProbeKeys.streamType];
+  }).toSet();
+  if (!types.contains(MediaStreamTypes.video)) return null;
+  return types.contains(MediaStreamTypes.audio)
+      ? RewindVideoAudio.music
+      : RewindVideoAudio.silent;
+}
+
+Future<AssetEntity?> _saveToGallery(
+  _ExportedVideo exported,
+  List<RewindPage> pages,
+  DateTime tappedAt,
+  String name,
+) async {
   if (!permissionService.hasGrantedPermissions()) return null;
   try {
-    final previous = _galleryAssets[video];
+    final pending = _pendingGallerySaves[pages] ??= {};
+    final previous = pending[exported.audio];
     if (previous != null && await previous.exists) return previous;
     final asset = await PhotoManager.editor.saveVideo(
-      video,
-      title: await getMediaStoreCompatibleTitle(_savedVideoName),
+      exported.file,
+      title: await getMediaStoreCompatibleTitle(name),
       creationDate: tappedAt,
     );
-    return _galleryAssets[video] = asset.copyWith(
-      title: _savedVideoName,
+    return pending[exported.audio] = asset.copyWith(
+      title: name,
       createDateSecond: tappedAt.millisecondsSinceEpoch ~/ 1000,
     );
   } catch (error, stackTrace) {
@@ -331,6 +444,7 @@ Future<AssetEntity?> _saveToGallery(File video, DateTime tappedAt) async {
 Future<bool> _uploadFromAppStorage(
   BuildContext context,
   File video,
+  String name,
   int collectionID,
   List<RewindPage> pages,
 ) async {
@@ -338,7 +452,7 @@ Future<bool> _uploadFromAppStorage(
     Configuration.instance.getTempDirectory(),
   ).createTemp("rewind-save-");
   try {
-    final staged = await video.copy("${staging.path}/$_savedVideoName");
+    final staged = await video.copy("${staging.path}/$name");
     if (!context.mounted) return false;
     return await CollectionActions(CollectionsService.instance)
         .addToCollection(
@@ -406,24 +520,26 @@ Future<UserDetails?> _latestUserDetails() async {
   }
 }
 
-Future<File?> _exportRewindVideo(
+Future<_ExportedVideo?> _exportRewindVideo(
   BuildContext context, {
   required List<RewindPage> pages,
+  required RewindVideoAudio audio,
   Future<bool> Function(List<RewindPage> pages)? loadMedia,
   MemoryMusicTrack? track,
   RewindVideoJob? job,
 }) async {
-  final key = _videoKeyOf(context, pages);
-  await _recallKeptVideo(pages, key);
-  if (!context.mounted) return null;
+  final videoKey = _videoKeyOf(context, pages, audio);
   return _export(
     context,
     cacheKey: pages,
+    audio: audio,
+    videoKey: videoKey,
     job: job,
     start: () => _fullVideoJob(
       context,
       pages: pages,
-      videoKey: key,
+      audio: audio,
+      videoKey: videoKey,
       loadMedia: loadMedia,
       track: track,
       foreground: true,
@@ -431,25 +547,38 @@ Future<File?> _exportRewindVideo(
   );
 }
 
-Future<File?> _export(
+Future<_ExportedVideo?> _export(
   BuildContext context, {
   required Object cacheKey,
+  required RewindVideoAudio audio,
   required RewindVideoJob Function() start,
+  _VideoKey? videoKey,
   RewindVideoJob? job,
 }) async {
-  final cached = job?.file ?? _videos[cacheKey];
-  if (cached != null && await cached.exists()) {
-    return _videos[cacheKey] = cached;
+  final matchingJob = job?.audio == audio ? job : null;
+  if (job != null && matchingJob == null) await job.abort();
+  final cached = await _cachedVideo(cacheKey, audio, videoKey);
+  if (cached != null) return cached;
+  final completed = matchingJob?.file;
+  if (completed != null &&
+      matchingJob?.exportedAudio == audio &&
+      await completed.exists()) {
+    return _videos[cacheKey] = (file: completed, audio: audio);
   }
-  final keepsJob = job != null && job.adoptable;
-  if (job != null && !keepsJob) await job.abort();
+  final adoptableJob = matchingJob?.adoptable == true ? matchingJob : null;
+  if (matchingJob != null && adoptableJob == null) await matchingJob.abort();
   if (!context.mounted) return null;
+  final videoJob = adoptableJob ?? start();
   final export = RewindVideoExportPage(
-    job: keepsJob ? job : start(),
-    keepsJob: keepsJob,
+    job: videoJob,
+    keepsJob: adoptableJob != null,
   );
   final result = await Navigator.of(context).push(export.route());
-  if (result is File) return _videos[cacheKey] = result;
+  if (result is File) {
+    final exported = (file: result, audio: videoJob.exportedAudio);
+    if (exported.audio == audio) _videos[cacheKey] = exported;
+    return exported;
+  }
   if (result != null && context.mounted) {
     await showGenericErrorBottomSheet(context: context, error: result);
   }

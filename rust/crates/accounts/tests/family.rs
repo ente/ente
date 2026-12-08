@@ -19,7 +19,6 @@ use uuid::Uuid;
 
 const GB: i64 = 1 << 30;
 const FAR_FUTURE: i64 = 4_942_020_944_746_699;
-// Test Museum has no pricing data; this is the paid product it resolves without one.
 const PAID_PLAN: &str = "family";
 
 #[test]
@@ -65,7 +64,6 @@ async fn run(museum: &Museum) -> TestResult {
         Err(Error::FamilyAdminCannotLeave)
     ));
 
-    // Museum allows ten invites a minute per admin; this test sends nine.
     let unregistered = format!(
         "family-nobody-{}{HARDCODED_OTT_EMAIL_SUFFIX}",
         Uuid::new_v4()
@@ -195,7 +193,6 @@ async fn get(session: &Session) -> TestResult<Family> {
     Ok(family::get(session).await?.ok_or("expected a family")?)
 }
 
-// Museum only emails the invite token, so plant a known one and accept it as the invite link would.
 async fn accept(museum: &Museum, session: &Session, id: Uuid) -> TestResult {
     let token = Uuid::new_v4().simple().to_string();
     museum.execute_sql(&format!(

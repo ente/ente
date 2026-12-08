@@ -14,7 +14,6 @@ class PipRestore {
   const PipRestore(this.path, this.position, {required this.isPlaying});
 }
 
-// A handler that returns true must call `EntePip.finishRestore` after taking over.
 typedef PipRestoreHandler = FutureOr<bool> Function(PipRestore restore);
 
 class EntePip {
@@ -61,8 +60,6 @@ class EntePip {
 
   static Future<void> stop() => _channel.invokeMethod<void>("stop");
 
-  // For HLS, `path` identifies the stream. Use `data:` keys and HTTPS segments.
-  // Pin the path synchronously in case the viewer closes during startup.
   static Future<PipStartResult> start({
     required String path,
     required Duration position,

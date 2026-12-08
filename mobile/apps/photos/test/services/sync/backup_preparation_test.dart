@@ -173,6 +173,7 @@ void registerPreparationTests({
         await fixture.folder('first', 1000, ['edge']);
         fixture.db.failCleanupOnce = failsAfterDelete;
         await fixture.prepare();
+        expect(fixture.db.cleanupCalls, 1);
         expect(fixture.db.claimedReads, 2);
         expect(await fixture.pendingIDs(), isEmpty);
         final row = await fixture.raw.get(
@@ -182,6 +183,23 @@ void registerPreparationTests({
       },
     );
   }
+
+  runTest(
+    'does not retry cleanup across folders after a pre-delete failure',
+    () async {
+      await fixture.file('edge', owner: 42, uploaded: 456);
+      await fixture.file('edge', collection: 9000);
+      await fixture.file('new_second');
+      await fixture.file('new_first');
+      await fixture.folder('second', 1001, ['edge', 'new_second']);
+      await fixture.folder('first', 1000, ['edge', 'new_first']);
+      fixture.db.failCleanupBeforeDelete = true;
+      await fixture.prepare();
+      expect(fixture.db.cleanupCalls, 1);
+      expect(fixture.db.claimedReads, 2);
+      expect(await fixture.pendingIDs(), ['edge', 'new_first', 'new_second']);
+    },
+  );
 
   runTest(
     'missing file rows are not claimed before a later folder can import them',
@@ -347,6 +365,7 @@ class PreparationFixture {
     await backupPreferenceService.clearOnlyNewSinceEpoch();
     db.beforeMapping = null;
     db.afterLocalRead = null;
+    db.failCleanupBeforeDelete = false;
     db.failCleanupOnce = false;
     collections.missing.clear();
     service = RemoteSyncService.forTesting(
@@ -359,6 +378,7 @@ class PreparationFixture {
   Future<Map<String, Object?>> prepare() async {
     db.claimedReads = 0;
     db.claimedRows = 0;
+    db.cleanupCalls = 0;
     db.mappingCalls = 0;
     db.trackedMappings = 0;
     db.claimedQueryMs = 0;
@@ -430,8 +450,10 @@ class PreparationDatabase extends Fake implements FilesDB {
   double claimedQueryMs = 0;
   int claimedReads = 0;
   int claimedRows = 0;
+  int cleanupCalls = 0;
   int mappingCalls = 0;
   int trackedMappings = 0;
+  bool failCleanupBeforeDelete = false;
   bool failCleanupOnce = false;
   Future<void> Function(int, Set<String>)? beforeMapping;
   Future<void> Function(List<String>)? afterLocalRead;
@@ -449,6 +471,11 @@ class PreparationDatabase extends Fake implements FilesDB {
 
   @override
   Future<int> removeQueuedLocalFiles(Set<String> ids, int ownerID) async {
+    cleanupCalls++;
+    if (failCleanupBeforeDelete) {
+      failCleanupBeforeDelete = false;
+      throw StateError('database is locked');
+    }
     final result = await real.removeQueuedLocalFiles(ids, ownerID);
     if (failCleanupOnce) {
       failCleanupOnce = false;

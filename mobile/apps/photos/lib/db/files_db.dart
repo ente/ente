@@ -3,7 +3,6 @@ import "dart:convert";
 import "dart:io";
 import "dart:math";
 
-import "package:computer/computer.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
@@ -20,7 +19,9 @@ import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/services/filter/db_filters.dart";
 import "package:photos/src/rust/api/metadata_api.dart" show photoLocalTime;
+import "package:sqlite_async/sqlite3_common.dart";
 import 'package:sqlite_async/sqlite_async.dart';
+import "package:worker_pool/worker_pool.dart";
 
 class FilesDB with SqlDbBase {
   /*
@@ -740,7 +741,6 @@ class FilesDB with SqlDbBase {
           : _MaterializedFileOrder.creationThenModificationThenIdDescending,
       limit: limit,
       filterOptions: filterOptions,
-      convertPage: _convertPageOnCallerIsolate,
     );
   }
 
@@ -773,7 +773,6 @@ class FilesDB with SqlDbBase {
           : _MaterializedFileOrder.creationThenModificationThenIdDescending,
       limit: limit,
       filterOptions: filterOptions,
-      convertPage: _convertPageOnCallerIsolate,
     );
   }
 
@@ -1084,7 +1083,7 @@ class FilesDB with SqlDbBase {
     }
 
     final db = await instance.sqliteAsyncDB;
-    const batchSize = 10000;
+    const batchSize = 500;
     int totalRemoved = 0;
     final localIDsList = localIDs.toList();
 
@@ -1095,14 +1094,29 @@ class FilesDB with SqlDbBase {
       final batch = localIDsList.sublist(i, endIndex);
       final placeholders = List.filled(batch.length, '?').join(',');
 
-      final result = await db.execute('''
-      SELECT DISTINCT $columnLocalID
+      final result = await db.getAll(
+        '''
+      SELECT $columnLocalID
       FROM $filesTable
-      WHERE 
-      $columnOwnerID = $ownerID
-      AND $columnLocalID IN ($placeholders)
-      AND ($columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1)
-    ''', batch);
+      WHERE $columnLocalID IN ($placeholders)
+      GROUP BY $columnLocalID
+      HAVING MAX(
+        CASE
+          WHEN $columnOwnerID = ?
+            AND $columnUploadedFileID IS NOT NULL
+            AND $columnUploadedFileID != -1
+          THEN 1 ELSE 0
+        END
+      ) = 1
+      AND MAX(
+        CASE
+          WHEN $columnUploadedFileID IS NULL OR $columnUploadedFileID = -1
+          THEN 1 ELSE 0
+        END
+      ) = 1
+    ''',
+        [...batch, ownerID],
+      );
 
       if (result.isNotEmpty) {
         final alreadyUploadedLocalIDs = result
@@ -2114,7 +2128,6 @@ class FilesDB with SqlDbBase {
         ignoredCollectionIDs: collectionsToIgnore,
         dedupeUploadID: dedupeByUploadId,
       ),
-      convertPage: _convertPageInWorkerIsolate,
     );
     return result.files;
   }
@@ -2150,39 +2163,85 @@ class FilesDB with SqlDbBase {
     return files;
   }
 
+  Future<List<UploadedFileRow>> getUploadedFileRows() async {
+    final files = <UploadedFileRow>[];
+    await _readFilePages(
+      columns:
+          '$columnGeneratedID, $columnCreationTime, $columnUploadedFileID, '
+          '$columnCollectionID, $columnFileType, $columnOwnerID',
+      whereClause:
+          '$columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1',
+      whereArguments: const [],
+      order: _MaterializedFileOrder.creationThenIdDescending,
+      onPage: (rows) {
+        for (final row in rows) {
+          files.add((
+            generatedID: row[columnGeneratedID] as int,
+            uploadedFileID: row[columnUploadedFileID] as int,
+            collectionID: row[columnCollectionID] == -1
+                ? null
+                : row[columnCollectionID] as int?,
+            fileType: getFileType(row[columnFileType] as int),
+            ownerID: row[columnOwnerID] as int?,
+          ));
+        }
+      },
+    );
+    return files;
+  }
+
+  Future<List<EnteFile>> getFilesByGeneratedIDs(List<int> generatedIDs) async {
+    final db = await instance.sqliteAsyncDB;
+    final files = <EnteFile>[];
+    for (
+      var start = 0;
+      start < generatedIDs.length;
+      start += _maxMaterializationPageSize
+    ) {
+      final page = generatedIDs.sublist(
+        start,
+        min(start + _maxMaterializationPageSize, generatedIDs.length),
+      );
+      final rows = await db.getAll(
+        'SELECT * FROM $filesTable WHERE $columnGeneratedID IN (${page.join(',')})',
+      );
+      files.addAll(await _convertPageInWorkerIsolate(rows));
+    }
+    return files;
+  }
+
   Future<List<EnteFile>> _convertPageInWorkerIsolate(
     List<Map<String, dynamic>> rows,
   ) {
-    return Computer.shared().compute(
-      _convertFilesDBRowsForIsolate,
-      param: {"result": rows},
-    );
-  }
-
-  Future<List<EnteFile>> _convertPageOnCallerIsolate(
-    List<Map<String, dynamic>> rows,
-  ) async {
-    return convertToFiles(rows);
+    return WorkerPool.shared.run(_convertFilesDBRowsForIsolate, {
+      "result": rows,
+    }, name: "convertFilesDBRows");
   }
 
   Future<FileLoadResult> _loadMaterializedFiles({
     required String whereClause,
     required List<Object?> whereArguments,
     required _MaterializedFileOrder order,
-    required _FilePageConverter convertPage,
     DBFilterOptions? filterOptions,
     int? limit,
   }) async {
-    final files = <EnteFile>[];
-    final rawRowCount = await _readFilePages(
-      whereClause: whereClause,
-      whereArguments: whereArguments,
-      order: order,
-      limit: limit,
-      onPage: (rows) async => files.addAll(await convertPage(rows)),
+    final normalizedLimit = limit != null && limit >= 0 ? limit : null;
+    final database = await sqliteAsyncDB;
+    final loaded = await database.readTransaction(
+      (transaction) => transaction.computeWithDatabase(
+        _readMaterializedFilesInDatabase(
+          whereClause: whereClause,
+          whereArguments: List<Object?>.of(whereArguments),
+          order: order,
+          limit: normalizedLimit,
+        ),
+      ),
     );
-    final filteredFiles = await applyDBFilters(files, filterOptions);
-    return FileLoadResult(filteredFiles, limit != null && rawRowCount == limit);
+    final filteredFiles = await applyDBFilters(loaded.files, filterOptions);
+    return FileLoadResult(
+      filteredFiles,
+      normalizedLimit != null && loaded.rawRowCount == normalizedLimit,
+    );
   }
 
   Future<int> _readFilePages({
@@ -2247,7 +2306,7 @@ class FilesDB with SqlDbBase {
     return rawRowCount;
   }
 
-  String _buildMaterializedFileQuery({
+  static String _buildMaterializedFileQuery({
     required String columns,
     required String whereClause,
     required _MaterializedFileOrder order,
@@ -2537,7 +2596,7 @@ class FilesDB with SqlDbBase {
                                   ''', parameterSets);
   }
 
-  EnteFile _getFileFromRow(Map<String, dynamic> row) {
+  static EnteFile _getFileFromRow(Map<String, dynamic> row) {
     final file = EnteFile();
     file.generatedID = row[columnGeneratedID];
     file.localID = row[columnLocalID];
@@ -2589,8 +2648,13 @@ typedef OwnedFileDate = ({
   FileType fileType,
 });
 
-typedef _FilePageConverter =
-    Future<List<EnteFile>> Function(List<Map<String, dynamic>> rows);
+typedef UploadedFileRow = ({
+  int generatedID,
+  int uploadedFileID,
+  int? collectionID,
+  FileType fileType,
+  int? ownerID,
+});
 
 enum _MaterializedFileOrder {
   creationThenIdDescending([
@@ -2632,3 +2696,64 @@ class _FilePageBoundary {
 
 List<EnteFile> _convertFilesDBRowsForIsolate(Map<dynamic, dynamic> arguments) =>
     FilesDB.instance.convertToFilesForIsolate(arguments);
+
+Future<({List<EnteFile> files, int rawRowCount})> Function(CommonDatabase)
+_readMaterializedFilesInDatabase({
+  required String whereClause,
+  required List<Object?> whereArguments,
+  required _MaterializedFileOrder order,
+  int? limit,
+}) {
+  return (CommonDatabase database) async {
+    final files = <EnteFile>[];
+    var rawRowCount = 0;
+    _FilePageBoundary? pageBoundary;
+    var remaining = limit;
+
+    while (remaining == null || remaining > 0) {
+      final requestedRows = remaining == null
+          ? FilesDB._maxMaterializationPageSize
+          : min(FilesDB._maxMaterializationPageSize, remaining);
+
+      final rows = database.select(
+        FilesDB._buildMaterializedFileQuery(
+          columns: '*',
+          whereClause: whereClause,
+          order: order,
+          hasPageBoundary: pageBoundary != null,
+        ),
+        <Object?>[
+          ...whereArguments,
+          if (pageBoundary != null) ...pageBoundary.values,
+          requestedRows,
+        ],
+      );
+
+      rawRowCount += rows.length;
+      if (rows.length > requestedRows ||
+          rows.length > FilesDB._maxMaterializationPageSize) {
+        throw StateError(
+          'FilesDB materialization page exceeded its configured bound',
+        );
+      }
+
+      if (rows.isEmpty) {
+        break;
+      }
+
+      pageBoundary = order.boundaryFrom(rows.last);
+      for (final row in rows) {
+        files.add(FilesDB._getFileFromRow(row));
+      }
+
+      if (remaining != null) {
+        remaining -= rows.length;
+      }
+      if (rows.length < requestedRows) {
+        break;
+      }
+    }
+
+    return (files: files, rawRowCount: rawRowCount);
+  };
+}

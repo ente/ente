@@ -7,8 +7,8 @@ use once_cell::sync::Lazy;
 
 use crate::{
     error::{MlError, MlResult},
+    inference::{self, DefaultSession, InferenceSession, ProviderUsage, SessionRunResult},
     models::{Model, ModelPaths},
-    onnx,
 };
 
 #[cfg(test)]
@@ -22,13 +22,13 @@ struct ModelRuntimeSnapshot {
 #[derive(Debug)]
 struct ModelRuntime {
     model: Model,
-    session: Mutex<Option<onnx::OnnxSession>>,
+    session: Mutex<Option<InferenceSession>>,
 }
 
 pub(crate) struct MlRuntimeView<'a> {
     runtime: &'a MlRuntime,
     model_paths: &'a ModelPaths,
-    provider_usage: Cell<onnx::ProviderUsage>,
+    provider_usage: Cell<ProviderUsage>,
 }
 
 impl ModelRuntime {
@@ -39,7 +39,7 @@ impl ModelRuntime {
         }
     }
 
-    fn lock_session(&self) -> MutexGuard<'_, Option<onnx::OnnxSession>> {
+    fn lock_session(&self) -> MutexGuard<'_, Option<InferenceSession>> {
         match self.session.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
@@ -91,8 +91,8 @@ impl ModelRuntime {
     fn run<T>(
         &self,
         path: &str,
-        operation: impl FnMut(&mut onnx::SessionHandle) -> onnx::SessionRunResult<T>,
-    ) -> MlResult<(T, onnx::ProviderUsage)> {
+        operation: impl FnMut(&mut DefaultSession) -> SessionRunResult<T>,
+    ) -> MlResult<(T, ProviderUsage)> {
         if path.trim().is_empty() {
             return Err(MlError::InvalidRequest(self.model.missing_path_error()));
         }
@@ -103,11 +103,11 @@ impl ModelRuntime {
 
     fn configure_locked<'a>(
         &self,
-        session: &'a mut Option<onnx::OnnxSession>,
+        session: &'a mut Option<InferenceSession>,
         path: &str,
-    ) -> &'a mut onnx::OnnxSession {
+    ) -> &'a mut InferenceSession {
         let new_session = || {
-            onnx::OnnxSession::new(
+            InferenceSession::new(
                 path,
                 self.model.namespace(),
                 default_execution_mode(self.model),
@@ -158,17 +158,21 @@ impl MlRuntime {
             self.model(model).release_residency();
         }
     }
+
+    fn release_clip_text(&self) {
+        self.model(Model::ClipText).release_residency();
+    }
 }
 
 impl<'a> MlRuntimeView<'a> {
-    pub(crate) fn provider_usage(&self) -> onnx::ProviderUsage {
+    pub(crate) fn provider_usage(&self) -> ProviderUsage {
         self.provider_usage.get()
     }
 
     pub(crate) fn run<T>(
         &self,
         model: Model,
-        operation: impl FnMut(&mut onnx::SessionHandle) -> onnx::SessionRunResult<T>,
+        operation: impl FnMut(&mut DefaultSession) -> SessionRunResult<T>,
     ) -> MlResult<T> {
         let (value, provider_usage) = self
             .runtime
@@ -180,20 +184,20 @@ impl<'a> MlRuntimeView<'a> {
     }
 }
 
-fn default_execution_mode(model: Model) -> onnx::ExecutionMode {
+fn default_execution_mode(model: Model) -> inference::ExecutionMode {
     match model {
         Model::FaceDetection | Model::FaceEmbedding | Model::ClipImage => {
-            onnx::ExecutionMode::GpuPreferred
+            inference::ExecutionMode::GpuPreferred
         }
         // Accelerators heavily partition the quantized CLIP text graph.
-        Model::ClipText => onnx::ExecutionMode::CpuOnly,
+        Model::ClipText => inference::ExecutionMode::CpuOnly,
         // Pet models have device-specific FP16 failures.
         Model::PetFaceDetection
         | Model::PetFaceEmbeddingDog
         | Model::PetFaceEmbeddingCat
         | Model::PetBodyDetection
         | Model::PetBodyEmbeddingDog
-        | Model::PetBodyEmbeddingCat => onnx::ExecutionMode::CpuOnly,
+        | Model::PetBodyEmbeddingCat => inference::ExecutionMode::CpuOnly,
     }
 }
 
@@ -210,13 +214,17 @@ pub(crate) fn with_runtime<R>(
     let runtime_view = MlRuntimeView {
         runtime: &GLOBAL_RUNTIME,
         model_paths,
-        provider_usage: Cell::new(onnx::ProviderUsage::default()),
+        provider_usage: Cell::new(ProviderUsage::default()),
     };
     func(&runtime_view)
 }
 
 pub(crate) fn release_runtime() {
     GLOBAL_RUNTIME.release_indexing_models();
+}
+
+pub(crate) fn release_clip_text() {
+    GLOBAL_RUNTIME.release_clip_text();
 }
 
 #[cfg(test)]
@@ -283,6 +291,37 @@ mod tests {
                 session_loaded: false,
                 has_load_state: false,
             }
+        );
+    }
+
+    #[test]
+    fn release_clip_text_unloads_only_clip_text() {
+        let runtime = MlRuntime::new();
+        runtime.configure_requested_models(&ModelPaths {
+            face_detection: "face.onnx".to_string(),
+            clip_text: "clip_text.onnx".to_string(),
+            ..ModelPaths::default()
+        });
+        for model in [Model::ClipText, Model::FaceDetection] {
+            runtime
+                .model(model)
+                .lock_session()
+                .as_mut()
+                .unwrap()
+                .initialize_load_state();
+        }
+
+        runtime.release_clip_text();
+
+        assert_eq!(
+            runtime.model(Model::ClipText).snapshot(),
+            unloaded_snapshot("clip_text.onnx")
+        );
+        assert!(
+            runtime
+                .model(Model::FaceDetection)
+                .snapshot()
+                .has_load_state
         );
     }
 

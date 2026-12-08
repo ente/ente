@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
+use serde::{Deserialize, Serialize};
+
 use super::helpers::{MAX_SQL_BIND_PARAMS_PER_QUERY, bind_placeholders, pair};
 use crate::db::{self, Params, Row, ToSql, params_from_iter};
 
@@ -29,6 +31,37 @@ pub struct FaceRow {
     pub image_height: i64,
     pub image_width: i64,
     pub ml_version: i64,
+}
+
+impl FaceRow {
+    pub fn is_detected(&self) -> bool {
+        self.score > 0.0
+    }
+
+    pub fn detection(&self) -> serde_json::Result<FaceDetection> {
+        serde_json::from_str(&self.detection_json)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaceDetection {
+    #[serde(rename = "box")]
+    pub bounds: FaceBox,
+    pub landmarks: Vec<Landmark>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaceBox {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Landmark {
+    pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -257,6 +290,24 @@ impl MlDb {
             }
         }
         Ok(faces)
+    }
+
+    pub fn get_file_ids_with_usable_faces(
+        &self,
+        file_ids: &[i64],
+        ml_version: i64,
+    ) -> Result<HashSet<i64>> {
+        let mut usable = HashSet::new();
+        for chunk in file_ids.chunks(MAX_SQL_BIND_PARAMS_PER_QUERY - 1) {
+            let sql = format!(
+                "SELECT DISTINCT file_id FROM faces WHERE file_id IN ({}) AND ml_version = ? AND score >= 0",
+                bind_placeholders(chunk.len())
+            );
+            let matches: Vec<i64> =
+                self.read_column(&sql, params_from_iter(chunk.iter().chain([&ml_version])))?;
+            usable.extend(matches);
+        }
+        Ok(usable)
     }
 
     pub(crate) fn for_each_face_id_and_score(

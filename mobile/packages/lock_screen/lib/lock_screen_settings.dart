@@ -175,7 +175,6 @@ class LockScreenSettings extends ChangeNotifier {
     if (migration == null) {
       throw const FormatException("Invalid legacy app lock");
     }
-    // A stored config makes these records authoritative on the next load.
     await _setState(migration.attempts);
     await _setConfig(migration.config);
   }
@@ -313,6 +312,10 @@ class LockScreenSettings extends ChangeNotifier {
   policy.LockMethod? get lockMethod => _config?.method();
 
   bool get hasLegacyPinCandidate => _config?.hasLegacyPin() ?? false;
+
+  int get newPinLength => _host.lockPolicy.newPinLength(debugBuild: kDebugMode);
+
+  int get pinLength => _config?.pinLength() ?? newPinLength;
 
   bool getIsAppLockSet() => lockMethod != null;
 

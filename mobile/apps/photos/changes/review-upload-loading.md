@@ -1,0 +1,1 @@
+- Kept the review screen visible while guest uploads loaded and added a retry when loading failed.

@@ -5,7 +5,9 @@ use ente_vecdb::VecDb;
 use super::fill::decode_centroid;
 use super::{Error, FillState, Index, IndexResult, MlStore, Result, state};
 use crate::ml_data::MlData;
-use crate::ml_db::{self, ClipEmbedding, ClusterSummary, FaceRow, try_file_id_from_face_id};
+use crate::ml_db::{
+    self, ClipEmbedding, ClusterSummary, FaceRow, FdStatus, try_file_id_from_face_id,
+};
 use crate::people::PersonLinks;
 
 #[derive(Default)]
@@ -52,16 +54,26 @@ impl MlStore {
         let clips: Vec<ClipEmbedding> = data.iter().filter_map(|file| file.clip.clone()).collect();
         let _mutations = self.lock_mutations();
         if !with_faces.is_empty() {
-            self.db.replace_faces_for_files(&with_faces, &faces)?;
+            let result = self.db.replace_faces_for_files(&with_faces, &faces);
+            self.bump_cluster_mutation_epoch();
+            result?;
         }
         self.write_clip(&clips)
     }
 
-    pub fn replace_person_links(&self, links: &PersonLinks) -> Result<()> {
+    pub(super) fn mutate_clusters<T>(&self, write: impl FnOnce() -> Result<T>) -> Result<T> {
         let _mutations = self.lock_mutations();
-        self.db
-            .replace_person_links(&links.face_clusters, &links.cluster_people)?;
-        Ok(())
+        let result = write();
+        self.bump_cluster_mutation_epoch();
+        result
+    }
+
+    pub fn replace_person_links(&self, links: &PersonLinks) -> Result<()> {
+        self.mutate_clusters(|| {
+            self.db
+                .replace_person_links(&links.face_clusters, &links.cluster_people)?;
+            Ok(())
+        })
     }
 
     pub fn put_clip(&self, embeddings: &[ClipEmbedding]) -> Result<()> {
@@ -104,9 +116,40 @@ impl MlStore {
         if summary.is_empty() {
             return Ok(());
         }
+        self.mutate_clusters(|| {
+            self.upsert(Index::ClusterCentroid, &centroid_batch(summary), || {
+                self.db.upsert_cluster_summary_rows(summary)
+            })
+        })
+    }
+
+    pub(super) fn cluster_summary_update_if_epoch_matches(
+        &self,
+        expected_epoch: u64,
+        summary: &HashMap<String, ClusterSummary>,
+    ) -> Result<bool> {
         let _mutations = self.lock_mutations();
-        self.upsert(Index::ClusterCentroid, &centroid_batch(summary), || {
+        if self.cluster_mutation_epoch() != expected_epoch {
+            return Ok(false);
+        }
+        if summary.is_empty() {
+            return Ok(true);
+        }
+        let result = self.upsert(Index::ClusterCentroid, &centroid_batch(summary), || {
             self.db.upsert_cluster_summary_rows(summary)
+        });
+        self.bump_cluster_mutation_epoch();
+        result.map(|()| true)
+    }
+
+    fn write_face_clusters_locked(
+        &self,
+        face_id_to_cluster_id: &HashMap<String, String>,
+        summary: &HashMap<String, ClusterSummary>,
+    ) -> Result<()> {
+        self.upsert(Index::ClusterCentroid, &centroid_batch(summary), || {
+            self.db
+                .update_face_clusters_and_summaries(face_id_to_cluster_id, summary)
         })
     }
 
@@ -118,35 +161,235 @@ impl MlStore {
         if face_id_to_cluster_id.is_empty() {
             return Ok(());
         }
+        self.mutate_clusters(|| self.write_face_clusters_locked(face_id_to_cluster_id, summary))
+    }
+
+    pub(super) fn assign_face_clusters_if_epoch_matches(
+        &self,
+        run_epoch: &mut u64,
+        face_id_to_cluster_id: &HashMap<String, String>,
+        summary: &HashMap<String, ClusterSummary>,
+    ) -> Result<()> {
         let _mutations = self.lock_mutations();
-        self.upsert(Index::ClusterCentroid, &centroid_batch(summary), || {
+        if self.cluster_mutation_epoch() != *run_epoch {
+            return Err(Error::StaleClusteringRun);
+        }
+        if face_id_to_cluster_id.is_empty() {
+            return Ok(());
+        }
+        let result = self.write_face_clusters_locked(face_id_to_cluster_id, summary);
+        let next_epoch = self.bump_cluster_mutation_epoch();
+        if result.is_ok() || matches!(result, Err(Error::Index(_))) {
+            *run_epoch = next_epoch;
+        }
+        result
+    }
+
+    pub fn bulk_insert_faces(&self, faces: &[FaceRow]) -> Result<()> {
+        if faces.is_empty() {
+            return Ok(());
+        }
+        self.mutate_clusters(|| {
+            self.db.bulk_insert_faces(faces)?;
+            Ok(())
+        })
+    }
+
+    pub fn prune_resolved_face_error_results(&self, file_ids: &[i64]) -> Result<()> {
+        let _mutations = self.lock_mutations();
+        self.db.prune_resolved_face_error_results(file_ids)?;
+        Ok(())
+    }
+
+    pub fn put_face_id_cached_for_person_or_cluster(
+        &self,
+        person_or_cluster_id: &str,
+        face_id: &str,
+    ) -> Result<()> {
+        let _mutations = self.lock_mutations();
+        self.db
+            .put_face_id_cached_for_person_or_cluster(person_or_cluster_id, face_id)?;
+        Ok(())
+    }
+
+    pub fn remove_face_id_cached_for_person_or_cluster(
+        &self,
+        person_or_cluster_id: &str,
+    ) -> Result<()> {
+        let _mutations = self.lock_mutations();
+        self.db
+            .remove_face_id_cached_for_person_or_cluster(person_or_cluster_id)?;
+        Ok(())
+    }
+
+    pub fn put_fd_status(&self, fd_status_list: &[FdStatus]) -> Result<()> {
+        let _mutations = self.lock_mutations();
+        self.db.put_fd_status(fd_status_list)?;
+        Ok(())
+    }
+
+    pub(super) fn delete_unclustered_faces_if_epoch_matches(
+        &self,
+        expected_epoch: u64,
+        file_ids: &[i64],
+    ) -> Result<()> {
+        let _mutations = self.lock_mutations();
+        if self.cluster_mutation_epoch() != expected_epoch {
+            return Err(Error::StaleClusteringRun);
+        }
+        if file_ids.is_empty() {
+            return Ok(());
+        }
+        self.db.delete_unclustered_face_index_for_files(file_ids)?;
+        Ok(())
+    }
+
+    pub fn update_face_id_to_cluster_id(
+        &self,
+        face_id_to_cluster_id: &HashMap<String, String>,
+    ) -> Result<()> {
+        if face_id_to_cluster_id.is_empty() {
+            return Ok(());
+        }
+        self.mutate_clusters(|| {
             self.db
-                .update_face_clusters_and_summaries(face_id_to_cluster_id, summary)
+                .update_face_id_to_cluster_id(face_id_to_cluster_id)?;
+            Ok(())
+        })
+    }
+
+    pub fn force_update_cluster_ids(
+        &self,
+        face_id_to_cluster_id: &HashMap<String, String>,
+    ) -> Result<()> {
+        if face_id_to_cluster_id.is_empty() {
+            return Ok(());
+        }
+        self.mutate_clusters(|| {
+            self.db.force_update_cluster_ids(face_id_to_cluster_id)?;
+            Ok(())
+        })
+    }
+
+    pub fn remove_face_id_to_cluster_id(
+        &self,
+        face_id_to_cluster_id: &HashMap<String, String>,
+    ) -> Result<()> {
+        if face_id_to_cluster_id.is_empty() {
+            return Ok(());
+        }
+        self.mutate_clusters(|| {
+            self.db
+                .remove_face_id_to_cluster_id(face_id_to_cluster_id)?;
+            Ok(())
+        })
+    }
+
+    pub fn assign_cluster_to_person(&self, person_id: &str, cluster_id: &str) -> Result<()> {
+        self.mutate_clusters(|| {
+            self.db.assign_cluster_to_person(person_id, cluster_id)?;
+            Ok(())
+        })
+    }
+
+    pub fn bulk_assign_cluster_to_person_id(
+        &self,
+        cluster_to_person_id: &HashMap<String, String>,
+    ) -> Result<()> {
+        if cluster_to_person_id.is_empty() {
+            return Ok(());
+        }
+        self.mutate_clusters(|| {
+            self.db
+                .bulk_assign_cluster_to_person_id(cluster_to_person_id)?;
+            Ok(())
+        })
+    }
+
+    pub fn capture_not_person_feedback(&self, person_id: &str, cluster_id: &str) -> Result<()> {
+        self.mutate_clusters(|| {
+            self.db.capture_not_person_feedback(person_id, cluster_id)?;
+            Ok(())
+        })
+    }
+
+    pub fn bulk_capture_not_person_feedback(
+        &self,
+        cluster_to_person_id: &HashMap<String, String>,
+    ) -> Result<()> {
+        if cluster_to_person_id.is_empty() {
+            return Ok(());
+        }
+        self.mutate_clusters(|| {
+            self.db
+                .bulk_capture_not_person_feedback(cluster_to_person_id)?;
+            Ok(())
+        })
+    }
+
+    pub fn remove_person(&self, person_id: &str) -> Result<()> {
+        self.mutate_clusters(|| {
+            self.db.remove_person(person_id)?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_face_index_for_files(&self, file_ids: &[i64]) -> Result<()> {
+        if file_ids.is_empty() {
+            return Ok(());
+        }
+        self.mutate_clusters(|| {
+            self.db.delete_face_index_for_files(file_ids)?;
+            Ok(())
+        })
+    }
+
+    pub fn remove_cluster_to_person(&self, person_id: &str, cluster_id: &str) -> Result<()> {
+        self.mutate_clusters(|| {
+            self.db.remove_cluster_to_person(person_id, cluster_id)?;
+            Ok(())
+        })
+    }
+
+    pub fn remove_not_person_feedback(&self, person_id: &str, cluster_id: &str) -> Result<()> {
+        self.mutate_clusters(|| {
+            self.db.remove_not_person_feedback(person_id, cluster_id)?;
+            Ok(())
+        })
+    }
+
+    pub fn drop_faces_feedback_tables(&self) -> Result<()> {
+        self.mutate_clusters(|| {
+            self.db.drop_faces_feedback_tables()?;
+            Ok(())
         })
     }
 
     pub fn delete_cluster_summary(&self, cluster_id: &str) -> Result<()> {
-        let _mutations = self.lock_mutations();
-        self.db.delete_cluster_summary_row(cluster_id)?;
-        if self.index_is_stale(Index::ClusterCentroid)? {
-            return Ok(());
-        }
-        self.index_write(Index::ClusterCentroid, |vecdb| vecdb.remove(cluster_id))
+        self.mutate_clusters(|| {
+            self.db.delete_cluster_summary_row(cluster_id)?;
+            if self.index_is_stale(Index::ClusterCentroid)? {
+                return Ok(());
+            }
+            self.index_write(Index::ClusterCentroid, |vecdb| vecdb.remove(cluster_id))
+        })
     }
 
     pub fn drop_clusters_and_person_table(&self, faces: bool) -> Result<()> {
-        let _mutations = self.lock_mutations();
-        self.db.reset_cluster_tables(faces)?;
-        self.reset_index(Index::ClusterCentroid)
+        self.mutate_clusters(|| {
+            self.db.reset_cluster_tables(faces)?;
+            self.reset_index(Index::ClusterCentroid)
+        })
     }
 
     pub fn clear_all(&self) -> Result<()> {
-        let _mutations = self.lock_mutations();
-        self.db.clear_all_tables()?;
-        for slot in &self.indexes {
-            slot.purge()?;
-        }
-        Ok(())
+        self.mutate_clusters(|| {
+            self.db.clear_all_tables()?;
+            for slot in &self.indexes {
+                slot.purge()?;
+            }
+            Ok(())
+        })
     }
 
     fn index_is_stale(&self, index: Index) -> Result<bool> {
@@ -269,7 +512,7 @@ mod tests {
     };
     #[cfg(unix)]
     use crate::ml_store::tests::{degrade_clip_index_through_a_failed_compaction, open_in};
-    use crate::ml_store::{Error, FillOutcome, FillState, Index, MlStore};
+    use crate::ml_store::{Error, FaceClusteringRequest, FillOutcome, FillState, Index, MlStore};
 
     fn named(file_id: i64, name: &str) -> FaceRow {
         FaceRow {
@@ -987,5 +1230,130 @@ mod tests {
         );
         assert!(store.contains(Index::Clip, "65").unwrap());
         assert!(!store.contains(Index::Clip, "66").unwrap());
+    }
+
+    #[test]
+    fn mutate_clusters_bumps_epoch_when_write_fails() {
+        let (_directory, store) = open();
+        let before = store.current_cluster_mutation_epoch();
+
+        let result: crate::ml_store::Result<()> =
+            store.mutate_clusters(|| Err(Error::InvalidArgument("write failure".into())));
+        assert!(result.is_err());
+        assert!(store.current_cluster_mutation_epoch() > before);
+    }
+
+    #[test]
+    fn put_ml_data_with_faces_invalidates_in_flight_clustering() {
+        let (_directory, store) = open();
+        store
+            .bulk_insert_faces(&[face(1, 0.0), face(2, 0.0)])
+            .unwrap();
+        let mut run = store
+            .start_face_clustering(FaceClusteringRequest {
+                file_creation_times: HashMap::from([(1, 1), (2, 2), (3, 3)]),
+                rejected_cluster_ids: HashMap::new(),
+                distance_threshold: 0.65,
+                expected_epoch: None,
+            })
+            .unwrap();
+
+        store
+            .put_ml_data(&[MlData {
+                file_id: 3,
+                faces: Some(vec![face(3, 0.0)]),
+                clip: None,
+            }])
+            .unwrap();
+
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run),
+            Err(Error::StaleClusteringRun)
+        ));
+    }
+
+    #[test]
+    fn bulk_insert_faces_invalidates_in_flight_clustering() {
+        let (_directory, store) = open();
+        store
+            .bulk_insert_faces(&[face(1, 0.0), face(2, 0.0)])
+            .unwrap();
+        let mut run = store
+            .start_face_clustering(FaceClusteringRequest {
+                file_creation_times: HashMap::from([(1, 1), (2, 2), (3, 3)]),
+                rejected_cluster_ids: HashMap::new(),
+                distance_threshold: 0.65,
+                expected_epoch: None,
+            })
+            .unwrap();
+
+        store.bulk_insert_faces(&[face(3, 0.0)]).unwrap();
+
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run),
+            Err(Error::StaleClusteringRun)
+        ));
+    }
+
+    #[test]
+    fn assign_face_clusters_if_epoch_matches_rejects_stale_epoch_without_overwriting() {
+        let (_directory, store) = open();
+        store
+            .bulk_insert_faces(&[face(1, 0.0), face(2, 90.0)])
+            .unwrap();
+        let mut stale_epoch = store.current_cluster_mutation_epoch();
+        let initial_epoch = stale_epoch;
+
+        store
+            .force_update_cluster_ids(&HashMap::from([("1_0".to_owned(), "manual".to_owned())]))
+            .unwrap();
+        store
+            .db()
+            .upsert_cluster_summary_rows(&HashMap::from([(
+                "manual".to_owned(),
+                ClusterSummary {
+                    avg: encode_evector(&[1.0; 1]),
+                    count: 1,
+                },
+            )]))
+            .unwrap();
+
+        let result = store.assign_face_clusters_if_epoch_matches(
+            &mut stale_epoch,
+            &HashMap::from([
+                ("1_0".to_owned(), "stale_cluster".to_owned()),
+                ("2_0".to_owned(), "stale_cluster".to_owned()),
+            ]),
+            &HashMap::from([(
+                "manual".to_owned(),
+                ClusterSummary {
+                    avg: encode_evector(&[0.0; 1]),
+                    count: 99,
+                },
+            )]),
+        );
+
+        assert!(matches!(result, Err(Error::StaleClusteringRun)));
+        assert_eq!(stale_epoch, initial_epoch);
+        assert_eq!(
+            store
+                .db()
+                .get_cluster_id_for_face_id("1_0")
+                .unwrap()
+                .as_deref(),
+            Some("manual")
+        );
+        assert!(
+            store
+                .db()
+                .get_cluster_id_for_face_id("2_0")
+                .unwrap()
+                .is_none()
+        );
+        let manual_summary = store
+            .db()
+            .get_cluster_to_cluster_summary(&["manual".to_owned()])
+            .unwrap();
+        assert_eq!(manual_summary["manual"].count, 1);
     }
 }

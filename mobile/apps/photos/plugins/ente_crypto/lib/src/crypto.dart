@@ -1,7 +1,6 @@
 import "dart:convert";
 import "dart:io";
 
-import "package:computer/computer.dart";
 import "package:convert/convert.dart";
 import "package:crypto/crypto.dart";
 import "package:ente_crypto/src/models/derived_key_result.dart";
@@ -11,6 +10,7 @@ import "package:ente_crypto/src/uint8_list_equals.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_sodium/flutter_sodium.dart";
 import "package:logging/logging.dart";
+import "package:worker_pool/worker_pool.dart";
 
 const int encryptionChunkSize = 4 * 1024 * 1024;
 final int decryptionChunkSize =
@@ -107,8 +107,8 @@ Future<FileEncryptResult> chachaEncryptFile(Map<String, dynamic> args) async {
     }
     final buffer = await inputFile.read(chunkSize);
     if (buffer.length != chunkSize) {
-      throw Exception(
-        "$kPartialReadErrorTag to read $chunkSize bytes, but got ${buffer.length} bytes, sourceFileLength: $sourceFileLength",
+      throw PartialReadException(
+        "Failed to read $chunkSize bytes, got ${buffer.length} bytes, sourceFileLength: $sourceFileLength",
       );
     }
     bytesRead += chunkSize;
@@ -155,7 +155,6 @@ Future<FileEncryptResult> chachaEncryptFileWithVerification(
     rethrow;
   }
 
-  // Keep one chunk write in flight while encrypting the next.
   Future<void> pendingWrite = Future.value();
   Object? writeError;
   StackTrace? writeStackTrace;
@@ -203,8 +202,8 @@ Future<FileEncryptResult> chachaEncryptFileWithVerification(
 
       final buffer = await inputFile.read(chunkSize);
       if (buffer.length != chunkSize) {
-        throw Exception(
-          "$kPartialReadErrorTag to read $chunkSize bytes, but got ${buffer.length} bytes",
+        throw PartialReadException(
+          "Failed to read $chunkSize bytes, got ${buffer.length} bytes",
         );
       }
 
@@ -388,7 +387,7 @@ Future<void> chachaDecryptFile(Map<String, dynamic> args) async {
           (DateTime.now().millisecondsSinceEpoch - decryptionStartTime)
               .toString(),
     );
-  } catch (e) {
+  } catch (e, s) {
     try {
       await inputFile.close();
     } catch (_) {}
@@ -403,8 +402,14 @@ Future<void> chachaDecryptFile(Map<String, dynamic> args) async {
     if (e is FileSystemException) {
       rethrow;
     }
-    throw Exception(
-      "at chunk $chunckIndex for $sourceFileLength bytes with err $e",
+    if (e.toString().contains(kStreamPullError)) {
+      Error.throwWithStackTrace(StreamPullErr("decryptFile", e.toString()), s);
+    }
+    Error.throwWithStackTrace(
+      Exception(
+        "at chunk $chunckIndex for $sourceFileLength bytes with err $e",
+      ),
+      s,
     );
   }
 }
@@ -436,14 +441,14 @@ Future<void> chachaVerifyFile(Map<String, dynamic> args) async {
     final encFile = File(args["encFilePath"]);
 
     if (!await encFile.exists()) {
-      throw Exception(
-        "$kVerificationErrorTag: Encrypted file does not exist at path: ${args["encFilePath"]}",
+      throw VerificationError(
+        "Encrypted file does not exist at path: ${args["encFilePath"]}",
       );
     }
 
     final encFileLength = await encFile.length();
     if (encFileLength == 0) {
-      throw Exception("$kVerificationErrorTag: Encrypted file is empty");
+      throw VerificationError("Encrypted file is empty");
     }
 
     final inputFile = encFile.openSync(mode: FileMode.read);
@@ -490,33 +495,44 @@ Future<void> chachaVerifyFile(Map<String, dynamic> args) async {
               Sodium.cryptoSecretstreamXchacha20poly1305TagFinal) {
             break;
           }
-        } catch (e) {
-          throw Exception(
-            "$kVerificationErrorTag: Decryption verification failed at chunk $chunksVerified. "
-            "File cannot be decrypted with the provided keys. "
-            "This may indicate corruption during encryption or incorrect keys.",
+        } catch (e, s) {
+          Error.throwWithStackTrace(
+            VerificationError(
+              "Decryption verification failed at chunk $chunksVerified. "
+              "File cannot be decrypted with the provided keys. "
+              "This may indicate corruption during encryption or incorrect keys.",
+              e.toString(),
+            ),
+            s,
           );
         }
       }
     } finally {
       inputFile.closeSync();
     }
-  } catch (e) {
-    if (e.toString().contains(kVerificationErrorTag)) {
+  } catch (e, s) {
+    if (e is VerificationError || e is FileSystemException) {
       rethrow;
     }
     if (e.toString().contains("crypto_secretbox_open_easy")) {
-      throw Exception(
-        "$kVerificationErrorTag: Failed to decrypt file key. Invalid collection key or corrupted key data.",
+      Error.throwWithStackTrace(
+        VerificationError(
+          "Failed to decrypt file key. Invalid collection key or corrupted key data.",
+          e.toString(),
+        ),
+        s,
       );
     }
-    throw Exception("$kVerificationErrorTag: Verification failed: $e");
+    Error.throwWithStackTrace(
+      VerificationError("Verification failed: $e", e.toString()),
+      s,
+    );
   }
 }
 
 class CryptoUtil {
-  // Note: workers are turned on during app startup.
-  static final Computer _computer = Computer.shared();
+  // Note: workers are started during app startup.
+  static final WorkerPool _workerPool = WorkerPool.shared;
 
   static void init() {
     Sodium.init();
@@ -572,11 +588,7 @@ class CryptoUtil {
     args["cipher"] = cipher;
     args["nonce"] = nonce;
     args["key"] = key;
-    return _computer.compute(
-      cryptoSecretboxOpenEasy,
-      param: args,
-      taskName: "decrypt",
-    );
+    return _workerPool.run(cryptoSecretboxOpenEasy, args, name: "decrypt");
   }
 
   // Runs on the caller thread; use only for small inputs.
@@ -600,11 +612,7 @@ class CryptoUtil {
     final args = <String, dynamic>{};
     args["source"] = source;
     args["key"] = key;
-    return _computer.compute(
-      chachaEncryptData,
-      param: args,
-      taskName: "encryptChaCha",
-    );
+    return _workerPool.run(chachaEncryptData, args, name: "encryptChaCha");
   }
 
   // TODO: Remove "ChaCha", an implementation detail from the function name
@@ -617,11 +625,7 @@ class CryptoUtil {
     args["source"] = source;
     args["key"] = key;
     args["header"] = header;
-    return _computer.compute(
-      chachaDecryptData,
-      param: args,
-      taskName: "decryptChaCha",
-    );
+    return _workerPool.run(chachaDecryptData, args, name: "decryptChaCha");
   }
 
   static Future<FileEncryptResult> encryptFile(
@@ -633,13 +637,11 @@ class CryptoUtil {
     args["sourceFilePath"] = sourceFilePath;
     args["destinationFilePath"] = destinationFilePath;
     args["key"] = key;
-    return _computer
-        .compute<Map<String, dynamic>, FileEncryptResult>(
-          chachaEncryptFile,
-          param: args,
-          taskName: "encryptFile",
-        )
-        .unwrapExceptionInComputer();
+    return _workerPool.run<Map<String, dynamic>, FileEncryptResult>(
+      chachaEncryptFile,
+      args,
+      name: "encryptFile",
+    );
   }
 
   static Future<FileEncryptResult> encryptFileWithMD5(
@@ -655,13 +657,11 @@ class CryptoUtil {
     if (multiPartChunkSizeInBytes != null) {
       args["multiPartChunkSizeInBytes"] = multiPartChunkSizeInBytes;
     }
-    return _computer
-        .compute<Map<String, dynamic>, FileEncryptResult>(
-          chachaEncryptFileWithVerification,
-          param: args,
-          taskName: "encryptFileWithMD5",
-        )
-        .unwrapExceptionInComputer();
+    return _workerPool.run<Map<String, dynamic>, FileEncryptResult>(
+      chachaEncryptFileWithVerification,
+      args,
+      name: "encryptFileWithMD5",
+    );
   }
 
   static Future<void> decryptFile(
@@ -675,16 +675,7 @@ class CryptoUtil {
     args["destinationFilePath"] = destinationFilePath;
     args["header"] = header;
     args["key"] = key;
-    return _computer
-        .compute(chachaDecryptFile, param: args, taskName: "decryptFile")
-        .unwrapExceptionInComputer()
-        .catchError((e) {
-          if (e.toString().contains(kStreamPullError)) {
-            throw StreamPullErr("decryptFile", e);
-          } else {
-            throw e;
-          }
-        });
+    return _workerPool.run(chachaDecryptFile, args, name: "decryptFile");
   }
 
   static Future<void> decryptVerify(
@@ -703,9 +694,7 @@ class CryptoUtil {
       "parentCollectionKey": parentCollectionKey,
       "chunkLimit": chunkLimit,
     };
-    return _computer
-        .compute(chachaVerifyFile, param: args, taskName: "decryptVerify")
-        .unwrapExceptionInComputer();
+    return _workerPool.run(chachaVerifyFile, args, name: "decryptVerify");
   }
 
   static Uint8List generateKey() {
@@ -762,6 +751,8 @@ class CryptoUtil {
       try {
         key = await deriveKey(password, salt, memLimit, opsLimit);
         return DerivedKeyResult(key, memLimit, opsLimit);
+      } on WorkerCancelledException {
+        rethrow;
       } catch (e, s) {
         logger.warning(
           "failed to deriveKey mem: $memLimit, ops: $opsLimit",
@@ -793,16 +784,14 @@ class CryptoUtil {
     int opsLimit,
   ) async {
     try {
-      return await _computer.compute(
-        cryptoPwHash,
-        param: {
-          "password": password,
-          "salt": salt,
-          "memLimit": memLimit,
-          "opsLimit": opsLimit,
-        },
-        taskName: "deriveKey",
-      );
+      return await _workerPool.run(cryptoPwHash, {
+        "password": password,
+        "salt": salt,
+        "memLimit": memLimit,
+        "opsLimit": opsLimit,
+      }, name: "deriveKey");
+    } on WorkerCancelledException {
+      rethrow;
     } catch (e, s) {
       final String errMessage =
           'failed to deriveKey memLimit: $memLimit and '
@@ -814,17 +803,16 @@ class CryptoUtil {
 
   static Future<Uint8List> deriveLoginKey(Uint8List key) async {
     try {
-      final Uint8List derivedKey = await _computer.compute(
-        cryptoKdfDeriveFromKey,
-        param: {
-          "key": key,
-          "subkeyId": loginSubKeyId,
-          "subkeyLen": loginSubKeyLen,
-          "context": utf8.encode(loginSubKeyContext),
-        },
-        taskName: "deriveLoginKey",
-      );
+      final Uint8List derivedKey = await _workerPool
+          .run(cryptoKdfDeriveFromKey, {
+            "key": key,
+            "subkeyId": loginSubKeyId,
+            "subkeyLen": loginSubKeyLen,
+            "context": utf8.encode(loginSubKeyContext),
+          }, name: "deriveLoginKey");
       return derivedKey.sublist(0, 16);
+    } on WorkerCancelledException {
+      rethrow;
     } catch (e, s) {
       Logger("deriveLoginKey").severe("loginKeyDerivation failed", e, s);
       throw LoginKeyDerivationError();
@@ -832,11 +820,9 @@ class CryptoUtil {
   }
 
   static Future<Uint8List> getHash(File source) {
-    return _computer.compute(
-      cryptoGenericHash,
-      param: {"sourceFilePath": source.path},
-      taskName: "fileHash",
-    );
+    return _workerPool.run(cryptoGenericHash, {
+      "sourceFilePath": source.path,
+    }, name: "fileHash");
   }
 
   static int estimateEncryptedSize(int plainTextSize) {

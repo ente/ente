@@ -874,6 +874,7 @@
   "@couldNotLoadSelectedPhoto": {
     "description": "Toast when the selected contact photo cannot be loaded"
   },
+  "couldNotLoadUploads": "Could not load guest uploads",
   "couldNotOpenFile": "Could not open item: {error}",
   "@couldNotOpenFile": {
     "description": "Error message when item cannot be opened",
@@ -2519,6 +2520,16 @@
   "linkCopiedToClipboard": "Link copied to clipboard",
   "linkDeletedSuccessfully": "Link deleted successfully",
   "linkDeviceLimit": "Device limit",
+  "linkDeviceLimitFreePlan": "Your free plan supports up to 10 devices per link.",
+  "linkDeviceLimitPaidPlanRequired": "Needs a paid Ente Photos plan",
+  "linkDeviceLimitRenewPlan": "Renew your Ente Photos plan to change this device limit.",
+  "linkDeviceLimitUpgrade": "Allow more devices with a paid {plan}.",
+  "@linkDeviceLimitUpgrade": {
+    "placeholders": {
+      "plan": {}
+    }
+  },
+  "linkDeviceLimitUpgradePlan": "Ente Photos plan",
   "linkEnabled": "Enabled",
   "linkExpired": "Expired",
   "linkExpiresOn": "Link will expire on {expiryTime}",
@@ -2719,6 +2730,10 @@
   },
   "memoryLink": "Memory link",
   "memoryShareLinkDescription": "This link will automatically expire in 7 days.",
+  "memoryVideoEndCardHeadline": "Memories worth keeping",
+  "@memoryVideoEndCardHeadline": {
+    "description": "Ente tagline on the closing card of an exported Memories video."
+  },
   "merchandise": "Merchandise",
   "merge": "Merge",
   "mergedPhotos": "Merged photos",
@@ -4603,6 +4618,21 @@
   "subscriptionLearnMore": "Learn more",
   "subscriptionCurrentPlan": "Current plan",
   "subscriptionFaqDescription": "Your questions, answered",
+  "subscriptionHelp": "Subscription help",
+  "subscriptionHelpEntryDescription": "Plans, billing, discounts",
+  "subscriptionHelpDescription": "Help with plans and billing",
+  "subscriptionHelpChangePlan": "Change or cancel plan",
+  "subscriptionHelpChangePlanDescription": "Upgrades, downgrades, renewals",
+  "subscriptionHelpSwitchFromAppStore": "Switch from App Store",
+  "subscriptionHelpSwitchFromAppStoreDescription": "Move billing to Ente",
+  "subscriptionHelpPaymentsAndRefunds": "Payments and refunds",
+  "subscriptionHelpPaymentsAndRefundsDescription": "Failed charges and refunds",
+  "subscriptionHelpPlanExpiry": "Plan expiry",
+  "subscriptionHelpPlanExpiryDescription": "Photo access, backups",
+  "subscriptionHelpStudentDiscount": "Student discount",
+  "subscriptionHelpStudentDiscountDescription": "Who qualifies, how to apply",
+  "subscriptionHelpContactTitle": "Still need help?",
+  "subscriptionHelpContactDescription": "Our team is here to help.",
   "subscriptionFamilyDescription": "Share your plan with your family",
   "subscriptionPaidPlansLockerNote": "All paid plans include {count} items on {appName}.",
   "@subscriptionPaidPlansLockerNote": {

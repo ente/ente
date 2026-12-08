@@ -35,8 +35,6 @@ class MLModelDownloadService {
   static final instance = MLModelDownloadService._privateConstructor();
   factory MLModelDownloadService() => instance;
 
-  bool get areIndexingModelsDownloaded => _areIndexingModelsDownloaded;
-
   bool areModelsDownloaded({required bool onlyIndexingModels}) {
     return _areIndexingModelsDownloaded &&
         (onlyIndexingModels || _areNonIndexingModelsDownloaded);

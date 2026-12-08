@@ -69,6 +69,9 @@ class DataLayer(private val context: Context) {
     fun connectedNodes(): Set<String> = Wearable.getNodeClient(context).connectedNodes.waitFor()
         .map { it.id }.toSet()
 
+    fun capableNodes(): Set<String> = Wearable.getCapabilityClient(context)
+        .getCapability(CAPABILITY, CapabilityClient.FILTER_REACHABLE).waitFor().nodes.map { it.id }.toSet()
+
     fun put(path: String, data: ByteArray) {
         if (published?.get(path)?.contentEquals(data) == true) return
         checkNotNull(client).putDataItem(PutDataRequest.create(path).setData(data).setUrgent()).waitFor()

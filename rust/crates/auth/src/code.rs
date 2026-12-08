@@ -1,5 +1,5 @@
 use crate::codes::{Algorithm, Entry, Generator, Snapshot};
-use ente_core::otp;
+use ente_core::{crypto::SecretVec, otp};
 use serde::Deserialize;
 use url::Url;
 use zeroize::Zeroizing;
@@ -131,7 +131,7 @@ impl Code {
 
     pub fn generate(&self, time: u64) -> Result<(String, u64)> {
         let generator = self.generator()?;
-        let value = generator.code(&otp::decode_secret(&self.secret)?, time)?;
+        let value = generator.code(&self.decoded_secret()?, time)?;
         let period = u64::from(generator.period());
         let valid_until = time
             .checked_add(period - time % period)
@@ -139,18 +139,26 @@ impl Code {
         Ok((value, valid_until))
     }
 
-    fn entry(mut self, id: String) -> Result<Entry> {
+    fn entry(mut self, id: &str) -> Result<Entry> {
         self.tags.retain(|tag| !tag.is_empty());
         self.tags.sort();
         Ok(Entry {
-            id,
-            secret: otp::decode_secret(&self.secret)?,
+            id: id.to_owned(),
+            secret: self.decoded_secret()?,
             generator: self.generator()?,
             issuer: self.issuer,
             account: self.account_name,
             pinned: self.pinned,
             tags: self.tags,
         })
+    }
+
+    fn decoded_secret(&self) -> otp::Result<SecretVec> {
+        match self.secret.trim().trim_end_matches([' ', '=']).as_bytes() {
+            // Mobile decodes one Base32 character to an empty key. HMAC zero-pads both keys.
+            [b'A'..=b'Z' | b'a'..=b'z' | b'2'..=b'7'] => Ok(vec![0].into()),
+            _ => otp::decode_secret(&self.secret),
+        }
     }
 
     fn generator(&self) -> Result<Generator> {
@@ -177,22 +185,24 @@ fn number(text: &str, default: u32) -> Result<u32> {
     }
 }
 
-pub fn snapshot<'a>(records: impl IntoIterator<Item = (String, &'a str)>) -> (Snapshot, u32) {
+pub fn snapshot<'a>(
+    records: impl IntoIterator<Item = (String, &'a str)>,
+) -> (Snapshot, Vec<String>) {
     let mut snapshot = Snapshot::default();
-    let mut omitted = 0;
+    let mut omitted = Vec::new();
     for (id, record) in records {
         let Ok(code) =
             crate::record::interpret(record.as_bytes()).and_then(|uri| Code::from_uri(&uri))
         else {
-            omitted += 1;
+            omitted.push(id);
             continue;
         };
         if code.trashed {
             continue;
         }
-        match code.entry(id) {
+        match code.entry(&id) {
             Ok(entry) if entry.validate().is_ok() => snapshot.entries.push(entry),
-            _ => omitted += 1,
+            _ => omitted.push(id),
         }
     }
     (snapshot, omitted)
@@ -276,6 +286,25 @@ mod tests {
     }
 
     #[test]
+    fn short_secrets_generate_the_same_codes_in_watch_snapshots() {
+        for (secret, expected) in [
+            ("a", "812658"),
+            ("B%3D%3D", "812658"),
+            ("MZX", "300412"),
+            ("MZXW6Y", "398408"),
+        ] {
+            let uri = format!("otpauth://totp/test?secret={secret}");
+            assert_eq!(
+                Code::from_uri(&uri).unwrap().generate(59).unwrap().0,
+                expected
+            );
+            let record = json!(uri).to_string();
+            let (snapshot, _) = snapshot([("test".into(), record.as_str())]);
+            assert_eq!(snapshot.code("test", 59).as_deref(), Some(expected));
+        }
+    }
+
+    #[test]
     fn snapshots_take_stored_records_and_skip_trash() {
         let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
         let display = |json: &str| urlencoding::encode(json).into_owned();
@@ -304,7 +333,7 @@ mod tests {
                 .enumerate()
                 .map(|(id, record)| (id.to_string(), record.as_str())),
         );
-        assert_eq!(omitted, 4);
+        assert_eq!(omitted, ["3", "4", "5", "7"]);
         let totp = &snapshot.entries[0];
         assert_eq!(
             (

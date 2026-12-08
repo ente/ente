@@ -159,6 +159,9 @@
       ]
     },
     {
+      "title": "AppQR"
+    },
+    {
       "title": "AR24",
       "altNames": [
         "Docaposte AR24"
@@ -1925,6 +1928,10 @@
       "hex": "858585"
     },
     {
+      "title": "NI Direct",
+      "hex": "003e7e"
+    },
+    {
       "title": "Ninety One",
       "slug": "ninety_one"
     },
@@ -2005,6 +2012,9 @@
         "my.ny.gov",
         "login.ny.gov"
       ]
+    },
+    {
+      "title": "NZBGeek"
     },
     {
       "title": "OCENSA",
@@ -2518,6 +2528,9 @@
       "slug": "sherweb"
     },
     {
+      "title": "SignWell"
+    },
+    {
       "title": "SimpleLogin"
     },
     {
@@ -2919,6 +2932,10 @@
     },
     {
       "title": "UltiMaker"
+    },
+    {
+      "title": "Union Ground",
+      "slug": "unionground"
     },
     {
       "title": "unitedhealthgroup",

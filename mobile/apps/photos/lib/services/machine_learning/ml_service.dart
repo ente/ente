@@ -828,37 +828,54 @@ class MLService {
     _clusteringIsHappening = true;
     final clusterAllImagesTime = DateTime.now();
 
-    final faceIdNotToCluster = <String, List<String>>{};
-    if (!isLocalGalleryMode) {
-      _logger.info('Pulling remote feedback before actually clustering');
-      await PersonService.instance.sync();
-      final persons = await PersonService.instance.getPersons();
-      for (final person in persons) {
-        if (person.data.rejectedFaceIDs.isNotEmpty) {
-          final personClusters = person.data.assigned.map((e) => e.id).toList();
-          for (final faceID in person.data.rejectedFaceIDs) {
-            (faceIdNotToCluster[faceID] ??= []).addAll(personClusters);
-          }
-        }
-      }
-    } else {
-      _logger.info("Skipping person metadata in local gallery mode");
-    }
-
     try {
-      final fileIDToCreationTime = isLocalGalleryMode
-          ? await _getLocalGalleryFileIdToCreationTime()
-          : await FilesDB.instance.getFileIDToCreationTime();
-      await faceClustering.clusterAllFaces(
-        fileIDToCreationTime: fileIDToCreationTime,
-        rejectedClusterIDsByFaceID: faceIdNotToCluster,
+      final completed = await runFaceClusteringWithStaleRetry(
         control: control,
+        syncFeedback: () async {
+          if (!isLocalGalleryMode) {
+            _logger.info('Pulling remote feedback before actually clustering');
+            await PersonService.instance.sync();
+          } else {
+            _logger.info("Skipping person metadata in local gallery mode");
+          }
+        },
+        getClusterMutationEpoch: faceClustering.getClusterMutationEpoch,
+        loadRejectedClusters: () async {
+          final faceIdNotToCluster = <String, List<String>>{};
+          if (!isLocalGalleryMode) {
+            final persons = await PersonService.instance.getPersons();
+            for (final person in persons) {
+              if (person.data.rejectedFaceIDs.isNotEmpty) {
+                final personClusters = person.data.assigned
+                    .map((e) => e.id)
+                    .toList();
+                for (final faceID in person.data.rejectedFaceIDs) {
+                  (faceIdNotToCluster[faceID] ??= []).addAll(personClusters);
+                }
+              }
+            }
+          }
+          return faceIdNotToCluster;
+        },
+        loadFileCreationTimes: () => isLocalGalleryMode
+            ? _getLocalGalleryFileIdToCreationTime()
+            : FilesDB.instance.getFileIDToCreationTime(),
+        clusterAllFaces: faceClustering.clusterAllFaces,
+        logger: _logger,
       );
-      _logger.info(
-        'clusterAllImages() finished, in '
-        '${DateTime.now().difference(clusterAllImagesTime).inSeconds} seconds',
-      );
-      return !control.stopRequested;
+      if (completed) {
+        _logger.info(
+          'clusterAllImages() finished, in '
+          '${DateTime.now().difference(clusterAllImagesTime).inSeconds} seconds',
+        );
+      } else if (control.stopRequested) {
+        _logRunStopped(control, "during clustering");
+      } else {
+        _logger.warning(
+          "`clusterAllImages` did not complete after retrying stale clustering runs",
+        );
+      }
+      return completed && !control.stopRequested;
     } catch (e, s) {
       _logger.severe("`clusterAllImages` failed", e, s);
       return false;

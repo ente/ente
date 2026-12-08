@@ -1,7 +1,7 @@
 use crate::{
     error::{MlError, MlResult},
+    inference::{BackendSession, PreparedF32Input},
     models::Model,
-    onnx,
     postprocess::l2_normalize,
     runtime::MlRuntimeView,
     types::FaceResult,
@@ -38,12 +38,11 @@ pub(crate) fn run_face_embedding(
             )));
         }
 
-        let input = onnx::PreparedF32Input::new(aligned);
+        let input = PreparedF32Input::new(aligned);
         let (shape, mut embedding) = runtime.run(Model::FaceEmbedding, |session| {
-            onnx::run_f32(
-                session,
+            session.run_f32(
                 &input,
-                [1, face_input_size, face_input_size, FACE_INPUT_CHANNELS],
+                &[1, face_input_size, face_input_size, FACE_INPUT_CHANNELS],
             )
         })?;
         if shape.first() != Some(&1) || embedding.is_empty() {
