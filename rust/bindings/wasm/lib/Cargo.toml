@@ -20,7 +20,7 @@ crypto-seal = ["crypto"]
 legacy = ["session", "dep:ente-legacy", "dep:wasm-bindgen-futures"]
 location = ["dep:ente-location", "dep:serde", "dep:serde-wasm-bindgen", "dep:tsify"]
 locker = ["session", "dep:ente-locker"]
-photos = ["session", "dep:ente-photos", "dep:serde", "dep:serde-wasm-bindgen", "dep:tsify", "dep:wasm-bindgen-futures"]
+photos = ["session", "dep:ente-photos", "dep:serde", "dep:serde-wasm-bindgen", "dep:serde_json", "dep:tsify", "dep:wasm-bindgen-futures"]
 prelogin = ["accounts", "crypto", "dep:wasm-bindgen-futures"]
 session = [
     "dep:ente-accounts",
@@ -44,6 +44,7 @@ log.workspace = true
 md-5 = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde-wasm-bindgen = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 thiserror.workspace = true
 tsify = { workspace = true, optional = true }
 wasm-bindgen.workspace = true

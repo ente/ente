@@ -3100,6 +3100,7 @@ dependencies = [
  "md-5 0.11.0",
  "serde",
  "serde-wasm-bindgen",
+ "serde_json",
  "thiserror 2.0.21",
  "tsify",
  "wasm-bindgen",

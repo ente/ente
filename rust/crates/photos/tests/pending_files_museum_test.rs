@@ -40,28 +40,27 @@ fn pending_files_against_museum() -> TestResult {
                 None,
             )
             .await?;
-            assert!(files::pending(&session, album_id, &album_key).await?.is_empty());
+            let pending = files::pending(&session, album_id, &album_key).await?;
+            assert!(pending.files.is_empty());
+            assert!(pending.unreadable.is_empty());
 
             museum.execute_sql(&format!(
                 "UPDATE collection_files SET moderation_status = 'PENDING' WHERE collection_id = {album_id} AND file_id IN ({readable}, {unreadable})"
             ))?;
 
             let pending = files::pending(&session, album_id, &album_key).await?;
-            assert_eq!(pending.iter().map(|f| f.file.id).collect::<Vec<_>>(), [readable]);
+            assert_eq!(pending.files.iter().map(|f| f.remote.id).collect::<Vec<_>>(), [readable]);
+            assert_eq!(pending.unreadable, [unreadable]);
             assert_ne!(readable, live);
-            let file = &pending[0];
+            let file = &pending.files[0];
             assert_eq!(file.key.as_bytes(), readable_key.as_bytes());
+            assert_eq!(file.remote.moderation_status(), Some("PENDING"));
             assert_eq!(file.metadata["title"], "readable.jpg");
             assert_eq!(
-                file.pub_magic_metadata.as_ref().map(|m| &m["caption"]),
+                file.public_metadata.as_ref().map(|m| &m["caption"]),
                 Some(&json!("From a guest"))
             );
-            assert!(file.magic_metadata.is_none());
-
-            let serialized = serde_json::to_value(file)?;
-            assert_eq!(serialized["file"]["moderationStatus"], "PENDING");
-            assert_eq!(serialized["metadata"]["title"], "readable.jpg");
-            assert!(serialized["key"].is_string());
+            assert!(file.private_metadata.is_none());
             Ok(())
         })
     })

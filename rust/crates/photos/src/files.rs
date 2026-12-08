@@ -4,7 +4,7 @@ use ente_core::{
     crypto::{self, Header, Key, blob},
     http,
 };
-use serde::{Deserialize, Serialize, Serializer};
+use serde::Deserialize;
 
 use crate::{
     collections::Visibility,
@@ -158,53 +158,54 @@ pub fn decrypt(remote: &RemoteFile, collection_key: &Key) -> Result<(Key, Docume
     Ok((key, documents))
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct PendingFile {
-    pub file: RemoteFile,
-    #[serde(serialize_with = "serialize_key")]
+    pub remote: RemoteFile,
     pub key: Key,
     pub metadata: serde_json::Value,
-    pub magic_metadata: Option<serde_json::Value>,
-    pub pub_magic_metadata: Option<serde_json::Value>,
+    pub private_metadata: Option<serde_json::Value>,
+    pub public_metadata: Option<serde_json::Value>,
 }
 
-fn serialize_key<S: Serializer>(key: &Key, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(&b64::encode(key.as_bytes()))
+pub struct PendingFiles {
+    pub files: Vec<PendingFile>,
+    pub unreadable: Vec<i64>,
 }
 
 pub async fn pending(
     session: &Session,
     collection_id: i64,
     collection_key: &Key,
-) -> Result<Vec<PendingFile>, Error> {
+) -> Result<PendingFiles, Error> {
     let remotes = ente_collections::client::pending_files(session, collection_id).await?;
-    Ok(remotes
-        .into_iter()
-        .filter_map(|remote| {
-            let id = remote.id;
-            open_pending(remote, collection_key)
-                .inspect_err(|error| log::warn!("Skipping unreadable pending file {id}: {error}"))
-                .ok()
-        })
-        .collect())
+    let mut pending = PendingFiles {
+        files: Vec::with_capacity(remotes.len()),
+        unreadable: Vec::new(),
+    };
+    for remote in remotes {
+        let id = remote.id;
+        match open_pending(remote, collection_key) {
+            Ok(file) => pending.files.push(file),
+            Err(_) => pending.unreadable.push(id),
+        }
+    }
+    Ok(pending)
 }
 
 fn open_pending(remote: RemoteFile, collection_key: &Key) -> Result<PendingFile, Error> {
     let (key, documents) = decrypt(&remote, collection_key)?;
     Ok(PendingFile {
         metadata: source::parse(&documents.original, "invalid original file metadata")?,
-        magic_metadata: documents
+        private_metadata: documents
             .private
             .as_deref()
             .map(|bytes| source::parse(bytes, "invalid private file metadata"))
             .transpose()?,
-        pub_magic_metadata: documents
+        public_metadata: documents
             .public
             .as_deref()
             .map(|bytes| source::parse(bytes, "invalid public file metadata"))
             .transpose()?,
-        file: remote,
+        remote,
         key,
     })
 }

@@ -23,12 +23,14 @@ export const pendingUploads = async (
     collectionID: number,
     collectionKey: string,
 ): Promise<EnteFile[]> => {
-    const items = await pendingCollectionFiles(
+    const { files, unreadableFileIDs } = await pendingCollectionFiles(
         await ensureAuthenticatedSession(),
         collectionID,
         collectionKey,
     );
-    return items.flatMap((item) => {
+    if (unreadableFileIDs.length)
+        log.warn("Skipping unreadable pending uploads", unreadableFileIDs);
+    return files.flatMap((item) => {
         try {
             return [enteFileFromDecryptedRemoteFile(PendingFile.parse(item))];
         } catch (e) {
