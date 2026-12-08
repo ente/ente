@@ -87,7 +87,20 @@ class _CollectionPageState extends State<CollectionPage> {
     _collectionUpdatedSubscription = Bus.instance
         .on<CollectionUpdatedEvent>()
         .where((event) => event.collectionID == collection.id)
-        .listen((_) => _loadCover());
+        .listen((event) {
+          if (event.source == "updateApproval") {
+            final latest = CollectionsService.instance.getCollectionByID(
+              collection.id,
+            );
+            if (latest != null &&
+                !identical(latest.publicURLs, collection.publicURLs)) {
+              collection.publicURLs
+                ..clear()
+                ..addAll(latest.publicURLs);
+            }
+          }
+          unawaited(_loadCover());
+        });
   }
 
   @override
