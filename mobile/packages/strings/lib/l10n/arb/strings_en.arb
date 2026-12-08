@@ -4631,7 +4631,6 @@
   "subscriptionHelpStudentDiscount": "Student discount",
   "subscriptionHelpStudentDiscountDescription": "Who qualifies, how to apply",
   "subscriptionHelpContactTitle": "Still need help?",
-  "subscriptionHelpContactDescription": "Our team is here to help.",
   "subscriptionFamilyDescription": "Share your plan with your family",
   "subscriptionPaidPlansLockerNote": "All paid plans include {count} items on {appName}.",
   "@subscriptionPaidPlansLockerNote": {
