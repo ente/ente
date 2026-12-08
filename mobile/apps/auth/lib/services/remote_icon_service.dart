@@ -6,10 +6,7 @@ import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
-const String kRemoteIconEndpoint = String.fromEnvironment(
-  'ENTE_ICON_ENDPOINT',
-  defaultValue: 'https://icons.ente-dev.com',
-);
+const String kRemoteIconEndpoint = 'https://icons.ente-dev.com';
 
 String? extractRemoteIconHost(String raw) =>
     icons_api.extractIconHost(raw: raw);
