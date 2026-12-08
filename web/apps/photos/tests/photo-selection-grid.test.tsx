@@ -5,11 +5,10 @@ import { FileType } from "ente-media/file-type";
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
-import { CoverPhotoGrid } from "../src/components/collections/CoverPhotoGrid";
+import { PhotoSelectionGrid } from "../src/components/collections/PhotoSelectionGrid";
 
 vi.mock("ente-gallery/services/download", () => ({ downloadManager: {} }));
 vi.mock("ente-new/photos/services/ml", () => ({ faceCrop: vi.fn() }));
-vi.mock("i18next", () => ({ t: () => "Current" }));
 
 const photo = (id: number) =>
     ({
@@ -22,24 +21,23 @@ const photo = (id: number) =>
     }) as EnteFile;
 
 const renderGrid = (
-    overrides: Partial<ComponentProps<typeof CoverPhotoGrid>> = {},
+    overrides: Partial<ComponentProps<typeof PhotoSelectionGrid>> = {},
 ) =>
     renderToStaticMarkup(
         <ThemeProvider theme={photosTheme}>
-            <CoverPhotoGrid
+            <PhotoSelectionGrid
                 width={720}
                 height={366}
                 photos={Array.from({ length: 10000 }, (_, i) => photo(i))}
-                currentCoverID={0}
-                selectedFileID={1}
-                disabled={false}
+                badge={{ fileID: 0, label: "Current" }}
+                selectedFileIDs={new Set([1])}
                 onSelect={vi.fn()}
                 {...overrides}
             />
         </ThemeProvider>,
     );
 
-describe("cover photo grid", () => {
+describe("photo selection grid", () => {
     test("mounts a bounded window of a large album", () => {
         const markup = renderGrid();
         const cards = markup.match(/<button\b[^>]*aria-pressed=/g) ?? [];
@@ -49,7 +47,7 @@ describe("cover photo grid", () => {
         expect(markup).not.toContain('aria-label="Photo 9999"');
     });
 
-    test("marks the selection separately from the current cover", () => {
+    test("marks the selection separately from the badged photo", () => {
         const markup = renderGrid({ photos: [photo(0), photo(1)] });
         expect(markup).toMatch(
             /aria-label="Photo 0" aria-pressed="false" aria-describedby=/,
@@ -59,6 +57,17 @@ describe("cover photo grid", () => {
         expect(
             markup.match(/<svg\b[^>]*width="13"[^>]*height="13"[^>]*>/g),
         ).toHaveLength(1);
+    });
+
+    test("marks every photo in a multiple selection", () => {
+        const markup = renderGrid({
+            photos: [photo(0), photo(1), photo(2)],
+            selectedFileIDs: new Set([0, 2]),
+            badge: undefined,
+        });
+        expect(markup.match(/aria-pressed="true"/g)).toHaveLength(2);
+        expect(markup).toMatch(/aria-label="Photo 1" aria-pressed="false"/);
+        expect(markup).not.toContain(">Current<");
     });
 
     test("disables every visible card during submission", () => {
