@@ -1213,6 +1213,8 @@ mod museum;
 
 mod paste;
 
+mod pending;
+
 mod people;
 
 mod rewind;

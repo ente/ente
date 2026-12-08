@@ -161,6 +161,7 @@ pub fn decrypt(remote: &RemoteFile, collection_key: &Key) -> Result<(Key, Docume
 pub struct PendingFile {
     pub remote: RemoteFile,
     pub key: Key,
+    pub documents: Documents,
     pub metadata: serde_json::Value,
     pub private_metadata: Option<serde_json::Value>,
     pub public_metadata: Option<serde_json::Value>,
@@ -207,6 +208,7 @@ fn open_pending(remote: RemoteFile, collection_key: &Key) -> Result<PendingFile,
             .transpose()?,
         remote,
         key,
+        documents,
     })
 }
 
