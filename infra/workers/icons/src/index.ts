@@ -52,11 +52,7 @@ export default {
     },
 } satisfies ExportedHandler<Env>;
 
-export async function handleRequest(
-    request: Request,
-    env: Env,
-    deadlineMs = TOTAL_DEADLINE_MS,
-): Promise<Response> {
+async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (request.method !== "GET") {
         return emptyResponse(405, {
             Allow: "GET",
@@ -88,10 +84,10 @@ export async function handleRequest(
     }
 
     const requestHost = requestUrl.hostname.toLowerCase();
-    const totalDeadlineAt = Date.now() + deadlineMs;
+    const totalDeadlineAt = Date.now() + TOTAL_DEADLINE_MS;
     const googleDeadlineAt = Math.min(
         totalDeadlineAt,
-        Date.now() + Math.ceil(deadlineMs / 2),
+        Date.now() + Math.ceil(TOTAL_DEADLINE_MS / 2),
     );
 
     const googleOutcome = await fetchIcon(
@@ -114,13 +110,14 @@ export async function handleRequest(
         return iconResponse(fallbackOutcome);
     }
 
-    if (googleOutcome.kind === "not_found") {
-        const cacheControl =
-            fallbackOutcome.kind === "not_found" ||
-            fallbackOutcome.kind === "unusable"
-                ? "public, max-age=3600, s-maxage=3600"
-                : "no-store";
-        return emptyResponse(404, { "Cache-Control": cacheControl });
+    if (
+        googleOutcome.kind === "not_found" &&
+        (fallbackOutcome.kind === "not_found" ||
+            fallbackOutcome.kind === "unusable")
+    ) {
+        return emptyResponse(404, {
+            "Cache-Control": "public, max-age=3600, s-maxage=3600",
+        });
     }
 
     const status =

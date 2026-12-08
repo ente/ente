@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import worker, { handleRequest } from "./src/index.ts";
+import worker from "./src/index.ts";
 
 const PNG = new Uint8Array([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -437,7 +437,7 @@ test("applies failure status and cacheability matrix", async (t) => {
         {
             google: () => new Response(null, { status: 404 }),
             fallback: () => new Response(null, { status: 503 }),
-            expectedStatus: 404,
+            expectedStatus: 502,
             expectedCache: "no-store",
         },
         {
@@ -471,6 +471,7 @@ test("applies failure status and cacheability matrix", async (t) => {
 });
 
 test("aborts stalled response body after headers on deadline -> 504 no-store", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
     let bodyCancelled = false;
 
     t.mock.method(globalThis, "fetch", async () => {
@@ -486,11 +487,14 @@ test("aborts stalled response body after headers on deadline -> 504 no-store", a
         });
     });
 
-    const res = await handleRequest(
+    const pending = worker.fetch(
         new Request("https://icons.ente.com/v1/example.com"),
         makeEnv(),
-        40,
     );
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(5000);
+
+    const res = await pending;
     assert.equal(res.status, 504);
     assert.equal(res.headers.get("Cache-Control"), "no-store");
     assert.equal(bodyCancelled, true);
