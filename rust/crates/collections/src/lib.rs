@@ -121,7 +121,9 @@ pub fn ensure_collection_key_shareable(
 }
 
 fn is_account_key(session: &Session, key: &Key) -> bool {
-    *key == session.recovery_key || *key == Key::from_bytes(*session.secret_key.as_bytes())
+    *key == session.master_key
+        || *key == session.recovery_key
+        || *key == Key::from_bytes(*session.secret_key.as_bytes())
 }
 
 #[derive(Clone, Copy)]
@@ -370,7 +372,7 @@ mod tests {
         assert!(!refused(&key, Some(&name), Some(&nonce)));
 
         let secret_key = Key::from_bytes(*session.secret_key.as_bytes());
-        for account_key in [&session.recovery_key, &secret_key] {
+        for account_key in [&session.master_key, &session.recovery_key, &secret_key] {
             let (name, nonce) = encrypted_name("Trip".as_bytes(), account_key);
             assert!(refused(account_key, Some(&name), Some(&nonce)));
         }
