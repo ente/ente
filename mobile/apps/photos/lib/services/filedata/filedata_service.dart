@@ -45,7 +45,6 @@ class FileDataService {
       _logger.fine("Skipping file data sync in local gallery mode");
       return;
     }
-    bool didUpdate = false;
     try {
       bool hasMoreData = false;
       do {
@@ -60,17 +59,14 @@ class FileDataService {
             maxUpdatedAt = entry["updatedAt"];
           }
         }
-        if (result.isNotEmpty) {
-          await MLDataDB.instance.putFDStatus(result);
-          await _prefs.setInt("fd.lastSyncTime", maxUpdatedAt);
-          didUpdate = true;
-        }
+        await MLDataDB.instance.putFDStatus(result);
+        await _prefs.setInt("fd.lastSyncTime", maxUpdatedAt);
         _logger.info('found ${result.length} fd entries');
         hasMoreData = result.isNotEmpty;
+        previewIds = await MLDataDB.instance.getFileIDsVidPreview();
       } while (hasMoreData);
-      previewIds = await MLDataDB.instance.getFileIDsVidPreview();
     } catch (e) {
-      if (previewIds.isEmpty || didUpdate) {
+      if (previewIds.isEmpty) {
         previewIds = await MLDataDB.instance.getFileIDsVidPreview();
       }
       _logger.severe("Failed to syncDiff", e);
