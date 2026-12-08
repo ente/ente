@@ -65,6 +65,7 @@ jobs:
                               allowPrefixes: [
                                   "web/",
                                   "desktop/",
+                                  "rust/crates/photobook/",
                                   "rust/crates/space/",
                                   "rust/bindings/wasm/space/",
                                   "docs/docs/",
