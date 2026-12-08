@@ -125,6 +125,7 @@ class SettingsSearchRegistry {
         if (Platform.isIOS || Platform.isAndroid) l10n.appIcon,
         if (WatchService.isSupported) pendingTranslation("Watch"),
         l10n.showLargeIcons,
+        pendingTranslation("Fetch website icons"),
         l10n.compactMode,
         l10n.shouldHideCode,
         l10n.focusOnSearchBar,

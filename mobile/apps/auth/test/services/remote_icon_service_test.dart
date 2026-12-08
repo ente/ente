@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -70,11 +71,11 @@ void main() {
     late Uint8List activeKey;
     late int keyDeleteCalls;
 
-    void configure({Uint8List? Function()? keyOverride}) {
+    void configure({FutureOr<Uint8List?> Function()? keyOverride}) {
       RemoteIconService.instance.configureForTesting(
         cacheDirProvider: () async => tempDir,
         cacheKeyProvider: () async =>
-            keyOverride != null ? keyOverride() : activeKey,
+            keyOverride != null ? await keyOverride() : activeKey,
         cacheKeyDeleter: () async {
           keyDeleteCalls++;
         },
@@ -193,6 +194,25 @@ void main() {
         await PreferenceService.instance.setShouldFetchRemoteIcons(false);
         expect(await cacheDir.exists(), isFalse);
         expect(keyDeleteCalls, 2);
+      },
+      skip: rustTestSkipReason,
+    );
+
+    test(
+      'clearAllCache invalidates an in-flight cache initialization',
+      () async {
+        final keyCompleter = Completer<Uint8List?>();
+        configure(keyOverride: () => keyCompleter.future);
+
+        final pendingFetch = RemoteIconService.instance.fetchIcon('ente.io');
+        await Future<void>.delayed(Duration.zero);
+
+        await RemoteIconService.instance.clearAllCache(clearKey: true);
+        keyCompleter.complete(activeKey);
+
+        expect(await pendingFetch, isNull);
+        expect(requests, isEmpty);
+        expect(await cacheDir.exists(), isFalse);
       },
       skip: rustTestSkipReason,
     );

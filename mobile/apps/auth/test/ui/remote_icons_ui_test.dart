@@ -52,6 +52,8 @@ void main() {
   late HttpServer server;
   late List<String> requestedPaths;
 
+  late bool failFlaky;
+
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await initializeTestRust();
@@ -66,13 +68,18 @@ void main() {
 
     tempDir = await Directory.systemTemp.createTemp('auth_remote_ui_');
     requestedPaths = <String>[];
+    failFlaky = true;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((req) async {
       requestedPaths.add(req.uri.path);
-      if (req.uri.path == '/v1/zed.dev' || req.uri.path == '/v1/github.com') {
+      if (req.uri.path == '/v1/zed.dev' ||
+          req.uri.path == '/v1/github.com' ||
+          (req.uri.path == '/v1/flaky.example' && !failFlaky)) {
         req.response.statusCode = 200;
         req.response.headers.contentType = ContentType('image', 'png');
         req.response.add(_validPng);
+      } else if (req.uri.path == '/v1/flaky.example') {
+        req.response.statusCode = 503;
       } else {
         req.response.statusCode = 404;
       }
@@ -96,7 +103,7 @@ void main() {
   });
 
   testWidgets(
-    'GeneralSettingsPage debug toggle updates PreferenceService and fires IconsChangedEvent',
+    'GeneralSettingsPage toggle updates PreferenceService and fires IconsChangedEvent',
     (tester) async {
       var fired = false;
       final sub = Bus.instance.on<IconsChangedEvent>().listen((_) {
@@ -107,12 +114,12 @@ void main() {
       await tester.pumpWidget(_testApp(const GeneralSettingsPage()));
       await tester.pumpAndSettle();
 
-      final toggleTitle = find.text('Fetch website icons (Debug)');
+      final toggleTitle = find.text('Fetch website icons');
       expect(toggleTitle, findsOneWidget);
       expect(PreferenceService.instance.shouldFetchRemoteIcons(), isFalse);
 
       final switchFinder = find.descendant(
-        of: find.widgetWithText(SettingsItem, 'Fetch website icons (Debug)'),
+        of: find.widgetWithText(SettingsItem, 'Fetch website icons'),
         matching: find.byType(ToggleSwitchComponent),
       );
       await tester.tap(switchFinder);
@@ -267,7 +274,7 @@ void main() {
 
       expect(find.text('Use website icon'), findsNothing);
       expect(requestedPaths, isEmpty);
-      expect(find.text('Fetch website icons (Debug)'), findsOneWidget);
+      expect(find.text('Fetch website icons'), findsOneWidget);
       expect(find.text('Enable'), findsOneWidget);
 
       await tester.tap(find.text('Enable'));
@@ -287,6 +294,59 @@ void main() {
       );
 
       expect(requestedPaths, ['/v1/zed.dev']);
+    },
+    skip: rustTestSkipReason != null,
+  );
+
+  testWidgets(
+    'CustomIconPage allows retrying transient failures but keeps confirmed misses non-retryable',
+    (tester) async {
+      await PreferenceService.instance.setShouldFetchRemoteIcons(true);
+
+      await tester.pumpWidget(
+        _testApp(const CustomIconPage(allIcons: {}, currentIcon: '')),
+      );
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), 'flaky.example');
+      await tester.pump();
+      await tester.tap(find.text('Fetch'));
+      await tester.pump();
+      await _waitForCondition(
+        tester,
+        () => find.text('Retry').evaluate().isNotEmpty,
+      );
+
+      expect(find.text("Couldn't fetch website icon"), findsOneWidget);
+      expect(find.text('No website icon found'), findsNothing);
+      expect(requestedPaths, ['/v1/flaky.example']);
+
+      failFlaky = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      await _waitForCondition(
+        tester,
+        () => find.text('Use website icon').evaluate().isNotEmpty,
+      );
+      expect(requestedPaths, ['/v1/flaky.example', '/v1/flaky.example']);
+
+      await tester.enterText(find.byType(TextField), 'missing.example');
+      await tester.pump();
+      await tester.tap(find.text('Fetch'));
+      await tester.pump();
+      await _waitForCondition(
+        tester,
+        () => find.text('No website icon found').evaluate().isNotEmpty,
+      );
+
+      expect(find.text('Retry'), findsNothing);
+      expect(find.text('Fetch'), findsNothing);
+      expect(requestedPaths, [
+        '/v1/flaky.example',
+        '/v1/flaky.example',
+        '/v1/missing.example',
+      ]);
     },
     skip: rustTestSkipReason != null,
   );

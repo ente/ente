@@ -3,7 +3,6 @@ import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/utils/debug_build_flags.dart';
 import 'package:ente_events/event_bus.dart';
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum CodeSortKey {
@@ -95,7 +94,7 @@ class PreferenceService {
   }
 
   bool shouldFetchRemoteIcons() {
-    if (!kDebugMode || !_initialized) return false;
+    if (!_initialized) return false;
     return _prefs.getBool(kShouldFetchRemoteIconsKey) ?? false;
   }
 

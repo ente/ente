@@ -8,9 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 const String kRemoteIconEndpoint = String.fromEnvironment(
   'ENTE_ICON_ENDPOINT',
-  defaultValue: kDebugMode
-      ? 'https://icons.ente-dev.com'
-      : 'https://icons.ente.com',
+  defaultValue: 'https://icons.ente-dev.com',
 );
 
 String? extractRemoteIconHost(String raw) =>
@@ -22,7 +20,8 @@ class RemoteIconService {
   static final RemoteIconService instance = RemoteIconService._();
 
   icons_api.RemoteIconCache? _cache;
-  Future<icons_api.RemoteIconCache>? _cacheInit;
+  Future<icons_api.RemoteIconCache?>? _cacheInit;
+  int _generation = 0;
 
   Future<Directory> Function()? _cacheDirProvider;
   Future<Uint8List?> Function()? _cacheKeyProvider;
@@ -37,6 +36,7 @@ class RemoteIconService {
     String? endpoint,
   }) {
     clearCache();
+    _generation++;
     _cache = null;
     _cacheInit = null;
     _cacheDirProvider = cacheDirProvider;
@@ -50,6 +50,7 @@ class RemoteIconService {
   }
 
   Future<void> clearAllCache({bool clearKey = false}) async {
+    _generation++;
     final cache = _cache;
     _cache = null;
     _cacheInit = null;
@@ -78,29 +79,37 @@ class RemoteIconService {
 
   Future<Uint8List?> fetchIcon(String host) async {
     if (extractRemoteIconHost(host) == null) return null;
-    final cache = await _ensureCache();
+    final generation = _generation;
+    final cache = await _ensureCache(generation);
+    if (cache == null || _generation != generation) return null;
     return cache.fetch(host: host);
   }
 
-  Future<icons_api.RemoteIconCache> _ensureCache() {
+  Future<icons_api.RemoteIconCache?> _ensureCache(int generation) {
+    if (_generation != generation) {
+      return Future<icons_api.RemoteIconCache?>.value();
+    }
     final existing = _cache;
     if (existing != null) {
-      return Future<icons_api.RemoteIconCache>.value(existing);
+      return Future<icons_api.RemoteIconCache?>.value(existing);
     }
 
     final inFlight = _cacheInit;
     if (inFlight != null) return inFlight;
 
-    late final Future<icons_api.RemoteIconCache> created;
+    late final Future<icons_api.RemoteIconCache?> created;
     created = () async {
       try {
         final dir = await _cacheDirectory();
+        if (_generation != generation) return null;
         final key = await _getCacheKey();
+        if (_generation != generation) return null;
         final cache = icons_api.createRemoteIconCache(
           endpoint: _endpoint,
           cacheDir: dir?.path,
           cacheKey: key,
         );
+        if (_generation != generation) return null;
         if (identical(_cacheInit, created)) {
           _cache = cache;
         }

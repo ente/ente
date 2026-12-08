@@ -62,6 +62,7 @@ class Configuration extends BaseConfiguration
   String? _authSecretKey;
   String? _offlineAuthKey;
   Uint8List? _remoteIconCacheKey;
+  int _remoteIconKeyEpoch = 0;
   late FlutterSecureStorage _secureStorage;
 
   @override
@@ -163,6 +164,7 @@ class Configuration extends BaseConfiguration
     await WatchService.clearBeforeLogout();
     _authSecretKey = null;
     _remoteIconCacheKey = null;
+    _remoteIconKeyEpoch++;
     await RemoteIconService.instance.clearAllCache();
     await super.logout();
     await LockScreenSettings.instance.clearAfterLogout();
@@ -204,15 +206,18 @@ class Configuration extends BaseConfiguration
 
   Future<void> clearRemoteIconCacheKey() async {
     _remoteIconCacheKey = null;
+    _remoteIconKeyEpoch++;
     try {
       await _secureStorage.delete(key: remoteIconCacheKeyKey);
     } catch (_) {}
   }
 
-  Future<Uint8List> getOrCreateRemoteIconCacheKey() async {
+  Future<Uint8List?> getOrCreateRemoteIconCacheKey() async {
+    final epoch = _remoteIconKeyEpoch;
     final cached = _remoteIconCacheKey;
     if (cached != null) return cached;
     final stored = await _secureStorage.read(key: remoteIconCacheKeyKey);
+    if (_remoteIconKeyEpoch != epoch) return null;
     if (stored != null && stored.isNotEmpty) {
       try {
         final decoded = CryptoUtil.base642bin(stored);
@@ -223,10 +228,17 @@ class Configuration extends BaseConfiguration
       } catch (_) {}
     }
     final generated = CryptoUtil.generateKey();
+    if (_remoteIconKeyEpoch != epoch) return null;
     await _secureStorage.write(
       key: remoteIconCacheKeyKey,
       value: CryptoUtil.bin2base64(generated),
     );
+    if (_remoteIconKeyEpoch != epoch) {
+      try {
+        await _secureStorage.delete(key: remoteIconCacheKeyKey);
+      } catch (_) {}
+      return null;
+    }
     _remoteIconCacheKey = generated;
     return generated;
   }

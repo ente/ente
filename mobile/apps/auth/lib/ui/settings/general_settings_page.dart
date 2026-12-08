@@ -17,7 +17,6 @@ import 'package:ente_events/event_bus.dart';
 import 'package:ente_logging/logging.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 class GeneralSettingsPage extends StatelessWidget {
@@ -64,15 +63,14 @@ class GeneralSettingsPage extends StatelessWidget {
                 !PreferenceService.instance.shouldShowLargeIcons(),
               ),
             ),
-            if (kDebugMode)
-              _toggleItem(
-                title: 'Fetch website icons (Debug)',
-                value: PreferenceService.instance.shouldFetchRemoteIcons,
-                onChanged: () =>
-                    PreferenceService.instance.setShouldFetchRemoteIcons(
-                      !PreferenceService.instance.shouldFetchRemoteIcons(),
-                    ),
-              ),
+            _toggleItem(
+              title: pendingTranslation('Fetch website icons'),
+              value: PreferenceService.instance.shouldFetchRemoteIcons,
+              onChanged: () =>
+                  PreferenceService.instance.setShouldFetchRemoteIcons(
+                    !PreferenceService.instance.shouldFetchRemoteIcons(),
+                  ),
+            ),
             _toggleItem(
               title: l10n.compactMode,
               value: PreferenceService.instance.isCompactMode,

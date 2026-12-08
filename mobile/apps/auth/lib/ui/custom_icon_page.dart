@@ -7,7 +7,6 @@ import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -40,7 +39,8 @@ class _CustomIconPageState extends State<CustomIconPage> {
   String? _remoteHost;
   Uint8List? _remoteBytes;
   bool _remoteLoading = false;
-  bool _remoteTried = false;
+  bool _remoteMissing = false;
+  bool _remoteFailed = false;
 
   @override
   void initState() {
@@ -109,7 +109,9 @@ class _CustomIconPageState extends State<CustomIconPage> {
                         controller: _textController,
                         focusNode: searchBoxFocusNode,
                         hintText: _remoteIconsEnabled
-                            ? 'Search or enter a domain (e.g. example.com)'
+                            ? pendingTranslation(
+                                'Search or enter a domain (e.g. example.com)',
+                              )
                             : context.strings.searchHint,
                         autofocus: _autoFocusSearch,
                         isClearable: true,
@@ -164,7 +166,9 @@ class _CustomIconPageState extends State<CustomIconPage> {
                                 if (_remoteIconsEnabled) ...[
                                   const SizedBox(height: Spacing.xs),
                                   Text(
-                                    'Enter a website domain (e.g. example.com) to fetch its icon',
+                                    pendingTranslation(
+                                      'Enter a website domain (e.g. example.com) to fetch its icon',
+                                    ),
                                     textAlign: TextAlign.center,
                                     style: TextStyles.mini.copyWith(
                                       color: colors.textLight,
@@ -273,7 +277,8 @@ class _CustomIconPageState extends State<CustomIconPage> {
         _remoteHost = null;
         _remoteBytes = null;
         _remoteLoading = false;
-        _remoteTried = false;
+        _remoteMissing = false;
+        _remoteFailed = false;
       }
     });
   }
@@ -303,19 +308,24 @@ class _CustomIconPageState extends State<CustomIconPage> {
       if (_remoteHost != null ||
           _remoteBytes != null ||
           _remoteLoading ||
-          _remoteTried) {
+          _remoteMissing ||
+          _remoteFailed) {
         setState(() {
           _remoteHost = null;
           _remoteBytes = null;
           _remoteLoading = false;
-          _remoteTried = false;
+          _remoteMissing = false;
+          _remoteFailed = false;
         });
       }
       return;
     }
 
     if (host == _remoteHost &&
-        (_remoteLoading || _remoteBytes != null || _remoteTried)) {
+        (_remoteLoading ||
+            _remoteBytes != null ||
+            _remoteMissing ||
+            _remoteFailed)) {
       return;
     }
 
@@ -325,7 +335,8 @@ class _CustomIconPageState extends State<CustomIconPage> {
       _remoteHost = host;
       _remoteBytes = cached;
       _remoteLoading = false;
-      _remoteTried = cached == null && missing;
+      _remoteMissing = cached == null && missing;
+      _remoteFailed = false;
     });
   }
 
@@ -335,7 +346,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
     if (host == null ||
         _remoteLoading ||
         _remoteBytes != null ||
-        _remoteTried) {
+        _remoteMissing) {
       return;
     }
     unawaited(_fetchRemoteCandidate(host));
@@ -345,14 +356,18 @@ class _CustomIconPageState extends State<CustomIconPage> {
     setState(() {
       _remoteHost = host;
       _remoteLoading = true;
-      _remoteTried = false;
+      _remoteMissing = false;
+      _remoteFailed = false;
     });
     final bytes = await RemoteIconService.instance.fetchIcon(host);
     if (!mounted || _remoteHost != host) return;
+    final missing =
+        bytes == null && RemoteIconService.instance.isKnownMissing(host);
     setState(() {
       _remoteBytes = bytes;
       _remoteLoading = false;
-      _remoteTried = bytes == null;
+      _remoteMissing = missing;
+      _remoteFailed = bytes == null && !missing;
     });
   }
 
@@ -369,7 +384,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
     if (_remoteIconsEnabled && _remoteHost != null) {
       return _buildWebsiteIconCard(context);
     }
-    if (kDebugMode && !_remoteIconsEnabled && _searchText.trim().isNotEmpty) {
+    if (!_remoteIconsEnabled && _searchText.trim().isNotEmpty) {
       return _buildEnableRemoteIconsCard(context);
     }
     return null;
@@ -443,11 +458,11 @@ class _CustomIconPageState extends State<CustomIconPage> {
       context,
       identifier: 'auth_enable_remote_icons',
       leading: Icon(Icons.public, size: 28, color: colors.textLight),
-      title: 'Fetch website icons (Debug)',
-      subtitle: 'Enable to fetch icons by website domain',
+      title: pendingTranslation('Fetch website icons'),
+      subtitle: pendingTranslation('Enable to fetch icons by website domain'),
       onTap: () => unawaited(_enableRemoteIcons()),
       trailing: Text(
-        'Enable',
+        pendingTranslation('Enable'),
         style: TextStyles.body.copyWith(
           color: colors.primary,
           fontWeight: FontWeight.w600,
@@ -461,7 +476,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
     final host = _remoteHost!;
     final bytes = _remoteBytes;
     final canSelect = !_remoteLoading && bytes != null;
-    final canFetch = !_remoteLoading && bytes == null && !_remoteTried;
+    final canFetch = !_remoteLoading && bytes == null && !_remoteMissing;
 
     final (leading, subtitle, onTap, trailing) = _remoteLoading
         ? (
@@ -470,7 +485,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
               height: 24,
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
-            'Fetching website icon...',
+            pendingTranslation('Fetching website icon...'),
             null,
             null,
           )
@@ -486,7 +501,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
                 gaplessPlayback: true,
               ),
             ),
-            'Use website icon',
+            pendingTranslation('Use website icon'),
             () => Navigator.of(context).pop(
               AllIconData(title: host, type: IconType.websiteIcon, color: null),
             ),
@@ -496,19 +511,32 @@ class _CustomIconPageState extends State<CustomIconPage> {
               color: colors.textLight,
             ),
           )
-        : _remoteTried
+        : _remoteMissing
         ? (
             Icon(Icons.public, size: 28, color: colors.textLight),
-            'No website icon found',
+            pendingTranslation('No website icon found'),
             null,
             null,
           )
-        : (
+        : _remoteFailed
+        ? (
             Icon(Icons.public, size: 28, color: colors.textLight),
-            'Tap to fetch website icon',
+            pendingTranslation("Couldn't fetch website icon"),
             () => unawaited(_fetchRemoteCandidate(host)),
             Text(
-              'Fetch',
+              pendingTranslation('Retry'),
+              style: TextStyles.body.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          )
+        : (
+            Icon(Icons.public, size: 28, color: colors.textLight),
+            pendingTranslation('Tap to fetch website icon'),
+            () => unawaited(_fetchRemoteCandidate(host)),
+            Text(
+              pendingTranslation('Fetch'),
               style: TextStyles.body.copyWith(
                 color: colors.primary,
                 fontWeight: FontWeight.w600,
