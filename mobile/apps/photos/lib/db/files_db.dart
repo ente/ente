@@ -18,6 +18,7 @@ import 'package:photos/models/location/location.dart';
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/services/filter/db_filters.dart";
+import "package:sqlite_async/sqlite3_common.dart";
 import 'package:sqlite_async/sqlite_async.dart';
 import "package:worker_pool/worker_pool.dart";
 
@@ -720,7 +721,6 @@ class FilesDB with SqlDbBase {
           : _MaterializedFileOrder.creationThenModificationThenIdDescending,
       limit: limit,
       filterOptions: filterOptions,
-      convertPage: _convertPageOnCallerIsolate,
     );
   }
 
@@ -753,7 +753,6 @@ class FilesDB with SqlDbBase {
           : _MaterializedFileOrder.creationThenModificationThenIdDescending,
       limit: limit,
       filterOptions: filterOptions,
-      convertPage: _convertPageOnCallerIsolate,
     );
   }
 
@@ -2035,7 +2034,6 @@ class FilesDB with SqlDbBase {
         ignoredCollectionIDs: collectionsToIgnore,
         dedupeUploadID: dedupeByUploadId,
       ),
-      convertPage: _convertPageInWorkerIsolate,
     );
     return result.files;
   }
@@ -2126,30 +2124,30 @@ class FilesDB with SqlDbBase {
     }, name: "convertFilesDBRows");
   }
 
-  Future<List<EnteFile>> _convertPageOnCallerIsolate(
-    List<Map<String, dynamic>> rows,
-  ) async {
-    return convertToFiles(rows);
-  }
-
   Future<FileLoadResult> _loadMaterializedFiles({
     required String whereClause,
     required List<Object?> whereArguments,
     required _MaterializedFileOrder order,
-    required _FilePageConverter convertPage,
     DBFilterOptions? filterOptions,
     int? limit,
   }) async {
-    final files = <EnteFile>[];
-    final rawRowCount = await _readFilePages(
-      whereClause: whereClause,
-      whereArguments: whereArguments,
-      order: order,
-      limit: limit,
-      onPage: (rows) async => files.addAll(await convertPage(rows)),
+    final normalizedLimit = limit != null && limit >= 0 ? limit : null;
+    final database = await sqliteAsyncDB;
+    final loaded = await database.readTransaction(
+      (transaction) => transaction.computeWithDatabase(
+        _readMaterializedFilesInDatabase(
+          whereClause: whereClause,
+          whereArguments: List<Object?>.of(whereArguments),
+          order: order,
+          limit: normalizedLimit,
+        ),
+      ),
     );
-    final filteredFiles = await applyDBFilters(files, filterOptions);
-    return FileLoadResult(filteredFiles, limit != null && rawRowCount == limit);
+    final filteredFiles = await applyDBFilters(loaded.files, filterOptions);
+    return FileLoadResult(
+      filteredFiles,
+      normalizedLimit != null && loaded.rawRowCount == normalizedLimit,
+    );
   }
 
   Future<int> _readFilePages({
@@ -2214,7 +2212,7 @@ class FilesDB with SqlDbBase {
     return rawRowCount;
   }
 
-  String _buildMaterializedFileQuery({
+  static String _buildMaterializedFileQuery({
     required String columns,
     required String whereClause,
     required _MaterializedFileOrder order,
@@ -2501,7 +2499,7 @@ class FilesDB with SqlDbBase {
                                   ''', parameterSets);
   }
 
-  EnteFile _getFileFromRow(Map<String, dynamic> row) {
+  static EnteFile _getFileFromRow(Map<String, dynamic> row) {
     final file = EnteFile();
     file.generatedID = row[columnGeneratedID];
     file.localID = row[columnLocalID];
@@ -2561,9 +2559,6 @@ typedef UploadedFileRow = ({
   int? ownerID,
 });
 
-typedef _FilePageConverter =
-    Future<List<EnteFile>> Function(List<Map<String, dynamic>> rows);
-
 enum _MaterializedFileOrder {
   creationThenIdDescending([
     FilesDB.columnCreationTime,
@@ -2604,3 +2599,64 @@ class _FilePageBoundary {
 
 List<EnteFile> _convertFilesDBRowsForIsolate(Map<dynamic, dynamic> arguments) =>
     FilesDB.instance.convertToFilesForIsolate(arguments);
+
+Future<({List<EnteFile> files, int rawRowCount})> Function(CommonDatabase)
+_readMaterializedFilesInDatabase({
+  required String whereClause,
+  required List<Object?> whereArguments,
+  required _MaterializedFileOrder order,
+  int? limit,
+}) {
+  return (CommonDatabase database) async {
+    final files = <EnteFile>[];
+    var rawRowCount = 0;
+    _FilePageBoundary? pageBoundary;
+    var remaining = limit;
+
+    while (remaining == null || remaining > 0) {
+      final requestedRows = remaining == null
+          ? FilesDB._maxMaterializationPageSize
+          : min(FilesDB._maxMaterializationPageSize, remaining);
+
+      final rows = database.select(
+        FilesDB._buildMaterializedFileQuery(
+          columns: '*',
+          whereClause: whereClause,
+          order: order,
+          hasPageBoundary: pageBoundary != null,
+        ),
+        <Object?>[
+          ...whereArguments,
+          if (pageBoundary != null) ...pageBoundary.values,
+          requestedRows,
+        ],
+      );
+
+      rawRowCount += rows.length;
+      if (rows.length > requestedRows ||
+          rows.length > FilesDB._maxMaterializationPageSize) {
+        throw StateError(
+          'FilesDB materialization page exceeded its configured bound',
+        );
+      }
+
+      if (rows.isEmpty) {
+        break;
+      }
+
+      pageBoundary = order.boundaryFrom(rows.last);
+      for (final row in rows) {
+        files.add(FilesDB._getFileFromRow(row));
+      }
+
+      if (remaining != null) {
+        remaining -= rows.length;
+      }
+      if (rows.length < requestedRows) {
+        break;
+      }
+    }
+
+    return (files: files, rawRowCount: rawRowCount);
+  };
+}
