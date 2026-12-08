@@ -20,12 +20,22 @@ class AppIconSelectionScreen extends StatefulWidget {
 class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
   final _logger = Logger("_AppIconSelectionScreenState");
   final _appIcons = AppIconService.instance;
+  late final AppLifecycleListener _lifecycleListener;
   String? _currentIcon;
 
   @override
   void initState() {
     super.initState();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => unawaited(_loadIcon()),
+    );
     unawaited(_loadIcon());
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
   }
 
   Future<void> _loadIcon() async {
@@ -40,6 +50,7 @@ class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final showChristmas = isChristmasAppIconPeriod(DateTime.now());
     return SettingsPageScaffold(
       title: context.strings.appIcon,
       children: _currentIcon == null
@@ -53,24 +64,23 @@ class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
             ]
           : [
               for (final icon in AppIcon.values)
-                _AppIconTile(icon, icon.id == _currentIcon, () {
-                  if (icon.id != _currentIcon) {
-                    _changeIcon(icon.id);
-                  }
-                }),
+                if (icon != AppIcon.iconChristmas || showChristmas)
+                  _AppIconTile(icon, icon.id == _currentIcon, () {
+                    if (icon.id != _currentIcon ||
+                        (showChristmas && icon == AppIcon.iconGreen)) {
+                      unawaited(_changeIcon(icon));
+                    }
+                  }),
             ],
     );
   }
 
-  Future<void> _changeIcon(String icon) async {
+  Future<void> _changeIcon(AppIcon icon) async {
     try {
-      _logger.info("Changing icon to " + icon);
-      await _appIcons.select(icon);
-      _logger.info("Icon changed to " + icon);
+      final selected = await _appIcons.select(icon);
+      _logger.info("Selected app icon: $selected");
       if (!mounted) return;
-      setState(() {
-        _currentIcon = icon;
-      });
+      setState(() => _currentIcon = selected);
     } catch (error, stackTrace) {
       _logger.severe("Error changing icon", error, stackTrace);
     }
@@ -86,10 +96,6 @@ class _AppIconTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.componentColors;
-    final path =
-        appIcon == AppIcon.iconGreen && isChristmasAppIconPeriod(DateTime.now())
-        ? christmasAppIconPath
-        : appIcon.path;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: GestureDetector(
@@ -135,7 +141,7 @@ class _AppIconTile extends StatelessWidget {
                       child: Image(
                         width: 60,
                         height: 60,
-                        image: AssetImage(path),
+                        image: AssetImage(appIcon.path),
                       ),
                     ),
                     const SizedBox(width: 12),

@@ -101,6 +101,7 @@ class LocalSettings {
   static const _kSharedPhotoFeedCutoffTime = "ls.shared_photo_feed_cutoff_time";
   static const _memoryLaneSeenKey = "faces_timeline_seen_person_ids";
   static const _kChristmasBannerEnabled = "ls.christmas_banner_enabled";
+  static const _kChristmasAppIconOptOut = "ls.christmas_app_icon_2026_opt_out";
   static const _kPetRecognitionEnabled = "ls.pet_recognition_enabled";
   static const _kAutoMergeThresholdOverride = "ml_debug.auto_merge_threshold";
   static const _kDefaultClusteringDistanceOverride =
@@ -617,6 +618,15 @@ class LocalSettings {
 
   Future<void> setChristmasBannerEnabled(bool value) async {
     await _prefs.setBool(_kChristmasBannerEnabled, value);
+  }
+
+  bool get christmasAppIconOptOut =>
+      _prefs.getBool(_kChristmasAppIconOptOut) ?? false;
+
+  Future<void> setChristmasAppIconOptOut(bool value) async {
+    if (!await _prefs.setBool(_kChristmasAppIconOptOut, value)) {
+      throw StateError("Could not save the Christmas app icon preference");
+    }
   }
 
   AppMode get appMode {

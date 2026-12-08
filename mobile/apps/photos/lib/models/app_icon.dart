@@ -1,4 +1,9 @@
 enum AppIcon {
+  iconChristmas(
+    "Christmas",
+    "IconChristmas",
+    "assets/launcher_icon/icon-christmas.png",
+  ),
   iconGreen("Default", "IconGreen", "assets/launcher_icon/icon-green.png"),
   iconLight("Light", "IconLight", "assets/launcher_icon/icon-light.png"),
   iconDark("Dark", "IconDark", "assets/launcher_icon/icon-dark.png"),
@@ -15,19 +20,23 @@ enum AppIcon {
   const AppIcon(this.name, this.id, this.path);
 }
 
-const christmasAppIconId = "IconChristmas";
-const christmasAppIconPath = "assets/launcher_icon/icon-christmas.png";
-
 bool isChristmasAppIconPeriod(DateTime time) {
   final localTime = time.toLocal();
   return !localTime.isBefore(DateTime(2026, 12, 25)) &&
       localTime.isBefore(DateTime(2027, 1, 2));
 }
 
-String launcherIconForDate(String iconId, DateTime time) {
+String launcherIconForDate(
+  String iconId,
+  DateTime time, {
+  bool christmasOptOut = false,
+}) {
   final defaultIconId = AppIcon.iconGreen.id;
-  if (iconId != defaultIconId && iconId != christmasAppIconId) {
+  final christmasIconId = AppIcon.iconChristmas.id;
+  if (iconId != defaultIconId && iconId != christmasIconId) {
     return iconId;
   }
-  return isChristmasAppIconPeriod(time) ? christmasAppIconId : defaultIconId;
+  return isChristmasAppIconPeriod(time) && !christmasOptOut
+      ? christmasIconId
+      : defaultIconId;
 }
