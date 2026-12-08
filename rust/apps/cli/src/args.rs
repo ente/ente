@@ -363,6 +363,7 @@ Quote queries containing spaces.
 A code in Trash must be restored in Ente Auth first.
 JSON fields: id, name, issuer, accountName, type, otp, validUntil (UTC).
 HOTP values are not supported yet.
+TOTP accounts can use a single-character Base32 secret.
 Codes use your computer's clock. Make sure its date and time are correct.
 
 Examples:

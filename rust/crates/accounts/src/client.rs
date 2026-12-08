@@ -291,6 +291,7 @@ impl AccountsClient {
                 _ if purpose == "change" && error.status_code() == Some(403) => {
                     Error::EmailAlreadyInUse
                 }
+                _ if error.status_code() == Some(429) => Error::EmailVerificationRateLimited,
                 _ => error.into(),
             })?;
         Ok(())
@@ -681,6 +682,7 @@ mod tests {
                 Some(Error::SignupIncomplete),
             ),
             ("change", 403, "", Some(Error::EmailAlreadyInUse)),
+            ("login", 429, "", Some(Error::EmailVerificationRateLimited)),
             ("signup", 403, "", None),
             ("login", 404, "UNEXPECTED", None),
             ("login", 500, "USER_NOT_REGISTERED", None),

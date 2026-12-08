@@ -5,7 +5,7 @@ use super::tensor::{BgrNormalization, prepare_crops, write_bgr_planes};
 use crate::cv;
 use crate::cv::image::ImageU8;
 use crate::error::{MlError, MlResult};
-use crate::onnx::{PreparedF32Input, SessionRunError, run_f32};
+use crate::inference::{BackendSession, PreparedF32Input, SessionRunError};
 
 const BATCH_SIZE: usize = 6;
 const INPUT_HEIGHT: i32 = 48;
@@ -72,7 +72,7 @@ impl AngleClassifier {
         let mut session = self.session.lock().unwrap_or_else(PoisonError::into_inner);
         let input_shape = [count, 3, i64::from(INPUT_HEIGHT), i64::from(INPUT_WIDTH)];
         let (values, _usage) = session.run(|session| {
-            let (shape, values) = run_f32(session, &input, input_shape)?;
+            let (shape, values) = session.run_f32(&input, &input_shape)?;
             if shape != expected_shape || values.len() != BATCH_SIZE * CLASS_COUNT {
                 return Err(SessionRunError::from(MlError::CorruptModel(format!(
                     "angle classifier produced output shape {shape:?}, expected {expected_shape:?}"

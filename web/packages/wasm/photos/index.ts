@@ -169,6 +169,30 @@ export const sealCollectionKeyForSelf = async (
         collectionKey,
     );
 
+export const pendingCollectionFiles = async (
+    session: Session,
+    collectionID: number,
+    collectionKey: string,
+) =>
+    (await wasm()).photosPendingFiles(
+        session,
+        BigInt(collectionID),
+        collectionKey,
+    );
+
+export const reviewPendingCollectionFiles = async (
+    session: Session,
+    collectionID: number,
+    review: "approve" | "reject",
+    fileIDs: number[],
+) =>
+    (await wasm()).collectionsReviewPendingFiles(
+        session,
+        BigInt(collectionID),
+        review == "approve",
+        BigInt64Array.from(fileIDs, BigInt),
+    );
+
 export const prepareCastPayload = async (
     publicKey: string,
     pqPublicKey: string | undefined,

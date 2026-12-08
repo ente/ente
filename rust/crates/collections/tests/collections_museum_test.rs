@@ -23,9 +23,69 @@ fn collections_and_files_diff_against_museum() -> TestResult {
             sealing_refuses_forged_and_nameless_albums(museum).await?;
             shares_carry_classical_and_pq_copies(museum).await?;
             new_albums_get_a_kek_copy(museum).await?;
+            pending_files_review(museum).await?;
             files_diff_equal_timestamp_boundaries(museum).await
         })
     })
+}
+
+async fn pending_files_review(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
+    let owner = account_fixture::create_account(endpoint, "moderation-owner").await?;
+    let session = owner.session(endpoint, "ente-collections-e2e")?;
+    let (album_id, album_key) = photos_fixture::create_album(&session, "Moderated").await?;
+
+    let mut uploaded = Vec::new();
+    for title in ["live.jpg", "approve.jpg", "reject.jpg", "stay.jpg"] {
+        let (id, _) =
+            photos_fixture::upload_file(&session, album_id, &album_key, PAYLOAD, title, None)
+                .await?;
+        uploaded.push(id);
+    }
+    let [live, approve, reject, stay] = uploaded[..] else {
+        return Err("expected four uploads".into());
+    };
+    assert!(client::pending_files(&session, album_id).await?.is_empty());
+
+    museum.execute_sql(&format!(
+        "UPDATE collection_files SET moderation_status = 'PENDING' WHERE collection_id = {album_id} AND file_id IN ({approve}, {reject}, {stay})"
+    ))?;
+
+    let visible_ids = |files: &[client::File]| {
+        files
+            .iter()
+            .filter(|f| !f.is_deleted())
+            .map(|f| f.id)
+            .collect::<Vec<_>>()
+    };
+    let visible = client::files_diff(&session, album_id, 0).await?;
+    assert_eq!(visible_ids(&visible.files), [live]);
+
+    let pending = client::pending_files(&session, album_id).await?;
+    let mut pending_ids: Vec<i64> = pending.iter().map(|f| f.id).collect();
+    pending_ids.sort_unstable();
+    assert_eq!(pending_ids, [approve, reject, stay]);
+    for file in &pending {
+        assert_eq!(file.moderation_status(), Some("PENDING"));
+        file.open_key(&album_key)?;
+    }
+
+    client::review_pending_files(&session, album_id, client::Review::Approve, &[approve]).await?;
+    client::review_pending_files(&session, album_id, client::Review::Reject, &[reject]).await?;
+    client::review_pending_files(&session, album_id, client::Review::Approve, &[live]).await?;
+
+    let pending = client::pending_files(&session, album_id).await?;
+    assert_eq!(pending.iter().map(|f| f.id).collect::<Vec<_>>(), [stay]);
+
+    let visible = client::files_diff(&session, album_id, 0).await?;
+    let mut visible = visible_ids(&visible.files);
+    visible.sort_unstable();
+    assert_eq!(visible, [live, approve]);
+
+    let trash = client::trash_diff(&session, 0).await?;
+    assert!(trash.entries.iter().any(|e| e.file.id == reject));
+    assert!(!trash.entries.iter().any(|e| e.file.id == approve));
+    Ok(())
 }
 
 async fn collections_diff_and_files_diff(museum: &Museum) -> TestResult {

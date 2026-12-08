@@ -23,12 +23,6 @@ pub enum MlError {
     Runtime(String),
 }
 
-impl<R> From<ort::Error<R>> for MlError {
-    fn from(value: ort::Error<R>) -> Self {
-        MlError::Ort(value.to_string())
-    }
-}
-
 impl From<image::ImageError> for MlError {
     fn from(value: image::ImageError) -> Self {
         MlError::Decode(value.to_string())

@@ -83,7 +83,8 @@ data class SlideshowExportRequest(
     val videoBitrate: Int,
     val items: List<SlideshowItem>,
     val music: SlideshowMusic?,
-    val opening: SlideshowOpening? = null
+    val opening: SlideshowOpening? = null,
+    val endingPath: String? = null
 ) {
     init {
         require(outputPath.isNotBlank()) { "Missing output path" }
@@ -106,6 +107,11 @@ data class SlideshowExportRequest(
             val firstPhoto = items.first() as? SlideshowItem.Photo
             require(firstPhoto != null && opening.holdMs <= firstPhoto.durationMs - opening.fadeMs) {
                 "Slideshow opening must fit in the first photo"
+            }
+        }
+        if (endingPath != null) {
+            require(endingPath.isNotBlank() && items.last() is SlideshowItem.Photo) {
+                "A slideshow ending requires a path and a final photo"
             }
         }
     }

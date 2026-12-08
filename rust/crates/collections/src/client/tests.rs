@@ -180,6 +180,111 @@ async fn file_pages_rejects_stalled_cursor() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn pending_files_keeps_latest_pending_rows_newest_first() -> Result<()> {
+    let mut server = Server::new_async().await;
+    let session = test_session(server.url())?;
+
+    let pending = |id: i64, updation_time: i64, added_at: i64| {
+        let mut file = minimal_file_json(id, 42, 7, updation_time);
+        file["moderationStatus"] = json!("PENDING");
+        file["collectionAddedAt"] = json!(added_at);
+        file
+    };
+    let mut approved_later = minimal_file_json(2, 42, 7, 30);
+    approved_later["moderationStatus"] = json!("APPROVED");
+    let mut removed_later = pending(3, 31, 300);
+    removed_later["isDeleted"] = json!(true);
+
+    let first = server
+        .mock("GET", "/collections/v2/diff")
+        .match_query(Matcher::AllOf(vec![
+            Matcher::UrlEncoded("collectionID".into(), "42".into()),
+            Matcher::UrlEncoded("sinceTime".into(), "0".into()),
+            Matcher::UrlEncoded("includePending".into(), "true".into()),
+        ]))
+        .with_status(200)
+        .with_body(
+            json!({
+                "diff": [
+                    minimal_file_json(1, 42, 7, 10),
+                    pending(2, 11, 200),
+                    pending(3, 12, 300),
+                    pending(4, 13, 100),
+                    pending(5, 20, 400),
+                ],
+                "hasMore": true
+            })
+            .to_string(),
+        )
+        .expect(1)
+        .create_async()
+        .await;
+    let second = server
+        .mock("GET", "/collections/v2/diff")
+        .match_query(Matcher::AllOf(vec![
+            Matcher::UrlEncoded("collectionID".into(), "42".into()),
+            Matcher::UrlEncoded("sinceTime".into(), "20".into()),
+            Matcher::UrlEncoded("includePending".into(), "true".into()),
+        ]))
+        .with_status(200)
+        .with_body(json!({"diff": [approved_later, removed_later], "hasMore": false}).to_string())
+        .expect(1)
+        .create_async()
+        .await;
+
+    let files = pending_files(&session, 42).await?;
+    assert_eq!(files.iter().map(|f| f.id).collect::<Vec<_>>(), [5, 4]);
+    assert_eq!(files[0].moderation_status(), Some("PENDING"));
+    assert_eq!(files[0].collection_added_at(), Some(400));
+    first.assert_async().await;
+    second.assert_async().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn review_pending_files_posts_batches_to_the_chosen_action() -> Result<()> {
+    let mut server = Server::new_async().await;
+    let session = test_session(server.url())?;
+    let ids: Vec<i64> = (1..=1001).collect();
+
+    let first = server
+        .mock("POST", "/collections/pending-files/reject")
+        .match_body(Matcher::Json(
+            json!({"collectionID": 42, "fileIDs": &ids[..1000]}),
+        ))
+        .with_status(200)
+        .expect(1)
+        .create_async()
+        .await;
+    let second = server
+        .mock("POST", "/collections/pending-files/reject")
+        .match_body(Matcher::Json(
+            json!({"collectionID": 42, "fileIDs": [1001]}),
+        ))
+        .with_status(200)
+        .expect(1)
+        .create_async()
+        .await;
+    review_pending_files(&session, 42, Review::Reject, &ids).await?;
+    first.assert_async().await;
+    second.assert_async().await;
+
+    let approve = server
+        .mock("POST", "/collections/pending-files/approve")
+        .match_body(Matcher::Json(json!({"collectionID": 42, "fileIDs": [7]})))
+        .with_status(403)
+        .expect(1)
+        .create_async()
+        .await;
+    assert!(matches!(
+        review_pending_files(&session, 42, Review::Approve, &[7]).await,
+        Err(Error::Http(_))
+    ));
+    approve.assert_async().await;
+    Ok(())
+}
+
 #[test]
 fn preserves_unknown_types_roles_and_raw_metadata() -> std::result::Result<(), serde_json::Error> {
     let raw_collection = json!({

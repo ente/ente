@@ -9,6 +9,17 @@ use ente_core::{
 };
 use serde::Deserialize;
 
+const LEGACY_PIN_LENGTH: u8 = 4;
+const EXTENDED_PIN_LENGTH: u8 = 6;
+
+pub const fn new_pin_length(debug_build: bool) -> u8 {
+    if debug_build {
+        EXTENDED_PIN_LENGTH
+    } else {
+        LEGACY_PIN_LENGTH
+    }
+}
+
 const V1_PARAMS: argon::Params = argon::Params {
     mem_limit: 64 << 20,
     ops_limit: 4,
@@ -25,6 +36,8 @@ pub enum SecretMethod {
 pub enum Error {
     #[error("Invalid or unsupported app lock verifier")]
     InvalidRecord,
+    #[error("App lock PIN must be 4 or 6 digits")]
+    InvalidPin,
     #[error("App lock key derivation failed")]
     Derivation(#[from] ente_core::crypto::Error),
 }

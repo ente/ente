@@ -66,8 +66,8 @@ pub(super) struct GoldenEntry {
     input: GoldenInput,
     pub(super) input_shape: &'static [i64],
     pub(super) metric: GoldenMetric,
-    output_len: usize,
-    expected_sample: &'static [f32],
+    pub(super) output_len: usize,
+    pub(super) expected_sample: &'static [f32],
 }
 
 pub(super) fn lookup(model_path: &str) -> Option<&'static GoldenEntry> {
@@ -104,7 +104,7 @@ fn sanitize_file_name(value: &str) -> String {
         .collect()
 }
 
-pub(super) enum PreparedGoldenInput {
+pub(crate) enum PreparedGoldenInput {
     F32(Vec<f32>),
     I32(Vec<i32>),
 }

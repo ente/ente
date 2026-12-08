@@ -6,6 +6,7 @@ import "package:photos/db/device_files_db.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
+import "package:photos/src/rust/frb_generated.dart";
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -14,6 +15,7 @@ void main() {
   late PathProviderPlatform previousPathProvider;
 
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _PhotosRustApi());
     directory = await Directory.systemTemp.createTemp("files_db_hash_");
     previousPathProvider = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _PathProvider(directory.path);
@@ -142,6 +144,15 @@ EnteFile _storedFile({
 EnteFile _sharedFile(String hash) => EnteFile()
   ..ownerID = 9
   ..hash = hash;
+
+class _PhotosRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime;
+}
 
 class _PathProvider extends PathProviderPlatform {
   _PathProvider(this.path);

@@ -88,6 +88,7 @@ void main() {
   late PathProviderPlatform previousPathProvider;
 
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _LocalTimeRustApi());
     tempDir = await Directory.systemTemp.createTemp("collection_page_cover_");
     previousPathProvider = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
@@ -1195,6 +1196,7 @@ void main() {
   testWidgets(
     "retries failed faces on refresh without reloading loaded faces",
     (tester) async {
+      EntePhotosRust.dispose();
       EntePhotosRust.initMock(api: _FakePhotosRustApi());
       Future<void> cacheFace(String cluster, int id) async {
         final face = FaceWithoutEmbedding(
@@ -1493,7 +1495,16 @@ class _FakePathProvider extends PathProviderPlatform {
 const _onePixelPng =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-class _FakePhotosRustApi extends Fake implements EntePhotosRustApi {
+class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime;
+}
+
+class _FakePhotosRustApi extends _LocalTimeRustApi {
   @override
   Future<MlStore> crateApiMlDbApiMlStoreOpen({required String path}) async =>
       _FakeMlStore();

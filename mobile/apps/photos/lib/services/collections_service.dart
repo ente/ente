@@ -1567,7 +1567,11 @@ class CollectionsService {
       await _db.insert(List.from([collection]));
       _collectionIDToCollections[collection.id] = collection;
       Bus.instance.fire(
-        CollectionUpdatedEvent(collection.id, <EnteFile>[], "updateUrl"),
+        CollectionUpdatedEvent(
+          collection.id,
+          <EnteFile>[],
+          prop.containsKey('requireApproval') ? 'updateApproval' : 'updateUrl',
+        ),
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 402) {

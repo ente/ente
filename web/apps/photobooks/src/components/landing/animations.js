@@ -279,48 +279,21 @@ export function initializeLandingAnimations(root, bookScenes) {
         ).observe(sec);
         var book = sec.querySelector(".book3");
         if (!book) return;
-        var M = 11.905,
-            G = 0.451,
-            C = 76.19,
-            H = (C - G) / 2;
-        var L = {
-            full: [[0, 0, 100, 100]],
-            one: [[M, M, C, C]],
-            side: [
-                [M, M, H, C],
-                [M + H + G, M, H, C],
-            ],
-            split: [
-                [M, M, H, C],
-                [M + H + G, M, H, H],
-                [M + H + G, M + H + G, H, H],
-            ],
-            stack: [
-                [M, M, C, H],
-                [M, M + H + G, C, H],
-            ],
-            grid: [
-                [M, M, H, H],
-                [M + H + G, M, H, H],
-                [M, M + H + G, H, H],
-                [M + H + G, M + H + G, H, H],
-            ],
-        };
         var spreads = [
             [
                 [
-                    "side",
+                    "2-side",
                     [
                         "/landing/img/how-it-works/vertical-1.avif",
                         "/landing/img/how-it-works/vertical-2.avif",
                     ],
                 ],
-                ["one", ["/landing/img/how-it-works/1.avif"]],
+                ["1-moderate", ["/landing/img/how-it-works/1.avif"]],
             ],
             [
-                ["one", ["/landing/img/how-it-works/6.avif"]],
+                ["1-moderate", ["/landing/img/how-it-works/6.avif"]],
                 [
-                    "stack",
+                    "2-stacked",
                     [
                         "/landing/img/how-it-works/2.avif",
                         "/landing/img/how-it-works/3.avif",
@@ -329,7 +302,7 @@ export function initializeLandingAnimations(root, bookScenes) {
             ],
             [
                 [
-                    "grid",
+                    "4-grid",
                     [
                         "/landing/img/how-it-works/3.avif",
                         "/landing/img/how-it-works/6.avif",
@@ -337,33 +310,33 @@ export function initializeLandingAnimations(root, bookScenes) {
                         "/landing/img/how-it-works/5.avif",
                     ],
                 ],
-                ["full", ["/landing/img/how-it-works/cover.avif"]],
+                ["1-full", ["/landing/img/how-it-works/cover.avif"]],
             ],
         ];
         if (selector === ".mobile-hero-book")
             spreads.unshift([
                 [
-                    "split",
+                    "3-left1-right2",
                     [
                         "/landing/img/hero/3.avif",
                         "/landing/img/hero/family.avif",
                         "/landing/img/hero/1.avif",
                     ],
                 ],
-                ["one", ["/landing/img/hero/2.avif"]],
+                ["1-moderate", ["/landing/img/hero/2.avif"]],
             ]);
         function page(def) {
-            return L[def[0]]
-                .map(function (r, k) {
+            return getVariantPreview(def[0])
+                .map(function ({ x, y, width, height }, k) {
                     return (
                         '<div class="p" style="left:' +
-                        r[0] +
+                        x +
                         "%;top:" +
-                        r[1] +
+                        y +
                         "%;width:" +
-                        r[2] +
+                        width +
                         "%;height:" +
-                        r[3] +
+                        height +
                         '%"><img src="' +
                         def[1][k] +
                         '" alt=""></div>'
@@ -1224,7 +1197,7 @@ export function initializeLandingAnimations(root, bookScenes) {
             original,
             [
                 page("2-side", ["forest-canopy", "rocky-stream"]),
-                page("1-padded", ["forest-waterfall"]),
+                page("1-moderate", ["forest-waterfall"]),
             ],
             [
                 page("4-staggered", [
@@ -1233,7 +1206,7 @@ export function initializeLandingAnimations(root, bookScenes) {
                     "trail-break",
                     "meadow-rest",
                 ]),
-                page("1-padded", ["golden-camp"]),
+                page("1-moderate", ["golden-camp"]),
             ],
             [
                 page("3-top1-bot2", [
@@ -1244,8 +1217,8 @@ export function initializeLandingAnimations(root, bookScenes) {
                 page("2-stacked", ["mountain-mules", "ridge-hikers"]),
             ],
             [
-                page("1-full", ["evening-ridges"]),
-                page("1-padded", ["dusk-valley"]),
+                page("1-moderate", ["evening-ridges"]),
+                page("1-moderate", ["dusk-valley"]),
             ],
         ];
         const casts = ["l", "r"].map((side) => {

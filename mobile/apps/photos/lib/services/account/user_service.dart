@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import "package:ente_base/models/accounts.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
+import 'package:ente_ui/components/buttons/resend_code_button.dart';
 import "package:flutter/foundation.dart";
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
@@ -111,8 +112,13 @@ class UserService {
           mobile: Platform.isIOS || Platform.isAndroid,
         ),
       );
+      ResendCodeButton.recordSend(email);
       await dialog.hide();
-      if (!context.mounted || isResend) return;
+      if (!context.mounted) return;
+      if (isResend) {
+        showShortToast(context, context.strings.codeResent);
+        return;
+      }
       unawaited(
         Navigator.of(context).push(
           MaterialPageRoute(
@@ -134,6 +140,8 @@ class UserService {
       await dialog.hide();
       if (!context.mounted) return;
       final message = switch (e) {
+        const AccountsError.emailCodeRateLimited() =>
+          context.strings.tooManyCodeRequests,
         const AccountsError.alreadyRegistered() =>
           context.strings.emailAlreadyRegistered,
         const AccountsError.notRegistered() =>

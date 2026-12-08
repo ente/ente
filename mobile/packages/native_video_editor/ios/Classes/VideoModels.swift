@@ -281,6 +281,7 @@ public struct SlideshowExportRequest: Sendable {
     public let items: [SlideshowItem]
     public let music: SlideshowMusic?
     public let opening: SlideshowOpening?
+    public let endingURL: URL?
 
     public init(
         outputURL: URL,
@@ -291,10 +292,12 @@ public struct SlideshowExportRequest: Sendable {
         videoBitrate: Int,
         items: [SlideshowItem],
         music: SlideshowMusic?,
-        opening: SlideshowOpening? = nil
+        opening: SlideshowOpening? = nil,
+        endingURL: URL? = nil
     ) throws {
         let outputURL = outputURL.standardizedFileURL.resolvingSymlinksInPath()
         let inputURLs = items.map { $0.url.standardizedFileURL.resolvingSymlinksInPath() }
+        let endingURL = endingURL?.standardizedFileURL.resolvingSymlinksInPath()
         guard !items.isEmpty,
             width > 0, height > 0, width % 2 == 0, height % 2 == 0,
             (1...60).contains(frameRate),
@@ -329,6 +332,15 @@ public struct SlideshowExportRequest: Sendable {
                 throw VideoEditorError.invalidRequest("Invalid slideshow opening")
             }
         }
+        if let endingURL {
+            guard case .photo = items[items.count - 1],
+                endingURL.isFileURL, endingURL != outputURL,
+                (try? endingURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile)
+                    == true
+            else {
+                throw VideoEditorError.invalidRequest("Invalid slideshow ending")
+            }
+        }
         self.outputURL = outputURL
         self.width = width
         self.height = height
@@ -338,5 +350,6 @@ public struct SlideshowExportRequest: Sendable {
         self.items = items
         self.music = music
         self.opening = opening
+        self.endingURL = endingURL
     }
 }

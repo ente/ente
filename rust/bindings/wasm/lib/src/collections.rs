@@ -176,3 +176,27 @@ pub fn seal_key(
         &pq::Recipient::new(recipient_public_key, recipient_pq_public_key.as_deref())?,
     )?)
 }
+
+#[cfg(feature = "collections-review")]
+#[wasm_bindgen(js_name = collectionsReviewPendingFiles)]
+pub async fn review_pending_files(
+    session: &Session,
+    collection_id: i64,
+    approve: bool,
+    file_ids: Vec<i64>,
+) -> Result<(), Error> {
+    use ente_collections::client::Review;
+
+    let review = if approve {
+        Review::Approve
+    } else {
+        Review::Reject
+    };
+    Ok(ente_collections::client::review_pending_files(
+        session.inner(),
+        collection_id,
+        review,
+        &file_ids,
+    )
+    .await?)
+}
