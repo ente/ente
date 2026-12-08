@@ -1,28 +1,14 @@
+import "dart:async";
+
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
 import "package:figma_squircle/figma_squircle.dart";
 import "package:flutter/material.dart";
-import "package:launcher_icon_switcher/launcher_icon_switcher.dart";
 import "package:logging/logging.dart";
+import "package:photos/models/app_icon.dart";
+import "package:photos/services/app_icon_service.dart";
 import "package:photos/theme/ente_theme.dart";
-
-enum AppIcon {
-  iconGreen("Default", "IconGreen", "assets/launcher_icon/icon-green.png"),
-  iconLight("Light", "IconLight", "assets/launcher_icon/icon-light.png"),
-  iconDark("Dark", "IconDark", "assets/launcher_icon/icon-dark.png"),
-  iconOG("OG", "IconOG", "assets/launcher_icon/icon-og.png"),
-  iconDuckyHuggingE(
-    "Ducky",
-    "IconDuckyHuggingE",
-    "assets/launcher_icon/icon-ducky-hugging-e.png",
-  );
-
-  final String name;
-  final String id;
-  final String path;
-  const AppIcon(this.name, this.id, this.path);
-}
 
 class AppIconSelectionScreen extends StatefulWidget {
   const AppIconSelectionScreen({super.key});
@@ -33,27 +19,23 @@ class AppIconSelectionScreen extends StatefulWidget {
 
 class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
   final _logger = Logger("_AppIconSelectionScreenState");
-  final _iconSwitcher = LauncherIconSwitcher();
+  final _appIcons = AppIconService.instance;
   String? _currentIcon;
 
   @override
   void initState() {
     super.initState();
-    _iconSwitcher.initialize(
-      AppIcon.values.map((e) => e.id).toList(),
-      AppIcon.iconGreen.id,
-    );
-    _iconSwitcher
-        .getCurrentIcon()
-        .then((icon) {
-          _logger.info("Current icon is " + icon);
-          setState(() {
-            _currentIcon = icon;
-          });
-        })
-        .onError((error, stackTrace) {
-          _logger.severe("Error getting current icon", error, stackTrace);
-        });
+    unawaited(_loadIcon());
+  }
+
+  Future<void> _loadIcon() async {
+    try {
+      final icon = await _appIcons.currentSelection();
+      if (!mounted) return;
+      setState(() => _currentIcon = icon);
+    } catch (error, stackTrace) {
+      _logger.severe("Error getting current icon", error, stackTrace);
+    }
   }
 
   @override
@@ -83,8 +65,9 @@ class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
   Future<void> _changeIcon(String icon) async {
     try {
       _logger.info("Changing icon to " + icon);
-      await _iconSwitcher.setIcon(icon);
+      await _appIcons.select(icon);
       _logger.info("Icon changed to " + icon);
+      if (!mounted) return;
       setState(() {
         _currentIcon = icon;
       });
@@ -103,6 +86,10 @@ class _AppIconTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.componentColors;
+    final path =
+        appIcon == AppIcon.iconGreen && isChristmasAppIconPeriod(DateTime.now())
+        ? christmasAppIconPath
+        : appIcon.path;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: GestureDetector(
@@ -148,7 +135,7 @@ class _AppIconTile extends StatelessWidget {
                       child: Image(
                         width: 60,
                         height: 60,
-                        image: AssetImage(appIcon.path),
+                        image: AssetImage(path),
                       ),
                     ),
                     const SizedBox(width: 12),
