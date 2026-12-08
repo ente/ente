@@ -16,10 +16,6 @@
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
   },
-  "dragToCompare": "Drag to compare",
-  "@dragToCompare": {
-    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
-  },
   "localGalleryPermissionDesc": "Grant permission to access and organise your photos with face recognition, processed entirely on your device.",
   "@localGalleryPermissionDesc": {
     "description": "Photo permission explanation shown during Local Gallery onboarding"
@@ -48,25 +44,11 @@
       }
     }
   },
-  "replay": "Replay",
-  "@replay": {
-    "description": "Button that plays a memory again from the start"
-  },
-  "thatWasYear": "That was {year}",
-  "@thatWasYear": {
-    "description": "Closing line of a memory that flips quickly through the photos of one year",
-    "placeholders": {
-      "year": {
-        "type": "int",
-        "example": "2023"
-      }
-    }
-  },
-  "thenAndNow": "Then and now",
+  "thenAndNow": "Then & now",
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
-  "thenAndNowInPlace": "{place}, then and now",
+  "thenAndNowInPlace": "{place}, then & now",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
     "placeholders": {
@@ -5241,16 +5223,6 @@
   "year": "year",
   "@year": {
     "description": "Billing period suffix on the pricing page (/year)"
-  },
-  "yearsApart": "{count, plural, one{{count} year apart} other{{count} years apart}}",
-  "@yearsApart": {
-    "description": "How far apart in time two photos of the same scene were taken",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "6"
-      }
-    }
   },
   "yearShort": "yr",
   "@yearShort": {
