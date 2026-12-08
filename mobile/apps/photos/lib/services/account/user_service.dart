@@ -232,23 +232,11 @@ class UserService {
     return publicKeys;
   }
 
-  String? _cachedUserDetailsJson;
-  UserDetails? _cachedUserDetails;
-
   UserDetails? getCachedUserDetails() {
-    final String? raw = _preferences.getString(keyUserDetails);
-    if (raw == null) {
-      _cachedUserDetailsJson = null;
-      _cachedUserDetails = null;
-      return null;
+    if (_preferences.containsKey(keyUserDetails)) {
+      return UserDetails.fromJson(_preferences.getString(keyUserDetails)!);
     }
-    if (raw == _cachedUserDetailsJson && _cachedUserDetails != null) {
-      return _cachedUserDetails;
-    }
-    final parsed = UserDetails.fromJson(raw);
-    _cachedUserDetailsJson = raw;
-    _cachedUserDetails = parsed;
-    return parsed;
+    return null;
   }
 
   Future<UserDetails> getUserDetailsV2({
@@ -260,10 +248,7 @@ class UserService {
     final previousTwoFactorStatus = hasEnabledTwoFactor();
     final userDetails = await _gateway.getUserDetails(memoryCount: memoryCount);
     if (shouldCache) {
-      final encoded = userDetails.toJson();
-      await _preferences.setString(keyUserDetails, encoded);
-      _cachedUserDetailsJson = encoded;
-      _cachedUserDetails = userDetails;
+      await _preferences.setString(keyUserDetails, userDetails.toJson());
       bool hasSecurityStatusChanged = false;
       final profileData = userDetails.profileData;
       if (profileData != null) {
