@@ -227,7 +227,7 @@ export const ReviewUploads: React.FC<ReviewUploadsProps> = ({
                             color="critical"
                             disabled={!selected.size}
                             onClick={() => confirm("reject")}
-                            sx={[v2CancelButtonSx, actionButtonSx, rejectSx]}
+                            sx={[v2SubmitButtonSx, actionButtonSx, rejectSx]}
                         >
                             {selected.size
                                 ? `${t("reject")} (${selected.size})`
@@ -322,7 +322,16 @@ const actionButtonSx = {
     "&:hover": { boxShadow: "none" },
     [uploadSheetMediaQuery]: { px: "16px" },
 };
-const rejectSx = { color: "critical.main" };
+const rejectSx = {
+    color: "#fff",
+    backgroundColor: "critical.main",
+    "&:hover": { backgroundColor: "critical.dark" },
+    "&.Mui-disabled": {
+        color: "#fff",
+        backgroundColor: "critical.main",
+        opacity: 0.7,
+    },
+};
 const retryButtonSx = { flex: "none", px: "24px" };
 
 interface CenteredMessageProps {
