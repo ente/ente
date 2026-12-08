@@ -40,8 +40,6 @@ import "package:photos/utils/network_util.dart";
 final _logger = Logger("MlUtil");
 const _kMlStaleCleanupMaxIds = 5;
 
-enum FileDataForML { thumbnailData, fileData }
-
 enum MLMode { enteGallery, localGallery }
 
 class IndexStatus {
