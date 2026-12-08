@@ -4,6 +4,34 @@ use flutter_rust_bridge::frb;
 use crate::session::{Session, SessionError};
 
 #[frb(non_opaque)]
+pub enum ReferralCodeError {
+    Invalid,
+    Unavailable,
+    ChangeLimitReached,
+    AlreadyApplied,
+    NotEligible,
+    ClaimRejected,
+    Other { message: String },
+}
+
+impl From<referrals::CodeError> for ReferralCodeError {
+    fn from(error: referrals::CodeError) -> Self {
+        use referrals::CodeError;
+        match error {
+            CodeError::Invalid => Self::Invalid,
+            CodeError::Unavailable => Self::Unavailable,
+            CodeError::ChangeLimitReached => Self::ChangeLimitReached,
+            CodeError::AlreadyApplied => Self::AlreadyApplied,
+            CodeError::NotEligible => Self::NotEligible,
+            CodeError::ClaimRejected => Self::ClaimRejected,
+            CodeError::Http(error) => Self::Other {
+                message: ente_core::error::chain(&error),
+            },
+        }
+    }
+}
+
+#[frb(non_opaque)]
 pub struct ReferralView {
     pub is_enabled: bool,
     pub storage_in_gb: i32,
@@ -47,34 +75,6 @@ pub async fn get_referral_details(
         earned_storage: details.earned_storage,
         usable_storage: details.usable_storage,
     })
-}
-
-#[frb(non_opaque)]
-pub enum ReferralCodeError {
-    Invalid,
-    Unavailable,
-    ChangeLimitReached,
-    AlreadyApplied,
-    NotEligible,
-    ClaimRejected,
-    Other { message: String },
-}
-
-impl From<referrals::CodeError> for ReferralCodeError {
-    fn from(error: referrals::CodeError) -> Self {
-        use referrals::CodeError;
-        match error {
-            CodeError::Invalid => Self::Invalid,
-            CodeError::Unavailable => Self::Unavailable,
-            CodeError::ChangeLimitReached => Self::ChangeLimitReached,
-            CodeError::AlreadyApplied => Self::AlreadyApplied,
-            CodeError::NotEligible => Self::NotEligible,
-            CodeError::ClaimRejected => Self::ClaimRejected,
-            CodeError::Http(error) => Self::Other {
-                message: ente_core::error::chain(&error),
-            },
-        }
-    }
 }
 
 pub async fn change_referral_code(

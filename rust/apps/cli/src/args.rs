@@ -1570,12 +1570,18 @@ pub enum ReferralCommand {
         about = "Change your referral code (4 to 20 letters or digits)",
         after_long_help = "Only the family admin can change a shared code. With --json, returns code."
     )]
-    Change { code: String },
+    Change {
+        #[arg(help = "New referral code")]
+        code: String,
+    },
     #[command(
         about = "Apply another person's referral code to your account",
         after_long_help = "With --json, returns claimed."
     )]
-    Claim { code: String },
+    Claim {
+        #[arg(help = "Referral code you received")]
+        code: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1864,6 +1870,7 @@ mod tests {
                 "ente admin ",
                 "ente account totp ",
                 "ente account family ",
+                "ente account referrals ",
                 "ente account session ",
                 "ente account email-mfa ",
                 "ente account change-email",
