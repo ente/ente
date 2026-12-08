@@ -773,6 +773,17 @@ mod tests {
                 .into_iter()
                 .any(|face| face.file_id == 2)
         );
+
+        let fresh = store.start_face_clustering(request([1])).unwrap();
+        assert_eq!(fresh.plan().missing_files, 1);
+        assert!(
+            !store
+                .db
+                .get_faces_for_clustering()
+                .unwrap()
+                .into_iter()
+                .any(|face| face.file_id == 2)
+        );
     }
 
     #[test]

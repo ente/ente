@@ -804,5 +804,16 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+
+        let recovered = store
+            .refresh_cluster_averages(
+                &HashMap::from([("c1".to_owned(), 1), ("c2".to_owned(), 1)]),
+                &HashSet::new(),
+                1,
+            )
+            .unwrap();
+        assert_eq!(recovered, id_set(&["c1", "c2"]));
+        assert_eq!(summary_of(&store, "c2").1, 1);
+        assert_direction(&summary_of(&store, "c2").0, 90.0);
     }
 }
