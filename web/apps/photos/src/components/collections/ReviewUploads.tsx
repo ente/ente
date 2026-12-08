@@ -38,7 +38,7 @@ import {
 import { t } from "i18next";
 import React, { useCallback, useEffect, useId, useState } from "react";
 import AutoSizer from "react-virtualized-auto-sizer";
-import { CoverPhotoGrid } from "./CoverPhotoGrid";
+import { PhotoSelectionGrid } from "./PhotoSelectionGrid";
 
 interface ReviewUploadsQuickOptionProps {
     onClick: () => void;
@@ -202,7 +202,7 @@ export const ReviewUploads: React.FC<ReviewUploadsProps> = ({
                     ) : (
                         <AutoSizer>
                             {({ width, height }) => (
-                                <CoverPhotoGrid
+                                <PhotoSelectionGrid
                                     {...{ width, height }}
                                     photos={files}
                                     selectedFileIDs={selected}

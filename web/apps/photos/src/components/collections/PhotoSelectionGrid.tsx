@@ -9,17 +9,15 @@ import {
     StaticThumbnail,
 } from "ente-new/photos/components/PlaceholderThumbnails";
 import { BaseTileButton } from "ente-new/photos/components/Tiles";
-import { t } from "i18next";
 import { memo, useEffect, useId, useState } from "react";
 import { FixedSizeList, type ListChildComponentProps } from "react-window";
 
-interface CoverPhotoGridProps {
+interface PhotoSelectionGridProps {
     width: number;
     height: number;
     photos: EnteFile[];
-    selectedFileID?: number;
-    selectedFileIDs?: ReadonlySet<number>;
-    currentCoverID?: number;
+    selectedFileIDs: ReadonlySet<number>;
+    badge?: { fileID: number; label: string };
     disabled?: boolean;
     onSelect: (fileID: number) => void;
 }
@@ -29,11 +27,11 @@ const gap = 10;
 const padding = 24;
 
 // A virtualized selection grid without the gallery's interactions.
-export const CoverPhotoGrid = ({
+export const PhotoSelectionGrid = ({
     width,
     height,
     ...selection
-}: CoverPhotoGridProps) => {
+}: PhotoSelectionGridProps) => {
     const availableWidth = Math.max(1, width - 2 * padding);
     const columns = Math.min(
         4,
@@ -51,17 +49,17 @@ export const CoverPhotoGrid = ({
             overscanCount={2}
             useIsScrolling
         >
-            {CoverPhotoRow}
+            {PhotoRow}
         </FixedSizeList>
     );
 };
 
-type RowData = Omit<CoverPhotoGridProps, "width" | "height"> & {
+type RowData = Omit<PhotoSelectionGridProps, "width" | "height"> & {
     columns: number;
     size: number;
 };
 
-const CoverPhotoRow = ({
+const PhotoRow = ({
     index,
     style,
     isScrolling,
@@ -71,9 +69,8 @@ const CoverPhotoRow = ({
         photos,
         columns,
         size,
-        selectedFileID,
         selectedFileIDs,
-        currentCoverID,
+        badge,
         disabled,
         onSelect,
     } = data;
@@ -90,16 +87,15 @@ const CoverPhotoRow = ({
             {photos
                 .slice(index * columns, (index + 1) * columns)
                 .map((file) => (
-                    <CoverPhotoCard
+                    <PhotoCard
                         key={file.id}
                         file={file}
                         size={size}
                         isScrolling={Boolean(isScrolling)}
-                        selected={
-                            file.id === selectedFileID ||
-                            !!selectedFileIDs?.has(file.id)
+                        selected={selectedFileIDs.has(file.id)}
+                        badgeLabel={
+                            file.id === badge?.fileID ? badge.label : undefined
                         }
-                        current={file.id === currentCoverID}
                         disabled={!!disabled}
                         onSelect={onSelect}
                     />
@@ -108,27 +104,27 @@ const CoverPhotoRow = ({
     );
 };
 
-interface CoverPhotoCardProps {
+interface PhotoCardProps {
     file: EnteFile;
     size: number;
     isScrolling: boolean;
     selected: boolean;
-    current: boolean;
+    badgeLabel: string | undefined;
     disabled: boolean;
     onSelect: (fileID: number) => void;
 }
 
-const CoverPhotoCard = memo(
+const PhotoCard = memo(
     ({
         file,
         size,
         isScrolling,
         selected,
-        current,
+        badgeLabel,
         disabled,
         onSelect,
-    }: CoverPhotoCardProps) => {
-        const currentLabelID = useId();
+    }: PhotoCardProps) => {
+        const badgeID = useId();
         // The row keys each card by file ID, so its thumbnail state cannot cross files.
         const [imageURL, setImageURL] = useState<string | null>();
 
@@ -145,7 +141,7 @@ const CoverPhotoCard = memo(
                 .catch((error: unknown) => {
                     if (!cancelled) {
                         setImageURL(null);
-                        log.warn("Failed to fetch cover thumbnail", error);
+                        log.warn("Failed to fetch thumbnail", error);
                     }
                 });
             return () => {
@@ -158,7 +154,7 @@ const CoverPhotoCard = memo(
                 type="button"
                 aria-label={file.metadata.title}
                 aria-pressed={selected}
-                aria-describedby={current ? currentLabelID : undefined}
+                aria-describedby={badgeLabel ? badgeID : undefined}
                 disabled={disabled}
                 onClick={() => onSelect(file.id)}
                 sx={{ width: size, height: size }}
@@ -205,9 +201,9 @@ const CoverPhotoCard = memo(
                         </Box>
                     </Box>
                 )}
-                {current && (
+                {badgeLabel && (
                     <Box
-                        id={currentLabelID}
+                        id={badgeID}
                         sx={{
                             position: "absolute",
                             bottom: 10,
@@ -223,7 +219,7 @@ const CoverPhotoCard = memo(
                             pointerEvents: "none",
                         }}
                     >
-                        {t("current_cover")}
+                        {badgeLabel}
                     </Box>
                 )}
             </PhotoButton>
