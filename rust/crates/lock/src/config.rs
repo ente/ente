@@ -1,5 +1,6 @@
 use crate::{
-    Attempt, Error, LEGACY_PIN_LENGTH, PIN_LENGTH, SecretMethod, V1_PARAMS, Verifier, create_secret,
+    Attempt, EXTENDED_PIN_LENGTH, Error, LEGACY_PIN_LENGTH, SecretMethod, V1_PARAMS, Verifier,
+    create_secret,
 };
 use serde::{Deserialize, Serialize};
 
@@ -127,7 +128,7 @@ impl Config {
         if config.v != 1
             || config
                 .pin_length
-                .is_some_and(|length| !matches!(length, LEGACY_PIN_LENGTH | PIN_LENGTH))
+                .is_some_and(|length| !matches!(length, LEGACY_PIN_LENGTH | EXTENDED_PIN_LENGTH))
         {
             return Err(Error::InvalidRecord);
         }

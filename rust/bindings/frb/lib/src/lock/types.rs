@@ -50,8 +50,8 @@ impl LockPolicy {
     }
 
     #[frb(sync)]
-    pub fn new_pin_length(&self) -> u8 {
-        ente_lock::PIN_LENGTH
+    pub fn new_pin_length(&self, debug_build: bool) -> u8 {
+        ente_lock::new_pin_length(debug_build)
     }
 
     pub fn create_secret(

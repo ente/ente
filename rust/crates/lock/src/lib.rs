@@ -9,8 +9,16 @@ use ente_core::{
 };
 use serde::Deserialize;
 
-pub const PIN_LENGTH: u8 = 6;
 const LEGACY_PIN_LENGTH: u8 = 4;
+const EXTENDED_PIN_LENGTH: u8 = 6;
+
+pub const fn new_pin_length(debug_build: bool) -> u8 {
+    if debug_build {
+        EXTENDED_PIN_LENGTH
+    } else {
+        LEGACY_PIN_LENGTH
+    }
+}
 
 const V1_PARAMS: argon::Params = argon::Params {
     mem_limit: 64 << 20,

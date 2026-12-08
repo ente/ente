@@ -10,6 +10,7 @@ import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_lock_screen/ui/app_lock.dart';
 import 'package:ente_lock_screen/ui/lock_screen.dart';
 import 'package:ente_lock_screen/ui/lock_screen_confirm_pin.dart';
+import 'package:ente_lock_screen/ui/lock_screen_options.dart';
 import 'package:ente_lock_screen/ui/lock_screen_password.dart';
 import 'package:ente_lock_screen/ui/lock_screen_pin.dart';
 import 'package:ente_strings/ente_strings.dart';
@@ -154,23 +155,51 @@ void _tests() {
     });
   }
 
-  testWidgets('a new PIN replacing a four digit one takes six digits', (
+  testWidgets('replaces a four-digit PIN and unlocks after restart', (
     tester,
   ) async {
+    const pin = '012345';
+    final input = find.byType(EditableText);
     await tester.runAsync(() => load(attempts: 0));
     await tester.pumpWidget(
       const MaterialApp(
         localizationsDelegates: StringsLocalizations.localizationsDelegates,
-        home: LockScreenPin(),
+        home: LockScreenOptions(),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(EditableText), '1234');
+    final options = tester.element(find.byType(LockScreenOptions));
+    await tester.tap(find.text(options.strings.pinLock));
     await tester.pumpAndSettle();
-    expect(find.byType(LockScreenConfirmPin), findsNothing);
-    await tester.enterText(find.byType(EditableText), '123456');
+    await tester.enterText(input, pin.substring(0, 4));
+    await tester.pumpAndSettle();
+    expect(find.byType(LockScreenPin), findsOneWidget);
+    await tester.enterText(input, pin);
     await tester.pumpAndSettle();
     expect(find.byType(LockScreenConfirmPin), findsOneWidget);
+
+    Future<void> submitPinAndExpect(Finder destination) async {
+      await tester.enterText(input, pin);
+      // The Rust verifier runs outside the widget test clock.
+      final timer = Stopwatch()..start();
+      while (destination.evaluate().isEmpty &&
+          timer.elapsed < const Duration(seconds: 10)) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pumpAndSettle();
+      expect(destination, findsOneWidget);
+    }
+
+    await submitPinAndExpect(find.byType(LockScreenOptions));
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() => settings.init(account));
+    await tester.pumpWidget(app(content: (_) => const Text('Unlocked')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LockScreenPin), findsOneWidget);
+    await submitPinAndExpect(find.text('Unlocked'));
   });
 
   for (final cancelWhileInactive in [true, false]) {

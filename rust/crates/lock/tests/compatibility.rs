@@ -1,4 +1,4 @@
-use ente_lock::{Config, PIN_LENGTH, SecretMethod, Verifier};
+use ente_lock::{Config, SecretMethod, Verifier, new_pin_length};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -113,7 +113,9 @@ fn new_pins_are_four_or_six_digits() {
             "{invalid}"
         );
     }
-    for (secret, length) in [("0451", 4), ("045104", PIN_LENGTH)] {
+    for (secret, debug_build) in [("0451", false), ("045104", true)] {
+        let length = new_pin_length(debug_build);
+        assert_eq!(usize::from(length), secret.len());
         let config = Config::with_secret(SecretMethod::Pin, secret, 5000).unwrap();
         let stored = Config::decode(&config.with_auto_lock(1).encode().unwrap()).unwrap();
         assert_eq!(stored.pin_length(), Some(length));

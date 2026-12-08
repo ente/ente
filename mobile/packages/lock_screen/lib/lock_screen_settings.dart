@@ -314,7 +314,7 @@ class LockScreenSettings extends ChangeNotifier {
 
   bool get hasLegacyPinCandidate => _config?.hasLegacyPin() ?? false;
 
-  int get newPinLength => kDebugMode ? _host.lockPolicy.newPinLength() : 4;
+  int get newPinLength => _host.lockPolicy.newPinLength(debugBuild: kDebugMode);
 
   int get pinLength => _config?.pinLength() ?? newPinLength;
 
