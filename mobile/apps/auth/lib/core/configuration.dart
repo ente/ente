@@ -154,8 +154,9 @@ class Configuration extends BaseConfiguration
       recovery.verificationId(publicKey: publicKey, pqPublicKey: pqPublicKey);
 
   @override
-  String ownVerificationId() =>
-      recovery.ownVerificationId(session: authenticatedSession());
+  Future<String> ownVerificationId() async => recovery.ownVerificationId(
+    session: await authenticatedSessionWithPqKey(),
+  );
 
   @override
   Future<void> logout({bool autoLogout = false}) async {

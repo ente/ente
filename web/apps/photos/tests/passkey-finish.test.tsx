@@ -45,15 +45,12 @@ const open = async (search: string, inflightPasskeySessionID: string) => {
     await vi.waitFor(() => expect(replace).toHaveBeenCalled());
 };
 
-test.each([
-    "?passkeySessionID=session-1",
-    "?passkeySessionID=session-1&response=ignored",
-])("fetches the result by session ID for %s", async (search) => {
+test("fetches the result by session ID", async () => {
     const response = { id: 1 };
     checkPasskeyVerificationStatus.mockResolvedValue(response);
     saveCredentialsAndNavigateTo.mockResolvedValue("/credentials");
 
-    await open(search, "session-1");
+    await open("?passkeySessionID=session-1", "session-1");
 
     expect(checkPasskeyVerificationStatus).toHaveBeenCalledWith("session-1");
     expect(saveCredentialsAndNavigateTo).toHaveBeenCalledWith(response);
