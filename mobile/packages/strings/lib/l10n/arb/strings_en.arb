@@ -874,6 +874,7 @@
   "@couldNotLoadSelectedPhoto": {
     "description": "Toast when the selected contact photo cannot be loaded"
   },
+  "couldNotLoadUploads": "Could not load guest uploads",
   "couldNotOpenFile": "Could not open item: {error}",
   "@couldNotOpenFile": {
     "description": "Error message when item cannot be opened",
