@@ -71,7 +71,7 @@ pub enum Error {
     #[error("Email verification code has expired")]
     EmailVerificationCodeExpired,
 
-    #[error("Too many email verification attempts. Please try again later.")]
+    #[error("Too many email verification requests")]
     EmailVerificationRateLimited,
 
     #[error("Incorrect TOTP code")]
