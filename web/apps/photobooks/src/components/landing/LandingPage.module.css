@@ -152,6 +152,23 @@
 .landing :global(:is(.btn:active)) {
     transform: scale(0.97);
 }
+.landing :global(:is(.continue-book)) {
+    gap: 8px;
+    height: 44px;
+    margin-top: 24px;
+    padding: 0 20px;
+    border: 1px solid rgba(68, 60, 52, 0.2);
+    background: transparent;
+    color: #443c34;
+    font-size: 15px;
+    font-weight: 500;
+}
+.landing :global(:is(.btn.continue-book:hover)) {
+    background: rgba(68, 60, 52, 0.04);
+    border-color: rgba(68, 60, 52, 0.35);
+    translate: none;
+    box-shadow: none;
+}
 
 .landing :global(:is(.album)) {
     display: flex;
