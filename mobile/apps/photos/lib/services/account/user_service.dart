@@ -232,11 +232,23 @@ class UserService {
     return publicKeys;
   }
 
+  String? _cachedUserDetailsJson;
+  UserDetails? _cachedUserDetails;
+
   UserDetails? getCachedUserDetails() {
-    if (_preferences.containsKey(keyUserDetails)) {
-      return UserDetails.fromJson(_preferences.getString(keyUserDetails)!);
+    final String? raw = _preferences.getString(keyUserDetails);
+    if (raw == null) {
+      _cachedUserDetailsJson = null;
+      _cachedUserDetails = null;
+      return null;
     }
-    return null;
+    if (raw == _cachedUserDetailsJson && _cachedUserDetails != null) {
+      return _cachedUserDetails;
+    }
+    final parsed = UserDetails.fromJson(raw);
+    _cachedUserDetailsJson = raw;
+    _cachedUserDetails = parsed;
+    return parsed;
   }
 
   Future<UserDetails> getUserDetailsV2({
@@ -248,7 +260,10 @@ class UserService {
     final previousTwoFactorStatus = hasEnabledTwoFactor();
     final userDetails = await _gateway.getUserDetails(memoryCount: memoryCount);
     if (shouldCache) {
-      await _preferences.setString(keyUserDetails, userDetails.toJson());
+      final encoded = userDetails.toJson();
+      await _preferences.setString(keyUserDetails, encoded);
+      _cachedUserDetailsJson = encoded;
+      _cachedUserDetails = userDetails;
       bool hasSecurityStatusChanged = false;
       final profileData = userDetails.profileData;
       if (profileData != null) {
@@ -1134,8 +1149,13 @@ class UserService {
     await _preferences.setBool(kIsEmailMFAEnabled, isEnabled);
     final UserDetails? profile = getCachedUserDetails();
     if (profile != null && profile.profileData != null) {
+      _cachedUserDetailsJson = null;
+      _cachedUserDetails = null;
       profile.profileData!.isEmailMFAEnabled = isEnabled;
-      await _preferences.setString(keyUserDetails, profile.toJson());
+      final encoded = profile.toJson();
+      await _preferences.setString(keyUserDetails, encoded);
+      _cachedUserDetailsJson = encoded;
+      _cachedUserDetails = profile;
     }
     Bus.instance.fire(UserDetailsChangedEvent());
   }
