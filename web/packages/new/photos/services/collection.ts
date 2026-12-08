@@ -26,6 +26,7 @@ import {
     decryptRemoteFile,
     FileDiffResponse,
     type EnteFile,
+    type RemoteEnteFile,
 } from "ente-media/file";
 import { ItemVisibility, metadataHash } from "ente-media/file-metadata";
 import {
@@ -318,6 +319,58 @@ const getCollectionDiff = async (collectionID: number, sinceTime: number) => {
     );
     ensureOk(res);
     return FileDiffResponse.parse(await res.json());
+};
+
+export const pendingCollectionFiles = async (
+    collection: Collection,
+): Promise<EnteFile[]> => {
+    const pendingByID = new Map<number, RemoteEnteFile>();
+    let sinceTime = 0;
+    while (true) {
+        const res = await fetch(
+            await apiURL("/collections/v2/diff", {
+                collectionID: collection.id,
+                sinceTime,
+                includePending: true,
+            }),
+            { headers: await authenticatedRequestHeaders() },
+        );
+        ensureOk(res);
+        const { diff, hasMore } = FileDiffResponse.parse(await res.json());
+        for (const change of diff) {
+            sinceTime = Math.max(sinceTime, change.updationTime);
+            if (!change.isDeleted && change.moderationStatus == "PENDING") {
+                pendingByID.set(change.id, change);
+            } else {
+                pendingByID.delete(change.id);
+            }
+        }
+        if (!hasMore) break;
+    }
+    const files = await Promise.all(
+        [...pendingByID.values()].map((f) =>
+            decryptRemoteFile(f, collection.key),
+        ),
+    );
+    return files.sort(
+        (a, b) => (b.collectionAddedAt ?? 0) - (a.collectionAddedAt ?? 0),
+    );
+};
+
+export const reviewPendingCollectionFiles = async (
+    collectionID: number,
+    action: "approve" | "reject",
+    fileIDs: number[],
+) => {
+    await batched(fileIDs, async (batchIDs) =>
+        ensureOk(
+            await fetch(await apiURL(`/collections/pending-files/${action}`), {
+                method: "POST",
+                headers: await authenticatedRequestHeaders(),
+                body: JSON.stringify({ collectionID, fileIDs: batchIDs }),
+            }),
+        ),
+    );
 };
 
 const clearCachedThumbnailIfContentChanged = async (
