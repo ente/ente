@@ -37,7 +37,7 @@ export const matchJSONMetadata = (
     fileName: string,
     parsedMetadataJSONMap: Map<string, ParsedMetadataJSON>,
 ) => {
-    let [name, extension] = nameAndExtension(fileName);
+    let [name, extension = ""] = nameAndExtension(fileName);
     if (extension) {
         extension = "." + extension;
     }
