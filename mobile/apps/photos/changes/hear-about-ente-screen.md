@@ -1,1 +1,0 @@
-- Sign-up no longer asks how you heard about Ente. We ask once while your photos are getting ready, and you can ignore it.
