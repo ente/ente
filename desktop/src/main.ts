@@ -22,7 +22,6 @@ import {
 import log, { initLogging } from "./main/log";
 import { createApplicationMenu, createTrayContextMenu } from "./main/menu";
 import { registerRendererProtocol, rendererURL } from "./main/renderer";
-import { setupSeasonalAppIcon } from "./main/services/app-icon";
 import { setupAutoUpdater } from "./main/services/app-update";
 import autoLauncher from "./main/services/auto-launcher";
 import { shouldHideDockIcon } from "./main/services/store";
@@ -178,8 +177,6 @@ const createMainWindow = () => {
         backgroundColor: shouldUseDarkColors ? "black" : "white",
         show: false,
     });
-
-    setupSeasonalAppIcon(window, icon);
 
     const wasAutoLaunched = autoLauncher.wasAutoLaunched();
     if (wasAutoLaunched) {
