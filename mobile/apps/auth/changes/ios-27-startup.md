@@ -1,1 +1,1 @@
-- Fixed a launch crash in builds made with the iOS 27 SDK.
+- Fixed an app launch failure on iOS 27 when built with iOS 27 SDK.
