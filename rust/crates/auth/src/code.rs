@@ -131,7 +131,7 @@ impl Code {
 
     pub fn generate(&self, time: u64) -> Result<(String, u64)> {
         let generator = self.generator()?;
-        let value = generator.code(&otp::decode_secret(&self.secret)?, time)?;
+        let value = generator.code(&self.decoded_secret()?, time)?;
         let period = u64::from(generator.period());
         let valid_until = time
             .checked_add(period - time % period)
@@ -144,13 +144,21 @@ impl Code {
         self.tags.sort();
         Ok(Entry {
             id: id.to_owned(),
-            secret: watch_secret(&self.secret)?,
+            secret: self.decoded_secret()?,
             generator: self.generator()?,
             issuer: self.issuer,
             account: self.account_name,
             pinned: self.pinned,
             tags: self.tags,
         })
+    }
+
+    fn decoded_secret(&self) -> otp::Result<SecretVec> {
+        match self.secret.trim().trim_end_matches([' ', '=']).as_bytes() {
+            // Mobile decodes one Base32 character to an empty key. HMAC zero-pads both keys.
+            [b'A'..=b'Z' | b'a'..=b'z' | b'2'..=b'7'] => Ok(vec![0].into()),
+            _ => otp::decode_secret(&self.secret),
+        }
     }
 
     fn generator(&self) -> Result<Generator> {
@@ -174,17 +182,6 @@ fn number(text: &str, default: u32) -> Result<u32> {
     match text.parse::<i64>() {
         Ok(value) => u32::try_from(value).map_err(|_| Error::InvalidCodeParameters),
         Err(_) => Ok(default),
-    }
-}
-
-fn watch_secret(secret: &str) -> otp::Result<SecretVec> {
-    let secret = Zeroizing::new(secret.trim().replace(' ', ""));
-    match secret.trim_end_matches('=').as_bytes() {
-        // A single Base32 character decodes to an empty key on mobile; HMAC zero-pads both keys.
-        [b'A'..=b'Z' | b'a'..=b'z' | b'2'..=b'7'] => Ok(vec![0].into()),
-        // Mobile drops these incomplete groups, while the Rust decoder emits bytes.
-        bytes if matches!(bytes.len() % 8, 3 | 6) => Err(otp::Error::InvalidSecret),
-        _ => otp::decode_secret(&secret),
     }
 }
 
@@ -289,6 +286,25 @@ mod tests {
     }
 
     #[test]
+    fn short_secrets_generate_the_same_codes_in_watch_snapshots() {
+        for (secret, expected) in [
+            ("a", "812658"),
+            ("B%3D%3D", "812658"),
+            ("MZX", "300412"),
+            ("MZXW6Y", "398408"),
+        ] {
+            let uri = format!("otpauth://totp/test?secret={secret}");
+            assert_eq!(
+                Code::from_uri(&uri).unwrap().generate(59).unwrap().0,
+                expected
+            );
+            let record = json!(uri).to_string();
+            let (snapshot, _) = snapshot([("test".into(), record.as_str())]);
+            assert_eq!(snapshot.code("test", 59).as_deref(), Some(expected));
+        }
+    }
+
+    #[test]
     fn snapshots_take_stored_records_and_skip_trash() {
         let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
         let display = |json: &str| urlencoding::encode(json).into_owned();
@@ -310,10 +326,6 @@ mod tests {
             json!(format!("otpauth://totp/f?secret={secret}&period=4294967295")).to_string(),
             json!(format!("otpauth://totp/g?secret={secret}&digits=x&algorithm=md5")).to_string(),
             "not json".to_owned(),
-            json!("otpauth://totp/test?secret=a").to_string(),
-            json!("otpauth://totp/test?secret=B%3D%3D").to_string(),
-            json!("otpauth://totp/test?secret=MZX").to_string(),
-            json!("otpauth://totp/test?secret=MZXW6Y").to_string(),
         ];
         let (snapshot, omitted) = snapshot(
             records
@@ -321,7 +333,7 @@ mod tests {
                 .enumerate()
                 .map(|(id, record)| (id.to_string(), record.as_str())),
         );
-        assert_eq!(omitted, ["3", "4", "5", "7", "10", "11"]);
+        assert_eq!(omitted, ["3", "4", "5", "7"]);
         let totp = &snapshot.entries[0];
         assert_eq!(
             (
@@ -337,9 +349,6 @@ mod tests {
         assert_eq!(snapshot.entries[1].generator, Generator::Steam);
         assert_eq!(snapshot.code("1", 59).as_deref(), Some("PV9M4"));
         assert_eq!(snapshot.code("6", 59).as_deref(), Some("287082"));
-        for id in ["8", "9"] {
-            assert_eq!(snapshot.code(id, 59).as_deref(), Some("812658"));
-        }
-        assert_eq!(snapshot.entries.len(), 5);
+        assert_eq!(snapshot.entries.len(), 3);
     }
 }

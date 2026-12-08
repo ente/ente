@@ -56,7 +56,7 @@ void main() {
           ),
           WatchCode(
             id: 'invalid',
-            record: jsonEncode('otpauth://totp/invalid?secret=MZX'),
+            record: jsonEncode('otpauth://totp/invalid?secret=0'),
           ),
         ],
       );

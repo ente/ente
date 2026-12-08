@@ -43,6 +43,8 @@ Valid until 2026-10-22T10:30:30Z
 
 The selector is a code ID, the displayed name, or words matched against the issuer and account name, ignoring case. When several codes match, the CLI lists them and you pick an ID. `ente auth code list --search github` finds codes without showing their values. Codes depend on your computer's clock, so keep its date and time correct.
 
+`code view` also works with saved TOTP accounts that use a single-character Base32 secret.
+
 ## Work offline
 
 Add `--offline` to `code list`, `code view` or `export` to use the codes synced by the last online run.
