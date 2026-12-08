@@ -14,6 +14,8 @@ pub use ente_photos::ml_store::{
     ClipQuery, ClipSimilarity, FaceDistance, FillOutcome, FillState, Index, MeanSuggestion,
     MedianQuery, MedianSuggestion, PersonFaces,
 };
+use ente_photos::similar_images;
+pub use ente_photos::similar_images::{Candidate, Extended, Group};
 use flutter_rust_bridge::frb;
 
 use super::ml_indexing_api::MlAnalysis;
@@ -244,6 +246,24 @@ pub struct _PersonFaces {
 pub struct _ClipQuery {
     pub embedding: Vec<f32>,
     pub minimum_similarity: f64,
+}
+
+#[frb(mirror(Candidate))]
+pub struct _Candidate {
+    pub file_id: i64,
+    pub created_at_micros: i64,
+}
+
+#[frb(mirror(Group))]
+pub struct _Group {
+    pub file_ids: Vec<i64>,
+    pub furthest_distance: f64,
+}
+
+#[frb(mirror(Extended))]
+pub struct _Extended {
+    pub groups: Vec<Group>,
+    pub regrouped: bool,
 }
 
 #[frb(mirror(ClipSimilarity))]
@@ -723,6 +743,38 @@ impl MlStore {
 
     pub fn stats(&self, index: Index) -> Result<VecDbStats, MlDbError> {
         Ok(to_api_stats(self.inner.stats(index)?))
+    }
+
+    pub fn similar_groups(
+        &self,
+        candidates: Vec<Candidate>,
+        max_distance: f64,
+        exact: bool,
+    ) -> Result<Vec<Group>, MlDbError> {
+        Ok(similar_images::library_groups(
+            &self.inner,
+            &candidates,
+            max_distance,
+            exact,
+        )?)
+    }
+
+    pub fn extend_similar_groups(
+        &self,
+        candidates: Vec<Candidate>,
+        groups: Vec<Group>,
+        checked_file_ids: Vec<i64>,
+        max_distance: f64,
+        exact: bool,
+    ) -> Result<Extended, MlDbError> {
+        Ok(similar_images::extend_library_groups(
+            &self.inner,
+            &candidates,
+            groups,
+            &checked_file_ids.into_iter().collect(),
+            max_distance,
+            exact,
+        )?)
     }
 
     pub fn bulk_insert_faces(&self, faces: Vec<FaceRow>) -> Result<(), MlDbError> {
