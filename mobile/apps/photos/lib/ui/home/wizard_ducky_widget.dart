@@ -6,7 +6,9 @@ import "package:photo_manager/photo_manager.dart";
 import "package:rive/rive.dart" as rive;
 
 class WizardDuckyWidget extends StatefulWidget {
-  const WizardDuckyWidget({super.key});
+  const WizardDuckyWidget({super.key, this.isDone = false});
+
+  final bool isDone;
 
   static const double width = 314;
   static const double height = 176;
@@ -26,6 +28,7 @@ class _WizardDuckyWidgetState extends State<WizardDuckyWidget> {
   static const _photoPoolSize = 28;
   static const _thumbnailSize = ThumbnailSize.square(300);
   static const _viewModelName = "WizardDucky";
+  static const _doneProperty = "done";
   static const _swapEventPrefix = "swapPhoto";
 
   final _logger = Logger("WizardDuckyWidget");
@@ -55,6 +58,18 @@ class _WizardDuckyWidgetState extends State<WizardDuckyWidget> {
     } catch (_) {
       return null;
     }
+  }
+
+  @override
+  void didUpdateWidget(WizardDuckyWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isDone != widget.isDone) {
+      _applyDone();
+    }
+  }
+
+  void _applyDone() {
+    _viewModel?.boolean(_doneProperty)?.value = widget.isDone;
   }
 
   @override
@@ -100,6 +115,7 @@ class _WizardDuckyWidgetState extends State<WizardDuckyWidget> {
     }
     state.controller.dataBind(rive.DataBind.byInstance(instance));
     _viewModel = instance;
+    _applyDone();
     state.controller.stateMachine.addEventListener(_onRiveEvent);
     unawaited(_fillCards());
   }
