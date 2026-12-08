@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:ente_auth/ente_theme_data.dart';
 import 'package:ente_auth/models/all_icon_data.dart';
+import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/theme/ente_theme.dart';
+import 'package:ente_auth/ui/components/remote_icon_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -114,49 +117,76 @@ class IconUtils {
     }
   }
 
-  Widget getIcon(BuildContext context, String provider, {double width = 24}) {
+  Widget getIcon(
+    BuildContext context,
+    String provider, {
+    double width = 24,
+    String? iconSrc,
+  }) {
     try {
       final providerTitle = _getProviderTitle(provider);
-      final List<String> titlesList = [providerTitle];
-      titlesList.addAll(
-        _titleSplitCharacters
-            .where((char) => providerTitle.contains(char))
-            .map((char) => providerTitle.split(char)[0]),
-      );
-      for (final title in titlesList) {
-        if (_customIcons.containsKey(title)) {
-          return getSVGIcon(
-            "assets/custom-icons/icons/${_customIcons[title]!.slug ?? title}.svg",
-            title,
-            _customIcons[title]!.color,
-            width,
-            context,
-          );
-        } else if (_simpleIcons.containsKey(title)) {
-          final simpleIconPath = simpleIconAssetStem(
-            title,
-            _simpleIcons[title]!.slug,
-          );
-          return getSVGIcon(
-            "assets/simple-icons/icons/$simpleIconPath.svg",
-            title,
-            _simpleIcons[title]!.color,
-            width,
-            context,
-          );
-        }
-      }
-      if (providerTitle.isNotEmpty) {
-        return _fallbackAvatar(provider, width, context);
-      } else {
+      if (providerTitle.isEmpty) {
         return const SizedBox.shrink();
       }
+      final bundled = _bundledIcon(context, providerTitle, width);
+      if (iconSrc != 'website' && bundled != null) {
+        return bundled;
+      }
+      final fallback = bundled ?? _fallbackAvatar(provider, width, context);
+      final remoteHost = PreferenceService.instance.shouldFetchRemoteIcons()
+          ? extractRemoteIconHost(provider)
+          : null;
+      if (remoteHost != null) {
+        return RemoteIconImage(
+          host: remoteHost,
+          width: width,
+          fallback: fallback,
+        );
+      }
+      return fallback;
     } catch (e, s) {
       Logger(
         "IconUtils",
       ).warning("Failed to get icon for provider '$provider'", e, s);
       return _fallbackAvatar(provider, width, context);
     }
+  }
+
+  Widget? _bundledIcon(
+    BuildContext context,
+    String providerTitle,
+    double width,
+  ) {
+    final List<String> titlesList = [providerTitle];
+    titlesList.addAll(
+      _titleSplitCharacters
+          .where((char) => providerTitle.contains(char))
+          .map((char) => providerTitle.split(char)[0]),
+    );
+    for (final title in titlesList) {
+      if (_customIcons.containsKey(title)) {
+        return getSVGIcon(
+          "assets/custom-icons/icons/${_customIcons[title]!.slug ?? title}.svg",
+          title,
+          _customIcons[title]!.color,
+          width,
+          context,
+        );
+      } else if (_simpleIcons.containsKey(title)) {
+        final simpleIconPath = simpleIconAssetStem(
+          title,
+          _simpleIcons[title]!.slug,
+        );
+        return getSVGIcon(
+          "assets/simple-icons/icons/$simpleIconPath.svg",
+          title,
+          _simpleIcons[title]!.color,
+          width,
+          context,
+        );
+      }
+    }
+    return null;
   }
 
   Widget getSVGIcon(

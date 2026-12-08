@@ -1,4 +1,4 @@
-enum IconType { simpleIcon, customIcon }
+enum IconType { simpleIcon, customIcon, websiteIcon }
 
 class AllIconData {
   final String title;

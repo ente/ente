@@ -3,6 +3,8 @@ pub mod backup;
 #[cfg(feature = "vault")]
 pub mod code;
 pub mod codes;
+#[cfg(feature = "vault")]
+pub mod icons;
 #[cfg(feature = "import")]
 pub mod import;
 #[cfg(feature = "vault")]

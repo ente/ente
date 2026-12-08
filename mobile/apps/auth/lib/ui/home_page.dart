@@ -978,6 +978,9 @@ class _HomePageState extends State<HomePage> with RouteAware {
                                       context,
                                       iconData.trim(),
                                       width: IconSizes.small,
+                                      iconSrc: code.display.isCustomIcon
+                                          ? code.display.iconSrc
+                                          : null,
                                     ),
                                   );
                                 }),

@@ -1,7 +1,9 @@
 import 'package:ente_auth/events/icons_changed_event.dart';
+import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/utils/debug_build_flags.dart';
 import 'package:ente_events/event_bus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum CodeSortKey {
@@ -18,7 +20,8 @@ class PreferenceService {
   static final PreferenceService instance =
       PreferenceService._privateConstructor();
 
-  late final SharedPreferences _prefs;
+  late SharedPreferences _prefs;
+  bool _initialized = false;
 
   static const kHasShownCoachMarkKey = "has_shown_coach_mark_v2";
   static const kLocalTimeOffsetKey = "local_time_offset";
@@ -31,9 +34,11 @@ class PreferenceService {
   static const kCompactMode = "vi.compactMode";
   static const kMenubarMode = "menubar_mode";
   static const kAppInstallTime = "appInstallTime";
+  static const kShouldFetchRemoteIconsKey = "should_fetch_remote_icons";
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    _initialized = true;
   }
 
   String get lastSelectedTag => _prefs.getString("lastSelectedTag") ?? "";
@@ -86,6 +91,19 @@ class PreferenceService {
 
   Future<void> setShowLargeIcons(bool value) async {
     await _prefs.setBool(kShouldShowLargeIconsKey, value);
+    Bus.instance.fire(IconsChangedEvent());
+  }
+
+  bool shouldFetchRemoteIcons() {
+    if (!kDebugMode || !_initialized) return false;
+    return _prefs.getBool(kShouldFetchRemoteIconsKey) ?? false;
+  }
+
+  Future<void> setShouldFetchRemoteIcons(bool value) async {
+    await _prefs.setBool(kShouldFetchRemoteIconsKey, value);
+    if (!value) {
+      await RemoteIconService.instance.clearAllCache(clearKey: true);
+    }
     Bus.instance.fire(IconsChangedEvent());
   }
 

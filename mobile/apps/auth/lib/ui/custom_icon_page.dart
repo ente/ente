@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ente_auth/models/all_icon_data.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -25,6 +28,8 @@ class CustomIconPage extends StatefulWidget {
 class _CustomIconPageState extends State<CustomIconPage> {
   final bool _autoFocusSearch = PreferenceService.instance
       .shouldAutoFocusOnSearchBar();
+  bool _remoteIconsEnabled = PreferenceService.instance
+      .shouldFetchRemoteIcons();
   final Set<LogicalKeyboardKey> _pressedKeys = <LogicalKeyboardKey>{};
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _textController = TextEditingController();
@@ -32,6 +37,10 @@ class _CustomIconPageState extends State<CustomIconPage> {
   late Map<String, AllIconData> _filteredIcons;
   bool _showSearchBox = false;
   String _searchText = '';
+  String? _remoteHost;
+  Uint8List? _remoteBytes;
+  bool _remoteLoading = false;
+  bool _remoteTried = false;
 
   @override
   void initState() {
@@ -99,11 +108,14 @@ class _CustomIconPageState extends State<CustomIconPage> {
                       child: TextInputComponent(
                         controller: _textController,
                         focusNode: searchBoxFocusNode,
-                        hintText: context.strings.searchHint,
+                        hintText: _remoteIconsEnabled
+                            ? 'Search or enter a domain (e.g. example.com)'
+                            : context.strings.searchHint,
                         autofocus: _autoFocusSearch,
                         isClearable: true,
                         autocorrect: false,
                         enableSuggestions: false,
+                        textInputAction: TextInputAction.search,
                         prefix: Icon(
                           Icons.search,
                           size: IconSizes.small,
@@ -113,19 +125,56 @@ class _CustomIconPageState extends State<CustomIconPage> {
                           _searchText = value;
                           _applyFilteringAndRefresh();
                         },
+                        onSubmit: (_) => _submitRemoteLookup(),
                       ),
                     ),
+                  ),
+                ),
+              if (_remoteBanner(context) case final banner?)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Spacing.lg,
+                      0,
+                      Spacing.lg,
+                      Spacing.md,
+                    ),
+                    child: banner,
                   ),
                 ),
               if (_filteredIcons.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(
-                    child: Text(
-                      context.strings.noResult,
-                      style: TextStyles.body.copyWith(color: colors.textLight),
-                    ),
-                  ),
+                  child: _remoteIconsEnabled && _remoteHost != null
+                      ? const SizedBox.shrink()
+                      : Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Spacing.lg,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  context.strings.noResult,
+                                  style: TextStyles.body.copyWith(
+                                    color: colors.textLight,
+                                  ),
+                                ),
+                                if (_remoteIconsEnabled) ...[
+                                  const SizedBox(height: Spacing.xs),
+                                  Text(
+                                    'Enter a website domain (e.g. example.com) to fetch its icon',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyles.mini.copyWith(
+                                      color: colors.textLight,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
                 )
               else
                 SliverPadding(
@@ -221,12 +270,17 @@ class _CustomIconPageState extends State<CustomIconPage> {
         _textController.clear();
         _searchText = '';
         _applyFiltering();
+        _remoteHost = null;
+        _remoteBytes = null;
+        _remoteLoading = false;
+        _remoteTried = false;
       }
     });
   }
 
   void _applyFilteringAndRefresh() {
     setState(_applyFiltering);
+    _updateRemoteCandidate();
   }
 
   void _applyFiltering() {
@@ -239,6 +293,240 @@ class _CustomIconPageState extends State<CustomIconPage> {
       for (final entry in widget.allIcons.entries)
         if (entry.key.toLowerCase().contains(query)) entry.key: entry.value,
     };
+  }
+
+  void _updateRemoteCandidate() {
+    if (!_remoteIconsEnabled) return;
+
+    final host = extractRemoteIconHost(_searchText);
+    if (host == null) {
+      if (_remoteHost != null ||
+          _remoteBytes != null ||
+          _remoteLoading ||
+          _remoteTried) {
+        setState(() {
+          _remoteHost = null;
+          _remoteBytes = null;
+          _remoteLoading = false;
+          _remoteTried = false;
+        });
+      }
+      return;
+    }
+
+    if (host == _remoteHost &&
+        (_remoteLoading || _remoteBytes != null || _remoteTried)) {
+      return;
+    }
+
+    final cached = RemoteIconService.instance.getCachedSync(host);
+    final missing = RemoteIconService.instance.isKnownMissing(host);
+    setState(() {
+      _remoteHost = host;
+      _remoteBytes = cached;
+      _remoteLoading = false;
+      _remoteTried = cached == null && missing;
+    });
+  }
+
+  void _submitRemoteLookup() {
+    if (!_remoteIconsEnabled) return;
+    final host = _remoteHost;
+    if (host == null ||
+        _remoteLoading ||
+        _remoteBytes != null ||
+        _remoteTried) {
+      return;
+    }
+    unawaited(_fetchRemoteCandidate(host));
+  }
+
+  Future<void> _fetchRemoteCandidate(String host) async {
+    setState(() {
+      _remoteHost = host;
+      _remoteLoading = true;
+      _remoteTried = false;
+    });
+    final bytes = await RemoteIconService.instance.fetchIcon(host);
+    if (!mounted || _remoteHost != host) return;
+    setState(() {
+      _remoteBytes = bytes;
+      _remoteLoading = false;
+      _remoteTried = bytes == null;
+    });
+  }
+
+  Future<void> _enableRemoteIcons() async {
+    await PreferenceService.instance.setShouldFetchRemoteIcons(true);
+    if (!mounted) return;
+    setState(() {
+      _remoteIconsEnabled = true;
+    });
+    _updateRemoteCandidate();
+  }
+
+  Widget? _remoteBanner(BuildContext context) {
+    if (_remoteIconsEnabled && _remoteHost != null) {
+      return _buildWebsiteIconCard(context);
+    }
+    if (kDebugMode && !_remoteIconsEnabled && _searchText.trim().isNotEmpty) {
+      return _buildEnableRemoteIconsCard(context);
+    }
+    return null;
+  }
+
+  Widget _buildRemoteBannerCard(
+    BuildContext context, {
+    required String identifier,
+    required Widget leading,
+    required String title,
+    required String subtitle,
+    String? semanticLabel,
+    bool isButton = true,
+    VoidCallback? onTap,
+    Widget? trailing,
+  }) {
+    final colors = context.componentColors;
+    return Semantics(
+      button: isButton,
+      label: semanticLabel,
+      identifier: identifier,
+      child: Material(
+        color: colors.fillLight,
+        borderRadius: BorderRadius.circular(Radii.button),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Spacing.md,
+              vertical: Spacing.sm,
+            ),
+            child: Row(
+              children: [
+                SizedBox(width: 40, height: 40, child: Center(child: leading)),
+                const SizedBox(width: Spacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyles.body.copyWith(color: colors.textBase),
+                      ),
+                      Text(
+                        subtitle,
+                        style: TextStyles.mini.copyWith(
+                          color: colors.textLight,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: Spacing.sm),
+                  trailing,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEnableRemoteIconsCard(BuildContext context) {
+    final colors = context.componentColors;
+    return _buildRemoteBannerCard(
+      context,
+      identifier: 'auth_enable_remote_icons',
+      leading: Icon(Icons.public, size: 28, color: colors.textLight),
+      title: 'Fetch website icons (Debug)',
+      subtitle: 'Enable to fetch icons by website domain',
+      onTap: () => unawaited(_enableRemoteIcons()),
+      trailing: Text(
+        'Enable',
+        style: TextStyles.body.copyWith(
+          color: colors.primary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWebsiteIconCard(BuildContext context) {
+    final colors = context.componentColors;
+    final host = _remoteHost!;
+    final bytes = _remoteBytes;
+    final canSelect = !_remoteLoading && bytes != null;
+    final canFetch = !_remoteLoading && bytes == null && !_remoteTried;
+
+    final (leading, subtitle, onTap, trailing) = _remoteLoading
+        ? (
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            'Fetching website icon...',
+            null,
+            null,
+          )
+        : bytes != null
+        ? (
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(
+                bytes,
+                width: 36,
+                height: 36,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+              ),
+            ),
+            'Use website icon',
+            () => Navigator.of(context).pop(
+              AllIconData(title: host, type: IconType.websiteIcon, color: null),
+            ),
+            Icon(
+              Icons.chevron_right,
+              size: IconSizes.medium,
+              color: colors.textLight,
+            ),
+          )
+        : _remoteTried
+        ? (
+            Icon(Icons.public, size: 28, color: colors.textLight),
+            'No website icon found',
+            null,
+            null,
+          )
+        : (
+            Icon(Icons.public, size: 28, color: colors.textLight),
+            'Tap to fetch website icon',
+            () => unawaited(_fetchRemoteCandidate(host)),
+            Text(
+              'Fetch',
+              style: TextStyles.body.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          );
+
+    return _buildRemoteBannerCard(
+      context,
+      identifier: 'auth_website_icon_choice',
+      semanticLabel: host,
+      isButton: canSelect || canFetch,
+      leading: leading,
+      title: host,
+      subtitle: subtitle,
+      onTap: onTap,
+      trailing: trailing,
+    );
   }
 
   bool _handleKeyEvent(KeyEvent event) {

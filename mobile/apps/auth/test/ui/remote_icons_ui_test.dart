@@ -1,0 +1,293 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ente_auth/ente_theme_data.dart';
+import 'package:ente_auth/events/icons_changed_event.dart';
+import 'package:ente_auth/models/all_icon_data.dart';
+import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/services/remote_icon_service.dart';
+import 'package:ente_auth/ui/components/remote_icon_image.dart';
+import 'package:ente_auth/ui/custom_icon_page.dart';
+import 'package:ente_auth/ui/settings/general_settings_page.dart';
+import 'package:ente_auth/ui/utils/icon_utils.dart';
+import 'package:ente_components/ente_components.dart';
+import 'package:ente_events/event_bus.dart';
+import 'package:ente_logging/logging.dart';
+import 'package:ente_strings/ente_strings.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/rust.dart';
+
+final Uint8List _validPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+);
+
+Widget _testApp(Widget home) {
+  return MaterialApp(
+    theme: lightThemeData,
+    localizationsDelegates: StringsLocalizations.localizationsDelegates,
+    supportedLocales: StringsLocalizations.supportedLocales,
+    home: home,
+  );
+}
+
+Future<void> _waitForCondition(
+  WidgetTester tester,
+  bool Function() condition,
+) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (!condition() && DateTime.now().isBefore(deadline)) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+  }
+}
+
+void main() {
+  late Directory tempDir;
+  late HttpServer server;
+  late List<String> requestedPaths;
+
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await initializeTestRust();
+    await IconUtils.instance.init();
+  });
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await PreferenceService.instance.init();
+    SuperLogging.appVersion = '1.0.0+1';
+    await SuperLogging.main(LogConfig());
+
+    tempDir = await Directory.systemTemp.createTemp('auth_remote_ui_');
+    requestedPaths = <String>[];
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((req) async {
+      requestedPaths.add(req.uri.path);
+      if (req.uri.path == '/v1/zed.dev' || req.uri.path == '/v1/github.com') {
+        req.response.statusCode = 200;
+        req.response.headers.contentType = ContentType('image', 'png');
+        req.response.add(_validPng);
+      } else {
+        req.response.statusCode = 404;
+      }
+      await req.response.close();
+    });
+
+    RemoteIconService.instance.configureForTesting(
+      cacheDirProvider: () async => tempDir,
+      cacheKeyProvider: () async =>
+          Uint8List.fromList(List<int>.generate(32, (i) => i + 1)),
+      cacheKeyDeleter: () async {},
+      endpoint: 'http://127.0.0.1:${server.port}',
+    );
+  });
+
+  tearDown(() async {
+    await server.close(force: true);
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  testWidgets(
+    'GeneralSettingsPage debug toggle updates PreferenceService and fires IconsChangedEvent',
+    (tester) async {
+      var fired = false;
+      final sub = Bus.instance.on<IconsChangedEvent>().listen((_) {
+        fired = true;
+      });
+      addTearDown(sub.cancel);
+
+      await tester.pumpWidget(_testApp(const GeneralSettingsPage()));
+      await tester.pumpAndSettle();
+
+      final toggleTitle = find.text('Fetch website icons (Debug)');
+      expect(toggleTitle, findsOneWidget);
+      expect(PreferenceService.instance.shouldFetchRemoteIcons(), isFalse);
+
+      final switchFinder = find.descendant(
+        of: find.widgetWithText(SettingsItem, 'Fetch website icons (Debug)'),
+        matching: find.byType(ToggleSwitchComponent),
+      );
+      await tester.tap(switchFinder);
+      await tester.pumpAndSettle();
+
+      expect(PreferenceService.instance.shouldFetchRemoteIcons(), isTrue);
+      expect(fired, isTrue);
+    },
+    skip: rustTestSkipReason != null,
+  );
+
+  testWidgets(
+    'IconUtils.getIcon keeps bundled icons first and fetches remote domain when enabled',
+    (tester) async {
+      await tester.pumpWidget(
+        _testApp(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                IconUtils.instance.getIcon(context, 'github.com'),
+                IconUtils.instance.getIcon(context, 'zed.dev'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(RemoteIconImage), findsNothing);
+      expect(requestedPaths, isEmpty);
+
+      await PreferenceService.instance.setShouldFetchRemoteIcons(true);
+
+      await tester.pumpWidget(
+        _testApp(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                IconUtils.instance.getIcon(context, 'github.com'),
+                IconUtils.instance.getIcon(context, 'zed.dev'),
+                IconUtils.instance.getIcon(
+                  context,
+                  'github.com',
+                  iconSrc: 'website',
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      await _waitForCondition(
+        tester,
+        () => find.byType(Image).evaluate().length == 2,
+      );
+
+      expect(find.byType(RemoteIconImage), findsNWidgets(2));
+      expect(find.byType(Image), findsNWidgets(2));
+      expect(requestedPaths, contains('/v1/zed.dev'));
+      expect(requestedPaths, contains('/v1/github.com'));
+    },
+    skip: rustTestSkipReason != null,
+  );
+
+  testWidgets(
+    'CustomIconPage shows domain hint and fetches website icon on explicit tap',
+    (tester) async {
+      await PreferenceService.instance.setShouldFetchRemoteIcons(true);
+      AllIconData? popped;
+
+      await tester.pumpWidget(
+        _testApp(
+          Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                popped = await Navigator.of(context).push<AllIconData>(
+                  MaterialPageRoute<AllIconData>(
+                    builder: (_) =>
+                        const CustomIconPage(allIcons: {}, currentIcon: ''),
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), 'not a domain');
+      await tester.pump();
+      expect(
+        find.text(
+          'Enter a website domain (e.g. example.com) to fetch its icon',
+        ),
+        findsOneWidget,
+      );
+      expect(requestedPaths, isEmpty);
+
+      await tester.enterText(find.byType(TextField), 'zed.d');
+      await tester.pump();
+      expect(find.text('Fetch'), findsNothing);
+      expect(requestedPaths, isEmpty);
+
+      await tester.enterText(find.byType(TextField), 'zed.dev');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Tap to fetch website icon'), findsOneWidget);
+      expect(find.text('Fetch'), findsOneWidget);
+      expect(requestedPaths, isEmpty);
+
+      await tester.tap(find.text('Fetch'));
+      await tester.pump();
+      await _waitForCondition(
+        tester,
+        () => find.text('Use website icon').evaluate().isNotEmpty,
+      );
+
+      expect(find.text('zed.dev'), findsAtLeastNWidgets(1));
+      expect(find.text('Use website icon'), findsOneWidget);
+      expect(requestedPaths, ['/v1/zed.dev']);
+
+      await tester.tap(find.text('Use website icon'));
+      await tester.pumpAndSettle();
+
+      expect(popped?.title, 'zed.dev');
+      expect(popped?.type, IconType.websiteIcon);
+    },
+    skip: rustTestSkipReason != null,
+  );
+
+  testWidgets(
+    'CustomIconPage does not fetch when off, shows inline enable option, and fetches on submit',
+    (tester) async {
+      expect(PreferenceService.instance.shouldFetchRemoteIcons(), isFalse);
+      var fired = false;
+      final sub = Bus.instance.on<IconsChangedEvent>().listen((_) {
+        fired = true;
+      });
+      addTearDown(sub.cancel);
+
+      await tester.pumpWidget(
+        _testApp(const CustomIconPage(allIcons: {}, currentIcon: '')),
+      );
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'zed.dev');
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Use website icon'), findsNothing);
+      expect(requestedPaths, isEmpty);
+      expect(find.text('Fetch website icons (Debug)'), findsOneWidget);
+      expect(find.text('Enable'), findsOneWidget);
+
+      await tester.tap(find.text('Enable'));
+      await tester.pump();
+      expect(PreferenceService.instance.shouldFetchRemoteIcons(), isTrue);
+      expect(fired, isTrue);
+      expect(find.text('Fetch'), findsOneWidget);
+      expect(requestedPaths, isEmpty);
+
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      await _waitForCondition(
+        tester,
+        () => find.text('Use website icon').evaluate().isNotEmpty,
+      );
+
+      expect(requestedPaths, ['/v1/zed.dev']);
+    },
+    skip: rustTestSkipReason != null,
+  );
+}

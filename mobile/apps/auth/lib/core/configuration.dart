@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/services/user_service.dart';
 import 'package:ente_auth/services/authenticated_session.dart';
+import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/account_deletion.dart'
     as account_deletion;
@@ -55,10 +56,12 @@ class Configuration extends BaseConfiguration
   static const offlineAuthSecretKey = "offline_auth_secret_key";
   static const hasOptedForOfflineModeKey = "has_opted_for_offline_mode";
   static const autoBackupPasswordKey = "autoBackupPassword";
+  static const remoteIconCacheKeyKey = "remote_icon_cache_key";
 
   late SharedPreferences _preferences;
   String? _authSecretKey;
   String? _offlineAuthKey;
+  Uint8List? _remoteIconCacheKey;
   late FlutterSecureStorage _secureStorage;
 
   @override
@@ -90,6 +93,7 @@ class Configuration extends BaseConfiguration
   List<String> get secureStorageKeys => [
     ...BaseConfiguration.accountSecureStorageKeys,
     authSecretKeyKey,
+    remoteIconCacheKeyKey,
     // Note: offlineAuthSecretKey is intentionally not included here
     // as it persists across logouts for offline mode
   ];
@@ -158,6 +162,8 @@ class Configuration extends BaseConfiguration
     clearAuthenticatedSession();
     await WatchService.clearBeforeLogout();
     _authSecretKey = null;
+    _remoteIconCacheKey = null;
+    await RemoteIconService.instance.clearAllCache();
     await super.logout();
     await LockScreenSettings.instance.clearAfterLogout();
   }
@@ -194,6 +200,35 @@ class Configuration extends BaseConfiguration
       );
     }
     await _preferences.setBool(hasOptedForOfflineModeKey, true);
+  }
+
+  Future<void> clearRemoteIconCacheKey() async {
+    _remoteIconCacheKey = null;
+    try {
+      await _secureStorage.delete(key: remoteIconCacheKeyKey);
+    } catch (_) {}
+  }
+
+  Future<Uint8List> getOrCreateRemoteIconCacheKey() async {
+    final cached = _remoteIconCacheKey;
+    if (cached != null) return cached;
+    final stored = await _secureStorage.read(key: remoteIconCacheKeyKey);
+    if (stored != null && stored.isNotEmpty) {
+      try {
+        final decoded = CryptoUtil.base642bin(stored);
+        if (decoded.length == 32) {
+          _remoteIconCacheKey = decoded;
+          return decoded;
+        }
+      } catch (_) {}
+    }
+    final generated = CryptoUtil.generateKey();
+    await _secureStorage.write(
+      key: remoteIconCacheKeyKey,
+      value: CryptoUtil.bin2base64(generated),
+    );
+    _remoteIconCacheKey = generated;
+    return generated;
   }
 
   Future<String?> getBackupPassword() async {

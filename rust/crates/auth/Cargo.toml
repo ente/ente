@@ -20,6 +20,8 @@ import = [
 ]
 museum = ["vault"]
 vault = [
+    "dep:futures-util",
+    "dep:tokio",
     "dep:url",
     "dep:urlencoding",
     "dep:uuid",
@@ -54,8 +56,15 @@ urlencoding = { workspace = true, optional = true }
 uuid = { workspace = true, features = ["serde"], optional = true }
 zeroize.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+futures-util = { workspace = true, default-features = false, optional = true }
+tokio = { workspace = true, features = ["sync"], optional = true }
+
 [dev-dependencies]
 ente-test-support.workspace = true
+mockito.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true

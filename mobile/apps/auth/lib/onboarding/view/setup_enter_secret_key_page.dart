@@ -125,9 +125,11 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
         _customIconID = widget.code!.issuer;
       }
     }
-    _iconSrc = widget.code?.display.iconSrc == "simpleIcon"
-        ? IconType.simpleIcon
-        : IconType.customIcon;
+    _iconSrc = switch (widget.code?.display.iconSrc) {
+      "simpleIcon" => IconType.simpleIcon,
+      "website" => IconType.websiteIcon,
+      _ => IconType.customIcon,
+    };
 
     _algorithm = widget.code == null ? Algorithm.sha1 : widget.code!.algorithm;
     _type = widget.code == null ? Type.totp : widget.code!.type;
@@ -191,7 +193,12 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
                           onTap: navigateToCustomIconPage,
                           child: Padding(
                             padding: const EdgeInsets.all(Spacing.sm),
-                            child: CustomIconWidget(iconData: _customIconID),
+                            child: CustomIconWidget(
+                              iconData: _customIconID,
+                              iconSrc: _iconSrc == IconType.websiteIcon
+                                  ? 'website'
+                                  : null,
+                            ),
                           ),
                         ),
                       ),
@@ -582,9 +589,11 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
         }
       }
 
-      display.iconSrc = _iconSrc == IconType.simpleIcon
-          ? 'simpleIcon'
-          : 'customIcon';
+      display.iconSrc = switch (_iconSrc) {
+        IconType.simpleIcon => 'simpleIcon',
+        IconType.websiteIcon => 'website',
+        IconType.customIcon => 'customIcon',
+      };
 
       final Code newCode = widget.code == null
           ? Code.fromAccountAndSecret(
