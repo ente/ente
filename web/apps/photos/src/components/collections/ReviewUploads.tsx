@@ -36,7 +36,7 @@ import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { SlideUpTransition } from "ente-new/photos/components/mui/SlideUpTransition";
 import { t } from "i18next";
-import React, { useCallback, useEffect, useId, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import AutoSizer from "react-virtualized-auto-sizer";
 import { PhotoSelectionGrid } from "./PhotoSelectionGrid";
 
@@ -72,17 +72,22 @@ export const ReviewUploads: React.FC<ReviewUploadsProps> = ({
     const [failed, setFailed] = useState(false);
     const [selected, setSelected] = useState<Set<number>>(new Set());
 
+    const { id: collectionID, key: collectionKey } = collection;
+    const latestLoad = useRef(0);
+
     const refresh = useCallback(async () => {
+        const load = ++latestLoad.current;
         setFiles(undefined);
         setFailed(false);
         setSelected(new Set());
         try {
-            setFiles(await pendingUploads(collection));
+            const pending = await pendingUploads(collectionID, collectionKey);
+            if (load == latestLoad.current) setFiles(pending);
         } catch (e) {
             log.error("Failed to load pending uploads", e);
-            setFailed(true);
+            if (load == latestLoad.current) setFailed(true);
         }
-    }, [collection]);
+    }, [collectionID, collectionKey]);
 
     useEffect(() => {
         if (open) void refresh();

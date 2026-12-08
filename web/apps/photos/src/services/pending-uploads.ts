@@ -1,6 +1,5 @@
 import { ensureAuthenticatedSession } from "@/services/authenticated-session";
 import log from "ente-base/log";
-import type { Collection } from "ente-media/collection";
 import {
     decryptRemoteFile,
     RemoteEnteFile,
@@ -12,18 +11,19 @@ import {
 } from "ente-photos-wasm";
 
 export const pendingUploads = async (
-    collection: Collection,
+    collectionID: number,
+    collectionKey: string,
 ): Promise<EnteFile[]> => {
     const items = await pendingCollectionFiles(
         await ensureAuthenticatedSession(),
-        collection.id,
+        collectionID,
     );
     const files = await Promise.all(
         items.map(async (item) => {
             try {
                 return await decryptRemoteFile(
                     RemoteEnteFile.parse(item),
-                    collection.key,
+                    collectionKey,
                 );
             } catch (e) {
                 log.error("Skipping unreadable pending upload", e);
