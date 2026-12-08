@@ -198,6 +198,9 @@ Future<void> _runInForeground(
         savedThemeMode: _themeMode(savedThemeMode),
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(localDateTimeBackfill.scheduleIfNeeded());
+    });
     if (isPickerStartup) {
       return;
     }
