@@ -46,8 +46,6 @@ pub(super) fn photo(id: i64, date_time: &str) -> RewindFile {
         id,
         creation_time: micros(date_time),
         local_date_time: None,
-        offset_time: None,
-        edited_time: None,
         utc_offset_seconds: 0,
         file_type: RewindFileType::Image,
         location: None,

@@ -243,8 +243,6 @@ class MemoryVideoExporter {
         final plan = planMemoryVideoOpening(
           firstPhotoDurationMs: items.first.duration?.inMilliseconds,
           dateTime: firstFile.pubMagicMetadata?.dateTime,
-          offsetTime: firstFile.pubMagicMetadata?.offsetTime,
-          editedTime: firstFile.pubMagicMetadata?.editedTime,
           creationTime: timestamp,
           utcOffsetSeconds: _utcOffsetSeconds(timestamp),
         );

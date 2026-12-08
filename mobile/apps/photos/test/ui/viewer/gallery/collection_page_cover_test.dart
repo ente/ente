@@ -1500,8 +1500,6 @@ class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
   int crateApiMetadataApiPhotoLocalTime({
     required int creationTime,
     String? localDateTime,
-    String? offsetTime,
-    int? editedTime,
     required int utcOffsetSeconds,
   }) => creationTime;
 }

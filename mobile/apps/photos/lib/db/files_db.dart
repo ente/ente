@@ -35,19 +35,11 @@ class FilesDB with SqlDbBase {
   static const int _maxMaterializationPageSize = 2000;
   static const int _localDateTimeBackfillBatchSize = 500;
   static const _pubDateTime = 'pub_date_time';
-  static const _pubOffsetTime = 'pub_offset_time';
-  static const _pubEditedTime = 'pub_edited_time';
   static const _localDateTimeInputs =
       "$columnGeneratedID, $columnCreationTime, "
       "CASE WHEN json_valid($columnPubMMdEncodedJson) "
       "THEN json_extract($columnPubMMdEncodedJson, '\$.$dateTimeKey') "
-      "END AS $_pubDateTime, "
-      "CASE WHEN json_valid($columnPubMMdEncodedJson) "
-      "THEN json_extract($columnPubMMdEncodedJson, '\$.$offsetTimeKey') "
-      "END AS $_pubOffsetTime, "
-      "CASE WHEN json_valid($columnPubMMdEncodedJson) "
-      "THEN json_extract($columnPubMMdEncodedJson, '\$.$editTimeKey') "
-      "END AS $_pubEditedTime";
+      "END AS $_pubDateTime";
   static const _dateTimeRangeMicros = 8640000000000000000;
 
   static final Logger _logger = Logger("FilesDB");
@@ -1358,26 +1350,15 @@ class FilesDB with SqlDbBase {
 
   int _localDateTimeForRow(Map<String, dynamic> row) {
     final dateTime = row[_pubDateTime];
-    final offsetTime = row[_pubOffsetTime];
-    final editedTime = row[_pubEditedTime];
     return _localDateTime(
       dateTime is String ? dateTime : null,
-      offsetTime is String ? offsetTime : null,
-      editedTime is int ? editedTime : null,
       row[columnCreationTime] as int,
     );
   }
 
-  int _localDateTime(
-    String? dateTime,
-    String? offsetTime,
-    int? editedTime,
-    int creationTime,
-  ) => photoLocalTime(
+  int _localDateTime(String? dateTime, int creationTime) => photoLocalTime(
     creationTime: creationTime,
     localDateTime: dateTime,
-    offsetTime: offsetTime,
-    editedTime: editedTime,
     utcOffsetSeconds: _utcOffsetSeconds(creationTime),
   );
 
@@ -2161,8 +2142,6 @@ class FilesDB with SqlDbBase {
             id: id,
             creationTime: row[columnCreationTime] as int,
             localDateTime: metadata.dateTime,
-            offsetTime: metadata.offsetTime,
-            editedTime: metadata.editedTime,
             fileType: getFileType(row[columnFileType] as int),
           ));
         }
@@ -2539,12 +2518,7 @@ class FilesDB with SqlDbBase {
       file.addedTime ?? -1,
       creationTime == null
           ? null
-          : _localDateTime(
-              file.pubMagicMetadata?.dateTime,
-              file.pubMagicMetadata?.offsetTime,
-              file.pubMagicMetadata?.editedTime,
-              creationTime,
-            ),
+          : _localDateTime(file.pubMagicMetadata?.dateTime, creationTime),
     ]);
 
     return values;
@@ -2612,8 +2586,6 @@ typedef OwnedFileDate = ({
   int id,
   int creationTime,
   String? localDateTime,
-  String? offsetTime,
-  int? editedTime,
   FileType fileType,
 });
 

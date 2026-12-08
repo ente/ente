@@ -69,8 +69,6 @@ Future<List<rust.RewindCoverageFile>> buildRewindCoverageFiles() async {
           id,
           file.creationTime!,
           file.pubMagicMetadata?.dateTime,
-          file.pubMagicMetadata?.offsetTime,
-          file.pubMagicMetadata?.editedTime,
           file.fileType,
         ),
     ];
@@ -84,8 +82,6 @@ Future<List<rust.RewindCoverageFile>> buildRewindCoverageFiles() async {
         file.id,
         file.creationTime,
         file.localDateTime,
-        file.offsetTime,
-        file.editedTime,
         file.fileType,
       ),
   ];
@@ -184,8 +180,6 @@ rust.RewindFile _rewindFile(
     id: id,
     creationTime: creationTime,
     localDateTime: file.pubMagicMetadata?.dateTime,
-    offsetTime: file.pubMagicMetadata?.offsetTime,
-    editedTime: file.pubMagicMetadata?.editedTime,
     utcOffsetSeconds: _utcOffsetSeconds(creationTime),
     fileType: _rewindFileType(file.fileType),
     location: _location(file),
@@ -202,15 +196,11 @@ rust.RewindCoverageFile _coverageFile(
   int id,
   int creationTime,
   String? localDateTime,
-  String? offsetTime,
-  int? editedTime,
   FileType fileType,
 ) => rust.RewindCoverageFile(
   id: id,
   creationTime: creationTime,
   localDateTime: localDateTime,
-  offsetTime: offsetTime,
-  editedTime: editedTime,
   utcOffsetSeconds: _utcOffsetSeconds(creationTime),
   fileType: _rewindFileType(fileType),
 );

@@ -461,8 +461,6 @@ mod tests {
                 id: file.id,
                 creation_time: file.creation_time,
                 local_date_time: file.local_date_time.clone(),
-                offset_time: file.offset_time.clone(),
-                edited_time: file.edited_time,
                 utc_offset_seconds: file.utc_offset_seconds,
                 file_type: file.file_type,
             })

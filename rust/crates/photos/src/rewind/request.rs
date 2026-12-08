@@ -97,8 +97,6 @@ impl RewindAlbums {
             id: file.id,
             creation_time: file.created_at_micros,
             local_date_time: file.date_time.clone(),
-            offset_time: file.offset_time.clone(),
-            edited_time: file.edited_time,
             utc_offset_seconds,
             file_type: match file.kind {
                 FileKind::Image => RewindFileType::Image,
@@ -350,8 +348,6 @@ mod tests {
                 id: 2,
                 creation_time: 20,
                 local_date_time: Some("2026-05-03T10:00:00".to_owned()),
-                offset_time: None,
-                edited_time: None,
                 utc_offset_seconds: 3600,
                 file_type: RewindFileType::Video,
                 location: Some(RewindLocation {

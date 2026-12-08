@@ -581,8 +581,6 @@ fn photo_time(file: &File) -> i64 {
     photo_local_time(
         file.created_at_micros,
         file.date_time.as_deref(),
-        file.offset_time.as_deref(),
-        file.edited_time,
         local_offset_seconds(file.created_at_micros),
     )
 }

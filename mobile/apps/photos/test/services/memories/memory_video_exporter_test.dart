@@ -430,8 +430,6 @@ class _OpeningPlanApi extends Fake implements EntePhotosRustApi {
   MemoryVideoOpeningPlan? crateApiMetadataApiPlanMemoryVideoOpening({
     int? firstPhotoDurationMs,
     String? dateTime,
-    String? offsetTime,
-    PlatformInt64? editedTime,
     PlatformInt64? creationTime,
     int? utcOffsetSeconds,
   }) {

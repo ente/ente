@@ -1,4 +1,4 @@
-use crate::metadata::capture_wall_clock;
+use crate::metadata::wall_clock_micros;
 
 const HOLD_MS: u32 = 2_000;
 const FADE_MS: u32 = 600;
@@ -14,8 +14,6 @@ pub struct MemoryVideoOpeningPlan {
 pub fn plan_memory_video_opening(
     first_photo_duration_ms: Option<u32>,
     date_time: Option<&str>,
-    offset_time: Option<&str>,
-    edited_time: Option<i64>,
     creation_time: Option<i64>,
     utc_offset_seconds: Option<i32>,
 ) -> Option<MemoryVideoOpeningPlan> {
@@ -23,7 +21,7 @@ pub fn plan_memory_video_opening(
         return None;
     }
 
-    let local_time = capture_wall_clock(date_time, offset_time, edited_time).or_else(|| {
+    let local_time = date_time.and_then(wall_clock_micros).or_else(|| {
         let creation_time = creation_time.filter(|&timestamp| timestamp != 0)?;
         creation_time.checked_add(i64::from(utc_offset_seconds?) * 1_000_000)
     });
@@ -42,13 +40,10 @@ mod tests {
     #[test]
     fn opening_leaves_time_for_the_photo_after_the_fade() {
         for duration in [None, Some(2_599), Some(2_600)] {
-            assert_eq!(
-                plan_memory_video_opening(duration, None, None, None, None, None),
-                None
-            );
+            assert_eq!(plan_memory_video_opening(duration, None, None, None), None);
         }
         assert_eq!(
-            plan_memory_video_opening(Some(2_601), None, None, None, None, None),
+            plan_memory_video_opening(Some(2_601), None, None, None),
             Some(MemoryVideoOpeningPlan {
                 hold_ms: 2_000,
                 fade_ms: 600,
@@ -69,15 +64,8 @@ mod tests {
             (Some("2026-02-30T00:15:00"), JULY_4 - DAY_MICROS),
             (None, JULY_4 - DAY_MICROS),
         ] {
-            let plan = plan_memory_video_opening(
-                Some(5_000),
-                saved_date,
-                None,
-                None,
-                creation_time,
-                offset,
-            )
-            .expect("five-second photo has an opening");
+            let plan = plan_memory_video_opening(Some(5_000), saved_date, creation_time, offset)
+                .expect("five-second photo has an opening");
             assert_eq!(plan.capture_day_micros, Some(expected), "{saved_date:?}");
         }
     }
@@ -92,15 +80,8 @@ mod tests {
             (None, Some(i64::MIN), Some(0), None),
             (None, Some(i64::MAX), Some(1), None),
         ] {
-            let plan = plan_memory_video_opening(
-                Some(5_000),
-                saved_date,
-                None,
-                None,
-                creation_time,
-                offset,
-            )
-            .expect("five-second photo has an opening");
+            let plan = plan_memory_video_opening(Some(5_000), saved_date, creation_time, offset)
+                .expect("five-second photo has an opening");
             assert_eq!(
                 plan.capture_day_micros, expected,
                 "{saved_date:?}, {creation_time:?}, {offset:?}"
