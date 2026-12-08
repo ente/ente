@@ -2729,6 +2729,10 @@
   },
   "memoryLink": "Memory link",
   "memoryShareLinkDescription": "This link will automatically expire in 7 days.",
+  "memoryVideoEndCardHeadline": "Memories worth keeping",
+  "@memoryVideoEndCardHeadline": {
+    "description": "Ente tagline on the closing card of an exported Memories video."
+  },
   "merchandise": "Merchandise",
   "merge": "Merge",
   "mergedPhotos": "Merged photos",
