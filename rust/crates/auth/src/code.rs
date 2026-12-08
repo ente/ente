@@ -1,5 +1,5 @@
 use crate::codes::{Algorithm, Entry, Generator, Snapshot};
-use ente_core::otp;
+use ente_core::{crypto::SecretVec, otp};
 use serde::Deserialize;
 use url::Url;
 use zeroize::Zeroizing;
@@ -139,12 +139,12 @@ impl Code {
         Ok((value, valid_until))
     }
 
-    fn entry(mut self, id: String) -> Result<Entry> {
+    fn entry(mut self, id: &str) -> Result<Entry> {
         self.tags.retain(|tag| !tag.is_empty());
         self.tags.sort();
         Ok(Entry {
-            id,
-            secret: otp::decode_secret(&self.secret)?,
+            id: id.to_owned(),
+            secret: watch_secret(&self.secret)?,
             generator: self.generator()?,
             issuer: self.issuer,
             account: self.account_name,
@@ -177,22 +177,35 @@ fn number(text: &str, default: u32) -> Result<u32> {
     }
 }
 
-pub fn snapshot<'a>(records: impl IntoIterator<Item = (String, &'a str)>) -> (Snapshot, u32) {
+fn watch_secret(secret: &str) -> otp::Result<SecretVec> {
+    let secret = Zeroizing::new(secret.trim().replace(' ', ""));
+    match secret.trim_end_matches('=').as_bytes() {
+        // A single Base32 character decodes to an empty key on mobile; HMAC zero-pads both keys.
+        [b'A'..=b'Z' | b'a'..=b'z' | b'2'..=b'7'] => Ok(vec![0].into()),
+        // Mobile drops these incomplete groups, while the Rust decoder emits bytes.
+        bytes if matches!(bytes.len() % 8, 3 | 6) => Err(otp::Error::InvalidSecret),
+        _ => otp::decode_secret(&secret),
+    }
+}
+
+pub fn snapshot<'a>(
+    records: impl IntoIterator<Item = (String, &'a str)>,
+) -> (Snapshot, Vec<String>) {
     let mut snapshot = Snapshot::default();
-    let mut omitted = 0;
+    let mut omitted = Vec::new();
     for (id, record) in records {
         let Ok(code) =
             crate::record::interpret(record.as_bytes()).and_then(|uri| Code::from_uri(&uri))
         else {
-            omitted += 1;
+            omitted.push(id);
             continue;
         };
         if code.trashed {
             continue;
         }
-        match code.entry(id) {
+        match code.entry(&id) {
             Ok(entry) if entry.validate().is_ok() => snapshot.entries.push(entry),
-            _ => omitted += 1,
+            _ => omitted.push(id),
         }
     }
     (snapshot, omitted)
@@ -297,6 +310,10 @@ mod tests {
             json!(format!("otpauth://totp/f?secret={secret}&period=4294967295")).to_string(),
             json!(format!("otpauth://totp/g?secret={secret}&digits=x&algorithm=md5")).to_string(),
             "not json".to_owned(),
+            json!("otpauth://totp/test?secret=a").to_string(),
+            json!("otpauth://totp/test?secret=B%3D%3D").to_string(),
+            json!("otpauth://totp/test?secret=MZX").to_string(),
+            json!("otpauth://totp/test?secret=MZXW6Y").to_string(),
         ];
         let (snapshot, omitted) = snapshot(
             records
@@ -304,7 +321,7 @@ mod tests {
                 .enumerate()
                 .map(|(id, record)| (id.to_string(), record.as_str())),
         );
-        assert_eq!(omitted, 4);
+        assert_eq!(omitted, ["3", "4", "5", "7", "10", "11"]);
         let totp = &snapshot.entries[0];
         assert_eq!(
             (
@@ -320,6 +337,9 @@ mod tests {
         assert_eq!(snapshot.entries[1].generator, Generator::Steam);
         assert_eq!(snapshot.code("1", 59).as_deref(), Some("PV9M4"));
         assert_eq!(snapshot.code("6", 59).as_deref(), Some("287082"));
-        assert_eq!(snapshot.entries.len(), 3);
+        for id in ["8", "9"] {
+            assert_eq!(snapshot.code(id, 59).as_deref(), Some("812658"));
+        }
+        assert_eq!(snapshot.entries.len(), 5);
     }
 }
