@@ -400,15 +400,35 @@ Learn more in [Backup and Sync FAQ](/photos/faq/backup-and-sync#watch-folders).
 
 **Exception:** Exporting to network drives generally works better than importing. If exporting to a UNC path (Windows network path like `\\server\share`), map it to a network drive letter first.
 
+### Why can't the desktop app see the folders on my phone? {#upload-from-phone-usb}
+
+When you connect a phone to a Windows computer with a USB cable, Windows treats it as a media device rather than a drive. The Ente desktop app can't open folders on it, even if the phone appears in the folder picker.
+
+Copy the photos and videos from your phone to your computer or an external drive first, then upload them with **Upload > Folders** or by dragging the folders into the app. To back up a phone directly, install the Ente app on the phone.
+
 ### Can I safely close the desktop app while it's uploading? {#close-during-upload}
 
 Yes! The desktop app supports resumable uploads. You can close the app at any time, and when you open it again, it will automatically resume from where it left off. Your progress is saved and no files will be uploaded twice.
+
+### Why did the desktop app disappear when I closed its window? {#desktop-keeps-running}
+
+Closing the window doesn't quit Ente, and Ente is still installed. The app keeps running in the background so uploads, exports and [watch folders](/photos/features/backup-and-sync/watch-folders) can continue.
+
+To open it again, click the Ente icon in the system tray (on Windows, it may be behind the **^** arrow next to the clock) or in the menu bar on Mac, and choose **Open Ente**. You can also open Ente from the Start menu, your applications menu or the Applications folder.
+
+To quit Ente completely, choose **Quit Ente** from the same icon, or **Quit** from the app menu. On Mac, **Preferences > Hide Dock Icon** in the **Ente Photos** menu turns off the Dock icon.
 
 ### How do I stop an upload that's in progress on desktop or web? {#stop-upload}
 
 Click the **X** on the upload progress card in the bottom-right corner, then confirm with **Stop uploads**.
 
 Files that have already uploaded stay in Ente. To continue later, select the same files or folder again. Ente will skip items that are already uploaded.
+
+### Why are files I add during an upload skipped on desktop or web? {#add-files-during-upload}
+
+While an upload is running, the desktop and web apps don't add new files to it, and no message is shown. Wait until the current upload finishes, then add the next files. To upload everything in one go, select or drag all the files together.
+
+If a [watch folder](/photos/features/backup-and-sync/watch-folders) sync is running instead, your new upload starts and the sync continues after it.
 
 ## Platform-Specific Issues
 

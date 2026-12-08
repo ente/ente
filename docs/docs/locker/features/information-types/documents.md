@@ -81,11 +81,11 @@ Check the app for the complete list of supported formats.
 
 ### Secure viewing
 
-Tap an uploaded image to open it directly in the Locker mobile app. Pinch or double-tap to zoom, and drag to move around a zoomed image.
+Tap an uploaded image or PDF to open it directly in the Locker mobile app. Pinch or double-tap to zoom, and drag to move around a zoomed image.
 
 ![Uploaded image open in the Ente Locker mobile viewer](https://docs-assets.ente.com/screenshots/locker-image-viewer-v1013.png){width=560px}
 
-If an image cannot be displayed, use the option to open it in another app. PDFs and other document types open in a compatible app on your device.
+If a PDF is password protected, enter its password and tap **Unlock**. To use a different app, tap **More**, then **Open in another app**. Locker also offers this option if a file can't be displayed. Other document types open in a compatible app on your device.
 
 Files are decrypted on your device for viewing and remain encrypted in storage.
 

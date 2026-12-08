@@ -47,13 +47,13 @@ Attach images to your messages and ask the model about them.
 
 The image is resized to the model's input size on your device before the model sees it. The image data never leaves the device. Image attachments are not available on the web version yet.
 
-### Voice input (iOS, Android)
+### Voice input (iOS, Android, desktop) {#voice-input-ios-android}
 
-Tap the microphone in the chat composer and speak your prompt. Ensu transcribes your voice locally and inserts the text into the composer, where you can edit before sending.
+Tap or click the microphone in the chat composer and speak your prompt. Ensu transcribes your voice locally and inserts the text into the composer, where you can edit before sending. On desktop, your words appear as you speak.
 
-On iOS and Android, the first use of voice input downloads the Parakeet transcription model and the Silero VAD model from `models.ente.com` if they are not already cached. After that, transcription works fully offline. Your voice is never sent to Ente or any cloud transcription service.
+The first use of voice input downloads the Parakeet transcription model and the Silero VAD model from `models.ente.com` if they are not already cached. After that, transcription works fully offline. Your voice is never sent to Ente or any cloud transcription service.
 
-Voice input is not available on desktop or the web version.
+Voice input is not available on the web version.
 
 ### Chat with your Markdown notes (iOS, Android, desktop)
 
@@ -63,9 +63,17 @@ Ensu also offers to set up Your Notes after the initial chat model download. You
 
 Use the toggle beside a folder in **Settings → Your Notes** to enable or disable it for future messages in all chats. Existing answers stay unchanged.
 
+When Ensu notices that files in a notes folder have changed, **Settings → Your Notes** shows **Update now** next to that folder. Tap it to index the changes right away, and keep Ensu open until the update finishes.
+
 Ensu finds relevant passages locally and includes source links with grounded answers. It reads and indexes the Markdown files without modifying the originals. Removing a folder from Ensu also leaves the source files untouched.
 
 Your Notes is not available on the web version yet.
+
+### To Do list (iOS, Android, desktop)
+
+Ask Ensu in chat to add a task, optionally with a due date, to show your list, or to mark a task as done. You can also open **To Do** at the bottom of the sidebar to add, edit, or complete tasks yourself.
+
+Your To Do list is stored on your device with your chats. To Do is not available on the web version.
 
 ### Ensu Packs (iOS, Android, desktop)
 
@@ -141,7 +149,7 @@ The in-app **What's new** dialog shows the latest changelog entries on each plat
 - No account is required.
 - No analytics, no telemetry, and no tracking of your prompts.
 - Chats, attachments, and voice input never leave your device.
-- Chat models download from Hugging Face. Voice input on iOS and Android downloads the Parakeet and Silero VAD transcription models from `models.ente.com` if they are not cached. Ensu Packs are downloaded only when you choose to install them.
+- Chat models download from Hugging Face. Voice input downloads the Parakeet and Silero VAD transcription models from `models.ente.com` if they are not cached. Ensu Packs are downloaded only when you choose to install them.
 
 Learn more in [How it works](/ensu/how-it-works).
 
