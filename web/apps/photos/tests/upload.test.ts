@@ -107,6 +107,9 @@ const metadataCases = [
         "20220322_205147.jpg.supplemental-metadata(1).json",
     ],
     ["skytree (2).jpg", "skytree (2).jpg.supplemental-metadata.json"],
+    ["IMG_1234", "IMG_1234.json"],
+    ["IMG_1234", "IMG_1234.supplemental-metadata.json"],
+    ["IMG_1234(1)", "IMG_1234.supplemental-metadata(1).json"],
 ] as const;
 
 const formatLocalDateTime = (date: Date | undefined) => {
