@@ -2121,12 +2121,24 @@
     vector-effect: non-scaling-stroke;
 }
 .landing :global(:is(.pricing .offer)) {
-    grid-template-columns: minmax(300px, 0.75fr) minmax(0, 1.25fr);
+    position: relative;
+    isolation: isolate;
+    grid-template-columns: minmax(300px, 1fr) minmax(0, 1fr);
     grid-template-areas: "details book";
     gap: clamp(24px, 3vw, 40px);
     margin-top: 48px;
     padding: clamp(36px, 4.5vw, 64px);
     border-radius: 28px;
+}
+.landing :global(:is(.pricing .offer))::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: url("/landing/img/pricing/pattern.svg") 0 0 / 1120px auto repeat;
+    opacity: 0.026;
+    pointer-events: none;
 }
 .landing :global(:is(.pricing .offer .vis)) {
     grid-area: book;
@@ -2256,10 +2268,10 @@
 }
 .landing :global(:is(.pricing .odet h3)) {
     font:
-        700 clamp(32px, 3.2vw, 48px)/1.08 "Outfit Variable",
+        800 clamp(40px, 4.2vw, 64px)/1.05 "Outfit Variable",
         sans-serif;
     letter-spacing: -0.025em;
-    color: #fff;
+    color: #004810;
 }
 .landing :global(:is(.pricing .odet .price)) {
     position: relative;
@@ -2281,7 +2293,7 @@
     font:
         500 18px/26px "Outfit Variable",
         sans-serif;
-    color: #064c16;
+    color: #fff;
 }
 .landing :global(:is(.pricing .odet li)::before) {
     content: "";
@@ -2290,8 +2302,8 @@
     top: 10px;
     width: 10px;
     height: 6px;
-    border-left: 2px solid #064c16;
-    border-bottom: 2px solid #064c16;
+    border-left: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
     rotate: -45deg;
 }
 .landing :global(:is(.pricing .odet .btn)) {
@@ -2693,6 +2705,9 @@
     .landing :global(:is(.pricing .offer .vis)) {
         display: none;
     }
+    .landing :global(:is(.pricing .offer))::before {
+        background-size: 720px auto;
+    }
     .landing :global(:is(.pricing .odet .price)) {
         font-size: clamp(68px, 20vw, 88px);
         margin-bottom: 36px;
@@ -2953,7 +2968,7 @@
 }
 .landing :global(:is(.closing-description)) {
     max-width: 720px;
-    margin: 24px auto 0;
+    margin: 12px auto 0;
     color: #6e6e73;
     font:
         400 22px/1.5 "Outfit Variable",
@@ -2970,7 +2985,7 @@
     .landing :global(:is(.closing-description)) {
         width: calc(100% - 32px);
         max-width: none;
-        margin: 20px auto 0;
+        margin: 16px auto 0;
         font-size: 18px;
         text-wrap: wrap;
     }

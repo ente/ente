@@ -443,10 +443,10 @@ export default function LandingContent() {
                             </p>
                             <h3>Layflat Premium</h3>
                             <ul>
+                                <li>Matte-laminate hardcover</li>
+                                <li>Gloss-coated 190 GSM paper</li>
                                 <li>8.3 × 8.3” (210 × 210 mm)</li>
                                 <li>Up to 100 pages</li>
-                                <li>Matte-laminate hardcover</li>
-                                <li>Gloss-coated 190 gsm paper</li>
                             </ul>
                             <button
                                 className="btn"
