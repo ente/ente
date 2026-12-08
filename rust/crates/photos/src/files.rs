@@ -1,11 +1,10 @@
-#[cfg(not(target_arch = "wasm32"))]
 use ente_core::Session;
 use ente_core::{
     b64,
     crypto::{self, Header, Key, blob},
     http,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::{
     collections::Visibility,
@@ -157,6 +156,57 @@ pub fn decrypt(remote: &RemoteFile, collection_key: &Key) -> Result<(Key, Docume
         shared: None,
     };
     Ok((key, documents))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingFile {
+    pub file: RemoteFile,
+    #[serde(serialize_with = "serialize_key")]
+    pub key: Key,
+    pub metadata: serde_json::Value,
+    pub magic_metadata: Option<serde_json::Value>,
+    pub pub_magic_metadata: Option<serde_json::Value>,
+}
+
+fn serialize_key<S: Serializer>(key: &Key, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&b64::encode(key.as_bytes()))
+}
+
+pub async fn pending(
+    session: &Session,
+    collection_id: i64,
+    collection_key: &Key,
+) -> Result<Vec<PendingFile>, Error> {
+    let remotes = ente_collections::client::pending_files(session, collection_id).await?;
+    Ok(remotes
+        .into_iter()
+        .filter_map(|remote| {
+            let id = remote.id;
+            open_pending(remote, collection_key)
+                .inspect_err(|error| log::warn!("Skipping unreadable pending file {id}: {error}"))
+                .ok()
+        })
+        .collect())
+}
+
+fn open_pending(remote: RemoteFile, collection_key: &Key) -> Result<PendingFile, Error> {
+    let (key, documents) = decrypt(&remote, collection_key)?;
+    Ok(PendingFile {
+        metadata: source::parse(&documents.original, "invalid original file metadata")?,
+        magic_metadata: documents
+            .private
+            .as_deref()
+            .map(|bytes| source::parse(bytes, "invalid private file metadata"))
+            .transpose()?,
+        pub_magic_metadata: documents
+            .public
+            .as_deref()
+            .map(|bytes| source::parse(bytes, "invalid public file metadata"))
+            .transpose()?,
+        file: remote,
+        key,
+    })
 }
 
 pub fn interpret(

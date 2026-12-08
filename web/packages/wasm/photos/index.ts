@@ -125,7 +125,13 @@ export const openCollectionKey = async (
 export const pendingCollectionFiles = async (
     session: Session,
     collectionID: number,
-) => (await wasm()).collectionsPendingFiles(session, BigInt(collectionID));
+    collectionKey: string,
+) =>
+    (await wasm()).photosPendingFiles(
+        session,
+        BigInt(collectionID),
+        collectionKey,
+    );
 
 export const reviewPendingCollectionFiles = async (
     session: Session,

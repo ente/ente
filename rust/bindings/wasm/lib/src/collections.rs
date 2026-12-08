@@ -6,9 +6,6 @@ use crate::session::Session;
 pub enum Error {
     #[error(transparent)]
     Collections(#[from] ente_collections::Error),
-    #[cfg(feature = "collections-review")]
-    #[error(transparent)]
-    Serde(#[from] serde_wasm_bindgen::Error),
 }
 
 impl From<Error> for JsValue {
@@ -33,15 +30,6 @@ pub fn open_key(
         )?
         .as_bytes(),
     ))
-}
-
-#[cfg(feature = "collections-review")]
-#[wasm_bindgen(js_name = collectionsPendingFiles, unchecked_return_type = "unknown[]")]
-pub async fn pending_files(session: &Session, collection_id: i64) -> Result<JsValue, Error> {
-    use serde::Serialize;
-
-    let files = ente_collections::client::pending_files(session.inner(), collection_id).await?;
-    Ok(files.serialize(&serde_wasm_bindgen::Serializer::json_compatible())?)
 }
 
 #[cfg(feature = "collections-review")]

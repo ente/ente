@@ -7,7 +7,7 @@ account-deletion = ["session", "dep:wasm-bindgen-futures"]
 accounts = ["dep:ente-accounts", "dep:serde", "dep:serde-wasm-bindgen", "dep:tsify"]
 cast = ["dep:ente-cast", "dep:serde", "dep:serde-wasm-bindgen", "dep:tsify"]
 collections = ["session", "dep:ente-collections"]
-collections-review = ["collections", "dep:serde-wasm-bindgen", "dep:wasm-bindgen-futures"]
+collections-review = ["collections", "dep:wasm-bindgen-futures"]
 contacts = [
     "session",
     "dep:ente-contacts",

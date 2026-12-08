@@ -1,4 +1,4 @@
-use ente_photos::dedup;
+use ente_photos::{dedup, files};
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen as swb;
 use tsify::Tsify;
@@ -20,6 +20,8 @@ pub enum Error {
     Decode(#[from] b64::DecodeError),
     #[error(transparent)]
     Crypto(#[from] crypto::Error),
+    #[error(transparent)]
+    Files(#[from] files::Error),
 }
 
 impl From<Error> for JsValue {
@@ -210,4 +212,15 @@ pub async fn execute_duplicate_removal(
     DuplicateRemovalResult { trash_ids }
         .into_js()
         .map_err(Into::into)
+}
+
+#[wasm_bindgen(js_name = photosPendingFiles, unchecked_return_type = "unknown[]")]
+pub async fn pending_files(
+    session: &Session,
+    collection_id: i64,
+    collection_key: &str,
+) -> Result<JsValue, Error> {
+    let collection_key = Key::try_from_slice(&b64::decode(collection_key)?)?;
+    let files = files::pending(session.inner(), collection_id, &collection_key).await?;
+    Ok(files.serialize(&swb::Serializer::json_compatible())?)
 }
