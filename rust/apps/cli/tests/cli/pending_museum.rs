@@ -112,6 +112,38 @@ fn pending_uploads_list_approve_and_reject_against_museum() -> TestResult {
             assert_eq!(home.json(&["photos", "pending", "list", "Party"]), json!([]));
             let empty = home.json(&["photos", "pending", "reject", "Party", "--all", "--yes"]);
             assert_eq!(empty["fileIds"], json!([]));
+
+            #[cfg(unix)]
+            {
+                hold(&[third, fourth])?;
+                let pending = || home.json(&["photos", "pending", "list", "Party"]);
+                for (action, mode, left) in [
+                    ("approve", "none", 2),
+                    ("reject", "decline", 2),
+                    ("reject", "confirm", 1),
+                    ("approve", "confirm", 0),
+                ] {
+                    let output = Command::new("python3")
+                        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/cli/pending_prompt.py"))
+                        .arg(cli_binary())
+                        .args([action, mode])
+                        .env_clear()
+                        .env("ENTE_CLI_HOME", home.dir.path())
+                        .env("ENTE_CLI_VAULT_KEY", b64::encode(home.key.as_bytes()))
+                        .output()?;
+                    assert!(
+                        output.status.success(),
+                        "{action} {mode}: {}",
+                        String::from_utf8_lossy(&output.stderr)
+                    );
+                    assert_eq!(pending().as_array().unwrap().len(), left, "{action} {mode}");
+                }
+                let visible = listed(&home.json(&["photos", "file", "list", "--album", &album_id]));
+                assert_eq!(
+                    [third, fourth].iter().filter(|id| visible.contains(id)).count(),
+                    1
+                );
+            }
             Ok(())
         })
     })
