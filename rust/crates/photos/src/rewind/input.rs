@@ -18,6 +18,8 @@ pub struct RewindFile {
     pub id: i64,
     pub creation_time: i64,
     pub local_date_time: Option<String>,
+    pub offset_time: Option<String>,
+    pub edited_time: Option<i64>,
     pub utc_offset_seconds: i32,
     pub file_type: RewindFileType,
     pub location: Option<RewindLocation>,
@@ -33,6 +35,8 @@ pub struct RewindCoverageFile {
     pub id: i64,
     pub creation_time: i64,
     pub local_date_time: Option<String>,
+    pub offset_time: Option<String>,
+    pub edited_time: Option<i64>,
     pub utc_offset_seconds: i32,
     pub file_type: RewindFileType,
 }

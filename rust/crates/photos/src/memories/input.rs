@@ -12,6 +12,8 @@ pub struct MemoryFile {
     pub id: i64,
     pub creation_time: i64,
     pub local_date_time: Option<String>,
+    pub offset_time: Option<String>,
+    pub edited_time: Option<i64>,
     pub utc_offset_seconds: i32,
     pub collection_id: Option<i64>,
     pub location: Option<Coordinate>,

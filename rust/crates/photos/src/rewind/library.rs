@@ -151,6 +151,8 @@ pub(super) fn ml_coverage_for_year(
             photo_local_time(
                 file.creation_time,
                 file.local_date_time.as_deref(),
+                file.offset_time.as_deref(),
+                file.edited_time,
                 file.utc_offset_seconds,
             )
         },
@@ -243,6 +245,8 @@ pub(super) fn local_time(file: &RewindFile) -> i64 {
     photo_local_time(
         file.creation_time,
         file.local_date_time.as_deref(),
+        file.offset_time.as_deref(),
+        file.edited_time,
         file.utc_offset_seconds,
     )
 }

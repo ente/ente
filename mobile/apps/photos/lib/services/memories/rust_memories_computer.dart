@@ -261,6 +261,8 @@ class RustMemoriesComputer implements MemoriesComputer {
       id: id,
       creationTime: creationTime,
       localDateTime: file.pubMagicMetadata?.dateTime,
+      offsetTime: file.pubMagicMetadata?.offsetTime,
+      editedTime: file.pubMagicMetadata?.editedTime,
       utcOffsetSeconds: DateTime.fromMicrosecondsSinceEpoch(
         creationTime,
       ).timeZoneOffset.inSeconds,

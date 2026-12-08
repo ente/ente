@@ -250,6 +250,8 @@ mod tests {
             id,
             creation_time: micros(date_time),
             local_date_time: None,
+            offset_time: None,
+            edited_time: None,
             utc_offset_seconds: 0,
             collection_id: None,
             location: None,

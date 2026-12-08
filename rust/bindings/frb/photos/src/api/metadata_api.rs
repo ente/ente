@@ -35,12 +35,16 @@ pub struct _MemoryVideoOpeningPlan {
 pub fn plan_memory_video_opening(
     first_photo_duration_ms: Option<u32>,
     date_time: Option<String>,
+    offset_time: Option<String>,
+    edited_time: Option<i64>,
     creation_time: Option<i64>,
     utc_offset_seconds: Option<i32>,
 ) -> Option<MemoryVideoOpeningPlan> {
     ente_photos::memories::plan_memory_video_opening(
         first_photo_duration_ms,
         date_time.as_deref(),
+        offset_time.as_deref(),
+        edited_time,
         creation_time,
         utc_offset_seconds,
     )
@@ -50,11 +54,15 @@ pub fn plan_memory_video_opening(
 pub fn photo_local_time(
     creation_time: i64,
     local_date_time: Option<String>,
+    offset_time: Option<String>,
+    edited_time: Option<i64>,
     utc_offset_seconds: i32,
 ) -> i64 {
     ente_photos::metadata::photo_local_time(
         creation_time,
         local_date_time.as_deref(),
+        offset_time.as_deref(),
+        edited_time,
         utc_offset_seconds,
     )
 }
