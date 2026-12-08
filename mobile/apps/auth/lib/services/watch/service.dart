@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/events/codes_updated_event.dart';
+import 'package:ente_auth/models/code.dart';
 import 'package:ente_auth/models/watch/state.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/src/rust/api/watch_api.dart' as rust;
@@ -62,7 +63,7 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
 
   WatchState state = const WatchState();
   String? errorCode;
-  int omittedCount = 0;
+  List<OmittedAccount> omittedCodes = const [];
   bool _available = false;
   bool get isPlatformSupported => _available;
   bool get isUnlocked => !_locked && _foreground;
@@ -180,6 +181,11 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _accept(WatchState next) {
+    if (!next.canPublish ||
+        next.enrollmentID != state.enrollmentID ||
+        next.vaultEpoch != state.vaultEpoch) {
+      omittedCodes = const [];
+    }
     state = next;
     notifyListeners();
   }
@@ -196,6 +202,10 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _schedule() {
+    if (!isUnlocked && omittedCodes.isNotEmpty) {
+      omittedCodes = const [];
+      notifyListeners();
+    }
     _generation++;
     _debounce?.cancel();
     _debounce = Timer(
@@ -242,15 +252,16 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
       }
       final id = state.enrollmentID!;
       final epoch = state.vaultEpoch!;
+      bool stillCurrent() =>
+          _current(generation, scope) &&
+          state.enrollmentID == id &&
+          state.vaultEpoch == epoch &&
+          state.canPublish;
       final codes = await CodeStore.instance.getAllCodes(
         requireCompleteRead: true,
       );
       await _preferences.reload();
-      if (!_current(generation, scope) ||
-          state.enrollmentID != id ||
-          state.vaultEpoch != epoch) {
-        return;
-      }
+      if (!stillCurrent()) return;
       sortAuthCodes(codes, PreferenceService.instance.codeSortKey());
       final watchCodes = [
         for (final code in codes)
@@ -260,29 +271,29 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
               record: code.toOTPAuthUrlFormat(),
             ),
       ];
-      final parseErrors = codes.length - watchCodes.length;
-      int? publishedOmitted;
-      if (await _sync(
-            (native) async {
-              final result = await rust.watchPublish(
-                record: native.record,
-                epoch: native.vaultEpoch,
-                statuses: native.statuses,
-                codes: watchCodes,
-                enrollmentId: id,
-                vaultEpoch: epoch,
-              );
-              publishedOmitted = result.omitted + parseErrors;
-              return result.update;
-            },
-            allowStore: () =>
-                _current(generation, scope) &&
-                state.enrollmentID == id &&
-                state.vaultEpoch == epoch,
-          ) &&
-          publishedOmitted != null &&
-          omittedCount != publishedOmitted) {
-        omittedCount = publishedOmitted!;
+      late Set<String> omittedIDs;
+      final published = await _sync((native) async {
+        final result = await rust.watchPublish(
+          record: native.record,
+          epoch: native.vaultEpoch,
+          statuses: native.statuses,
+          codes: watchCodes,
+          enrollmentId: id,
+          vaultEpoch: epoch,
+        );
+        omittedIDs = result.omitted.toSet();
+        return result.update;
+      }, allowStore: stillCurrent);
+      if (published && stillCurrent()) {
+        omittedCodes = [
+          for (final code in codes)
+            if (code.hasError ||
+                omittedIDs.contains(code.generatedID!.toString()))
+              (
+                label: code.issuer.isEmpty ? code.account : code.issuerAccount,
+                isHotp: code.type == Type.hotp,
+              ),
+        ];
         notifyListeners();
       }
     } on PlatformException catch (error) {
@@ -336,7 +347,7 @@ class WatchService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _clear() async {
-    omittedCount = 0;
+    omittedCodes = const [];
     await _clearNative(_preferences);
     await _sync(null);
   }
