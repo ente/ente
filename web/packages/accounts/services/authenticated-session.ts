@@ -90,7 +90,7 @@ export const createAuthenticatedSessionCache = <T extends Session>(
         if (!withPqKey || !requestPqKey || session.acceptsPq) return session;
         entry.withPqKey ??= (async () => {
             const pqKeyAttributes = await requestPqKey(session);
-            if (current !== entry) {
+            if (current !== entry || ensureLocalUser().id !== userID) {
                 throw new Error("Authenticated session was cleared");
             }
             if (!pqKeyAttributes) return session;

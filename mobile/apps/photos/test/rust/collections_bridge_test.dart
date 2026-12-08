@@ -23,7 +23,11 @@ void main() {
       addTearDown(() => server.close(force: true));
       server.listen((request) async {
         request.response.headers.contentType = ContentType.json;
-        request.response.write(await utf8.decodeStream(request));
+        request.response.write(
+          request.method == 'GET'
+              ? '{"encryptedChallenge": "vNdW+s1fcz+1MHZrZqMh3pFfBURyqL382UFy6npCSSpdd5gMS/E4ydLnU75odVRLcCUT9Vv6zrBC9RS0HQ=="}'
+              : await utf8.decodeStream(request),
+        );
         await request.response.close();
       });
       final session = openTestSession(server.port);

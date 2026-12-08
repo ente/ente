@@ -158,9 +158,21 @@ func (h *UserHandler) SetRecoveryKey(c *gin.Context) {
 	c.Status(http.StatusOK)
 }
 
+func (h *UserHandler) GetPQKey(c *gin.Context) {
+	response, err := h.UserController.GetPQKey(auth.GetUserID(c.Request.Header))
+	if err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
 func (h *UserHandler) SetPQKey(c *gin.Context) {
 	userID := auth.GetUserID(c.Request.Header)
-	var request ente.PQKeyAttributes
+	var request struct {
+		ente.PQKeyAttributes
+		Challenge string `json:"challenge"`
+	}
 	if err := handler.BindJSON(c, &request); err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
@@ -169,7 +181,7 @@ func (h *UserHandler) SetPQKey(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
-	stored, err := h.UserController.SetPQKey(userID, request)
+	stored, err := h.UserController.SetPQKey(userID, request.PQKeyAttributes, request.Challenge)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return

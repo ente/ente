@@ -75,7 +75,7 @@ test("Photos deletion keeps summary fallback and decrypts the challenge in Rust"
         ]) {
             await expect(
                 photos.getAccountDeleteChallenge(session),
-            ).rejects.toThrow("Invalid deletion challenge");
+            ).rejects.toThrow("Invalid challenge");
         }
         expect(deletions).toBe(2);
     } finally {
@@ -181,9 +181,14 @@ test("Photos gets its PQ key and reopens with it from the key attributes", async
     let museumHasPqKeys = false;
     mockFetch(async (request) => {
         expect(new URL(request.url).pathname).toBe("/users/pq-key");
-        return museumHasPqKeys
-            ? Response.json(await request.json())
-            : new Response(null, { status: 404 });
+        if (!museumHasPqKeys) return new Response(null, { status: 404 });
+        if (request.method == "GET")
+            return Response.json({
+                encryptedChallenge: sealedToFixturePublicKey.pqKeyChallenge,
+            });
+        const body: unknown = await request.json();
+        expect(body).toMatchObject({ challenge: "jwt" });
+        return Response.json(body);
     });
     const session = await open();
     let relaunched: Awaited<ReturnType<typeof open>> | undefined;
@@ -598,6 +603,8 @@ const sealedToFixturePublicKey = {
         "WE3+f/hgUCMihhp1WCr51COnVZ1ZNishevVJic0ualastE2JNbbl4dkjrd+Uc7b6zvdZdfl3CAAj8A==",
     authToken:
         "3t0RIDX0QCLUkaTQRyrIJNGvOkum+GsT42NvSSbT4DSd6wmc3/2mJcaV4MRihWqausgm2Cuyj9UMPtpg5g32EmJQsEaaTu6YWLFnekpswx1UtDSeS5Bx/vpk",
+    pqKeyChallenge:
+        "xoQX/yq95ewGoPJAKOI8Y14S9CbdoaJJfUTcOcy2CgyjXxZ0XxR6k7fxOtq6AC9LVh6gXA7uURacNQncjw==",
 };
 
 const sessionKeyAttributes = async (

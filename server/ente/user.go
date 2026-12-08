@@ -109,6 +109,11 @@ func (k PQKeyAttributes) Validate() error {
 	return ValidateBase64Length(k.SecretKeyDecryptionNonce, 24)
 }
 
+type PQKeyResponse struct {
+	PQKeyAttributes    *PQKeyAttributes `json:"pqKeyAttributes,omitempty"`
+	EncryptedChallenge string           `json:"encryptedChallenge,omitempty"`
+}
+
 type PublicKeys struct {
 	PublicKey   string `json:"publicKey"`
 	PQPublicKey string `json:"pqPublicKey,omitempty"`

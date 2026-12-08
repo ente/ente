@@ -1258,7 +1258,7 @@ fn verification_id_fails_when_the_login_has_ended() {
         json!({"photos": {"token": [0xfb, 0xef]}}),
     );
     let ended = server
-        .mock("PUT", "/users/pq-key")
+        .mock("GET", "/users/pq-key")
         .with_status(401)
         .create();
     let output = home.run(&["account", "verification-id"]);
@@ -1268,8 +1268,16 @@ fn verification_id_fails_when_the_login_has_ended() {
     ended.remove();
 
     let classical = home.json(&["account", "verification-id", "--offline"]);
+    let secret_key = ente_core::crypto::SecretKey::try_from_slice(&[0; 32]).unwrap();
+    let challenge =
+        ente_core::crypto::sealed::seal(b"pq-key-jwtjwt", &secret_key.public_key()).unwrap();
+    server
+        .mock("GET", "/users/pq-key")
+        .with_body(json!({"encryptedChallenge": b64::encode(&challenge)}).to_string())
+        .create();
     let stored = server
         .mock("PUT", "/users/pq-key")
+        .match_body(Matcher::PartialJson(json!({"challenge": "jwt"})))
         .with_body_from_request(|request| request.body().unwrap().clone())
         .create();
     let id = home.json(&["account", "verification-id"]);

@@ -3,9 +3,11 @@ package user
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/ente/museum/ente"
+	enteJWT "github.com/ente/museum/ente/jwt"
 	"github.com/ente/museum/internal/testutil"
 	"github.com/ente/museum/pkg/repo"
 	"github.com/ente/museum/pkg/utils/crypto"
@@ -19,16 +21,31 @@ func TestPQKeyIsSetOnceAndSealsForARequestWithTheMarker(t *testing.T) {
 	_, otherPQPublicKey := testutil.PQKeyPair(t)
 	first := ente.PQKeyAttributes{PublicKey: pqPublicKey, EncryptedSecretKey: "pq-secret-key", SecretKeyDecryptionNonce: "pq-secret-nonce"}
 
-	stored, err := controller.SetPQKey(12345, first)
+	_, err := controller.SetPQKey(12345, first, "")
+	require.ErrorIs(t, err, ente.ErrPermissionDenied)
+	othersChallenge, err := controller.GetJWTToken(999, enteJWT.PQ_KEY)
 	require.NoError(t, err)
-	require.Equal(t, first, stored)
-	stored, err = controller.SetPQKey(12345, ente.PQKeyAttributes{PublicKey: otherPQPublicKey, EncryptedSecretKey: "other", SecretKeyDecryptionNonce: "other"})
-	require.NoError(t, err)
-	require.Equal(t, first, stored)
+	_, err = controller.SetPQKey(12345, first, othersChallenge)
+	require.ErrorIs(t, err, ente.ErrPermissionDenied)
 
-	_, err = controller.SetPQKey(12345, ente.PQKeyAttributes{PublicKey: "not a key", EncryptedSecretKey: "other", SecretKeyDecryptionNonce: "other"})
+	asked, err := controller.GetPQKey(12345)
+	require.NoError(t, err)
+	require.Nil(t, asked.PQKeyAttributes)
+	opened, prefixed := strings.CutPrefix(string(openAuthPayload(t, asked.EncryptedChallenge, publicKey, privateKey)), pqKeyChallengePrefix)
+	require.True(t, prefixed)
+	stored, err := controller.SetPQKey(12345, first, opened)
+	require.NoError(t, err)
+	require.Equal(t, first, stored)
+	stored, err = controller.SetPQKey(12345, ente.PQKeyAttributes{PublicKey: otherPQPublicKey, EncryptedSecretKey: "other", SecretKeyDecryptionNonce: "other"}, opened)
+	require.NoError(t, err)
+	require.Equal(t, first, stored)
+	asked, err = controller.GetPQKey(12345)
+	require.NoError(t, err)
+	require.Equal(t, ente.PQKeyResponse{PQKeyAttributes: &first}, asked)
+
+	_, err = controller.SetPQKey(12345, ente.PQKeyAttributes{PublicKey: "not a key", EncryptedSecretKey: "other", SecretKeyDecryptionNonce: "other"}, opened)
 	requireBadRequest(t, err)
-	_, err = controller.SetPQKey(999, first)
+	_, err = controller.SetPQKey(999, first, othersChallenge)
 	requireBadRequest(t, err)
 
 	keys, err := controller.UserRepo.GetPublicKeys(12345)

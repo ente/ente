@@ -17,6 +17,7 @@ import (
 )
 
 const deleteChallengePrefix = "delete-jwt"
+const pqKeyChallengePrefix = "pq-key-jwt"
 
 func (c *UserController) GetDeleteChallengeToken(ctx *gin.Context) (*ente.DeleteChallengeResponse, error) {
 	userID := auth.GetUserID(ctx.Request.Header)

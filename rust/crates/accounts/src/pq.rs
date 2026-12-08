@@ -1,23 +1,58 @@
-use ente_core::{Session, b64, crypto::hpke, pq::KeyAttributes};
+use ente_core::{
+    Session, b64,
+    crypto::{hpke, sealed},
+    pq::KeyAttributes,
+};
+use serde::{Deserialize, Serialize};
 
-use crate::{Result, auth};
+use crate::{
+    Error, Result,
+    auth::{self, payload},
+};
 
 pub async fn request_pq_key(session: &Session) -> Result<Option<KeyAttributes>> {
-    let candidate = KeyAttributes::lock(&hpke::SecretKey::generate(), &session.master_key);
-    let response = session
-        .api
-        .put("/users/pq-key")
-        .json(&candidate)
-        .send()
-        .await?;
-    match response.error_for_code().await {
-        Err(error) if error.status_code() == Some(404) => Ok(None),
-        response => {
-            let stored: KeyAttributes = response?.json().await?;
-            stored.unlock(&session.master_key)?;
-            Ok(Some(stored))
-        }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    enum Response {
+        PqKeyAttributes(KeyAttributes),
+        EncryptedChallenge(String),
     }
+    #[derive(Serialize)]
+    struct Request<'a> {
+        #[serde(flatten)]
+        candidate: KeyAttributes,
+        challenge: &'a str,
+    }
+
+    let response = session.api.get("/users/pq-key").send().await?;
+    let response: Response = match response.error_for_code().await {
+        Err(error) if error.status_code() == Some(404) => return Ok(None),
+        response => response?.json().await?,
+    };
+    let stored = match response {
+        Response::PqKeyAttributes(stored) => stored,
+        Response::EncryptedChallenge(encrypted) => {
+            let challenge = sealed::open(
+                &b64::decode(&encrypted)?,
+                &session.secret_key.public_key(),
+                &session.secret_key,
+            )?;
+            let challenge = str::from_utf8(&challenge).map_err(|e| Error::Decode(e.to_string()))?;
+            let request = Request {
+                candidate: KeyAttributes::lock(&hpke::SecretKey::generate(), &session.master_key),
+                challenge: payload::challenge(challenge, "pq-key-jwt")?,
+            };
+            let response = session
+                .api
+                .put("/users/pq-key")
+                .json(&request)
+                .send()
+                .await?;
+            response.error_for_code().await?.json().await?
+        }
+    };
+    stored.unlock(&session.master_key)?;
+    Ok(Some(stored))
 }
 
 pub fn verification_id(public_key: &str, pq_public_key: Option<&str>) -> Result<String> {
@@ -66,7 +101,7 @@ mod tests {
     async fn an_old_museum_has_no_pq_key() {
         let mut server = mockito::Server::new_async().await;
         let mock = server
-            .mock("PUT", "/users/pq-key")
+            .mock("GET", "/users/pq-key")
             .with_status(404)
             .create_async()
             .await;
@@ -80,7 +115,7 @@ mod tests {
     async fn an_ended_session_is_an_error() {
         let mut server = mockito::Server::new_async().await;
         server
-            .mock("PUT", "/users/pq-key")
+            .mock("GET", "/users/pq-key")
             .with_status(401)
             .create_async()
             .await;
@@ -97,13 +132,33 @@ mod tests {
         let mut server = mockito::Server::new_async().await;
         let stored = KeyAttributes::lock(&hpke::SecretKey::generate(), &Key::generate());
         server
-            .mock("PUT", "/users/pq-key")
-            .with_body(serde_json::to_string(&stored).unwrap())
+            .mock("GET", "/users/pq-key")
+            .with_body(serde_json::json!({"pqKeyAttributes": stored}).to_string())
             .create_async()
             .await;
         let session = session(server.url(), None);
 
         assert!(request_pq_key(&session).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_challenge_for_something_else_is_not_answered() {
+        let mut server = mockito::Server::new_async().await;
+        let session = session(server.url(), None);
+        let other = sealed::seal(b"delete-jwtjwt", &session.secret_key.public_key()).unwrap();
+        server
+            .mock("GET", "/users/pq-key")
+            .with_body(serde_json::json!({"encryptedChallenge": b64::encode(&other)}).to_string())
+            .create_async()
+            .await;
+        let answer = server
+            .mock("PUT", "/users/pq-key")
+            .expect(0)
+            .create_async()
+            .await;
+
+        assert!(request_pq_key(&session).await.is_err());
+        answer.assert_async().await;
     }
 
     #[test]

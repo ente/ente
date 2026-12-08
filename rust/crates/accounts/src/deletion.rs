@@ -47,7 +47,7 @@ pub async fn get_delete_challenge(session: &Session) -> Result<String> {
         &pq::aad(session.user_id),
     )?;
     let challenge = String::from_utf8(challenge).map_err(|e| Error::Decode(e.to_string()))?;
-    Ok(payload::deletion_challenge(&challenge)?.to_owned())
+    Ok(payload::challenge(&challenge, "delete-jwt")?.to_owned())
 }
 
 pub async fn delete_account(

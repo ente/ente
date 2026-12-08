@@ -773,6 +773,7 @@ func main() {
 	publicAPI.POST("/users/srp/verify-session", userHandler.VerifySRPSession)
 	publicAPI.POST("/users/srp/create-session", userHandler.CreateSRPSession)
 	privateAPI.PUT("/users/recovery-key", userHandler.SetRecoveryKey)
+	privateAPI.GET("/users/pq-key", userHandler.GetPQKey)
 	privateAPI.PUT("/users/pq-key", userHandler.SetPQKey)
 	privateAPI.GET("/users/public-key", userHandler.GetPublicKey)
 	privateAPI.POST("/users/public-keys", userHandler.GetPublicKeys)

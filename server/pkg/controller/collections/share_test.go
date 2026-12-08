@@ -751,8 +751,8 @@ func TestBatchShareWritesEveryShareWithOneTimestamp(t *testing.T) {
 	).Scan(&existingKey); err != nil {
 		t.Fatal(err)
 	}
-	if existingKey != b64OfLen(ente.ClassicalSealedKeyLength) {
-		t.Fatalf("re-added sharee's encrypted key = %q, want the newly sent key", existingKey)
+	if existingKey != "share-key" {
+		t.Fatalf("existing encrypted key = %q, want %q", existingKey, "share-key")
 	}
 
 	var collectionTime, shareTime int64

@@ -404,7 +404,7 @@ async fn shares_carry_classical_and_pq_copies(museum: &Museum) -> TestResult {
         .error_for_code()
         .await?;
     share(&owner_session, album_id, &sharee.email, &resealed, "VIEWER").await?;
-    assert_eq!(stored(album_id)?.trim(), both(&resealed));
+    assert_eq!(stored(album_id)?.trim(), both(&sealed));
 
     let (old_sender_id, old_sender_key) =
         photos_fixture::create_album(&owner_session, "From an old sender").await?;

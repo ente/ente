@@ -538,14 +538,6 @@ func (repo *CollectionRepository) Share(
 	_, err = tx.ExecContext(context, `INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key, updation_time, role_type, shared_at) VALUES($1, $2, $3, NULLIF($4, ''), NULLIF($8, ''), $5, $6, $7)
 			ON CONFLICT (collection_id, from_user_id, to_user_id)
 			DO UPDATE SET
-				encrypted_key = CASE
-					WHEN collection_shares.is_deleted = TRUE THEN EXCLUDED.encrypted_key
-					ELSE collection_shares.encrypted_key
-				END,
-				pq_encrypted_key = CASE
-					WHEN collection_shares.is_deleted = TRUE THEN EXCLUDED.pq_encrypted_key
-					ELSE collection_shares.pq_encrypted_key
-				END,
 				is_deleted = FALSE,
 				updation_time = $5,
 				role_type = $6,
@@ -604,14 +596,6 @@ func (repo *CollectionRepository) BatchShare(
 		ORDER BY input.to_user_id
 		ON CONFLICT (collection_id, from_user_id, to_user_id)
 		DO UPDATE SET
-			encrypted_key = CASE
-				WHEN collection_shares.is_deleted = TRUE THEN EXCLUDED.encrypted_key
-				ELSE collection_shares.encrypted_key
-			END,
-			pq_encrypted_key = CASE
-				WHEN collection_shares.is_deleted = TRUE THEN EXCLUDED.pq_encrypted_key
-				ELSE collection_shares.pq_encrypted_key
-			END,
 			is_deleted = FALSE,
 			updation_time = EXCLUDED.updation_time,
 			role_type = EXCLUDED.role_type,

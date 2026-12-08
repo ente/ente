@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"github.com/ente/museum/pkg/controller/collections"
@@ -17,6 +18,7 @@ import (
 	"github.com/ente/museum/pkg/controller/usercache"
 
 	"github.com/ente/museum/ente"
+	enteJWT "github.com/ente/museum/ente/jwt"
 	"github.com/ente/museum/pkg/controller"
 	"github.com/ente/museum/pkg/controller/authsession"
 	"github.com/ente/museum/pkg/controller/family"
@@ -236,7 +238,27 @@ func (c *UserController) SetRecoveryKey(userID int64, request ente.SetRecoveryKe
 	return nil
 }
 
-func (c *UserController) SetPQKey(userID int64, request ente.PQKeyAttributes) (ente.PQKeyAttributes, error) {
+func (c *UserController) GetPQKey(userID int64) (ente.PQKeyResponse, error) {
+	keyAttributes, err := c.UserRepo.GetKeyAttributes(userID)
+	if err != nil {
+		return ente.PQKeyResponse{}, stacktrace.Propagate(err, "")
+	}
+	if keyAttributes.PQKeyAttributes != nil {
+		return ente.PQKeyResponse{PQKeyAttributes: keyAttributes.PQKeyAttributes}, nil
+	}
+	token, err := c.GetJWTToken(userID, enteJWT.PQ_KEY)
+	if err != nil {
+		return ente.PQKeyResponse{}, stacktrace.Propagate(err, "")
+	}
+	challenge, err := crypto.GetEncryptedToken(base64.URLEncoding.EncodeToString([]byte(pqKeyChallengePrefix+token)), keyAttributes.PublicKey)
+	return ente.PQKeyResponse{EncryptedChallenge: challenge}, stacktrace.Propagate(err, "")
+}
+
+func (c *UserController) SetPQKey(userID int64, request ente.PQKeyAttributes, challenge string) (ente.PQKeyAttributes, error) {
+	claim, err := c.ValidateJWTToken(challenge, enteJWT.PQ_KEY)
+	if err != nil || claim.UserID != userID {
+		return ente.PQKeyAttributes{}, stacktrace.Propagate(ente.ErrPermissionDenied, "")
+	}
 	if err := crypto.ValidatePQPublicKey(request.PublicKey); err != nil {
 		return ente.PQKeyAttributes{}, stacktrace.Propagate(ente.NewBadRequestWithMessage("invalid PQ public key"), "")
 	}

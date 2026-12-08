@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"slices"
 	"testing"
 
 	"github.com/ente/museum/ente"
@@ -55,8 +56,9 @@ func TestShareStoresAndServesClassicalAndPQCopies(t *testing.T) {
 		if err != nil {
 			return ente.Collection{}, err
 		}
-		require.Len(t, collections, 1)
-		return collections[0], nil
+		index := slices.IndexFunc(collections, func(c ente.Collection) bool { return c.ID == collectionID })
+		require.NotEqual(t, -1, index)
+		return collections[index], nil
 	}
 	requireServed := func(acceptsPQ bool, wantClassical, wantPQ string) {
 		t.Helper()
@@ -78,6 +80,10 @@ func TestShareStoresAndServesClassicalAndPQCopies(t *testing.T) {
 	unshare()
 	requireServed(false, classical, "")
 	requireServed(true, "", "")
+	share(otherClassical, otherPQ, ente.VIEWER)
+	requireStored(classical, pq)
+
+	collectionID = createShareTestCollection(t, collectionRepo, ownerID)
 	share(otherClassical, "", ente.VIEWER)
 	requireStored(otherClassical, "")
 	requireServed(false, otherClassical, "")
@@ -97,7 +103,7 @@ func TestShareStoresAndServesClassicalAndPQCopies(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "second classical copy", string(opened))
 
-	unshare()
+	collectionID = createShareTestCollection(t, collectionRepo, ownerID)
 	share("", otherPQ, ente.VIEWER)
 	requireStored("", otherPQ)
 	requireServed(true, "", otherPQ)
