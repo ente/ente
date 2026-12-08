@@ -697,24 +697,6 @@ impl MlStore {
         Ok(to_api_matches(self.inner.search(index, &query, &params)?))
     }
 
-    pub fn bulk_search(
-        &self,
-        index: Index,
-        queries: Vec<Vec<f32>>,
-        limit: Option<u32>,
-        max_distance: Option<f32>,
-        exact: bool,
-        allowed_keys: Option<Vec<String>>,
-    ) -> Result<Vec<Vec<VecDbMatch>>, MlDbError> {
-        let params = search_params(limit, max_distance, exact, allowed_keys);
-        Ok(self
-            .inner
-            .bulk_search(index, &queries, &params)?
-            .into_iter()
-            .map(to_api_matches)
-            .collect())
-    }
-
     pub fn bulk_search_stored(
         &self,
         index: Index,
@@ -737,14 +719,6 @@ impl MlStore {
             .into_iter()
             .map(to_api_key_matches)
             .collect())
-    }
-
-    pub fn get_vector(&self, index: Index, key: String) -> Result<Option<Vec<f32>>, MlDbError> {
-        Ok(self.inner.get_vector(index, &key)?)
-    }
-
-    pub fn contains(&self, index: Index, key: String) -> Result<bool, MlDbError> {
-        Ok(self.inner.contains(index, &key)?)
     }
 
     pub fn stats(&self, index: Index) -> Result<VecDbStats, MlDbError> {
