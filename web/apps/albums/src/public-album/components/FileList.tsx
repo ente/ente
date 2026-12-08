@@ -1472,15 +1472,24 @@ const PendingOverlay = styled(Overlay)`
     color: white;
     background: rgba(0 0 0 / 0.5);
     pointer-events: none;
+    container-type: size;
 
     .pending-label {
+        display: none;
         position: absolute;
         top: calc(50% + 17px);
-        left: 8px;
-        right: 8px;
+        left: 0;
+        right: 0;
         text-align: center;
+        white-space: nowrap;
         opacity: 0;
         transition: opacity 150ms ease-in-out;
+    }
+
+    @container (min-width: 132px) and (min-height: 96px) {
+        .pending-label {
+            display: block;
+        }
     }
 `;
 
