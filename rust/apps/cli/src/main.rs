@@ -15,6 +15,7 @@ mod output;
 mod password;
 mod paste;
 mod photos;
+mod referrals;
 mod sizes;
 mod usage;
 mod vault;
@@ -197,6 +198,11 @@ async fn account_command(command: AccountCommand, options: &Options) -> Result<(
             app,
             command,
         } => account::session(command, selector.account.as_deref(), app, options).await,
+        AccountCommand::Referrals {
+            selector,
+            app,
+            command,
+        } => referrals::run(command, selector.account.as_deref(), app, options).await,
         AccountCommand::Family {
             selector,
             app,

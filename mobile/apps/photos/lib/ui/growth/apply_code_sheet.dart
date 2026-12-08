@@ -1,40 +1,24 @@
-import "package:dio/dio.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:logging/logging.dart";
-import "package:photos/gateways/storage_bonus/models/storage_bonus.dart";
-import "package:photos/models/user_details.dart";
-import "package:photos/service_locator.dart";
-import "package:photos/ui/growth/code_success_screen.dart";
+import "package:photos/services/authenticated_session.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/referrals.dart";
 
-Future<bool?> showApplyCodeSheet(
-  BuildContext context, {
-  required ReferralView referralView,
-  required UserDetails userDetails,
-}) {
+Future<bool?> showApplyCodeSheet(BuildContext context) {
   return showBottomSheetComponent<bool>(
     context: context,
     builder: (_) => BottomSheetComponent(
       title: context.strings.applyCodeTitle,
       isKeyboardAware: true,
-      content: _ApplyCodeContent(
-        referralView: referralView,
-        userDetails: userDetails,
-      ),
+      content: const _ApplyCodeContent(),
     ),
   );
 }
 
 class _ApplyCodeContent extends StatefulWidget {
-  final ReferralView referralView;
-  final UserDetails userDetails;
-
-  const _ApplyCodeContent({
-    required this.referralView,
-    required this.userDetails,
-  });
+  const _ApplyCodeContent();
 
   @override
   State<_ApplyCodeContent> createState() => _ApplyCodeContentState();
@@ -85,32 +69,23 @@ class _ApplyCodeContentState extends State<_ApplyCodeContent> {
     setState(() => _errorMessage = null);
 
     try {
-      await storageBonusService.applyCode(code);
+      await claimReferralCode(session: authenticatedSession(), code: code);
       if (mounted) {
         Navigator.of(context).pop(true);
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) =>
-                CodeSuccessScreen(widget.referralView, widget.userDetails),
-          ),
-        );
       }
     } catch (e) {
       Logger("ApplyCodeSheet").severe("Failed to apply code", e);
       if (mounted) {
-        String errorMessage = context.strings.failedToApplyCode;
-        if (e is DioException &&
-            e.response != null &&
-            e.response!.data != null) {
-          final code = e.response!.data["code"];
-          if (code == "INVALID_CODE") {
-            errorMessage = context.strings.invalidReferralCode;
-          } else if (code != null) {
-            errorMessage = "${context.strings.failedToApplyCode}: $code";
-          }
-        }
+        final message = switch (e) {
+          ReferralCodeError_Invalid() => context.strings.invalidReferralCode,
+          ReferralCodeError_AlreadyApplied() =>
+            "${context.strings.failedToApplyCode}: CODE_ALREADY_APPLIED",
+          ReferralCodeError_NotEligible() =>
+            "${context.strings.failedToApplyCode}: ACCOUNT_NOT_ELIGIBLE",
+          _ => context.strings.failedToApplyCode,
+        };
         setState(() {
-          _errorMessage = errorMessage;
+          _errorMessage = message;
         });
       }
     }

@@ -11,5 +11,7 @@ pub mod lock;
 #[cfg(feature = "locker")]
 pub mod locker;
 pub mod recovery;
+#[cfg(feature = "referrals")]
+pub mod referrals;
 pub mod security;
 pub mod session;

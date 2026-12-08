@@ -14,6 +14,7 @@ pub struct AccountDetails {
     pub email: String,
     pub usage: i64,
     pub file_count: Option<i64>,
+    pub referral_storage_cap: Option<i64>,
     pub storage_bonus: i64,
     pub subscription: Subscription,
     pub family_data: Option<Family>,
@@ -70,17 +71,24 @@ impl AccountDetails {
 
 impl AccountsClient {
     pub async fn account_details(&self) -> Result<AccountDetails> {
-        Ok(self
-            .api
-            .get("/users/details/v2")
-            .query(&[("memoryCount", true)])
-            .send()
-            .await?
-            .error_for_code()
-            .await?
-            .json()
-            .await?)
+        fetch(&self.api, true).await
     }
+}
+
+pub async fn get(session: &ente_core::Session) -> Result<AccountDetails> {
+    fetch(&session.api, false).await
+}
+
+async fn fetch(api: &ente_core::http::Api, memory_count: bool) -> Result<AccountDetails> {
+    Ok(api
+        .get("/users/details/v2")
+        .query(&[("memoryCount", memory_count)])
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?)
 }
 
 #[cfg(test)]

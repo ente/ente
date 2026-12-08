@@ -6,6 +6,7 @@ edition.workspace = true
 contacts = ["dep:ente-contacts"]
 legacy = ["dep:ente-legacy"]
 locker = ["dep:ente-locker"]
+referrals = []
 
 [dependencies]
 ente-accounts.workspace = true

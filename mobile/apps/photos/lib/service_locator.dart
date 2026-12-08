@@ -43,7 +43,6 @@ import "package:photos/services/permission/service.dart";
 import "package:photos/services/rewind/rewind_service.dart";
 import "package:photos/services/rituals/rituals_service.dart";
 import "package:photos/services/smart_albums_service.dart";
-import "package:photos/services/storage_bonus_service.dart";
 import "package:photos/services/sync/trash_sync_service.dart";
 import "package:photos/services/update_service.dart";
 import "package:photos/services/wake_lock_service.dart";
@@ -169,15 +168,6 @@ BackupPreferenceService get backupPreferenceService {
     ServiceLocator.instance.prefs,
   );
   return _backupPreferenceService!;
-}
-
-StorageBonusService? _storageBonusService;
-StorageBonusService get storageBonusService {
-  _storageBonusService ??= StorageBonusService(
-    ServiceLocator.instance.prefs,
-    ServiceLocator.instance.enteDio,
-  );
-  return _storageBonusService!;
 }
 
 UpdateService? _updateService;

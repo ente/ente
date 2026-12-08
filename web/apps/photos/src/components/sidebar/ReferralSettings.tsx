@@ -1,11 +1,10 @@
 import {
     changeReferralCode,
     claimReferralCode,
+    getReferralDetails,
     getReferralView,
-    getStorageBonusDetails,
-    normalizeReferralCode,
+    type ReferralDetails,
     type ReferralView,
-    type StorageBonusDetails,
 } from "@/services/storage-bonus";
 import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
@@ -25,21 +24,13 @@ import {
 } from "ente-base/components/mui/SidebarDrawer";
 import { useModalVisibility } from "ente-base/components/utils/modal";
 import { useBaseContext } from "ente-base/context";
-import {
-    isHTTP4xxError,
-    isHTTPErrorWithStatus,
-    isMuseumHTTPError,
-} from "ente-base/http";
 import log from "ente-base/log";
 import { bytesInGB } from "ente-gallery/utils/units";
 import { useUserDetailsSnapshot } from "ente-new/photos/components/utils/use-snapshot";
 import {
     familyAdminEmail,
-    isPartOfFamily,
     pullUserDetails,
-    userDetailsAddOnBonuses,
     userDetailsSnapshot,
-    type UserDetails,
 } from "ente-new/photos/services/user-details";
 import { openURL } from "ente-new/photos/utils/web";
 import { t } from "i18next";
@@ -52,8 +43,6 @@ type Loadable<T> =
     | { status: "loading" }
     | { status: "error" }
     | { status: "loaded"; value: T };
-
-const isValidReferralCode = (code: string) => /^[A-Z0-9]{4,20}$/.test(code);
 
 export const ReferralSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
     open,
@@ -74,9 +63,9 @@ export const ReferralSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
     const [referralView, setReferralView] = useState<Loadable<ReferralView>>({
         status: "loading",
     });
-    const [bonusDetails, setBonusDetails] = useState<
-        Loadable<StorageBonusDetails>
-    >({ status: "loading" });
+    const [bonusDetails, setBonusDetails] = useState<Loadable<ReferralDetails>>(
+        { status: "loading" },
+    );
     const requestNonce = useRef(0);
     const invalidateFetches = useCallback(() => {
         requestNonce.current++;
@@ -115,13 +104,17 @@ export const ReferralSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
         }
     }, [closeEditCodeDialog, fetchReferralView]);
 
-    const loadBonusDetails = useCallback(() => {
+    const loadBonusDetails = () => {
+        if (referralView.status != "loaded" || !userDetails) return;
         const nonce = ++requestNonce.current;
         setBonusDetails({ status: "loading" });
 
         void (async () => {
             try {
-                const details = await getStorageBonusDetails();
+                const details = await getReferralDetails(
+                    referralView.value.claimedStorage,
+                    userDetails.referralStorageCap,
+                );
                 if (requestNonce.current != nonce) return;
                 setBonusDetails({ status: "loaded", value: details });
             } catch (e) {
@@ -130,7 +123,7 @@ export const ReferralSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
                 setBonusDetails({ status: "error" });
             }
         })();
-    }, []);
+    };
 
     useEffect(() => {
         if (!open) {
@@ -198,15 +191,13 @@ export const ReferralSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
         setScreen("apply-refreshing");
 
         try {
-            const [view, details] = await Promise.all([
+            const [view] = await Promise.all([
                 getReferralView(),
-                getStorageBonusDetails(),
                 pullUserDetails(),
             ]);
             if (requestNonce.current != nonce) return;
 
             setReferralView({ status: "loaded", value: view });
-            setBonusDetails({ status: "loaded", value: details });
             setScreen("success");
         } catch (e) {
             if (requestNonce.current != nonce) return;
@@ -238,8 +229,7 @@ export const ReferralSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
     } else if (screen == "details") {
         contents = (
             <DetailsContents
-                referralView={referralView.value}
-                {...{ userDetails, bonusDetails }}
+                bonusDetails={bonusDetails}
                 onRetry={loadBonusDetails}
             />
         );
@@ -247,7 +237,7 @@ export const ReferralSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
         contents = (
             <SuccessContents
                 referralView={referralView.value}
-                onShowDetails={() => setScreen("details")}
+                onShowDetails={showDetails}
             />
         );
     } else {
@@ -279,7 +269,7 @@ export const ReferralSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
             caption={
                 screen == "main" && referralView.status == "loaded"
                     ? t(
-                          referralView.value.planInfo.isEnabled
+                          referralView.value.isEnabled
                               ? "share_code_earn_storage"
                               : "referrals_paused",
                       )
@@ -358,7 +348,7 @@ const MainContents: React.FC<MainContentsProps> = ({
     onEditCode,
     onApplyCode,
 }) => {
-    const { planInfo, code } = referralView;
+    const { isEnabled, storageInGB, code } = referralView;
     const codeChangeHint = referralView.isFamilyMember
         ? t("referral_code_change_family_admin_only", { familyAdminEmail })
         : referralView.remainingCodeChangeAttempts == undefined
@@ -371,7 +361,7 @@ const MainContents: React.FC<MainContentsProps> = ({
 
     return (
         <>
-            {planInfo.isEnabled && (
+            {isEnabled && (
                 <>
                     <Stack sx={{ gap: 1 }}>
                         <ReferralCodeCard
@@ -390,11 +380,8 @@ const MainContents: React.FC<MainContentsProps> = ({
                             {codeChangeHint}
                         </Typography>
                     </Stack>
-                    <InviteShareButton
-                        code={code}
-                        storageInGB={planInfo.storageInGB}
-                    />
-                    <HowItWorks storageInGB={planInfo.storageInGB} />
+                    <InviteShareButton code={code} storageInGB={storageInGB} />
+                    <HowItWorks storageInGB={storageInGB} />
                 </>
             )}
 
@@ -499,7 +486,7 @@ const SuccessContents: React.FC<SuccessContentsProps> = ({
     referralView,
     onShowDetails,
 }) => {
-    const { code, planInfo } = referralView;
+    const { code, storageInGB } = referralView;
 
     return (
         <>
@@ -529,7 +516,7 @@ const SuccessContents: React.FC<SuccessContentsProps> = ({
                     sx={{ textAlign: "center" }}
                 >
                     {t("referral_storage_claimed", {
-                        storageAmountInGB: planInfo.storageInGB,
+                        storageAmountInGB: storageInGB,
                     })}
                 </Typography>
                 <Typography
@@ -548,13 +535,10 @@ const SuccessContents: React.FC<SuccessContentsProps> = ({
                 <ReferralCodeCard code={code} />
                 <Typography sx={{ color: "text.muted" }}>
                     {t("referral_storage_for_both", {
-                        storageAmountInGB: planInfo.storageInGB,
+                        storageAmountInGB: storageInGB,
                     })}
                 </Typography>
-                <InviteShareButton
-                    code={code}
-                    storageInGB={planInfo.storageInGB}
-                />
+                <InviteShareButton code={code} storageInGB={storageInGB} />
             </Stack>
             <RowButtonGroup sx={{ borderRadius: "14px", overflow: "hidden" }}>
                 <RowButton
@@ -589,44 +573,29 @@ const EditCodeDialog: React.FC<EditCodeDialogProps> = ({
         code,
         setFieldError,
     ) => {
-        const normalized = normalizeReferralCode(code);
-
-        if (normalized == normalizeReferralCode(currentCode)) {
-            return;
-        }
-
-        if (!isValidReferralCode(normalized)) {
-            setFieldError(t("referral_code_invalid"));
-            return;
-        }
+        if (code.trim().toUpperCase() == currentCode.toUpperCase()) return;
         if (remainingCodeChangeAttempts === 0) {
             setFieldError(t("code_change_limit_reached"));
             return;
         }
 
         try {
-            await changeReferralCode(normalized);
+            await changeReferralCode(code);
             await onChanged();
         } catch (e) {
             log.error("Failed to change referral code", e);
 
-            const isUnavailable = await isMuseumHTTPError(
-                e,
-                400,
-                "CODE_ALREADY_EXISTS",
-            );
-            const isChangeLimitReached = await isMuseumHTTPError(
-                e,
-                429,
-                "REFERRAL_CHANGE_LIMIT_REACHED",
-            );
-
+            const name = e instanceof Error ? e.name : undefined;
             setFieldError(
-                isUnavailable || isHTTPErrorWithStatus(e, 400)
-                    ? t("code_unavailable")
-                    : isChangeLimitReached
-                      ? t("code_change_limit_reached")
-                      : t("generic_error"),
+                t(
+                    name == "invalid_referral_code"
+                        ? "referral_code_invalid"
+                        : name == "referral_code_unavailable"
+                          ? "code_unavailable"
+                          : name == "referral_change_limit_reached"
+                            ? "code_change_limit_reached"
+                            : "generic_error",
+                ),
             );
         }
     };
@@ -660,45 +629,30 @@ const ApplyCodeDialog: React.FC<ApplyCodeDialogProps> = ({
         code,
         setFieldError,
     ) => {
-        const normalized = normalizeReferralCode(code);
-        if (normalized.length < 4) {
-            setFieldError(t("invalid_code"));
-            return;
-        }
-
         try {
-            await claimReferralCode(normalized);
+            await claimReferralCode(code);
             await onApplied();
         } catch (e) {
             log.error("Failed to apply referral code", e);
 
-            const isInvalidCode = await isMuseumHTTPError(
-                e,
-                404,
-                "INVALID_CODE",
-            );
-            const isNotEligible = await isMuseumHTTPError(
-                e,
-                400,
-                "ACCOUNT_NOT_ELIGIBLE",
-            );
-            const isAlreadyApplied = await isMuseumHTTPError(
-                e,
-                409,
-                "CODE_ALREADY_APPLIED",
-            );
-
-            if (isNotEligible || isAlreadyApplied) onRefresh();
+            const name = e instanceof Error ? e.name : undefined;
+            if (
+                name == "referral_not_eligible" ||
+                name == "referral_already_applied"
+            )
+                onRefresh();
             setFieldError(
-                isInvalidCode
-                    ? t("invalid_code")
-                    : isNotEligible
-                      ? t("code_apply_not_eligible")
-                      : isAlreadyApplied
-                        ? t("code_already_applied")
-                        : isHTTP4xxError(e)
-                          ? t("apply_code_failed")
-                          : t("generic_error"),
+                t(
+                    name == "invalid_referral_code"
+                        ? "invalid_code"
+                        : name == "referral_not_eligible"
+                          ? "code_apply_not_eligible"
+                          : name == "referral_already_applied"
+                            ? "code_already_applied"
+                            : name == "referral_claim_rejected"
+                              ? "apply_code_failed"
+                              : "generic_error",
+                ),
             );
         }
     };
@@ -802,15 +756,11 @@ const HowItWorks: React.FC<{ storageInGB: number }> = ({ storageInGB }) => (
 );
 
 interface DetailsContentsProps {
-    referralView: ReferralView;
-    userDetails: UserDetails;
-    bonusDetails: Loadable<StorageBonusDetails>;
+    bonusDetails: Loadable<ReferralDetails>;
     onRetry: () => void;
 }
 
 const DetailsContents: React.FC<DetailsContentsProps> = ({
-    referralView,
-    userDetails,
     bonusDetails,
     onRetry,
 }) => {
@@ -818,17 +768,6 @@ const DetailsContents: React.FC<DetailsContentsProps> = ({
     if (bonusDetails.status == "error") return <LoadError {...{ onRetry }} />;
 
     const details = bonusDetails.value;
-    const addOnStorage = userDetailsAddOnBonuses(userDetails).reduce(
-        (sum, bonus) => sum + bonus.storage,
-        0,
-    );
-    const planStorage = isPartOfFamily(userDetails)
-        ? (userDetails.familyData?.storage ?? 0)
-        : userDetails.subscription.storage;
-    const usableStorage = Math.min(
-        referralView.claimedStorage,
-        planStorage + addOnStorage,
-    );
     const formatStorage = (storage: number) =>
         `${bytesInGB(storage)} ${t("storage_unit.gb")}`;
 
@@ -846,9 +785,16 @@ const DetailsContents: React.FC<DetailsContentsProps> = ({
             : []),
         {
             label: t("referral_earned"),
-            value: formatStorage(referralView.claimedStorage),
+            value: formatStorage(details.earnedStorage),
         },
-        { label: t("referral_usable"), value: formatStorage(usableStorage) },
+        ...(details.usableStorage !== undefined
+            ? [
+                  {
+                      label: t("referral_usable"),
+                      value: formatStorage(details.usableStorage),
+                  },
+              ]
+            : []),
     ];
 
     return (
