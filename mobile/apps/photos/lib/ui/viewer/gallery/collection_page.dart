@@ -247,6 +247,7 @@ class _CollectionPageState extends State<CollectionPage> {
                                   hiddenCollectionID: c.collection.isHidden()
                                       ? c.collection.id
                                       : null,
+                                  localDateTimeOrder: true,
                                 )
                               : gallery;
                         },

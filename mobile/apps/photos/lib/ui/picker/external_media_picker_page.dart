@@ -478,11 +478,13 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
     int creationEndTime, {
     int? limit,
     bool? asc,
+    bool localDateTimeOrder = true,
   }) async {
     if (!Configuration.instance.hasConfiguredAccount()) {
       return FileLoadResult(<EnteFile>[], false);
     }
     final searchResult = _searchResult;
+    final ordersByLocalDateTime = localDateTimeOrder && searchResult == null;
     final ownerID = Configuration.instance.getUserIDV2();
     final collection = _collection;
     final filterOptions = DBFilterOptions(
@@ -508,6 +510,7 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
         creationEndTime,
         limit: limit,
         asc: asc,
+        localDateTimeOrder: ordersByLocalDateTime,
       );
       result = FileLoadResult(
         await applyDBFilters(
@@ -528,6 +531,7 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
         limit: limit,
         asc: asc,
         filterOptions: filterOptions,
+        localDateTimeOrder: ordersByLocalDateTime,
       );
     }
 
@@ -655,7 +659,11 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
       final Map<Object, EnteFile?> eligibleByID = device != null
           ? localFiles
           : await (_searchFiles ??=
-                _loadFiles(galleryLoadStartTime, galleryLoadEndTime).then(
+                _loadFiles(
+                  galleryLoadStartTime,
+                  galleryLoadEndTime,
+                  localDateTimeOrder: false,
+                ).then(
                   (result) => {
                     for (final file in result.files) file.uploadedFileID!: file,
                   },

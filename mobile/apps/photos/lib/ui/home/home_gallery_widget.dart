@@ -102,7 +102,13 @@ class _HomeGalleryWidgetState extends State<HomeGalleryWidget> {
             .toList(growable: false);
       }
     }
-    return applyDBFilters(candidates, filterOptions);
+    final resolvedFiles = await applyDBFilters(candidates, filterOptions);
+    if (await FilesDB.instance.ordersByLocalDateTime()) {
+      for (final file in resolvedFiles) {
+        file.localDateTime = file.captureWallClock;
+      }
+    }
+    return resolvedFiles;
   }
 
   @override

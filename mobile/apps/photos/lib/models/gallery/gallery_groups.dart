@@ -9,6 +9,7 @@ import "package:photos/core/configuration.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/dummy_file.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/models/gallery/fixed_extent_grid_row.dart";
 import "package:photos/models/gallery/fixed_extent_section_layout.dart";
 import "package:photos/models/gallery/flex_layout.dart";
@@ -126,10 +127,7 @@ class GalleryGroups {
 
   final List<String> _groupIds = [];
   final Map<String, List<EnteFile>> _groupIdToFilesMap = {};
-  final Map<
-    String,
-    ({GroupType groupType, int maxCreationTime, int minCreationTime})
-  >
+  final Map<String, ({GroupType groupType, int maxTime, int minTime})>
   _groupIdToGroupDataMap = {};
   final Map<double, String> _scrollOffsetToGroupIdMap = {};
   final Map<String, double> _groupIdToScrollOffsetMap = {};
@@ -140,7 +138,7 @@ class GalleryGroups {
 
   List<String> get groupIDs => _groupIds;
   Map<String, List<EnteFile>> get groupIDToFilesMap => _groupIdToFilesMap;
-  Map<String, ({GroupType groupType, int maxCreationTime, int minCreationTime})>
+  Map<String, ({GroupType groupType, int maxTime, int minTime})>
   get groupIdToGroupDataMap => _groupIdToGroupDataMap;
   Map<double, String> get scrollOffsetToGroupIdMap => _scrollOffsetToGroupIdMap;
   Map<String, double> get groupIdToScrollOffsetMap => _groupIdToScrollOffsetMap;
@@ -230,15 +228,17 @@ class GalleryGroups {
 
   double? getOffsetOfGroupContainingFile(EnteFile file) {
     if (!groupType.timeGrouping()) return getOffsetOfFile(file);
-    final creationTime = file.creationTime;
-    if (creationTime == null) {
+    if (file.creationTime == null) {
       _logger.warning('Cannot scroll to file with null creation time');
       return null;
     }
 
-    final groupId = _findGroupForCreationTime(creationTime);
+    final location = _findExactFileLocation(file);
+    final groupId = location != null
+        ? _groupIds[location.groupIndex]
+        : _findGroupForTime(_timeInGalleryBasis(file));
     if (groupId == null) {
-      _logger.warning('No group found for creation time: $creationTime');
+      _logger.warning('No group found for file: ${file.tag}');
       return null;
     }
 
@@ -250,6 +250,11 @@ class GalleryGroups {
 
     return scrollOffset;
   }
+
+  int _timeInGalleryBasis(EnteFile file) =>
+      allFiles.any((galleryFile) => galleryFile.localDateTime != null)
+      ? file.localDateTime ?? file.captureWallClock
+      : phoneWallClock(file.creationTime!);
 
   EnteFile? getFileAtScrollOffset(double scrollOffset) {
     if (_groupLayouts.isEmpty || !scrollOffset.isFinite) return null;
@@ -350,10 +355,10 @@ class GalleryGroups {
     return rows.length - 1;
   }
 
-  String? _findGroupForCreationTime(int creationTime) {
+  String? _findGroupForTime(int time) {
     if (_groupIds.isEmpty) {
       _logger.warning(
-        'empty group IDs list, cannot find group for creation time: $creationTime',
+        'empty group IDs list, cannot find group for time: $time',
       );
       return null;
     }
@@ -370,29 +375,27 @@ class GalleryGroups {
         return null;
       }
 
-      final maxTime = groupData.maxCreationTime;
-      final minTime = groupData.minCreationTime;
+      final maxTime = groupData.maxTime;
+      final minTime = groupData.minTime;
 
-      if (creationTime <= maxTime && creationTime >= minTime) {
+      if (time <= maxTime && time >= minTime) {
         return groupId;
       } else if (sortOrderAsc) {
-        if (creationTime < minTime) {
+        if (time < minTime) {
           right = mid - 1;
-        } else if (creationTime > maxTime) {
+        } else if (time > maxTime) {
           left = mid + 1;
         }
       } else {
-        if (creationTime > maxTime) {
+        if (time > maxTime) {
           right = mid - 1;
-        } else if (creationTime < minTime) {
+        } else if (time < minTime) {
           left = mid + 1;
         }
       }
     }
 
-    _logger.warning(
-      '_findGroupForCreationTime No group found for creation time: $creationTime',
-    );
+    _logger.warning('_findGroupForTime No group found for time: $time');
     return null;
   }
 
@@ -724,8 +727,8 @@ class GalleryGroups {
 
     var groupRange = groupType.getGroupRange(allFiles.first);
     for (var index = 1; index < allFiles.length; index++) {
-      final creationTime = allFiles[index].creationTime!;
-      if (creationTime < groupRange.$1 || creationTime > groupRange.$2) {
+      final time = allFiles[index].galleryWallClock;
+      if (time < groupRange.$1 || time > groupRange.$2) {
         ends.add(index);
         groupRange = groupType.getGroupRange(allFiles[index]);
       }
@@ -752,19 +755,13 @@ class GalleryGroups {
 
     _groupIds.add(uuid);
     _groupIdToFilesMap[uuid] = groupFiles;
-    final firstCreationTime = groupFiles.first.creationTime!;
-    final lastCreationTime = lastFile.creationTime!;
-    final maxCreationTime = firstCreationTime > lastCreationTime
-        ? firstCreationTime
-        : lastCreationTime;
-    final minCreationTime = firstCreationTime < lastCreationTime
-        ? firstCreationTime
-        : lastCreationTime;
+    final firstTime = groupFiles.first.galleryWallClock;
+    final lastTime = lastFile.galleryWallClock;
 
     _groupIdToGroupDataMap[uuid] = (
       groupType: groupType,
-      maxCreationTime: maxCreationTime,
-      minCreationTime: minCreationTime,
+      maxTime: math.max(firstTime, lastTime),
+      minTime: math.min(firstTime, lastTime),
     );
 
     if (!limitSelectionToOne) {
@@ -772,9 +769,7 @@ class GalleryGroups {
     }
 
     if (groupType.timeGrouping()) {
-      final yearOfGroup = DateTime.fromMicrosecondsSinceEpoch(
-        groupFiles.first.creationTime!,
-      ).year;
+      final yearOfGroup = groupFiles.first.galleryDateTime.year;
       if (!yearsInGroups.contains(yearOfGroup)) {
         yearsInGroups.add(yearOfGroup);
         _scrollbarDivisions.add((groupID: uuid, title: yearOfGroup.toString()));

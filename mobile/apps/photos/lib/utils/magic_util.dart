@@ -12,6 +12,7 @@ import 'package:photos/events/force_reload_home_gallery_event.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/file/file.dart';
 import "package:photos/models/file/file_sort_order.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/models/metadata/collection_magic.dart";
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
@@ -311,10 +312,10 @@ Future<void> changeAlbumDescription(
 
 Future<bool> editTime(
   BuildContext context,
-  Map<EnteFile, int> filesToEditedTimes,
+  Map<EnteFile, DateTime> filesToWallClocks,
 ) async {
   try {
-    final files = filesToEditedTimes.keys
+    final files = filesToWallClocks.keys
         .where((file) => file.uploadedFileID != null)
         .toList();
     if (files.isEmpty) {
@@ -322,15 +323,13 @@ Future<bool> editTime(
       return false;
     }
     final fileIdToTimeUpdate = <int, Map<String, dynamic>>{};
-    for (final entry in filesToEditedTimes.entries) {
+    for (final entry in filesToWallClocks.entries) {
       final file = entry.key;
       if (file.uploadedFileID == null) continue;
-      final editedTime = entry.value;
+      final wallClock = entry.value;
       fileIdToTimeUpdate[file.uploadedFileID!] = {
-        editTimeKey: editedTime,
-        dateTimeKey: formatPubMagicDateTime(
-          DateTime.fromMicrosecondsSinceEpoch(editedTime),
-        ),
+        editTimeKey: localFieldsOf(wallClock).microsecondsSinceEpoch,
+        dateTimeKey: formatPubMagicDateTime(wallClock),
       };
     }
 

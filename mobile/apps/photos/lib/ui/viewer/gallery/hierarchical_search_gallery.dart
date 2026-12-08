@@ -30,11 +30,13 @@ class HierarchicalSearchGallery extends StatefulWidget {
   final SelectedFiles? selectedFiles;
   final GalleryAppBarConfig? appBar;
   final int? hiddenCollectionID;
+  final bool localDateTimeOrder;
   const HierarchicalSearchGallery({
     required this.tagPrefix,
     this.selectedFiles,
     this.appBar,
     this.hiddenCollectionID,
+    this.localDateTimeOrder = false,
     super.key,
   });
 
@@ -108,6 +110,7 @@ class _HierarchicalSearchGalleryState extends State<HierarchicalSearchGallery> {
     final filterdFiles = await getFilteredFiles(
       filters,
       hiddenCollectionID: widget.hiddenCollectionID,
+      localDateTimeOrder: widget.localDateTimeOrder,
     );
 
     _setFilteredFiles(filterdFiles);

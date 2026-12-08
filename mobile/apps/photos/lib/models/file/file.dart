@@ -5,6 +5,7 @@ import 'package:logging/logging.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:photos/core/constants.dart';
 import 'package:photos/models/file/file_type.dart';
+import "package:photos/models/file/local_date_time.dart";
 import 'package:photos/models/location/location.dart';
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/module/download/file_url.dart";
@@ -19,6 +20,7 @@ class EnteFile {
   String? title;
   String? deviceFolder;
   int? creationTime;
+  int? localDateTime;
   int? modificationTime;
   int? updationTime;
   int? addedTime;
@@ -102,6 +104,7 @@ class EnteFile {
     title = file.title;
     deviceFolder = file.deviceFolder;
     creationTime = file.creationTime;
+    localDateTime = file.localDateTime;
     modificationTime = file.modificationTime;
     updationTime = file.updationTime;
     addedTime = file.addedTime;
@@ -126,6 +129,22 @@ class EnteFile {
     pubMagicMetadata = file.pubMagicMetadata;
     debugCaption = file.debugCaption;
   }
+
+  int get galleryWallClock =>
+      localDateTime ?? phoneWallClock(creationTime ?? 0);
+
+  DateTime get galleryDateTime => wallClockDateTime(galleryWallClock);
+
+  int get captureWallClock {
+    final metadata = pubMagicMetadata;
+    final editedTime = metadata?.editedTime ?? 0;
+    return localDateTimeOf(
+      editedTime != 0 ? editedTime : creationTime ?? 0,
+      metadata?.dateTime,
+    );
+  }
+
+  DateTime get captureDateTime => wallClockDateTime(captureWallClock);
 
   Future<AssetEntity?> get getAsset {
     if (localID == null) {

@@ -307,6 +307,7 @@ class PhotoReviewService {
         endMicros,
         ownerID,
         filterOptions: filterOptions,
+        localDateTimeOrder: false,
       );
     } else {
       result = await FilesDB.instance.getAllPendingOrUploadedFiles(
@@ -314,6 +315,7 @@ class PhotoReviewService {
         endMicros,
         ownerID,
         filterOptions: filterOptions,
+        localDateTimeOrder: false,
       );
     }
     _logger.info(

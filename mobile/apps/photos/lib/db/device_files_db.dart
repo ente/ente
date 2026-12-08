@@ -347,6 +347,13 @@ extension DeviceFiles on FilesDB {
   }) async {
     final db = await sqliteAsyncDB;
     final order = (asc ?? false ? 'ASC' : 'DESC');
+    final byLocalDateTime = await ordersRangeByLocalDateTime(
+      startTime,
+      endTime,
+    );
+    final timeColumn = byLocalDateTime
+        ? FilesDB.columnLocalDateTime
+        : FilesDB.columnCreationTime;
     final String rawQuery =
         '''
     SELECT *
@@ -358,11 +365,11 @@ extension DeviceFiles on FilesDB {
           $ownerID ) AND
           ${FilesDB.columnLocalID} IN
           (SELECT id FROM device_files where path_id = '${deviceCollection.id}' )
-          ORDER BY ${FilesDB.columnCreationTime} $order , ${FilesDB.columnModificationTime} $order
+          ORDER BY $timeColumn $order , ${FilesDB.columnModificationTime} $order
          ''' +
         (limit != null ? ' limit $limit;' : ';');
     final results = await db.getAll(rawQuery);
-    final files = convertToFiles(results);
+    final files = convertToFiles(results, withLocalDateTime: byLocalDateTime);
     final dedupe = deduplicateByLocalID(files);
     return FileLoadResult(dedupe, files.length == limit);
   }

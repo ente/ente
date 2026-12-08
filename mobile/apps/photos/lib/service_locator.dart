@@ -174,9 +174,7 @@ BackupPreferenceService get backupPreferenceService {
 
 LocalDateTimeBackfill? _localDateTimeBackfill;
 LocalDateTimeBackfill get localDateTimeBackfill {
-  _localDateTimeBackfill ??= LocalDateTimeBackfill(
-    ServiceLocator.instance.prefs,
-  );
+  _localDateTimeBackfill ??= LocalDateTimeBackfill();
   return _localDateTimeBackfill!;
 }
 

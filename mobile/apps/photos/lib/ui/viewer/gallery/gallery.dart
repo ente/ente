@@ -723,10 +723,7 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
         final updateFile = genIDToUploadedFiles[file.generatedID!];
         if (updateFile != null &&
             updateFile.localID == file.localID &&
-            areFromSameDay(
-              updateFile.creationTime ?? 0,
-              file.creationTime ?? 0,
-            )) {
+            _keepsGalleryPosition(updateFile, file)) {
           final file = _allGalleryFiles[i];
           if (widget.selectedFiles != null) {
             widget.selectedFiles!.mutateFile(file, () {
@@ -826,11 +823,19 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
             .toList()
           ..sort(_compareGalleryFiles);
     if (filesToAdd.isNotEmpty) {
+      if (_allGalleryFiles.isNotEmpty &&
+          _carriesLocalDateTime(_allGalleryFiles) !=
+              _carriesLocalDateTime(filesToAdd)) {
+        return false;
+      }
       _setFilesAndReload(_mergeGalleryFiles(filesToAdd));
     }
     _logger.info('Added ${filesToAdd.length} new local files in memory');
     return true;
   }
+
+  bool _carriesLocalDateTime(List<EnteFile> files) =>
+      files.any((file) => file.localDateTime != null);
 
   List<EnteFile> _mergeGalleryFiles(List<EnteFile> filesToAdd) {
     final merged = <EnteFile>[];
@@ -853,8 +858,17 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
     return merged;
   }
 
+  bool _keepsGalleryPosition(EnteFile uploaded, EnteFile shown) {
+    final shownLocalDateTime = shown.localDateTime;
+    return shownLocalDateTime == null
+        ? areFromSameDay(uploaded.creationTime ?? 0, shown.creationTime ?? 0)
+        : uploaded.captureWallClock == shownLocalDateTime;
+  }
+
   int _compareGalleryFiles(EnteFile first, EnteFile second) {
-    var result = (first.creationTime ?? 0).compareTo(second.creationTime ?? 0);
+    var result = (first.localDateTime ?? first.creationTime ?? 0).compareTo(
+      second.localDateTime ?? second.creationTime ?? 0,
+    );
     if (result == 0) {
       result = (first.modificationTime ?? 0).compareTo(
         second.modificationTime ?? 0,

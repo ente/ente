@@ -81,6 +81,7 @@ Future<void> _hydrateFaceFilterMatches(FaceFilter filter) async {
 Future<List<EnteFile>> getFilteredFiles(
   List<HierarchicalSearchFilter> filters, {
   int? hiddenCollectionID,
+  bool localDateTimeOrder = false,
 }) async {
   final logger = Logger("HierarchicalSearchUtil");
   final mlDataDB = MLDataDB.instance;
@@ -91,6 +92,7 @@ Future<List<EnteFile>> getFilteredFiles(
           hiddenCollectionID,
           galleryLoadStartTime,
           galleryLoadEndTime,
+          localDateTimeOrder: localDateTimeOrder,
         )).files;
   final resultsNeverComputedFilters = <HierarchicalSearchFilter>[];
 
@@ -233,6 +235,7 @@ Future<List<EnteFile>> getFilteredFiles(
         dedupeByUploadId: true,
         collectionsToIgnore: CollectionsService.instance
             .getHiddenCollectionIds(),
+        localDateTimeOrder: localDateTimeOrder,
       );
     }
   } catch (e) {
