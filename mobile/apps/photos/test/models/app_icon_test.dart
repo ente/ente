@@ -12,43 +12,43 @@ void main() {
     expect(AppIcon.iconChristmas.path, isNot(AppIcon.iconGreen.path));
   });
 
-  test("starts on Christmas Day 2026 in local time", () {
+  test("starts on Christmas Eve 2026 in local time", () {
     expect(
-      launcherIconForDate(defaultIcon, DateTime(2026, 12, 24, 23, 59, 59)),
+      launcherIconForDate(defaultIcon, DateTime(2026, 12, 23, 23, 59, 59)),
       defaultIcon,
     );
     expect(
-      launcherIconForDate(defaultIcon, DateTime(2026, 12, 25)),
+      launcherIconForDate(defaultIcon, DateTime(2026, 12, 24)),
       christmasIcon,
     );
   });
 
-  test("includes January 1 and reverts on January 2", () {
+  test("includes Christmas Day and reverts on December 26", () {
     expect(
-      launcherIconForDate(defaultIcon, DateTime(2027, 1, 1, 23, 59, 59)),
+      launcherIconForDate(defaultIcon, DateTime(2026, 12, 25, 23, 59, 59)),
       christmasIcon,
     );
     expect(
-      launcherIconForDate(christmasIcon, DateTime(2027, 1, 2)),
+      launcherIconForDate(christmasIcon, DateTime(2026, 12, 26)),
       defaultIcon,
     );
   });
 
   test("honors a return to Default for the rest of the holiday period", () {
-    final holiday = DateTime(2026, 12, 26);
+    final christmasEve = DateTime(2026, 12, 24);
     expect(
-      launcherIconForDate(christmasIcon, holiday, christmasOptOut: true),
+      launcherIconForDate(christmasIcon, christmasEve, christmasOptOut: true),
       defaultIcon,
     );
     expect(
       launcherIconForDate(
         defaultIcon,
-        DateTime(2027, 1, 1),
+        DateTime(2026, 12, 25),
         christmasOptOut: true,
       ),
       defaultIcon,
     );
-    expect(launcherIconForDate(defaultIcon, holiday), christmasIcon);
+    expect(launcherIconForDate(defaultIcon, christmasEve), christmasIcon);
   });
 
   test("leaves custom icons and other years alone", () {
@@ -56,7 +56,7 @@ void main() {
       (icon) => icon != AppIcon.iconGreen && icon != AppIcon.iconChristmas,
     )) {
       expect(launcherIconForDate(icon.id, DateTime(2026, 12, 25)), icon.id);
-      expect(launcherIconForDate(icon.id, DateTime(2027, 1, 2)), icon.id);
+      expect(launcherIconForDate(icon.id, DateTime(2026, 12, 26)), icon.id);
     }
     expect(
       launcherIconForDate(defaultIcon, DateTime(2027, 12, 25)),

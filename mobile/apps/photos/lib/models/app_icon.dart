@@ -22,8 +22,8 @@ enum AppIcon {
 
 bool isChristmasAppIconPeriod(DateTime time) {
   final localTime = time.toLocal();
-  return !localTime.isBefore(DateTime(2026, 12, 25)) &&
-      localTime.isBefore(DateTime(2027, 1, 2));
+  return !localTime.isBefore(DateTime(2026, 12, 24)) &&
+      localTime.isBefore(DateTime(2026, 12, 26));
 }
 
 String launcherIconForDate(
