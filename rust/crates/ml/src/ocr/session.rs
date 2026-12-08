@@ -1,6 +1,6 @@
 use crate::error::MlResult;
 use crate::inference::{
-    DefaultSession, ExecutionMode, GpuOptions, InferenceSession, ProviderUsage, SessionRunResult,
+    ActiveSession, ExecutionMode, GpuOptions, InferenceSession, ProviderUsage, SessionRunResult,
 };
 
 #[derive(Clone, Copy)]
@@ -48,7 +48,7 @@ impl OcrSession {
 
     pub(super) fn run<T>(
         &mut self,
-        operation: impl FnMut(&mut DefaultSession) -> SessionRunResult<T>,
+        operation: impl FnMut(&mut ActiveSession<'_>) -> SessionRunResult<T>,
     ) -> MlResult<(T, ProviderUsage)> {
         self.session.run(operation)
     }

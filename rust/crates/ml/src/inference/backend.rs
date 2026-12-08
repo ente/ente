@@ -3,12 +3,10 @@ use std::fmt;
 use crate::error::{MlError, MlResult};
 
 use super::{
+    canary::{self, CrashCanaryConfig},
     golden_test::PreparedGoldenInput,
     tensor::{BorrowedFloatTensor, NamedInput, PreparedF32Input},
 };
-
-pub(crate) type DefaultBackend = super::onnx::OrtBackend;
-pub(crate) type DefaultSession = <DefaultBackend as InferenceBackend>::Session;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ExecutionMode {
@@ -144,13 +142,8 @@ pub(crate) trait InferenceBackend: Send + fmt::Debug + 'static {
     type CacheHandle: Send;
 
     const SESSION_KIND: &'static str;
-    const CRASH_CANARY_LABEL: &'static str = "accelerator";
 
-    fn plan_providers(
-        mode: ExecutionMode,
-        model_path: &str,
-        validation: AccelerationValidation,
-    ) -> Vec<Self::Provider>;
+    fn plan_providers(mode: ExecutionMode) -> Vec<Self::Provider>;
 
     fn provider_label(provider: Self::Provider) -> Option<&'static str>;
 
@@ -160,7 +153,9 @@ pub(crate) trait InferenceBackend: Send + fmt::Debug + 'static {
         MlError::Runtime(message)
     }
 
-    fn uses_crash_canary(provider: Self::Provider) -> bool;
+    fn crash_canary(_provider: Self::Provider) -> Option<CrashCanaryConfig> {
+        None
+    }
 
     fn requires_golden_self_test(provider: Self::Provider) -> bool;
 
@@ -198,7 +193,26 @@ impl<P: Copy> ProviderPlan<P> {
         model_path: &str,
         validation: AccelerationValidation,
     ) -> Self {
-        Self::from_providers(B::plan_providers(mode, model_path, validation))
+        let providers = B::plan_providers(mode)
+            .into_iter()
+            .filter(|provider| {
+                if let Some(canary) = B::crash_canary(*provider)
+                    && !canary::allowed_for_model(model_path, canary)
+                {
+                    return false;
+                }
+                if B::requires_golden_self_test(*provider) {
+                    let provider_label = B::provider_label(*provider).unwrap_or("Accelerated");
+                    return super::accelerated_provider_allowed(
+                        model_path,
+                        provider_label,
+                        validation,
+                    );
+                }
+                true
+            })
+            .collect();
+        Self::from_providers(providers)
     }
 
     pub(in crate::inference) fn from_providers(providers: Vec<P>) -> Self {
