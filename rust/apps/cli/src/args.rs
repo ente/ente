@@ -443,6 +443,11 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: DuplicateCommand,
     },
+    #[command(about = "Review uploads waiting for approval in an album")]
+    Pending {
+        #[command(subcommand)]
+        command: PendingCommand,
+    },
     #[command(about = "Manage albums")]
     Album {
         #[command(subcommand)]
@@ -760,6 +765,48 @@ pub enum DuplicateCommand {
         #[arg(long, help = "Approve this change without prompting")]
         yes: bool,
     },
+}
+
+const PENDING_HELP: &str = "Lists and reviews the files that guests added through a public link with Require approval on.
+Only the album's owner and admins can review. Reads from the server; requires network access.
+Approved files join the album for everyone. Rejected files stay out of it.
+With --json, list returns an array with the fields of file list, and approve and reject return one object.
+Fields of approve and reject: dryRun, action (approve or reject), albumId, fileIds (strings).";
+
+#[derive(Subcommand)]
+pub enum PendingCommand {
+    #[command(about = "List the uploads waiting for approval, newest first", after_long_help = PENDING_HELP)]
+    List {
+        #[arg(help = "Album ID or exact name")]
+        album: String,
+        #[command(flatten)]
+        list: ListArgs,
+    },
+    #[command(about = "Add pending uploads to the album", after_long_help = PENDING_HELP)]
+    Approve(PendingReviewArgs),
+    #[command(about = "Keep pending uploads out of the album", after_long_help = PENDING_HELP)]
+    Reject(PendingReviewArgs),
+}
+
+#[derive(Args)]
+pub struct PendingReviewArgs {
+    #[arg(help = "Album ID or exact name")]
+    pub album: String,
+    #[arg(
+        value_name = "FILE",
+        conflicts_with = "all",
+        help = "File IDs from pending list; omit to select interactively"
+    )]
+    pub files: Vec<i64>,
+    #[arg(
+        long,
+        help = "Select every upload waiting for approval, including those beyond the list limit"
+    )]
+    pub all: bool,
+    #[arg(long, help = "Show the selected uploads without changing them")]
+    pub dry_run: bool,
+    #[arg(long, help = "Approve this change without prompting")]
+    pub yes: bool,
 }
 
 #[derive(Args)]
