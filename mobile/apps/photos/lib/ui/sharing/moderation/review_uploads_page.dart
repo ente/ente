@@ -11,7 +11,6 @@ import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/file/file.dart';
 import 'package:photos/services/pending_uploads_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
-import 'package:photos/theme/ente_theme.dart';
 import 'package:photos/ui/components/bottom_action_bar/action_bar_widget.dart';
 import 'package:photos/ui/components/bottom_action_bar/selection_action_sheet.dart';
 import 'package:photos/ui/tools/photo_review/widgets/review_swipe_stack.dart';
@@ -256,11 +255,6 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
                 : ButtonComponentVariant.primary,
             onTap: () => Navigator.of(sheetContext).pop(true),
           ),
-          ButtonComponent(
-            label: l10n.cancel,
-            variant: ButtonComponentVariant.secondary,
-            onTap: () => Navigator.of(sheetContext).pop(false),
-          ),
         ],
       ),
     );
@@ -366,7 +360,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
             else
               for (final session in _sessions) ...[
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
                   sliver: SliverToBoxAdapter(
                     child: _SessionHeader(
                       label: DateFormat.MMMd(locale).add_jm().format(
@@ -801,9 +795,7 @@ class _SessionHeader extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyles.body.copyWith(
-              color: getEnteColorScheme(context).textMuted,
-            ),
+            style: TextStyles.mini.copyWith(color: colors.textLight),
           ),
         ),
         Semantics(
