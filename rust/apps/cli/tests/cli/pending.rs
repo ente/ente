@@ -1,5 +1,23 @@
 use super::{files::*, *};
 
+fn reviewed(server: &mut mockito::Server, files: Vec<Value>) -> mockito::Mock {
+    server
+        .mock("GET", "/collections/v2/diff")
+        .match_query(mockito::Matcher::Regex(
+            "^collectionID=1&sinceTime=\\d+$".into(),
+        ))
+        .with_body(json!({"diff": files, "hasMore": false}).to_string())
+        .expect(1)
+        .create()
+}
+
+fn resolved(id: i64, key: &Key, deleted: bool) -> Value {
+    let mut file = upload(id, key, 1);
+    file.as_object_mut().unwrap().remove("moderationStatus");
+    file["isDeleted"] = json!(deleted);
+    file
+}
+
 fn upload(id: i64, key: &Key, added_at: i64) -> Value {
     let (mut file, _) = remote_file_with(
         id,
@@ -74,7 +92,7 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
     ]);
     assert_eq!(
         preview,
-        json!({"dryRun": true, "action": "approve", "albumId": "1", "fileIds": ["10"]})
+        json!({"dryRun": true, "action": "approve", "albumId": "1", "fileIds": ["10"], "skippedFileIds": []})
     );
     let error = failure(&home.run(&["photos", "pending", "approve", "Party", "13", "--yes"]));
     assert!(error.contains("no pending upload matches 13"), "{error}");
@@ -88,6 +106,7 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         ))
         .expect(1)
         .create();
+    let confirmed = reviewed(&mut server, vec![resolved(12, &key, true)]);
     let rejected = home.json(&[
         "photos",
         "pending",
@@ -98,7 +117,10 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         "--no-input",
     ]);
     assert_eq!(rejected["fileIds"], json!(["12"]));
+    assert_eq!(rejected["skippedFileIds"], json!([]));
     reject.assert();
+    confirmed.assert();
+    confirmed.remove();
     let approve = server
         .mock("POST", "/collections/pending-files/approve")
         .match_body(mockito::Matcher::Json(
@@ -106,12 +128,26 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         ))
         .expect(1)
         .create();
+    let confirmed = reviewed(
+        &mut server,
+        vec![
+            resolved(10, &key, false),
+            resolved(11, &key, false),
+            resolved(12, &key, true),
+        ],
+    );
     let output = success(home.run(&["photos", "pending", "approve", "Party", "--all", "--yes"]));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "Approved 3 uploads in \"Party\".\n"
+        "Approved 2 uploads in \"Party\".\n"
+    );
+    let notes = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        notes.contains("1 upload no longer pending and left unchanged: 12"),
+        "{notes}"
     );
     approve.assert();
+    confirmed.assert();
 }
 
 #[test]
