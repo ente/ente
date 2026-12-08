@@ -490,6 +490,10 @@ class SuperLogging {
           flush: true,
         );
       }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('SuperLogging: failed to write log file: $e');
+      }
     } finally {
       isFlushing = false;
     }

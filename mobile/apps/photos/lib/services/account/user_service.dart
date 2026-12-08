@@ -1149,13 +1149,8 @@ class UserService {
     await _preferences.setBool(kIsEmailMFAEnabled, isEnabled);
     final UserDetails? profile = getCachedUserDetails();
     if (profile != null && profile.profileData != null) {
-      _cachedUserDetailsJson = null;
-      _cachedUserDetails = null;
       profile.profileData!.isEmailMFAEnabled = isEnabled;
-      final encoded = profile.toJson();
-      await _preferences.setString(keyUserDetails, encoded);
-      _cachedUserDetailsJson = encoded;
-      _cachedUserDetails = profile;
+      await _preferences.setString(keyUserDetails, profile.toJson());
     }
     Bus.instance.fire(UserDetailsChangedEvent());
   }

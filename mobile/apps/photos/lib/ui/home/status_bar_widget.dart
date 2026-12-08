@@ -60,27 +60,30 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
   void initState() {
     _subscription = Bus.instance.on<SyncStatusUpdate>().listen((event) {
       _logger.info("Received event " + event.status.toString());
-      final isError = event.status == SyncStatus.error;
-      final isCompleted =
-          event.status == SyncStatus.completedFirstGalleryImport ||
-          event.status == SyncStatus.completedBackup;
-      if (mounted) {
+      _isPausedDueToNetwork = event.status == SyncStatus.paused;
+      if (event.status == SyncStatus.error) {
         setState(() {
-          _isPausedDueToNetwork = event.status == SyncStatus.paused;
-          _syncError = isError ? event.error : null;
-          _showErrorBanner = isError;
-          if (!isCompleted) {
-            _showStatus = true;
-          }
+          _syncError = event.error;
+          _showErrorBanner = true;
+        });
+      } else {
+        setState(() {
+          _syncError = null;
+          _showErrorBanner = false;
         });
       }
-      if (isCompleted) {
+      if (event.status == SyncStatus.completedFirstGalleryImport ||
+          event.status == SyncStatus.completedBackup) {
         Future.delayed(const Duration(milliseconds: 2000), () {
           if (mounted) {
             setState(() {
               _showStatus = false;
             });
           }
+        });
+      } else {
+        setState(() {
+          _showStatus = true;
         });
       }
     });
