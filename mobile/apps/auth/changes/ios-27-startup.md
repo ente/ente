@@ -1,0 +1,1 @@
+- Fixed a launch crash in builds made with the iOS 27 SDK.
