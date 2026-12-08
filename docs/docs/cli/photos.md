@@ -152,7 +152,7 @@ ente photos pending reject Holidays --all --yes --json
 
 The album is an ID or exact name. Each command reads the current uploads from the server first; a file ID that is no longer waiting stops the command. `--all` selects every waiting upload, including those beyond the 100 that `list` shows by default. `--dry-run` previews without changes. `--yes` approves the change; `--no-input` disables prompts and requires IDs or `--all`, plus `--yes` unless previewing.
 
-Approved files join the album for everyone who can see it. Rejected files stay out of the album. An upload that cannot be decrypted is reported on stderr with its ID and makes `list` exit with an error after printing the rest; approve or reject it by ID. In an album you cannot review, the list is empty.
+Approved files join the album for everyone who can see it. Rejected files stay out of the album. An upload that cannot be decrypted is reported on stderr with its ID and makes `list` exit with an error after printing the rest; approve or reject it by ID. In an album you cannot review, the list is empty. See [Troubleshooting](./troubleshooting.md#pending-uploads-cannot-be-reviewed).
 
 With `--json`, `list` returns an array and `approve` and `reject` return one object; see [Read as JSON](#read-as-json) for fields.
 
@@ -369,5 +369,6 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 ## Limits
 
 - The CLI does not import or upload photos.
+- The CLI reviews pending uploads but cannot turn Require approval on or off for a link; use the Ente Photos app.
 - Up to 16 files are processed at once; change that with `--jobs N`.
 - A non-empty destination must already be an export.

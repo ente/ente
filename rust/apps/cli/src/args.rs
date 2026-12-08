@@ -767,11 +767,22 @@ pub enum DuplicateCommand {
     },
 }
 
-const PENDING_HELP: &str = "Lists and reviews the files that guests added through a public link with Require approval on.
-Only the album's owner and admins can review. Reads from the server; requires network access.
-Approved files join the album for everyone. Rejected files stay out of it.
-With --json, list returns an array with the fields of file list, and approve and reject return one object.
-Fields of approve and reject: dryRun, action (approve or reject), albumId, fileIds (strings).";
+const PENDING_HELP: &str = "Reviews the files that guests added through a public link with Require approval on, as Review uploads in the Ente Photos app does.
+Only the album's owner and admins can review; in other albums the list is empty.
+Reads the current uploads from the server each time; requires network access. The album is an ID or exact name.
+List shows the newest upload first. Approved files join the album for everyone. Rejected files stay out of it.
+Pass file IDs or --all, or omit both to select with space and enter.
+Without --dry-run, approve and reject ask for confirmation; --yes approves it and --no-input only disables prompts.
+An upload that cannot be decrypted is reported on stderr with its ID and makes list exit with an error; review it by ID.
+List JSON: an array with the fields of file list; albumIds contains the album being reviewed.
+Approve and reject JSON: dryRun, action (approve or reject), albumId and fileIds. All IDs are strings.
+With --dry-run, fileIds are the selected uploads; otherwise they were reviewed. The selection goes to stderr.
+
+Examples:
+  ente photos pending list Holidays
+  ente photos pending approve Holidays
+  ente photos pending approve Holidays 1580559962386999 --dry-run
+  ente photos pending reject Holidays 1580559962386999 --yes --no-input --json";
 
 #[derive(Subcommand)]
 pub enum PendingCommand {

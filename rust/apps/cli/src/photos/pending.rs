@@ -181,8 +181,13 @@ async fn load(session: &Session, album: &Collection) -> Result<(Vec<Upload>, Vec
     }
     if !unreadable.is_empty() {
         eprintln!(
-            "{} pending uploads could not be read; review them by ID: {}",
+            "{} pending {} could not be read; review by ID: {}",
             unreadable.len(),
+            if unreadable.len() == 1 {
+                "upload"
+            } else {
+                "uploads"
+            },
             unreadable
                 .iter()
                 .map(i64::to_string)
