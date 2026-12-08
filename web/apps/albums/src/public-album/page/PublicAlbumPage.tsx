@@ -1362,6 +1362,7 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
             onShare={handleShare}
             align="center"
             variant="cover"
+            moderated={!!publicCollection.publicURLs[0]?.requireApproval}
         />
     );
 
@@ -1374,9 +1375,6 @@ const FileListHeader: React.FC<FileListHeaderProps> = ({
                     <PublicAlbumCoverHero
                         coverFile={coverFile}
                         title={publicCollection.name}
-                        moderated={
-                            !!publicCollection.publicURLs[0]?.requireApproval
-                        }
                         description={albumDescription}
                         fileCount={publicFiles.length}
                         dateRange={
@@ -1469,6 +1467,7 @@ interface FileListHeaderActionsProps {
     onShare: () => void;
     align: "start" | "end" | "center";
     variant?: "default" | "cover";
+    moderated?: boolean;
 }
 
 const FileListHeaderActions: React.FC<FileListHeaderActionsProps> = ({
@@ -1481,6 +1480,7 @@ const FileListHeaderActions: React.FC<FileListHeaderActionsProps> = ({
     onShare,
     align,
     variant = "default",
+    moderated,
 }) => (
     <Stack
         direction="row"
@@ -1503,6 +1503,12 @@ const FileListHeaderActions: React.FC<FileListHeaderActionsProps> = ({
                 : { gap: 0.75, flexWrap: "wrap" }),
         }}
     >
+        {moderated && (
+            <ModeratedAlbumShield
+                size={24}
+                sx={[actionButtonSx(variant) ?? {}, { ml: 0 }]}
+            />
+        )}
         {onShowFeed && (
             <IconButton
                 onClick={onShowFeed}
@@ -1559,7 +1565,6 @@ const actionButtonSx = (variant: "default" | "cover") =>
 interface PublicAlbumCoverHeroProps {
     coverFile: EnteFile | undefined;
     title: string;
-    moderated?: boolean;
     description?: string;
     fileCount: number;
     dateRange?: string;
@@ -1569,7 +1574,6 @@ interface PublicAlbumCoverHeroProps {
 const PublicAlbumCoverHero: React.FC<PublicAlbumCoverHeroProps> = ({
     coverFile,
     title,
-    moderated,
     description,
     fileCount,
     dateRange,
@@ -1691,10 +1695,7 @@ const PublicAlbumCoverHero: React.FC<PublicAlbumCoverHeroProps> = ({
             )}
             <MobileMasonryCoverGradient $isPlaceholder={isPlaceholder} />
             <MobileMasonryCoverContent>
-                <Stack direction="row" sx={{ alignItems: "center" }}>
-                    <MobileMasonryCoverTitle>{title}</MobileMasonryCoverTitle>
-                    {moderated && <ModeratedAlbumShield />}
-                </Stack>
+                <MobileMasonryCoverTitle>{title}</MobileMasonryCoverTitle>
                 <AlbumDescription
                     description={description}
                     sx={{
