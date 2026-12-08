@@ -75,12 +75,12 @@
         }
     },
     "dependencies": {
-        "@rive-app/canvas-lite": "2.51.0"
+        "@rive-app/canvas-lite": "2.55.1"
     },
     "devDependencies": {
         "@playwright/test": "1.65.1",
         "concurrently": "10.0.7",
-        "eslint": "10.15.0",
+        "eslint": "10.16.0",
         "knip": "6.41.0",
         "prettier": "3.9.9",
         "typescript": "6.0.3"
