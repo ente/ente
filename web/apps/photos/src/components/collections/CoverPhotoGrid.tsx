@@ -17,9 +17,10 @@ interface CoverPhotoGridProps {
     width: number;
     height: number;
     photos: EnteFile[];
-    selectedFileID: number | undefined;
-    currentCoverID: number | undefined;
-    disabled: boolean;
+    selectedFileID?: number;
+    selectedFileIDs?: ReadonlySet<number>;
+    currentCoverID?: number;
+    disabled?: boolean;
     onSelect: (fileID: number) => void;
 }
 
@@ -27,7 +28,7 @@ const tileSize = 148;
 const gap = 10;
 const padding = 24;
 
-// A virtualized, single-selection grid without the gallery's interactions.
+// A virtualized selection grid without the gallery's interactions.
 export const CoverPhotoGrid = ({
     width,
     height,
@@ -71,6 +72,7 @@ const CoverPhotoRow = ({
         columns,
         size,
         selectedFileID,
+        selectedFileIDs,
         currentCoverID,
         disabled,
         onSelect,
@@ -93,9 +95,12 @@ const CoverPhotoRow = ({
                         file={file}
                         size={size}
                         isScrolling={Boolean(isScrolling)}
-                        selected={file.id === selectedFileID}
+                        selected={
+                            file.id === selectedFileID ||
+                            !!selectedFileIDs?.has(file.id)
+                        }
                         current={file.id === currentCoverID}
-                        disabled={disabled}
+                        disabled={!!disabled}
                         onSelect={onSelect}
                     />
                 ))}

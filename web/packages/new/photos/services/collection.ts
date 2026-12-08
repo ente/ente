@@ -312,9 +312,17 @@ export const pullCollectionFiles = async (
     return didUpdateFiles;
 };
 
-const getCollectionDiff = async (collectionID: number, sinceTime: number) => {
+const getCollectionDiff = async (
+    collectionID: number,
+    sinceTime: number,
+    includePending = false,
+) => {
     const res = await fetch(
-        await apiURL("/collections/v2/diff", { collectionID, sinceTime }),
+        await apiURL("/collections/v2/diff", {
+            collectionID,
+            sinceTime,
+            ...(includePending && { includePending }),
+        }),
         { headers: await authenticatedRequestHeaders() },
     );
     ensureOk(res);
@@ -327,16 +335,11 @@ export const pendingCollectionFiles = async (
     const pendingByID = new Map<number, RemoteEnteFile>();
     let sinceTime = 0;
     while (true) {
-        const res = await fetch(
-            await apiURL("/collections/v2/diff", {
-                collectionID: collection.id,
-                sinceTime,
-                includePending: true,
-            }),
-            { headers: await authenticatedRequestHeaders() },
+        const { diff, hasMore } = await getCollectionDiff(
+            collection.id,
+            sinceTime,
+            true,
         );
-        ensureOk(res);
-        const { diff, hasMore } = FileDiffResponse.parse(await res.json());
         for (const change of diff) {
             sinceTime = Math.max(sinceTime, change.updationTime);
             if (!change.isDeleted && change.moderationStatus == "PENDING") {

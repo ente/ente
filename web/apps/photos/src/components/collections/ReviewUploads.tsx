@@ -4,10 +4,8 @@ import {
     Shield01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import {
     Box,
-    ButtonBase,
     Dialog,
     IconButton,
     Stack,
@@ -30,7 +28,6 @@ import {
     uploadSheetPaperSx,
     useIsUploadSheet,
 } from "ente-gallery/components/upload-progress/bottom-sheet";
-import { downloadManager } from "ente-gallery/services/download";
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { SlideUpTransition } from "ente-new/photos/components/mui/SlideUpTransition";
@@ -40,6 +37,8 @@ import {
 } from "ente-new/photos/services/collection";
 import { t } from "i18next";
 import React, { useCallback, useEffect, useId, useState } from "react";
+import AutoSizer from "react-virtualized-auto-sizer";
+import { CoverPhotoGrid } from "./CoverPhotoGrid";
 
 interface ReviewUploadsQuickOptionProps {
     onClick: () => void;
@@ -201,16 +200,16 @@ export const ReviewUploads: React.FC<ReviewUploadsProps> = ({
                             message={t("new_uploads_appear_here")}
                         />
                     ) : (
-                        <Box sx={gridSx}>
-                            {files.map((file) => (
-                                <PendingTile
-                                    key={file.id}
-                                    file={file}
-                                    selected={selected.has(file.id)}
-                                    onClick={() => toggle(file.id)}
+                        <AutoSizer>
+                            {({ width, height }) => (
+                                <CoverPhotoGrid
+                                    {...{ width, height }}
+                                    photos={files}
+                                    selectedFileIDs={selected}
+                                    onSelect={toggle}
                                 />
-                            ))}
-                        </Box>
+                            )}
+                        </AutoSizer>
                     )}
                 </Stack>
                 {!!files?.length && (
@@ -285,18 +284,7 @@ const headerButtonSx = {
     flexShrink: 0,
     color: "text.muted",
 };
-const contentSx = {
-    flex: 1,
-    minHeight: 0,
-    overflowY: "auto",
-    p: "18px 24px",
-    [uploadSheetMediaQuery]: { px: "16px" },
-};
-const gridSx = {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
-    gap: "8px",
-};
+const contentSx = { flex: 1, minHeight: 0, py: "18px" };
 const footerSx = (theme: Theme) => ({
     gap: "12px",
     px: "24px",
@@ -361,71 +349,3 @@ const CenteredMessage: React.FC<CenteredMessageProps> = ({
         {action}
     </Stack>
 );
-
-interface PendingTileProps {
-    file: EnteFile;
-    selected: boolean;
-    onClick: () => void;
-}
-
-const PendingTile: React.FC<PendingTileProps> = ({
-    file,
-    selected,
-    onClick,
-}) => {
-    const [url, setURL] = useState<string | undefined>(undefined);
-
-    useEffect(() => {
-        let didCancel = false;
-        void downloadManager
-            .renderableThumbnailURL(file)
-            .then((u) => !didCancel && setURL(u))
-            .catch((e: unknown) =>
-                log.warn(`Failed to load thumbnail for file ${file.id}`, e),
-            );
-        return () => {
-            didCancel = true;
-        };
-    }, [file]);
-
-    return (
-        <ButtonBase
-            aria-label={file.metadata.title}
-            aria-pressed={selected}
-            onClick={onClick}
-            sx={{
-                position: "relative",
-                aspectRatio: "1",
-                borderRadius: "12px",
-                overflow: "hidden",
-                bgcolor: "fill.faint",
-            }}
-        >
-            {url && (
-                <Box
-                    component="img"
-                    src={url}
-                    alt=""
-                    sx={{
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "cover",
-                        opacity: selected ? 0.6 : 1,
-                    }}
-                />
-            )}
-            {selected && (
-                <CheckCircleIcon
-                    sx={{
-                        position: "absolute",
-                        top: 6,
-                        left: 6,
-                        color: "accent.main",
-                        bgcolor: "white",
-                        borderRadius: "50%",
-                    }}
-                />
-            )}
-        </ButtonBase>
-    );
-};
