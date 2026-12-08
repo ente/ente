@@ -2,9 +2,11 @@ import "dart:io";
 
 import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:logging/logging.dart";
 import "package:path/path.dart" as p;
 import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
 import "package:photos/core/configuration.dart";
+import "package:photos/core/errors.dart";
 import "package:photos/db/upload_locks_db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
@@ -114,6 +116,40 @@ void main() {
 
     expect(await _isStillLocked("local-prep-error"), isFalse);
   });
+
+  test(
+    "handles InvalidFileError from getUploadData once and releases lock",
+    () async {
+      final logs = <String>[];
+      final subscription = Logger(
+        "FileUploader",
+      ).onRecord.listen((record) => logs.add(record.message));
+      addTearDown(subscription.cancel);
+
+      final uploader = _uploader(
+        locksDB,
+        getUploadData: (_) => Future<MediaUploadData>.error(
+          InvalidFileError("invalid", InvalidReason.tooLargeFile),
+        ),
+      );
+      final file = _enteFile("local-prep-invalid")..uploadedFileID = 123;
+
+      await expectLater(
+        uploader.tryToUploadForTesting(file, 1),
+        throwsA(isA<InvalidFileError>()),
+      );
+
+      expect(
+        logs.where((msg) => msg.contains("File upload ignored for")).length,
+        1,
+      );
+      expect(
+        logs.where((msg) => msg.contains("File upload failed for")),
+        isEmpty,
+      );
+      expect(await _isStillLocked("local-prep-invalid"), isFalse);
+    },
+  );
 }
 
 Future<bool> _isStillLocked(String localID) async {

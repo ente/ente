@@ -456,7 +456,17 @@ class FileUploader {
     }
 
     try {
-      MediaUploadData? mediaUploadData;
+      late final MediaUploadData mediaUploadData;
+      try {
+        mediaUploadData = await _getUploadData(file);
+      } catch (e) {
+        if (e is InvalidFileError) {
+          _logInvalidUploadError(file, e);
+          await _onInvalidFileError(file, e);
+        }
+        rethrow;
+      }
+
       var hasExistingMultiPart = false;
       String? encryptedFilePath;
       String? encryptedThumbnailPath;
@@ -465,16 +475,6 @@ class FileUploader {
       var isCommitting = false;
 
       try {
-        try {
-          mediaUploadData = await _getUploadData(file);
-        } catch (e) {
-          if (e is InvalidFileError) {
-            _logInvalidUploadError(file, e);
-            await _onInvalidFileError(file, e);
-          }
-          rethrow;
-        }
-
         final String? existingMultipartEncFileName = await _uploadLocks
             .getEncryptedFileName(
               lockKey,
