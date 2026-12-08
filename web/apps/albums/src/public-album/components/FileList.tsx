@@ -1353,7 +1353,7 @@ const FileThumbnail_ = styled("div")<{
             }
 
             .pending-label {
-                display: block;
+                opacity: 1;
             }
         }
     }
@@ -1467,18 +1467,20 @@ const FileTypeIndicatorOverlay = styled(Overlay)`
 
 const PendingOverlay = styled(Overlay)`
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 8px;
-    text-align: center;
     color: white;
     background: rgba(0 0 0 / 0.5);
     pointer-events: none;
 
     .pending-label {
-        display: none;
+        position: absolute;
+        top: calc(50% + 17px);
+        left: 8px;
+        right: 8px;
+        text-align: center;
+        opacity: 0;
+        transition: opacity 150ms ease-in-out;
     }
 `;
 
