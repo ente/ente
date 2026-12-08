@@ -55,6 +55,8 @@ The first use of voice input downloads the Parakeet transcription model and the 
 
 Voice input is not available on the web version.
 
+On Mac, voice input requires macOS 13.3 or later.
+
 ### Chat with your Markdown notes (iOS, Android, desktop)
 
 Ensu can answer questions using Markdown notes stored in a folder on your device. Open **Settings → Your Notes**, choose **Add notes folder**, and select the folder you want Ensu to index.

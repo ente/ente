@@ -119,6 +119,8 @@ Yes, on iOS, Android, and desktop. Tap or click the microphone in the chat compo
 
 Voice input is not available on the web version.
 
+On Mac, voice input requires macOS 13.3 or later.
+
 ### Can Ensu use my notes? {#local-notes}
 
 Yes, on iOS, Android, and desktop. Ensu does not connect directly to a notes provider. It reads Markdown files stored in a folder on your device. If your notes app stores its files that way, open **Settings → Your Notes** and add that folder.
