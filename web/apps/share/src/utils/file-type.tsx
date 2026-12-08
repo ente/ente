@@ -10,12 +10,12 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import React from "react";
 
-enum LockerInfoType {
-    Note = "note",
-    PhysicalRecord = "physicalRecord",
-    AccountCredential = "accountCredential",
-    EmergencyContact = "emergencyContact",
-}
+const LockerInfoType = {
+    Note: "note",
+    PhysicalRecord: "physicalRecord",
+    AccountCredential: "accountCredential",
+    EmergencyContact: "emergencyContact",
+} as const;
 
 interface LockerIconInfo {
     icon: React.ReactElement;
@@ -99,7 +99,7 @@ export const getLockerFileIcon = (
     const { lockerType, size = 42 } = options;
 
     if (lockerType) {
-        switch (lockerType as LockerInfoType) {
+        switch (lockerType) {
             case LockerInfoType.Note:
                 return {
                     icon: (
