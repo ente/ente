@@ -284,7 +284,8 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
     }
     _dropRemovedFrames();
     final next = _nextPrint;
-    if (next == null || _hasFailed) return;
+    final isShownLoading = _shown >= 0 && !_isKnown(_shown);
+    if (next == null || _hasFailed || isShownLoading) return;
     if (_shown < 0) {
       if (_canStart) _timer = Timer(Duration.zero, () => _show(next));
       return;
