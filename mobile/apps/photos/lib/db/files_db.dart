@@ -33,9 +33,9 @@ class FilesDB with SqlDbBase {
   static const _databaseName = "ente.files.db";
 
   static const int _maxMaterializationPageSize = 2000;
-  static const int _localCaptureTimeBackfillBatchSize = 500;
+  static const int _localDateTimeBackfillBatchSize = 500;
   static const _pubDateTime = 'pub_date_time';
-  static const _localCaptureTimeInputs =
+  static const _localDateTimeInputs =
       "$columnGeneratedID, $columnCreationTime, "
       "CASE WHEN json_valid($columnPubMMdEncodedJson) "
       "THEN json_extract($columnPubMMdEncodedJson, '\$.$dateTimeKey') "
@@ -83,7 +83,7 @@ class FilesDB with SqlDbBase {
 
   // JSON fields become columns only when needed for queries.
   static const columnMMdVisibility = 'mmd_visibility';
-  static const columnLocalCaptureTime = 'local_capture_time';
+  static const columnLocalDateTime = 'local_datetime';
 
   // When columns change, also update _columnNames,
   // _generateColumnsAndPlaceholdersForInsert, and
@@ -103,7 +103,7 @@ class FilesDB with SqlDbBase {
     ...createEntityDataTable(),
     ...addAddedTime(),
     ...addFileMaterializationOrderIndex(),
-    ...addLocalCaptureTime(),
+    ...addLocalDateTime(),
   ];
 
   static const List<String> _columnNames = [
@@ -137,7 +137,7 @@ class FilesDB with SqlDbBase {
     columnPubMMdVersion,
     columnFileSize,
     columnAddedTime,
-    columnLocalCaptureTime,
+    columnLocalDateTime,
   ];
 
   FilesDB._privateConstructor();
@@ -431,10 +431,10 @@ class FilesDB with SqlDbBase {
     ];
   }
 
-  static List<String> addLocalCaptureTime() {
+  static List<String> addLocalDateTime() {
     return [
       '''
-        ALTER TABLE $filesTable ADD COLUMN $columnLocalCaptureTime INTEGER;
+        ALTER TABLE $filesTable ADD COLUMN $columnLocalDateTime INTEGER;
       ''',
     ];
   }
@@ -1206,7 +1206,7 @@ class FilesDB with SqlDbBase {
               $columnUpdationTime = NULL,
               $columnFileType = ?
         WHERE $columnLocalID = ? AND ($columnOwnerID = ? OR $columnOwnerID IS NULL)
-        RETURNING $_localCaptureTimeInputs;
+        RETURNING $_localDateTimeInputs;
       ''',
         [
           title,
@@ -1219,7 +1219,7 @@ class FilesDB with SqlDbBase {
           ownerID,
         ],
       );
-      await _writeLocalCaptureTimes(tx, rows);
+      await _writeLocalDateTimes(tx, rows);
     });
   }
 
@@ -1278,7 +1278,7 @@ class FilesDB with SqlDbBase {
               $columnMetadataVersion = ?
         WHERE $columnLocalID = ? AND $columnModificationTime = ?
           AND ($columnUploadedFileID IS NULL OR $columnUploadedFileID = -1)
-        RETURNING $_localCaptureTimeInputs;
+        RETURNING $_localDateTimeInputs;
       ''',
         [
           creationTime,
@@ -1299,64 +1299,64 @@ class FilesDB with SqlDbBase {
           modificationTime,
         ],
       );
-      await _writeLocalCaptureTimes(tx, rows);
+      await _writeLocalDateTimes(tx, rows);
       return rows.isNotEmpty;
     });
   }
 
-  Future<bool> hasFilesWithoutLocalCaptureTime() async {
+  Future<bool> hasFilesWithoutLocalDateTime() async {
     final db = await instance.sqliteAsyncDB;
     final rows = await db.getAll(
-      'SELECT 1 FROM $filesTable WHERE $columnLocalCaptureTime IS NULL LIMIT 1',
+      'SELECT 1 FROM $filesTable WHERE $columnLocalDateTime IS NULL LIMIT 1',
     );
     return rows.isNotEmpty;
   }
 
-  Future<void> backfillLocalCaptureTimes() async {
+  Future<void> backfillLocalDateTimes() async {
     final db = await instance.sqliteAsyncDB;
     int? lastGeneratedID;
     while (true) {
       final afterGeneratedID = lastGeneratedID;
       final rows = await db.writeTransaction((tx) async {
         final rows = await tx.getAll(
-          'SELECT $_localCaptureTimeInputs FROM $filesTable '
-          'WHERE $columnLocalCaptureTime IS NULL '
+          'SELECT $_localDateTimeInputs FROM $filesTable '
+          'WHERE $columnLocalDateTime IS NULL '
           '${afterGeneratedID == null ? '' : 'AND $columnGeneratedID > ? '}'
           'ORDER BY $columnGeneratedID LIMIT ?',
-          [?afterGeneratedID, _localCaptureTimeBackfillBatchSize],
+          [?afterGeneratedID, _localDateTimeBackfillBatchSize],
         );
-        await _writeLocalCaptureTimes(tx, rows);
+        await _writeLocalDateTimes(tx, rows);
         return rows;
       });
-      if (rows.length < _localCaptureTimeBackfillBatchSize) return;
+      if (rows.length < _localDateTimeBackfillBatchSize) return;
       lastGeneratedID = rows.last[columnGeneratedID] as int;
     }
   }
 
-  Future<void> _writeLocalCaptureTimes(
+  Future<void> _writeLocalDateTimes(
     SqliteWriteContext tx,
     List<Map<String, dynamic>> rows,
   ) async {
     if (rows.isEmpty) return;
     await tx.executeBatch(
-      'UPDATE $filesTable SET $columnLocalCaptureTime = ? '
+      'UPDATE $filesTable SET $columnLocalDateTime = ? '
       'WHERE $columnGeneratedID = ?',
       [
         for (final row in rows)
-          [_localCaptureTimeForRow(row), row[columnGeneratedID]],
+          [_localDateTimeForRow(row), row[columnGeneratedID]],
       ],
     );
   }
 
-  int _localCaptureTimeForRow(Map<String, dynamic> row) {
+  int _localDateTimeForRow(Map<String, dynamic> row) {
     final dateTime = row[_pubDateTime];
-    return _localCaptureTime(
+    return _localDateTime(
       dateTime is String ? dateTime : null,
       row[columnCreationTime] as int,
     );
   }
 
-  int _localCaptureTime(String? dateTime, int creationTime) => photoLocalTime(
+  int _localDateTime(String? dateTime, int creationTime) => photoLocalTime(
     creationTime: creationTime,
     localDateTime: dateTime,
     utcOffsetSeconds: _utcOffsetSeconds(creationTime),
@@ -2518,7 +2518,7 @@ class FilesDB with SqlDbBase {
       file.addedTime ?? -1,
       creationTime == null
           ? null
-          : _localCaptureTime(file.pubMagicMetadata?.dateTime, creationTime),
+          : _localDateTime(file.pubMagicMetadata?.dateTime, creationTime),
     ]);
 
     return values;

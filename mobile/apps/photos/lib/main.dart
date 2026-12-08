@@ -195,7 +195,7 @@ Future<void> _runInForeground(
       ),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(localCaptureTimeBackfill.scheduleIfNeeded());
+      unawaited(localDateTimeBackfill.scheduleIfNeeded());
     });
     if (isPickerStartup) {
       return;
