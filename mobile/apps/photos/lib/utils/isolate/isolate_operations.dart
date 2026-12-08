@@ -1,7 +1,5 @@
 import 'dart:typed_data' show Uint8List;
 
-import "package:photos/db/ml/clip_vector_db.dart";
-import "package:photos/db/ml/db.dart";
 import "package:photos/models/ml/face/box.dart";
 import "package:photos/services/machine_learning/ml_exceptions.dart";
 import "package:photos/src/rust/api/image_processing_api.dart"
@@ -15,7 +13,6 @@ const _rustLibLoadedCacheKey = "rustLibLoaded";
 enum IsolateOperation {
   generateFaceThumbnails,
   runClipText,
-  bulkVectorSearchWithKeys,
   clearAllIsolateCache,
 }
 
@@ -27,23 +24,6 @@ Future<dynamic> isolateFunction(
   Map<String, dynamic> args,
 ) async {
   switch (function) {
-    case IsolateOperation.bulkVectorSearchWithKeys:
-      await _ensureRustLoaded();
-      final fileIDs = args["fileIDs"] as List<int>;
-      final maxDistance = args["maxDistance"] as double;
-      final exact = args["exact"] as bool;
-
-      try {
-        return await ClipVectorDB.instance.bulkSearchNearestForFiles(
-          fileIDs,
-          count: 100,
-          maxDistance: maxDistance,
-          exact: exact,
-        );
-      } finally {
-        await MLDataDB.releaseVectorIndexes();
-      }
-
     case IsolateOperation.generateFaceThumbnails:
       final imagePath = args['imagePath'] as String;
       final faceBoxesJson = args['faceBoxesList'] as List<Map<String, dynamic>>;

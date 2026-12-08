@@ -6,6 +6,7 @@ use std::{
 
 use crate::{
     files::{File, Kind},
+    ml_db::{MlDb, try_file_id_from_face_id},
     ml_store::{Index, MlStore, Result},
 };
 
@@ -79,6 +80,12 @@ pub fn in_hidden_album(album_ids: &[i64], hidden_albums: &HashSet<i64>) -> bool 
 
 type Neighbors = Vec<(i64, f64)>;
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Extended {
+    pub groups: Vec<Group>,
+    pub regrouped: bool,
+}
+
 pub fn groups(
     store: &MlStore,
     candidates: &[Candidate],
@@ -86,35 +93,140 @@ pub fn groups(
     max_distance: f64,
     exact: bool,
 ) -> Result<Vec<Group>> {
-    store.fill_clip_index(false)?;
-    let indexed = store.db().clip_indexed_file_with_version()?;
-    let mut newest_first: Vec<Candidate> = candidates
+    let photos = Photos::indexed(store, candidates)?;
+    grouped(store, &photos, people, max_distance, exact, true)
+}
+
+pub fn library_groups(
+    store: &MlStore,
+    candidates: &[Candidate],
+    max_distance: f64,
+    exact: bool,
+) -> Result<Vec<Group>> {
+    let photos = Photos::indexed(store, candidates)?;
+    let people = clustered_people(store.db())?;
+    grouped(store, &photos, &people, max_distance, exact, false)
+}
+
+pub fn extend_library_groups(
+    store: &MlStore,
+    candidates: &[Candidate],
+    mut groups: Vec<Group>,
+    checked: &HashSet<i64>,
+    max_distance: f64,
+    exact: bool,
+) -> Result<Extended> {
+    let photos = Photos::indexed(store, candidates)?;
+    let added: Vec<i64> = photos
+        .newest_first
         .iter()
         .copied()
-        .filter(|candidate| indexed.contains_key(&candidate.file_id))
+        .filter(|file_id| !checked.contains(file_id))
         .collect();
-    newest_first.sort_by_key(|candidate| Reverse((candidate.created_at_micros, candidate.file_id)));
-    let mut seen = HashSet::new();
-    newest_first.retain(|candidate| seen.insert(candidate.file_id));
-    if newest_first.is_empty() {
+    if added.is_empty() {
+        return Ok(Extended {
+            groups,
+            regrouped: false,
+        });
+    }
+    let people = clustered_people(store.db())?;
+    let matches = neighbors(store, &added, max_distance, exact, false)?;
+    let seeds = Seeds {
+        matches: &matches,
+        candidates: &photos.ids,
+        people: &people,
+    };
+    if seeds.need_regrouping(&groups, checked, max_distance) {
+        return Ok(Extended {
+            groups: grouped(store, &photos, &people, max_distance, exact, false)?,
+            regrouped: true,
+        });
+    }
+    release(store);
+    seeds.join(&mut groups, max_distance);
+    Ok(Extended {
+        groups,
+        regrouped: false,
+    })
+}
+
+pub fn clustered_people(db: &MlDb) -> Result<People> {
+    let mut people = People::new();
+    db.for_each_person_face_id(|person_id, face_id| {
+        if let Some(file_id) = try_file_id_from_face_id(&face_id) {
+            people.entry(file_id).or_default().insert(person_id);
+        }
+    })?;
+    Ok(people)
+}
+
+struct Photos {
+    newest_first: Vec<i64>,
+    ids: HashSet<i64>,
+}
+
+impl Photos {
+    fn indexed(store: &MlStore, candidates: &[Candidate]) -> Result<Self> {
+        store.fill_clip_index(false)?;
+        let indexed = store.db().clip_indexed_file_with_version()?;
+        let mut newest_first: Vec<Candidate> = candidates
+            .iter()
+            .copied()
+            .filter(|candidate| indexed.contains_key(&candidate.file_id))
+            .collect();
+        newest_first
+            .sort_by_key(|candidate| Reverse((candidate.created_at_micros, candidate.file_id)));
+        let mut ids = HashSet::new();
+        newest_first.retain(|candidate| ids.insert(candidate.file_id));
+        Ok(Self {
+            newest_first: newest_first
+                .into_iter()
+                .map(|candidate| candidate.file_id)
+                .collect(),
+            ids,
+        })
+    }
+}
+
+fn grouped(
+    store: &MlStore,
+    photos: &Photos,
+    people: &People,
+    max_distance: f64,
+    exact: bool,
+    among_photos: bool,
+) -> Result<Vec<Group>> {
+    if photos.newest_first.is_empty() {
         return Ok(Vec::new());
     }
-    let keys: Vec<String> = newest_first
-        .iter()
-        .map(|candidate| candidate.file_id.to_string())
-        .collect();
+    let matches = neighbors(
+        store,
+        &photos.newest_first,
+        max_distance,
+        exact,
+        among_photos,
+    )?;
+    release(store);
+    Ok(group(&matches, &photos.ids, people, max_distance))
+}
+
+fn neighbors(
+    store: &MlStore,
+    file_ids: &[i64],
+    max_distance: f64,
+    exact: bool,
+    among_input: bool,
+) -> Result<Vec<(i64, Neighbors)>> {
+    let keys: Vec<String> = file_ids.iter().map(i64::to_string).collect();
     let found = store.bulk_search_stored(
         Index::Clip,
         &keys,
         NEIGHBORS,
         Some(max_distance as f32),
         exact,
-        true,
+        among_input,
     )?;
-    if let Err(error) = store.release() {
-        log::warn!("could not save the similar images search graph: {error}");
-    }
-    let matches: Vec<(i64, Neighbors)> = found
+    Ok(found
         .into_iter()
         .filter_map(|found| {
             let neighbors = found
@@ -126,8 +238,13 @@ pub fn groups(
                 .collect();
             Some((found.key.parse().ok()?, neighbors))
         })
-        .collect();
-    Ok(group(&matches, &seen, people, max_distance))
+        .collect())
+}
+
+fn release(store: &MlStore) {
+    if let Err(error) = store.release() {
+        log::warn!("could not save the similar images search graph: {error}");
+    }
 }
 
 fn group(
@@ -160,6 +277,10 @@ impl Seeds<'_> {
             .filter(|people| !people.is_empty())
     }
 
+    fn same_people(&self, file_id: i64, other: i64) -> bool {
+        self.people_in(file_id) == self.people_in(other)
+    }
+
     fn group(&self, max_distance: f64, same_people: bool, used: &mut HashSet<i64>) -> Vec<Group> {
         let mut groups = Vec::new();
         for (seed, neighbors) in self.matches {
@@ -176,7 +297,7 @@ impl Seeds<'_> {
                     break;
                 }
                 if !self.candidates.contains(&other)
-                    || (same_people && self.people_in(*seed) != self.people_in(other))
+                    || (same_people && !self.same_people(*seed, other))
                 {
                     continue;
                 }
@@ -196,15 +317,92 @@ impl Seeds<'_> {
         }
         groups
     }
+
+    fn need_regrouping(&self, groups: &[Group], checked: &HashSet<i64>, max_distance: f64) -> bool {
+        let grouped: HashSet<i64> = groups
+            .iter()
+            .flat_map(|group| group.file_ids.iter().copied())
+            .collect();
+        self.matches
+            .iter()
+            .filter(|(added, _)| self.candidates.contains(added))
+            .any(|(added, neighbors)| {
+                within(*added, neighbors, max_distance)
+                    .filter(|(other, _)| self.candidates.contains(other))
+                    .any(|(other, distance)| {
+                        distance <= CLOSE_DISTANCE
+                            || (checked.contains(&other)
+                                && !grouped.contains(&other)
+                                && self.same_people(*added, other))
+                    })
+            })
+    }
+
+    fn join(&self, groups: &mut Vec<Group>, max_distance: f64) {
+        let mut group_of: HashMap<i64, usize> = groups
+            .iter()
+            .enumerate()
+            .flat_map(|(index, group)| group.file_ids.iter().map(move |&file_id| (file_id, index)))
+            .collect();
+        let mut ungrouped = Vec::new();
+        for (added, neighbors) in self.matches {
+            if !self.candidates.contains(added) {
+                continue;
+            }
+            let joined = within(*added, neighbors, max_distance)
+                .filter(|(other, _)| self.same_people(*added, *other))
+                .find_map(|(other, distance)| {
+                    group_of
+                        .get(&other)
+                        .copied()
+                        .filter(|&index| groups[index].tier() != Tier::Close)
+                        .map(|index| (index, distance))
+                });
+            match joined {
+                Some((index, distance)) => {
+                    let group = &mut groups[index];
+                    group.file_ids.push(*added);
+                    group.furthest_distance = group.furthest_distance.max(distance);
+                    group_of.insert(*added, index);
+                }
+                None => ungrouped.push((*added, neighbors.clone())),
+            }
+        }
+        let mut used: HashSet<i64> = self.candidates.clone();
+        for (added, _) in &ungrouped {
+            used.remove(added);
+        }
+        let leftovers = Seeds {
+            matches: &ungrouped,
+            candidates: self.candidates,
+            people: self.people,
+        };
+        groups.extend(leftovers.group(max_distance, true, &mut used));
+    }
+}
+
+fn within(
+    file_id: i64,
+    neighbors: &Neighbors,
+    max_distance: f64,
+) -> impl Iterator<Item = (i64, f64)> + '_ {
+    neighbors
+        .iter()
+        .copied()
+        .filter(move |&(other, _)| other != file_id)
+        .take_while(move |&(_, distance)| distance <= max_distance)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
 
     use ente_core::crypto::{Header, Key};
 
-    use super::{Candidate, Group, Neighbors, People, Tier, candidate, group, groups};
+    use super::{
+        Candidate, Extended, Group, Neighbors, People, Seeds, Tier, candidate, clustered_people,
+        extend_library_groups, group, groups, library_groups,
+    };
     use crate::files::{File, Kind};
     use crate::ml_db::ClipEmbedding;
     use crate::ml_store::{Index, MlStore};
@@ -528,5 +726,254 @@ mod tests {
         assert!(candidate(&photo(3, 7, Kind::Video), &visible, &hidden, 7).is_none());
         assert!(candidate(&photo(4, 8, Kind::Image), &visible, &hidden, 7).is_none());
         assert!(candidate(&photo(5, 7, Kind::Image), &[1, 9], &hidden, 7).is_none());
+    }
+
+    fn seeds<'a>(
+        matches: &'a [(i64, Neighbors)],
+        candidates: &'a HashSet<i64>,
+        people: &'a People,
+    ) -> Seeds<'a> {
+        Seeds {
+            matches,
+            candidates,
+            people,
+        }
+    }
+
+    #[test]
+    fn added_photos_join_a_similar_group_with_the_same_people() {
+        let matches = matches(&[(5, &[(5, 0.0), (1, 0.02)]), (6, &[(5, 0.015)])]);
+        let candidates = candidates(&[1, 2, 5, 6]);
+        let people = People::new();
+        let mut groups = vec![found(&[2, 1], 0.01)];
+
+        seeds(&matches, &candidates, &people).join(&mut groups, 0.04);
+
+        assert_eq!(groups, [found(&[2, 1, 5, 6], 0.02)]);
+    }
+
+    #[test]
+    fn added_photos_skip_close_copies_and_other_people() {
+        let matches = matches(&[
+            (5, &[(1, 0.01), (3, 0.015), (6, 0.03)]),
+            (6, &[(5, 0.03)]),
+            (8, &[(5, 0.01)]),
+        ]);
+        let candidates = candidates(&[1, 2, 3, 4, 5, 6]);
+        let people = people(&[(3, &["ada"]), (4, &["ada"])]);
+        let mut groups = vec![found(&[2, 1], 0.0005), found(&[4, 3], 0.01)];
+
+        seeds(&matches, &candidates, &people).join(&mut groups, 0.04);
+
+        assert_eq!(
+            groups,
+            [
+                found(&[2, 1], 0.0005),
+                found(&[4, 3], 0.01),
+                found(&[6, 5], 0.03)
+            ]
+        );
+    }
+
+    #[test]
+    fn added_photos_group_only_among_themselves() {
+        let matches = matches(&[(5, &[(3, 0.01), (6, 0.02)]), (6, &[(5, 0.02)])]);
+        let candidates = candidates(&[3, 5, 6]);
+        let people = People::new();
+        let mut groups = Vec::new();
+
+        seeds(&matches, &candidates, &people).join(&mut groups, 0.04);
+
+        assert_eq!(groups, [found(&[6, 5], 0.02)]);
+    }
+
+    #[test]
+    fn close_copies_and_ungrouped_lookalikes_need_regrouping() {
+        let candidates = candidates(&[1, 2, 5, 7, 8]);
+        let people = people(&[(5, &["ada"]), (7, &["ada"])]);
+        let groups = [found(&[2, 1], 0.01)];
+        let checked = HashSet::from([1, 2, 7]);
+        let cases: [(&[(i64, f64)], bool); 6] = [
+            (&[(5, 0.0), (1, 0.0008)], true),
+            (&[(7, 0.02)], true),
+            (&[(1, 0.02)], false),
+            (&[(8, 0.02)], false),
+            (&[(9, 0.0001), (7, 0.05)], false),
+            (&[(2, 0.03), (7, 0.041)], false),
+        ];
+
+        for (neighbors, expected) in cases {
+            let matches = matches(&[(5, neighbors)]);
+
+            assert_eq!(
+                seeds(&matches, &candidates, &people).need_regrouping(&groups, &checked, 0.04),
+                expected,
+                "{neighbors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn lookalikes_with_other_people_do_not_need_regrouping() {
+        let matches = matches(&[(5, &[(7, 0.02)])]);
+        let candidates = candidates(&[5, 7]);
+        let people = people(&[(7, &["ada"])]);
+
+        assert!(!seeds(&matches, &candidates, &people).need_regrouping(
+            &[],
+            &HashSet::from([7]),
+            0.04
+        ));
+    }
+
+    fn cluster(store: &MlStore, person_id: &str, cluster_id: &str, face_ids: &[&str]) {
+        let faces: HashMap<String, String> = face_ids
+            .iter()
+            .map(|face_id| ((*face_id).to_owned(), cluster_id.to_owned()))
+            .collect();
+        store.db().update_face_id_to_cluster_id(&faces).unwrap();
+        store
+            .db()
+            .assign_cluster_to_person(person_id, cluster_id)
+            .unwrap();
+    }
+
+    #[test]
+    fn people_come_from_the_person_clusters() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
+        cluster(&store, "ada", "c1", &["1_0", "2_0"]);
+        cluster(&store, "alan", "c2", &["2_1"]);
+        let unnamed: HashMap<String, String> = HashMap::from([("3_0".to_owned(), "c3".to_owned())]);
+        store.db().update_face_id_to_cluster_id(&unnamed).unwrap();
+
+        assert_eq!(
+            clustered_people(store.db()).unwrap(),
+            people(&[(1, &["ada"]), (2, &["ada", "alan"])])
+        );
+    }
+
+    fn similar_shots(store: &MlStore) {
+        store
+            .db()
+            .insert_clip_rows(&[
+                clip(1, tilted(0, 1, 0.0)),
+                clip(2, tilted(0, 2, 0.01)),
+                clip(3, tilted(0, 3, 0.012)),
+            ])
+            .unwrap();
+    }
+
+    #[test]
+    fn library_groups_keep_the_people_in_the_store_apart() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
+        similar_shots(&store);
+        cluster(&store, "ada", "c1", &["1_0", "2_0"]);
+
+        for exact in [true, false] {
+            let groups = library_groups(&store, &newest_first(&[1, 2, 3]), 0.04, exact).unwrap();
+
+            assert_eq!(groups.len(), 1, "exact {exact}: {groups:?}");
+            assert_eq!(groups[0].file_ids, [2, 1], "exact {exact}");
+        }
+    }
+
+    #[test]
+    fn library_neighbours_include_photos_that_are_not_candidates() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
+        let mut rows: Vec<ClipEmbedding> = (100..200).map(|id| clip(id, angled(0.0))).collect();
+        rows.extend([clip(1, angled(0.05)), clip(2, angled(-0.05))]);
+        store.db().insert_clip_rows(&rows).unwrap();
+
+        for exact in [true, false] {
+            let groups = library_groups(&store, &newest_first(&[1, 2]), 0.04, exact).unwrap();
+
+            assert!(groups.is_empty(), "exact {exact}: {groups:?}");
+        }
+    }
+
+    #[test]
+    fn extending_adds_a_new_photo_to_its_group() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
+        similar_shots(&store);
+        let cached = vec![found(&[2, 1], 0.01)];
+
+        for exact in [true, false] {
+            let Extended { groups, regrouped } = extend_library_groups(
+                &store,
+                &newest_first(&[3, 2, 1]),
+                cached.clone(),
+                &HashSet::from([1, 2]),
+                0.04,
+                exact,
+            )
+            .unwrap();
+
+            assert!(!regrouped, "exact {exact}");
+            assert_eq!(groups.len(), 1, "exact {exact}: {groups:?}");
+            assert_eq!(groups[0].file_ids, [2, 1, 3], "exact {exact}");
+            assert_eq!(groups[0].tier(), Tier::Similar, "exact {exact}");
+        }
+    }
+
+    #[test]
+    fn extending_regroups_everything_for_a_close_copy() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
+        similar_shots(&store);
+        store
+            .db()
+            .insert_clip_rows(&[
+                clip(4, tilted(10, 11, 0.0)),
+                clip(5, tilted(10, 11, 0.0003)),
+            ])
+            .unwrap();
+
+        for exact in [true, false] {
+            let Extended { groups, regrouped } = extend_library_groups(
+                &store,
+                &newest_first(&[5, 4, 3, 2, 1]),
+                vec![found(&[2, 1], 0.01)],
+                &HashSet::from([1, 2, 3, 4]),
+                0.04,
+                exact,
+            )
+            .unwrap();
+
+            assert!(regrouped, "exact {exact}");
+            assert_eq!(groups.len(), 2, "exact {exact}: {groups:?}");
+            assert_eq!(groups[0].file_ids, [4, 5], "exact {exact}");
+            assert_eq!(groups[0].tier(), Tier::Close, "exact {exact}");
+            assert_eq!(groups[1].file_ids, [1, 2, 3], "exact {exact}");
+        }
+    }
+
+    #[test]
+    fn extending_without_new_photos_keeps_the_groups() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
+        similar_shots(&store);
+        let cached = vec![found(&[2, 1], 0.01)];
+
+        let extended = extend_library_groups(
+            &store,
+            &newest_first(&[3, 2, 1]),
+            cached.clone(),
+            &HashSet::from([1, 2, 3]),
+            0.04,
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(
+            extended,
+            Extended {
+                groups: cached,
+                regrouped: false
+            }
+        );
     }
 }

@@ -29,23 +29,6 @@ class MLComputer extends SuperIsolate {
   static final MLComputer instance = MLComputer._privateConstructor();
   factory MLComputer() => instance;
 
-  Future<Map<int, List<(int, double)>>> bulkVectorSearchWithKeys(
-    List<int> fileIDs, {
-    required double maxDistance,
-    required bool exact,
-  }) async {
-    try {
-      final result = await runInIsolate(
-        IsolateOperation.bulkVectorSearchWithKeys,
-        {"fileIDs": fileIDs, "maxDistance": maxDistance, "exact": exact},
-      );
-      return result;
-    } catch (e, s) {
-      _logger.severe("Could not run bulk vector search in MLComputer", e, s);
-      rethrow;
-    }
-  }
-
   Future<List<double>> runClipText(String query) async {
     try {
       final assetsDir = await MLModelDownloadService.instance
