@@ -12,10 +12,10 @@ use crate::{
         ConfigurePasskeyRecoveryRequest, CreateSrpSessionRequest, CreateSrpSessionResponse,
         EnableTwoFactorRequest, GetSrpAttributesResponse, KeyAttributes, RemoveTwoFactorRequest,
         SendOtpRequest, SessionValidityResponse, SetRecoveryKeyRequest, SetUserAttributesRequest,
-        SetupSrpRequest, SetupSrpResponse, SourceUpdate, SrpAttributes,
-        TwoFactorAuthorizationResponse, TwoFactorRecoveryResponse, TwoFactorRecoveryStatusResponse,
-        TwoFactorSecret, TwoFactorStatusResponse, TwoFactorType, UpdateSrpAndKeysRequest,
-        UpdateSrpAndKeysResponse, VerifyEmailRequest, VerifySrpSessionRequest, VerifyTotpRequest,
+        SetupSrpRequest, SetupSrpResponse, SrpAttributes, TwoFactorAuthorizationResponse,
+        TwoFactorRecoveryResponse, TwoFactorRecoveryStatusResponse, TwoFactorSecret,
+        TwoFactorStatusResponse, TwoFactorType, UpdateSrpAndKeysRequest, UpdateSrpAndKeysResponse,
+        VerifyEmailRequest, VerifySrpSessionRequest, VerifyTotpRequest,
     },
     types::AccountsClientConfig,
 };
@@ -454,22 +454,16 @@ impl AccountsClient {
         .await?)
     }
 
-    pub async fn set_source(&self, source: &str) -> Result<SourceUpdate> {
+    pub async fn set_source(&self, source: &str) -> Result<()> {
         let body = serde_json::json!({ "source": source });
-        let saved = async {
-            self.api
-                .put("/users/source")
-                .json(&body)
-                .send()
-                .await?
-                .error_for_code()
-                .await
-        };
-        match saved.await {
-            Ok(_) => Ok(SourceUpdate::Saved),
-            Err(error) if error.is_retryable() => Ok(SourceUpdate::RetryLater),
-            Err(error) => Err(error.into()),
-        }
+        self.api
+            .put("/users/source")
+            .json(&body)
+            .send()
+            .await?
+            .error_for_code()
+            .await?;
+        Ok(())
     }
 
     pub async fn verify_totp(&self, session_id: &str, code: &str) -> Result<AuthResponse> {
@@ -624,7 +618,7 @@ impl AccountsClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{models::SourceChoice, types::AccountsClientConfig};
+    use crate::types::AccountsClientConfig;
     use mockito::Server;
 
     fn make_client(origin: String) -> AccountsClient {
@@ -672,38 +666,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn set_source_asks_for_a_retry_only_after_transient_failures() {
-        for (status, expected) in [
-            (200, Some(SourceUpdate::Saved)),
-            (429, Some(SourceUpdate::RetryLater)),
-            (503, Some(SourceUpdate::RetryLater)),
-            (400, None),
-            (404, None),
-        ] {
+    async fn set_source_sends_the_answer_once() {
+        for (status, is_saved) in [(200, true), (400, false), (429, false), (503, false)] {
             let mut server = Server::new_async().await;
             let request = server
                 .mock("PUT", "/users/source")
                 .match_header("x-auth-token", "tok")
                 .match_body(mockito::Matcher::Json(
-                    serde_json::json!({"source": "A friend"}),
+                    serde_json::json!({"source": "A podcast"}),
                 ))
                 .with_status(status)
                 .expect(1)
                 .create_async()
                 .await;
-            let update = make_client(server.url())
+            let saved = make_client(server.url())
                 .with_auth_token("tok".into())
-                .set_source(SourceChoice::Friend.value())
+                .set_source("A podcast")
                 .await;
-            assert_eq!(update.ok(), expected, "status {status}");
+            assert_eq!(saved.is_ok(), is_saved, "status {status}");
             request.assert_async().await;
         }
-
-        let unreachable = make_client("http://127.0.0.1:1".into());
-        assert_eq!(
-            unreachable.set_source("A friend").await.unwrap(),
-            SourceUpdate::RetryLater
-        );
     }
 
     #[tokio::test]

@@ -2,8 +2,8 @@ use ente_accounts::{AccountsClient as InnerClient, Error, auth, lifecycle, login
 pub use ente_accounts::{
     auth::KeyAttributes,
     models::{
-        AuthResponse, SourceChoice, SourceUpdate, TwoFactorAuthorizationResponse,
-        TwoFactorRecoveryResponse, TwoFactorSecret, TwoFactorType,
+        AuthResponse, TwoFactorAuthorizationResponse, TwoFactorRecoveryResponse, TwoFactorSecret,
+        TwoFactorType,
     },
 };
 use ente_core::{b64, crypto::SecretVec};
@@ -306,11 +306,7 @@ impl AccountsClient {
             .map_err(Into::into)
     }
 
-    pub async fn set_source(
-        &self,
-        token: String,
-        source: String,
-    ) -> Result<SourceUpdate, AccountsError> {
+    pub async fn set_source(&self, token: String, source: String) -> Result<(), AccountsError> {
         self.0
             .with_auth_token(token)
             .set_source(&source)
@@ -447,20 +443,6 @@ pub struct _AuthResponse {
 pub enum _TwoFactorType {
     Totp,
     Passkey,
-}
-
-#[frb(mirror(SourceChoice))]
-pub enum _SourceChoice {
-    Friend,
-    SocialMedia,
-    Search,
-    AppStore,
-}
-
-#[frb(mirror(SourceUpdate))]
-pub enum _SourceUpdate {
-    Saved,
-    RetryLater,
 }
 
 #[frb(mirror(TwoFactorRecoveryResponse))]

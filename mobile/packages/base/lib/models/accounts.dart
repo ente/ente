@@ -14,8 +14,6 @@ export 'package:ente_frb/accounts.dart'
         AccountsError_SessionInvalid,
         AuthResponse,
         SignupKeys,
-        SourceChoice,
-        SourceUpdate,
         SrpAttributes,
         TwoFactorAuthorizationResponse,
         TwoFactorRecoveryResponse,

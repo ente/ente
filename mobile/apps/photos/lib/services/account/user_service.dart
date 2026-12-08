@@ -46,7 +46,6 @@ class UserService {
   static const keyUserDetails = "user_details";
   static const kReferralSource = "referral_source";
   static const kShouldAskReferralSource = "should_ask_referral_source";
-  static const kPendingReferralSource = "pending_referral_source";
   static const kIsEmailMFAEnabled = "is_email_mfa_enabled";
   static const _publicKeyBatchSize = 10;
 
@@ -90,9 +89,6 @@ class UserService {
       emailValueNotifier.value = Configuration.instance.getEmail();
     });
     _preferences = await SharedPreferences.getInstance();
-    if (Configuration.instance.isLoggedIn() && !isLocalGalleryMode) {
-      unawaited(syncPendingReferralSource());
-    }
   }
 
   Future<void> sendOtt(
@@ -485,35 +481,17 @@ class UserService {
     await _preferences.setBool(kShouldAskReferralSource, shouldAsk);
   }
 
-  Future<void> setPendingReferralSource(String? source) async {
-    if (source == null) {
-      await _preferences.remove(kPendingReferralSource);
-    } else {
-      await _preferences.setString(kPendingReferralSource, source);
-    }
-  }
-
-  Future<void> syncPendingReferralSource() async {
-    final source = _preferences.getString(kPendingReferralSource);
+  Future<void> sendReferralSource(String source) async {
     final token = _config.getToken();
-    if (source == null || token == null) {
+    if (token == null) {
       return;
     }
     try {
-      final update = await _withAccountsClient(
+      await _withAccountsClient(
         (client) => client.setSource(token: token, source: source),
       );
-      if (update == SourceUpdate.retryLater) {
-        return;
-      }
-    } on AccountsError catch (e, s) {
-      _logger.warning("Referral source was not accepted", e, s);
     } catch (e, s) {
       _logger.warning("Failed to send referral source", e, s);
-      return;
-    }
-    if (_preferences.getString(kPendingReferralSource) == source) {
-      await _preferences.remove(kPendingReferralSource);
     }
   }
 

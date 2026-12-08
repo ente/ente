@@ -2004,33 +2004,13 @@
   "guestView": "Guest view",
   "guestViewEnablePreSteps": "To enable guest view, please setup device passcode or screen lock in your system settings.",
   "happyBirthday": "Happy birthday! 🥳",
-  "hearUsWhereAppStore": "App store",
-  "@hearUsWhereAppStore": {
-    "description": "Answer to how the user heard about Ente: a store where apps are downloaded. Not a brand name"
-  },
-  "hearUsWhereFriend": "A friend",
-  "@hearUsWhereFriend": {
-    "description": "Answer to how the user heard about Ente: from a friend or someone they know"
-  },
   "hearUsWhereOptionalTitle": "How did you hear about Ente? (optional)",
   "@hearUsWhereOptionalTitle": {
     "description": "Title asking how user heard about Ente"
   },
-  "hearUsWhereOther": "Other",
-  "@hearUsWhereOther": {
-    "description": "Answer to how the user heard about Ente: none of the listed answers. Choosing it opens a text field"
-  },
   "hearUsWhereOtherHint": "Tell us where",
   "@hearUsWhereOtherHint": {
     "description": "Placeholder of the text field for typing where the user heard about Ente"
-  },
-  "hearUsWhereSearch": "Search",
-  "@hearUsWhereSearch": {
-    "description": "Answer to how the user heard about Ente: through a search engine or an AI assistant"
-  },
-  "hearUsWhereSocialMedia": "Social media",
-  "@hearUsWhereSocialMedia": {
-    "description": "Answer to how the user heard about Ente: on social media or a forum"
   },
   "hearUsWhereTitle": "How did you hear about Ente?",
   "help": "Help",
@@ -5284,6 +5264,10 @@
     }
   },
   "yourMap": "Your map",
+  "yourPhotosAreReady": "Your photos are ready",
+  "@yourPhotosAreReady": {
+    "description": "Title on the first-import screen once the device library has been processed"
+  },
   "yourPhotosLookUnique": "Your photos look unique",
   "yourPlanSupportsFamily": "Your plan already supports a family",
   "yourPlanWasSuccessfullyDowngraded": "Your plan was successfully downgraded",

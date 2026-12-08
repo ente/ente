@@ -1,7 +1,7 @@
 use flutter_rust_bridge::frb;
 
 pub mod types;
-pub use types::{AccountsClient, AccountsClientConfig, AccountsError, SourceChoice};
+pub use types::{AccountsClient, AccountsClientConfig, AccountsError};
 
 #[frb(sync)]
 pub fn create_accounts_client(
@@ -16,9 +16,4 @@ pub fn create_accounts_client(
             auth_token: None,
         },
     )?))
-}
-
-#[frb(sync)]
-pub fn source_choice_value(choice: SourceChoice) -> String {
-    choice.value().to_string()
 }

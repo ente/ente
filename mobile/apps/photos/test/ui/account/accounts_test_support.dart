@@ -47,17 +47,15 @@ class FakeAccountsClient extends Fake implements AccountsClient {
   final sources = <String>[];
   Completer<void>? pendingRequest;
   AccountsError? failure;
-  SourceUpdate sourceUpdate = SourceUpdate.saved;
   Object? sourceFailure;
 
   @override
-  Future<SourceUpdate> setSource({
+  Future<void> setSource({
     required String token,
     required String source,
   }) async {
     sources.add(source);
     if (sourceFailure != null) throw sourceFailure!;
-    return sourceUpdate;
   }
 
   @override
@@ -100,13 +98,4 @@ class _FakePhotosRustApi extends Fake implements EntePhotosRustApi {
   AccountsClient enteFrbLibAccountsCreateAccountsClient({
     required AccountsClientConfig config,
   }) => client;
-
-  @override
-  String enteFrbLibAccountsSourceChoiceValue({required SourceChoice choice}) =>
-      switch (choice) {
-        SourceChoice.friend => "A friend",
-        SourceChoice.socialMedia => "Social media",
-        SourceChoice.search => "Search",
-        SourceChoice.appStore => "App store",
-      };
 }
