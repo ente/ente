@@ -85,16 +85,26 @@ class _ReferralScreenState extends State<_ReferralScreen> {
   Future<void> _applyCode() async {
     final applied = await showApplyCodeSheet(context);
     if (applied != true || !mounted) return;
+    final Tuple2<ReferralView, UserDetails> data;
     try {
-      final data = await _refresh();
+      data = await _refresh();
+    } catch (_) {
       if (!mounted) return;
-      await routeToPage(
+      await showChoiceDialog(
         context,
-        CodeSuccessScreen(data.item1, data.item2.referralStorageCap),
+        title: context.strings.codeAppliedPageTitle,
+        body: context.strings.failedToFetchReferralDetails,
+        firstButtonLabel: context.strings.retry,
+        firstButtonOnTap: _refresh,
+        secondButtonLabel: context.strings.close,
       );
-    } catch (error) {
-      if (mounted) await showGenericErrorDialog(context: context, error: error);
+      return;
     }
+    if (!mounted) return;
+    await routeToPage(
+      context,
+      CodeSuccessScreen(data.item1, data.item2.referralStorageCap),
+    );
   }
 
   @override
