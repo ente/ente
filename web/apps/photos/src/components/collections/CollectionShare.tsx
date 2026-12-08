@@ -73,6 +73,7 @@ import { isSxArray } from "ente-base/components/utils/sx";
 import { RowCard } from "ente-base/components/v2/RowCard";
 import { useBaseContext } from "ente-base/context";
 import { deriveInteractiveKey } from "ente-base/crypto";
+import { isDevBuild } from "ente-base/env";
 import { isHTTPErrorWithStatus, isMuseumHTTPError } from "ente-base/http";
 import { formattedDateTime } from "ente-base/i18n-date";
 import log from "ente-base/log";
@@ -2302,6 +2303,7 @@ const ManagePublicCollect: React.FC<ManagePublicLinkSettingProps> = ({
     onUpdate,
 }) => {
     const { showMiniDialog } = useBaseContext();
+    const { isInternalUser } = useSettingsSnapshot();
 
     const handleCollectSetting = () => {
         void onUpdate({ enableCollect: !publicURL.enableCollect });
@@ -2312,7 +2314,9 @@ const ManagePublicCollect: React.FC<ManagePublicLinkSettingProps> = ({
     };
 
     const showApprovalSetting =
-        publicURL.enableCollect && publicURL.requireApproval !== undefined;
+        (isInternalUser || isDevBuild) &&
+        publicURL.enableCollect &&
+        publicURL.requireApproval !== undefined;
 
     const handleApprovalSetting = () => {
         if (publicURL.requireApproval) {
