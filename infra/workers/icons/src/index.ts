@@ -42,6 +42,7 @@ type FetchOutcome =
           cachePrivate: boolean;
       }
     | { kind: "not_found" }
+    | { kind: "unusable" }
     | { kind: "transient_error" }
     | { kind: "timeout" };
 
@@ -63,7 +64,10 @@ export async function handleRequest(
         });
     }
 
-    if (request.headers.has("Authorization")) {
+    if (
+        request.headers.has("Authorization") ||
+        request.headers.has("X-Auth-Token")
+    ) {
         return emptyResponse(400, { "Cache-Control": "no-store" });
     }
 
@@ -112,7 +116,8 @@ export async function handleRequest(
 
     if (googleOutcome.kind === "not_found") {
         const cacheControl =
-            fallbackOutcome.kind === "not_found"
+            fallbackOutcome.kind === "not_found" ||
+            fallbackOutcome.kind === "unusable"
                 ? "public, max-age=3600, s-maxage=3600"
                 : "no-store";
         return emptyResponse(404, { "Cache-Control": cacheControl });
@@ -294,7 +299,7 @@ async function fetchIcon(
                 ? safeParseUrl(location, currentUrl)
                 : null;
             const validated = nextUrl ? isAllowedRedirect(nextUrl.href) : null;
-            if (!validated) return { kind: "transient_error" };
+            if (!validated) return { kind: "unusable" };
 
             currentUrl = validated.href;
             continue;
@@ -304,6 +309,10 @@ async function fetchIcon(
             if (response.status === 404 || response.status === 410) {
                 await cancelBody(response);
                 return { kind: "not_found" };
+            }
+            if (response.status === 403) {
+                await cancelBody(response);
+                return { kind: "unusable" };
             }
             if (response.status !== 200) {
                 await cancelBody(response);
@@ -319,7 +328,7 @@ async function fetchIcon(
             if (body.kind !== "ok") return { kind: "transient_error" };
 
             const contentType = sniffImageMime(body.bytes);
-            if (!contentType) return { kind: "transient_error" };
+            if (!contentType) return { kind: "unusable" };
 
             return {
                 kind: "found",

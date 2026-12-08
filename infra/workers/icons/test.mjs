@@ -55,7 +55,7 @@ test("rejects unsupported HTTP methods before rate limiting or fetch", async (t)
     assert.equal(fetchMock.mock.callCount(), 0);
 });
 
-test("rejects requests with Authorization header before rate limiting or fetch", async (t) => {
+test("rejects requests with auth headers before rate limiting or fetch", async (t) => {
     let limited = false;
     const env = makeEnv(async () => {
         limited = true;
@@ -65,16 +65,20 @@ test("rejects requests with Authorization header before rate limiting or fetch",
         assert.fail("Unexpected fetch"),
     );
 
-    const res = await worker.fetch(
-        new Request("https://icons.ente.com/v1/github.com", {
-            headers: { Authorization: "Bearer secret" },
-        }),
-        env,
-    );
+    for (const headers of [
+        { Authorization: "Bearer secret" },
+        { "X-Auth-Token": "secret" },
+    ]) {
+        const res = await worker.fetch(
+            new Request("https://icons.ente.com/v1/github.com", { headers }),
+            env,
+        );
 
-    assert.equal(res.status, 400);
-    assert.equal(res.headers.get("Cache-Control"), "no-store");
-    assertSecurityHeaders(res);
+        assert.equal(res.status, 400);
+        assert.equal(res.headers.get("Cache-Control"), "no-store");
+        assertSecurityHeaders(res);
+    }
+
     assert.equal(limited, false);
     assert.equal(fetchMock.mock.callCount(), 0);
 });
@@ -304,7 +308,10 @@ test("ignores Google 404 globe PNG and restricts fallback redirects to same host
             makeEnv(),
         );
         assert.equal(blockedRes.status, 404);
-        assert.equal(blockedRes.headers.get("Cache-Control"), "no-store");
+        assert.equal(
+            blockedRes.headers.get("Cache-Control"),
+            "public, max-age=3600, s-maxage=3600",
+        );
         assert.equal(seen.includes(blockedTarget), false);
         t.mock.restoreAll();
     }
@@ -406,31 +413,51 @@ test("respects upstream Cache-Control private and no-store", async (t) => {
 test("applies failure status and cacheability matrix", async (t) => {
     for (const c of [
         {
-            google: 404,
-            fallback: 404,
+            google: () => new Response(null, { status: 404 }),
+            fallback: () => new Response(null, { status: 404 }),
             expectedStatus: 404,
             expectedCache: "public, max-age=3600, s-maxage=3600",
         },
         {
-            google: 404,
-            fallback: 503,
+            google: () => new Response(null, { status: 404 }),
+            fallback: () => new Response(null, { status: 403 }),
+            expectedStatus: 404,
+            expectedCache: "public, max-age=3600, s-maxage=3600",
+        },
+        {
+            google: () => new Response(null, { status: 404 }),
+            fallback: () =>
+                new Response("<html>SPA</html>", {
+                    status: 200,
+                    headers: { "Content-Type": "text/html" },
+                }),
+            expectedStatus: 404,
+            expectedCache: "public, max-age=3600, s-maxage=3600",
+        },
+        {
+            google: () => new Response(null, { status: 404 }),
+            fallback: () => new Response(null, { status: 503 }),
             expectedStatus: 404,
             expectedCache: "no-store",
         },
         {
-            google: 503,
-            fallback: 404,
+            google: () => new Response(null, { status: 503 }),
+            fallback: () => new Response(null, { status: 404 }),
+            expectedStatus: 502,
+            expectedCache: "no-store",
+        },
+        {
+            google: () => new Response(null, { status: 403 }),
+            fallback: () => new Response(null, { status: 404 }),
             expectedStatus: 502,
             expectedCache: "no-store",
         },
     ]) {
         t.mock.method(globalThis, "fetch", async (input) => {
             const url = typeof input === "string" ? input : input.url;
-            return new Response(null, {
-                status: url.startsWith("https://www.google.com/s2/favicons")
-                    ? c.google
-                    : c.fallback,
-            });
+            return url.startsWith("https://www.google.com/s2/favicons")
+                ? c.google()
+                : c.fallback();
         });
 
         const res = await worker.fetch(
