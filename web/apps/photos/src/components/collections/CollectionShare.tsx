@@ -2301,12 +2301,32 @@ const ManagePublicCollect: React.FC<ManagePublicLinkSettingProps> = ({
     publicURL,
     onUpdate,
 }) => {
+    const { showMiniDialog } = useBaseContext();
+
     const handleCollectSetting = () => {
         void onUpdate({ enableCollect: !publicURL.enableCollect });
     };
 
     const handleCommentSetting = () => {
         void onUpdate({ enableComment: !publicURL.enableComment });
+    };
+
+    const showApprovalSetting =
+        publicURL.enableCollect && publicURL.requireApproval !== undefined;
+
+    const handleApprovalSetting = () => {
+        if (publicURL.requireApproval) {
+            showMiniDialog({
+                title: t("turn_off_approval_title"),
+                message: t("turn_off_approval_message"),
+                continue: {
+                    text: t("turn_off_approval"),
+                    action: () => onUpdate({ requireApproval: false }),
+                },
+            });
+        } else {
+            void onUpdate({ requireApproval: true });
+        }
     };
 
     if (variant == "inline") {
@@ -2318,6 +2338,16 @@ const ManagePublicCollect: React.FC<ManagePublicLinkSettingProps> = ({
                     checked={publicURL.enableCollect}
                     onClick={handleCollectSetting}
                 />
+                {showApprovalSetting && (
+                    <RowCard
+                        title={t("require_approval")}
+                        subtitle={t("require_approval_description")}
+                        toggle={{
+                            checked: !!publicURL.requireApproval,
+                            onChange: handleApprovalSetting,
+                        }}
+                    />
+                )}
                 <PublicLinkSwitch
                     variant={variant}
                     label={t("enable_comments")}
@@ -2336,6 +2366,16 @@ const ManagePublicCollect: React.FC<ManagePublicLinkSettingProps> = ({
                     checked={publicURL.enableCollect}
                     onClick={handleCollectSetting}
                 />
+                {showApprovalSetting && (
+                    <>
+                        <RowButtonDivider />
+                        <RowSwitch
+                            label={t("require_approval")}
+                            checked={!!publicURL.requireApproval}
+                            onClick={handleApprovalSetting}
+                        />
+                    </>
+                )}
                 <RowButtonDivider />
                 <RowSwitch
                     label={t("enable_comments")}
