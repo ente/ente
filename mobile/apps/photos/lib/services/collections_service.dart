@@ -156,6 +156,7 @@ class CollectionsService {
     watch.log("remote fetch collections ${fetchedCollections.length}");
 
     if (fetchedCollections.isEmpty) {
+      await _encryptPlainNames();
       await _ensureUncategorizedCollectionExists();
       return;
     }
@@ -216,7 +217,66 @@ class CollectionsService {
       );
     }
 
+    await _encryptPlainNames();
     await _ensureUncategorizedCollectionExists();
+  }
+
+  Future<void> _encryptPlainNames() async {
+    final userID = _config.getUserID()!;
+    final owned = _collectionIDToCollections.values
+        .where((c) => c.isOwner(userID) && !c.isDeleted)
+        .toList();
+    final oldFolders = [
+      for (final folder in owned)
+        if (folder.attributes.encryptedPath != null &&
+            folder.attributes.pathDecryptionNonce != null &&
+            (folder.attributes.version ?? 0) < 1 &&
+            (folder.encryptedName ?? '').isEmpty)
+          OldFolderPath(
+            name: folder.name ?? '',
+            encryptedPath: folder.attributes.encryptedPath!,
+            pathDecryptionNonce: folder.attributes.pathDecryptionNonce!,
+          ),
+    ];
+    if (oldFolders.isEmpty ||
+        !RemoteSyncService.instance.isFirstRemoteSyncDone()) {
+      return;
+    }
+    try {
+      for (final collection in [
+        ...owned.where((c) => c.attributes.encryptedPath == null),
+        ...owned.where((c) => c.attributes.encryptedPath != null),
+      ]) {
+        if ((collection.encryptedName ?? '').isNotEmpty) {
+          continue;
+        }
+        final files = await _filesDB.getAllFilesCollection(collection.id);
+        final name = await encryptPlainAlbumName(
+          session: authenticatedSession(),
+          collectionKey: getCollectionKey(collection.id),
+          name: collection.name,
+          encryptedName: collection.encryptedName,
+          oldFolders: oldFolders,
+          fileKeys: [
+            for (final file in files)
+              if (file.isUploaded)
+                LockedFileKey(
+                  encryptedKey: file.encryptedKey!,
+                  keyDecryptionNonce: file.keyDecryptionNonce!,
+                ),
+          ],
+        );
+        if (name != null) {
+          await collectionsGateway.renameCollection(
+            collectionID: collection.id,
+            encryptedName: name.encryptedName,
+            nameDecryptionNonce: name.nameDecryptionNonce,
+          );
+        }
+      }
+    } catch (e, s) {
+      _logger.warning("Failed to encrypt plain names", e, s);
+    }
   }
 
   void clearCache() {

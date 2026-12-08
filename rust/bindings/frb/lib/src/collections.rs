@@ -1,5 +1,5 @@
 use ente_collections::ShareableCollection;
-use ente_core::{crypto::Key, pq};
+use ente_core::{b64, crypto::Key, pq};
 use flutter_rust_bridge::frb;
 
 use crate::session::Session;
@@ -103,6 +103,64 @@ pub fn ensure_collection_key_shareable(
             name_decryption_nonce: name_decryption_nonce.as_deref(),
         },
     )?)
+}
+
+#[frb(non_opaque)]
+pub struct EncryptedName {
+    pub encrypted_name: String,
+    pub name_decryption_nonce: String,
+}
+
+#[frb(non_opaque)]
+pub struct OldFolderPath {
+    pub name: String,
+    pub encrypted_path: String,
+    pub path_decryption_nonce: String,
+}
+
+#[frb(non_opaque)]
+pub struct LockedFileKey {
+    pub encrypted_key: String,
+    pub key_decryption_nonce: String,
+}
+
+pub fn encrypt_plain_album_name(
+    session: &Session,
+    collection_key: Vec<u8>,
+    name: Option<String>,
+    encrypted_name: Option<String>,
+    old_folders: Vec<OldFolderPath>,
+    file_keys: Vec<LockedFileKey>,
+) -> Result<Option<EncryptedName>, CollectionsError> {
+    let old_folders: Vec<_> = old_folders
+        .iter()
+        .map(|folder| ente_collections::OldFolderPath {
+            name: &folder.name,
+            encrypted_path: &folder.encrypted_path,
+            path_decryption_nonce: &folder.path_decryption_nonce,
+        })
+        .collect();
+    let file_keys: Vec<_> = file_keys
+        .iter()
+        .map(|file| ente_collections::LockedFileKey {
+            encrypted_key: &file.encrypted_key,
+            key_decryption_nonce: &file.key_decryption_nonce,
+        })
+        .collect();
+    Ok(ente_collections::encrypt_plain_album_name(
+        session.as_ref(),
+        ente_collections::PlainNamedAlbum {
+            key: &key(&collection_key)?,
+            name: name.as_deref(),
+            encrypted_name: encrypted_name.as_deref(),
+            old_folders: &old_folders,
+            file_keys: &file_keys,
+        },
+    )
+    .map(|name| EncryptedName {
+        encrypted_name: b64::encode(&name.encrypted_data),
+        name_decryption_nonce: b64::encode(name.nonce.as_bytes()),
+    }))
 }
 
 #[frb(non_opaque)]

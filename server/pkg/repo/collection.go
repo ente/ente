@@ -1344,6 +1344,7 @@ func (repo *CollectionRepository) Rename(collectionID int64, encryptedName strin
 	_, err := repo.DB.Exec(`UPDATE collections 
 				SET encrypted_name = $1,
 					name_decryption_nonce=$2,
+					name = NULL,
 					updation_time=$3
 				WHERE collection_id = $4`,
 		encryptedName, nameDecryptionNonce, updationTime, collectionID)
