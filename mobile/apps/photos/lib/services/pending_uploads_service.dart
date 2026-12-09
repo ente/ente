@@ -116,15 +116,18 @@ class PendingUploadsService {
     return result;
   }
 
-  Future<void> submit(int collectionID, String action, List<int> ids) async {
+  Stream<List<int>> submit(
+    int collectionID,
+    String action,
+    List<int> ids,
+  ) async* {
     for (var start = 0; start < ids.length; start += _submitBatchSize) {
+      final batch = ids.skip(start).take(_submitBatchSize).toList();
       await _dio.post(
         '/collections/pending-files/$action',
-        data: {
-          'collectionID': collectionID,
-          'fileIDs': ids.skip(start).take(_submitBatchSize).toList(),
-        },
+        data: {'collectionID': collectionID, 'fileIDs': batch},
       );
+      yield batch;
     }
   }
 }

@@ -96,7 +96,6 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
     if (_loading || _submitting) return;
     setState(() {
       _cardStartID = id;
-      _result = (0, 0);
       _view = _undecided.isNotEmpty ? _View.cards : _View.choices;
     });
   }
@@ -116,7 +115,10 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       return;
     }
     if (_queue.choices.isEmpty) {
-      setState(() => _view = _View.grid);
+      setState(() {
+        _result = (0, 0);
+        _view = _View.grid;
+      });
     } else {
       unawaited(_finish());
     }
@@ -171,6 +173,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
     if (!review) {
       setState(() {
         _queue.retain(const []);
+        _result = (0, 0);
         _view = _View.grid;
       });
     } else if (hasRejections) {
@@ -199,17 +202,22 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       await dialog?.show();
       for (final MapEntry(key: choice, value: ids) in choices.entries) {
         if (ids.isEmpty) continue;
-        await _service.submit(widget.collection.id, choice.name, ids);
-        final sent = ids.toSet();
-        _queue.remove(sent);
-        _selected.removeAll(sent);
-        _files.removeWhere(
-          (upload) => sent.contains(upload.file.uploadedFileID),
-        );
-        _result = (
-          _result.$1 + (choice == ReviewChoice.approve ? sent.length : 0),
-          _result.$2 + (choice == ReviewChoice.reject ? sent.length : 0),
-        );
+        await for (final batch in _service.submit(
+          widget.collection.id,
+          choice.name,
+          ids,
+        )) {
+          final sent = batch.toSet();
+          _queue.remove(sent);
+          _selected.removeAll(sent);
+          _files.removeWhere(
+            (upload) => sent.contains(upload.file.uploadedFileID),
+          );
+          _result = (
+            _result.$1 + (choice == ReviewChoice.approve ? sent.length : 0),
+            _result.$2 + (choice == ReviewChoice.reject ? sent.length : 0),
+          );
+        }
       }
     } catch (error, stack) {
       _logger.warning('Failed to submit review', error, stack);
@@ -226,6 +234,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       }
     }
     if (_result == previousResult) return;
+    if (failure == null && automatic) _result = (0, 0);
     try {
       await RemoteSyncService.instance.syncCollection(widget.collection.id);
     } catch (error, stack) {
@@ -242,7 +251,6 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       rejectCount: approve ? 0 : ids.length,
     );
     if (ok != true || !mounted) return;
-    _result = (0, 0);
     await _send({choice: ids});
   }
 
@@ -813,7 +821,10 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
             ].join('. '),
             button: remaining ? l10n.continueReview : l10n.backToAlbum,
             onTap: remaining
-                ? () => setState(() => _view = _View.grid)
+                ? () => setState(() {
+                    _result = (0, 0);
+                    _view = _View.grid;
+                  })
                 : () => Navigator.of(context).pop(),
           ),
         ),
