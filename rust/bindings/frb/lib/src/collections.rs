@@ -106,61 +106,53 @@ pub fn ensure_collection_key_shareable(
 }
 
 #[frb(non_opaque)]
+pub struct PlainNamedCollection {
+    pub collection_id: i64,
+    pub collection_key: Vec<u8>,
+    pub is_favorites: bool,
+    pub name: Option<String>,
+    pub encrypted_path: Option<String>,
+    pub path_decryption_nonce: Option<String>,
+}
+
+#[frb(non_opaque)]
 pub struct EncryptedName {
+    pub collection_id: i64,
     pub encrypted_name: String,
     pub name_decryption_nonce: String,
 }
 
-#[frb(non_opaque)]
-pub struct OldFolderPath {
-    pub name: String,
-    pub encrypted_path: String,
-    pub path_decryption_nonce: String,
-}
-
-#[frb(non_opaque)]
-pub struct LockedFileKey {
-    pub encrypted_key: String,
-    pub key_decryption_nonce: String,
-}
-
-pub fn encrypt_plain_album_name(
+#[frb(sync)]
+pub fn encrypt_old_names(
     session: &Session,
-    collection_key: Vec<u8>,
-    name: Option<String>,
-    encrypted_name: Option<String>,
-    old_folders: Vec<OldFolderPath>,
-    file_keys: Vec<LockedFileKey>,
-) -> Result<Option<EncryptedName>, CollectionsError> {
-    let old_folders: Vec<_> = old_folders
+    collections: Vec<PlainNamedCollection>,
+) -> Result<Vec<EncryptedName>, CollectionsError> {
+    let keys = collections
         .iter()
-        .map(|folder| ente_collections::OldFolderPath {
-            name: &folder.name,
-            encrypted_path: &folder.encrypted_path,
-            path_decryption_nonce: &folder.path_decryption_nonce,
+        .map(|collection| key(&collection.collection_key))
+        .collect::<Result<Vec<_>, _>>()?;
+    let collections: Vec<_> = collections
+        .iter()
+        .zip(&keys)
+        .map(|(collection, key)| ente_collections::PlainNamedCollection {
+            id: collection.collection_id,
+            key,
+            is_favorites: collection.is_favorites,
+            name: collection.name.as_deref(),
+            encrypted_path: collection.encrypted_path.as_deref(),
+            path_decryption_nonce: collection.path_decryption_nonce.as_deref(),
         })
         .collect();
-    let file_keys: Vec<_> = file_keys
-        .iter()
-        .map(|file| ente_collections::LockedFileKey {
-            encrypted_key: &file.encrypted_key,
-            key_decryption_nonce: &file.key_decryption_nonce,
-        })
-        .collect();
-    Ok(ente_collections::encrypt_plain_album_name(
-        session.as_ref(),
-        ente_collections::PlainNamedAlbum {
-            key: &key(&collection_key)?,
-            name: name.as_deref(),
-            encrypted_name: encrypted_name.as_deref(),
-            old_folders: &old_folders,
-            file_keys: &file_keys,
-        },
+    Ok(
+        ente_collections::encrypt_old_names(session.as_ref(), &collections)
+            .into_iter()
+            .map(|(collection_id, name)| EncryptedName {
+                collection_id,
+                encrypted_name: b64::encode(&name.encrypted_data),
+                name_decryption_nonce: b64::encode(name.nonce.as_bytes()),
+            })
+            .collect(),
     )
-    .map(|name| EncryptedName {
-        encrypted_name: b64::encode(&name.encrypted_data),
-        name_decryption_nonce: b64::encode(name.nonce.as_bytes()),
-    }))
 }
 
 #[frb(non_opaque)]

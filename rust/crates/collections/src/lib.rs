@@ -127,50 +127,42 @@ fn is_account_key(session: &Session, key: &Key) -> bool {
 }
 
 #[derive(Clone, Copy)]
-pub struct OldFolderPath<'a> {
-    pub name: &'a str,
-    pub encrypted_path: &'a str,
-    pub path_decryption_nonce: &'a str,
-}
-
-#[derive(Clone, Copy)]
-pub struct LockedFileKey<'a> {
-    pub encrypted_key: &'a str,
-    pub key_decryption_nonce: &'a str,
-}
-
-#[derive(Clone, Copy)]
-pub struct PlainNamedAlbum<'a> {
+pub struct PlainNamedCollection<'a> {
+    pub id: i64,
     pub key: &'a Key,
+    pub is_favorites: bool,
     pub name: Option<&'a str>,
-    pub encrypted_name: Option<&'a str>,
-    pub old_folders: &'a [OldFolderPath<'a>],
-    pub file_keys: &'a [LockedFileKey<'a>],
+    pub encrypted_path: Option<&'a str>,
+    pub path_decryption_nonce: Option<&'a str>,
 }
 
-pub fn encrypt_plain_album_name(
+pub fn encrypt_old_names(
     session: &Session,
-    album: PlainNamedAlbum<'_>,
-) -> Option<secretbox::EncryptedBox> {
-    if present(album.encrypted_name).is_some() || is_account_key(session, album.key) {
-        return None;
-    }
-    let name = present(album.name)?;
-    let account_is_old = album.old_folders.iter().any(|folder| {
-        open_locked(
-            folder.encrypted_path,
-            folder.path_decryption_nonce,
-            &session.master_key,
-        )
-        .is_ok_and(|path| path == folder.name.as_bytes())
-    });
-    let key_opens_every_photo = account_is_old
-        && !album.file_keys.is_empty()
-        && album.file_keys.iter().all(|file| {
-            open_locked(file.encrypted_key, file.key_decryption_nonce, album.key)
-                .is_ok_and(|key| Key::try_from_slice(&key).is_ok())
-        });
-    key_opens_every_photo.then(|| secretbox::encrypt(name.as_bytes(), album.key))
+    collections: &[PlainNamedCollection<'_>],
+) -> Vec<(i64, secretbox::EncryptedBox)> {
+    let own_key = |c: &&PlainNamedCollection<'_>| !is_account_key(session, c.key);
+    let folders: Vec<_> = collections
+        .iter()
+        .filter(own_key)
+        .filter_map(|folder| {
+            let path = open_locked(
+                folder.encrypted_path?,
+                folder.path_decryption_nonce?,
+                &session.master_key,
+            )
+            .ok()?;
+            (path == present(folder.name)?.as_bytes())
+                .then(|| (folder.id, secretbox::encrypt(&path, folder.key)))
+        })
+        .collect();
+    let account_is_old = !folders.is_empty();
+    collections
+        .iter()
+        .filter(own_key)
+        .filter(|c| c.is_favorites && account_is_old)
+        .map(|c| (c.id, secretbox::encrypt(b"Favorites", c.key)))
+        .chain(folders)
+        .collect()
 }
 
 pub fn seal_collection_key(
@@ -388,66 +380,60 @@ mod tests {
     }
 
     #[test]
-    fn encrypts_a_plain_name_only_in_an_old_account_under_the_key_of_the_photos() {
-        type Locked = (String, String);
-        let session = session(None);
-        let key = Key::generate();
-        let path = encrypted_name(b"Camera", &session.master_key);
-        let camera = [("Camera", &path)];
-        let photo = |key: &Key| encrypted_name(Key::generate().as_bytes(), key);
-        let photos = [photo(&key), photo(&key)];
-        let named = |key, name, encrypted_name, folders: &[(&str, &Locked)], photos: &[Locked]| {
-            let old_folders: Vec<_> = folders
-                .iter()
-                .map(|(name, path)| OldFolderPath {
-                    name,
-                    encrypted_path: &path.0,
-                    path_decryption_nonce: &path.1,
-                })
-                .collect();
-            let file_keys: Vec<_> = photos
-                .iter()
-                .map(|photo| LockedFileKey {
-                    encrypted_key: &photo.0,
-                    key_decryption_nonce: &photo.1,
-                })
-                .collect();
-            encrypt_plain_album_name(
-                &session,
-                PlainNamedAlbum {
-                    key,
-                    name,
-                    encrypted_name,
-                    old_folders: &old_folders,
-                    file_keys: &file_keys,
-                },
-            )
-        };
-
-        let name = named(&key, Some("Trip"), None, &camera, &photos).unwrap();
-        assert_eq!(name.decrypt(&key).unwrap(), b"Trip");
-
-        assert!(named(&key, Some("Trip"), Some(&path.0), &camera, &photos).is_none());
-        assert!(named(&key, None, None, &camera, &photos).is_none());
-        assert!(named(&key, Some(""), None, &camera, &photos).is_none());
-
-        assert!(named(&key, Some("Trip"), None, &[], &photos).is_none());
-        assert!(named(&key, Some("Trip"), None, &[("Other", &path)], &photos).is_none());
-        let own_path = encrypted_name(b"Camera", &key);
-        assert!(named(&key, Some("Trip"), None, &[("Camera", &own_path)], &photos).is_none());
-
-        assert!(named(&key, Some("Trip"), None, &camera, &[]).is_none());
-        for other in [photo(&Key::generate()), encrypted_name(b"not a key", &key)] {
-            let photos = [photo(&key), other];
-            assert!(named(&key, Some("Trip"), None, &camera, &photos).is_none());
+    fn names_old_folders_by_their_path_and_favorites_by_the_fixed_word() {
+        fn parts(locked: &(String, String)) -> (Option<&str>, Option<&str>) {
+            (Some(&locked.0), Some(&locked.1))
         }
+        let session = session(None);
+        let [key, favorites] = [(); 2].map(|()| Key::generate());
+        let names = |key, favorites, name, path: (_, _)| {
+            let plain = |id, key, is_favorites| PlainNamedCollection {
+                id,
+                key,
+                is_favorites,
+                name: Some("Not this"),
+                encrypted_path: None,
+                path_decryption_nonce: None,
+            };
+            let folder = PlainNamedCollection {
+                name,
+                encrypted_path: path.0,
+                path_decryption_nonce: path.1,
+                ..plain(1, key, false)
+            };
+            let collections = [
+                folder,
+                plain(3, favorites, false),
+                plain(2, favorites, true),
+            ];
+            encrypt_old_names(&session, &collections)
+                .into_iter()
+                .map(|(id, name)| {
+                    let key = collections.iter().find(|c| c.id == id).unwrap().key;
+                    (id, String::from_utf8(name.decrypt(key).unwrap()).unwrap())
+                })
+                .collect::<Vec<_>>()
+        };
+        let locked = encrypted_name(b"Camera", &session.master_key);
+        let path = parts(&locked);
+        let camera = |key, favorites| names(key, favorites, Some("Camera"), path);
+        let both = [(2, "Favorites".to_owned()), (1, "Camera".to_owned())];
+        assert_eq!(camera(&key, &favorites), both);
 
-        for account_key in [
-            &session.recovery_key,
-            &Key::from_bytes(*session.secret_key.as_bytes()),
-        ] {
-            let photos = [photo(account_key)];
-            assert!(named(account_key, Some("Trip"), None, &camera, &photos).is_none());
+        let refused = |name, path| names(&key, &favorites, name, path).is_empty();
+        let no_text = encrypted_name(b"", &session.master_key);
+        let own_key = encrypted_name(b"Camera", &key);
+        assert!(refused(Some("Other"), path));
+        assert!(refused(None, path));
+        assert!(refused(Some(""), parts(&no_text)));
+        assert!(refused(Some("Camera"), (None, path.1)));
+        assert!(refused(Some("Camera"), (path.0, None)));
+        assert!(refused(Some("Camera"), parts(&own_key)));
+
+        let secret_key = Key::from_bytes(*session.secret_key.as_bytes());
+        for account_key in [&session.master_key, &session.recovery_key, &secret_key] {
+            assert!(camera(account_key, &favorites).is_empty());
+            assert_eq!(camera(&key, account_key), both[1..]);
         }
     }
 

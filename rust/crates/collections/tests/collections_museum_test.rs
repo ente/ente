@@ -2,9 +2,8 @@
 
 use ente_accounts::pq::{own_verification_id, request_pq_key, verification_id};
 use ente_collections::{
-    Error, LockedFileKey, OldFolderPath, PlainNamedAlbum, ShareableCollection, client,
-    encrypt_plain_album_name, lock_collection_key, seal_collection_key,
-    seal_collection_key_for_self,
+    Error, PlainNamedCollection, ShareableCollection, client, encrypt_old_names,
+    lock_collection_key, seal_collection_key, seal_collection_key_for_self,
 };
 use ente_core::{
     Session, b64,
@@ -22,7 +21,7 @@ fn collections_and_files_diff_against_museum() -> TestResult {
         tokio::runtime::Runtime::new()?.block_on(async move {
             collections_diff_and_files_diff(museum).await?;
             sealing_refuses_forged_and_nameless_albums(museum).await?;
-            plain_names_get_encrypted_in_an_old_account(museum).await?;
+            old_folders_and_favorites_get_encrypted_names(museum).await?;
             shares_carry_classical_and_pq_copies(museum).await?;
             new_albums_get_a_kek_copy(museum).await?;
             pending_files_review(museum).await?;
@@ -313,124 +312,114 @@ async fn sealing_refuses_forged_and_nameless_albums(museum: &Museum) -> TestResu
     Ok(())
 }
 
-async fn plain_names_get_encrypted_in_an_old_account(museum: &Museum) -> TestResult {
+async fn old_folders_and_favorites_get_encrypted_names(museum: &Museum) -> TestResult {
     let endpoint = museum.endpoint();
-    let owner = account_fixture::create_account(endpoint, "plain-names-owner").await?;
-    let newer = account_fixture::create_account(endpoint, "plain-names-newer").await?;
-    let session = owner.session(endpoint, "ente-collections-e2e")?;
+    let newer = account_fixture::create_account(endpoint, "old-names-newer").await?;
     let newer_session = newer.session(endpoint, "ente-collections-e2e")?;
-    let path = secretbox::encrypt(b"Camera", &session.master_key);
-    let path = json!({
-        "encryptedPath": b64::encode(&path.encrypted_data),
-        "pathDecryptionNonce": b64::encode(path.nonce.as_bytes()),
-    });
-    let mut ids = Vec::new();
-    for (session, name, kind, attributes) in [
-        (&session, "Camera", "folder", path),
-        (&session, "Trip", "album", json!({})),
-        (&session, "Favorites", "favorites", json!({})),
-        (&session, "Swapped", "album", json!({})),
-        (&newer_session, "Newer", "album", json!({})),
-    ] {
-        let (id, key) = photos_fixture::create_album(session, name).await?;
-        photos_fixture::upload_file(session, id, &key, PAYLOAD, "photo.jpg", None).await?;
-        museum.execute_sql(&format!(
-            "UPDATE collections SET type = '{kind}', name = '{name}', encrypted_name = NULL, name_decryption_nonce = NULL, attributes = '{attributes}' WHERE collection_id = {id}"
-        ))?;
-        ids.push(id);
+    for (name, kind) in [("Favorites", "favorites"), ("Newer", "album")] {
+        plain_named(museum, &newer_session, name, kind, false, true).await?;
     }
-    let [folder_id, album_id, favorites_id, swapped_id, newer_id] = ids[..] else {
-        unreachable!()
-    };
+    assert!(old_names(&newer_session).await?.is_empty());
 
-    assert!(
-        encrypted_plain_name(&newer_session, newer_id)
-            .await?
-            .is_none()
-    );
-    museum.execute_sql(&format!(
-        "UPDATE collections c SET encrypted_key = o.encrypted_key, key_decryption_nonce = o.key_decryption_nonce FROM collections o WHERE c.collection_id = {swapped_id} AND o.collection_id = {album_id}"
-    ))?;
-    assert!(encrypted_plain_name(&session, swapped_id).await?.is_none());
+    for (label, photos) in [("old-names-photos", true), ("old-names-empty", false)] {
+        let owner = account_fixture::create_account(endpoint, label).await?;
+        let session = owner.session(endpoint, "ente-collections-e2e")?;
+        let folder = plain_named(museum, &session, "Camera", "folder", true, photos).await?;
+        let favorites = plain_named(museum, &session, "Other", "favorites", false, photos).await?;
+        plain_named(museum, &session, "Trip", "album", false, photos).await?;
 
-    for (id, expected) in [
-        (album_id, "Trip"),
-        (favorites_id, "Favorites"),
-        (folder_id, "Camera"),
-    ] {
-        let name = encrypted_plain_name(&session, id)
-            .await?
-            .ok_or("the plain name was not encrypted")?;
-        session
-            .api
-            .post("/collections/rename")
-            .json(&json!({
-                "collectionID": id,
-                "encryptedName": b64::encode(&name.encrypted_data),
-                "nameDecryptionNonce": b64::encode(name.nonce.as_bytes()),
-            }))
-            .send()
-            .await?
-            .error_for_code()
-            .await?;
-        assert!(encrypted_plain_name(&session, id).await?.is_none());
+        let names = old_names(&session).await?;
+        let ids: Vec<_> = names.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids, [favorites, folder]);
+        for (id, name) in names {
+            session
+                .api
+                .post("/collections/rename")
+                .json(&json!({
+                    "collectionID": id,
+                    "encryptedName": b64::encode(&name.encrypted_data),
+                    "nameDecryptionNonce": b64::encode(name.nonce.as_bytes()),
+                }))
+                .send()
+                .await?
+                .error_for_code()
+                .await?;
+        }
+        assert!(old_names(&session).await?.is_empty());
 
-        let converted = collection(&session, id).await?;
-        let sealed = seal_collection_key(
-            &session,
-            shareable(&converted, &converted.open_key(&session)?),
-            &newer_session.recipient(),
-        )?;
-        share(&session, id, &newer.email, &sealed, "VIEWER").await?;
-        let shared = collection(&newer_session, id).await?;
-        assert!(shared.name.as_deref().is_none_or(str::is_empty));
-        assert_eq!(
-            shared.open_name_bytes(&shared.open_key(&newer_session)?)?,
-            expected.as_bytes()
-        );
+        for (id, expected) in [(favorites, "Favorites"), (folder, "Camera")] {
+            let converted = collection(&session, id).await?;
+            let sealed = seal_collection_key(
+                &session,
+                shareable(&converted, &converted.open_key(&session)?),
+                &newer_session.recipient(),
+            )?;
+            share(&session, id, &newer.email, &sealed, "VIEWER").await?;
+            let shared = collection(&newer_session, id).await?;
+            assert!(shared.name.as_deref().is_none_or(str::is_empty));
+            assert_eq!(
+                shared.open_name_bytes(&shared.open_key(&newer_session)?)?,
+                expected.as_bytes()
+            );
+        }
     }
     Ok(())
 }
 
-async fn encrypted_plain_name(
+async fn plain_named(
+    museum: &Museum,
     session: &Session,
-    id: i64,
-) -> TestResult<Option<secretbox::EncryptedBox>> {
+    name: &str,
+    kind: &str,
+    has_path: bool,
+    has_photo: bool,
+) -> TestResult<i64> {
+    let (id, key) = photos_fixture::create_album(session, name).await?;
+    if has_photo {
+        photos_fixture::upload_file(session, id, &key, PAYLOAD, "photo.jpg", None).await?;
+    }
+    let attributes = if has_path {
+        let path = secretbox::encrypt(name.as_bytes(), &session.master_key);
+        json!({
+            "encryptedPath": b64::encode(&path.encrypted_data),
+            "pathDecryptionNonce": b64::encode(path.nonce.as_bytes()),
+        })
+    } else {
+        json!({})
+    };
+    museum.execute_sql(&format!(
+        "UPDATE collections SET type = '{kind}', name = '{name}', encrypted_name = NULL, name_decryption_nonce = NULL, attributes = '{attributes}' WHERE collection_id = {id}"
+    ))?;
+    Ok(id)
+}
+
+async fn old_names(session: &Session) -> TestResult<Vec<(i64, secretbox::EncryptedBox)>> {
     let collections = client::diff(session, 0).await?.collections;
-    let old_folders: Vec<_> = collections
+    let plain_named: Vec<_> = collections
         .iter()
+        .filter(|c| c.owner.id == session.user_id && !c.is_deleted())
         .filter(|c| c.encrypted_name.as_deref().is_none_or(str::is_empty))
-        .filter_map(|collection| {
-            let attributes = &collection.extra["attributes"];
-            Some(OldFolderPath {
-                name: collection.name.as_deref()?,
-                encrypted_path: attributes["encryptedPath"].as_str()?,
-                path_decryption_nonce: attributes["pathDecryptionNonce"].as_str()?,
-            })
+        .collect();
+    let keys = plain_named
+        .iter()
+        .map(|c| c.open_key(session))
+        .collect::<Result<Vec<_>, _>>()?;
+    let plain_named: Vec<_> = plain_named
+        .iter()
+        .zip(&keys)
+        .map(|(c, key)| {
+            let attributes = &c.extra["attributes"];
+            PlainNamedCollection {
+                id: c.id,
+                key,
+                is_favorites: c.kind == "favorites",
+                name: c.name.as_deref(),
+                encrypted_path: attributes["encryptedPath"].as_str(),
+                path_decryption_nonce: attributes["pathDecryptionNonce"].as_str(),
+            }
         })
         .collect();
-    let files = client::files_diff(session, id, 0).await?.files;
-    let file_keys: Vec<_> = files
-        .iter()
-        .map(|file| LockedFileKey {
-            encrypted_key: &file.encrypted_key,
-            key_decryption_nonce: &file.key_decryption_nonce,
-        })
-        .collect();
-    let album = collections
-        .iter()
-        .find(|c| c.id == id)
-        .ok_or("missing collection")?;
-    Ok(encrypt_plain_album_name(
-        session,
-        PlainNamedAlbum {
-            key: &album.open_key(session)?,
-            name: album.name.as_deref(),
-            encrypted_name: album.encrypted_name.as_deref(),
-            old_folders: &old_folders,
-            file_keys: &file_keys,
-        },
-    ))
+    Ok(encrypt_old_names(session, &plain_named))
 }
 
 fn shareable<'a>(collection: &'a client::Collection, key: &'a Key) -> ShareableCollection<'a> {

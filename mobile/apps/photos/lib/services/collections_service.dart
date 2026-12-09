@@ -156,7 +156,7 @@ class CollectionsService {
     watch.log("remote fetch collections ${fetchedCollections.length}");
 
     if (fetchedCollections.isEmpty) {
-      await _encryptPlainNames();
+      await _encryptOldNames();
       await _ensureUncategorizedCollectionExists();
       return;
     }
@@ -217,65 +217,53 @@ class CollectionsService {
       );
     }
 
-    await _encryptPlainNames();
+    await _encryptOldNames();
     await _ensureUncategorizedCollectionExists();
   }
 
-  Future<void> _encryptPlainNames() async {
+  Future<void> _encryptOldNames() async {
     final userID = _config.getUserID()!;
-    final owned = _collectionIDToCollections.values
-        .where((c) => c.isOwner(userID) && !c.isDeleted)
+    bool isOldFolder(Collection c) =>
+        c.attributes.encryptedPath != null &&
+        c.attributes.pathDecryptionNonce != null &&
+        (c.attributes.version ?? 0) < 1;
+    final candidates = _collectionIDToCollections.values
+        .where(
+          (c) =>
+              c.isOwner(userID) &&
+              !c.isDeleted &&
+              (c.encryptedName ?? '').isEmpty &&
+              (isOldFolder(c) || c.type == CollectionType.favorites),
+        )
         .toList();
-    final oldFolders = [
-      for (final folder in owned)
-        if (folder.attributes.encryptedPath != null &&
-            folder.attributes.pathDecryptionNonce != null &&
-            (folder.attributes.version ?? 0) < 1 &&
-            (folder.encryptedName ?? '').isEmpty)
-          OldFolderPath(
-            name: folder.name ?? '',
-            encryptedPath: folder.attributes.encryptedPath!,
-            pathDecryptionNonce: folder.attributes.pathDecryptionNonce!,
-          ),
-    ];
-    if (oldFolders.isEmpty ||
+    if (!candidates.any(isOldFolder) ||
         !RemoteSyncService.instance.isFirstRemoteSyncDone()) {
       return;
     }
     try {
-      for (final collection in [
-        ...owned.where((c) => c.attributes.encryptedPath == null),
-        ...owned.where((c) => c.attributes.encryptedPath != null),
-      ]) {
-        if ((collection.encryptedName ?? '').isNotEmpty) {
-          continue;
-        }
-        final files = await _filesDB.getAllFilesCollection(collection.id);
-        final name = await encryptPlainAlbumName(
-          session: authenticatedSession(),
-          collectionKey: getCollectionKey(collection.id),
-          name: collection.name,
-          encryptedName: collection.encryptedName,
-          oldFolders: oldFolders,
-          fileKeys: [
-            for (final file in files)
-              if (file.isUploaded)
-                LockedFileKey(
-                  encryptedKey: file.encryptedKey!,
-                  keyDecryptionNonce: file.keyDecryptionNonce!,
-                ),
-          ],
+      final names = encryptOldNames(
+        session: authenticatedSession(),
+        collections: [
+          for (final c in candidates)
+            PlainNamedCollection(
+              collectionId: c.id,
+              collectionKey: getCollectionKey(c.id),
+              isFavorites: c.type == CollectionType.favorites,
+              name: c.name,
+              encryptedPath: c.attributes.encryptedPath,
+              pathDecryptionNonce: c.attributes.pathDecryptionNonce,
+            ),
+        ],
+      );
+      for (final name in names) {
+        await collectionsGateway.renameCollection(
+          collectionID: name.collectionId,
+          encryptedName: name.encryptedName,
+          nameDecryptionNonce: name.nameDecryptionNonce,
         );
-        if (name != null) {
-          await collectionsGateway.renameCollection(
-            collectionID: collection.id,
-            encryptedName: name.encryptedName,
-            nameDecryptionNonce: name.nameDecryptionNonce,
-          );
-        }
       }
     } catch (e, s) {
-      _logger.warning("Failed to encrypt plain names", e, s);
+      _logger.warning("Failed to encrypt old names", e, s);
     }
   }
 
