@@ -9,15 +9,6 @@ import {
     pendingCollectionFiles,
     reviewPendingCollectionFiles,
 } from "ente-photos-wasm";
-import { z } from "zod";
-
-const PendingFile = z.object({
-    file: RemoteEnteFile,
-    key: z.string(),
-    metadata: z.unknown(),
-    magicMetadata: z.unknown(),
-    pubMagicMetadata: z.unknown(),
-});
 
 export const pendingUploads = async (
     collectionID: number,
@@ -30,9 +21,14 @@ export const pendingUploads = async (
     );
     if (unreadableFileIDs.length)
         log.warn("Skipping unreadable pending uploads", unreadableFileIDs);
-    return files.flatMap((item) => {
+    return files.flatMap(({ file, ...decrypted }) => {
         try {
-            return [enteFileFromDecryptedRemoteFile(PendingFile.parse(item))];
+            return [
+                enteFileFromDecryptedRemoteFile({
+                    file: RemoteEnteFile.parse(file),
+                    ...decrypted,
+                }),
+            ];
         } catch (e) {
             log.error("Skipping unreadable pending upload", e);
             return [];

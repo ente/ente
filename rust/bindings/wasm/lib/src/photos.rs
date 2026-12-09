@@ -214,47 +214,50 @@ pub async fn execute_duplicate_removal(
         .map_err(Into::into)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
-struct PendingFile<'a> {
-    file: &'a files::RemoteFile,
+struct PendingFile {
+    #[tsify(type = "unknown")]
+    file: files::RemoteFile,
     key: String,
-    metadata: &'a serde_json::Value,
-    magic_metadata: Option<&'a serde_json::Value>,
-    pub_magic_metadata: Option<&'a serde_json::Value>,
+    #[tsify(type = "unknown")]
+    metadata: serde_json::Value,
+    #[tsify(type = "unknown")]
+    magic_metadata: Option<serde_json::Value>,
+    #[tsify(type = "unknown")]
+    pub_magic_metadata: Option<serde_json::Value>,
 }
 
-#[derive(Serialize)]
-struct PendingFiles<'a> {
-    files: Vec<PendingFile<'a>>,
+#[derive(Serialize, Tsify)]
+#[tsify(missing_as_null, hashmap_as_object)]
+pub struct PendingFiles {
+    files: Vec<PendingFile>,
     #[serde(rename = "unreadableFileIDs")]
-    unreadable_file_ids: &'a [i64],
+    unreadable_file_ids: Vec<i64>,
 }
 
-#[wasm_bindgen(
-    js_name = photosPendingFiles,
-    unchecked_return_type = "{ files: unknown[]; unreadableFileIDs: number[] }"
-)]
+#[wasm_bindgen(js_name = photosPendingFiles)]
 pub async fn pending_files(
     session: &Session,
     collection_id: i64,
     collection_key: &str,
-) -> Result<JsValue, Error> {
+) -> Result<<PendingFiles as Tsify>::JsType, Error> {
     let collection_key = Key::try_from_slice(&b64::decode(collection_key)?)?;
     let pending = files::pending(session.inner(), collection_id, &collection_key).await?;
-    let record = PendingFiles {
+    PendingFiles {
         files: pending
             .files
-            .iter()
+            .into_iter()
             .map(|file| PendingFile {
-                file: &file.remote,
+                file: file.remote,
                 key: b64::encode(file.key.as_bytes()),
-                metadata: &file.metadata,
-                magic_metadata: file.private_metadata.as_ref(),
-                pub_magic_metadata: file.public_metadata.as_ref(),
+                metadata: file.metadata,
+                magic_metadata: file.private_metadata,
+                pub_magic_metadata: file.public_metadata,
             })
             .collect(),
-        unreadable_file_ids: &pending.unreadable,
-    };
-    Ok(record.serialize(&swb::Serializer::json_compatible())?)
+        unreadable_file_ids: pending.unreadable,
+    }
+    .into_js()
+    .map_err(Into::into)
 }
