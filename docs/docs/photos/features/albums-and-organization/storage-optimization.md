@@ -68,6 +68,8 @@ For each photo, swipe right or tap the tick to **Keep** it, or swipe left or tap
 
 When you finish a month, review the items queued for deletion and tap **Free up space** to delete them. Nothing is deleted until you confirm.
 
+Photos you delete from Ente this way move to Ente Trash, where you can restore them within 30 days. See [How do I restore deleted photos?](/photos/faq/albums-and-organization#restore-photos).
+
 Review old photos is available when you are signed in.
 
 ## Manage device cache
