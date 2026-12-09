@@ -4,6 +4,12 @@ edition.workspace = true
 
 [features]
 default = ["vault"]
+icons = [
+    "dep:futures-util",
+    "dep:hex",
+    "dep:tokio",
+    "vault",
+]
 import = [
     "dep:aes",
     "dep:aes-gcm",
@@ -20,9 +26,6 @@ import = [
 ]
 museum = ["vault"]
 vault = [
-    "dep:futures-util",
-    "dep:hex",
-    "dep:tokio",
     "dep:url",
     "dep:urlencoding",
     "dep:uuid",
