@@ -1,0 +1,266 @@
+use std::collections::BTreeSet;
+
+use chrono::{Datelike, NaiveDate, Utc};
+use mockito::{Matcher, Server, ServerGuard};
+
+use super::{
+    discover::{
+        consent, fetch, library_file, matching_nothing, ml_directory, sealed, status, statuses,
+    },
+    files::{collection, page, remote_file_with_key},
+    similar::people_without_records,
+    *,
+};
+
+pub(super) fn today() -> NaiveDate {
+    Utc::now().date_naive()
+}
+
+pub(super) fn is_today(date: NaiveDate) -> bool {
+    today() == date
+}
+
+pub(super) fn taken_on(date: NaiveDate) -> i64 {
+    date.and_hms_opt(12, 0, 0)
+        .unwrap()
+        .and_utc()
+        .timestamp_micros()
+}
+
+pub(super) fn years_before(date: NaiveDate, years: i32) -> NaiveDate {
+    date.with_year(date.year() - years).unwrap()
+}
+
+pub(super) fn file_ids(memory: &Value) -> BTreeSet<i64> {
+    memory["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| file["id"].as_str().unwrap().parse().unwrap())
+        .collect()
+}
+
+fn photo(id: i64, collection_key: &Key, created: i64, archived: bool) -> Value {
+    let metadata = json!({"title": format!("{id}.jpg"), "fileType": 0, "creationTime": created});
+    let (mut file, _) = remote_file_with_key(
+        id,
+        collection_key,
+        &Key::generate(),
+        b"original",
+        &metadata,
+        &json!({}),
+    );
+    if !archived {
+        file.as_object_mut().unwrap().remove("magicMetadata");
+    }
+    file
+}
+
+#[test]
+fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let trips_key = Key::generate();
+    let junk_key = Key::generate();
+    let hidden_key = Key::generate();
+    let mut hidden = collection(3, "Secret", &hidden_key);
+    let visibility = blob::encrypt_json(&json!({"visibility": 2}), &hidden_key).unwrap();
+    hidden["magicMetadata"] = json!({"data": b64::encode(&visibility.encrypted_data), "header": b64::encode(visibility.decryption_header.as_bytes())});
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(
+            json!({"collections": [
+                collection(1, "Trips", &trips_key),
+                collection(2, "WhatsApp Images", &junk_key),
+                hidden,
+            ]})
+            .to_string(),
+        )
+        .create();
+    let today = today();
+    let four_years_ago = taken_on(years_before(today, 4));
+    let eight_years_ago = taken_on(years_before(today, 8));
+    page(
+        &mut server,
+        1,
+        0,
+        json!([
+            photo(1, &trips_key, four_years_ago, false),
+            photo(2, &trips_key, four_years_ago + 1, false),
+            photo(3, &trips_key, eight_years_ago, false),
+            photo(4, &trips_key, eight_years_ago + 1, false),
+            photo(5, &trips_key, eight_years_ago + 2, false),
+            photo(6, &trips_key, eight_years_ago + 3, true),
+        ]),
+        false,
+    )
+    .create();
+    page(
+        &mut server,
+        2,
+        0,
+        json!([photo(7, &junk_key, four_years_ago + 2, false)]),
+        false,
+    )
+    .create();
+    page(
+        &mut server,
+        3,
+        0,
+        json!([photo(8, &hidden_key, four_years_ago + 3, false)]),
+        false,
+    )
+    .create();
+    home.json(&["photos", "file", "list"]);
+
+    let output = home.run(&["--offline", "photos", "memory", "list", "--json"]);
+    let listed_today = is_today(today);
+    let errors = failure(&output);
+    for expected in [
+        "no local machine learning data; memories of people and themes are left out",
+        "trip names are left out: location data has not been downloaded",
+        "memory list is incomplete",
+    ] {
+        assert!(errors.contains(expected), "{errors}");
+    }
+    let memories: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let memories = memories.as_array().unwrap();
+    let shown: BTreeSet<i64> = memories.iter().flat_map(file_ids).collect();
+    assert!(!shown.contains(&6), "{memories:?}");
+    assert!(!shown.contains(&8), "{memories:?}");
+    if listed_today {
+        let on_this_day = memories
+            .iter()
+            .find(|memory| memory["type"] == "onThisDay")
+            .unwrap_or_else(|| panic!("{memories:?}"));
+        assert_eq!(on_this_day["title"], "On this day");
+        assert_eq!(file_ids(on_this_day), BTreeSet::from([1, 2, 3, 4, 5]));
+        let first = &on_this_day["files"][0];
+        assert_eq!(
+            first["name"],
+            format!("{}.jpg", first["id"].as_str().unwrap())
+        );
+        assert!(first["createdAt"].as_str().unwrap().ends_with('Z'));
+    }
+
+    let text = home.run(&["--offline", "photos", "memories", "list"]);
+    let listed_today = is_today(today);
+    failure(&text);
+    let text = String::from_utf8(text.stdout).unwrap();
+    if listed_today {
+        assert!(text.contains("On this day (5 files)\nID"), "{text}");
+    }
+}
+
+#[test]
+fn an_unreadable_album_stops_the_memory_list_before_any_memory() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let trips_key = Key::generate();
+    let mut mystery = collection(9, "Mystery", &Key::generate());
+    mystery["type"] = json!("mystery");
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(
+            json!({"collections": [collection(1, "Trips", &trips_key), mystery]}).to_string(),
+        )
+        .create();
+    page(
+        &mut server,
+        1,
+        0,
+        json!([photo(
+            1,
+            &trips_key,
+            taken_on(years_before(today(), 4)),
+            false
+        )]),
+        false,
+    )
+    .create();
+    let consent = consent(&mut server, false, 1);
+
+    let output = home.run(&["photos", "memory", "list", "--json"]);
+    let error = failure(&output);
+    assert!(
+        error.contains("cannot list memories: album 9 is unavailable"),
+        "{error}"
+    );
+    assert!(output.stdout.is_empty());
+    consent.assert();
+}
+
+fn library(server: &mut ServerGuard, trips_key: &Key, file: Value) {
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "Trips", trips_key)]}).to_string())
+        .create();
+    page(server, 1, 0, json!([file]), false).create();
+}
+
+#[test]
+fn an_unfinished_first_machine_learning_sync_stops_offline_memories() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let trips_key = Key::generate();
+    library(
+        &mut server,
+        &trips_key,
+        library_file(1, &trips_key, &Key::generate()),
+    );
+    let consent = consent(&mut server, true, 2);
+    people_without_records(&mut server);
+    let listing = server
+        .mock("POST", "/files/data/status-diff")
+        .with_status(400)
+        .expect(1)
+        .create();
+    success(home.run(&["photos", "person", "list"]));
+    failure(&home.run(&["photos", "discover", "list"]));
+    assert!(ml_directory(&home).join("ml.db").exists());
+
+    let output = home.run(&["--offline", "photos", "memory", "list", "--json"]);
+    let error = failure(&output);
+    assert!(
+        error.contains("no local machine learning data; run the command online first"),
+        "{error}"
+    );
+    assert!(output.stdout.is_empty());
+    consent.assert();
+    listing.assert();
+}
+
+#[test]
+fn machine_learning_data_without_people_stops_offline_memories() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let trips_key = Key::generate();
+    let key = Key::generate();
+    library(&mut server, &trips_key, library_file(1, &trips_key, &key));
+    let consent = consent(&mut server, true, 1);
+    let synced = statuses(&mut server, 0, &[status(1, 1, false)], 1);
+    let downloaded = fetch(
+        &mut server,
+        &[1],
+        json!({"data": [sealed(1, &key, &matching_nothing())], "pendingIndexFileIDs": null, "errFileIDs": null}),
+    );
+    success(home.run(&["photos", "discover", "list"]));
+
+    let output = home.run(&["--offline", "photos", "memory", "list", "--json"]);
+    let error = failure(&output);
+    assert!(
+        error.contains("no local people data; run the command online first"),
+        "{error}"
+    );
+    assert!(output.stdout.is_empty());
+    consent.assert();
+    synced.assert();
+    downloaded.assert();
+}

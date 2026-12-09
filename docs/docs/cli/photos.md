@@ -278,6 +278,33 @@ With `--json`, `rewind` returns `year`, `mlCoveragePercent` and `chapters`. Each
 
 Dates are `YYYY-MM-DD`. A `personId` is an `id` from `person list`, and a face ID starts with the ID of the file the face is in. `color.percent` is the share of the year's photos that have CLIP color scores, leaving out videos, hidden files and junk albums, whose main color is `color`.
 
+## See today's memories
+
+```sh
+ente photos memory list
+ente photos memories list --json
+```
+
+```
+On this day (5 files)
+ID        NAME          DATE
+10234571  IMG_2041.jpg  2023-12-09T18:20:31
+10234570  IMG_2040.jpg  2023-12-09T18:19:02
+8812345   IMG_0912.jpg  2019-12-09T10:12:44
+8812344   IMG_0911.jpg  2019-12-09T10:11:58
+8812301   IMG_0890.jpg  2019-12-09T09:40:13
+```
+
+`memory list` shows the memories the Ente Photos app would pick for the top of its home screen today: On this day, people, trips, themes such as beaches or sunsets, and earlier weeks, months and years. Each memory lists its files; use `file download` to fetch them. Titles are in English, worded as in the app, such as `Ada is 30!` or `Trip to Lisbon`. Lists show 100 memories; use `--all` or `--limit N` to see more.
+
+The app remembers which memories it has shown you and moves on to others; the CLI keeps no such history, so its picks change once a day instead. It picks the memories the app would show at noon on the current day, so runs on the same day pick the same memories unless your library changes.
+
+Memories cover your files and the files others share with you, by the file's date as `file list` shows it: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone; set `TZ` to use another zone. As in the app, hidden and archived files and files in hidden or archived albums are left out. On this day also leaves out any file in one of your junk albums, such as screenshots or WhatsApp, even when the file is also in another album. If the details of an album cannot be read, `memory list` stops, as `similar list` does, because the album could be hidden.
+
+People and theme memories use the machine learning results the Ente apps saved for your own files, downloaded as for Discover, and the people saved in Ente Photos; people you hide from memories are left out. If machine learning is off for your account, `memory list` leaves these memories out and removes the people and machine learning data the CLI synced. If an earlier online run stopped during its first machine learning sync, an offline run stops too; run it online again. An offline run also stops when this device has machine learning data but has not synced people yet, for example after only `discover list`. Once both are synced, results that have not finished downloading do not stop it; if any are for files that memories can include, the list is reported as incomplete. If the people cannot be refreshed, it uses the people synced earlier and reports the list as incomplete. Trip names use the location data the CLI downloads on first use, as for `place list`; if it cannot be loaded, trips are named by year and the list is reported as incomplete. Memories of faces you have not named and the app's newer memory formats, such as Then & now, are not included.
+
+With `--json`, `memory list` returns an array of memories, each with `title`, `type` (`onThisDay`, `people`, `trip`, `theme`, `time` or `yearsAgo`) and `files` (`id`, `name`, `createdAt`).
+
 ## Export machine learning data
 
 ```sh
@@ -358,13 +385,14 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 | `discover list`                     | `name`, `fileCount`                                                                                                                                                                                                                                                                           |
 | `similar list`                      | `tier` (`close`, `similar`, `related`), `distance`, `sizeBytes`, `files` (`id`, `name`, `createdAt`, `favorite`; nullable `sizeBytes`). `distance` is the largest distance between the photo the group was formed around and the others; `sizeBytes` is the total for the files in the group. |
 | `rewind`                            | `year`, `mlCoveragePercent` (nullable), `chapters`; see [Summarize a year with Rewind](#summarize-a-year-with-rewind)                                                                                                                                                                         |
+| `memory list`                       | `title`, `type` (`onThisDay`, `people`, `trip`, `theme`, `time`, `yearsAgo`), `files` (`id`, `name`, `createdAt`)                                                                                                                                                                             |
 | `ml export`                         | JSON Lines on stdout; see [Export machine learning data](#export-machine-learning-data)                                                                                                                                                                                                       |
 | `usage`                             | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `id`, `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                                            |
 | `export`                            | See [Automation](./automation.md#export-summary)                                                                                                                                                                                                                                              |
 
 ## Read offline
 
-`album list`, `album view`, `file list`, `file view`, `duplicate list`, `place list`, `person list`, `discover list`, `similar list`, `ml export` and `rewind` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicate list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `person list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `person list` and `discover list` sync together. `ml export` needs the people and machine learning data that an earlier online `ml export` synced, or that `person list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. Export, download, duplicate removal, pending uploads and usage need the network.
+`album list`, `album view`, `file list`, `file view`, `duplicate list`, `place list`, `person list`, `discover list`, `similar list`, `ml export`, `rewind` and `memory list` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicate list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `person list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `person list` and `discover list` sync together. `ml export` needs the people and machine learning data that an earlier online `ml export` synced, or that `person list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. `memory list` needs the same data, synced by an earlier online `memory list` or `rewind`; without machine learning data, it leaves out memories of people and themes. Export, download, duplicate removal, pending uploads and usage need the network.
 
 ## Limits
 
