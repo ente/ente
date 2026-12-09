@@ -64,6 +64,22 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
             save_ml(&origin, &owner, id, &key, position, &[person]).await;
             files.push((id, person));
         }
+        let mut on_this_day = BTreeSet::new();
+        for (position, years) in (files.len()..).zip([2, 2, 3, 3, 3]) {
+            let taken = years_before(today, years);
+            let metadata = json!({"title": format!("{position}.jpg"), "fileType": 0, "creationTime": taken_on(taken)});
+            let (id, key) = upload_fixture(
+                &origin,
+                &owner,
+                album,
+                &album_key,
+                &[position as u8; 64],
+                metadata,
+            )
+            .await;
+            save_ml(&origin, &owner, id, &key, position, &[]).await;
+            on_this_day.insert(id);
+        }
         let files_of = |person: usize| -> BTreeSet<i64> {
             files
                 .iter()
@@ -150,6 +166,9 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
             "{without_ml}"
         );
         if is_today(today) {
+            let surviving = titled(&without_ml, "On this day");
+            assert_eq!(surviving["type"], "onThisDay");
+            assert_eq!(file_ids(surviving), on_this_day);
             assert_eq!(unindexed, without_ml);
         }
         Ok(())
