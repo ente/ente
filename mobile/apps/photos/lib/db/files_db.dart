@@ -465,6 +465,7 @@ class FilesDB with SqlDbBase {
   Future<void> clearTable() async {
     final db = await instance.sqliteAsyncDB;
     await db.execute('DELETE FROM $filesTable');
+    _ordersByLocalDateTime = true;
     await db.execute('DELETE FROM device_files');
     await db.execute('DELETE FROM device_collections');
     await db.execute('DELETE FROM entities');
