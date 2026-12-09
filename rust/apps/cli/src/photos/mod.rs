@@ -27,8 +27,9 @@ use serde_json::json;
 use crate::{
     api,
     args::{
-        AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType, MlCommand,
-        Options, PersonCommand, PhotosCommand, PlaceCommand, SimilarCommand,
+        AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType,
+        MemoriesCommand, MlCommand, Options, PeopleCommand, PhotosCommand, PlaceCommand,
+        SimilarCommand,
     },
     core_db::SqliteResult,
     db, home,
@@ -42,7 +43,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Api(args) => return api::run(App::Photos, args, selected, options).await,
         PhotosCommand::Export(args) => return export::run(args, selected, options).await,
         PhotosCommand::Usage => return usage::photos(selected, options).await,
-        PhotosCommand::Duplicate { ref command } => duplicates::validate(command, options)?,
+        PhotosCommand::Duplicates { ref command } => duplicates::validate(command, options)?,
         PhotosCommand::Album {
             command: AlbumCommand::Pending { ref command },
         } => pending::validate(command, options)?,
@@ -63,7 +64,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
     let session = api::session(&account, App::Photos, !options.offline).await?;
     let ml_optional = matches!(
         command,
-        PhotosCommand::Rewind(_) | PhotosCommand::Memories(_)
+        PhotosCommand::Rewind(_) | PhotosCommand::Memories { .. }
     );
     let mut ml_used = !options.offline || !ml_optional || ml::exists(&home.path);
     if !ml_used {
@@ -128,7 +129,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
     match command {
         PhotosCommand::Api(_) | PhotosCommand::Export(_) | PhotosCommand::Usage => unreachable!(),
         PhotosCommand::Album { command } => album(command, &session, &replica, options).await,
-        PhotosCommand::Duplicate { command } => {
+        PhotosCommand::Duplicates { command } => {
             duplicates::run(command, &session, &mut replica, options).await
         }
         PhotosCommand::File { album, command } => {
@@ -142,7 +143,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
             )
             .await
         }
-        PhotosCommand::Person { album, command } => {
+        PhotosCommand::People { album, command } => {
             person(command, album.as_deref(), &session, &mut replica, options).await
         }
         PhotosCommand::Place { album, command } => {
@@ -190,7 +191,9 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
             )
             .await
         }
-        PhotosCommand::Memories(args) => {
+        PhotosCommand::Memories {
+            command: MemoriesCommand::List(args),
+        } => {
             memories::list(
                 &args,
                 &account.email,
@@ -219,7 +222,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
 
 fn left_out_without_ml(command: &PhotosCommand) -> &'static str {
     match command {
-        PhotosCommand::Memories(_) => "memories of people and themes are left out",
+        PhotosCommand::Memories { .. } => "memories of people and themes are left out",
         _ => "Rewind leaves out the chapters that need it",
     }
 }
@@ -238,7 +241,7 @@ fn needs_ml(command: &PhotosCommand) -> bool {
         PhotosCommand::Discover { .. }
         | PhotosCommand::Similar { .. }
         | PhotosCommand::Ml { .. }
-        | PhotosCommand::Memories(_)
+        | PhotosCommand::Memories { .. }
         | PhotosCommand::Rewind(_) => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },
@@ -250,10 +253,10 @@ fn needs_ml(command: &PhotosCommand) -> bool {
 
 fn needs_people(command: &PhotosCommand) -> bool {
     match command {
-        PhotosCommand::Person { .. }
+        PhotosCommand::People { .. }
         | PhotosCommand::Similar { .. }
         | PhotosCommand::Ml { .. }
-        | PhotosCommand::Memories(_)
+        | PhotosCommand::Memories { .. }
         | PhotosCommand::Rewind(_) => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },
@@ -542,14 +545,14 @@ async fn file(
 }
 
 async fn person(
-    command: PersonCommand,
+    command: PeopleCommand,
     album: Option<&str>,
     session: &Session,
     replica: &mut Replica<'_>,
     options: &Options,
 ) -> Result<()> {
     let (album_id, incomplete) = sync_files(album, session, replica, options).await?;
-    let PersonCommand::List(list) = command;
+    let PeopleCommand::List(list) = command;
     people::list(replica, album_id, incomplete, &list, options.json)
 }
 

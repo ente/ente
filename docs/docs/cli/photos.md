@@ -112,18 +112,18 @@ A file must match every filter you pass. `--sort date` lists the newest files fi
 ## Find and remove duplicates
 
 ```sh
-ente photos duplicate list
-ente photos duplicate remove
+ente photos duplicates list
+ente photos duplicates remove
 ```
 
-`list` shows exact duplicate groups, their files and albums, which copy will be kept, and reclaimable space, largest first. Lists show 100 groups; use `--all` or `--limit N` to see more. `remove` lets you select groups with space and continue with enter, then shows the plan and asks for confirmation. `duplicates` is an alias for `duplicate`.
+`list` shows exact duplicate groups, their files and albums, which copy will be kept, and reclaimable space, largest first. Lists show 100 groups; use `--all` or `--limit N` to see more. `remove` lets you select groups with space and continue with enter, then shows the plan and asks for confirmation.
 
 Select group IDs from the list, preview cleanup, or select all groups:
 
 ```sh
-ente photos duplicate remove 1580559962386999 --dry-run
-ente photos duplicate remove 1580559962386999 --yes --no-input
-ente photos duplicate remove --all --dry-run --json
+ente photos duplicates remove 1580559962386999 --dry-run
+ente photos duplicates remove 1580559962386999 --yes --no-input
+ente photos duplicates remove --all --dry-run --json
 ```
 
 Group IDs are the smallest file ID in each group. Removal refreshes metadata first; a group ID that no longer exists stops the command. `--all` selects every current group, including those beyond the 100 that `list` shows by default. `--dry-run` previews without changes. `--yes` approves removal; `--no-input` disables prompts and requires IDs or `--all`, plus `--yes` unless previewing.
@@ -177,12 +177,12 @@ The first time you use places, the CLI downloads about 7 MB of location data fro
 ## Find files by person
 
 ```sh
-ente photos person list
-ente photos person list --album Holidays
+ente photos people list
+ente photos people list --album Holidays
 ente photos file list --person "Ada Lovelace"
 ```
 
-`person list` shows the people saved in Ente Photos with the number of files each one is in, most first. A person's files are the photos and videos assigned to them in the Ente apps, including files in hidden albums. People with none of their files in the selected albums are left out. Hidden and ignored people are listed too, with `HIDDEN` set to `yes`. `people` is an alias for `person`.
+`people list` shows the people saved in Ente Photos with the number of files each one is in, most first. A person's files are the photos and videos assigned to them in the Ente apps, including files in hidden albums. People with none of their files in the selected albums are left out. Hidden and ignored people are listed too, with `HIDDEN` set to `yes`.
 
 `--person` keeps the files of the person with that ID or exact, case-sensitive name; when several people share a name, the CLI lists the candidates and you pick an ID. It combines with the other filters.
 
@@ -276,13 +276,13 @@ With `--json`, `rewind` returns `year`, `mlCoveragePercent` and `chapters`. Each
 | `peopleRace`          | `people` (`personId`, `name`, `fileCount`, `monthlyCounts`, `faceIds`, `fileIds`) |
 | `newFaces`            | `count`, `faces` (`personId`, `name`, `faceIds`, `fileIds`)                       |
 
-Dates are `YYYY-MM-DD`. A `personId` is an `id` from `person list`, and a face ID starts with the ID of the file the face is in. `color.percent` is the share of the year's photos that have CLIP color scores, leaving out videos, hidden files and junk albums, whose main color is `color`.
+Dates are `YYYY-MM-DD`. A `personId` is an `id` from `people list`, and a face ID starts with the ID of the file the face is in. `color.percent` is the share of the year's photos that have CLIP color scores, leaving out videos, hidden files and junk albums, whose main color is `color`.
 
 ## See today's memories
 
 ```sh
-ente photos memories
-ente photos memories --json
+ente photos memories list
+ente photos memories list --json
 ```
 
 ```
@@ -295,15 +295,15 @@ ID        NAME          DATE
 8812301   IMG_0890.jpg  2019-12-09T09:40:13
 ```
 
-`memories` shows the memories the Ente Photos app would pick for the top of its home screen today: On this day, people, trips, themes such as beaches or sunsets, and earlier weeks, months and years. Each memory lists its files; use `file download` to fetch them. Titles are in English, worded as in the app, such as `Ada is 30!` or `Trip to Lisbon`. Lists show 100 memories; use `--all` or `--limit N` to see more.
+`memories list` shows the memories the Ente Photos app would pick for the top of its home screen today: On this day, people, trips, themes such as beaches or sunsets, and earlier weeks, months and years. Each memory lists its files; use `file download` to fetch them. Titles are in English, worded as in the app, such as `Ada is 30!` or `Trip to Lisbon`. Lists show 100 memories; use `--all` or `--limit N` to see more.
 
 The app remembers which memories it has shown you and moves on to others; the CLI keeps no such history, so its picks change once a day instead. It picks the memories the app would show at noon on the current day, so runs on the same day pick the same memories unless your library changes.
 
-Memories cover your files and the files others share with you, by the file's date as `file list` shows it: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone; set `TZ` to use another zone. As in the app, hidden and archived files, files in hidden or archived albums, and screenshots are left out. On this day also leaves out any file in one of your other junk albums, such as WhatsApp or Downloads, even when the file is also in another album. If the details of an album cannot be read, `memories` stops, as `similar list` does, because the album could be hidden.
+Memories cover your files and the files others share with you, by the file's date as `file list` shows it: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone; set `TZ` to use another zone. As in the app, hidden and archived files, files in hidden or archived albums, and screenshots are left out. On this day also leaves out any file in one of your other junk albums, such as WhatsApp or Downloads, even when the file is also in another album. If the details of an album cannot be read, `memories list` stops, as `similar list` does, because the album could be hidden.
 
-People and theme memories use the machine learning results the Ente apps saved for your own files, downloaded as for Discover, and the people saved in Ente Photos; people you hide from memories are left out. If machine learning is off for your account, `memories` leaves them out and removes the people and machine learning data the CLI synced. If an earlier online run stopped during its first machine learning sync, an offline run stops too; run it online again. An offline run also stops when this device has machine learning data but has not synced people yet, for example after only `discover list`. Once both are synced, results that have not finished downloading do not stop it; if any are for files that memories can include, the list is reported as incomplete. If the people cannot be refreshed, it uses the people synced earlier and reports the list as incomplete. Trips use the location data the CLI downloads on first use, as for `place list`, to tell homes, countries and cities apart; if it cannot be loaded, trips are approximate and named by year, and the list is reported as incomplete. Memories of faces you have not named and the app's newer memory formats, such as Then & now, are not included.
+People and theme memories use the machine learning results the Ente apps saved for your own files, downloaded as for Discover, and the people saved in Ente Photos; people you hide from memories are left out. If machine learning is off for your account, `memories list` leaves them out and removes the people and machine learning data the CLI synced. If an earlier online run stopped during its first machine learning sync, an offline run stops too; run it online again. An offline run also stops when this device has machine learning data but has not synced people yet, for example after only `discover list`. Once both are synced, results that have not finished downloading do not stop it; if any are for files that memories can include, the list is reported as incomplete. If the people cannot be refreshed, it uses the people synced earlier and reports the list as incomplete. Trips use the location data the CLI downloads on first use, as for `place list`, to tell homes, countries and cities apart; if it cannot be loaded, trips are approximate and named by year, and the list is reported as incomplete. Memories of faces you have not named and the app's newer memory formats, such as Then & now, are not included.
 
-With `--json`, `memories` returns an array of memories, each with `title`, `type` (`onThisDay`, `people`, `trip`, `theme`, `time` or `yearsAgo`) and `files` (`id`, `name`, `createdAt`; nullable `dateTime`).
+With `--json`, `memories list` returns an array of memories, each with `title`, `type` (`onThisDay`, `people`, `trip`, `theme`, `time` or `yearsAgo`) and `files` (`id`, `name`, `createdAt`; nullable `dateTime`).
 
 ## Export machine learning data
 
@@ -339,7 +339,7 @@ ente photos ml export --embeddings --embedding-format float32 > ml.jsonl
 ```
 
 - `fileId` is the file's ID, as `file list` shows it and as `ente.fileID` in the metadata files of `photos export`.
-- `people` lists the named people assigned to the file in Ente Photos, through one of its faces or by hand, with `id`, `name` and `hidden` as in `person list`. People you hid or ignored in the app keep their name and have `hidden` set to `true`.
+- `people` lists the named people assigned to the file in Ente Photos, through one of its faces or by hand, with `id`, `name` and `hidden` as in `people list`. People you hid or ignored in the app keep their name and have `hidden` set to `true`.
 - `faces` lists the faces the Ente apps detected: `faceId`, `person` (`null` when the face is not assigned to a named person), `box` (`x`, `y`, `width`, `height`), `landmarks` (`x`, `y` of the eyes, the nose and the corners of the mouth), the detection `score` and `blur`, where lower values mean a blurrier face. Coordinates are fractions of the image's width and height, measured from the top left. `faces` is `[]` when no face was found and `null` when the file has no usable face results.
 
 `--embeddings` adds an `embedding` to each face and a `clip` object with an `embedding` to each line, or `"clip":null` without CLIP results. Face embeddings are what the Ente apps compare to recognize people, and CLIP embeddings what magic search compares with your search text. By default each embedding is int8: an object with `scale` and `values`, integers from -127 to 127 that approximate the original when multiplied by `scale`. `--embedding-format float32` writes each embedding as an array of numbers instead, the values the Ente apps stored, about three times larger.
@@ -375,24 +375,24 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 | `album list`, `album view`                      | `id`, `name`, `type` (`album`, `folder`, `favorites`, `uncategorized`, `defaultHidden`, `quicklink`), `visibility` (`visible`, `archived`, `hidden`), `ownerId`, `updatedAt`                                                                                                                              |
 | `file list`, `file view`                        | `id`, `name`, `type` (`image`, `video`, `livephoto`), `ownerId`, `albumIds`, `createdAt`, `updatedAt`; nullable `modifiedAt`, `location` (`latitude`, `longitude`), `caption`, `hash`, `dateTime`, `offsetTime`, `visibility`, `durationSeconds`, `width`, `height`, `sizeBytes`                          |
 | `file download`                                 | `id`, `output`, `bytes`                                                                                                                                                                                                                                                                                   |
-| `duplicate list`                                | `id`, `sizeBytes`, `reclaimableBytes`, `retainedId`, `files` (`id`, `name`, `albums`: `id`, `name`). `sizeBytes` is the stored encrypted size of one copy; `reclaimableBytes` is the total for the extra copies in that group.                                                                            |
-| `duplicate remove`                              | `dryRun`, `groupIds`, `retainedIds`, `trashIds`, `reclaimableBytes` (total across selected groups). IDs are strings and byte counts are integers; `trashIds` contains planned removals in a dry run and completed removals otherwise.                                                                     |
+| `duplicates list`                               | `id`, `sizeBytes`, `reclaimableBytes`, `retainedId`, `files` (`id`, `name`, `albums`: `id`, `name`). `sizeBytes` is the stored encrypted size of one copy; `reclaimableBytes` is the total for the extra copies in that group.                                                                            |
+| `duplicates remove`                             | `dryRun`, `groupIds`, `retainedIds`, `trashIds`, `reclaimableBytes` (total across selected groups). IDs are strings and byte counts are integers; `trashIds` contains planned removals in a dry run and completed removals otherwise.                                                                     |
 | `album pending list`                            | The fields of `file list` and nullable `uploadedAt`; `albumIds` contains the album being reviewed.                                                                                                                                                                                                        |
 | `album pending approve`, `album pending reject` | `dryRun`, `action` (`approve` or `reject`), `albumId`, `fileIds`. `fileIds` contains the selected uploads.                                                                                                                                                                                                |
 | `place list`                                    | `name`, `country`, `countryCode`, `latitude` and `longitude` (the city's position), `fileCount`                                                                                                                                                                                                           |
 | `place list --countries`                        | `name`, `code`, `fileCount`                                                                                                                                                                                                                                                                               |
-| `person list`                                   | `id`, `name`, `hidden` (boolean), `fileCount`                                                                                                                                                                                                                                                             |
+| `people list`                                   | `id`, `name`, `hidden` (boolean), `fileCount`                                                                                                                                                                                                                                                             |
 | `discover list`                                 | `name`, `fileCount`                                                                                                                                                                                                                                                                                       |
 | `similar list`                                  | `tier` (`close`, `similar`, `related`), `distance`, `sizeBytes`, `files` (`id`, `name`, `createdAt`, `favorite`; nullable `dateTime`, `sizeBytes`). `distance` is the largest distance between the photo the group was formed around and the others; `sizeBytes` is the total for the files in the group. |
 | `rewind`                                        | `year`, `mlCoveragePercent` (nullable), `chapters`; see [Summarize a year with Rewind](#summarize-a-year-with-rewind)                                                                                                                                                                                     |
-| `memories`                                      | `title`, `type` (`onThisDay`, `people`, `trip`, `theme`, `time`, `yearsAgo`), `files` (`id`, `name`, `createdAt`; nullable `dateTime`)                                                                                                                                                                    |
+| `memories list`                                 | `title`, `type` (`onThisDay`, `people`, `trip`, `theme`, `time`, `yearsAgo`), `files` (`id`, `name`, `createdAt`; nullable `dateTime`)                                                                                                                                                                    |
 | `ml export`                                     | JSON Lines on stdout; see [Export machine learning data](#export-machine-learning-data)                                                                                                                                                                                                                   |
 | `usage`                                         | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `id`, `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                                                        |
 | `export`                                        | See [Automation](./automation.md#export-summary)                                                                                                                                                                                                                                                          |
 
 ## Read offline
 
-`album list`, `album view`, `file list`, `file view`, `duplicate list`, `place list`, `person list`, `discover list`, `similar list`, `ml export`, `rewind` and `memories` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicate list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `person list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `person list` and `discover list` sync together. `ml export` needs the people and machine learning data that an earlier online `ml export` synced, or that `person list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. `memories` needs the same data, synced by an earlier online `memories` or `rewind`; without machine learning data, it leaves out memories of people and themes. Export, download, duplicate removal, pending uploads and usage need the network.
+`album list`, `album view`, `file list`, `file view`, `duplicates list`, `place list`, `people list`, `discover list`, `similar list`, `ml export`, `rewind` and `memories list` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicates list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `people list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `people list` and `discover list` sync together. `ml export` needs the people and machine learning data that an earlier online `ml export` synced, or that `people list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. `memories list` needs the same data, synced by an earlier online `memories list` or `rewind`; without machine learning data, it leaves out memories of people and themes. Export, download, duplicate removal, pending uploads and usage need the network.
 
 ## Limits
 

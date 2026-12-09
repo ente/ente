@@ -49,7 +49,6 @@ pub fn command() -> clap::Command {
 fn help_command(command: &clap::Command) -> clap::Command {
     clap::Command::new(command.get_name().to_owned())
         .about(command.get_about().cloned().unwrap_or_default())
-        .aliases(command.get_all_aliases().map(str::to_owned))
         .hide(command.is_hide_set())
         .display_order(command.get_display_order())
         .disable_help_subcommand(true)
@@ -150,7 +149,7 @@ Examples:
   ente feedback --input feedback.txt --json"
     )]
     Feedback(FeedbackArgs),
-    #[command(about = "Manage Ente accounts", alias = "accounts")]
+    #[command(about = "Manage Ente accounts")]
     Account {
         #[command(subcommand)]
         command: AccountCommand,
@@ -435,13 +434,10 @@ family is null outside a family; otherwise it contains usedBytes, storageBytes a
 Each member has id, email, status (admin, member or invited), admin, usedBytes and storageLimitBytes (null without a cap)."
     )]
     Usage,
-    #[command(
-        about = "Find and remove exact duplicate files",
-        visible_alias = "duplicates"
-    )]
-    Duplicate {
+    #[command(about = "Find and remove exact duplicate files")]
+    Duplicates {
         #[command(subcommand)]
-        command: DuplicateCommand,
+        command: DuplicatesCommand,
     },
     #[command(about = "Manage albums")]
     Album {
@@ -460,8 +456,8 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: FileCommand,
     },
-    #[command(about = "See the people in your photos", visible_alias = "people")]
-    Person {
+    #[command(about = "See the people in your photos")]
+    People {
         #[arg(
             long,
             global = true,
@@ -470,7 +466,7 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         )]
         album: Option<String>,
         #[command(subcommand)]
-        command: PersonCommand,
+        command: PeopleCommand,
     },
     #[command(about = "See where your files were taken")]
     Place {
@@ -521,8 +517,10 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         command: MlCommand,
     },
     #[command(about = "See today's memories, as the Ente Photos app picks them")]
-    #[command(after_long_help = MEMORIES_HELP)]
-    Memories(ListArgs),
+    Memories {
+        #[command(subcommand)]
+        command: MemoriesCommand,
+    },
     #[command(about = "Summarize a year of your photos, as Ente Rewind does")]
     #[command(after_long_help = REWIND_HELP)]
     Rewind(RewindArgs),
@@ -741,13 +739,13 @@ Removal reclaimableBytes is the total for all selected groups.
 With --dry-run, trashIds are planned; otherwise they were moved to trash. Preview and progress go to stderr.
 
 Examples:
-  ente photos duplicate list
-  ente photos duplicate remove
-  ente photos duplicate remove 1580559962386999 --dry-run
-  ente photos duplicate remove 1580559962386999 --yes --no-input --json";
+  ente photos duplicates list
+  ente photos duplicates remove
+  ente photos duplicates remove 1580559962386999 --dry-run
+  ente photos duplicates remove 1580559962386999 --yes --no-input --json";
 
 #[derive(Subcommand)]
-pub enum DuplicateCommand {
+pub enum DuplicatesCommand {
     #[command(about = "List duplicate groups and the copies to keep or trash", after_long_help = DUPLICATES_HELP)]
     List(ListArgs),
     #[command(about = "Select duplicate groups and move extra copies to trash", after_long_help = DUPLICATES_HELP)]
@@ -755,7 +753,7 @@ pub enum DuplicateCommand {
         #[arg(
             value_name = "GROUP",
             conflicts_with = "all",
-            help = "Group IDs from duplicate list; omit to select interactively"
+            help = "Group IDs from duplicates list; omit to select interactively"
         )]
         groups: Vec<i64>,
         #[arg(
@@ -878,7 +876,7 @@ pub struct FileQuery {
         long,
         value_name = "PERSON",
         help = "Include files of a person, given by ID or exact name",
-        long_help = "Include files of the person with this ID or exact name, as `person list` shows them; hidden people can be selected too. Requires machine learning to be on for your account; see `person list --help`."
+        long_help = "Include files of the person with this ID or exact name, as `people list` shows them; hidden people can be selected too. Requires machine learning to be on for your account; see `people list --help`."
     )]
     pub person: Option<String>,
     #[arg(
@@ -967,11 +965,11 @@ People with none of their files in the selected albums are left out.
 With --json, returns an array. Fields: id, name (strings); hidden (boolean); fileCount (integer).
 
 Examples:
-  ente photos person list
+  ente photos people list
   ente photos file list --person \"Ada Lovelace\"";
 
 #[derive(Subcommand)]
-pub enum PersonCommand {
+pub enum PeopleCommand {
     #[command(about = "List people and how many files each one is in")]
     #[command(after_long_help = PERSON_HELP)]
     List(ListArgs),
@@ -1027,8 +1025,15 @@ type is onThisDay, people, trip, theme, time or yearsAgo.
 Each file has id, name, createdAt (strings); dateTime (string, null when not recorded).
 
 Examples:
-  ente photos memories
-  ente photos memories --json";
+  ente photos memories list
+  ente photos memories list --json";
+
+#[derive(Subcommand)]
+pub enum MemoriesCommand {
+    #[command(about = "List today's memories and their files")]
+    #[command(after_long_help = MEMORIES_HELP)]
+    List(ListArgs),
+}
 
 const REWIND_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Reports the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your own files.
@@ -1115,7 +1120,7 @@ Covers your own files, including files in hidden albums; files others share with
 A file has a line when it has face or CLIP results or people assigned to it.
 Requires machine learning to be on for your account in the Ente Photos app.
 Each line has fileId (string); people (array); faces (array, null when the file has no usable face results).
-A person has id, name (strings); hidden (boolean), as in `person list`. people lists the named people assigned to the file.
+A person has id, name (strings); hidden (boolean), as in `people list`. people lists the named people assigned to the file.
 A face has faceId (string); person (null without a named person); box (x, y, width, height); landmarks (array of x, y); score, blur (numbers).
 Box and landmark coordinates are fractions of the image width and height.
 With --embeddings, each face also has embedding, and each line has clip, an object with embedding, or null without CLIP results.
