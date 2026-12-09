@@ -61,8 +61,9 @@ function usePhotoImportSession() {
         [],
     );
     useEffect(() => {
-        if (importCompleted && hasBook) setImportActive(false);
-    }, [importCompleted, hasBook]);
+        if (importCompleted && hasBook && router.pathname === "/app")
+            setImportActive(false);
+    }, [importCompleted, hasBook, router.pathname]);
     const clearImportCompleted = useCallback(
         () => setImportCompleted(false),
         [],
