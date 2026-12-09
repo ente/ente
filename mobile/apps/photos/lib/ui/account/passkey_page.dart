@@ -1,5 +1,4 @@
 import "dart:async";
-import 'dart:convert';
 import 'dart:typed_data';
 
 import "package:app_links/app_links.dart";
@@ -122,18 +121,7 @@ class _PasskeyPageState extends State<PasskeyPage> {
           _logger.warning('ignored deeplink: sessionID mismatch');
           return;
         }
-        final String? authResponse = parsedUri.queryParameters['response'];
-        String base64String = authResponse!.toString();
-        while (base64String.length % 4 != 0) {
-          base64String += '=';
-        }
-        final res = utf8.decode(base64.decode(base64String));
-        final json = jsonDecode(res) as Map<String, dynamic>;
-        await UserService.instance.onPassKeyVerified(
-          context,
-          json,
-          keyEncryptionKey: widget.keyEncryptionKey,
-        );
+        await checkStatus();
       } else {
         _logger.info(
           'ignored deeplink: ${baseUrlForLogging(link)} mounted $mounted',

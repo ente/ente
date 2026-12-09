@@ -1,6 +1,8 @@
 pub mod account_deletion;
 pub mod accounts;
 pub mod active_sessions;
+#[cfg(feature = "collections")]
+pub mod collections;
 #[cfg(feature = "contacts")]
 pub mod contacts;
 pub mod crypto;

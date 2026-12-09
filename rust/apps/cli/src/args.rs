@@ -443,11 +443,6 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: DuplicateCommand,
     },
-    #[command(about = "Review uploads waiting for approval in an album")]
-    Pending {
-        #[command(subcommand)]
-        command: PendingCommand,
-    },
     #[command(about = "Manage albums")]
     Album {
         #[command(subcommand)]
@@ -687,6 +682,11 @@ pub enum AlbumCommand {
         #[arg(help = "Album ID or exact name")]
         album: String,
     },
+    #[command(about = "Review uploads waiting for approval in an album")]
+    Pending {
+        #[command(subcommand)]
+        command: PendingCommand,
+    },
 }
 
 const FILE_HELP: &str = "Refreshes file metadata first; --offline reads previously synced data.
@@ -778,19 +778,19 @@ pub enum DuplicateCommand {
 const PENDING_HELP: &str = "Reviews the files that guests added through a public link with Require approval on, as Review uploads in the Ente Photos app does.
 Only the album's owner and admins can review; in other albums the list is empty.
 Reads the current uploads from the server each time; requires network access. The album is an ID or exact name.
-List shows the newest upload first. Approved files join the album for everyone. Rejected files stay out of it.
+List shows the newest upload first. Approved files join the album for everyone. Rejected files stay out of it and move to the album owner's trash.
 Pass file IDs or --all, or omit both to select with space and enter.
 Without --dry-run, approve and reject ask for confirmation; --yes approves it and --no-input only disables prompts.
 An upload that cannot be decrypted is reported on stderr with its ID and makes list exit with an error; review it by ID.
 List JSON: an array with the fields of file list; albumIds contains the album being reviewed.
 Approve and reject JSON: dryRun, action (approve or reject), albumId and fileIds. All IDs are strings.
-With --dry-run, fileIds are the selected uploads; otherwise they were reviewed. The selection goes to stderr.
+fileIds are the selected uploads. The selection goes to stderr.
 
 Examples:
-  ente photos pending list Holidays
-  ente photos pending approve Holidays
-  ente photos pending approve Holidays 1580559962386999 --dry-run
-  ente photos pending reject Holidays 1580559962386999 --yes --no-input --json";
+  ente photos album pending list Holidays
+  ente photos album pending approve Holidays
+  ente photos album pending approve Holidays 1580559962386999 --dry-run
+  ente photos album pending reject Holidays 1580559962386999 --yes --no-input --json";
 
 #[derive(Subcommand)]
 pub enum PendingCommand {
@@ -1494,7 +1494,8 @@ With --json, returns {\"recoveryKey\":\"...\"}."
     },
     #[command(
         about = "Print your 24-word verification ID",
-        after_long_help = "Prints the words derived from this account's public key, without network access.
+        after_long_help = "Prints the words derived from this account's public keys.
+With --offline, uses the keys already saved on this device.
 People you share with see the same words for you in the Ente apps.
 With --json, returns {\"verificationId\":\"...\"}."
     )]

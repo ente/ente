@@ -1,6 +1,7 @@
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
+import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/models/api/collection/user.dart";
 import "package:photos/models/collection/collection.dart";
 import "package:photos/ui/components/collection_share_badge.dart";
@@ -13,19 +14,28 @@ Future<CollectionParticipantRole?> showChooseAccessSheet(
   BuildContext context, {
   required List<UserSuggestion> selected,
   required CollectionParticipantRole initialRole,
+  required Future<PublicKeys?> Function(String) lookupPublicKey,
 }) {
   return showBottomSheetComponent<CollectionParticipantRole>(
     context: context,
-    builder: (sheetContext) =>
-        _ChooseAccessSheet(selected: selected, initialRole: initialRole),
+    builder: (sheetContext) => _ChooseAccessSheet(
+      selected: selected,
+      initialRole: initialRole,
+      lookupPublicKey: lookupPublicKey,
+    ),
   );
 }
 
 class _ChooseAccessSheet extends StatefulWidget {
-  const _ChooseAccessSheet({required this.selected, required this.initialRole});
+  const _ChooseAccessSheet({
+    required this.selected,
+    required this.initialRole,
+    required this.lookupPublicKey,
+  });
 
   final List<UserSuggestion> selected;
   final CollectionParticipantRole initialRole;
+  final Future<PublicKeys?> Function(String) lookupPublicKey;
 
   @override
   State<_ChooseAccessSheet> createState() => _ChooseAccessSheetState();
@@ -70,6 +80,7 @@ class _ChooseAccessSheetState extends State<_ChooseAccessSheet> {
                     context,
                     self: false,
                     email: suggestion.email,
+                    lookupPublicKey: widget.lookupPublicKey,
                   ),
                 ),
                 ShareSectionTitle(context.strings.permissions),

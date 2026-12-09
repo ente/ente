@@ -19,7 +19,10 @@ import {
 import { searchDataSync } from "ente-new/photos/services/search";
 import { pullSettings } from "ente-new/photos/services/settings";
 import { pullTrash, type TrashItem } from "ente-new/photos/services/trash";
-import { ensureAuthenticatedSession } from "./authenticated-session";
+import {
+    ensureAuthenticatedSession,
+    ensureAuthenticatedSessionWithPqKey,
+} from "./authenticated-session";
 
 export const prePullFiles = async () => {
     await Promise.all([pullSettings(), isMLSupported && pullMLStatus()]);
@@ -34,7 +37,10 @@ interface PullFilesOpts {
 
 // Do not run pullFiles concurrently.
 export const pullFiles = async (opts?: PullFilesOpts) => {
-    await ensureAuthenticatedSession();
+    await ensureAuthenticatedSessionWithPqKey().catch((e: unknown) => {
+        log.warn("Failed to get the PQ key", e);
+        return ensureAuthenticatedSession();
+    });
     const collections = await pullCollections();
     opts?.onSetCollections(collections);
     const didUpdateFiles = await pullCollectionFiles(

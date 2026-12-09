@@ -1,24 +1,26 @@
 import { ensureLocalUser } from "ente-accounts/services/user";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import { apiURL } from "ente-base/origins";
-import { encryptBox, encryptBoxBytes, generateKey } from "ente-locker-wasm";
+import {
+    encryptBoxBytes,
+    ensureCollectionKeyShareable,
+    generateKey,
+    lockCollectionKey,
+} from "ente-locker-wasm";
+import { ensureAuthenticatedSession } from "./authenticated-session";
 import { findCollectionByType, getCollectionRecord } from "./locker-cache";
 import { RemoteCollectionCreateResponseSchema } from "./remote-types";
 import { decryptCollectionKey } from "./sync/decrypt";
 import { fetchLockerData } from "./sync/sync";
 
-const ensureCollectionWithType = async (
-    name: string,
-    type: string,
-    masterKey: string,
-) => {
+const ensureCollectionWithType = async (name: string, type: string) => {
     const currentUserID = ensureLocalUser().id;
     let collection = findCollectionByType(type, currentUserID);
     if (collection) {
         return collection;
     }
 
-    await createCollection(name, masterKey, type);
+    await createCollection(name, type);
     await fetchLockerData();
 
     collection = findCollectionByType(type, currentUserID);
@@ -31,11 +33,13 @@ const ensureCollectionWithType = async (
 
 export const createCollection = async (
     name: string,
-    masterKey: string,
     type = "folder",
 ): Promise<number> => {
     const collectionKey = await generateKey();
-    const encryptedKey = await encryptBox(collectionKey, masterKey);
+    const lockedKey = await lockCollectionKey(
+        await ensureAuthenticatedSession(),
+        collectionKey,
+    );
     const encryptedName = await encryptBoxBytes(
         new TextEncoder().encode(name),
         collectionKey,
@@ -48,8 +52,7 @@ export const createCollection = async (
             "Content-Type": "application/json",
         },
         body: JSON.stringify({
-            encryptedKey: encryptedKey.encryptedData,
-            keyDecryptionNonce: encryptedKey.nonce,
+            ...lockedKey,
             encryptedName: encryptedName.encryptedData,
             nameDecryptionNonce: encryptedName.nonce,
             type,
@@ -60,11 +63,11 @@ export const createCollection = async (
     return data.collection.id;
 };
 
-export const ensureUncategorizedCollection = (masterKey: string) =>
-    ensureCollectionWithType("Uncategorized", "uncategorized", masterKey);
+export const ensureUncategorizedCollection = () =>
+    ensureCollectionWithType("Uncategorized", "uncategorized");
 
-export const ensureFavoritesCollection = (masterKey: string) =>
-    ensureCollectionWithType("Important", "favorites", masterKey);
+export const ensureFavoritesCollection = () =>
+    ensureCollectionWithType("Important", "favorites");
 
 export const renameCollection = async (
     collectionID: number,
@@ -76,6 +79,13 @@ export const renameCollection = async (
     }
 
     const collectionKey = await decryptCollectionKey(collectionRecord);
+    await ensureCollectionKeyShareable(
+        await ensureAuthenticatedSession(),
+        collectionID,
+        collectionKey,
+        collectionRecord.encryptedName,
+        collectionRecord.nameDecryptionNonce,
+    );
     const encryptedName = await encryptBoxBytes(
         new TextEncoder().encode(newName),
         collectionKey,
@@ -113,8 +123,7 @@ export const deleteCollection = async (
 
 export const resolveCollectionIDsWithUncategorizedFallback = async (
     collectionIDs: number[],
-    masterKey: string,
 ) =>
     collectionIDs.length > 0
         ? Array.from(new Set(collectionIDs))
-        : [(await ensureUncategorizedCollection(masterKey)).id];
+        : [(await ensureUncategorizedCollection()).id];

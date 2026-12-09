@@ -25,7 +25,10 @@ async fn run(endpoint: String) -> TestResult {
     ente_legacy::add_contact(
         &owner_session,
         &trusted.email,
-        &trusted.key_attributes.public_key,
+        &ente_legacy::LegacyPublicKeys {
+            public_key: trusted.key_attributes.public_key.clone(),
+            pq_public_key: None,
+        },
         Some(14),
     )
     .await?;

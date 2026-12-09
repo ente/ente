@@ -22,8 +22,19 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
     server
         .mock("GET", "/collections/v2")
         .match_query(mockito::Matcher::Any)
-        .with_body(json!({"collections": [collection(1, "Party", &key)]}).to_string())
+        .with_body(
+            json!({"collections": [collection(1, "Party", &key), collection(2, "Quiet", &key)]})
+                .to_string(),
+        )
         .expect_at_least(1)
+        .create();
+    server
+        .mock("GET", "/collections/v2/diff")
+        .match_query(mockito::Matcher::UrlEncoded(
+            "collectionID".into(),
+            "2".into(),
+        ))
+        .with_body(json!({"diff": [], "hasMore": false}).to_string())
         .create();
     let mut broken = upload(12, &key, 7);
     broken["metadata"]["encryptedData"] = json!("broken");
@@ -42,7 +53,7 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         .expect_at_least(1)
         .create();
 
-    let output = home.run(&["photos", "pending", "list", "Party", "--json"]);
+    let output = home.run(&["photos", "album", "pending", "list", "Party", "--json"]);
     let error = failure(&output);
     assert!(
         error.contains("1 pending upload could not be read; review by ID: 12"),
@@ -54,7 +65,20 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
     assert_eq!(listed[0]["id"], "11");
     assert_eq!(listed[0]["name"], "guest-11.jpg");
     assert_eq!(listed[0]["albumIds"], json!(["1"]));
+    assert_eq!(listed[0]["uploadedAt"], "1970-01-01T00:00:00.000009Z");
     assert_eq!(listed[1]["id"], "10");
+    let table = home.run(&["photos", "album", "pending", "list", "Party"]);
+    let table = String::from_utf8_lossy(&table.stdout);
+    assert!(
+        table.lines().next().unwrap().contains("UPLOADED"),
+        "{table}"
+    );
+    assert!(table.contains("1970-01-01T00:00:00.000009Z"), "{table}");
+    let quiet = success(home.run(&["photos", "album", "pending", "list", "Quiet"]));
+    assert_eq!(
+        String::from_utf8_lossy(&quiet.stdout),
+        "No uploads waiting for approval in \"Quiet\".\n"
+    );
 
     let untouched = server
         .mock(
@@ -65,6 +89,7 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         .create();
     let preview = home.json(&[
         "photos",
+        "album",
         "pending",
         "approve",
         "Party",
@@ -76,7 +101,9 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         preview,
         json!({"dryRun": true, "action": "approve", "albumId": "1", "fileIds": ["10"]})
     );
-    let error = failure(&home.run(&["photos", "pending", "approve", "Party", "13", "--yes"]));
+    let error = failure(&home.run(&[
+        "photos", "album", "pending", "approve", "Party", "13", "--yes",
+    ]));
     assert!(error.contains("no pending upload matches 13"), "{error}");
     untouched.assert();
     untouched.remove();
@@ -90,6 +117,7 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         .create();
     let rejected = home.json(&[
         "photos",
+        "album",
         "pending",
         "reject",
         "1",
@@ -106,12 +134,45 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         ))
         .expect(1)
         .create();
-    let output = success(home.run(&["photos", "pending", "approve", "Party", "--all", "--yes"]));
+    let output = success(home.run(&[
+        "photos", "album", "pending", "approve", "Party", "--all", "--yes",
+    ]));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         "Approved 3 uploads in \"Party\".\n"
     );
     approve.assert();
+}
+
+#[test]
+fn pending_uploads_are_for_owners_and_admins() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let user = home.read_vault()["accounts"][0]["user_id"]
+        .as_i64()
+        .unwrap();
+    let key = Key::generate();
+    let secret = ente_core::crypto::SecretKey::from_seed(&[0; 32]).unwrap();
+    let mut shared = collection(1, "Party", &key);
+    shared["owner"]["id"] = json!(user + 1);
+    shared["sharees"] = json!([{"id": user, "role": "COLLABORATOR"}]);
+    shared["encryptedKey"] = json!(b64::encode(
+        &ente_core::crypto::sealed::seal(key.as_bytes(), &secret.public_key()).unwrap()
+    ));
+    shared.as_object_mut().unwrap().remove("keyDecryptionNonce");
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(mockito::Matcher::Any)
+        .with_body(json!({"collections": [shared]}).to_string())
+        .expect_at_least(1)
+        .create();
+
+    let error = failure(&home.run(&["photos", "album", "pending", "list", "Party"]));
+    assert!(
+        error.contains("only the owner and admins of \"Party\" can review its uploads"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -140,13 +201,13 @@ fn pending_reviews_require_explicit_selection_and_confirmation_without_a_termina
             "cannot be used with",
         ),
     ] {
-        let mut full = vec!["photos", "pending", command];
+        let mut full = vec!["photos", "album", "pending", command];
         full.extend(args);
         let error = failure(&home.run(&full));
         assert!(error.contains(expected), "{error}");
     }
     assert_eq!(fs::read_dir(home.dir.path()).unwrap().count(), 0);
-    let help = success(home.run(&["help", "photos", "pending", "approve"]));
+    let help = success(home.run(&["help", "photos", "album", "pending", "approve"]));
     let help = String::from_utf8_lossy(&help.stdout);
-    assert!(help.contains("ente photos pending approve Holidays 1580559962386999 --dry-run"));
+    assert!(help.contains("ente photos album pending approve Holidays 1580559962386999 --dry-run"));
 }

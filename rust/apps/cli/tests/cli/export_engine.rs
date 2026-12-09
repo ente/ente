@@ -123,6 +123,7 @@ impl Engine {
                 Key::generate(),
                 Key::generate(),
                 SecretKey::generate(),
+                None,
             )
             .unwrap(),
             catalog,

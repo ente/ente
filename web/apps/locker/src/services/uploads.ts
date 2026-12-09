@@ -269,14 +269,10 @@ const createAggregateUploadProgressReporter = (
 export const uploadLockerFile = async (
     file: File,
     collectionIDs: number[],
-    masterKey: string,
     onProgress?: (progress: LockerUploadProgress) => void,
 ): Promise<number> => {
     const [collectionID, ...additionalCollectionIDs] =
-        await resolveCollectionIDsWithUncategorizedFallback(
-            collectionIDs,
-            masterKey,
-        );
+        await resolveCollectionIDsWithUncategorizedFallback(collectionIDs);
     if (collectionID === undefined) {
         throw new Error("No collection selected");
     }

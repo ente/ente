@@ -164,6 +164,23 @@ impl FileView {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PendingView {
+    #[serde(flatten)]
+    file: FileView,
+    uploaded_at: Option<String>,
+}
+
+impl PendingView {
+    pub fn new(file: FileView, uploaded_at_micros: Option<i64>) -> Result<Self> {
+        Ok(Self {
+            file,
+            uploaded_at: uploaded_at_micros.map(timestamp).transpose()?,
+        })
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PersonView {
     pub id: String,
     pub name: String,
@@ -519,6 +536,35 @@ pub fn files(
                     .map(|bytes| bytes.to_string())
                     .unwrap_or_default(),
                 file.album_ids.join(","),
+            ]
+        },
+    )
+}
+
+pub fn pending(
+    uploads: impl Iterator<Item = Result<PendingView>>,
+    album: &str,
+    args: &ListArgs,
+    as_json: bool,
+) -> Result<()> {
+    list(
+        uploads,
+        args,
+        as_json,
+        ["ID", "NAME", "TYPE", "UPLOADED", "SIZE", "ALBUMS"],
+        &format!("No uploads waiting for approval in {album:?}."),
+        |upload| {
+            [
+                upload.file.id,
+                escape_controls(&upload.file.name),
+                type_label(upload.file.kind).to_owned(),
+                upload.uploaded_at.unwrap_or_default(),
+                upload
+                    .file
+                    .size_bytes
+                    .map(|bytes| bytes.to_string())
+                    .unwrap_or_default(),
+                upload.file.album_ids.join(","),
             ]
         },
     )

@@ -44,7 +44,9 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Export(args) => return export::run(args, selected, options).await,
         PhotosCommand::Usage => return usage::photos(selected, options).await,
         PhotosCommand::Duplicate { ref command } => duplicates::validate(command, options)?,
-        PhotosCommand::Pending { ref command } => pending::validate(command, options)?,
+        PhotosCommand::Album {
+            command: AlbumCommand::Pending { ref command },
+        } => pending::validate(command, options)?,
         _ => {}
     }
     ensure!(
@@ -59,7 +61,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         "original files are not stored locally; download requires network access"
     );
     let (account, home) = home::open_account(selected, !options.offline)?;
-    let session = api::session(&account, App::Photos)?;
+    let session = api::session(&account, App::Photos, !options.offline).await?;
     let ml_optional = matches!(
         command,
         PhotosCommand::Rewind(_) | PhotosCommand::Memory { .. }
@@ -126,12 +128,9 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
     }
     match command {
         PhotosCommand::Api(_) | PhotosCommand::Export(_) | PhotosCommand::Usage => unreachable!(),
-        PhotosCommand::Album { command } => album(command, &replica, options),
+        PhotosCommand::Album { command } => album(command, &session, &replica, options).await,
         PhotosCommand::Duplicate { command } => {
             duplicates::run(command, &session, &mut replica, options).await
-        }
-        PhotosCommand::Pending { command } => {
-            pending::run(command, &session, &replica, options).await
         }
         PhotosCommand::File { album, command } => {
             file(
@@ -267,8 +266,14 @@ fn needs_people(command: &PhotosCommand) -> bool {
     }
 }
 
-fn album(command: AlbumCommand, replica: &Replica<'_>, options: &Options) -> Result<()> {
+async fn album(
+    command: AlbumCommand,
+    session: &Session,
+    replica: &Replica<'_>,
+    options: &Options,
+) -> Result<()> {
     match command {
+        AlbumCommand::Pending { command } => pending::run(command, session, replica, options).await,
         AlbumCommand::List(args) => replica.collections(None, None, |rows| {
             let mut incomplete = false;
             let albums = rows.filter_map(|row| {

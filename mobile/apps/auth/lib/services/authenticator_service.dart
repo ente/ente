@@ -212,6 +212,7 @@ class AuthenticatorService {
       await _localToRemoteSync();
       _logger.info("local push completed");
       Bus.instance.fire(CodesUpdatedEvent());
+      unawaited(_getPqKey());
       return true;
     } on rust.AuthSyncError_Unauthorized {
       if ((await _db.removeSyncedData()) > 0) {
@@ -224,6 +225,14 @@ class AuthenticatorService {
     } catch (e) {
       _logger.severe("Failed to sync with remote", e);
       return false;
+    }
+  }
+
+  Future<void> _getPqKey() async {
+    try {
+      await authenticatedSessionWithPqKey();
+    } catch (e, s) {
+      _logger.warning("Failed to get the PQ key", e, s);
     }
   }
 

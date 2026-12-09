@@ -104,11 +104,13 @@ export default function AppShell() {
         if (importActive) {
             sidebarScrollPositions.current = { pages: 0, photos: 0 };
             setSidebarOpen(true);
-        } else if (importCompleted) {
+        }
+        if (importCompleted) {
             setSidebarTab(
                 hasPlacedPhotos && !isLargeAlbum ? "pages" : "photos",
             );
-            if (!isLargeAlbum || mobile) clearImportCompleted();
+            if (!importActive && (!isLargeAlbum || mobile))
+                clearImportCompleted();
         }
     }, [
         importActive,

@@ -497,10 +497,10 @@ export default function LandingContent() {
                             or paste an Ente album link. No sign-up needed.
                         </FAQCard>
                         <FAQCard question="Will I need to pay customs fees?">
-                            Shipping is free. Depending on your country, customs
-                            duties or import taxes may apply. These aren’t
-                            included in the price and are paid separately by the
-                            recipient.
+                            Shipping is free. Customs fees generally aren’t
+                            expected for US and EU deliveries. Any applicable
+                            customs duties or import taxes are paid separately
+                            by the recipient.
                         </FAQCard>
                         <FAQCard question="I still have questions">
                             Email us at{" "}

@@ -22,16 +22,11 @@ pub async fn get_delete_challenge(session: &Session) -> Result<String, SessionEr
 
 pub async fn delete_account(
     session: &Session,
-    encrypted_challenge: String,
+    challenge: String,
     reason: String,
     feedback: Option<String>,
 ) -> Result<(), SessionError> {
-    deletion::delete_account(
-        session.as_ref(),
-        &encrypted_challenge,
-        &reason,
-        feedback.as_deref(),
-    )
-    .await
-    .map_err(Into::into)
+    deletion::delete_account(session.as_ref(), &challenge, &reason, feedback.as_deref())
+        .await
+        .map_err(Into::into)
 }

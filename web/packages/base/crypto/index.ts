@@ -147,11 +147,6 @@ export const decryptMetadataJSON = (
         ? libsodium.decryptMetadataJSON(blob, key)
         : sharedWorker().then((w) => w.decryptMetadataJSON(blob, key));
 
-export const boxSeal = (data: string, publicKey: string): Promise<string> =>
-    inWorker()
-        ? libsodium.boxSeal(data, publicKey)
-        : sharedWorker().then((w) => w.boxSeal(data, publicKey));
-
 export const deriveKey = (
     passphrase: string,
     salt: string,

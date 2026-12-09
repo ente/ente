@@ -8,46 +8,42 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-// Keep the on-disk filename prefix stable so previously quarantined devices
-// stay quarantined across upgrades; bump to retry quarantined devices after
-// major runtime or driver changes.
-const CANARY_FILE_PREFIX: &str = ".ente-webgpu-canary-v1.";
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CrashCanaryConfig {
+    pub(crate) file_prefix: &'static str,
+    pub(crate) label: &'static str,
+    pub(crate) check_legacy_subdirs: bool,
+}
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
 const MAX_CONSECUTIVE_FAILURES: u32 = 3;
 
 static ACTIVE_CANARIES: Mutex<BTreeMap<PathBuf, u32>> = Mutex::new(BTreeMap::new());
 
-#[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
-pub(crate) fn allowed_for_model(model_path: &str) -> bool {
-    canary_dir(model_path).is_some_and(|dir| !quarantined(&dir))
+pub(crate) fn allowed_for_model(model_path: &str, config: CrashCanaryConfig) -> bool {
+    canary_dir(model_path).is_some_and(|dir| !quarantined(&dir, config))
 }
 
 // Dropping without disarming intentionally preserves the failed-attempt record.
 #[derive(Debug)]
 pub(crate) struct ArmedCanary {
     path: PathBuf,
-    label: &'static str,
+    config: CrashCanaryConfig,
     active: bool,
 }
 
 pub(crate) fn arm_canary(
     model_path: &str,
     model_namespace: &str,
-    label: &'static str,
+    config: CrashCanaryConfig,
 ) -> io::Result<ArmedCanary> {
+    let label = config.label;
     let dir = canary_dir(model_path).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("cannot derive {label} canary directory from model path"),
         )
     })?;
-    let path = dir.join(format!("{CANARY_FILE_PREFIX}{model_namespace}"));
+    let path = dir.join(format!("{}{model_namespace}", config.file_prefix));
     let mut active = ACTIVE_CANARIES
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
@@ -56,42 +52,43 @@ pub(crate) fn arm_canary(
     *active.entry(path.clone()).or_default() += 1;
     Ok(ArmedCanary {
         path,
-        label,
+        config,
         active: true,
     })
 }
 
 impl ArmedCanary {
-    pub(crate) fn defer(self) {
+    pub(crate) fn defer(self) -> CrashCanaryConfig {
         let mut canary = self;
+        let label = canary.config.label;
         let mut active = ACTIVE_CANARIES
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         canary.active = false;
         retire_canary(&mut active, &canary.path);
-        let result = read_failure_count(&canary.path, canary.label).and_then(|failures| {
-            update_failure_count(&canary.path, failures.saturating_sub(1), canary.label)
+        let result = read_failure_count(&canary.path, label).and_then(|failures| {
+            update_failure_count(&canary.path, failures.saturating_sub(1), label)
         });
         if let Err(error) = result {
             log::warn!(
-                "failed to defer {} crash canary at '{}': {error}",
-                canary.label,
+                "failed to defer {label} crash canary at '{}': {error}",
                 canary.path.display()
             );
         }
+        canary.config
     }
 
     pub(crate) fn disarm(self) {
         let mut canary = self;
+        let label = canary.config.label;
         let mut active = ACTIVE_CANARIES
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         canary.active = false;
         let remaining = retire_canary(&mut active, &canary.path);
-        if let Err(error) = update_failure_count(&canary.path, remaining, canary.label) {
+        if let Err(error) = update_failure_count(&canary.path, remaining, label) {
             log::warn!(
-                "failed to disarm {} crash canary at '{}': {error}",
-                canary.label,
+                "failed to disarm {label} crash canary at '{}': {error}",
                 canary.path.display()
             );
         }
@@ -140,26 +137,14 @@ fn canary_dir(model_path: &str) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
-fn is_canary(entry: &fs::DirEntry) -> bool {
+fn is_canary(entry: &fs::DirEntry, file_prefix: &str) -> bool {
     entry
         .file_name()
         .to_str()
-        .is_some_and(|name| name.starts_with(CANARY_FILE_PREFIX))
+        .is_some_and(|name| name.starts_with(file_prefix))
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
-fn quarantined(dir: &Path) -> bool {
+fn quarantined(dir: &Path, config: CrashCanaryConfig) -> bool {
     let _active = ACTIVE_CANARIES
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
@@ -171,16 +156,16 @@ fn quarantined(dir: &Path) -> bool {
         let Ok(entry) = entry else {
             return true;
         };
-        if is_canary(&entry) {
-            match read_failure_count(&entry.path(), "canary") {
+        if is_canary(&entry, config.file_prefix) {
+            match read_failure_count(&entry.path(), config.label) {
                 Ok(count) => failures = failures.saturating_add(count),
                 Err(_) => return true,
             }
-        } else {
+        } else if config.check_legacy_subdirs {
             let Ok(kind) = entry.file_type() else {
                 return true;
             };
-            if kind.is_dir() && legacy_model_quarantined(&entry.path()) {
+            if kind.is_dir() && legacy_model_quarantined(&entry.path(), config) {
                 return true;
             }
         }
@@ -188,22 +173,16 @@ fn quarantined(dir: &Path) -> bool {
     failures >= MAX_CONSECUTIVE_FAILURES
 }
 
-#[cfg(any(
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows",
-    test
-))]
-fn legacy_model_quarantined(model_dir: &Path) -> bool {
+fn legacy_model_quarantined(model_dir: &Path, config: CrashCanaryConfig) -> bool {
     let Ok(entries) = fs::read_dir(model_dir) else {
         return true;
     };
     entries.into_iter().any(|entry| match entry {
         Err(_) => true,
         Ok(entry) => {
-            is_canary(&entry)
+            is_canary(&entry, config.file_prefix)
                 && !matches!(
-                    read_failure_count(&entry.path(), "canary"),
+                    read_failure_count(&entry.path(), config.label),
                     Ok(failures) if failures < MAX_CONSECUTIVE_FAILURES
                 )
         }
@@ -262,14 +241,24 @@ fn sync_parent(path: &Path, label: &'static str) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_CONSECUTIVE_FAILURES, quarantined};
+    use super::{CrashCanaryConfig, MAX_CONSECUTIVE_FAILURES};
+
+    const TEST_CANARY: CrashCanaryConfig = CrashCanaryConfig {
+        file_prefix: ".ente-webgpu-canary-v1.",
+        label: "WebGPU",
+        check_legacy_subdirs: true,
+    };
 
     fn arm_canary(model_path: &str, model_namespace: &str) -> std::io::Result<super::ArmedCanary> {
-        super::arm_canary(model_path, model_namespace, "WebGPU")
+        super::arm_canary(model_path, model_namespace, TEST_CANARY)
+    }
+
+    fn quarantined(dir: &std::path::Path) -> bool {
+        super::quarantined(dir, TEST_CANARY)
     }
 
     fn read_failure_count(path: &std::path::Path) -> std::io::Result<u32> {
-        super::read_failure_count(path, "WebGPU")
+        super::read_failure_count(path, TEST_CANARY.label)
     }
 
     fn model_path(dir: &std::path::Path) -> String {
@@ -285,7 +274,7 @@ mod tests {
     fn write_legacy_canary(dir: &std::path::Path, key: &str, failures: u32) {
         std::fs::write(
             dir.join(key)
-                .join(format!("{}{key}", super::CANARY_FILE_PREFIX)),
+                .join(format!("{}{key}", TEST_CANARY.file_prefix)),
             format!("{failures}\n"),
         )
         .unwrap();
@@ -437,7 +426,7 @@ mod tests {
         let namespace = "missing-directory/ocr-detection";
         let path = dir
             .path()
-            .join(format!("{}{namespace}", super::CANARY_FILE_PREFIX));
+            .join(format!("{}{namespace}", TEST_CANARY.file_prefix));
 
         assert!(arm_canary(&model, namespace).is_err());
 
@@ -502,13 +491,13 @@ mod tests {
 
         assert!(
             dir.path()
-                .join(format!("{}clip-image", super::CANARY_FILE_PREFIX))
+                .join(format!("{}clip-image", TEST_CANARY.file_prefix))
                 .exists()
         );
         assert!(
             !dir.path()
                 .join("clip")
-                .join(format!("{}clip-image", super::CANARY_FILE_PREFIX))
+                .join(format!("{}clip-image", TEST_CANARY.file_prefix))
                 .exists()
         );
     }
@@ -571,7 +560,10 @@ mod tests {
     fn unlistable_per_model_folder_from_earlier_versions_fails_closed() {
         let dir = tempfile::tempdir().unwrap();
 
-        assert!(super::legacy_model_quarantined(&dir.path().join("clip")));
+        assert!(super::legacy_model_quarantined(
+            &dir.path().join("clip"),
+            TEST_CANARY
+        ));
     }
 
     #[test]
@@ -581,7 +573,7 @@ mod tests {
         std::fs::write(
             dir.path()
                 .join("clip")
-                .join(format!("{}clip-image", super::CANARY_FILE_PREFIX)),
+                .join(format!("{}clip-image", TEST_CANARY.file_prefix)),
             b"not a number",
         )
         .unwrap();
@@ -607,7 +599,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path()
-                .join(format!("{}clip-image", super::CANARY_FILE_PREFIX)),
+                .join(format!("{}clip-image", TEST_CANARY.file_prefix)),
             b"not a number",
         )
         .unwrap();
@@ -617,14 +609,19 @@ mod tests {
 
     #[test]
     fn arming_and_corrupt_canary_errors_use_backend_label() {
-        let missing_dir_err = super::arm_canary("bad.onnx", "clip-image", "WebGPU").unwrap_err();
+        let missing_dir_err = super::arm_canary("bad.onnx", "clip-image", TEST_CANARY).unwrap_err();
         assert!(
             missing_dir_err
                 .to_string()
                 .contains("cannot derive WebGPU canary directory")
         );
 
-        let neutral_err = super::arm_canary("bad.onnx", "clip-image", "accelerator").unwrap_err();
+        let neutral = CrashCanaryConfig {
+            file_prefix: ".ente-alt-canary-v1.",
+            label: "accelerator",
+            check_legacy_subdirs: false,
+        };
+        let neutral_err = super::arm_canary("bad.onnx", "clip-image", neutral).unwrap_err();
         assert!(
             neutral_err
                 .to_string()
@@ -635,7 +632,7 @@ mod tests {
         let model = model_path(dir.path());
         std::fs::write(
             dir.path()
-                .join(format!("{}clip-image", super::CANARY_FILE_PREFIX)),
+                .join(format!("{}clip-image", TEST_CANARY.file_prefix)),
             b"not a number",
         )
         .unwrap();
@@ -645,5 +642,43 @@ mod tests {
                 .to_string()
                 .contains("invalid WebGPU canary contents")
         );
+    }
+
+    #[test]
+    fn separate_canary_prefixes_keep_independent_failure_budgets() {
+        let alt_canary = CrashCanaryConfig {
+            file_prefix: ".ente-alt-canary-v1.",
+            label: "AltGpu",
+            check_legacy_subdirs: false,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let model = model_path(dir.path());
+
+        for _ in 0..MAX_CONSECUTIVE_FAILURES {
+            drop(arm_canary(&model, "clip-image").unwrap());
+        }
+
+        assert!(!super::allowed_for_model(&model, TEST_CANARY));
+        assert!(super::allowed_for_model(&model, alt_canary));
+
+        for _ in 0..MAX_CONSECUTIVE_FAILURES {
+            drop(super::arm_canary(&model, "clip-image", alt_canary).unwrap());
+        }
+        assert!(!super::allowed_for_model(&model, alt_canary));
+    }
+
+    #[test]
+    fn disabling_legacy_subdirs_ignores_legacy_canary_directories() {
+        let alt_legacy = CrashCanaryConfig {
+            file_prefix: TEST_CANARY.file_prefix,
+            label: "AltGpu",
+            check_legacy_subdirs: false,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let model = model_in(dir.path(), "clip");
+        write_legacy_canary(dir.path(), "clip", MAX_CONSECUTIVE_FAILURES);
+
+        assert!(!super::allowed_for_model(&model, TEST_CANARY));
+        assert!(super::allowed_for_model(&model, alt_legacy));
     }
 }

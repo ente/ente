@@ -49,7 +49,7 @@ class UserService {
   static const kIsEmailMFAEnabled = "is_email_mfa_enabled";
   static const _publicKeyBatchSize = 10;
 
-  final _publicKeyCache = TimedCache<String, String>(
+  final _publicKeyCache = TimedCache<String, PublicKeys>(
     duration: const Duration(seconds: 10),
   );
 
@@ -177,9 +177,9 @@ class UserService {
     await _gateway.sendFeedback(feedback: feedback, type: type);
   }
 
-  Future<String?> getPublicKey(String email) async {
+  Future<PublicKeys?> getPublicKey(String email) async {
     email = email.trim().toLowerCase();
-    final String? cachedPubKey = _publicKeyCache.get(email);
+    final cachedPubKey = _publicKeyCache.get(email);
     if (cachedPubKey != null) {
       return cachedPubKey;
     }
@@ -190,7 +190,9 @@ class UserService {
     return publicKey;
   }
 
-  Future<Map<String, String?>> getPublicKeys(Iterable<String> emails) async {
+  Future<Map<String, PublicKeys?>> getPublicKeys(
+    Iterable<String> emails,
+  ) async {
     final normalizedEmails = <String>[];
     final seen = <String>{};
     for (final email in emails) {
@@ -200,7 +202,7 @@ class UserService {
       }
     }
 
-    final result = <String, String?>{};
+    final result = <String, PublicKeys?>{};
     final uncached = <String>[];
     for (final email in normalizedEmails) {
       final publicKey = _publicKeyCache.get(email);
@@ -216,7 +218,7 @@ class UserService {
       for (var index = 0; index < batch.length; index++) {
         final publicKey = publicKeys[index];
         result[batch[index]] = publicKey;
-        if (publicKey != null && publicKey.isNotEmpty) {
+        if (publicKey != null && publicKey.publicKey.isNotEmpty) {
           _publicKeyCache.set(batch[index], publicKey);
         }
       }
@@ -224,7 +226,7 @@ class UserService {
     return result;
   }
 
-  Future<List<String?>> _getPublicKeyBatch(List<String> emails) async {
+  Future<List<PublicKeys?>> _getPublicKeyBatch(List<String> emails) async {
     try {
       return await _gateway.getPublicKeys(emails);
     } on DioException catch (error) {
@@ -233,7 +235,7 @@ class UserService {
       }
     }
 
-    final publicKeys = <String?>[];
+    final publicKeys = <PublicKeys?>[];
     for (final email in emails) {
       publicKeys.add(await _gateway.getPublicKey(email));
     }
@@ -358,7 +360,7 @@ class UserService {
           (route) => route.isFirst,
         );
       } else {
-        if (Configuration.instance.getEncryptedToken() != null) {
+        if (Configuration.instance.hasEncryptedToken()) {
           await unlockAccount(
             userPassword,
             Configuration.instance.getKeyAttributes()!,
@@ -418,7 +420,7 @@ class UserService {
         page = TwoFactorAuthenticationPage(twoFASessionID);
       } else {
         await _saveConfiguration(response.toMap());
-        if (Configuration.instance.getEncryptedToken() != null) {
+        if (Configuration.instance.hasEncryptedToken()) {
           if (isResettingPasswordScreen) {
             page = RecoveryPage(isForgotPassword: isForgotPassword);
           } else {
@@ -542,7 +544,7 @@ class UserService {
   }
 
   Future<void> setAttributes(SignupKeys result) async {
-    await _withAccountsClient(
+    final keyAttributes = await _withAccountsClient(
       (client) => client.completeSignup(
         email: _config.getEmail()!,
         token: _config.getToken()!,
@@ -553,7 +555,7 @@ class UserService {
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);
     await _config.setKeyAttributes(
-      KeyAttributes.fromMap(result.keyAttributes.toMap()),
+      KeyAttributes.fromMap(keyAttributes.toMap()),
     );
   }
 
@@ -574,9 +576,8 @@ class UserService {
           id: _config.getUserID()!,
           keyAttributes: accountsKeyAttributes(attributes.toMap()),
           encryptedToken: _config.getEncryptedToken(),
-          token: _config.getEncryptedToken() == null
-              ? _config.getToken()
-              : null,
+          pqEncryptedToken: _config.getPqEncryptedToken(),
+          token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         password: password,
         keyEncryptionKey: keyEncryptionKey,
@@ -634,7 +635,7 @@ class UserService {
       );
     } else {
       await _saveConfiguration(response.toMap());
-      if (Configuration.instance.getEncryptedToken() != null) {
+      if (Configuration.instance.hasEncryptedToken()) {
         await unlockAccount(
           userPassword,
           Configuration.instance.getKeyAttributes()!,
@@ -695,9 +696,8 @@ class UserService {
             _config.getKeyAttributes()!.toMap(),
           ),
           encryptedToken: _config.getEncryptedToken(),
-          token: _config.getEncryptedToken() == null
-              ? _config.getToken()
-              : null,
+          pqEncryptedToken: _config.getPqEncryptedToken(),
+          token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         recoveryKey: recoveryKey,
       ),
@@ -1109,17 +1109,20 @@ class UserService {
 
   Future<void> _saveConfiguration(Map responseData) async {
     await Configuration.instance.setUserID(responseData["id"]);
-    if (responseData["encryptedToken"] != null) {
+    final isSignUp =
+        responseData["encryptedToken"] == null &&
+        responseData["pqEncryptedToken"] == null;
+    if (isSignUp) {
+      await Configuration.instance.setToken(responseData["token"]);
+    } else {
       await Configuration.instance.setEncryptedToken(
         responseData["encryptedToken"],
+        responseData["pqEncryptedToken"],
       );
       await Configuration.instance.setKeyAttributes(
         KeyAttributes.fromMap(responseData["keyAttributes"]),
       );
-    } else {
-      await Configuration.instance.setToken(responseData["token"]);
     }
-    final isSignUp = responseData["encryptedToken"] == null;
     unawaited(installSourceService.autoAttributeSource(isSignUp: isSignUp));
 
     // Initialize shared feed cutoff at login; feed path keeps the same fallback.

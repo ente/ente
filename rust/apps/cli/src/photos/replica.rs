@@ -62,6 +62,10 @@ impl<R: Serialize> Record<R> {
                 [
                     "encryptedKey",
                     "keyDecryptionNonce",
+                    "kekEncryptedKey",
+                    "kekKeyDecryptionNonce",
+                    "pqEncryptedKey",
+                    "pqWrappedEncryptedKey",
                     "name",
                     "encryptedName",
                     "nameDecryptionNonce",
@@ -155,7 +159,10 @@ impl RecordError for ente_collections::Error {
     fn is_record_failure(&self) -> bool {
         use ente_collections::Error::*;
         match self {
-            Decode(_) | MissingKeyDecryptionNonce | InvalidCollection { .. } => true,
+            Decode(_)
+            | MissingEncryptedKey
+            | MissingKeyDecryptionNonce
+            | InvalidCollection { .. } => true,
             Crypto(error) => decryption_failure(error),
             _ => false,
         }

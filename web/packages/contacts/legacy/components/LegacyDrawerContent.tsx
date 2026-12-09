@@ -459,6 +459,7 @@ export const LegacyDrawerContent = <Session,>({
                             await legacy.changePassword(
                                 await getSession(),
                                 resetPasswordPage.session.id,
+                                resetPasswordPage.session.user.id,
                                 password,
                             );
                             setActivePage(undefined);

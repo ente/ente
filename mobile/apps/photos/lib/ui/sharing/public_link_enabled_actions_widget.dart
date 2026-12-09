@@ -46,7 +46,7 @@ class PublicLinkEnabledActionsWidget extends StatelessWidget {
         ),
       );
     } else {
-      final String url = CollectionsService.instance.getPublicUrl(collection);
+      String url() => CollectionsService.instance.getPublicUrl(collection);
       final GlobalKey effectiveKey = sendLinkButtonKey ?? GlobalKey();
       items.addAll([
         ShareMenuItem(
@@ -54,7 +54,7 @@ class PublicLinkEnabledActionsWidget extends StatelessWidget {
           icon: HugeIcons.strokeRoundedCopy01,
           showOnlyLoadingState: true,
           onTap: () async {
-            await Clipboard.setData(ClipboardData(text: url));
+            await Clipboard.setData(ClipboardData(text: url()));
             if (!context.mounted) return;
             showShortToast(context, context.strings.linkCopiedToClipboard);
           },
@@ -80,7 +80,7 @@ class PublicLinkEnabledActionsWidget extends StatelessWidget {
             onTap: () async {
               await shareAlbumLink(
                 context,
-                url,
+                url(),
                 effectiveKey,
                 albumName: collection.displayName,
                 albumDescription: collection.displayDescription,
@@ -91,11 +91,12 @@ class PublicLinkEnabledActionsWidget extends StatelessWidget {
             title: context.strings.sendQrCode,
             icon: HugeIcons.strokeRoundedQrCode,
             onTap: () async {
+              final data = url();
               await showDialog<void>(
                 context: context,
                 builder: (BuildContext dialogContext) {
                   return QrCodeDialog(
-                    data: url,
+                    data: data,
                     title: collection.displayName,
                     accentColor: const Color(0xFF08C225),
                     shareFileName: 'ente_qr_${collection.displayName}.png',

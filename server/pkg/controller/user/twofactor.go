@@ -224,7 +224,7 @@ func (c *UserController) GetKeyAttributeAndToken(context *gin.Context, userID in
 		return ente.TwoFactorAuthorizationResponse{}, stacktrace.Propagate(err, "")
 	}
 	token := generateAuthToken()
-	encryptedToken, err := crypto.GetEncryptedToken(token, keyAttributes.PublicKey)
+	encryptedToken, pqEncryptedToken, err := sealForUser(context, userID, keyAttributes, crypto.PQInfoSessionToken, token, publishForPolling)
 	if err != nil {
 		return ente.TwoFactorAuthorizationResponse{}, stacktrace.Propagate(err, "")
 	}
@@ -232,9 +232,10 @@ func (c *UserController) GetKeyAttributeAndToken(context *gin.Context, userID in
 	ip := network.GetClientIP(context)
 	userAgent := context.Request.UserAgent()
 	response := ente.TwoFactorAuthorizationResponse{
-		ID:             userID,
-		KeyAttributes:  &keyAttributes,
-		EncryptedToken: encryptedToken,
+		ID:               userID,
+		KeyAttributes:    &keyAttributes,
+		EncryptedToken:   encryptedToken,
+		PQEncryptedToken: pqEncryptedToken,
 	}
 	if session == repo.NoPendingLogin {
 		err = c.AddTokenAndNotify(context, userID, app, token, ip, userAgent)

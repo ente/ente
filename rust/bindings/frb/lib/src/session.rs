@@ -7,6 +7,8 @@ use ente_core::{
 };
 use flutter_rust_bridge::frb;
 
+use crate::accounts::types::PqKeyAttributes;
+
 #[frb(non_opaque)]
 pub enum SessionError {
     Other { message: String },
@@ -31,6 +33,7 @@ pub struct SessionKeyAttributes {
     pub secret_key_decryption_nonce: String,
     pub recovery_key_encrypted_with_master_key: String,
     pub recovery_key_decryption_nonce: String,
+    pub pq_key_attributes: Option<PqKeyAttributes>,
 }
 
 #[frb(non_opaque)]
@@ -74,7 +77,11 @@ pub fn open_session(input: OpenSessionInput) -> Result<Session, SessionError> {
         &master_key,
         &PublicKey::try_from_slice(&b64::decode(&key_attributes.public_key)?)?,
     )?;
-    Ok(Session(Arc::new(InnerSession::new(
+    let pq_secret_key = key_attributes
+        .pq_key_attributes
+        .map(|attributes| attributes.unlock(&master_key))
+        .transpose()?;
+    let session = InnerSession::new(
         ApiConfig {
             origin: base_url,
             client_package,
@@ -86,7 +93,9 @@ pub fn open_session(input: OpenSessionInput) -> Result<Session, SessionError> {
         master_key,
         recovery_key,
         secret_key,
-    )?)))
+        pq_secret_key,
+    )?;
+    Ok(Session(Arc::new(session)))
 }
 
 impl Session {
@@ -94,6 +103,11 @@ impl Session {
     pub fn update_auth_token(&self, auth_token: String) {
         self.0.api.set_auth(Some(Auth::User(auth_token)));
     }
+}
+
+#[frb(sync)]
+pub fn accepts_pq(session: &Session) -> bool {
+    session.as_ref().accepts_pq()
 }
 
 impl AsRef<InnerSession> for Session {

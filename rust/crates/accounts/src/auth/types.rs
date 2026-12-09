@@ -6,6 +6,7 @@ use uuid::Uuid;
 use ente_core::{
     b64,
     crypto::{SecretString, SecretVec},
+    pq,
 };
 
 use crate::{Error, Result};
@@ -29,6 +30,8 @@ pub struct KeyAttributes {
     pub recovery_key_encrypted_with_master_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovery_key_decryption_nonce: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pq_key_attributes: Option<pq::KeyAttributes>,
 }
 
 impl fmt::Debug for KeyAttributes {
@@ -69,6 +72,10 @@ impl fmt::Debug for KeyAttributes {
                     .recovery_key_decryption_nonce
                     .as_ref()
                     .map(|_| "[REDACTED]"),
+            )
+            .field(
+                "pq_key_attributes",
+                &self.pq_key_attributes.as_ref().map(|_| "[REDACTED]"),
             )
             .finish()
     }
@@ -177,6 +184,7 @@ mod tests {
             master_key_decryption_nonce: None,
             recovery_key_encrypted_with_master_key: None,
             recovery_key_decryption_nonce: None,
+            pq_key_attributes: None,
         }
     }
 

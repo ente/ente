@@ -112,7 +112,7 @@ func (h *LegacyKitHandler) CreateChallenge(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, "could not bind request params"))
 		return
 	}
-	resp, err := h.Controller.CreateChallenge(c, request)
+	resp, err := h.Controller.CreateChallenge(c, request, auth.AcceptsPQ(c))
 	if err != nil {
 		handler.Error(c, err)
 		return
