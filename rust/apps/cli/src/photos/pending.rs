@@ -4,7 +4,10 @@ use anyhow::{Context, Result, ensure};
 use dialoguer::{Confirm, MultiSelect, console::Term};
 use ente_collections::client::{Review, review_pending_files};
 use ente_core::Session;
-use ente_photos::{collections::Collection, files};
+use ente_photos::{
+    collections::{self, Collection},
+    files,
+};
 use serde_json::json;
 
 use crate::{
@@ -41,7 +44,7 @@ pub async fn run(
 ) -> Result<()> {
     let (review, args) = match command {
         PendingCommand::List { album, list } => {
-            let album = find_album(replica, &album)?;
+            let album = find_album(replica, &album, session.user_id)?;
             let (uploads, unreadable) = load(session, &album).await?;
             let views = uploads.into_iter().map(|upload| Ok(upload.view));
             output::files(views, &list, options.json)?;
@@ -58,7 +61,7 @@ pub async fn run(
         dry_run,
         yes,
     } = args;
-    let album = find_album(replica, &album)?;
+    let album = find_album(replica, &album, session.user_id)?;
     let (uploads, unreadable) = load(session, &album).await?;
 
     let mut selected = Vec::new();
@@ -140,7 +143,7 @@ struct Upload {
     view: FileView,
 }
 
-fn find_album(replica: &Replica<'_>, selector: &str) -> Result<Collection> {
+fn find_album(replica: &Replica<'_>, selector: &str, user_id: i64) -> Result<Collection> {
     let entry = replica.collections(Some(selector), Some((MAX_CANDIDATES + 1) as i64), |rows| {
         select(
             rows.collect::<SqliteResult<Vec<_>>>()?,
@@ -150,7 +153,15 @@ fn find_album(replica: &Replica<'_>, selector: &str) -> Result<Collection> {
             |a| (a.id, a.name.as_deref().unwrap_or("unavailable").to_owned()),
         )
     })?;
-    entry.value.with_context(|| format!("album {}", entry.id))
+    let album = entry.value.with_context(|| format!("album {}", entry.id))?;
+    ensure!(
+        replica
+            .album_record(album.id)?
+            .is_some_and(|record| collections::can_moderate(&record.remote, user_id)),
+        "only the owner and admins of {:?} can review its uploads",
+        album.name
+    );
+    Ok(album)
 }
 
 async fn load(session: &Session, album: &Collection) -> Result<(Vec<Upload>, Vec<i64>)> {

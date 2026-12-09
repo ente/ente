@@ -147,6 +147,19 @@ pub fn interpret(
     })
 }
 
+pub fn can_moderate(remote: &RemoteCollection, user_id: i64) -> bool {
+    remote.owner.id == user_id
+        || remote
+            .extra
+            .get("sharees")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|sharees| {
+                sharees.iter().any(|sharee| {
+                    sharee["id"].as_i64() == Some(user_id) && sharee["role"] == "ADMIN"
+                })
+            })
+}
+
 fn has_entries(remote: &RemoteCollection, field: &str) -> bool {
     remote
         .extra
@@ -199,6 +212,22 @@ mod tests {
         )
         .unwrap();
         (album.has_sharees, album.has_public_link)
+    }
+
+    #[test]
+    fn owners_and_admins_can_moderate() {
+        let remote = serde_json::from_value(json!({
+            "id": 1,
+            "owner": {"id": 9},
+            "encryptedKey": "k",
+            "type": "album",
+            "updationTime": 5,
+            "sharees": [{"id": 8, "role": "ADMIN"}, {"id": 7, "role": "COLLABORATOR"}],
+        }))
+        .unwrap();
+        assert!(can_moderate(&remote, 9));
+        assert!(can_moderate(&remote, 8));
+        assert!(!can_moderate(&remote, 7));
     }
 
     #[test]

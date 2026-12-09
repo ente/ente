@@ -121,6 +121,43 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
 }
 
 #[test]
+fn pending_uploads_are_for_owners_and_admins() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let user = home.read_vault()["accounts"][0]["user_id"]
+        .as_i64()
+        .unwrap();
+    let key = Key::generate();
+    let secret = ente_core::crypto::SecretKey::from_seed(&[0; 32]).unwrap();
+    let mut shared = collection(1, "Party", &key);
+    shared["owner"]["id"] = json!(user + 1);
+    shared["sharees"] = json!([{"id": user, "role": "COLLABORATOR"}]);
+    shared["encryptedKey"] = json!(b64::encode(
+        &ente_core::crypto::sealed::seal(key.as_bytes(), &secret.public_key()).unwrap()
+    ));
+    shared.as_object_mut().unwrap().remove("keyDecryptionNonce");
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(mockito::Matcher::Any)
+        .with_body(json!({"collections": [shared]}).to_string())
+        .expect_at_least(1)
+        .create();
+    let pending = server
+        .mock("GET", "/collections/v2/diff")
+        .match_query(mockito::Matcher::Any)
+        .expect(0)
+        .create();
+
+    let error = failure(&home.run(&["photos", "album", "pending", "list", "Party"]));
+    assert!(
+        error.contains("only the owner and admins of \"Party\" can review its uploads"),
+        "{error}"
+    );
+    pending.assert();
+}
+
+#[test]
 fn pending_reviews_require_explicit_selection_and_confirmation_without_a_terminal() {
     let home = TestHome::new();
     for (command, args, expected) in [
