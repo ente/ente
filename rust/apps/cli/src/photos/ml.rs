@@ -231,8 +231,7 @@ impl Cache {
                 .collect();
             if !deleted.is_empty() {
                 self.stored(self.store.delete_clip(&deleted))?;
-                let removed = self.store.db().delete_face_index_for_files(&deleted);
-                self.checked(removed)?;
+                self.stored(self.store.delete_face_index_for_files(&deleted))?;
             }
             let recorded = self.bookkeeping.write(|tx| {
                 let mut queue = tx.prepare_cached(
