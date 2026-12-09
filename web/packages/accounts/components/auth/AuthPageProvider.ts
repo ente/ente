@@ -1,20 +1,10 @@
 import type { SessionStorageCrypto } from "ente-base/session-storage";
-import {
-    createContext,
-    useContext,
-    type ComponentType,
-    type PropsWithChildren,
-} from "react";
+import { createContext, useContext, type ComponentType } from "react";
 import type { VerifyingPasskeyPresentationProps } from "../LoginComponents";
 import type { AuthPageShellProps } from "./AuthPageShell";
 
-export interface AuthLoginFrameProps extends PropsWithChildren {
-    onHostChanged: () => void;
-}
-
 export interface AuthPageConfig {
     decryptBox: SessionStorageCrypto["decryptBox"];
-    LoginFrame?: ComponentType<AuthLoginFrameProps>;
     keepLoginLoadingOnRedirect?: boolean;
     recoveryKeyCloseDestination?: string;
     recoveryKeyMnemonic?: () => Promise<string>;

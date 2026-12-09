@@ -1,7 +1,6 @@
 import { AuthShell } from "@/components/AuthShell";
 import type { AuthPageConfig } from "ente-accounts/components/auth/AuthPageProvider";
 import { decryptBox } from "ente-auth-wasm";
-import { LoginFrame } from "./components/auth/LoginFrame";
 
 export const authPageConfig: AuthPageConfig = {
     decryptBox,
@@ -10,5 +9,4 @@ export const authPageConfig: AuthPageConfig = {
         return recoveryKeyMnemonic();
     },
     Shell: AuthShell,
-    LoginFrame,
 };

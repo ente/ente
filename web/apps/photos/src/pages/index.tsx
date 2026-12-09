@@ -1,7 +1,7 @@
-import { DevSettingsDialog } from "@/components/auth/DevSettingsDialog";
 import { PhotosAuthShell } from "@/components/PhotosAuthShell";
 import { LoginContents } from "ente-accounts/components/LoginContents";
 import { SignUpContents } from "ente-accounts/components/SignUpContents";
+import { LoginFrame } from "ente-accounts/components/auth/LoginFrame";
 import { savedPartialLocalUser } from "ente-accounts/services/accounts-db";
 import { CenteredFill } from "ente-base/components/containers";
 import { ActivityIndicator } from "ente-base/components/mui/ActivityIndicator";
@@ -15,7 +15,6 @@ import { customAPIHost } from "ente-base/origins";
 import { haveMasterKeyInSession } from "ente-base/session-storage";
 import { savedAuthToken } from "ente-base/token";
 import { canAccessIndexedDB } from "ente-gallery/services/files-db";
-import { DevSettings } from "ente-new/photos/components/DevSettings";
 import { updateSessionFromElectronSafeStorageIfNeeded } from "ente-new/photos/services/account-keys";
 import { t } from "i18next";
 import { useRouter } from "next/router";
@@ -109,7 +108,7 @@ const Page: React.FC = () => {
     }, [showMiniDialog, router, refreshHost]);
 
     return (
-        <TappableContainer onMaybeChangeHost={refreshHost}>
+        <Background onMaybeChangeHost={refreshHost}>
             {loading ? (
                 <ActivityIndicator />
             ) : (
@@ -127,43 +126,21 @@ const Page: React.FC = () => {
                     )}
                 </PhotosAuthShell>
             )}
-        </TappableContainer>
+        </Background>
     );
 };
 
 export default Page;
 
-interface TappableContainerProps {
+interface BackgroundProps {
     onMaybeChangeHost: () => void;
 }
 
-const TappableContainer: React.FC<
-    React.PropsWithChildren<TappableContainerProps>
-> = ({ onMaybeChangeHost, children }) => {
-    // Seven background taps open self-hosting settings outside Ente production.
-    const [tapCount, setTapCount] = useState(0);
-    const [showDevSettings, setShowDevSettings] = useState(false);
-
-    const handleClick: React.MouseEventHandler = (event) => {
-        if (!shouldAllowChangingAPIOrigin()) return;
-
-        if (event.target instanceof HTMLButtonElement) return;
-
-        if (showDevSettings) return;
-
-        setTapCount(tapCount + 1);
-        if (tapCount + 1 == 7) {
-            setTapCount(0);
-            setShowDevSettings(true);
-        }
-    };
-
-    const handleClose = () => {
-        setShowDevSettings(false);
-        onMaybeChangeHost();
-    };
-
-    return (
+const Background: React.FC<React.PropsWithChildren<BackgroundProps>> = ({
+    onMaybeChangeHost,
+    children,
+}) => (
+    <LoginFrame onHostChanged={onMaybeChangeHost}>
         <CenteredFill
             sx={[
                 {
@@ -175,23 +152,8 @@ const TappableContainer: React.FC<
                         bgcolor: "background.default",
                     }),
             ]}
-            onClick={handleClick}
         >
-            <DevSettings
-                open={showDevSettings}
-                onClose={handleClose}
-                presentation={DevSettingsDialog}
-            />
             {children}
         </CenteredFill>
-    );
-};
-
-const shouldAllowChangingAPIOrigin = () => {
-    const hostname = new URL(window.location.origin).hostname;
-    return !(
-        hostname.endsWith(".ente.com") ||
-        hostname.endsWith(".ente.io") ||
-        hostname.endsWith(".ente.sh")
-    );
-};
+    </LoginFrame>
+);

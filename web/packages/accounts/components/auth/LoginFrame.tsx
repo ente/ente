@@ -1,13 +1,23 @@
-import { DevSettingsDialog } from "@/components/auth/DevSettingsDialog";
 import { styled } from "@mui/material";
-import type { AuthLoginFrameProps } from "ente-accounts/components/auth/AuthPageProvider";
-import { DevSettings } from "ente-new/photos/components/DevSettings";
 import React, { useRef, useState } from "react";
+import { DevSettingsDialog } from "./DevSettingsDialog";
 
+interface LoginFrameProps extends React.PropsWithChildren {
+    /** Called after the dev settings dialog closes. */
+    onHostChanged: () => void;
+}
+
+/**
+ * Wraps the login / signup screens, opening dev settings after seven taps on
+ * the page background.
+ *
+ * This is how self-hosters point the web app at their own server. It is
+ * disabled on Ente's own domains.
+ */
 export function LoginFrame({
     children,
     onHostChanged,
-}: AuthLoginFrameProps): React.JSX.Element {
+}: LoginFrameProps): React.JSX.Element {
     const [showDevSettings, setShowDevSettings] = useState(false);
     const tapCount = useRef(0);
 
@@ -39,18 +49,19 @@ export function LoginFrame({
     };
 
     return (
-        <NewAuthRoot onClick={handleBackgroundClick}>
+        <Root onClick={handleBackgroundClick}>
             {children}
-            <DevSettings
-                open={showDevSettings}
-                onClose={handleClose}
-                presentation={DevSettingsDialog}
-            />
-        </NewAuthRoot>
+            <DevSettingsDialog open={showDevSettings} onClose={handleClose} />
+        </Root>
     );
 }
 
-const NewAuthRoot = styled("div")({ width: "100%", minHeight: "100svh" });
+const Root = styled("div")({
+    width: "100%",
+    minHeight: "100svh",
+    display: "flex",
+    flexDirection: "column",
+});
 
 const shouldAllowChangingAPIOrigin = () => {
     const hostname = new URL(window.location.origin).hostname;
