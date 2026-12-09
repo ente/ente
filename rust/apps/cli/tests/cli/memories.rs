@@ -41,6 +41,16 @@ pub(super) fn file_ids(memory: &Value) -> BTreeSet<i64> {
 }
 
 fn photo(id: i64, collection_key: &Key, created: i64, archived: bool) -> Value {
+    photo_with(id, collection_key, created, archived, &json!({}))
+}
+
+fn photo_with(
+    id: i64,
+    collection_key: &Key,
+    created: i64,
+    archived: bool,
+    public: &Value,
+) -> Value {
     let metadata = json!({"title": format!("{id}.jpg"), "fileType": 0, "creationTime": created});
     let (mut file, _) = remote_file_with_key(
         id,
@@ -48,7 +58,7 @@ fn photo(id: i64, collection_key: &Key, created: i64, archived: bool) -> Value {
         &Key::generate(),
         b"original",
         &metadata,
-        &json!({}),
+        public,
     );
     if !archived {
         file.as_object_mut().unwrap().remove("magicMetadata");
@@ -82,12 +92,19 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
     let today = today();
     let four_years_ago = taken_on(years_before(today, 4));
     let eight_years_ago = taken_on(years_before(today, 8));
+    let recorded = format!("{}T09:30:00", years_before(today, 4));
     page(
         &mut server,
         1,
         0,
         json!([
-            photo(1, &trips_key, four_years_ago, false),
+            photo_with(
+                1,
+                &trips_key,
+                four_years_ago,
+                false,
+                &json!({"dateTime": recorded})
+            ),
             photo(2, &trips_key, four_years_ago + 1, false),
             photo(3, &trips_key, eight_years_ago, false),
             photo(4, &trips_key, eight_years_ago + 1, false),
@@ -143,6 +160,12 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
             format!("{}.jpg", first["id"].as_str().unwrap())
         );
         assert!(first["createdAt"].as_str().unwrap().ends_with('Z'));
+        let date_time = |id: &str| {
+            let files = on_this_day["files"].as_array().unwrap();
+            files.iter().find(|file| file["id"] == id).unwrap()["dateTime"].clone()
+        };
+        assert_eq!(date_time("1"), recorded);
+        assert_eq!(date_time("2"), Value::Null);
     }
 
     let text = home.run(&["--offline", "photos", "memories"]);
