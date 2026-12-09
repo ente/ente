@@ -17,6 +17,7 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
   bool requireLocalId = false,
   bool useLocalIntIds = false,
   List<int>? uploadedFileIDs,
+  bool excludeScreenshots = false,
 }) async {
   final uploadRows = uploadedFileIDs == null
       ? null
@@ -27,21 +28,23 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
           uploadRows.sorted(_newestFirst),
           DBFilterOptions(dedupeUploadID: true),
         );
-  final archivedOrHiddenCollectionIDs = CollectionsService.instance
-      .archivedOrHiddenCollectionIds();
+  final skippedCollectionIDs = {
+    ...CollectionsService.instance.archivedOrHiddenCollectionIds(),
+    if (excludeScreenshots) ..._screenshotCollectionIDs(),
+  };
   final excludedUploadFileIDs = <int>{};
-  if (archivedOrHiddenCollectionIDs.isNotEmpty) {
-    final filesInArchivedCollections = uploadRows == null
+  if (skippedCollectionIDs.isNotEmpty) {
+    final filesInSkippedCollections = uploadRows == null
         ? await FilesDB.instance.getAllFilesFromCollections(
-            archivedOrHiddenCollectionIDs,
+            skippedCollectionIDs,
           )
         : uploadRows.where(
-            (file) => archivedOrHiddenCollectionIDs.contains(file.collectionID),
+            (file) => skippedCollectionIDs.contains(file.collectionID),
           );
-    for (final archivedFile in filesInArchivedCollections) {
-      final archivedUploadID = archivedFile.uploadedFileID;
-      if (archivedUploadID != null && archivedUploadID != -1) {
-        excludedUploadFileIDs.add(archivedUploadID);
+    for (final skippedFile in filesInSkippedCollections) {
+      final skippedUploadID = skippedFile.uploadedFileID;
+      if (skippedUploadID != null && skippedUploadID != -1) {
+        excludedUploadFileIDs.add(skippedUploadID);
       }
     }
   }
@@ -66,9 +69,11 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
           file.magicMetadata.visibility == hiddenVisibility) {
         continue;
       }
+      if (excludeScreenshots && _isScreenshotName(file.title)) {
+        continue;
+      }
       final collectionID = file.collectionID;
-      if (collectionID != null &&
-          archivedOrHiddenCollectionIDs.contains(collectionID)) {
+      if (collectionID != null && skippedCollectionIDs.contains(collectionID)) {
         continue;
       }
       candidateFiles.add(file);
@@ -135,6 +140,23 @@ const _junkAlbumNames = {
 bool isJunkAlbumName(String? name) {
   final lowercased = name?.toLowerCase();
   return lowercased != null && _junkAlbumNames.any(lowercased.contains);
+}
+
+const _screenshotNames = ['screenshot', 'screen shot'];
+
+bool _isScreenshotName(String? name) {
+  final lowercased = name?.toLowerCase();
+  return lowercased != null && _screenshotNames.any(lowercased.contains);
+}
+
+Set<int> _screenshotCollectionIDs() {
+  if (isLocalGalleryMode) {
+    return <int>{};
+  }
+  return {
+    for (final collection in CollectionsService.instance.getCollectionsForUI())
+      if (_isScreenshotName(collection.displayName)) collection.id,
+  };
 }
 
 Future<Set<int>> getCollectionIDsToExclude() async {

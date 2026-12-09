@@ -165,6 +165,7 @@ class RustMemoriesComputer implements MemoriesComputer {
     final files = await getFilesAndMapForMemories(
       useLocalIntIds: isLocalGalleryMode,
       requireLocalId: isLocalGalleryMode,
+      excludeScreenshots: true,
     );
     final collectionIDsToExclude = await getCollectionIDsToExclude();
     final seenTimes = await memoriesDB.getSeenTimes();

@@ -14,6 +14,13 @@ const DISCOVER_OUTPUT: &str = "../photos/src/discover/text_embeddings.rs";
 const DIMENSIONS: usize = 512;
 const I8_LIMIT: f32 = 127.0;
 const NOSTALGIA: &str = "Photo of a precious and nostalgic memory radiating warmth, vibrant energy, or quiet beauty — alive with color, light, or emotion";
+const SCREENSHOT: &str = "phone screenshot";
+const PHOTOS: [&str; 4] = [
+    "a photo",
+    "a photo taken with a camera",
+    "a photograph of a real scene",
+    "a camera photo of people, places or things",
+];
 const CLIP_MEMORY_TYPES: [(&str, &str); 48] = [
     (
         "Sunrise",
@@ -214,16 +221,21 @@ async fn main() -> Result<()> {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let cache = manifest_dir.join(ASSET_CACHE);
     let paths = ensure_clip_text(&AssetStore::new(cache.clone()), &cache).await?;
-    let embed = |text: &str| -> Result<Vec<i8>> {
+    let embed_unquantized = |text: &str| -> Result<Vec<f32>> {
         let result = run_clip_text(RunClipTextRequest {
             text: text.to_owned(),
             model_path: paths.model.to_string_lossy().into_owned(),
             vocab_path: paths.vocab.to_string_lossy().into_owned(),
         })
         .with_context(|| format!("embed {text:?}"))?;
-        quantize(&result.embedding).with_context(|| format!("quantize {text:?}"))
+        Ok(result.embedding)
+    };
+    let embed = |text: &str| -> Result<Vec<i8>> {
+        quantize(&embed_unquantized(text)?).with_context(|| format!("quantize {text:?}"))
     };
     let nostalgia = embed(NOSTALGIA)?;
+    let screenshot = quantize(&screenshot_direction(embed_unquantized)?)
+        .context("quantize the screenshot direction")?;
     let embed_all = |queries: &[(&'static str, &str)]| -> Result<Vec<(&'static str, Vec<i8>)>> {
         queries
             .iter()
@@ -242,7 +254,12 @@ async fn main() -> Result<()> {
 
     write_source(
         &manifest_dir.join(MEMORIES_OUTPUT),
-        render(&nostalgia, &clip_memory_types, &people_activities)?,
+        render(
+            &nostalgia,
+            &screenshot,
+            &clip_memory_types,
+            &people_activities,
+        )?,
     )?;
     write_source(
         &manifest_dir.join(DISCOVER_OUTPUT),
@@ -282,6 +299,31 @@ fn write_source(path: &Path, source: String) -> Result<()> {
     Ok(())
 }
 
+fn screenshot_direction(embed: impl Fn(&str) -> Result<Vec<f32>>) -> Result<Vec<f32>> {
+    let screenshot = unit(&embed(SCREENSHOT)?);
+    let mut photos = vec![0.0f32; DIMENSIONS];
+    for photo in PHOTOS {
+        for (sum, value) in photos.iter_mut().zip(unit(&embed(photo)?)) {
+            *sum += value;
+        }
+    }
+    let photo = unit(&photos);
+    Ok(screenshot
+        .iter()
+        .zip(&photo)
+        .map(|(screenshot, photo)| screenshot - photo)
+        .collect())
+}
+
+fn unit(embedding: &[f32]) -> Vec<f32> {
+    let norm = embedding
+        .iter()
+        .map(|value| value * value)
+        .sum::<f32>()
+        .sqrt();
+    embedding.iter().map(|value| value / norm).collect()
+}
+
 fn quantize(embedding: &[f32]) -> Result<Vec<i8>> {
     if embedding.len() != DIMENSIONS {
         bail!("expected {DIMENSIONS} dimensions, got {}", embedding.len());
@@ -301,6 +343,7 @@ fn quantize(embedding: &[f32]) -> Result<Vec<i8>> {
 
 fn render(
     nostalgia: &[i8],
+    screenshot: &[i8],
     clip_memory_types: &[(&str, Vec<i8>)],
     people_activities: &[(&str, Vec<i8>)],
 ) -> Result<String> {
@@ -313,6 +356,11 @@ fn render(
         source,
         "pub(super) static NOSTALGIA: TextEmbedding = {};\n",
         array(nostalgia)
+    )?;
+    writeln!(
+        source,
+        "pub(super) static SCREENSHOT: TextEmbedding = {};\n",
+        array(screenshot)
     )?;
     render_embedding_lookup(&mut source, "ClipMemoryType", clip_memory_types)?;
     source.push('\n');
