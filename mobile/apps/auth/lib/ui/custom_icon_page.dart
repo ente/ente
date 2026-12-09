@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:ente_auth/models/all_icon_data.dart';
+import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
@@ -11,14 +12,17 @@ import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-class CustomIconPage extends StatefulWidget {
-  const CustomIconPage({
-    super.key,
-    required this.allIcons,
-    required this.currentIcon,
-  });
+class SelectedIcon {
+  const SelectedIcon({required this.title, required this.source});
 
-  final Map<String, AllIconData> allIcons;
+  final String title;
+  final IconSource source;
+}
+
+class CustomIconPage extends StatefulWidget {
+  const CustomIconPage({super.key, this.catalog, required this.currentIcon});
+
+  final icons_api.IconCatalog? catalog;
   final String currentIcon;
 
   @override
@@ -32,7 +36,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _textController = TextEditingController();
   late final FocusNode searchBoxFocusNode;
-  late Map<String, AllIconData> _filteredIcons;
+  Uint32List? _filteredIndices;
   bool _showSearchBox = true;
   String _searchText = '';
   String? _remoteHost;
@@ -41,10 +45,14 @@ class _CustomIconPageState extends State<CustomIconPage> {
   bool _remoteMissing = false;
   bool _remoteFailed = false;
 
+  icons_api.IconCatalog? get _catalog =>
+      widget.catalog ?? IconUtils.instance.catalog;
+
+  int get _filteredCount => _filteredIndices?.length ?? (_catalog?.len() ?? 0);
+
   @override
   void initState() {
     super.initState();
-    _filteredIcons = widget.allIcons;
     searchBoxFocusNode = FocusNode();
     ServicesBinding.instance.keyboard.addHandler(_handleKeyEvent);
   }
@@ -140,7 +148,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
                     child: banner,
                   ),
                 ),
-              if (_filteredIcons.isEmpty)
+              if (_filteredCount == 0)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _remoteIconsEnabled && _remoteHost != null
@@ -190,7 +198,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
                       mainAxisSpacing: Spacing.sm,
                       mainAxisExtent: 104,
                     ),
-                    itemCount: _filteredIcons.length,
+                    itemCount: _filteredCount,
                     itemBuilder: _buildIconChoice,
                   ),
                 ),
@@ -203,10 +211,20 @@ class _CustomIconPageState extends State<CustomIconPage> {
 
   Widget _buildIconChoice(BuildContext context, int index) {
     final colors = context.componentColors;
-    final title = _filteredIcons.keys.elementAt(index);
-    final iconData = _filteredIcons[title]!;
+    final catalogIndex = _filteredIndices != null
+        ? _filteredIndices![index]
+        : index;
+    final icon = _catalog?.entryAt(index: catalogIndex);
+    if (icon == null) {
+      return const SizedBox.shrink();
+    }
+    final title = icon.title;
     final selected = title.toLowerCase() == widget.currentIcon.toLowerCase();
-    final iconWidget = _buildIcon(context, title, iconData);
+    final iconWidget = IconUtils.instance.buildBundledIcon(
+      context,
+      icon,
+      width: 40,
+    );
 
     return Semantics(
       button: true,
@@ -218,7 +236,14 @@ class _CustomIconPageState extends State<CustomIconPage> {
         borderRadius: BorderRadius.circular(Radii.button),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => Navigator.of(context).pop(iconData),
+          onTap: () => Navigator.of(context).pop(
+            SelectedIcon(
+              title: title,
+              source: icon.source == icons_api.BundledIconSource.simple
+                  ? IconSource.simpleIcon
+                  : IconSource.customIcon,
+            ),
+          ),
           child: Container(
             padding: const EdgeInsets.all(Spacing.sm),
             decoration: BoxDecoration(
@@ -232,7 +257,9 @@ class _CustomIconPageState extends State<CustomIconPage> {
                 Expanded(child: Center(child: iconWidget)),
                 const SizedBox(height: Spacing.sm),
                 Text(
-                  '${title[0].toUpperCase()}${title.substring(1)}',
+                  title.isEmpty
+                      ? ''
+                      : '${title[0].toUpperCase()}${title.substring(1)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
@@ -243,19 +270,6 @@ class _CustomIconPageState extends State<CustomIconPage> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildIcon(BuildContext context, String title, AllIconData iconData) {
-    final iconPath = iconData.type == IconType.simpleIcon
-        ? 'assets/simple-icons/icons/${simpleIconAssetStem(title, iconData.slug)}.svg'
-        : 'assets/custom-icons/icons/${iconData.slug ?? title}.svg';
-    return IconUtils.instance.getSVGIcon(
-      iconPath,
-      title,
-      iconData.color,
-      40,
-      context,
     );
   }
 
@@ -284,14 +298,10 @@ class _CustomIconPageState extends State<CustomIconPage> {
 
   void _applyFiltering() {
     if (_searchText.isEmpty) {
-      _filteredIcons = widget.allIcons;
+      _filteredIndices = null;
       return;
     }
-    final query = _searchText.toLowerCase();
-    _filteredIcons = {
-      for (final entry in widget.allIcons.entries)
-        if (entry.key.toLowerCase().contains(query)) entry.key: entry.value,
-    };
+    _filteredIndices = _catalog?.search(query: _searchText);
   }
 
   void _updateRemoteCandidate() {
@@ -510,9 +520,9 @@ class _CustomIconPageState extends State<CustomIconPage> {
               ),
             ),
             pendingTranslation('Use website icon'),
-            () => Navigator.of(context).pop(
-              AllIconData(title: host, type: IconType.websiteIcon, color: null),
-            ),
+            () => Navigator.of(
+              context,
+            ).pop(SelectedIcon(title: host, source: IconSource.website)),
             Icon(
               Icons.chevron_right,
               size: IconSizes.medium,

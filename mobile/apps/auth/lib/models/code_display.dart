@@ -3,9 +3,22 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 
-class CodeDisplay {
-  static const websiteIconSrc = 'website';
+enum IconSource {
+  simpleIcon('simpleIcon'),
+  customIcon('customIcon'),
+  website('website');
 
+  const IconSource(this.value);
+  final String value;
+
+  static IconSource fromValue(String? value) => switch (value) {
+    'simpleIcon' => IconSource.simpleIcon,
+    'website' => IconSource.website,
+    _ => IconSource.customIcon,
+  };
+}
+
+class CodeDisplay {
   final bool pinned;
   final bool trashed;
   final int lastUsedAt;

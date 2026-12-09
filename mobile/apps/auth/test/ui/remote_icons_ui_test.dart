@@ -4,10 +4,10 @@ import 'dart:typed_data';
 
 import 'package:ente_auth/ente_theme_data.dart';
 import 'package:ente_auth/events/icons_changed_event.dart';
-import 'package:ente_auth/models/all_icon_data.dart';
 import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
+import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
 import 'package:ente_auth/ui/components/remote_icon_image.dart';
 import 'package:ente_auth/ui/custom_icon_page.dart';
 import 'package:ente_auth/ui/settings/general_settings_page.dart';
@@ -18,6 +18,7 @@ import 'package:ente_logging/logging.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_svg/svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -77,6 +78,7 @@ void main() {
       requestedPaths.add(req.uri.path);
       if (req.uri.path == '/v1/zed.dev' ||
           req.uri.path == '/v1/github.com' ||
+          req.uri.path == '/v1/nocatalog.dev' ||
           (req.uri.path == '/v1/flaky.example' && !failFlaky)) {
         req.response.statusCode = 200;
         req.response.headers.contentType = ContentType('image', 'png');
@@ -172,7 +174,7 @@ void main() {
   );
 
   testWidgets(
-    'IconUtils.getIcon fetches remote domains only for explicit website icons when enabled',
+    'IconUtils.getIcon renders bundled SVG icons, fallback avatars, and remote domains',
     (tester) async {
       await tester.pumpWidget(
         _testApp(
@@ -180,11 +182,14 @@ void main() {
             builder: (context) => Column(
               children: [
                 IconUtils.instance.getIcon(context, 'github.com'),
+                IconUtils.instance.getIcon(context, 'UIDAI'),
+                IconUtils.instance.getIcon(context, 'Tailscale'),
+                IconUtils.instance.getIcon(context, 'example.org'),
                 IconUtils.instance.getIcon(context, 'zed.dev'),
                 IconUtils.instance.getIcon(
                   context,
                   'zed.dev',
-                  iconSrc: CodeDisplay.websiteIconSrc,
+                  iconSrc: IconSource.website.value,
                 ),
               ],
             ),
@@ -194,6 +199,15 @@ void main() {
       await tester.pump();
       expect(find.byType(RemoteIconImage), findsNothing);
       expect(requestedPaths, isEmpty);
+      expect(
+        tester
+            .widgetList<SvgPicture>(find.byType(SvgPicture))
+            .map((widget) => widget.semanticsLabel)
+            .toList(),
+        ['github', 'aadhaar', 'tailscale'],
+      );
+      expect(find.byType(CircleAvatar), findsNWidgets(3));
+      expect(find.text('E'), findsOneWidget);
 
       await PreferenceService.instance.setShouldFetchRemoteIcons(true);
 
@@ -207,12 +221,12 @@ void main() {
                 IconUtils.instance.getIcon(
                   context,
                   'github.com',
-                  iconSrc: CodeDisplay.websiteIconSrc,
+                  iconSrc: IconSource.website.value,
                 ),
                 IconUtils.instance.getIcon(
                   context,
                   'zed.dev',
-                  iconSrc: CodeDisplay.websiteIconSrc,
+                  iconSrc: IconSource.website.value,
                 ),
               ],
             ),
@@ -227,9 +241,39 @@ void main() {
 
       expect(find.byType(RemoteIconImage), findsNWidgets(2));
       expect(find.byType(Image), findsNWidgets(2));
+      expect(
+        tester
+            .widgetList<SvgPicture>(find.byType(SvgPicture))
+            .map((widget) => widget.semanticsLabel)
+            .toList(),
+        ['github'],
+      );
+      expect(find.text('E'), findsOneWidget);
       expect(requestedPaths, contains('/v1/github.com'));
       expect(requestedPaths, contains('/v1/zed.dev'));
       expect(requestedPaths, isNot(contains('/v1/example.org')));
+
+      final originalCatalog = IconUtils.instance.catalog;
+      addTearDown(() => IconUtils.instance.setCatalogForTest(originalCatalog));
+      IconUtils.instance.setCatalogForTest(null);
+      await tester.pumpWidget(
+        _testApp(
+          Builder(
+            builder: (context) => IconUtils.instance.getIcon(
+              context,
+              'nocatalog.dev',
+              iconSrc: IconSource.website.value,
+            ),
+          ),
+        ),
+      );
+      await _waitForCondition(
+        tester,
+        () => find.byType(Image).evaluate().isNotEmpty,
+      );
+      expect(find.byType(RemoteIconImage), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
+      expect(requestedPaths, contains('/v1/nocatalog.dev'));
     },
     skip: rustTestSkipReason != null,
   );
@@ -238,17 +282,19 @@ void main() {
     'CustomIconPage shows domain hint and fetches website icon on explicit tap',
     (tester) async {
       await PreferenceService.instance.setShouldFetchRemoteIcons(true);
-      AllIconData? popped;
+      SelectedIcon? popped;
 
       await tester.pumpWidget(
         _testApp(
           Builder(
             builder: (context) => ElevatedButton(
               onPressed: () async {
-                popped = await Navigator.of(context).push<AllIconData>(
-                  MaterialPageRoute<AllIconData>(
-                    builder: (_) =>
-                        const CustomIconPage(allIcons: {}, currentIcon: ''),
+                popped = await Navigator.of(context).push<SelectedIcon>(
+                  MaterialPageRoute<SelectedIcon>(
+                    builder: (_) => CustomIconPage(
+                      catalog: icons_api.emptyIconCatalog(),
+                      currentIcon: '',
+                    ),
                   ),
                 );
               },
@@ -299,7 +345,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(popped?.title, 'zed.dev');
-      expect(popped?.type, IconType.websiteIcon);
+      expect(popped?.source, IconSource.website);
     },
     skip: rustTestSkipReason != null,
   );
@@ -315,7 +361,12 @@ void main() {
       addTearDown(sub.cancel);
 
       await tester.pumpWidget(
-        _testApp(const CustomIconPage(allIcons: {}, currentIcon: '')),
+        _testApp(
+          CustomIconPage(
+            catalog: icons_api.emptyIconCatalog(),
+            currentIcon: '',
+          ),
+        ),
       );
       expect(find.byType(TextField), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'zed.dev');
@@ -357,7 +408,12 @@ void main() {
       await PreferenceService.instance.setShouldFetchRemoteIcons(true);
 
       await tester.pumpWidget(
-        _testApp(const CustomIconPage(allIcons: {}, currentIcon: '')),
+        _testApp(
+          CustomIconPage(
+            catalog: icons_api.emptyIconCatalog(),
+            currentIcon: '',
+          ),
+        ),
       );
       expect(find.byType(TextField), findsOneWidget);
 
@@ -399,6 +455,86 @@ void main() {
         '/v1/flaky.example',
         '/v1/missing.example',
       ]);
+    },
+    skip: rustTestSkipReason != null,
+  );
+
+  testWidgets(
+    'CustomIconPage searches loaded Rust catalog by title and altNames',
+    (tester) async {
+      SelectedIcon? popped;
+
+      await tester.pumpWidget(
+        _testApp(
+          Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                popped = await Navigator.of(context).push<SelectedIcon>(
+                  MaterialPageRoute<SelectedIcon>(
+                    builder: (_) => const CustomIconPage(currentIcon: ''),
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+
+      Future<SelectedIcon> pick(
+        String query,
+        String label, {
+        String? absentLabel,
+      }) async {
+        popped = null;
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), query);
+        await tester.pump();
+        if (absentLabel != null) {
+          expect(find.text(absentLabel), findsNothing);
+        }
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        return popped!;
+      }
+
+      final aadhaar = await pick('uidai', 'Aadhaar');
+      expect(aadhaar.title, 'aadhaar');
+      expect(aadhaar.source, IconSource.customIcon);
+
+      final tailscale = await pick('tailscale', 'Tailscale');
+      expect(tailscale.title, 'tailscale');
+      expect(tailscale.source, IconSource.simpleIcon);
+
+      final brave = await pick('brave', 'Bravecreators', absentLabel: 'Brave');
+      expect(brave.title, 'bravecreators');
+      expect(brave.source, IconSource.customIcon);
+
+      await tester.pumpWidget(
+        _testApp(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                for (final selected in [aadhaar, tailscale, brave])
+                  IconUtils.instance.getIcon(
+                    context,
+                    selected.title,
+                    iconSrc: selected.source.value,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widgetList<SvgPicture>(find.byType(SvgPicture))
+            .map((widget) => widget.semanticsLabel)
+            .toList(),
+        ['aadhaar', 'tailscale', 'bravecreators'],
+      );
     },
     skip: rustTestSkipReason != null,
   );
