@@ -260,7 +260,7 @@ class RustMemoriesComputer implements MemoriesComputer {
     final creationTime = file.creationTime!;
     return rust.MemoryFile(
       id: id,
-      name: file.title,
+      name: file.displayName,
       creationTime: creationTime,
       localDateTime: file.pubMagicMetadata?.dateTime,
       utcOffsetSeconds: DateTime.fromMicrosecondsSinceEpoch(

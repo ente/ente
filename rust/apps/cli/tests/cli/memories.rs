@@ -266,20 +266,36 @@ fn memories_need_no_machine_learning_data_for_screenshots() {
         .match_query(Matcher::Any)
         .with_body(json!({"collections": [collection(1, "Trips", &trips_key)]}).to_string())
         .create();
+    let today = today();
+    let four_years_ago = taken_on(years_before(today, 4));
+    let eight_years_ago = taken_on(years_before(today, 8));
+    let (mut indexed, _) = remote_file_with_key(
+        1,
+        &trips_key,
+        &key,
+        b"original",
+        &json!({"title": "1.jpg", "fileType": 0, "creationTime": four_years_ago}),
+        &json!({}),
+    );
+    indexed.as_object_mut().unwrap().remove("magicMetadata");
     page(
         &mut server,
         1,
         0,
         json!([
-            library_file(1, &trips_key, &key),
+            indexed,
             photo_with(
                 2,
-                "Screenshot_20231114-120000.png",
+                "Screenshot_20221209-120000.png",
                 &trips_key,
-                1_700_000_000_000_000,
+                four_years_ago + 1,
                 false,
                 &json!({})
             ),
+            photo(3, &trips_key, four_years_ago + 2, false),
+            photo(4, &trips_key, eight_years_ago, false),
+            photo(5, &trips_key, eight_years_ago + 1, false),
+            photo(6, &trips_key, eight_years_ago + 2, false),
         ]),
         false,
     )
@@ -305,8 +321,10 @@ fn memories_need_no_machine_learning_data_for_screenshots() {
         "{discover}"
     );
 
-    let errors = failure(&home.run(&["--offline", "photos", "memories", "--json"]));
+    let output = home.run(&["--offline", "photos", "memories", "--json"]);
+    let listed_today = is_today(today);
 
+    let errors = failure(&output);
     assert!(
         !errors.contains("machine learning data for some selected files"),
         "{errors}"
@@ -315,6 +333,16 @@ fn memories_need_no_machine_learning_data_for_screenshots() {
         errors.contains("location data has not been downloaded"),
         "{errors}"
     );
+    if listed_today {
+        let memories: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let on_this_day = memories
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|memory| memory["type"] == "onThisDay")
+            .unwrap_or_else(|| panic!("{memories}"));
+        assert_eq!(file_ids(on_this_day), BTreeSet::from([1, 3, 4, 5, 6]));
+    }
     consent.assert();
     synced.assert();
     downloaded.assert();
