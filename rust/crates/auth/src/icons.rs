@@ -6,7 +6,7 @@ use url::{Host, Url};
 
 use crate::Result;
 
-pub const DEFAULT_ICON_ENDPOINT: &str = "https://icons.ente-dev.com";
+pub const DEFAULT_ICON_ENDPOINT: &str = "https://icons.ente.com";
 pub const MAX_ICON_BYTES: usize = 256 * 1024;
 pub const DEFAULT_MAX_MEMORY_ENTRIES: usize = 200;
 pub const DEFAULT_MAX_DISK_ENTRIES: usize = 300;
