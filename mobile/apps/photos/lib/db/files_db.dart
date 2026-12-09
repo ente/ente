@@ -42,7 +42,6 @@ class FilesDB with SqlDbBase {
       "CASE WHEN json_valid($columnPubMMdEncodedJson) "
       "THEN json_extract($columnPubMMdEncodedJson, '\$.$dateTimeKey') "
       "END AS $_pubDateTime";
-  static const _localDateTimeOrderIndex = 'local_datetime_order_index';
   bool _ordersByLocalDateTime = false;
 
   static final Logger _logger = Logger("FilesDB");
@@ -107,6 +106,7 @@ class FilesDB with SqlDbBase {
     ...addAddedTime(),
     ...addFileMaterializationOrderIndex(),
     ...addLocalDateTime(),
+    ...addLocalDateTimeOrderIndex(),
   ];
 
   static const List<String> _columnNames = [
@@ -156,11 +156,10 @@ class FilesDB with SqlDbBase {
       maxReaders: 5,
       logPath: (path) => _logger.info("DB path " + path),
     );
-    final indexes = await db.getAll(
-      "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?",
-      [_localDateTimeOrderIndex],
+    final filesWithoutLocalDateTime = await db.getAll(
+      'SELECT 1 FROM $filesTable WHERE $columnLocalDateTime IS NULL LIMIT 1',
     );
-    _ordersByLocalDateTime = indexes.isNotEmpty;
+    _ordersByLocalDateTime = filesWithoutLocalDateTime.isEmpty;
     return db;
   }
 
@@ -446,6 +445,19 @@ class FilesDB with SqlDbBase {
     return [
       '''
         ALTER TABLE $filesTable ADD COLUMN $columnLocalDateTime INTEGER;
+      ''',
+    ];
+  }
+
+  static List<String> addLocalDateTimeOrderIndex() {
+    return [
+      '''
+        CREATE INDEX IF NOT EXISTS local_datetime_order_index
+        ON $filesTable(
+          $columnLocalDateTime,
+          $columnModificationTime,
+          $columnGeneratedID
+        );
       ''',
     ];
   }
@@ -1359,7 +1371,7 @@ class FilesDB with SqlDbBase {
       final afterGeneratedID = lastGeneratedID;
       final rows = await db.writeTransaction((tx) async {
         final rows = await tx.getAll(
-          'SELECT $_localDateTimeInputs FROM $filesTable '
+          'SELECT $_localDateTimeInputs FROM $filesTable NOT INDEXED '
           'WHERE $columnLocalDateTime IS NULL '
           '${afterGeneratedID == null ? '' : 'AND $columnGeneratedID > ? '}'
           'ORDER BY $columnGeneratedID LIMIT ?',
@@ -1368,7 +1380,10 @@ class FilesDB with SqlDbBase {
         await _writeLocalDateTimes(tx, rows);
         return rows;
       });
-      if (rows.length < _localDateTimeBackfillBatchSize) return;
+      if (rows.length < _localDateTimeBackfillBatchSize) {
+        _ordersByLocalDateTime = true;
+        return;
+      }
       lastGeneratedID = rows.last[columnGeneratedID] as int;
     }
   }
@@ -1405,19 +1420,6 @@ class FilesDB with SqlDbBase {
       startTime <= galleryLoadStartTime &&
       endTime >= galleryLoadEndTime &&
       await ordersByLocalDateTime();
-
-  Future<void> addLocalDateTimeOrderIndex() async {
-    final db = await instance.sqliteAsyncDB;
-    await db.execute('''
-      CREATE INDEX IF NOT EXISTS $_localDateTimeOrderIndex
-      ON $filesTable(
-        $columnLocalDateTime,
-        $columnModificationTime,
-        $columnGeneratedID
-      )
-    ''');
-    _ordersByLocalDateTime = true;
-  }
 
   Future<_MaterializedFileOrder> _galleryOrder(
     bool? asc,

@@ -20,7 +20,7 @@ class LocalDateTimeBackfill {
         return;
       }
     } catch (e, s) {
-      _logger.severe("Local datetime order check failed", e, s);
+      _logger.severe("Local datetime check failed", e, s);
       _isScheduled = false;
       return;
     }
@@ -32,11 +32,8 @@ class LocalDateTimeBackfill {
       await Future<void>.delayed(_delay);
       final stopwatch = Stopwatch()..start();
       await FilesDB.instance.backfillLocalDateTimes();
-      final backfillMs = stopwatch.elapsedMilliseconds;
-      await FilesDB.instance.addLocalDateTimeOrderIndex();
       _logger.info(
-        "Backfilled local datetimes in ${backfillMs}ms, indexed them in "
-        "${stopwatch.elapsedMilliseconds - backfillMs}ms",
+        "Backfilled local datetimes in ${stopwatch.elapsedMilliseconds}ms",
       );
       Bus.instance.fire(ForceReloadHomeGalleryEvent("localDateTimeOrder"));
     } catch (e, s) {
