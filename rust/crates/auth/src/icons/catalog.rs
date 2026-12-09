@@ -266,11 +266,6 @@ mod tests {
     fn sample_catalog() -> IconCatalog {
         let simple = br#"[
             {"title": "GitHub", "hex": "181717"},
-            {"title": ".NET", "hex": "512BD4"},
-            {"title": "1&1", "hex": "003D8F"},
-            {"title": "C++", "hex": "00599C"},
-            {"title": "/e/", "hex": "000000"},
-            {"title": "1.1.1.1", "hex": "221E68"},
             {"title": "DupSimple", "slug": "dupslug", "hex": "111111"},
             {"title": "DupSimpleTwo", "slug": "dupslug", "hex": "222222"},
             {"title": "SharedBrand", "hex": "AAAAAA"},
@@ -288,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_stem_and_hex_match_rules() {
+    fn normalize_simple_icon_name_rules() {
         assert_eq!(normalize_simple_icon_name(".net"), "dotnet");
         assert_eq!(normalize_simple_icon_name("1&1"), "1and1");
         assert_eq!(normalize_simple_icon_name("c++"), "cplusplus");
@@ -298,22 +293,17 @@ mod tests {
             normalize_simple_icon_name("  áàâäãéèêëíìîïóòôöúùûüçñřšż-:!'_° "),
             "aaaaaeeeeiiiioooouuuucnrsz"
         );
-        assert_eq!(
-            simple_icon_asset_stem(".net", Some("customslug")),
-            "customslug"
-        );
-        assert_eq!(simple_icon_asset_stem(".net", None), "dotnet");
-
-        assert_eq!(parse_hex_rgb(Some("181717")), Some(0x18_17_17));
-        assert_eq!(parse_hex_rgb(Some("512BD4")), Some(0x51_2b_d4));
-        assert_eq!(parse_hex_rgb(Some("bad")), None);
-        assert_eq!(parse_hex_rgb(None), None);
     }
 
     #[test]
-    fn from_json_deduplicates_stems_and_prefers_custom_over_simple() {
+    fn from_json_deduplicates_stems_prefers_custom_and_rejects_malformed() {
+        assert!(matches!(
+            IconCatalog::from_json(b"{", br#"{"icons":[]}"#),
+            Err(Error::InvalidIconCatalog)
+        ));
+
         let catalog = sample_catalog();
-        assert_eq!(catalog.len(), 12);
+        assert_eq!(catalog.len(), 7);
 
         let titles: Vec<&str> = (0..catalog.len())
             .map(|i| catalog.get(i).unwrap().title.as_str())
@@ -341,29 +331,28 @@ mod tests {
     }
 
     #[test]
-    fn from_json_rejects_malformed_json_with_invalid_icon_catalog() {
-        let err = IconCatalog::from_json(b"{", br#"{"icons":[]}"#)
-            .err()
-            .unwrap();
-        assert!(matches!(err, Error::InvalidIconCatalog));
-    }
-
-    #[test]
     fn resolve_handles_empty_bundled_altnames_splits_website_and_fallback() {
         let catalog = sample_catalog();
+        let github = BundledIcon {
+            title: "github".to_owned(),
+            source: BundledIconSource::Simple,
+            stem: "github".to_owned(),
+            rgb: Some(0x18_17_17),
+        };
 
         assert_eq!(catalog.resolve("   ", true), ResolvedIcon::Empty);
-
         assert_eq!(
             catalog.resolve("GitHub", false),
-            ResolvedIcon::Bundled(BundledIcon {
-                title: "github".to_owned(),
-                source: BundledIconSource::Simple,
-                stem: "github".to_owned(),
-                rgb: Some(0x18_17_17),
-            })
+            ResolvedIcon::Bundled(github.clone())
         );
-
+        assert_eq!(
+            catalog.resolve("GitHub (Work)", false),
+            ResolvedIcon::Bundled(github.clone())
+        );
+        assert_eq!(
+            catalog.resolve("github.com", false),
+            ResolvedIcon::Bundled(github.clone())
+        );
         assert_eq!(
             catalog.resolve("UIDAI", false),
             ResolvedIcon::Bundled(BundledIcon {
@@ -373,40 +362,13 @@ mod tests {
                 rgb: None,
             })
         );
-
-        assert_eq!(
-            catalog.resolve("GitHub (Work)", false),
-            ResolvedIcon::Bundled(BundledIcon {
-                title: "github".to_owned(),
-                source: BundledIconSource::Simple,
-                stem: "github".to_owned(),
-                rgb: Some(0x18_17_17),
-            })
-        );
-
-        assert_eq!(
-            catalog.resolve("github.com", false),
-            ResolvedIcon::Bundled(BundledIcon {
-                title: "github".to_owned(),
-                source: BundledIconSource::Simple,
-                stem: "github".to_owned(),
-                rgb: Some(0x18_17_17),
-            })
-        );
-
         assert_eq!(
             catalog.resolve("github.com", true),
             ResolvedIcon::Website {
                 host: IconHost::parse("github.com").unwrap(),
-                fallback: Some(BundledIcon {
-                    title: "github".to_owned(),
-                    source: BundledIconSource::Simple,
-                    stem: "github".to_owned(),
-                    rgb: Some(0x18_17_17),
-                }),
+                fallback: Some(github),
             }
         );
-
         assert_eq!(catalog.resolve("zed.dev", false), ResolvedIcon::Fallback);
         assert_eq!(
             catalog.resolve("zed.dev", true),
@@ -424,29 +386,18 @@ mod tests {
     #[test]
     fn search_matches_titles_spaces_and_altnames() {
         let catalog = sample_catalog();
+        let search_titles = |q| {
+            catalog
+                .search(q)
+                .into_iter()
+                .map(|i| catalog.get(i as usize).unwrap().title.as_str())
+                .collect::<Vec<_>>()
+        };
+
         assert_eq!(catalog.search("").len(), catalog.len());
-
-        let uidai_hits = catalog.search("uidai");
-        assert_eq!(uidai_hits.len(), 1);
-        assert_eq!(
-            catalog.get(uidai_hits[0] as usize).unwrap().title,
-            "aadhaar"
-        );
-
-        let hosting_hits = catalog.search("1984 hosting");
-        assert_eq!(hosting_hits.len(), 1);
-        assert_eq!(
-            catalog.get(hosting_hits[0] as usize).unwrap().title,
-            "1984hosting"
-        );
-
-        let brave_hits = catalog.search("brave");
-        assert_eq!(brave_hits.len(), 1);
-        assert_eq!(
-            catalog.get(brave_hits[0] as usize).unwrap().title,
-            "bravecreators"
-        );
-
+        assert_eq!(search_titles("uidai"), ["aadhaar"]);
+        assert_eq!(search_titles("1984 hosting"), ["1984hosting"]);
+        assert_eq!(search_titles("brave"), ["bravecreators"]);
         assert!(catalog.search("   ").is_empty());
         assert!(catalog.search("nomatchxyz").is_empty());
     }

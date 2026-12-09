@@ -39,12 +39,9 @@ void main() {
           preferWebsite: false,
         );
         if (resolved case icons_api.ResolvedIcon_Bundled(icon: final matched)) {
-          if (matched.title != icon.title ||
-              matched.source != icon.source ||
-              matched.stem != icon.stem ||
-              matched.rgb != icon.rgb) {
+          if (matched != icon) {
             missingAssets.add(
-              'picker mismatch for ${icon.title}: resolved to ${matched.title} (${matched.source}/${matched.stem})',
+              'picker mismatch for ${icon.title}: resolved to ${matched.title}',
             );
           }
         } else {
@@ -52,32 +49,21 @@ void main() {
         }
       }
 
-      final simpleRegistry =
-          json.decode(utf8.decode(simpleBytes)) as List<dynamic>;
-      for (final raw in simpleRegistry.cast<Map<String, dynamic>>()) {
-        final resolved = catalog.resolve(
-          provider: raw['title'].toString(),
-          preferWebsite: false,
-        );
+      final allTitles = [
+        ...(json.decode(utf8.decode(simpleBytes)) as List<dynamic>).map(
+          (raw) => (raw as Map<String, dynamic>)['title'].toString(),
+        ),
+        ...((json.decode(utf8.decode(customBytes))
+                    as Map<String, dynamic>)['icons']
+                as List<dynamic>)
+            .map((raw) => (raw as Map)['title'].toString()),
+      ];
+      for (final title in allTitles) {
+        final resolved = catalog.resolve(provider: title, preferWebsite: false);
         if (resolved case icons_api.ResolvedIcon_Bundled(:final icon)) {
           _expectAssetExists(IconUtils.assetPath(icon), missingAssets);
         } else {
-          missingAssets.add('unresolved simple icon: ${raw['title']}');
-        }
-      }
-
-      final customRegistry =
-          json.decode(utf8.decode(customBytes)) as Map<String, dynamic>;
-      for (final raw
-          in (customRegistry['icons'] as List<dynamic>).cast<Map>()) {
-        final resolved = catalog.resolve(
-          provider: raw['title'].toString(),
-          preferWebsite: false,
-        );
-        if (resolved case icons_api.ResolvedIcon_Bundled(:final icon)) {
-          _expectAssetExists(IconUtils.assetPath(icon), missingAssets);
-        } else {
-          missingAssets.add('unresolved custom icon: ${raw['title']}');
+          missingAssets.add('unresolved icon: $title');
         }
       }
 

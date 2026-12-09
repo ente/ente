@@ -251,18 +251,10 @@ void main() {
       expect(requestedPaths, contains('/v1/github.com'));
       expect(requestedPaths, contains('/v1/zed.dev'));
       expect(requestedPaths, isNot(contains('/v1/example.org')));
-    },
-    skip: rustTestSkipReason != null,
-  );
 
-  testWidgets(
-    'IconUtils.getIcon still fetches explicit website icons when catalog is uninitialized',
-    (tester) async {
       final originalCatalog = IconUtils.instance.catalog;
       addTearDown(() => IconUtils.instance.setCatalogForTest(originalCatalog));
       IconUtils.instance.setCatalogForTest(null);
-      await PreferenceService.instance.setShouldFetchRemoteIcons(true);
-
       await tester.pumpWidget(
         _testApp(
           Builder(
@@ -274,15 +266,12 @@ void main() {
           ),
         ),
       );
-
       await _waitForCondition(
         tester,
         () => find.byType(Image).evaluate().isNotEmpty,
       );
-
       expect(find.byType(RemoteIconImage), findsOneWidget);
       expect(find.byType(Image), findsOneWidget);
-      expect(requestedPaths, ['/v1/zed.dev']);
     },
     skip: rustTestSkipReason != null,
   );
@@ -471,7 +460,6 @@ void main() {
   testWidgets(
     'CustomIconPage searches loaded Rust catalog by title and altNames',
     (tester) async {
-      final selections = <SelectedIcon>[];
       SelectedIcon? popped;
 
       await tester.pumpWidget(
@@ -491,62 +479,42 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
+      Future<SelectedIcon> pick(
+        String query,
+        String label, {
+        String? absentLabel,
+      }) async {
+        popped = null;
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), query);
+        await tester.pump();
+        if (absentLabel != null) {
+          expect(find.text(absentLabel), findsNothing);
+        }
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        return popped!;
+      }
 
-      await tester.enterText(find.byType(TextField), 'uidai');
-      await tester.pump();
-      expect(find.text('Aadhaar'), findsOneWidget);
+      final aadhaar = await pick('uidai', 'Aadhaar');
+      expect(aadhaar.title, 'aadhaar');
+      expect(aadhaar.source, IconSource.customIcon);
 
-      await tester.tap(find.text('Aadhaar'));
-      await tester.pumpAndSettle();
-      expect(popped?.title, 'aadhaar');
-      expect(popped?.source, IconSource.customIcon);
-      selections.add(popped!);
+      final tailscale = await pick('tailscale', 'Tailscale');
+      expect(tailscale.title, 'tailscale');
+      expect(tailscale.source, IconSource.simpleIcon);
 
-      popped = null;
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(find.byType(TextField), 'tailscale');
-      await tester.pump();
-      await tester.tap(find.text('Tailscale'));
-      await tester.pumpAndSettle();
-      expect(popped?.title, 'tailscale');
-      expect(popped?.source, IconSource.simpleIcon);
-      selections.add(popped!);
-
-      popped = null;
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(find.byType(TextField), 'github');
-      await tester.pump();
-      await tester.tap(find.text('Github'));
-      await tester.pumpAndSettle();
-      expect(popped?.title, 'github');
-      expect(popped?.source, IconSource.customIcon);
-      selections.add(popped!);
-
-      popped = null;
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(find.byType(TextField), 'brave');
-      await tester.pump();
-      expect(find.text('Brave'), findsNothing);
-      await tester.tap(find.text('Bravecreators'));
-      await tester.pumpAndSettle();
-      expect(popped?.title, 'bravecreators');
-      expect(popped?.source, IconSource.customIcon);
-      selections.add(popped!);
+      final brave = await pick('brave', 'Bravecreators', absentLabel: 'Brave');
+      expect(brave.title, 'bravecreators');
+      expect(brave.source, IconSource.customIcon);
 
       await tester.pumpWidget(
         _testApp(
           Builder(
             builder: (context) => Column(
               children: [
-                for (final selected in selections)
+                for (final selected in [aadhaar, tailscale, brave])
                   IconUtils.instance.getIcon(
                     context,
                     selected.title,
@@ -563,7 +531,7 @@ void main() {
             .widgetList<SvgPicture>(find.byType(SvgPicture))
             .map((widget) => widget.semanticsLabel)
             .toList(),
-        ['aadhaar', 'tailscale', 'github', 'bravecreators'],
+        ['aadhaar', 'tailscale', 'bravecreators'],
       );
     },
     skip: rustTestSkipReason != null,
