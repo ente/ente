@@ -192,6 +192,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
     bool automatic = false,
   }) async {
     if (_submitting || choices.values.every((ids) => ids.isEmpty)) return;
+    final showSummary = !automatic && _view != _View.grid;
     setState(() => _submitting = true);
     final previousResult = _result;
     final dialog = automatic
@@ -227,14 +228,14 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
     if (mounted) {
       setState(() {
         _submitting = false;
-        if (failure == null) _view = automatic ? _View.grid : _View.done;
+        if (failure == null) _view = showSummary ? _View.done : _View.grid;
       });
       if (failure != null && !automatic) {
         unawaited(showGenericErrorDialog(context: context, error: failure));
       }
     }
     if (_result == previousResult) return;
-    if (failure == null && automatic) _result = (0, 0);
+    if (failure == null && !showSummary) _result = (0, 0);
     try {
       await RemoteSyncService.instance.syncCollection(widget.collection.id);
     } catch (error, stack) {
