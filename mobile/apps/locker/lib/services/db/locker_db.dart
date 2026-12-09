@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import 'package:locker/models/file_type.dart';
 import 'package:locker/services/collections/models/collection.dart';
 import 'package:locker/services/collections/models/public_url.dart';
-import 'package:locker/services/configuration.dart';
 import 'package:locker/services/files/sync/models/file.dart';
 import 'package:locker/utils/crypto_helper.dart';
 import 'package:path/path.dart';
@@ -332,16 +331,6 @@ class LockerDB extends EnteBaseDatabase {
     final batch = _db.batch();
 
     for (final collection in collections) {
-      if (collection.isDeleted &&
-          collection.owner.id != Configuration.instance.getUserID()) {
-        batch.update(
-          _collectionsTable,
-          {'is_deleted': 1, 'updation_time': collection.updationTime},
-          where: 'id = ?',
-          whereArgs: [collection.id],
-        );
-        continue;
-      }
       batch.delete(
         _collectionsTable,
         where: 'id = ?',
@@ -700,8 +689,10 @@ class LockerDB extends EnteBaseDatabase {
     return {
       'owner_email': collection.owner.email,
       'name': collection.name,
-      'encrypted_name': collection.encryptedName,
-      'name_decryption_nonce': collection.nameDecryptionNonce,
+      if (!collection.isDeleted) ...{
+        'encrypted_name': collection.encryptedName,
+        'name_decryption_nonce': collection.nameDecryptionNonce,
+      },
       'attributes_version': collection.attributes.version,
       'attributes_encrypted_path': collection.attributes.encryptedPath,
       'attributes_path_decryption_nonce':

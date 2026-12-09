@@ -188,6 +188,8 @@ class Collection {
     int? mMdVersion,
     String? decryptedName,
     String? decryptedPath,
+    String? pqEncryptedKey,
+    String? pqWrappedEncryptedKey,
   }) {
     final Collection result = Collection(
       id ?? this.id,
@@ -206,8 +208,9 @@ class Collection {
       isDeleted: isDeleted ?? this.isDeleted,
       kekEncryptedKey: kekEncryptedKey,
       kekKeyDecryptionNonce: kekKeyDecryptionNonce,
-      pqEncryptedKey: pqEncryptedKey,
-      pqWrappedEncryptedKey: pqWrappedEncryptedKey,
+      pqEncryptedKey: pqEncryptedKey ?? this.pqEncryptedKey,
+      pqWrappedEncryptedKey:
+          pqWrappedEncryptedKey ?? this.pqWrappedEncryptedKey,
     );
     result.mMdVersion = mMdVersion ?? this.mMdVersion;
     result.mMdEncodedJson = mMdEncodedJson ?? this.mMdEncodedJson;

@@ -82,8 +82,26 @@ class CollectionService {
       _logger.info("No collections to sync.");
       return;
     }
-    await _db.updateCollections(updatedCollections);
-    for (final collection in updatedCollections) {
+    final userID = Configuration.instance.getUserID();
+    final collections = <Collection>[];
+    for (var collection in updatedCollections) {
+      if (collection.isDeleted &&
+          collection.owner.id != userID &&
+          (collection.encryptedKey?.isEmpty ?? true)) {
+        final held = await getCollectionByID(collection.id);
+        if (held == null) {
+          continue;
+        }
+        collection = collection.copyWith(
+          encryptedKey: held.encryptedKey,
+          pqEncryptedKey: held.pqEncryptedKey,
+          pqWrappedEncryptedKey: held.pqWrappedEncryptedKey,
+        );
+      }
+      collections.add(collection);
+    }
+    await _db.updateCollections(collections);
+    for (final collection in collections) {
       _collectionIDToCollections[collection.id] = collection;
     }
     final List<Future<bool>> fileFutures = [];
