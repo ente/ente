@@ -240,7 +240,8 @@ pub(super) fn names_shown_task(
         .filter(|todo| todo.id != picked.id && shown.contains(&todo.id))
         .flat_map(|todo| content_words(&todo.title))
         .collect();
-    said.iter().any(|word| !matches_word(word, &other_titles))
+    said.iter()
+        .any(|word| !super::refine::is_position_word(word) && !matches_word(word, &other_titles))
         && !todos[..initial_todo_count]
             .iter()
             .filter(|todo| todo.is_open() && !shown.contains(&todo.id))

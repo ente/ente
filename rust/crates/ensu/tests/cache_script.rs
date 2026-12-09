@@ -283,6 +283,7 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
     };
     let mut previous_list = None;
     let mut previous_chat = None;
+    let mut checked_chat_reuse = false;
     let mut previous_task_change = None;
     let mut previous_summary_swap = None;
     let mut previous_grounded = None;
@@ -439,6 +440,7 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
             .map(|outcome| outcome.calls.as_slice())
             .unwrap_or_default();
         let names: Vec<_> = calls.iter().map(|call| call.name.as_str()).collect();
+        let plain_chat = matches!(label, "chat" | "mention") && calls.is_empty();
         if !passes.is_empty() {
             assert!((1..=2).contains(&passes.len()), "step {turn}");
             assert_eq!(
@@ -550,7 +552,7 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
                     pass.reused
                 );
             }
-            if label == "chat"
+            if plain_chat
                 && !cache_stats.rewindable
                 && let Some((previous_turn, previous_prompt)) = previous_chat
                 && previous_turn + 1 == turn
@@ -560,6 +562,7 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
                     "step {turn} reused only {} of the previous {previous_prompt} tokens",
                     pass.reused
                 );
+                checked_chat_reuse = true;
             }
             if label == "task_change"
                 && !cache_stats.rewindable
@@ -578,7 +581,7 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
         } else {
             None
         };
-        previous_chat = if label == "chat" && calls.is_empty() {
+        previous_chat = if plain_chat {
             passes.first().map(|pass| (turn, pass.prompt_tokens))
         } else {
             None
@@ -611,6 +614,10 @@ fn scripted_conversation_reports_prompt_reuse_per_turn() {
             None
         };
     }
+    assert!(
+        context.prompt_cache_stats().unwrap().rewindable || checked_chat_reuse,
+        "hybrid cache reuse was never checked on consecutive plain chat turns"
+    );
     output.flush().unwrap();
     assert_eq!(
         std::fs::read_to_string(out).unwrap().lines().count(),

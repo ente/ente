@@ -10,9 +10,8 @@ use super::{
 };
 use ente_ensu::{
     conversation::{
-        self, ContextEffects, Effects, FinishedTurn, GroundingCache, LocalTimeZone,
-        PreparationDbOperation, PrepareError, SummaryProgress, TimeZone, Turn, TurnHost,
-        TurnRequest,
+        self, ContextEffects, LocalTimeZone, PreparationDbOperation, PrepareError, SummaryProgress,
+        Turn, TurnHost, TurnRequest,
     },
     db::{ChatDb, SqliteBackend, chat::ConversationSnapshot},
 };
@@ -27,13 +26,19 @@ pub struct State {
     slots: Mutex<Slots>,
 }
 
-#[derive(Default)]
-struct Slots {
-    by_window: HashMap<String, Arc<Slot>>,
+struct Slots<T = Arc<Slot>> {
+    by_window: HashMap<String, (String, T)>,
+}
+
+impl<T> Default for Slots<T> {
+    fn default() -> Self {
+        Self {
+            by_window: HashMap::new(),
+        }
+    }
 }
 
 struct Slot {
-    token: String,
     snapshot: ConversationSnapshot,
     db: Arc<Database>,
     turn: Arc<Turn>,
@@ -41,21 +46,35 @@ struct Slot {
     cancel_epoch: u64,
 }
 
-impl Slots {
-    fn get(&self, window: &str, token: &str) -> Option<&Arc<Slot>> {
-        self.by_window
-            .get(window)
-            .filter(|slot| slot.token == token)
+impl<T> Slots<T> {
+    fn get(&self, window: &str, token: &str) -> Option<&T> {
+        let (current, slot) = self.by_window.get(window)?;
+        (current == token).then_some(slot)
     }
 
-    fn insert(&mut self, window: &str, slot: Slot) -> Result<(), ApiError> {
+    fn insert(&mut self, window: &str, token: String, slot: T) -> Result<(), ApiError> {
         if self.by_window.len() >= 8 && !self.by_window.contains_key(window) {
             return Err(error("Too many active chat windows"));
         }
-        self.by_window.insert(window.to_owned(), Arc::new(slot));
+        self.by_window.insert(window.to_owned(), (token, slot));
         Ok(())
     }
 
+    fn complete<R>(
+        &mut self,
+        window: &str,
+        token: &str,
+        finished: Result<R, ApiError>,
+    ) -> Result<R, ApiError> {
+        let finished = finished?;
+        if self.get(window, token).is_some() {
+            self.by_window.remove(window);
+        }
+        Ok(finished)
+    }
+}
+
+impl Slots {
     fn validate(
         &self,
         window: &str,
@@ -91,19 +110,6 @@ impl Slots {
         slot.check_database(&active?)?;
         Ok(slot.clone())
     }
-
-    fn complete<T>(
-        &mut self,
-        window: &str,
-        token: &str,
-        finished: Result<T, ApiError>,
-    ) -> Result<T, ApiError> {
-        let finished = finished?;
-        if self.get(window, token).is_some() {
-            self.by_window.remove(window);
-        }
-        Ok(finished)
-    }
 }
 
 impl Slot {
@@ -137,17 +143,6 @@ impl State {
             cancel_epoch,
             app.state::<ChatDbState>().database(),
         )
-    }
-
-    fn stop(&self, window: &str, token: &str) -> Result<(), ApiError> {
-        let turn = self
-            .slots()?
-            .get(window, token)
-            .map(|slot| slot.turn.clone());
-        if let Some(turn) = turn {
-            turn.stop();
-        }
-        Ok(())
     }
 }
 
@@ -274,8 +269,7 @@ pub async fn conversation_prepare(
     let model_epoch = llm_state.model_state_epoch();
     state.slots()?.by_window.remove(window.label());
     let work_window = window.clone();
-    let token = input.preparation_token.clone();
-    let (response, slot) = async_runtime::spawn_blocking(move || -> Result<_, ApiError> {
+    let (token, slot) = async_runtime::spawn_blocking(move || -> Result<_, ApiError> {
         let mut snapshot = db
             .conversation_snapshot(input.session_uuid, &input.path)
             .map_err(ApiError::from)?;
@@ -305,24 +299,17 @@ pub async fn conversation_prepare(
             output: None,
             candidates,
         };
-        let turn = prepare_work(
-            &db,
-            &mut snapshot,
-            request,
-            grounding_cache,
-            &LocalTimeZone,
-            |snapshot| {
-                let host = DesktopHost {
-                    app: &app,
-                    window: &work_window,
-                    token: &token,
-                    db: &db,
-                    epoch: &epoch,
-                    expected_epoch,
-                };
-                ContextEffects::new(&context, &db, snapshot, host)
-            },
-        )?;
+        let draft = Turn::begin(&db, &snapshot, request, &LocalTimeZone).map_err(ApiError::from)?;
+        let host = DesktopHost {
+            app: &app,
+            window: &work_window,
+            token: &input.preparation_token,
+            db: &db,
+            epoch: &epoch,
+            expected_epoch,
+        };
+        let mut effects = ContextEffects::new(&context, &db, &mut snapshot, host);
+        let turn = draft.prepare(Some(grounding_cache), &mut effects).map_err(preparation_error)?;
         let budget = turn.budget();
         let grounding = turn.grounding();
         crate::logging::log("Conversation", format!(
@@ -330,14 +317,11 @@ pub async fn conversation_prepare(
             budget.context, budget.output, budget.input, grounding.repacked, grounding.evidence_tokens,
         ));
         Ok((
-            Response {
-                preparation_token: token.clone(),
-            },
+            input.preparation_token,
             Slot {
-                token,
                 snapshot,
                 db,
-                turn,
+                turn: Arc::new(turn),
                 model_epoch,
                 cancel_epoch: expected_epoch,
             },
@@ -345,34 +329,12 @@ pub async fn conversation_prepare(
     })
     .await
     .map_err(|_| error("Conversation preparation failed"))??;
-    state.slots()?.insert(window.label(), slot)?;
-    Ok(response)
-}
-
-fn prepare_work<'a, E: Effects>(
-    db: &'a Database,
-    snapshot: &'a mut ConversationSnapshot,
-    request: TurnRequest,
-    grounding: Arc<GroundingCache>,
-    zone: &impl TimeZone,
-    effects: impl FnOnce(&'a mut ConversationSnapshot) -> E,
-) -> Result<Arc<Turn>, ApiError> {
-    let draft = Turn::begin(db, snapshot, request, zone).map_err(ApiError::from)?;
-    Ok(Arc::new(
-        draft
-            .prepare(Some(grounding), &mut effects(snapshot))
-            .map_err(preparation_error)?,
-    ))
-}
-
-fn finish_work(
-    slot: &Slot,
-    stopped: bool,
-    zone: &impl TimeZone,
-) -> Result<Option<FinishedTurn>, ApiError> {
-    slot.turn
-        .finish(&slot.db, &slot.snapshot, stopped, zone)
-        .map_err(ApiError::from)
+    state
+        .slots()?
+        .insert(window.label(), token.clone(), Arc::new(slot))?;
+    Ok(Response {
+        preparation_token: token,
+    })
 }
 
 #[tauri::command]
@@ -381,7 +343,14 @@ pub fn conversation_stop(
     state: TauriState<'_, State>,
     preparation_token: String,
 ) -> Result<(), ApiError> {
-    state.stop(window.label(), &preparation_token)
+    let slot = state
+        .slots()?
+        .get(window.label(), &preparation_token)
+        .cloned();
+    if let Some(slot) = slot {
+        slot.turn.stop();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -395,10 +364,14 @@ pub async fn conversation_finish(
     let answer = state
         .slots()?
         .answer(window.label(), &preparation_token, db_state.database())?;
-    let finished =
-        async_runtime::spawn_blocking(move || finish_work(&answer, stopped, &LocalTimeZone))
-            .await
-            .map_err(|_| error("Conversation finish failed"))?;
+    let finished = async_runtime::spawn_blocking(move || {
+        answer
+            .turn
+            .finish(&answer.db, &answer.snapshot, stopped, &LocalTimeZone)
+            .map_err(ApiError::from)
+    })
+    .await
+    .map_err(|_| error("Conversation finish failed"))?;
     state
         .slots()?
         .complete(window.label(), &preparation_token, finished)
@@ -407,112 +380,27 @@ pub async fn conversation_finish(
 
 #[cfg(test)]
 mod tests {
-    use ente_ensu::llm;
-    use ente_ensu::testing::{Golden, Script, ScriptedEffects, ScriptedRunner, scripts, zone};
-
     use super::*;
 
-    fn prepared_slot(script: &Script) -> Slot {
-        let (db, mut snapshot) = script.set_up().unwrap();
-        let request = script.request(&snapshot);
-        let turn = prepare_work(
-            &db,
-            &mut snapshot,
-            request,
-            Arc::default(),
-            &zone().unwrap(),
-            |_| ScriptedEffects,
-        )
-        .unwrap();
-        Slot {
-            token: "current".into(),
-            snapshot,
-            db: Arc::new(db),
-            turn,
-            model_epoch: 1,
-            cancel_epoch: 2,
-        }
-    }
-
-    fn generate_script(
-        slot: &Slot,
-        script: &mut Script,
-    ) -> Result<llm::GenerationSummary, llm::Error> {
-        let mut runner = ScriptedRunner::new(std::mem::take(&mut script.passes));
-        runner.stop = script.stop.map(|point| (slot.turn.as_ref(), point));
-        let result = slot.turn.generate(
-            &mut runner,
-            llm::Sampling::default(),
-            &mut |_| {},
-            &zone().unwrap(),
-        );
-        assert!(runner.is_done(), "{}", script.name);
-        result
-    }
-
     #[test]
-    fn desktop_turn_contract_matches_shared_scripts() {
-        for mut script in scripts() {
-            let slot = prepared_slot(&script);
-            let result = generate_script(&slot, &mut script);
-            if script.stop.is_some() {
-                assert!(
-                    matches!(result, Err(llm::Error::Cancelled)),
-                    "{}",
-                    script.name
-                );
-            } else {
-                result.unwrap();
-            }
-            let db = slot.db.clone();
-            let mut slots = Slots::default();
-            slots.insert("chat", slot).unwrap();
-            let answer = slots.answer("chat", "current", Ok(db.clone())).unwrap();
-            let finished = slots
-                .complete(
-                    "chat",
-                    "current",
-                    finish_work(&answer, false, &zone().unwrap()),
-                )
-                .unwrap();
-            assert_eq!(
-                Golden::read(&db, finished.as_ref()).unwrap(),
-                script.golden,
-                "{}",
-                script.name
-            );
-            assert!(slots.get("chat", "current").is_none());
-        }
-    }
-
-    #[test]
-    fn a_failed_finish_leaves_the_slot_available() {
-        let mut script = scripts().remove(0);
-        let slot = prepared_slot(&script);
-        generate_script(&slot, &mut script).unwrap();
-        let db = slot.db.clone();
-        let session = slot.snapshot.session_uuid();
+    fn stale_tokens_cannot_select_or_remove_a_replacement_turn() {
         let mut slots = Slots::default();
-        slots.insert("chat", slot).unwrap();
-        let answer = slots.answer("chat", "current", Ok(db.clone())).unwrap();
-        db.delete_session(session).unwrap();
-        let result = finish_work(&answer, false, &zone().unwrap());
-        assert!(slots.complete("chat", "current", result).is_err());
-        assert!(slots.get("chat", "current").is_some());
+        slots.insert("chat", "old".into(), 1).unwrap();
+        slots.insert("chat", "current".into(), 2).unwrap();
+        assert!(slots.get("chat", "old").is_none());
+        assert!(slots.get("other window", "current").is_none());
+        slots.complete("chat", "old", Ok(())).unwrap();
+        assert_eq!(slots.get("chat", "current"), Some(&2));
     }
 
     #[test]
-    fn a_stale_token_cannot_stop_or_remove_the_current_turn() {
-        let mut script = scripts().remove(0);
-        let state = State::default();
-        state
-            .slots()
-            .unwrap()
-            .insert("chat", prepared_slot(&script))
-            .unwrap();
-        state.stop("chat", "stale").unwrap();
-        let mut slots = state.slots().unwrap();
-        slots.complete("chat", "stale", Ok(())).unwrap();
-        generate_script(slots.get("chat", "current").unwrap(), &mut script).unwrap();
+    fn a_failed_finish_leaves_the_slot_available_for_retry() {
+        let mut slots = Slots::default();
+        slots.insert("chat", "current".into(), ()).unwrap();
+        let failed = slots.complete("chat", "current", Err::<(), _>(error("save failed")));
+        assert_eq!(failed.unwrap_err().message, "save failed");
+        assert!(slots.get("chat", "current").is_some());
+        slots.complete("chat", "current", Ok(())).unwrap();
+        assert!(slots.get("chat", "current").is_none());
     }
 }

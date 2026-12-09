@@ -190,20 +190,14 @@ impl ConversationPreparation {
             output: input.max_tokens.map(|value| value as usize),
             candidates,
         };
-        let turn = prepare_work(
-            &self.db,
-            &mut snapshot,
-            request,
-            &self.grounding,
-            &core::LocalTimeZone,
-            |snapshot| {
-                let host = MobileHost {
-                    owner: self,
-                    callback,
-                };
-                core::ContextEffects::new(&self.context, &self.db, snapshot, host)
-            },
-        )?;
+        let draft =
+            core::Turn::begin(&self.db, &snapshot, request, &core::LocalTimeZone).map_err(error)?;
+        let host = MobileHost {
+            owner: self,
+            callback,
+        };
+        let mut effects = core::ContextEffects::new(&self.context, &self.db, &mut snapshot, host);
+        let turn = draft.prepare(Some(self.grounding.clone()), &mut effects)?;
         Ok((snapshot, turn))
     }
 }
@@ -251,14 +245,14 @@ impl ConversationPreparation {
         let turn = self.prepared_turn().map_err(generation_error)?;
         let mut sink = CallbackSink { callback };
         let mut runner = core::ContextRunner::begin(&self.context, &mut sink);
-        generate_work(
-            turn,
+        turn.generate(
             &mut runner,
             sampling.into(),
             &mut sink,
             &core::LocalTimeZone,
         )
         .map(Into::into)
+        .map_err(LlmError::from)
     }
 
     pub fn finish(&self, stopped: bool) -> Result<Option<FinishedReply>, ConversationError> {
@@ -267,14 +261,10 @@ impl ConversationPreparation {
         let Work::Ready(snapshot) = &*work else {
             return Err(error("Conversation preparation is not complete"));
         };
-        finish_work(
-            self.prepared_turn()?,
-            &self.db,
-            snapshot,
-            stopped,
-            &core::LocalTimeZone,
-        )
-        .map(|finished| finished.map(finished_reply))
+        self.prepared_turn()?
+            .finish(&self.db, snapshot, stopped, &core::LocalTimeZone)
+            .map(|finished| finished.map(finished_reply))
+            .map_err(finish_error)
     }
 }
 
@@ -293,42 +283,6 @@ impl ConversationPreparation {
             .get()
             .ok_or_else(|| error("Conversation preparation is not complete"))
     }
-}
-
-fn prepare_work<'a, E: core::Effects>(
-    db: &'a db::ChatDb<db::SqliteBackend>,
-    snapshot: &'a mut db::chat::ConversationSnapshot,
-    request: core::TurnRequest,
-    grounding: &Arc<core::GroundingCache>,
-    zone: &impl core::TimeZone,
-    effects: impl FnOnce(&'a mut db::chat::ConversationSnapshot) -> E,
-) -> Result<core::Turn, ConversationError> {
-    let draft = core::Turn::begin(db, snapshot, request, zone).map_err(error)?;
-    draft
-        .prepare(Some(grounding.clone()), &mut effects(snapshot))
-        .map_err(Into::into)
-}
-
-fn generate_work(
-    turn: &core::Turn,
-    runner: &mut dyn core::PassRunner,
-    sampling: llm::Sampling,
-    sink: &mut dyn llm::EventSink,
-    zone: &impl core::TimeZone,
-) -> Result<llm::GenerationSummary, LlmError> {
-    turn.generate(runner, sampling, sink, zone)
-        .map_err(LlmError::from)
-}
-
-fn finish_work(
-    turn: &core::Turn,
-    db: &db::ChatDb<db::SqliteBackend>,
-    snapshot: &db::chat::ConversationSnapshot,
-    stopped: bool,
-    zone: &impl core::TimeZone,
-) -> Result<Option<core::FinishedTurn>, ConversationError> {
-    turn.finish(db, snapshot, stopped, zone)
-        .map_err(finish_error)
 }
 
 fn generation_error(cause: ConversationError) -> LlmError {
@@ -390,46 +344,21 @@ impl core::TurnHost for MobileHost<'_> {
 
 #[cfg(test)]
 mod tests {
-    use ente_ensu::testing::{Golden, ScriptedEffects, ScriptedRunner, scripts, zone};
-
     use super::*;
 
     #[test]
-    fn mobile_turn_contract_matches_shared_scripts() {
-        for mut script in scripts() {
-            let (db, mut snapshot) = script.set_up().unwrap();
-            let zone = zone().unwrap();
-            let request = script.request(&snapshot);
-            let turn = prepare_work(&db, &mut snapshot, request, &Arc::default(), &zone, |_| {
-                ScriptedEffects
-            })
-            .unwrap();
-            let mut runner = ScriptedRunner::new(std::mem::take(&mut script.passes));
-            runner.stop = script.stop.map(|point| (&turn, point));
-            let result = generate_work(
-                &turn,
-                &mut runner,
-                llm::Sampling::default(),
-                &mut |_| {},
-                &zone,
-            );
-            if script.stop.is_some() {
-                assert!(
-                    matches!(result, Err(LlmError::Cancelled)),
-                    "{}",
-                    script.name
-                );
-            } else {
-                result.unwrap();
-            }
-            assert!(runner.is_done(), "{}", script.name);
-            let finished = finish_work(&turn, &db, &snapshot, false, &zone).unwrap();
-            assert_eq!(
-                Golden::read(&db, finished.as_ref()).unwrap(),
-                script.golden,
-                "{}",
-                script.name
-            );
-        }
+    fn generation_errors_preserve_staleness_and_cancellation() {
+        assert!(matches!(
+            generation_error(ConversationError::Stale),
+            LlmError::Other { detail } if detail == "Conversation changed; retry the reply"
+        ));
+        assert!(matches!(
+            generation_error(ConversationError::Cancelled),
+            LlmError::Cancelled
+        ));
+        assert!(matches!(
+            LlmError::from(llm::Error::Cancelled),
+            LlmError::Cancelled
+        ));
     }
 }

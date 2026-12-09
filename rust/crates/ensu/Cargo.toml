@@ -55,7 +55,6 @@ ort-sys = { workspace = true, features = ["disable-linking"], optional = true }
 [features]
 default = ["sqlite"]
 sqlite = ["dep:rusqlite"]
-test-support = ["sqlite"]
 transcription = [
     "dep:ort",
     "dep:ort-sys",

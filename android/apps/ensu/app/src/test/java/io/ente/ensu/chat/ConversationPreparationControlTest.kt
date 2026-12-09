@@ -14,9 +14,14 @@ import org.junit.Test
 
 class ConversationPreparationControlTest {
     @Test
-    fun cancellationAfterCloseDoesNotReachDestroyedWork() {
+    fun stopKeepsPreparationAvailableUntilClose() {
         val work = RecordingPreparation()
         val control = ConversationPreparationControl(work)
+
+        control.stop()
+        assertEquals(1, work.stopCalls.get())
+        assertEquals(0, work.cancelCalls.get())
+        assertEquals(0, work.destroyCalls.get())
 
         control.close()
         control.cancel()
@@ -24,22 +29,7 @@ class ConversationPreparationControlTest {
         control.close()
 
         assertEquals(1, work.cancelCalls.get())
-        assertEquals(0, work.stopCalls.get())
-        assertEquals(1, work.destroyCalls.get())
-    }
-
-    @Test
-    fun stoppingKeepsPreparationAvailable() {
-        val work = RecordingPreparation()
-        val control = ConversationPreparationControl(work)
-
-        control.stop()
-        control.stop()
-
-        assertEquals(2, work.stopCalls.get())
-        assertEquals(0, work.cancelCalls.get())
-        assertEquals(0, work.destroyCalls.get())
-        control.close()
+        assertEquals(1, work.stopCalls.get())
         assertEquals(1, work.destroyCalls.get())
     }
 

@@ -195,6 +195,16 @@ fn a_weak_list_does_not_skip_completion_rivals() {
     }
 }
 
+fn assert_shown_completion(titles: &[&str], user: &str, picked: &str, expected: Completion<'_>) {
+    let db = db();
+    for title in titles {
+        db.create_todo(title, None).unwrap();
+    }
+    let mut chat = Chat::new(&db);
+    chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
+    assert_named_completion(&db, &mut chat, user, picked, expected);
+}
+
 #[test]
 fn naming_a_shown_task_requires_words_other_than_its_time() {
     use Completion::{Applied, Offered, Question};
@@ -222,13 +232,60 @@ fn naming_a_shown_task_requires_words_other_than_its_time() {
             Applied,
         ),
     ] {
-        let db = db();
-        for title in titles {
-            db.create_todo(title, None).unwrap();
-        }
-        let mut chat = Chat::new(&db);
-        chat.send("List my tasks", &[call(LIST_TOOL, &[])]);
-        assert_named_completion(&db, &mut chat, user, picked, expected);
+        assert_shown_completion(titles, user, picked, expected);
+    }
+}
+
+#[test]
+fn position_words_do_not_set_a_shown_task_apart() {
+    use Completion::{Applied, Offered, Question};
+
+    const CHAPTER_TASKS: &[&str] = &["Print later", "Print last chapter"];
+    for (titles, user, picked, expected) in [
+        (
+            CHAPTER_TASKS,
+            "later last night",
+            "Print last chapter",
+            Offered,
+        ),
+        (
+            &["Make later", "Make last chapter"],
+            "make last night",
+            "Make last chapter",
+            Question("Make later"),
+        ),
+        (
+            &["Book morning meds", "Book client 2"],
+            "I booked the morning (2)",
+            "Book client 2",
+            Question("Book morning meds"),
+        ),
+        (
+            &["Email morning meds", "Email 3 lemons"],
+            "I emailed the morning at 3",
+            "Email 3 lemons",
+            Question("Email morning meds"),
+        ),
+        (
+            &["Call client 2", "Call client 3"],
+            "client 3 done",
+            "Call client 3",
+            Applied,
+        ),
+        (
+            &["First draft", "Second draft"],
+            "the first draft",
+            "First draft",
+            Applied,
+        ),
+        (
+            CHAPTER_TASKS,
+            "The last chapter",
+            "Print last chapter",
+            Applied,
+        ),
+    ] {
+        assert_shown_completion(titles, user, picked, expected);
     }
 }
 
@@ -1678,14 +1735,19 @@ fn saves_only_repeat_when_the_user_requests_it_or_confirms() {
 
 #[test]
 fn an_unbacked_repeat_only_reuses_a_save_that_stands() {
+    let save = [call(SAVE_TOOL, &[("title", text("Buy milk"))])];
+    let needs_history = |user, typed| crate::todo::tool::needs_save_history(&save, user, typed);
+    assert!(!needs_history("Add buy milk", "Try again"));
+    assert!(!needs_history("Add another", "Add another"));
+    assert!(needs_history("Nochmal", "Nochmal"));
     for undone in [false, true] {
         let db = db();
         let mut chat = Chat::new(&db);
-        let save = [call(SAVE_TOOL, &[("title", text("Buy milk"))])];
         let prior = chat.send("Add buy milk", &save);
         if undone {
             tool_turn::undo(&db, prior.reply.uuid).unwrap();
         }
+        plain_exchange(&db, &mut chat, "You're welcome.");
         let repeat = chat.send("Nochmal", &save);
         if undone {
             assert_eq!(repeat.reply.text, "Add “Buy milk” to your To Dos?");
@@ -2120,6 +2182,10 @@ fn history_follows_stored_turns() {
     assert_eq!(history.len(), 1);
     assert_eq!(history[&turn.reply.uuid].calls, calls);
     assert!(!history[&turn.reply.uuid].undone);
+
+    chat.user("Try again");
+    let retry = tool_turn::turn_tools(&db, &chat.snapshot(), "Try again", &zone()).unwrap();
+    assert!(retry.applied && retry.history.is_empty());
 
     db.delete_session(chat.session).unwrap();
     assert!(tool_turn::history(&db, &messages).unwrap().is_empty());

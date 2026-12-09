@@ -11,7 +11,7 @@ mod turn;
 mod uuid_text;
 
 pub use budget::{GenerationBudget, resolve_generation_budget};
-pub use chrono::{Local as LocalTimeZone, TimeZone};
+pub use chrono::Local as LocalTimeZone;
 pub use effects::{ContextEffects, PreparationDbOperation, SummaryProgress, TurnHost};
 pub use followup::direct_followup_references;
 pub use grounding::{FittedGrounding, GroundingCandidates, MAX_GROUNDING_BYTES};

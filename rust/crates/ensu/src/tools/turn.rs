@@ -153,10 +153,16 @@ pub(crate) fn turn_tools<B: Backend>(
 ) -> Result<TurnTools> {
     let messages = snapshot.messages();
     let (request, applied) = request_text(db, db.reader(), messages, user_text)?;
+    if applied {
+        return Ok(TurnTools {
+            applied,
+            ..Default::default()
+        });
+    }
     Ok(TurnTools {
-        tools: (!applied).then(|| tool::request(db, snapshot.todos(), request, zone)),
+        tools: Some(tool::request(db, snapshot.todos(), request, zone)),
         history: history(db, messages)?,
-        current_override: (!applied && request != user_text).then(|| request.to_owned()),
+        current_override: (request != user_text).then(|| request.to_owned()),
         applied,
     })
 }
@@ -279,7 +285,7 @@ fn apply_tool_calls<B: Backend>(
             let calls = tools.map_or(&[][..], |tools| &tools.calls);
             let shown = recent_list(db, tx, snapshot.messages(), created_at / 1000)?;
             let mut standing_saves = Vec::new();
-            if calls.iter().any(|call| call.name == crate::todo::SAVE_TOOL) {
+            if tool::needs_save_history(calls, user_text, &request.text) {
                 for reply in snapshot
                     .messages()
                     .iter()

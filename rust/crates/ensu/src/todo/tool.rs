@@ -222,6 +222,15 @@ fn standing<B: Backend, T: BackendTx>(
         .filter(|current| same_task(current, after)))
 }
 
+pub(crate) fn needs_save_history(calls: &[ToolCall], user_text: &str, typed_text: &str) -> bool {
+    calls
+        .iter()
+        .filter(|call| call.name == todo::SAVE_TOOL)
+        .filter_map(|call| super::plan::save_title(call.text("title")))
+        .any(|title| !matching::backs_title(&title, &[user_text]))
+        && !matching::asks_for_repeat(typed_text)
+}
+
 pub(crate) fn standing_saves<B: Backend, T: BackendTx>(
     db: &ChatDb<B>,
     tx: &T,

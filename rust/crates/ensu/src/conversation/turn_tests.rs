@@ -1,8 +1,11 @@
+use std::collections::VecDeque;
+
 use super::{tests::Fake, *};
 use crate::db::chat::ConversationSnapshot;
 use crate::db::{self, ChatDb, SqliteBackend};
-use crate::llm::{self, GenerationEvent, GenerationSummary, ToolValue};
-use crate::testing::{Pass, ScriptedRunner, StopPoint};
+use crate::llm::{
+    self, EventSink, GenerationEvent, GenerationSummary, ToolCall, ToolOutcome, ToolValue,
+};
 use crate::todo::{COMPLETE_TOOL, LIST_TOOL, SAVE_TOOL};
 use crate::tools::test_support::*;
 use crate::tools::turn::{self as tool_turn, Confirm, Undo};
@@ -878,4 +881,117 @@ fn applied_retry_refuses_to_finish_if_the_change_was_undone() {
     ));
     assert!(db.list_todos().unwrap().is_empty());
     assert!(!turn.is_saved());
+}
+
+#[derive(Default)]
+struct Pass {
+    text: &'static str,
+    calls: Vec<ToolCall>,
+    probability: Option<f32>,
+    generated: i32,
+    abstained: bool,
+    error: Option<llm::Error>,
+    cancel_after: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StopPoint {
+    BeforePass(usize),
+    AfterPass(usize),
+    Measure,
+}
+
+struct ScriptedRunner<'a> {
+    passes: VecDeque<Pass>,
+    seen: Vec<ChatRequest>,
+    measured: usize,
+    cancel_on_measure: bool,
+    cancel: bool,
+    stop: Option<(&'a Turn, StopPoint)>,
+}
+
+impl ScriptedRunner<'_> {
+    fn new(passes: impl IntoIterator<Item = Pass>) -> Self {
+        Self {
+            passes: passes.into_iter().collect(),
+            seen: Vec::new(),
+            measured: 16,
+            cancel_on_measure: false,
+            cancel: false,
+            stop: None,
+        }
+    }
+
+    fn is_done(&self) -> bool {
+        self.passes.is_empty()
+    }
+
+    fn stop_at(&self, point: StopPoint) -> bool {
+        if let Some((turn, stop)) = self.stop
+            && stop == point
+        {
+            turn.stop();
+            return true;
+        }
+        false
+    }
+}
+
+impl PassRunner for ScriptedRunner<'_> {
+    fn job_id(&self) -> llm::JobId {
+        0
+    }
+
+    fn context_size(&self) -> usize {
+        4096
+    }
+
+    fn measure(&mut self, _: &ChatRequest) -> Result<usize, llm::Error> {
+        self.cancel |= self.cancel_on_measure;
+        self.stop_at(StopPoint::Measure);
+        Ok(self.measured)
+    }
+
+    fn pass(
+        &mut self,
+        request: ChatRequest,
+        sink: &mut dyn EventSink,
+    ) -> Result<GenerationSummary, llm::Error> {
+        let tools = request.tools.is_some();
+        self.seen.push(request);
+        let number = self.seen.len();
+        if self.stop_at(StopPoint::BeforePass(number)) {
+            return Err(llm::Error::Cancelled);
+        }
+        let pass = self.passes.pop_front().unwrap();
+        if !pass.text.is_empty() {
+            sink.add(GenerationEvent::Text {
+                job_id: 1,
+                text: pass.text.into(),
+                token_id: None,
+            });
+        }
+        self.cancel = pass.cancel_after;
+        self.stop_at(StopPoint::AfterPass(number));
+        if let Some(error) = pass.error {
+            return Err(error);
+        }
+        Ok(GenerationSummary {
+            job_id: 1,
+            prompt_tokens: Some(16),
+            generated_tokens: Some(pass.generated),
+            total_time_ms: None,
+            finish_reason: llm::FinishReason::Eog,
+            tools: tools.then_some(ToolOutcome {
+                calls: pass.calls,
+                call_probability: pass.probability,
+                abstained: pass.abstained,
+                ..Default::default()
+            }),
+        })
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel
+    }
 }

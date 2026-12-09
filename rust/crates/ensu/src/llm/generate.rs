@@ -994,7 +994,9 @@ pub(super) fn generate_pass(
                     .map(|turn| (locate(turn.start), locate(turn.end)))
                     .unwrap_or_default();
                 let keep = prompt_cache.prepare(ctx.get_mut()?, &prompt_tokens, turn_start);
-                prompt_cache.release_on_low_memory(ctx.available_memory());
+                if prompt_cache.checkpoint_count() > 0 {
+                    prompt_cache.release_on_low_memory(ctx.available_memory());
+                }
                 let allow_gpu = !cfg!(target_os = "ios")
                     || ctx.can_checkpoint_partially()
                     || prompt_tokens.len() - keep >= MIN_GPU_PROMPT_TOKENS;
@@ -1051,10 +1053,9 @@ pub(super) fn generate_pass(
                     let chunk = &prompt_tokens[token_offset..end];
                     prompt_cache.sync(ctx.epoch());
                     prompt_cache.extend(chunk);
-                    let available = ctx.available_memory();
                     for (position, mark) in checkpoints {
                         if position == Some(end) {
-                            prompt_cache.capture(ctx.get()?, mark, available);
+                            prompt_cache.capture(ctx.get()?, mark, ctx.available_memory());
                         }
                     }
 
@@ -1439,23 +1440,17 @@ mod tests {
             text: "start".into(),
             tokens: vec![LlamaToken(8), LlamaToken(9)],
         };
-        let (tokens, spliced) = super::splice(Some(&tail), "startend", &toy_tokens);
-        assert!(spliced);
         assert_eq!(
-            tokens,
-            [LlamaToken(8), LlamaToken(9), LlamaToken(5), LlamaToken(6)]
+            super::splice(None, "startend", &toy_tokens),
+            (vec![LlamaToken(1), LlamaToken(2)], false)
         );
-    }
-
-    #[test]
-    fn measure_counts_the_tokens_the_pass_will_decode() {
-        let tail = super::Tail {
-            text: "start".into(),
-            tokens: vec![LlamaToken(8), LlamaToken(9)],
-        };
-        let canonical = super::splice(None, "startend", &toy_tokens).0.len();
-        let measured = super::splice(Some(&tail), "startend", &toy_tokens).0.len();
-        assert_eq!((canonical, measured), (2, 4));
+        assert_eq!(
+            super::splice(Some(&tail), "startend", &toy_tokens),
+            (
+                vec![LlamaToken(8), LlamaToken(9), LlamaToken(5), LlamaToken(6)],
+                true
+            )
+        );
     }
 
     #[test]

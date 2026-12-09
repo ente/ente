@@ -385,10 +385,12 @@ fn points_at_item(text: &str, items: &[&str], bare: bool) -> bool {
     pointer(&plain_words(text), items, bare).is_some()
 }
 
+pub(super) fn is_position_word(word: &str) -> bool {
+    ordinal(word).is_some() || word == "last" || word.parse::<usize>().is_ok()
+}
+
 pub(super) fn names_task(task: &str, user_text: &str) -> bool {
-    mentions_task(task, user_text, &|word| {
-        ordinal(word).is_some() || word == "last" || word.parse::<usize>().is_ok()
-    }) && says_task_numbers(task, user_text)
+    mentions_task(task, user_text, &is_position_word) && says_task_numbers(task, user_text)
 }
 
 pub(super) fn says_task_numbers(task: &str, user_text: &str) -> bool {
