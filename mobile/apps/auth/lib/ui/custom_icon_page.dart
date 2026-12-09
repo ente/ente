@@ -447,6 +447,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyles.body.copyWith(color: colors.textBase),
                       ),
+                      const SizedBox(height: 4),
                       Text(
                         subtitle,
                         style: TextStyles.mini.copyWith(
@@ -476,9 +477,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
       isButton: false,
       leading: Icon(Icons.public, size: 28, color: colors.textLight),
       title: pendingTranslation('Use website icons'),
-      subtitle: pendingTranslation(
-        "Website icons are fetched anonymously through Ente's proxy server.",
-      ),
+      subtitle: pendingTranslation("Fetched privately through Ente's server."),
       trailing: ToggleSwitchComponent.async(
         value: () => _remoteIconsEnabled,
         showStateIcon: false,

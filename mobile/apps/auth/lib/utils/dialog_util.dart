@@ -282,7 +282,8 @@ Future<bool> confirmEnableRemoteIcons(BuildContext context) async {
     title: pendingTranslation('Use website icons?'),
     icon: Icons.public,
     body: pendingTranslation(
-      "Website icons are fetched anonymously through Ente's proxy server.",
+      "Each code's website (like github.com) is sent to our server to fetch "
+      "its icon. Requests aren't logged or linked to your account.",
     ),
     firstButtonLabel: pendingTranslation('Enable'),
     firstButtonType: ButtonType.primary,

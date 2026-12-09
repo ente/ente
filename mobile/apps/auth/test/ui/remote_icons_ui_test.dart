@@ -130,7 +130,9 @@ void main() {
 
       expect(find.text('Use website icons?'), findsOneWidget);
       expect(
-        find.textContaining("anonymously through Ente's proxy server"),
+        find.textContaining(
+          "Requests aren't logged or linked to your account.",
+        ),
         findsOneWidget,
       );
 
@@ -314,9 +316,7 @@ void main() {
       expect(requestedPaths, isEmpty);
       expect(find.text('Use website icons'), findsOneWidget);
       expect(
-        find.text(
-          "Website icons are fetched anonymously through Ente's proxy server.",
-        ),
+        find.text("Fetched privately through Ente's server."),
         findsOneWidget,
       );
       expect(find.byType(ToggleSwitchComponent), findsOneWidget);
