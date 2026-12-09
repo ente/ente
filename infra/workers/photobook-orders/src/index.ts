@@ -105,7 +105,7 @@ interface ShopifyLine {
     currentQuantity: number;
     variant: { id: string } | null;
     customAttributes: { key: string; value: string }[];
-    discountedUnitPriceAfterAllDiscountsSet: {
+    originalUnitPriceSet: {
         presentmentMoney: { amount: string; currencyCode: string };
     };
 }
@@ -1292,7 +1292,7 @@ async function openCheckout(
                         countryCode: destination.countryCode,
                         zip: destination.postalCode || undefined,
                     },
-                    allowDiscountCodesInCheckout: false,
+                    allowDiscountCodesInCheckout: true,
                     acceptAutomaticDiscounts: false,
                     lineItems: [
                         {
@@ -1433,7 +1433,7 @@ async function printPaidOrder(
         `query PaidPhotobook($id: ID!) {
         draftOrder(id: $id) { order { id test cancelledAt displayFinancialStatus
             lineItems(first: 2) { nodes { currentQuantity variant { id } customAttributes { key value }
-                discountedUnitPriceAfterAllDiscountsSet { presentmentMoney { amount currencyCode } } } }
+                originalUnitPriceSet { presentmentMoney { amount currencyCode } } } }
         } }
     }`,
         { id: ticket.draftId },
@@ -1445,8 +1445,7 @@ async function printPaidOrder(
         );
     if (order.id !== orderId || order.test || order.cancelledAt) return;
     const line = order.lineItems.nodes[0];
-    const price =
-        line?.discountedUnitPriceAfterAllDiscountsSet?.presentmentMoney;
+    const price = line?.originalUnitPriceSet?.presentmentMoney;
     const attributes = new Map(
         line?.customAttributes?.map((a) => [a.key, a.value]),
     );
