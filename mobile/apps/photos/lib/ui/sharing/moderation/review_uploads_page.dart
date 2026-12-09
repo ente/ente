@@ -276,7 +276,14 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
     final l10n = context.strings;
     final hasRejections = rejectCount > 0;
     final message = hasRejections
-        ? l10n.reviewRejectionWarning(count: rejectCount)
+        ? [
+            if (widget.collection.isOwner(Configuration.instance.getUserID()!))
+              l10n.reviewOwnerRejectionRecovery(count: rejectCount)
+            else
+              l10n.reviewAdminRejectionRecovery(count: rejectCount),
+            if (approveCount > 0)
+              l10n.reviewApprovedPhotosPublishNotice(count: approveCount),
+          ].join('\n\n')
         : l10n.reviewApprovalVisibility(
             count: approveCount,
             albumName: widget.collection.displayName,
@@ -301,7 +308,9 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
         actions: [
           ButtonComponent(
             label: hasRejections
-                ? l10n.reject
+                ? approveCount > 0
+                      ? l10n.confirm
+                      : l10n.reject
                 : l10n.approvePhotos(count: approveCount),
             variant: hasRejections
                 ? ButtonComponentVariant.critical
