@@ -8,7 +8,12 @@ const host = "https://orders.example";
 const orderId = "gid://shopify/Order/123";
 const variant = "gid://shopify/ProductVariant/22";
 
-function fixture(t, paidCurrency = "USD", paidAmount = "99.00") {
+function fixture(
+    t,
+    orderCurrency = "USD",
+    originalAmount = "99.00",
+    discountedAmount = originalAmount,
+) {
     const records = new Map();
     const jobs = [];
     const calls = { drafts: [], prints: [], fulfillments: [] };
@@ -106,10 +111,16 @@ function fixture(t, paidCurrency = "USD", paidAmount = "99.00") {
             { key: "_book_id", value: bookId },
             { key: "Pages", value: "24" },
         ],
+        originalUnitPriceSet: {
+            presentmentMoney: {
+                amount: originalAmount,
+                currencyCode: orderCurrency,
+            },
+        },
         discountedUnitPriceAfterAllDiscountsSet: {
             presentmentMoney: {
-                amount: paidAmount,
-                currencyCode: paidCurrency,
+                amount: discountedAmount,
+                currencyCode: orderCurrency,
             },
         },
     });
@@ -363,7 +374,8 @@ test("paid draft submits the uploaded book once, dispatch notifies Shopify once,
         amount: "99.00",
         currencyCode: "USD",
     });
-    assert.equal(calls.drafts[0].allowDiscountCodesInCheckout, false);
+    assert.equal(calls.drafts[0].allowDiscountCodesInCheckout, true);
+    assert.equal(calls.drafts[0].acceptAutomaticDiscounts, false);
     const draftKey = `orders/${id}/draft.json`;
     const ticket = await records.get(draftKey).json();
     assert.equal(ticket.title, "Italy Trip");
@@ -705,16 +717,52 @@ test("fulfills existing USD tickets without a saved currency", async (t) => {
     assert.equal(calls.prints.length, 1);
 });
 
-for (const [currency, paidCurrency, paidAmount] of [
+for (const [currency, discountedAmount] of [
+    ["USD", "79.20"],
+    ["USD", "0.00"],
+    ["EUR", "79.20"],
+    ["EUR", "0.00"],
+]) {
+    test(`prints a paid ${currency} 99.00 book discounted to ${discountedAmount} once`, async (t) => {
+        const { request, webhook, jobs, consume, calls } = fixture(
+            t,
+            currency,
+            "99.00",
+            discountedAmount,
+        );
+        const { checkout, headers } = await upload(request, exportedTail(24));
+        assert.equal(
+            (
+                await request(
+                    checkout,
+                    "POST",
+                    null,
+                    headers,
+                    currency === "EUR" ? "DE" : "US",
+                )
+            ).status,
+            200,
+        );
+        await webhook({});
+        const paid = jobs.shift();
+        await consume(paid);
+        await consume(paid);
+        assert.equal(calls.prints.length, 1);
+    });
+}
+
+for (const [currency, orderCurrency, originalAmount, discountedAmount] of [
     ["EUR", "USD", "99.00"],
     ["USD", "EUR", "99.00"],
     ["EUR", "EUR", "98.99"],
+    ["USD", "USD", "100.00", "99.00"],
 ]) {
-    test(`does not print a ${currency} 99.00 book paid as ${paidCurrency} ${paidAmount}`, async (t) => {
+    test(`does not print a ${currency} 99.00 book with original price ${orderCurrency} ${originalAmount}`, async (t) => {
         const { env, request, webhook, jobs, calls } = fixture(
             t,
-            paidCurrency,
-            paidAmount,
+            orderCurrency,
+            originalAmount,
+            discountedAmount,
         );
         const { checkout, headers } = await upload(request, exportedTail(24));
         await request(
@@ -728,6 +776,37 @@ for (const [currency, paidCurrency, paidAmount] of [
             currency === "EUR" ? "DE" : "US",
         );
         await webhook({});
+        const ack = t.mock.fn();
+        const retry = t.mock.fn();
+        await worker.queue(
+            { messages: [{ body: jobs.shift(), attempts: 1, ack, retry }] },
+            env,
+        );
+        assert.equal(ack.mock.callCount(), 0);
+        assert.equal(retry.mock.callCount(), 1);
+        assert.equal(calls.prints.length, 0);
+    });
+}
+
+for (const status of ["PENDING", "PARTIALLY_PAID", "AUTHORIZED"]) {
+    test(`does not print a discounted book when Shopify reports ${status}`, async (t) => {
+        const { env, request, webhook, jobs, calls } = fixture(
+            t,
+            "USD",
+            "99.00",
+            "79.20",
+        );
+        const { checkout, headers } = await upload(request, exportedTail(24));
+        await request(checkout, "POST", null, headers);
+        await webhook({});
+        const fetch = globalThis.fetch;
+        t.mock.method(globalThis, "fetch", async (url, init) => {
+            const response = await fetch(url, init);
+            if (!url.endsWith("/graphql.json")) return response;
+            const value = await response.json();
+            value.data.draftOrder.order.displayFinancialStatus = status;
+            return Response.json(value);
+        });
         const ack = t.mock.fn();
         const retry = t.mock.fn();
         await worker.queue(
