@@ -18,7 +18,6 @@ import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import 'package:photos/module/download/download_error.dart';
 import "package:photos/module/download/file.dart";
-import "package:photos/module/download/progressive_video_stream.dart";
 import "package:photos/module/download/task.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/files_service.dart";
@@ -83,11 +82,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
   bool _isGuestView = false;
   StreamSubscription<StreamSwitchedEvent>? _streamSwitchedSubscription;
   StreamSubscription<DownloadTask>? _downloadTaskSubscription;
-  ProgressiveVideoStream? _progressive;
-  Future<void>? _progressiveCleanup;
-  int _videoLoad = 0;
   String? _loadedSource;
-  StreamSubscription<String>? _playerErrors;
   final _transformationController = TransformationController();
   bool _isZooming = false;
   bool _isPipSupported = false;
@@ -189,29 +184,13 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
     }
   }
 
-  void loadPreview() async {
-    final generation = ++_videoLoad;
-    final cleanup = _disposeProgressive();
-    if (cleanup != null) {
-      await cleanup;
-      if (!mounted || generation != _videoLoad) {
-        return;
-      }
-    }
+  void loadPreview() {
     final preview = widget.preview;
     if (preview == null) return;
     _setVideoController(preview.path);
   }
 
-  void loadOriginal() async {
-    final generation = ++_videoLoad;
-    final cleanup = _disposeProgressive();
-    if (cleanup != null) {
-      await cleanup;
-      if (!mounted || generation != _videoLoad) {
-        return;
-      }
-    }
+  void loadOriginal() {
     if (widget.file.isRemoteOnlyFile) {
       _loadNetworkVideo();
       _setFileSizeIfNull();
@@ -223,22 +202,16 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
         _loadNetworkVideo();
       }
     } else {
-      await widget.file.getAsset.then((asset) async {
+      widget.file.getAsset.then((asset) async {
         // Android trash assets may report that they do not exist.
-        final exists = await asset?.exists ?? false;
-        if (!mounted || generation != _videoLoad) {
-          return;
-        }
-        if (asset == null || !(exists || widget.file.isDeviceTrash)) {
+        if (asset == null ||
+            !(await asset.exists || widget.file.isDeviceTrash)) {
           if (widget.file.uploadedFileID != null) {
             _loadNetworkVideo();
           }
         } else {
           // ignore: unawaited_futures
           asset.getMediaUrl().then((url) {
-            if (!mounted || generation != _videoLoad) {
-              return;
-            }
             _setVideoController(
               url ??
                   'https://user-images.githubusercontent.com/28951144/229373695-22f88f13-d18f-4288-9bf1-c3e078d83722.mp4',
@@ -262,10 +235,6 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
   void dispose() {
     EntePip.removeRestoreHandler(_handlePipRestore);
     widget.pipController?.clear(this);
-    _videoLoad++;
-    _progressive?.dispose().ignore();
-    _progressive = null;
-    _playerErrors?.cancel();
     _streamSwitchedSubscription?.cancel();
     _guestViewEventSubscription.cancel();
     pauseVideoSubscription.cancel();
@@ -310,7 +279,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
               }
             },
       child: Center(
-        child: controller != null && _loadedSource != null
+        child: controller != null
             ? common.VideoWidget(
                 widget.file,
                 controller!,
@@ -333,80 +302,12 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
     );
   }
 
-  Future<void>? _disposeProgressive() {
-    final stream = _progressive;
-    _progressive = null;
-    if (stream == null) {
-      return _progressiveCleanup;
-    }
-    return _progressiveCleanup = player
-        .stop()
-        .catchError((Object _) {})
-        .whenComplete(stream.dispose);
-  }
-
   void _loadNetworkVideo() {
-    if (flagService.progressiveOriginalVideoPlayback) {
-      unawaited(_loadProgressively());
-    } else {
-      _loadNetworkVideoFully();
-    }
-  }
-
-  Future<void> _loadProgressively() async {
-    final generation = _videoLoad;
-    bool isCurrent() => mounted && generation == _videoLoad;
-    final stream = ProgressiveVideoStream(
-      widget.file,
-      onProgress: (count, total) {
-        if (isCurrent()) {
-          _progressNotifier.value = count / total;
-        }
-      },
-    );
-    _progressive = stream;
-    try {
-      final url = await stream.open();
-      if (!isCurrent()) {
-        return;
-      }
-      if (url != null) {
-        _playerErrors ??= player.stream.error.listen((_) {
-          final stream = _progressive;
-          if (stream != null &&
-              stream.url != null &&
-              stream.url == _loadedSource) {
-            stream.playbackFailed();
-          }
-        });
-        _setVideoController(url);
-        await stream.failure;
-        return;
-      }
-    } catch (error) {
-      if (isCurrent()) {
-        _logger.info('Progressive playback unavailable (${error.runtimeType})');
-      }
-    }
-    if (!isCurrent()) {
-      return;
-    }
-    setState(() => _loadedSource = null);
-    await _disposeProgressive();
-    if (!isCurrent()) {
-      return;
-    }
-    _loadNetworkVideoFully(generation: generation);
-  }
-
-  void _loadNetworkVideoFully({int? generation}) {
-    bool isCurrent() =>
-        mounted && (generation == null || generation == _videoLoad);
     getFileFromServer(
           widget.file,
           throwOnDecryptionFailure: true,
           progressCallback: (count, total) {
-            if (!isCurrent()) {
+            if (!mounted) {
               return;
             }
             _progressNotifier.value = count / (widget.file.fileSize ?? total);
@@ -418,14 +319,12 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
           },
         )
         .then((file) {
-          if (file != null && isCurrent()) {
+          if (file != null) {
             _setVideoController(file.path);
           }
         })
         .onError((error, stackTrace) {
-          if (!mounted || !isCurrent()) {
-            return;
-          }
+          if (!mounted) return;
           if (error is DownloadDecryptionError) {
             showDownloadDecryptionFailedDialog(context: context);
           } else {
@@ -465,17 +364,8 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
         _applyVolume();
         _loadedSource = url;
         _publishPipState();
-        final stream = _progressive?.url == url ? _progressive : null;
         final play = _isAppInFG && widget.isActive && _pipResume == null;
-        player.open(Media(url), play: play).catchError((
-          Object error,
-          StackTrace stack,
-        ) {
-          if (stream == null) {
-            Error.throwWithStackTrace(error, stack);
-          }
-          stream.playbackFailed();
-        });
+        player.open(Media(url), play: play);
       });
       int duration = controller!.player.state.duration.inSeconds;
       if (duration == 0) {
