@@ -3,8 +3,16 @@ use std::sync::OnceLock;
 #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 
-#[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
-use crate::inference::canary;
+use crate::inference::canary::CrashCanaryConfig;
+
+// Keep the on-disk filename prefix stable so previously quarantined devices
+// stay quarantined across upgrades; bump to retry quarantined devices after
+// major runtime or driver changes.
+pub(super) const WEBGPU_CANARY: CrashCanaryConfig = CrashCanaryConfig {
+    file_prefix: ".ente-webgpu-canary-v1.",
+    label: "WebGPU",
+    check_legacy_subdirs: true,
+};
 
 #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
 static WEBGPU_ENABLED: AtomicBool = AtomicBool::new(false);
@@ -16,17 +24,16 @@ pub(crate) fn set_enabled(enabled: bool) {
     let _ = enabled;
 }
 
-// Adapter probing touches Vulkan and therefore happens after arming, not here.
 #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
-pub(super) fn attempt_permitted(model_path: &str) -> bool {
-    WEBGPU_ENABLED.load(Ordering::Relaxed) && canary::allowed_for_model(model_path)
+pub(super) fn is_enabled() -> bool {
+    WEBGPU_ENABLED.load(Ordering::Relaxed)
 }
 
 // Chromium's `gpu/config/webgpu_blocklist_impl.cc` Android 12+ policy as of
 // 2026-07, minus ARM; revisit with pinned ONNX Runtime or Dawn upgrades.
 // Leaving out ARM is temporary: Mali GPUs fail or hang on WebGPU inference
 // with the current ONNX Runtime (ente/ente#14485). Add ARM back once ONNX
-// Runtime fixes WebGPU on Mali, and bump CANARY_FILE_PREFIX so quarantined
+// Runtime fixes WebGPU on Mali, and bump `WEBGPU_CANARY.file_prefix` so quarantined
 // devices retry.
 #[cfg(any(target_os = "android", test))]
 const ALLOWLISTED_VULKAN_VENDOR_IDS: [u32; 2] = [

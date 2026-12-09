@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::{
     clip,
-    inference::{self, BackendSession, DefaultSession},
+    inference::{self, BackendSession, EngineSession},
 };
 
 pub use super::GoldenMetric;
@@ -107,11 +107,11 @@ pub fn verify_goldens_against_pins(pins: &[PinnedModel]) -> Vec<String> {
     for (file_name, pinned_sha) in &pinned {
         match committed.get(file_name) {
             None => failures.push(format!(
-                "{file_name}: no committed golden entry; regenerate ONNX golden-test data"
+                "{file_name}: no committed golden entry; regenerate golden-test data"
             )),
             Some(committed_sha) if committed_sha != pinned_sha => failures.push(format!(
                 "{file_name}: model content changed (pinned sha256 {pinned_sha}, golden \
-                 generated from {committed_sha}); regenerate ONNX golden-test data"
+                 generated from {committed_sha}); regenerate golden-test data"
             )),
             Some(_) => {}
         }
@@ -120,7 +120,7 @@ pub fn verify_goldens_against_pins(pins: &[PinnedModel]) -> Vec<String> {
         if !pinned.contains_key(file_name) {
             failures.push(format!(
                 "{file_name}: committed golden entry does not correspond to any pinned \
-                 production model; regenerate ONNX golden-test data"
+                 production model; regenerate golden-test data"
             ));
         }
     }
@@ -199,7 +199,7 @@ fn model_file_name(model_path: &str) -> Result<&str, String> {
         .ok_or_else(|| format!("cannot derive model file name from '{model_path}'"))
 }
 
-fn build_cpu_session(model_path: &str) -> Result<DefaultSession, String> {
+fn build_cpu_session(model_path: &str) -> Result<EngineSession, String> {
     inference::build_cpu_session(model_path)
         .map_err(|error| format!("building CPU session for '{model_path}': {error}"))
 }
@@ -208,6 +208,7 @@ fn build_cpu_session(model_path: &str) -> Result<DefaultSession, String> {
 mod tests {
     use super::super::data::GOLDEN_ENTRIES;
     use super::{PinnedModel, verify_goldens_against_pins};
+    use crate::inference;
 
     fn pinned_production_models() -> Vec<PinnedModel> {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -223,14 +224,14 @@ mod tests {
                 file_name: model["file_name"].as_str().expect("file_name").to_string(),
                 sha256: model["sha256"].as_str().expect("sha256").to_string(),
             })
-            .filter(|pin| pin.file_name.ends_with(".onnx"))
+            .filter(|pin| inference::is_supported_model_file(&pin.file_name))
             .collect()
     }
 
     #[test]
     fn committed_goldens_are_pinned_to_the_production_models() {
         let pins = pinned_production_models();
-        assert!(!pins.is_empty(), "no pinned .onnx models in assets.json");
+        assert!(!pins.is_empty(), "no pinned model assets in assets.json");
 
         let failures = verify_goldens_against_pins(&pins);
         assert!(
