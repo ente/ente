@@ -1,7 +1,8 @@
-import { useBook } from "@/context/book";
+import { useBook, useBookSelector } from "@/context/book";
 import { useDragDraft } from "@/hooks/useDragDraft";
 import type { DragInfo, PhotoDragSource } from "@/hooks/usePhotoDrag";
 import { usePreviews } from "@/hooks/usePreviews";
+import { canFillSpread } from "@/lib/fullSpread";
 import { getPhotoDrawLayout } from "@/lib/photoCrop";
 import {
     CAPTION_FONT_WEIGHT,
@@ -18,6 +19,7 @@ import { bookPageShadow, uiColors } from "@/theme/colors";
 import { Box, Typography } from "@mui/material";
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Layer, Stage } from "react-konva";
+import { PAGE_GAP } from "./editorLayout";
 import LayoutPicker from "./LayoutPicker";
 import type { CaptionPosition } from "./PageCanvas";
 import PageCanvas from "./PageCanvas";
@@ -29,9 +31,13 @@ export const PICKER_WIDTH = 60;
 
 interface SpreadPageProps {
     page: BookPage;
+    fullSpreadSelected: boolean;
+    spreadCropDraft: PhotoSlot | null;
+    onSpreadCropDraftChange: (slot: PhotoSlot | null) => void;
     pageIndex: number;
     pickerSide: "left" | "right";
     pageWidth: number;
+    fullSpreadThumbnailWidth: number;
     pageHeight: number;
     totalPages: number;
     requiredBlank: boolean;
@@ -79,9 +85,13 @@ interface SpreadPageProps {
 
 function SpreadPage({
     page: savedPage,
+    fullSpreadSelected,
+    spreadCropDraft,
+    onSpreadCropDraftChange,
     pageIndex,
     pickerSide,
     pageWidth,
+    fullSpreadThumbnailWidth,
     pageHeight,
     totalPages,
     requiredBlank,
@@ -113,8 +123,28 @@ function SpreadPage({
     onPageDropOnPage,
     onPageDragEndCleanup,
 }: SpreadPageProps) {
-    const { draft, startDrag } = useDragDraft<BookPage>();
-    const page = draft ?? savedPage;
+    const { draft, startDrag } = useDragDraft<BookPage>((value) =>
+        onSpreadCropDraftChange(
+            value?.slots[0]?.spread ? value.slots[0] : null,
+        ),
+    );
+    const localPage = draft ?? savedPage;
+    const page =
+        spreadCropDraft?.spread &&
+        localPage.slots[0]?.spread?.sourcePageId ===
+            spreadCropDraft.spread.sourcePageId
+            ? {
+                  ...localPage,
+                  slots: localPage.slots.map((slot) => ({
+                      ...slot,
+                      cropX: spreadCropDraft.cropX,
+                      cropY: spreadCropDraft.cropY,
+                  })),
+              }
+            : localPage;
+    const allowFullSpread = useBookSelector((state) =>
+        canFillSpread(state.book.pages, savedPage.id),
+    );
     const {
         thumbnailUrls,
 
@@ -168,7 +198,8 @@ function SpreadPage({
         if (editingCaption) {
             const key =
                 editingCaption === "top" ? "topCaption" : "bottomCaption";
-            updatePage(page.id, { [key]: captionValue });
+            if (captionValue !== page[key])
+                updatePage(page.id, { [key]: captionValue });
             setEditingCaption(null);
         }
     };
@@ -193,10 +224,11 @@ function SpreadPage({
         if (photoCount > 0) setEditingCenterText(false);
         else setEditingCaption(null);
     }, [photoCount]);
-    const selectedSlot =
-        selectedPageId === page.id
-            ? page.slots.find((slot) => slot.id === selectedSlotId)
-            : undefined;
+    const selectedSlot = fullSpreadSelected
+        ? page.slots[0]
+        : selectedPageId === page.id
+          ? page.slots.find((slot) => slot.id === selectedSlotId)
+          : undefined;
     const isPhotoSelected = !!selectedSlot?.photoId;
 
     const handlePanStart = (e: React.MouseEvent, slot: PhotoSlot) => {
@@ -261,7 +293,12 @@ function SpreadPage({
                         ? `0 0 0 3px #08C225, ${bookPageShadow}`
                         : bookPageShadow,
                     borderRadius: 0.5,
-                    zIndex: selectedSlot ? 2 : undefined,
+                    zIndex:
+                        selectedSlot?.spread?.side === "left"
+                            ? 3
+                            : selectedSlot
+                              ? 2
+                              : undefined,
                     opacity: isDragSource ? 0.4 : 1,
                     transition: "box-shadow 0.15s, opacity 0.15s",
                     "@media (hover: hover)": {
@@ -295,6 +332,7 @@ function SpreadPage({
                             isBackCover={isBackCover}
                             isFrontCover={isFrontCover}
                             selectedSlotId={
+                                !fullSpreadSelected &&
                                 selectedPageId === page.id
                                     ? selectedSlotId
                                     : null
@@ -397,19 +435,24 @@ function SpreadPage({
                         onDragStart={(e) => {
                             if (slot.photoId) {
                                 e.stopPropagation();
-                                onPhotoDragStart(
-                                    e,
-                                    page.id,
-                                    slot.id,
-                                    slot.photoId,
-                                );
+                                if (slot.spread) onPageDragStart(e, pageIndex);
+                                else
+                                    onPhotoDragStart(
+                                        e,
+                                        page.id,
+                                        slot.id,
+                                        slot.photoId,
+                                    );
                             } else {
                                 e.preventDefault();
                             }
                         }}
                         onDragOver={(e) => onSlotDragOver(e, page.id, slot.id)}
                         onDrop={(e) => onPhotoDrop(e, page.id, slot.id)}
-                        onDragEnd={onPhotoDragEnd}
+                        onDragEnd={() => {
+                            onPageDragEndCleanup();
+                            onPhotoDragEnd();
+                        }}
                         onClick={(event) => {
                             event.currentTarget.focus({ preventScroll: true });
                             onSlotClick(page.id, slot.id);
@@ -540,16 +583,36 @@ function SpreadPage({
                     );
                 })}
                 {selectedSlot?.photoId &&
+                    selectedSlot.spread?.side !== "right" &&
                     !dragSourceInfo &&
                     pageDragSource === null && (
-                        <PhotoToolbar
-                            key={`${selectedSlot.id}-${selectedSlot.photoId}`}
-                            pageId={page.id}
-                            slot={selectedSlot}
-                            pageWidth={pageWidth}
-                            pageHeight={pageHeight}
-                            onPanStart={handlePanStart}
-                        />
+                        <>
+                            {selectedSlot.spread && (
+                                <Box
+                                    aria-hidden
+                                    data-full-spread-selection
+                                    sx={{
+                                        position: "absolute",
+                                        top: 0,
+                                        left: 0,
+                                        width: pageWidth * 2 + PAGE_GAP,
+                                        height: pageHeight,
+                                        border: "2px solid #08C225",
+                                        borderRadius: "2px",
+                                        pointerEvents: "none",
+                                        zIndex: 4,
+                                    }}
+                                />
+                            )}
+                            <PhotoToolbar
+                                key={`${selectedSlot.id}-${selectedSlot.photoId}`}
+                                pageId={page.id}
+                                slot={selectedSlot}
+                                pageWidth={pageWidth}
+                                pageHeight={pageHeight}
+                                onPanStart={handlePanStart}
+                            />
+                        </>
                     )}
                 {selectedPageId === page.id &&
                     editingTextId &&
@@ -586,23 +649,19 @@ function SpreadPage({
                                 }
                                 placeholder="Type here"
                                 onBlur={(e) => {
-                                    onTextUpdate(page.id, block.id, {
-                                        text: e.currentTarget.value,
-                                    });
+                                    if (e.currentTarget.value !== block.text)
+                                        onTextUpdate(page.id, block.id, {
+                                            text: e.currentTarget.value,
+                                        });
                                     onTextEditEnd();
                                 }}
                                 onKeyDown={(e) => {
-                                    if (e.key === "Escape") {
-                                        onTextUpdate(page.id, block.id, {
-                                            text: e.currentTarget.value,
-                                        });
-                                        onTextEditEnd();
-                                    }
-                                    if (e.key === "Enter") {
-                                        onTextUpdate(page.id, block.id, {
-                                            text: e.currentTarget.value,
-                                        });
-                                        onTextEditEnd();
+                                    if (
+                                        e.key === "Escape" ||
+                                        e.key === "Enter"
+                                    ) {
+                                        e.preventDefault();
+                                        e.currentTarget.blur();
                                     }
                                 }}
                                 style={{
@@ -940,17 +999,22 @@ function SpreadPage({
                     data-page-control
                     sx={{
                         minHeight: 0,
-                        overflowY: "auto",
+                        overflowY: allowFullSpread ? "visible" : "auto",
+                        position: "relative",
+                        zIndex: allowFullSpread ? 3 : undefined,
                         p: "2px",
                         m: "-2px",
                     }}
                 >
                     <LayoutPicker
+                        side={pickerSide}
                         photoCount={photoCount}
                         currentVariant={page.layoutVariant}
                         thumbnails={slotThumbnails}
                         onSelect={(key) => setPageLayout(page.id, key)}
                         isFrontCover={isFrontCover}
+                        allowFullSpread={allowFullSpread}
+                        fullSpreadThumbnailWidth={fullSpreadThumbnailWidth}
                     />
                 </Box>
             )}
@@ -962,6 +1026,7 @@ function SpreadPage({
                     totalPages={totalPages}
                     side={pickerSide}
                     requiredBlank={requiredBlank}
+                    fullSpread={!!page.slots[0]?.spread}
                     onInsert={(position) => onInsertPage(pageIndex, position)}
                     onDelete={() => {
                         onClearSelection();

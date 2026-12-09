@@ -2,6 +2,7 @@ import { headerButtonSx } from "@/theme/buttons";
 import { toolbarColors } from "@/theme/colors";
 import { Box, IconButton } from "@mui/material";
 import type { ReactNode } from "react";
+import BookSaveStatus from "./BookSaveStatus";
 import BookTitleInput from "./BookTitleInput";
 import { EDITOR_HEADER_HEIGHT } from "./editorLayout";
 import { CloseSidebarIcon, OpenSidebarIcon } from "./icons";
@@ -11,6 +12,7 @@ export default function BookHeader({
     center,
     showBookControls = true,
     titleDisabled = false,
+    showSavedIndicator = false,
     sidebarOpen,
     onToggleSidebar,
 }: {
@@ -18,6 +20,7 @@ export default function BookHeader({
     center?: ReactNode;
     showBookControls?: boolean;
     titleDisabled?: boolean;
+    showSavedIndicator?: boolean;
     sidebarOpen?: boolean;
     onToggleSidebar?: () => void;
 }) {
@@ -29,7 +32,7 @@ export default function BookHeader({
                 gridTemplateColumns: {
                     xs: "minmax(0, 1fr) minmax(0, max-content)",
                     md: center
-                        ? "minmax(0, 1fr) auto minmax(max-content, 1fr)"
+                        ? `minmax(${showSavedIndicator ? 288 : 0}px, 1fr) auto minmax(max-content, 1fr)`
                         : "minmax(0, 1fr) auto",
                 },
                 alignItems: "center",
@@ -83,6 +86,7 @@ export default function BookHeader({
                         </IconButton>
                     )}
                     <BookTitleInput disabled={titleDisabled} />
+                    {showSavedIndicator && <BookSaveStatus />}
                 </Box>
             )}
             {showBookControls && center && (

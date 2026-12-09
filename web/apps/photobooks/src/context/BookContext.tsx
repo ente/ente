@@ -1,10 +1,11 @@
 import RestoreErrorDialog from "@/components/RestoreErrorDialog";
 import {
-    isBlankPage,
-    isRequiredBlankPage,
-    makeBlankPage,
-    normalizeBookPages,
-} from "@/lib/bookPages";
+    deleteBookPage,
+    insertBookPages,
+    reorderBookPages,
+    type BookPageEdit,
+} from "@/lib/bookPageEdits";
+import { makeBlankPage, normalizeBookPages } from "@/lib/bookPages";
 import type { DeliveryDestination } from "@/lib/checkout";
 import {
     clearAll,
@@ -23,6 +24,7 @@ import {
     saveThumbnail,
 } from "@/lib/db";
 import type { EnteCredentials, EnteFileDescriptor } from "@/lib/ente/types";
+import { fillSpread, splitFullSpread, updatePhotoSlot } from "@/lib/fullSpread";
 import { clearImageCache } from "@/lib/imageCache";
 import {
     createThumbnail,
@@ -47,8 +49,6 @@ import {
 import { PreviewCache } from "@/lib/previewCache";
 import { constrainTextBlock } from "@/lib/printLayout";
 import {
-    canDeletePage,
-    canInsertPage,
     DEFAULT_PRINT_SELECTION,
     getPrintBinding,
     PRINT_BINDINGS,
@@ -177,6 +177,11 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         () => new PreviewCache(getPreview, setPreviewUrls),
     );
     const [book, setBookRaw] = useState<BookState>(emptyBook);
+    const [lastSave, setLastSave] = useState<{
+        book: BookState;
+        photos: Photo[];
+        succeeded: boolean;
+    } | null>(null);
     const [currentSpreadIndex, setCurrentSpreadIndex] = useState(0);
     const resettingRef = useRef(false);
     const isResetting = useCallback(() => resettingRef.current, []);
@@ -195,6 +200,8 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
     const redoStackRef = useRef<BookState[]>([]);
     const [canUndo, setCanUndo] = useState(false);
     const [canRedo, setCanRedo] = useState(false);
+    const [spreadPageNotice, setSpreadPageNotice] = useState(0);
+    const clearSpreadPageNotice = useCallback(() => setSpreadPageNotice(0), []);
     const MAX_HISTORY = 50;
 
     const setBook: React.Dispatch<React.SetStateAction<BookState>> =
@@ -218,6 +225,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
 
     const undo = useCallback(() => {
         if (undoStackRef.current.length === 0) return;
+        setSpreadPageNotice(0);
         setBookRaw((current) => {
             const prev = undoStackRef.current.pop()!;
             redoStackRef.current = [...redoStackRef.current, current];
@@ -229,6 +237,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
 
     const redo = useCallback(() => {
         if (redoStackRef.current.length === 0) return;
+        setSpreadPageNotice(0);
         setBookRaw((current) => {
             const next = redoStackRef.current.pop()!;
             undoStackRef.current = [...undoStackRef.current, current];
@@ -287,9 +296,11 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                         saveDeliveryDestination(deliveryDestination),
                     ]),
                 )
-                .catch((error: unknown) =>
-                    console.error("Failed to save photobook", error),
-                );
+                .then(() => setLastSave({ book, photos, succeeded: true }))
+                .catch((error: unknown) => {
+                    setLastSave({ book, photos, succeeded: false });
+                    console.error("Failed to save photobook", error);
+                });
         }, 500);
         saveTimeoutRef.current = saveTimeout;
 
@@ -341,17 +352,21 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                     const savedBinding = getPrintBinding(
                         savedBook.printSelection,
                     );
-                    setBookRaw(
-                        normalizeCoverLayout({
-                            ...savedBook,
-                            title: savedBook.title ?? emptyBook.title,
-                            printSelection:
-                                savedBinding &&
-                                PRINT_BINDINGS.includes(savedBinding)
-                                    ? savedBook.printSelection
-                                    : DEFAULT_PRINT_SELECTION,
-                        }),
-                    );
+                    const restoredBook = normalizeCoverLayout({
+                        ...savedBook,
+                        title: savedBook.title ?? emptyBook.title,
+                        printSelection:
+                            savedBinding &&
+                            PRINT_BINDINGS.includes(savedBinding)
+                                ? savedBook.printSelection
+                                : DEFAULT_PRINT_SELECTION,
+                    });
+                    setBookRaw(restoredBook);
+                    setLastSave({
+                        book: restoredBook,
+                        photos: savedPhotos,
+                        succeeded: true,
+                    });
                     setCurrentSpreadIndex(savedBook.currentSpreadIndex);
 
                     if (savedView === "edit" || savedView === "results") {
@@ -518,6 +533,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                           allPhotos,
                           newPhotos,
                           destination,
+                          setSpreadPageNotice,
                       );
                 const destinationIndex = replace
                     ? 0
@@ -973,80 +989,43 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         startEnteOriginalDownloads,
     ]);
 
+    const editBookPages = useCallback(
+        (edit: (pages: BookPage[]) => BookPageEdit) => {
+            setBook((prev) => {
+                const { pages, spreadPaddingCount } = edit(prev.pages);
+                if (spreadPaddingCount > 0)
+                    setSpreadPageNotice(spreadPaddingCount);
+                return pages === prev.pages ? prev : { ...prev, pages };
+            });
+        },
+        [setBook],
+    );
+
     const addPage = useCallback(
         (afterIndex?: number, count = 1) => {
             const newPage = makeBlankPage();
-            setBook((prev) => {
-                if (!canInsertPage(prev.pages.length, count)) return prev;
-                const pages = [...prev.pages];
-                const lastIndex = pages.length - 1;
-                const requestedIndex =
-                    afterIndex !== undefined ? afterIndex + 1 : lastIndex;
-                const idx = Math.max(1, Math.min(requestedIndex, lastIndex));
-                pages.splice(
-                    idx,
-                    0,
-                    newPage,
-                    ...Array.from({ length: count - 1 }, makeBlankPage),
-                );
-                return { ...prev, pages };
-            });
+            editBookPages((pages) =>
+                insertBookPages(pages, newPage, afterIndex, count),
+            );
             return newPage.id;
         },
-        [setBook],
+        [editBookPages],
     );
 
     const removePage = useCallback(
         (pageId: string) => {
-            setBook((prev) => {
-                if (
-                    !canDeletePage(prev.pages.length) ||
-                    pageId === prev.pages[0]?.id ||
-                    pageId === prev.pages.at(-1)?.id
-                )
-                    return prev;
-                if (isRequiredBlankPage(prev.pages, pageId)) return prev;
-                const filtered = prev.pages.filter((p) => p.id !== pageId);
-                if (filtered.length < 2) return prev;
-                if (filtered.length % 2 !== 0) {
-                    const blankIdx = filtered.findIndex(
-                        (p, i) =>
-                            i > 0 && i < filtered.length - 1 && isBlankPage(p),
-                    );
-                    if (blankIdx !== -1 && filtered.length - 1 >= 2) {
-                        filtered.splice(blankIdx, 1);
-                    } else {
-                        filtered.splice(
-                            filtered.length - 1,
-                            0,
-                            makeBlankPage(),
-                        );
-                    }
-                }
-                return { ...prev, pages: filtered };
-            });
+            editBookPages((pages) => deleteBookPage(pages, pageId));
         },
-        [setBook],
+        [editBookPages],
     );
 
     const reorderPages = useCallback(
         (fromIndex: number, toIndex: number) => {
-            setBook((prev) => {
-                const lastIndex = prev.pages.length - 1;
-                if (
-                    fromIndex <= 0 ||
-                    fromIndex >= lastIndex ||
-                    toIndex <= 0 ||
-                    toIndex >= lastIndex
-                )
-                    return prev;
-                const pages = [...prev.pages];
-                const [moved] = pages.splice(fromIndex, 1);
-                pages.splice(toIndex, 0, moved!);
-                return { ...prev, pages };
-            });
+            editBookPages((pages) =>
+                reorderBookPages(pages, fromIndex, toIndex),
+            );
         },
-        [setBook],
+        [editBookPages],
     );
 
     const updatePage = useCallback(
@@ -1065,16 +1044,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         (pageId: string, slotId: string, updates: Partial<PhotoSlot>) => {
             setBook((prev) => ({
                 ...prev,
-                pages: prev.pages.map((p) =>
-                    p.id === pageId
-                        ? {
-                              ...p,
-                              slots: p.slots.map((s) =>
-                                  s.id === slotId ? { ...s, ...updates } : s,
-                              ),
-                          }
-                        : p,
-                ),
+                pages: updatePhotoSlot(prev.pages, pageId, slotId, updates),
             }));
         },
         [setBook],
@@ -1085,6 +1055,21 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             setBook((prev) => {
                 const page = prev.pages.find((p) => p.id === pageId);
                 if (!page) return prev;
+
+                const spread = page.slots.find(
+                    (slot) => slot.id === slotId,
+                )?.spread;
+                if (spread) {
+                    return {
+                        ...prev,
+                        pages: prev.pages.map((p) =>
+                            p.slots[0]?.spread?.sourcePageId ===
+                            spread.sourcePageId
+                                ? { ...p, slots: [], layoutVariant: undefined }
+                                : p,
+                        ),
+                    };
+                }
 
                 const remainingSlots = page.slots.filter(
                     (s) => s.id !== slotId && s.photoId,
@@ -1163,7 +1148,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                     fromPageId === prev.pages.at(-1)?.id
                 )
                     return prev;
-                const pages = prev.pages.map((p) => ({
+                let pages = prev.pages.map((p) => ({
                     ...p,
                     slots: p.slots.map((s) => {
                         if (p.id === fromPageId && s.id === fromSlotId) {
@@ -1195,6 +1180,14 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                     fromSlot.rotation = toSlot.rotation;
                     toSlot.photoId = tempPhotoId;
                     toSlot.rotation = tempRotation;
+                    pages = updatePhotoSlot(pages, fromPageId, fromSlotId, {
+                        photoId: fromSlot.photoId,
+                        rotation: fromSlot.rotation,
+                    });
+                    pages = updatePhotoSlot(pages, toPageId, toSlotId, {
+                        photoId: toSlot.photoId,
+                        rotation: toSlot.rotation,
+                    });
                 }
 
                 return { ...prev, pages };
@@ -1297,8 +1290,14 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
     const setPageLayout = useCallback(
         (pageId: string, variantKey: string) => {
             setBook((prev) => {
+                if (variantKey === "1-spread")
+                    return { ...prev, pages: fillSpread(prev.pages, pageId) };
                 if (pageId === prev.pages.at(-1)?.id) return prev;
-                const page = prev.pages.find((p) => p.id === pageId);
+                const sourceId =
+                    prev.pages.find((p) => p.id === pageId)?.slots[0]?.spread
+                        ?.sourcePageId ?? pageId;
+                const pages = splitFullSpread(prev.pages, pageId);
+                const page = pages.find((p) => p.id === sourceId);
                 if (!page) return prev;
                 const photoSlots = page.slots.filter((slot) => slot.photoId);
                 const photoIds = photoSlots.map((slot) => slot.photoId!);
@@ -1316,8 +1315,8 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                 if (newSlots.length === 0) return prev;
                 return {
                     ...prev,
-                    pages: prev.pages.map((p) =>
-                        p.id === pageId
+                    pages: pages.map((p) =>
+                        p.id === sourceId
                             ? {
                                   ...p,
                                   slots: newSlots,
@@ -1425,6 +1424,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             setCanRedo(false);
             setCurrentSpreadIndex(0);
             setImportNotice(null);
+            setSpreadPageNotice(0);
             setAppViewState("edit");
             activeEnteOriginalDownloadsRef.current.clear();
             enteOriginalWaitersRef.current.forEach((waiters) =>
@@ -1445,6 +1445,18 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         setDeliveryDestination,
         setAppView,
         loading,
+        saveStatus:
+            loading ||
+            processingPhotos ||
+            lastSave?.book !== book ||
+            lastSave.photos.length !== photos.length ||
+            lastSave.photos.some(
+                (photo, index) => photo.id !== photos[index]?.id,
+            )
+                ? ("saving" as const)
+                : lastSave.succeeded
+                  ? ("saved" as const)
+                  : null,
         photos,
         getPhoto,
         thumbnailUrls,
@@ -1456,6 +1468,8 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         processingProgress,
         importNotice,
         clearImportNotice,
+        spreadPageNotice,
+        clearSpreadPageNotice,
         pendingEnteOriginals,
         waitForEnteOriginals,
         book,
