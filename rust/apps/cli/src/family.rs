@@ -37,7 +37,7 @@ pub async fn run(
     }
     let state = State::load()?;
     let account = &state.accounts[state.resolve(selected)?];
-    let session = api::session(account, account.app(app)?)?;
+    let session = api::session(account, account.app(app)?, !options.offline).await?;
     match command {
         FamilyCommand::View => {}
         FamilyCommand::Create => family::create(&session)

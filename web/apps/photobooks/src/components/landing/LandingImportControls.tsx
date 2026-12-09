@@ -1,11 +1,13 @@
+import { ArrowRightIcon } from "@/components/icons";
 import { useBook } from "@/context/book";
 import { usePhotoImport } from "@/hooks/usePhotoImport";
+import Link from "next/link";
 import { useId } from "react";
 
 export default function LandingImportControls() {
     const inputId = useId();
     const errorId = useId();
-    const { loading } = useBook("loading");
+    const { book, loading } = useBook("book", "loading");
     const {
         fileInputRef,
         enteUrl,
@@ -56,6 +58,12 @@ export default function LandingImportControls() {
             >
                 or upload photos from your device
             </button>
+            {!loading && book.pages.length > 0 && (
+                <Link className="btn continue-book" href="/app">
+                    Continue existing photobook
+                    <ArrowRightIcon fontSize="small" />
+                </Link>
+            )}
             {error && (
                 <p
                     id={errorId}

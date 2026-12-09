@@ -196,7 +196,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
       TileMode.clamp,
       TileMode.clamp,
       Matrix4.identity().storage,
-      filterQuality: FilterQuality.medium,
+      filterQuality: FilterQuality.low,
     ),
     null => null,
   };

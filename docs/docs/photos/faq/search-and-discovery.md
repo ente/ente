@@ -399,6 +399,12 @@ No. Turning machine learning off pauses indexing, but it doesn't delete what Ent
 
 This makes it safe to turn machine learning off for a while, for example during a large upload.
 
+### How do I remove the machine learning banner, or turn off AI features? {#ml-banner-dismiss}
+
+The **Machine learning** banner appears at the top of your gallery until you decide about machine learning. To remove it without turning machine learning on, tap the banner, then tap **Cancel**. Ente keeps machine learning off and the banner doesn't come back.
+
+Machine learning is what powers face recognition and Magic search. To turn it on later, or to turn it off again, go to **Settings > Machine learning**.
+
 ### Does Ente adapt as I name people and clean up duplicate face clusters? {#ml-adapts-to-corrections}
 
 Yes. Naming a person triggers automatic merging of the closest matching clusters. Beyond that, Ente surfaces less-confident matches as suggestions for you to accept or reject, and rejected clusters won't be suggested again. All corrections sync across devices.

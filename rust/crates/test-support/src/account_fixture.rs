@@ -38,6 +38,13 @@ impl TestAccount {
         client_package: &str,
         user_agent: &str,
     ) -> TestResult<ente_core::Session> {
+        let master_key = Key::try_from_slice(&self.master_key)?;
+        let pq_secret_key = self
+            .key_attributes
+            .pq_key_attributes
+            .as_ref()
+            .map(|attributes| attributes.unlock(&master_key))
+            .transpose()?;
         Ok(ente_core::Session::new(
             ente_core::http::ApiConfig {
                 origin: endpoint.into(),
@@ -47,9 +54,10 @@ impl TestAccount {
                 auth: Some(ente_core::http::Auth::User(self.auth_token.clone())),
             },
             self.user_id,
-            Key::try_from_slice(&self.master_key)?,
+            master_key,
             Key::try_from_slice(&self.recovery_key)?,
             SecretKey::try_from_slice(&self.secret_key)?,
+            pq_secret_key,
         )?)
     }
 }
@@ -145,6 +153,7 @@ async fn signup_without_srp(
         recovery_key_decryption_nonce: Some(b64::encode(
             encrypted_recovery_with_master.nonce.as_bytes(),
         )),
+        pq_key_attributes: None,
     };
     client
         .set_user_key_attributes(key_attributes.clone())

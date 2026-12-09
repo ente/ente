@@ -3,7 +3,9 @@ use ente_core::{
     crypto::{Key, SecretKey},
     http::{ApiConfig, Auth},
 };
-use ente_legacy::{LegacyContactRecord, LegacyContactState, LegacyInfo, LegacyRecoverySession};
+use ente_legacy::{
+    LegacyContactRecord, LegacyContactState, LegacyInfo, LegacyPublicKeys, LegacyRecoverySession,
+};
 
 use crate::CLIENT_PACKAGE;
 use crate::support::auth::{self, TestAccount};
@@ -16,6 +18,12 @@ pub struct LegacyPair {
 }
 
 pub fn open_session(endpoint: &str, account: &TestAccount) -> Session {
+    let master_key = Key::try_from_slice(&account.master_key).unwrap();
+    let pq_secret_key = account
+        .key_attributes
+        .pq_key_attributes
+        .as_ref()
+        .map(|attributes| attributes.unlock(&master_key).unwrap());
     Session::new(
         ApiConfig {
             origin: endpoint.to_string(),
@@ -25,9 +33,10 @@ pub fn open_session(endpoint: &str, account: &TestAccount) -> Session {
             auth: Some(Auth::User(account.auth_token.clone())),
         },
         account.user_id,
-        Key::try_from_slice(&account.master_key).unwrap(),
+        master_key,
         Key::try_from_slice(&account.recovery_key).unwrap(),
         SecretKey::try_from_slice(&account.secret_key).unwrap(),
+        pq_secret_key,
     )
     .unwrap()
 }
@@ -44,7 +53,10 @@ pub async fn create_accepted_pair(endpoint: &str, recovery_notice_in_days: i32) 
     ente_legacy::add_contact(
         &owner_session,
         &trusted.email,
-        &trusted.key_attributes.public_key,
+        &LegacyPublicKeys {
+            public_key: trusted.key_attributes.public_key.clone(),
+            pq_public_key: None,
+        },
         Some(recovery_notice_in_days),
     )
     .await

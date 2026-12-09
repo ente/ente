@@ -5,23 +5,6 @@ import * as kdf from "./kdf";
 import type { KDFWorker } from "./kdf.worker";
 export { decryptBox } from "ente-prelogin-wasm";
 
-const b64ToBinary = (b64: string) => atob(b64);
-
-const fromB64 = (b64String: string): Promise<Uint8Array> => {
-    const binary = b64ToBinary(b64String);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-    }
-    return Promise.resolve(bytes);
-};
-
-export const fromB64URLSafeNoPadding = async (b64String: string) => {
-    let normalized = b64String.replace(/-/g, "+").replace(/_/g, "/");
-    while (normalized.length % 4) normalized += "=";
-    return fromB64(normalized);
-};
-
 const withKDFWorker = async <T>(
     callback: (worker: Remote<KDFWorker>) => Promise<T>,
 ): Promise<T> => {

@@ -11,7 +11,7 @@ const testModules =
     /#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;/g;
 const wording = /--[a-z][a-z-]*|\bCLI\b/g;
 const wordingExceptions = new Map([
-    ["rust/crates/ml/src/onnx/golden_test/tooling.rs", ["--example"]],
+    ["rust/crates/ml/src/inference/golden_test/tooling.rs", ["--example"]],
 ]);
 const files = new Map(
     execFileSync(

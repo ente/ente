@@ -54,4 +54,10 @@ export default tseslint.config(
             "@typescript-eslint/prefer-nullish-coalescing": "off",
         },
     },
+    {
+        files: ["**/tests/**"],
+        rules: {
+            "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
+        },
+    },
 );

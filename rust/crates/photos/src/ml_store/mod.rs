@@ -9,6 +9,7 @@ mod state;
 mod writes;
 
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard, PoisonError};
 
 use ente_core::crypto::Key;
@@ -38,6 +39,8 @@ pub enum Error {
     InvalidArgument(String),
     #[error("{0:?} index is not filled")]
     NotFilled(Index),
+    #[error("face clustering run is stale due to concurrent cluster changes")]
+    StaleClusteringRun,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -158,6 +161,23 @@ impl MlStore {
             .mutations
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn current_cluster_mutation_epoch(&self) -> u64 {
+        let _mutations = self.lock_mutations();
+        self.cluster_mutation_epoch()
+    }
+
+    pub(super) fn cluster_mutation_epoch(&self) -> u64 {
+        self.locks.cluster_mutation_epoch.load(Ordering::Acquire)
+    }
+
+    pub(super) fn bump_cluster_mutation_epoch(&self) -> u64 {
+        let next = lock::next_cluster_mutation_epoch();
+        self.locks
+            .cluster_mutation_epoch
+            .store(next, Ordering::Release);
+        next
     }
 
     fn lock_fill(&self, index: Index) -> MutexGuard<'_, ()> {

@@ -1,0 +1,1 @@
+- Review pending album uploads with `photos pending list`, `approve` and `reject`.

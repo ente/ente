@@ -89,11 +89,9 @@ export const saveCredentialsAndNavigateTo = async (
 ) => {
     clearInflightPasskeySessionID();
 
-    const { id, encryptedToken, keyAttributes } = response;
-
-    await resetSavedLocalUserTokens(id, encryptedToken);
+    await resetSavedLocalUserTokens(response);
     updateSavedLocalUser({ passkeySessionID: undefined });
-    saveKeyAttributes(keyAttributes);
+    saveKeyAttributes(response.keyAttributes);
 
     return unstashRedirect() ?? "/credentials";
 };

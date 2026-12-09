@@ -40,7 +40,7 @@ pub struct WatchCode {
 
 pub struct WatchPublish {
     pub update: WatchPhoneUpdate,
-    pub omitted: u32,
+    pub omitted: Vec<String>,
 }
 
 pub fn watch_refresh(
@@ -173,6 +173,10 @@ mod tests {
                 id: "8".into(),
                 record: r#""otpauth://hotp/b?secret=MY&counter=1""#.into(),
             },
+            WatchCode {
+                id: "9".into(),
+                record: r#""otpauth://totp/test?secret=A""#.into(),
+            },
         ];
         let published = watch_publish(
             phone.record,
@@ -183,10 +187,11 @@ mod tests {
             "e".into(),
         )
         .unwrap();
-        assert_eq!(published.omitted, 1);
+        assert_eq!(published.omitted, ["8"]);
         let envelope = published.update.envelope.unwrap();
         let read = watch::read(Some(&key), None, &[&envelope]).unwrap();
-        assert_eq!(read.snapshot.entries.len(), 1);
+        assert_eq!(read.snapshot.entries.len(), 2);
         assert_eq!(read.snapshot.code("7", 59).as_deref(), Some("287082"));
+        assert_eq!(read.snapshot.code("9", 59).as_deref(), Some("812658"));
     }
 }

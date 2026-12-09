@@ -15,6 +15,7 @@ import "package:flutter/material.dart";
 import 'package:locker/core/errors.dart';
 import 'package:locker/events/collections_updated_event.dart';
 import 'package:locker/events/user_details_refresh_event.dart';
+import "package:locker/services/authenticated_session.dart";
 import "package:locker/services/collections/collections_api_client.dart";
 import 'package:locker/services/collections/models/collection.dart';
 import "package:locker/services/collections/models/files_split.dart";
@@ -25,6 +26,7 @@ import 'package:locker/services/files/offline/offline_files_service.dart';
 import 'package:locker/services/files/sync/models/file.dart';
 import 'package:locker/services/trash/models/trash_item_request.dart';
 import "package:locker/services/trash/trash_service.dart";
+import "package:locker/src/rust/third_party/ente_frb_lib/collections.dart";
 import "package:locker/utils/collection_list_util.dart";
 import "package:locker/utils/crypto_helper.dart";
 import 'package:logging/logging.dart';
@@ -80,8 +82,26 @@ class CollectionService {
       _logger.info("No collections to sync.");
       return;
     }
-    await _db.updateCollections(updatedCollections);
-    for (final collection in updatedCollections) {
+    final userID = Configuration.instance.getUserID();
+    final collections = <Collection>[];
+    for (var collection in updatedCollections) {
+      if (collection.isDeleted &&
+          collection.owner.id != userID &&
+          (collection.encryptedKey?.isEmpty ?? true)) {
+        final held = await getCollectionByID(collection.id);
+        if (held == null) {
+          continue;
+        }
+        collection = collection.copyWith(
+          encryptedKey: held.encryptedKey,
+          pqEncryptedKey: held.pqEncryptedKey,
+          pqWrappedEncryptedKey: held.pqWrappedEncryptedKey,
+        );
+      }
+      collections.add(collection);
+    }
+    await _db.updateCollections(collections);
+    for (final collection in collections) {
       _collectionIDToCollections[collection.id] = collection;
     }
     final List<Future<bool>> fileFutures = [];
@@ -754,6 +774,24 @@ class CollectionService {
     return collectionKey;
   }
 
+  Future<SealedCollectionKey> sealCollectionKeyFor(
+    int collectionID,
+    PublicKeys recipient,
+  ) async {
+    final collection = await _apiClient.withEncryptedName(
+      _collectionIDToCollections[collectionID]!,
+    );
+    return sealCollectionKey(
+      session: authenticatedSession(),
+      collectionId: collectionID,
+      collectionKey: CryptoHelper.instance.getCollectionKey(collection),
+      encryptedName: collection.encryptedName,
+      nameDecryptionNonce: collection.nameDecryptionNonce,
+      recipientPublicKey: recipient.publicKey,
+      recipientPqPublicKey: recipient.pqPublicKey,
+    );
+  }
+
   Future<Uint8List> getFileKey(EnteFile file) async {
     try {
       final collection = await getCollection(file.collectionID!);
@@ -822,12 +860,28 @@ class CollectionService {
     return suggestions;
   }
 
-  String getPublicUrl(Collection c) {
+  Future<Uint8List> shareableCollectionKey(int collectionID) async {
+    final collection = await _apiClient.withEncryptedName(
+      _collectionIDToCollections[collectionID]!,
+    );
+    final collectionKey = CryptoHelper.instance.getCollectionKey(collection);
+    ensureCollectionKeyShareable(
+      session: authenticatedSession(),
+      collectionId: collectionID,
+      collectionKey: collectionKey,
+      encryptedName: collection.encryptedName,
+      nameDecryptionNonce: collection.nameDecryptionNonce,
+    );
+    return collectionKey;
+  }
+
+  Future<String> getPublicUrl(Collection c) async {
     final PublicURL url = c.publicURLs.firstOrNull!;
     final Uri publicUrl = Uri.parse(url.url);
 
-    final cKey = getCollectionKey(c.id);
-    final String collectionKey = Base58Encode(cKey);
+    final String collectionKey = Base58Encode(
+      await shareableCollectionKey(c.id),
+    );
     final String urlValue = "${publicUrl.toString()}#$collectionKey";
     return urlValue;
   }

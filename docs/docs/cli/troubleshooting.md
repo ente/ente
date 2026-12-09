@@ -73,6 +73,14 @@ Your data in Ente and exported files are untouched. If you have an existing Phot
 - `cannot open the local machine learning data; run the command online to download it again` and `the local machine learning data is damaged; run the command online to download it again`: run the command online. It deletes the local machine learning data and downloads it again.
 - `download requires network access` and `export requires network access; remove --offline`: these commands always need the network.
 
+## Pending uploads cannot be reviewed
+
+- `pending uploads are not stored locally; reviewing them requires network access`: `pending list`, `approve` and `reject` always read from the server; remove `--offline`.
+- `no pending upload matches 123; run photos pending list again`: that file is not waiting for approval in this album. It may already have been approved or rejected, or belong to another album.
+- `1 pending upload could not be read; review by ID: 123` and `pending uploads are incomplete`: the upload could not be decrypted. The list shows the rest and exits with an error. Approve or reject the upload by its ID.
+- `supply file IDs or --all when running without interactive prompts` and `reviewing uploads requires confirmation; supply --yes when running without interactive prompts`: without a terminal the CLI cannot show the selection list or ask for confirmation.
+- `pending list` prints `No files.` for an album that has uploads waiting: only the album's owner and admins can review, so for other albums the list is empty.
+
 ## Export problems
 
 | Message                                                                                                     | Fix                                                                                                                                        |

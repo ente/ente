@@ -9,11 +9,11 @@ pub(crate) fn validate_auth_token(token: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn deletion_challenge(plaintext: &str) -> Result<&str> {
+pub(crate) fn challenge<'a>(plaintext: &'a str, prefix: &str) -> Result<&'a str> {
     plaintext
-        .strip_prefix("delete-jwt")
+        .strip_prefix(prefix)
         .filter(|challenge| !challenge.is_empty())
-        .ok_or_else(|| Error::Protocol("Invalid deletion challenge".into()))
+        .ok_or_else(|| Error::Protocol("Invalid challenge".into()))
 }
 
 pub(crate) fn recovery_proof(
@@ -49,14 +49,14 @@ mod tests {
     }
 
     #[test]
-    fn deletion_challenge_requires_non_empty_prefix() {
-        assert_eq!(deletion_challenge("delete-jwtjwt").unwrap(), "jwt");
+    fn challenge_requires_non_empty_prefix() {
+        assert_eq!(challenge("delete-jwtjwt", "delete-jwt").unwrap(), "jwt");
         for plaintext in [
             "jwt",
             "delete-jwt",
             &format!("auth-token{}", "a".repeat(32)),
         ] {
-            assert!(deletion_challenge(plaintext).is_err());
+            assert!(challenge(plaintext, "delete-jwt").is_err());
         }
     }
 

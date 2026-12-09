@@ -3,6 +3,7 @@ mod duplicates;
 mod export;
 pub mod ml;
 mod ml_export;
+mod pending;
 pub mod people;
 mod places;
 pub mod replica;
@@ -41,6 +42,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Export(args) => return export::run(args, selected, options).await,
         PhotosCommand::Usage => return usage::photos(selected, options).await,
         PhotosCommand::Duplicate { ref command } => duplicates::validate(command, options)?,
+        PhotosCommand::Pending { ref command } => pending::validate(command, options)?,
         _ => {}
     }
     ensure!(
@@ -55,7 +57,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         "original files are not stored locally; download requires network access"
     );
     let (account, home) = home::open_account(selected, !options.offline)?;
-    let session = api::session(&account, App::Photos)?;
+    let session = api::session(&account, App::Photos, !options.offline).await?;
     let ml_optional = matches!(command, PhotosCommand::Rewind(_));
     let mut ml_used = !options.offline || !ml_optional || ml::exists(&home.path);
     if !ml_used {
@@ -119,6 +121,9 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Album { command } => album(command, &replica, options),
         PhotosCommand::Duplicate { command } => {
             duplicates::run(command, &session, &mut replica, options).await
+        }
+        PhotosCommand::Pending { command } => {
+            pending::run(command, &session, &replica, options).await
         }
         PhotosCommand::File { album, command } => {
             file(

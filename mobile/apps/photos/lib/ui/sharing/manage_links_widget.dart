@@ -321,6 +321,7 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
         actions: [
           ButtonComponent(
             label: context.strings.turnOffApproval,
+            variant: ButtonComponentVariant.critical,
             onTap: () => Navigator.of(sheetContext).pop(true),
           ),
         ],

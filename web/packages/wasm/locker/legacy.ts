@@ -1,26 +1,32 @@
-import type { LegacyContactState, Session } from "./pkg/ente_locker_wasm";
+import type {
+    LegacyContactState,
+    LegacyPublicKeys,
+    Session,
+} from "./pkg/ente_locker_wasm";
+
+export type { LegacyPublicKeys } from "./pkg/ente_locker_wasm";
 
 const wasm = () => import("./pkg/ente_locker_wasm");
 
 export const getInfo = async (session: Session) =>
     (await wasm()).legacyGetInfo(session);
 
-export const publicKey = async (session: Session, email: string) =>
-    (await wasm()).legacyPublicKey(session, email);
+export const publicKeys = async (session: Session, email: string) =>
+    (await wasm()).legacyPublicKeys(session, email);
 
-export const verificationID = async (publicKeyB64: string) =>
-    (await wasm()).legacyVerificationID(publicKeyB64);
+export const verificationID = async (publicKey: string, pqPublicKey?: string) =>
+    (await wasm()).legacyVerificationID(publicKey, pqPublicKey);
 
 export const addContact = async (
     session: Session,
     email: string,
-    publicKey: string,
+    publicKeys: LegacyPublicKeys,
     recoveryNoticeInDays?: number,
 ) =>
     (await wasm()).legacyAddContact(
         session,
         email,
-        publicKey,
+        publicKeys,
         recoveryNoticeInDays,
     );
 
@@ -88,5 +94,12 @@ export const rejectRecovery = async (
 export const changePassword = async (
     session: Session,
     recoveryID: string,
+    userID: number,
     newPassword: string,
-) => (await wasm()).legacyChangePassword(session, recoveryID, newPassword);
+) =>
+    (await wasm()).legacyChangePassword(
+        session,
+        recoveryID,
+        BigInt(userID),
+        newPassword,
+    );

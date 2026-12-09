@@ -178,7 +178,7 @@ class RewindAtlas {
         height: side,
       ),
       cell,
-      Paint()..filterQuality = FilterQuality.medium,
+      Paint()..filterQuality = FilterQuality.low,
     );
   }
 

@@ -1,5 +1,4 @@
-import { savedKeyAttributes } from "ente-accounts/services/accounts-db";
-import { boxSeal, fromB64 } from "ente-base/crypto";
+import { fromB64 } from "ente-base/crypto";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import {
     clearJoinAlbumContext,
@@ -7,6 +6,11 @@ import {
 } from "ente-base/join-album";
 import log from "ente-base/log";
 import { apiURL } from "ente-base/origins";
+import {
+    sealCollectionKeyForSelf,
+    type SealedCollectionKey,
+} from "ente-photos-wasm";
+import { ensureAuthenticatedSessionWithPqKey } from "./authenticated-session";
 
 // libsodium secretbox keys are 32 bytes.
 const collectionKeyBytes = 32;
@@ -14,7 +18,7 @@ const collectionKeyBytes = 32;
 const joinPublicAlbum = async (
     accessToken: string,
     collectionID: number,
-    encryptedKey: string,
+    sealedKey: SealedCollectionKey,
     accessTokenJWT?: string,
 ): Promise<void> => {
     const authHeaders = await authenticatedRequestHeaders();
@@ -30,7 +34,7 @@ const joinPublicAlbum = async (
     const response = await fetch(url, {
         method: "POST",
         headers,
-        body: JSON.stringify({ collectionID, encryptedKey }),
+        body: JSON.stringify({ collectionID, ...sealedKey }),
     });
 
     ensureOk(response);
@@ -46,15 +50,6 @@ export const processPendingAlbumJoin = async (): Promise<number | null> => {
     try {
         const collectionID = context.collectionID;
 
-        const keyAttributes = savedKeyAttributes();
-        if (!keyAttributes) {
-            throw new Error(
-                "Key attributes not found. Please try logging in again.",
-            );
-        }
-
-        const publicKey = keyAttributes.publicKey;
-
         const collectionKeyBytes_ = await fromB64(context.collectionKey);
         if (collectionKeyBytes_.length !== collectionKeyBytes) {
             log.warn("Invalid collection key length in join album context");
@@ -62,13 +57,16 @@ export const processPendingAlbumJoin = async (): Promise<number | null> => {
             return null;
         }
 
-        // boxSeal accepts the already-base64 collection key.
-        const encryptedKey = await boxSeal(context.collectionKey, publicKey);
+        const sealedKey = await sealCollectionKeyForSelf(
+            await ensureAuthenticatedSessionWithPqKey(),
+            collectionID,
+            context.collectionKey,
+        );
 
         await joinPublicAlbum(
             context.accessToken,
             collectionID,
-            encryptedKey,
+            sealedKey,
             context.accessTokenJWT,
         );
 

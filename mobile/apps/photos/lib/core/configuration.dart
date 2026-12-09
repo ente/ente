@@ -82,6 +82,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
   static const tokenKey = "token";
   static const hasSecureTokenKey = "has_secure_token";
   static const encryptedTokenKey = "encrypted_token";
+  static const pqEncryptedTokenKey = "pq_encrypted_token";
   static const userIDKey = "user_id";
   static const hasMigratedSecureStorageKey = "has_migrated_secure_storage";
   static const anonymousUserIDKey = "anonymous_user_id";
@@ -277,6 +278,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     );
 
     await FilesDB.instance.clearTable();
+    await localDateTimeBackfill.scheduleIfNeeded();
     await GalleryDownloadsDB.instance.clearTable();
     await CollectionsDB.instance.clearTable();
     await MemoriesDB.instance.clearTable();
@@ -440,12 +442,32 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     await _preferences.setBool(hasSecureTokenKey, true);
   }
 
-  Future<void> setEncryptedToken(String encryptedToken) async {
-    await _preferences.setString(encryptedTokenKey, encryptedToken);
+  Future<void> setEncryptedToken(
+    String? encryptedToken,
+    String? pqEncryptedToken,
+  ) async {
+    for (final (key, token) in [
+      (encryptedTokenKey, encryptedToken),
+      (pqEncryptedTokenKey, pqEncryptedToken),
+    ]) {
+      if (token == null) {
+        await _preferences.remove(key);
+      } else {
+        await _preferences.setString(key, token);
+      }
+    }
   }
 
   String? getEncryptedToken() {
     return _preferences.getString(encryptedTokenKey);
+  }
+
+  String? getPqEncryptedToken() {
+    return _preferences.getString(pqEncryptedTokenKey);
+  }
+
+  bool hasEncryptedToken() {
+    return getEncryptedToken() != null || getPqEncryptedToken() != null;
   }
 
   @override
@@ -488,12 +510,12 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
 
   @override
   Future<void> deleteAccount({
-    required String encryptedChallenge,
+    required String challenge,
     required String reason,
     String? feedback,
   }) => account_deletion.deleteAccount(
     session: authenticatedSession(),
-    encryptedChallenge: encryptedChallenge,
+    challenge: challenge,
     reason: reason,
     feedback: feedback,
   );

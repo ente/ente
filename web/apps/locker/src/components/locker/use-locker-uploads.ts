@@ -25,7 +25,6 @@ const UPLOAD_REFRESH_DEBOUNCE_MS = 250;
 const UPLOAD_REFRESH_FOLLOW_UP_DELAYS_MS = [1200, 3000, 6000] as const;
 
 interface UseLockerUploadsProps {
-    masterKey?: string;
     ensureUploadLimitState: () => Promise<
         { userDetails: LockerUploadLimitState } | undefined
     >;
@@ -34,7 +33,6 @@ interface UseLockerUploadsProps {
 }
 
 export const useLockerUploads = ({
-    masterKey,
     ensureUploadLimitState,
     refreshData,
     setToast,
@@ -135,18 +133,10 @@ export const useLockerUploads = ({
             collectionIDs: number[],
             onProgress: (progress: LockerUploadProgress) => void,
         ) => {
-            if (!masterKey) {
-                throw new Error("No master key");
-            }
-            const id = await uploadLockerFile(
-                file,
-                collectionIDs,
-                masterKey,
-                onProgress,
-            );
+            const id = await uploadLockerFile(file, collectionIDs, onProgress);
             completedUploadIDsRef.current.push(id);
         },
-        [masterKey],
+        [],
     );
 
     const handleUploadsFinished = useCallback(

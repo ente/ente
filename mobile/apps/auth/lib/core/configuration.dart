@@ -104,12 +104,12 @@ class Configuration extends BaseConfiguration
 
   @override
   Future<void> deleteAccount({
-    required String encryptedChallenge,
+    required String challenge,
     required String reason,
     String? feedback,
   }) => account_deletion.deleteAccount(
     session: authenticatedSession(),
-    encryptedChallenge: encryptedChallenge,
+    challenge: challenge,
     reason: reason,
     feedback: feedback,
   );
@@ -150,8 +150,13 @@ class Configuration extends BaseConfiguration
       recovery.recoveryKeyToMnemonic(recoveryKeyHex: recoveryKeyHex);
 
   @override
-  String verificationId(String publicKey) =>
-      recovery.verificationId(publicKey: publicKey);
+  String verificationId(String publicKey, {String? pqPublicKey}) =>
+      recovery.verificationId(publicKey: publicKey, pqPublicKey: pqPublicKey);
+
+  @override
+  Future<String> ownVerificationId() async => recovery.ownVerificationId(
+    session: await authenticatedSessionWithPqKey(),
+  );
 
   @override
   Future<void> logout({bool autoLogout = false}) async {

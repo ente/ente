@@ -49,6 +49,11 @@ impl LockPolicy {
         LockRecord(ente_lock::Config::without_secret(device_lock, auto_lock_ms))
     }
 
+    #[frb(sync)]
+    pub fn new_pin_length(&self, debug_build: bool) -> u8 {
+        ente_lock::new_pin_length(debug_build)
+    }
+
     pub fn create_secret(
         &self,
         method: SecretMethod,
@@ -94,6 +99,11 @@ impl LockRecord {
     #[frb(sync)]
     pub fn has_legacy_pin(&self) -> bool {
         self.0.has_legacy_pin()
+    }
+
+    #[frb(sync)]
+    pub fn pin_length(&self) -> Option<u8> {
+        self.0.pin_length()
     }
 
     #[frb(sync)]

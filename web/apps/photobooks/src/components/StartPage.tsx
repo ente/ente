@@ -60,7 +60,7 @@ export default function StartPage() {
         >
             <LandingContent />
             {dragOver && (
-                <div className={styles.dropOverlay} role="status">
+                <div className={`${styles.dropOverlay} green-bg`} role="status">
                     <AddPhotosIcon
                         aria-hidden="true"
                         strokeWidth={1.5}

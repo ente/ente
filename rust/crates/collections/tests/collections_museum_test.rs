@@ -1,7 +1,16 @@
 #![cfg(feature = "museum")]
 
-use ente_collections::client;
-use ente_core::{b64, crypto::sealed};
+use ente_accounts::pq::{own_verification_id, request_pq_key, verification_id};
+use ente_collections::{
+    Error, LockedFileKey, OldFolderPath, PlainNamedAlbum, ShareableCollection, client,
+    encrypt_plain_album_name, lock_collection_key, seal_collection_key,
+    seal_collection_key_for_self,
+};
+use ente_core::{
+    Session, b64,
+    crypto::{Key, sealed, secretbox},
+    pq,
+};
 use ente_test_support::{Museum, TestResult, account_fixture, photos_fixture};
 use serde_json::{Value, json};
 
@@ -9,12 +18,76 @@ const PAYLOAD: &[u8] = b"Museum collections fixture bytes";
 
 #[test]
 fn collections_and_files_diff_against_museum() -> TestResult {
-    Museum::run(|museum| {
+    Museum::run_with_env(&[("ENTE_INTERNAL_DISABLE_RATE_LIMIT", "true")], |museum| {
         tokio::runtime::Runtime::new()?.block_on(async move {
             collections_diff_and_files_diff(museum).await?;
+            sealing_refuses_forged_and_nameless_albums(museum).await?;
+            plain_names_get_encrypted_in_an_old_account(museum).await?;
+            shares_carry_classical_and_pq_copies(museum).await?;
+            new_albums_get_a_kek_copy(museum).await?;
+            pending_files_review(museum).await?;
             files_diff_equal_timestamp_boundaries(museum).await
         })
     })
+}
+
+async fn pending_files_review(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
+    let owner = account_fixture::create_account(endpoint, "moderation-owner").await?;
+    let session = owner.session(endpoint, "ente-collections-e2e")?;
+    let (album_id, album_key) = photos_fixture::create_album(&session, "Moderated").await?;
+
+    let mut uploaded = Vec::new();
+    for title in ["live.jpg", "approve.jpg", "reject.jpg", "stay.jpg"] {
+        let (id, _) =
+            photos_fixture::upload_file(&session, album_id, &album_key, PAYLOAD, title, None)
+                .await?;
+        uploaded.push(id);
+    }
+    let [live, approve, reject, stay] = uploaded[..] else {
+        return Err("expected four uploads".into());
+    };
+    assert!(client::pending_files(&session, album_id).await?.is_empty());
+
+    museum.execute_sql(&format!(
+        "UPDATE collection_files SET moderation_status = 'PENDING' WHERE collection_id = {album_id} AND file_id IN ({approve}, {reject}, {stay})"
+    ))?;
+
+    let visible_ids = |files: &[client::File]| {
+        files
+            .iter()
+            .filter(|f| !f.is_deleted())
+            .map(|f| f.id)
+            .collect::<Vec<_>>()
+    };
+    let visible = client::files_diff(&session, album_id, 0).await?;
+    assert_eq!(visible_ids(&visible.files), [live]);
+
+    let pending = client::pending_files(&session, album_id).await?;
+    let mut pending_ids: Vec<i64> = pending.iter().map(|f| f.id).collect();
+    pending_ids.sort_unstable();
+    assert_eq!(pending_ids, [approve, reject, stay]);
+    for file in &pending {
+        assert_eq!(file.moderation_status(), Some("PENDING"));
+        file.open_key(&album_key)?;
+    }
+
+    client::review_pending_files(&session, album_id, client::Review::Approve, &[approve]).await?;
+    client::review_pending_files(&session, album_id, client::Review::Reject, &[reject]).await?;
+    client::review_pending_files(&session, album_id, client::Review::Approve, &[live]).await?;
+
+    let pending = client::pending_files(&session, album_id).await?;
+    assert_eq!(pending.iter().map(|f| f.id).collect::<Vec<_>>(), [stay]);
+
+    let visible = client::files_diff(&session, album_id, 0).await?;
+    let mut visible = visible_ids(&visible.files);
+    visible.sort_unstable();
+    assert_eq!(visible, [live, approve]);
+
+    let trash = client::trash_diff(&session, 0).await?;
+    assert!(trash.entries.iter().any(|e| e.file.id == reject));
+    assert!(!trash.entries.iter().any(|e| e.file.id == approve));
+    Ok(())
 }
 
 async fn collections_diff_and_files_diff(museum: &Museum) -> TestResult {
@@ -31,23 +104,26 @@ async fn collections_diff_and_files_diff(museum: &Museum) -> TestResult {
         "UPDATE collections SET name = 'Legacy Plaintext', encrypted_name = NULL, name_decryption_nonce = NULL WHERE collection_id = {legacy_id}"
     ))?;
 
-    let sealed_key = sealed::seal(
-        album_key.as_bytes(),
-        &sharee_session.secret_key.public_key(),
-    )?;
-    owner_session
-        .api
-        .post("/collections/share")
-        .json(&json!({
-            "collectionID": album_id,
-            "email": sharee.email,
-            "encryptedKey": b64::encode(&sealed_key),
-            "role": "COLLABORATOR"
-        }))
-        .send()
+    let album = client::diff(&owner_session, 0)
         .await?
-        .error_for_code()
-        .await?;
+        .collections
+        .into_iter()
+        .find(|c| c.id == album_id)
+        .ok_or("missing collection to share")?;
+    let sealed_key = seal_collection_key(
+        &owner_session,
+        shareable(&album, &album_key),
+        &sharee_session.recipient(),
+    )?;
+    assert_eq!(sealed_key.pq, None);
+    share(
+        &owner_session,
+        album_id,
+        &sharee.email,
+        &sealed_key,
+        "COLLABORATOR",
+    )
+    .await?;
 
     let owner_page = client::diff(&owner_session, 0).await?;
     let owner_cursor = owner_page.cursor;
@@ -203,6 +279,546 @@ async fn collections_diff_and_files_diff(museum: &Museum) -> TestResult {
         .ok_or("missing deleted collection tombstone")?;
     assert!(deleted_collection.is_deleted());
     assert!(owner_deleted.cursor > owner_cursor);
+    Ok(())
+}
+
+async fn sealing_refuses_forged_and_nameless_albums(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
+    let owner = account_fixture::create_account(endpoint, "sealing-owner").await?;
+    let session = owner.session(endpoint, "ente-collections-e2e")?;
+    let (forged_id, _) = photos_fixture::create_album(&session, "Forged").await?;
+    museum.execute_sql(&format!(
+        "UPDATE collections SET encrypted_key = k.recovery_key_encrypted_with_master_key, key_decryption_nonce = k.recovery_key_decryption_nonce FROM key_attributes k WHERE k.user_id = {} AND collection_id = {forged_id}",
+        owner.user_id
+    ))?;
+    let (nameless_id, _) = photos_fixture::create_album(&session, "Nameless").await?;
+    museum.execute_sql(&format!(
+        "UPDATE collections SET name = 'Nameless', encrypted_name = NULL, name_decryption_nonce = NULL WHERE collection_id = {nameless_id}"
+    ))?;
+
+    let page = client::diff(&session, 0).await?;
+    for (id, opens_as_recovery_key) in [(forged_id, true), (nameless_id, false)] {
+        let collection = page
+            .collections
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or("missing collection")?;
+        let key = collection.open_key(&session)?;
+        assert_eq!(key == session.recovery_key, opens_as_recovery_key);
+        assert!(matches!(
+            seal_collection_key(&session, shareable(collection, &key), &session.recipient()),
+            Err(Error::KeyNotShareable(_))
+        ));
+    }
+    Ok(())
+}
+
+async fn plain_names_get_encrypted_in_an_old_account(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
+    let owner = account_fixture::create_account(endpoint, "plain-names-owner").await?;
+    let newer = account_fixture::create_account(endpoint, "plain-names-newer").await?;
+    let session = owner.session(endpoint, "ente-collections-e2e")?;
+    let newer_session = newer.session(endpoint, "ente-collections-e2e")?;
+    let path = secretbox::encrypt(b"Camera", &session.master_key);
+    let path = json!({
+        "encryptedPath": b64::encode(&path.encrypted_data),
+        "pathDecryptionNonce": b64::encode(path.nonce.as_bytes()),
+    });
+    let mut ids = Vec::new();
+    for (session, name, kind, attributes) in [
+        (&session, "Camera", "folder", path),
+        (&session, "Trip", "album", json!({})),
+        (&session, "Favorites", "favorites", json!({})),
+        (&session, "Swapped", "album", json!({})),
+        (&newer_session, "Newer", "album", json!({})),
+    ] {
+        let (id, key) = photos_fixture::create_album(session, name).await?;
+        photos_fixture::upload_file(session, id, &key, PAYLOAD, "photo.jpg", None).await?;
+        museum.execute_sql(&format!(
+            "UPDATE collections SET type = '{kind}', name = '{name}', encrypted_name = NULL, name_decryption_nonce = NULL, attributes = '{attributes}' WHERE collection_id = {id}"
+        ))?;
+        ids.push(id);
+    }
+    let [folder_id, album_id, favorites_id, swapped_id, newer_id] = ids[..] else {
+        unreachable!()
+    };
+
+    assert!(
+        encrypted_plain_name(&newer_session, newer_id)
+            .await?
+            .is_none()
+    );
+    museum.execute_sql(&format!(
+        "UPDATE collections c SET encrypted_key = o.encrypted_key, key_decryption_nonce = o.key_decryption_nonce FROM collections o WHERE c.collection_id = {swapped_id} AND o.collection_id = {album_id}"
+    ))?;
+    assert!(encrypted_plain_name(&session, swapped_id).await?.is_none());
+
+    for (id, expected) in [
+        (album_id, "Trip"),
+        (favorites_id, "Favorites"),
+        (folder_id, "Camera"),
+    ] {
+        let name = encrypted_plain_name(&session, id)
+            .await?
+            .ok_or("the plain name was not encrypted")?;
+        session
+            .api
+            .post("/collections/rename")
+            .json(&json!({
+                "collectionID": id,
+                "encryptedName": b64::encode(&name.encrypted_data),
+                "nameDecryptionNonce": b64::encode(name.nonce.as_bytes()),
+            }))
+            .send()
+            .await?
+            .error_for_code()
+            .await?;
+        assert!(encrypted_plain_name(&session, id).await?.is_none());
+
+        let converted = collection(&session, id).await?;
+        let sealed = seal_collection_key(
+            &session,
+            shareable(&converted, &converted.open_key(&session)?),
+            &newer_session.recipient(),
+        )?;
+        share(&session, id, &newer.email, &sealed, "VIEWER").await?;
+        let shared = collection(&newer_session, id).await?;
+        assert!(shared.name.as_deref().is_none_or(str::is_empty));
+        assert_eq!(
+            shared.open_name_bytes(&shared.open_key(&newer_session)?)?,
+            expected.as_bytes()
+        );
+    }
+    Ok(())
+}
+
+async fn encrypted_plain_name(
+    session: &Session,
+    id: i64,
+) -> TestResult<Option<secretbox::EncryptedBox>> {
+    let collections = client::diff(session, 0).await?.collections;
+    let old_folders: Vec<_> = collections
+        .iter()
+        .filter(|c| c.encrypted_name.as_deref().is_none_or(str::is_empty))
+        .filter_map(|collection| {
+            let attributes = &collection.extra["attributes"];
+            Some(OldFolderPath {
+                name: collection.name.as_deref()?,
+                encrypted_path: attributes["encryptedPath"].as_str()?,
+                path_decryption_nonce: attributes["pathDecryptionNonce"].as_str()?,
+            })
+        })
+        .collect();
+    let files = client::files_diff(session, id, 0).await?.files;
+    let file_keys: Vec<_> = files
+        .iter()
+        .map(|file| LockedFileKey {
+            encrypted_key: &file.encrypted_key,
+            key_decryption_nonce: &file.key_decryption_nonce,
+        })
+        .collect();
+    let album = collections
+        .iter()
+        .find(|c| c.id == id)
+        .ok_or("missing collection")?;
+    Ok(encrypt_plain_album_name(
+        session,
+        PlainNamedAlbum {
+            key: &album.open_key(session)?,
+            name: album.name.as_deref(),
+            encrypted_name: album.encrypted_name.as_deref(),
+            old_folders: &old_folders,
+            file_keys: &file_keys,
+        },
+    ))
+}
+
+fn shareable<'a>(collection: &'a client::Collection, key: &'a Key) -> ShareableCollection<'a> {
+    ShareableCollection {
+        id: collection.id,
+        key,
+        encrypted_name: collection.encrypted_name.as_deref(),
+        name_decryption_nonce: collection.name_decryption_nonce.as_deref(),
+    }
+}
+
+async fn share(
+    session: &Session,
+    collection_id: i64,
+    email: &str,
+    sealed: &pq::SealedCopies,
+    role: &str,
+) -> TestResult {
+    session
+        .api
+        .post("/collections/share")
+        .json(&json!({
+            "collectionID": collection_id,
+            "email": email,
+            "encryptedKey": sealed.classical,
+            "pqEncryptedKey": sealed.pq,
+            "role": role
+        }))
+        .send()
+        .await?
+        .error_for_code()
+        .await?;
+    Ok(())
+}
+
+async fn collection(session: &Session, id: i64) -> TestResult<client::Collection> {
+    Ok(client::diff(session, 0)
+        .await?
+        .collections
+        .into_iter()
+        .find(|c| c.id == id)
+        .ok_or("missing collection")?)
+}
+
+async fn opens_from(session: &Session, id: i64, key: &Key, expected: [bool; 3]) -> TestResult {
+    let view = collection(session, id).await?;
+    assert_eq!(copies(&view), expected);
+    assert_eq!(view.open_key(session)?, *key);
+    Ok(())
+}
+
+fn copies(collection: &client::Collection) -> [bool; 3] {
+    [
+        &collection.encrypted_key,
+        &collection.pq_encrypted_key,
+        &collection.pq_wrapped_encrypted_key,
+    ]
+    .map(|copy| copy.as_deref().is_some_and(|copy| !copy.is_empty()))
+}
+
+async fn shares_carry_classical_and_pq_copies(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
+    let owner = account_fixture::create_account(endpoint, "pq-owner").await?;
+    let sharee = account_fixture::create_account(endpoint, "pq-sharee").await?;
+    let session =
+        |account: &account_fixture::TestAccount| account.session(endpoint, "ente-collections-e2e");
+    let owner_session = session(&owner)?;
+    let stored = |collection_id: i64| {
+        museum.query_sql(&format!(
+            "SELECT COALESCE(encrypted_key, ''), COALESCE(pq_encrypted_key, '') FROM collection_shares WHERE collection_id = {collection_id} AND to_user_id = {}",
+            sharee.user_id
+        ))
+    };
+    let both = |sealed: &pq::SealedCopies| {
+        format!(
+            "{}|{}",
+            sealed.classical.as_deref().unwrap_or_default(),
+            sealed.pq.as_deref().unwrap_or_default()
+        )
+    };
+
+    let old_device = session(&sharee)?;
+    let (first, second) = tokio::join!(request_pq_key(&old_device), request_pq_key(&old_device));
+    let mut updated = sharee.clone();
+    updated.key_attributes.pq_key_attributes = first?;
+    assert_eq!(second?, updated.key_attributes.pq_key_attributes);
+    let first_device = session(&updated)?;
+    assert!(first_device.accepts_pq());
+
+    let looked_up: Value = owner_session
+        .api
+        .get("/users/public-key")
+        .query(&[("email", &sharee.email)])
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    let (public_key, pq_public_key) = (
+        looked_up["publicKey"].as_str().ok_or("missing publicKey")?,
+        looked_up["pqPublicKey"].as_str(),
+    );
+    let recipient = pq::Recipient::new(public_key, pq_public_key)?;
+    assert_eq!(
+        own_verification_id(&first_device)?,
+        verification_id(public_key, pq_public_key)?
+    );
+
+    let (album_id, album_key) = photos_fixture::create_album(&owner_session, "Both").await?;
+    let album = collection(&owner_session, album_id).await?;
+    let sealed = seal_collection_key(&owner_session, shareable(&album, &album_key), &recipient)?;
+    assert!(sealed.classical.is_some() && sealed.pq.is_some());
+    share(&owner_session, album_id, &sharee.email, &sealed, "VIEWER").await?;
+    assert_eq!(stored(album_id)?.trim(), both(&sealed));
+
+    let updated_view = collection(&first_device, album_id).await?;
+    assert_eq!(copies(&updated_view), [false, true, false]);
+    assert_eq!(updated_view.open_key(&first_device)?, album_key);
+    let old_view = collection(&old_device, album_id).await?;
+    assert_eq!(copies(&old_view), [true, false, false]);
+    assert_eq!(old_view.open_key(&old_device)?, album_key);
+    let by_id: Value = first_device
+        .api
+        .get(&format!("/collections/{album_id}"))
+        .query(first_device.pq_marker())
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    let by_id: client::Collection = serde_json::from_value(by_id["collection"].clone())?;
+    assert_eq!(copies(&by_id), [false, true, false]);
+    assert_eq!(by_id.open_key(&first_device)?, album_key);
+
+    let resealed = seal_collection_key(&owner_session, shareable(&album, &album_key), &recipient)?;
+    share(
+        &owner_session,
+        album_id,
+        &sharee.email,
+        &resealed,
+        "COLLABORATOR",
+    )
+    .await?;
+    assert_eq!(stored(album_id)?.trim(), both(&sealed));
+    owner_session
+        .api
+        .post("/collections/unshare")
+        .json(&json!({"collectionID": album_id, "email": sharee.email}))
+        .send()
+        .await?
+        .error_for_code()
+        .await?;
+    share(&owner_session, album_id, &sharee.email, &resealed, "VIEWER").await?;
+    assert_eq!(stored(album_id)?.trim(), both(&sealed));
+
+    let (old_sender_id, old_sender_key) =
+        photos_fixture::create_album(&owner_session, "From an old sender").await?;
+    let classical = pq::SealedCopies {
+        classical: Some(b64::encode(&sealed::seal(
+            old_sender_key.as_bytes(),
+            &old_device.secret_key.public_key(),
+        )?)),
+        pq: None,
+    };
+    share(
+        &owner_session,
+        old_sender_id,
+        &sharee.email,
+        &classical,
+        "VIEWER",
+    )
+    .await?;
+    let wrapped_view = collection(&first_device, old_sender_id).await?;
+    assert_eq!(copies(&wrapped_view), [false, false, true]);
+    assert_eq!(wrapped_view.open_key(&first_device)?, old_sender_key);
+
+    let classical_sharee = account_fixture::create_account(endpoint, "pq-classical-sharee").await?;
+    let classical_device = session(&classical_sharee)?;
+    let keys: Value = owner_session
+        .api
+        .post("/users/public-keys")
+        .json(&json!({"emails": [sharee.email, classical_sharee.email]}))
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    assert_eq!(keys["publicKeys"][0], looked_up["publicKey"]);
+    assert_eq!(
+        keys["pqPublicKeys"],
+        json!([looked_up["pqPublicKey"], null])
+    );
+    let classical_key = keys["publicKeys"][1].as_str().ok_or("missing publicKey")?;
+    let classical_recipient = pq::Recipient::new(classical_key, None)?;
+    assert_eq!(
+        own_verification_id(&classical_device)?,
+        verification_id(classical_key, None)?
+    );
+
+    let (batch_id, batch_key) = photos_fixture::create_album(&owner_session, "Batch").await?;
+    let batch = collection(&owner_session, batch_id).await?;
+    let batch_sealed =
+        seal_collection_key(&owner_session, shareable(&batch, &batch_key), &recipient)?;
+    let batch_classical = seal_collection_key(
+        &owner_session,
+        shareable(&batch, &batch_key),
+        &classical_recipient,
+    )?;
+    assert_eq!(batch_classical.pq, None);
+    owner_session
+        .api
+        .post("/collections/share/batch")
+        .json(&json!({"shares": [
+            {
+                "collectionID": batch_id,
+                "email": sharee.email,
+                "encryptedKey": batch_sealed.classical,
+                "pqEncryptedKey": batch_sealed.pq,
+                "role": "VIEWER"
+            },
+            {
+                "collectionID": batch_id,
+                "email": classical_sharee.email,
+                "encryptedKey": batch_classical.classical,
+                "pqEncryptedKey": batch_classical.pq,
+                "role": "VIEWER"
+            }
+        ]}))
+        .send()
+        .await?
+        .error_for_code()
+        .await?;
+    assert_eq!(stored(batch_id)?.trim(), both(&batch_sealed));
+    opens_from(&first_device, batch_id, &batch_key, [false, true, false]).await?;
+    opens_from(&old_device, batch_id, &batch_key, [true, false, false]).await?;
+    opens_from(
+        &classical_device,
+        batch_id,
+        &batch_key,
+        [true, false, false],
+    )
+    .await?;
+
+    let (bulk_id, bulk_key) = photos_fixture::create_album(&owner_session, "Bulk").await?;
+    let bulk = collection(&owner_session, bulk_id).await?;
+    let bulk_sealed = seal_collection_key(&owner_session, shareable(&bulk, &bulk_key), &recipient)?;
+    let bulk_results: Value = owner_session
+        .api
+        .post("/collections/share/bulk")
+        .json(&json!({
+            "recipientUserID": sharee.user_id,
+            "recipientEmail": sharee.email,
+            "source": "manual",
+            "collections": [{
+                "collectionID": bulk_id,
+                "encryptedKey": bulk_sealed.classical,
+                "pqEncryptedKey": bulk_sealed.pq,
+                "role": "VIEWER"
+            }]
+        }))
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    assert_eq!(bulk_results["results"][0]["status"], json!("shared"));
+    assert_eq!(stored(bulk_id)?.trim(), both(&bulk_sealed));
+    opens_from(&first_device, bulk_id, &bulk_key, [false, true, false]).await?;
+    opens_from(&old_device, bulk_id, &bulk_key, [true, false, false]).await?;
+
+    let (joined_id, joined_key) = photos_fixture::create_album(&owner_session, "Joined").await?;
+    let link: Value = owner_session
+        .api
+        .post("/collections/share-url")
+        .json(&json!({"collectionID": joined_id}))
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    let (_, access_token) = link["result"]["url"]
+        .as_str()
+        .and_then(|url| url.split_once("?t="))
+        .ok_or("missing link access token")?;
+    let joined_sealed = seal_collection_key_for_self(&first_device, joined_id, &joined_key)?;
+    assert!(joined_sealed.classical.is_some() && joined_sealed.pq.is_some());
+    first_device
+        .api
+        .post("/collections/join-link")
+        .header("X-Auth-Access-Token", access_token)
+        .json(&json!({
+            "collectionID": joined_id,
+            "encryptedKey": joined_sealed.classical,
+            "pqEncryptedKey": joined_sealed.pq
+        }))
+        .send()
+        .await?
+        .error_for_code()
+        .await?;
+    assert_eq!(stored(joined_id)?.trim(), both(&joined_sealed));
+    opens_from(&first_device, joined_id, &joined_key, [false, true, false]).await?;
+    opens_from(&old_device, joined_id, &joined_key, [true, false, false]).await?;
+
+    let old_device_cursor = client::diff(&old_device, 0).await?.cursor;
+    let (march_id, march_key) = photos_fixture::create_album(&owner_session, "March").await?;
+    let march = collection(&owner_session, march_id).await?;
+    let pq_only = pq::SealedCopies {
+        classical: None,
+        ..seal_collection_key(&owner_session, shareable(&march, &march_key), &recipient)?
+    };
+    share(&owner_session, march_id, &sharee.email, &pq_only, "VIEWER").await?;
+    assert_eq!(stored(march_id)?.trim(), both(&pq_only));
+    assert_eq!(
+        collection(&first_device, march_id)
+            .await?
+            .open_key(&first_device)?,
+        march_key
+    );
+    assert!(matches!(
+        client::diff(&old_device, old_device_cursor).await,
+        Err(Error::Http(error)) if error.status_code() == Some(406)
+    ));
+    let old_device = session(&updated)?;
+    let after_update = client::diff(&old_device, old_device_cursor).await?;
+    let march_view = after_update
+        .collections
+        .iter()
+        .find(|c| c.id == march_id)
+        .ok_or("the album should arrive from the same cursor once the device updates")?;
+    assert_eq!(march_view.open_key(&old_device)?, march_key);
+    Ok(())
+}
+
+async fn new_albums_get_a_kek_copy(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
+    let owner = account_fixture::create_account(endpoint, "kek-owner").await?;
+    let session = owner.session(endpoint, "ente-collections-e2e")?;
+    let key = Key::generate();
+    let locked = lock_collection_key(&session, &key)?;
+    let name = secretbox::encrypt(b"With a KEK copy", &key);
+    let created: Value = session
+        .api
+        .post("/collections")
+        .json(&json!({
+            "encryptedKey": locked.encrypted_key,
+            "keyDecryptionNonce": locked.key_decryption_nonce,
+            "kekEncryptedKey": locked.kek_encrypted_key,
+            "kekKeyDecryptionNonce": locked.kek_key_decryption_nonce,
+            "encryptedName": b64::encode(&name.encrypted_data),
+            "nameDecryptionNonce": b64::encode(name.nonce.as_bytes()),
+            "type": "album",
+            "attributes": {"version": 1}
+        }))
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    let id = created["collection"]["id"]
+        .as_i64()
+        .ok_or("missing collection ID")?;
+    assert_eq!(
+        created["collection"]["kekEncryptedKey"],
+        json!(locked.kek_encrypted_key)
+    );
+
+    museum.execute_sql(&format!(
+        "UPDATE collections SET encrypted_key = k.recovery_key_encrypted_with_master_key, key_decryption_nonce = k.recovery_key_decryption_nonce FROM key_attributes k WHERE k.user_id = {} AND collection_id = {id}",
+        owner.user_id
+    ))?;
+    let fetched = collection(&session, id).await?;
+    assert_eq!(
+        fetched.kek_encrypted_key.as_deref(),
+        Some(locked.kek_encrypted_key.as_str())
+    );
+    assert_eq!(fetched.open_key(&session)?, key);
+
+    museum.execute_sql(&format!(
+        "UPDATE collections SET kek_encrypted_key = k.recovery_key_encrypted_with_master_key, kek_key_decryption_nonce = k.recovery_key_decryption_nonce FROM key_attributes k WHERE k.user_id = {} AND collection_id = {id}",
+        owner.user_id
+    ))?;
+    assert!(collection(&session, id).await?.open_key(&session).is_err());
     Ok(())
 }
 

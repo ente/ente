@@ -12,7 +12,6 @@ import "package:photos/theme/colors.dart";
 import "package:photos/ui/home/memories/full_screen_memory.dart";
 import "package:photos/ui/home/memories/memory_cover_util.dart";
 import "package:photos/ui/home/memories/memory_music_session.dart";
-import "package:photos/ui/home/memories/specials/one_day_overlay.dart";
 import "package:photos/ui/home/memories/specials/special_memory_chrome.dart";
 import "package:photos/ui/home/memories/specials/then_and_now_page.dart";
 import "package:photos/ui/home/memories/specials/year_in_a_flash_page.dart";
@@ -165,8 +164,6 @@ class _AllMemoriesPageState extends State<AllMemoriesPage> {
                 widget.isFromWidgetOrNotifications &&
                     index == _pageController.initialPage
                 ? widget.initialFileIndex
-                : smartMemory is OneDayMemory
-                ? 0
                 : getNextMemoryIndex(smartMemory.memories);
             return FullScreenMemoryDataUpdater(
               key: ValueKey(smartMemory.id),
@@ -177,9 +174,6 @@ class _AllMemoriesPageState extends State<AllMemoriesPage> {
                 initialMemoryIndex,
                 memoryID: smartMemory.id,
                 isActive: isActive,
-                overlay: smartMemory is OneDayMemory
-                    ? OneDayOverlay(smartMemory)
-                    : null,
                 onMediaInteractionLockChanged: (isLocked) {
                   if (index != _activePageIndex ||
                       _isMediaInteractionLocked == isLocked) {
