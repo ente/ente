@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
@@ -5,6 +7,7 @@ import "package:figma_squircle/figma_squircle.dart";
 import "package:flutter/material.dart";
 import "package:launcher_icon_switcher/launcher_icon_switcher.dart";
 import "package:logging/logging.dart";
+import "package:photos/services/christmas_app_icon_service.dart";
 import "package:photos/theme/ente_theme.dart";
 
 enum AppIcon {
@@ -16,6 +19,11 @@ enum AppIcon {
     "Ducky",
     "IconDuckyHuggingE",
     "assets/launcher_icon/icon-ducky-hugging-e.png",
+  ),
+  iconChristmas(
+    "Christmas",
+    "IconChristmas",
+    "assets/launcher_icon/icon-christmas.png",
   );
 
   final String name;
@@ -34,6 +42,7 @@ class AppIconSelectionScreen extends StatefulWidget {
 class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
   final _logger = Logger("_AppIconSelectionScreenState");
   final _iconSwitcher = LauncherIconSwitcher();
+  late final AppLifecycleListener _lifecycleListener;
   String? _currentIcon;
 
   @override
@@ -43,10 +52,28 @@ class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
       AppIcon.values.map((e) => e.id).toList(),
       AppIcon.iconGreen.id,
     );
+    _loadCurrentIcon();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => unawaited(
+        ChristmasAppIconService.instance.update().then(
+          (_) => _loadCurrentIcon(),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
+  }
+
+  void _loadCurrentIcon() {
     _iconSwitcher
         .getCurrentIcon()
         .then((icon) {
           _logger.info("Current icon is " + icon);
+          if (!mounted) return;
           setState(() {
             _currentIcon = icon;
           });
@@ -58,6 +85,7 @@ class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final showChristmas = ChristmasAppIconService.instance.isChristmasWindow;
     return SettingsPageScaffold(
       title: context.strings.appIcon,
       children: _currentIcon == null
@@ -71,17 +99,25 @@ class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
             ]
           : [
               for (final icon in AppIcon.values)
-                _AppIconTile(icon, icon.id == _currentIcon, () {
-                  if (icon.id != _currentIcon) {
-                    _changeIcon(icon.id);
-                  }
-                }),
+                if (icon != AppIcon.iconChristmas ||
+                    showChristmas ||
+                    icon.id == _currentIcon)
+                  _AppIconTile(icon, icon.id == _currentIcon, () {
+                    if (icon.id != _currentIcon) {
+                      _changeIcon(icon.id);
+                    }
+                  }),
             ],
     );
   }
 
   Future<void> _changeIcon(String icon) async {
     try {
+      if (icon == AppIcon.iconChristmas.id) {
+        await ChristmasAppIconService.instance.rememberIconBeforeChristmas(
+          _currentIcon!,
+        );
+      }
       _logger.info("Changing icon to " + icon);
       await _iconSwitcher.setIcon(icon);
       _logger.info("Icon changed to " + icon);
