@@ -1514,7 +1514,8 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
         final res = await showChoiceDialog(
           context,
-          title: context.strings.openAlbumInBrowserTitle,
+          title: context.strings.addPhotos,
+          body: context.strings.openAlbumInBrowserTitle,
           firstButtonLabel: context.strings.openAlbumInBrowser,
           secondButtonLabel: context.strings.cancel,
           firstButtonType: ButtonType.primary,
