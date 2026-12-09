@@ -10,7 +10,7 @@ test.each(["DE", "FR", "CY", "GB", "CH", "NO", "IS", "UA"])(
             .fn<typeof globalThis.fetch>()
             .mockResolvedValue(
                 new Response(
-                    `h=photobooks.ente.com\ncolo=BOM\nloc=${country}\ntls=TLSv1.3\n`,
+                    `h=photobook.ente.com\ncolo=BOM\nloc=${country}\ntls=TLSv1.3\n`,
                 ),
             );
         vi.stubGlobal("fetch", fetch);
