@@ -58,7 +58,9 @@ export function LoginFrame({
 
 const Root = styled("div")({
     width: "100%",
-    minHeight: "100svh",
+    // Leave room for the desktop app's titlebar, which Photos renders above
+    // the page with the same height (and which is 0 on the web).
+    minHeight: "calc(100svh - env(titlebar-area-height, 0px))",
     display: "flex",
     flexDirection: "column",
 });
