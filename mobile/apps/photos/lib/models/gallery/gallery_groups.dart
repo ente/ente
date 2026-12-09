@@ -253,7 +253,7 @@ class GalleryGroups {
 
   int _timeInGalleryBasis(EnteFile file) =>
       allFiles.any((galleryFile) => galleryFile.localDateTime != null)
-      ? file.localDateTime ?? file.captureWallClock
+      ? file.captureWallClock
       : phoneWallClock(file.creationTime!);
 
   EnteFile? getFileAtScrollOffset(double scrollOffset) {

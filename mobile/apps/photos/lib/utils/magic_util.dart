@@ -341,6 +341,11 @@ Future<bool> editTime(
         null,
         metadataUpdateMap: fileIdToTimeUpdate,
       );
+      for (final file in files) {
+        if (file.localDateTime != null) {
+          file.localDateTime = file.metadataWallClock;
+        }
+      }
       await dialog.hide();
       if (context.mounted) {
         showShortToast(context, context.strings.done);

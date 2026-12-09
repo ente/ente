@@ -862,7 +862,7 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
     final shownLocalDateTime = shown.localDateTime;
     return shownLocalDateTime == null
         ? areFromSameDay(uploaded.creationTime ?? 0, shown.creationTime ?? 0)
-        : uploaded.captureWallClock == shownLocalDateTime;
+        : uploaded.metadataWallClock == shownLocalDateTime;
   }
 
   int _compareGalleryFiles(EnteFile first, EnteFile second) {

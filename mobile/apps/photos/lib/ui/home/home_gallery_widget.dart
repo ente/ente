@@ -105,7 +105,7 @@ class _HomeGalleryWidgetState extends State<HomeGalleryWidget> {
     final resolvedFiles = await applyDBFilters(candidates, filterOptions);
     if (await FilesDB.instance.ordersByLocalDateTime()) {
       for (final file in resolvedFiles) {
-        file.localDateTime = file.captureWallClock;
+        file.localDateTime = file.metadataWallClock;
       }
     }
     return resolvedFiles;
