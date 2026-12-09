@@ -104,6 +104,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   StreamSubscription<PlaybackEvent>? _subscription;
   StreamSubscription<StreamSwitchedEvent>? _streamSwitchedSubscription;
   StreamSubscription<DownloadTask>? downloadTaskSubscription;
+  int _videoLoad = 0;
   final _transformationController = TransformationController();
   bool _isZooming = false;
   OverlayEntry? _longPressSpeedIndicatorEntry;
@@ -244,6 +245,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   }
 
   void loadPreview({bool update = false}) async {
+    _videoLoad++;
     final previewPath = widget.playlistData?.preview.path;
     if (previewPath == null) {
       loadOriginal(update: true);
@@ -255,29 +257,36 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   }
 
   void loadOriginal({bool update = false}) async {
+    final generation = ++_videoLoad;
     if (widget.file.isRemoteOnlyFile) {
-      _loadNetworkVideo(update);
+      _loadNetworkVideo(update, generation: generation);
       _setFileSizeIfNull();
     } else if (widget.file.isSharedMediaToAppSandbox) {
       final localFile = File(getSharedMediaFilePath(widget.file));
       if (localFile.existsSync()) {
         _setFilePathForNativePlayer(localFile.path, update);
       } else if (widget.file.uploadedFileID != null) {
-        _loadNetworkVideo(update);
+        _loadNetworkVideo(update, generation: generation);
       }
     } else {
       await widget.file.getAsset.then((asset) async {
         // Android trash assets may report that they do not exist.
-        if (asset == null ||
-            !(await asset.exists || widget.file.isDeviceTrash)) {
+        final exists = await asset?.exists ?? false;
+        if (!mounted || generation != _videoLoad) {
+          return;
+        }
+        if (asset == null || !(exists || widget.file.isDeviceTrash)) {
           if (widget.file.uploadedFileID != null) {
-            _loadNetworkVideo(update);
+            _loadNetworkVideo(update, generation: generation);
           }
         } else {
           // ignore: unawaited_futures
           getFile(widget.file, isOrigin: true).then((file) {
+            if (!mounted || generation != _videoLoad) {
+              return;
+            }
             if (file == null) {
-              _loadNetworkVideo(update);
+              _loadNetworkVideo(update, generation: generation);
               return;
             }
             _setFilePathForNativePlayer(file.path, update);
@@ -288,7 +297,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
         }
       });
     }
-    if (update) {
+    if (update && mounted && generation == _videoLoad) {
       await setVideoSource();
     }
   }
@@ -304,6 +313,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
 
   @override
   void dispose() {
+    _videoLoad++;
     _longPressSpeedIndicatorEntry?.remove();
     widget.playbackSpeed.removeListener(_onPlaybackSpeedChanged);
     _subscription?.cancel();
@@ -802,12 +812,13 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     }
   }
 
-  void _loadNetworkVideo(bool update) {
+  void _loadNetworkVideo(bool update, {required int generation}) {
+    bool isCurrent() => mounted && generation == _videoLoad;
     getFileFromServer(
           widget.file,
           throwOnDecryptionFailure: true,
           progressCallback: (count, total) {
-            if (!mounted) {
+            if (!isCurrent()) {
               return;
             }
             _progressNotifier.value = count / (widget.file.fileSize ?? total);
@@ -819,12 +830,12 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
           },
         )
         .then((file) {
-          if (file != null) {
+          if (file != null && isCurrent()) {
             _setFilePathForNativePlayer(file.path, update);
           }
         })
         .onError((error, stackTrace) {
-          if (!mounted) return;
+          if (!mounted || !isCurrent()) return;
           if (error is DownloadDecryptionError) {
             showDownloadDecryptionFailedDialog(context: context);
           } else {

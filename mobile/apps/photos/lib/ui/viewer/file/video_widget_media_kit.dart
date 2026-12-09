@@ -82,6 +82,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
   bool _isGuestView = false;
   StreamSubscription<StreamSwitchedEvent>? _streamSwitchedSubscription;
   StreamSubscription<DownloadTask>? _downloadTaskSubscription;
+  int _videoLoad = 0;
   String? _loadedSource;
   final _transformationController = TransformationController();
   bool _isZooming = false;
@@ -185,33 +186,41 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
   }
 
   void loadPreview() {
+    _videoLoad++;
     final preview = widget.preview;
     if (preview == null) return;
     _setVideoController(preview.path);
   }
 
   void loadOriginal() {
+    final generation = ++_videoLoad;
     if (widget.file.isRemoteOnlyFile) {
-      _loadNetworkVideo();
+      _loadNetworkVideo(generation: generation);
       _setFileSizeIfNull();
     } else if (widget.file.isSharedMediaToAppSandbox) {
       final localFile = File(getSharedMediaFilePath(widget.file));
       if (localFile.existsSync()) {
         _setVideoController(localFile.path);
       } else if (widget.file.uploadedFileID != null) {
-        _loadNetworkVideo();
+        _loadNetworkVideo(generation: generation);
       }
     } else {
       widget.file.getAsset.then((asset) async {
         // Android trash assets may report that they do not exist.
-        if (asset == null ||
-            !(await asset.exists || widget.file.isDeviceTrash)) {
+        final exists = await asset?.exists ?? false;
+        if (!mounted || generation != _videoLoad) {
+          return;
+        }
+        if (asset == null || !(exists || widget.file.isDeviceTrash)) {
           if (widget.file.uploadedFileID != null) {
-            _loadNetworkVideo();
+            _loadNetworkVideo(generation: generation);
           }
         } else {
           // ignore: unawaited_futures
           asset.getMediaUrl().then((url) {
+            if (!mounted || generation != _videoLoad) {
+              return;
+            }
             _setVideoController(
               url ??
                   'https://user-images.githubusercontent.com/28951144/229373695-22f88f13-d18f-4288-9bf1-c3e078d83722.mp4',
@@ -233,6 +242,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
 
   @override
   void dispose() {
+    _videoLoad++;
     EntePip.removeRestoreHandler(_handlePipRestore);
     widget.pipController?.clear(this);
     _streamSwitchedSubscription?.cancel();
@@ -302,12 +312,13 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
     );
   }
 
-  void _loadNetworkVideo() {
+  void _loadNetworkVideo({required int generation}) {
+    bool isCurrent() => mounted && generation == _videoLoad;
     getFileFromServer(
           widget.file,
           throwOnDecryptionFailure: true,
           progressCallback: (count, total) {
-            if (!mounted) {
+            if (!isCurrent()) {
               return;
             }
             _progressNotifier.value = count / (widget.file.fileSize ?? total);
@@ -319,12 +330,12 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
           },
         )
         .then((file) {
-          if (file != null) {
+          if (file != null && isCurrent()) {
             _setVideoController(file.path);
           }
         })
         .onError((error, stackTrace) {
-          if (!mounted) return;
+          if (!mounted || !isCurrent()) return;
           if (error is DownloadDecryptionError) {
             showDownloadDecryptionFailedDialog(context: context);
           } else {
