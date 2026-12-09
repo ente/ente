@@ -213,12 +213,10 @@ class _CustomIconPageState extends State<CustomIconPage> {
     }
     final title = icon.title;
     final selected = title.toLowerCase() == widget.currentIcon.toLowerCase();
-    final iconWidget = _buildIcon(context, icon);
-    final iconData = AllIconData(
-      title: title,
-      type: icon.source == icons_api.BundledIconSource.simple
-          ? IconType.simpleIcon
-          : IconType.customIcon,
+    final iconWidget = IconUtils.instance.buildBundledIcon(
+      context,
+      icon,
+      width: 40,
     );
 
     return Semantics(
@@ -231,7 +229,14 @@ class _CustomIconPageState extends State<CustomIconPage> {
         borderRadius: BorderRadius.circular(Radii.button),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => Navigator.of(context).pop(iconData),
+          onTap: () => Navigator.of(context).pop(
+            AllIconData(
+              title: title,
+              type: icon.source == icons_api.BundledIconSource.simple
+                  ? IconType.simpleIcon
+                  : IconType.customIcon,
+            ),
+          ),
           child: Container(
             padding: const EdgeInsets.all(Spacing.sm),
             decoration: BoxDecoration(
@@ -258,16 +263,6 @@ class _CustomIconPageState extends State<CustomIconPage> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildIcon(BuildContext context, icons_api.BundledIcon icon) {
-    return IconUtils.instance.getSVGIcon(
-      IconUtils.instance.bundledIconAssetPath(icon),
-      icon.title,
-      icon.hexColor,
-      40,
-      context,
     );
   }
 

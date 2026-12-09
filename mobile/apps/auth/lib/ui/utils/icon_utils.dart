@@ -1,4 +1,5 @@
 import 'package:ente_auth/ente_theme_data.dart';
+import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
 import 'package:ente_auth/theme/ente_theme.dart';
@@ -16,7 +17,7 @@ class IconUtils {
 
   static final Logger _logger = Logger('IconUtils');
 
-  final Map<Color, double> _colorLuminance = {};
+  final Map<int, double> _colorLuminance = {};
   icons_api.IconCatalog? _catalog;
 
   icons_api.IconCatalog? get catalog => _catalog;
@@ -43,13 +44,6 @@ class IconUtils {
     }
   }
 
-  String bundledIconAssetPath(icons_api.BundledIcon icon) {
-    final dir = icon.source == icons_api.BundledIconSource.simple
-        ? 'assets/simple-icons/icons'
-        : 'assets/custom-icons/icons';
-    return '$dir/${icon.stem}.svg';
-  }
-
   Widget getIcon(
     BuildContext context,
     String provider, {
@@ -61,21 +55,23 @@ class IconUtils {
       if (catalog == null) {
         return _fallbackAvatar(provider, width, context);
       }
+      final preferWebsite =
+          iconSrc == CodeDisplay.websiteIconSrc &&
+          PreferenceService.instance.shouldFetchRemoteIcons();
       switch (catalog.resolve(
         provider: provider,
-        iconSrc: iconSrc,
-        remoteIconsEnabled: PreferenceService.instance.shouldFetchRemoteIcons(),
+        preferWebsite: preferWebsite,
       )) {
         case icons_api.ResolvedIcon_Empty():
           return const SizedBox.shrink();
         case icons_api.ResolvedIcon_Bundled(:final icon):
-          return _bundledSVGIcon(icon, width, context);
+          return buildBundledIcon(context, icon, width: width);
         case icons_api.ResolvedIcon_Website(:final host, :final fallback):
           return RemoteIconImage(
             host: host,
             width: width,
             fallback: fallback != null
-                ? _bundledSVGIcon(fallback, width, context)
+                ? buildBundledIcon(context, fallback, width: width)
                 : _fallbackAvatar(provider, width, context),
           );
         case icons_api.ResolvedIcon_Fallback():
@@ -87,28 +83,35 @@ class IconUtils {
     }
   }
 
-  Widget _bundledSVGIcon(
-    icons_api.BundledIcon icon,
-    double width,
+  Widget buildBundledIcon(
     BuildContext context,
-  ) {
-    return getSVGIcon(
-      bundledIconAssetPath(icon),
+    icons_api.BundledIcon icon, {
+    double width = 24,
+  }) {
+    return _buildSvgIcon(
+      _assetPath(icon),
       icon.title,
-      icon.hexColor,
+      icon.rgb,
       width,
       context,
     );
   }
 
-  Widget getSVGIcon(
+  String _assetPath(icons_api.BundledIcon icon) {
+    final dir = icon.source == icons_api.BundledIconSource.simple
+        ? 'assets/simple-icons/icons'
+        : 'assets/custom-icons/icons';
+    return '$dir/${icon.stem}.svg';
+  }
+
+  Widget _buildSvgIcon(
     String path,
     String title,
-    String? color,
+    int? rgb,
     double width,
     BuildContext context,
   ) {
-    final iconColor = _getAdaptiveColor(color, context);
+    final iconColor = _getAdaptiveColor(rgb, context);
     try {
       return SvgPicture.asset(
         path,
@@ -154,21 +157,22 @@ class IconUtils {
     );
   }
 
-  Color? _getAdaptiveColor(String? hexColor, BuildContext context) {
-    if (hexColor == null) return null;
+  Color? _getAdaptiveColor(int? rgb, BuildContext context) {
+    if (rgb == null) return null;
     final theme = Theme.of(context).brightness;
-    final color = Color(int.parse("0xFF$hexColor"));
+    final color = Color(0xFF000000 | rgb);
     // Use the theme icon color when a neutral grey lacks contrast.
     if (_isCloseToNeutralGrey(color) &&
-        ((theme == Brightness.light && _getColorLuminance(color) > 0.70) ||
-            (theme == Brightness.dark && _getColorLuminance(color) < 0.05))) {
+        ((theme == Brightness.light && _getColorLuminance(rgb, color) > 0.70) ||
+            (theme == Brightness.dark &&
+                _getColorLuminance(rgb, color) < 0.05))) {
       return Theme.of(context).colorScheme.iconColor;
     }
     return color;
   }
 
-  double _getColorLuminance(Color color) {
-    return _colorLuminance.putIfAbsent(color, () => color.computeLuminance());
+  double _getColorLuminance(int rgb, Color color) {
+    return _colorLuminance.putIfAbsent(rgb, color.computeLuminance);
   }
 
   bool _isCloseToNeutralGrey(Color color, {double tolerance = 3}) {

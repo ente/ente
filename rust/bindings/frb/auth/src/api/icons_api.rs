@@ -25,7 +25,7 @@ pub struct BundledIcon {
     pub title: String,
     pub source: BundledIconSource,
     pub stem: String,
-    pub hex_color: Option<String>,
+    pub rgb: Option<u32>,
 }
 
 #[frb(non_opaque)]
@@ -50,7 +50,7 @@ impl From<CoreBundledIcon> for BundledIcon {
                 CoreBundledIconSource::Custom => BundledIconSource::Custom,
             },
             stem: icon.stem,
-            hex_color: icon.hex_color,
+            rgb: icon.rgb,
         }
     }
 }
@@ -92,16 +92,8 @@ impl IconCatalog {
     }
 
     #[frb(sync)]
-    pub fn resolve(
-        &self,
-        provider: String,
-        icon_src: Option<String>,
-        remote_icons_enabled: bool,
-    ) -> ResolvedIcon {
-        match self
-            .0
-            .resolve(&provider, icon_src.as_deref(), remote_icons_enabled)
-        {
+    pub fn resolve(&self, provider: String, prefer_website: bool) -> ResolvedIcon {
+        match self.0.resolve(&provider, prefer_website) {
             CoreResolvedIcon::Empty => ResolvedIcon::Empty,
             CoreResolvedIcon::Bundled(icon) => ResolvedIcon::Bundled { icon: icon.into() },
             CoreResolvedIcon::Website { host, fallback } => ResolvedIcon::Website {

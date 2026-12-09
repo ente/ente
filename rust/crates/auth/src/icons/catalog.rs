@@ -17,7 +17,7 @@ pub struct BundledIcon {
     pub title: String,
     pub source: BundledIconSource,
     pub stem: String,
-    pub hex_color: Option<String>,
+    pub rgb: Option<u32>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -32,15 +32,15 @@ pub enum ResolvedIcon {
 }
 
 #[derive(Clone, Debug)]
-struct CatalogEntry {
-    icon: BundledIcon,
+struct PickerEntry {
+    icon_index: u32,
     alt_names: Vec<String>,
 }
 
 struct IconCatalogInner {
-    entries: Vec<CatalogEntry>,
-    custom_lookup: HashMap<String, BundledIcon>,
-    simple_lookup: HashMap<String, BundledIcon>,
+    icons: Vec<BundledIcon>,
+    picker: Vec<PickerEntry>,
+    lookup: HashMap<String, u32>,
 }
 
 #[derive(Clone)]
@@ -71,7 +71,15 @@ fn normalize_provider_title(raw: &str) -> String {
     raw.replace(' ', "").to_lowercase()
 }
 
-pub fn normalize_simple_icon_name(input: &str) -> String {
+fn parse_hex_rgb(hex: Option<&str>) -> Option<u32> {
+    let hex = hex?.trim();
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    u32::from_str_radix(hex, 16).ok()
+}
+
+fn normalize_simple_icon_name(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
         match ch {
@@ -95,47 +103,48 @@ pub fn normalize_simple_icon_name(input: &str) -> String {
     out.trim().to_owned()
 }
 
-pub fn simple_icon_asset_stem(title: &str, slug: Option<&str>) -> String {
+fn simple_icon_asset_stem(title: &str, slug: Option<&str>) -> String {
     slug.map_or_else(|| normalize_simple_icon_name(title), str::to_owned)
 }
 
 impl IconCatalog {
     pub fn empty() -> Self {
         Self(Arc::new(IconCatalogInner {
-            entries: Vec::new(),
-            custom_lookup: HashMap::new(),
-            simple_lookup: HashMap::new(),
+            icons: Vec::new(),
+            picker: Vec::new(),
+            lookup: HashMap::new(),
         }))
     }
 
     pub fn from_json(simple_icons_json: &[u8], custom_icons_json: &[u8]) -> Result<Self> {
         let simple_items: Vec<SimpleIconJson> =
-            serde_json::from_slice(simple_icons_json).map_err(|_| Error::InvalidRecord)?;
+            serde_json::from_slice(simple_icons_json).map_err(|_| Error::InvalidIconCatalog)?;
         let custom_file: CustomIconsFile =
-            serde_json::from_slice(custom_icons_json).map_err(|_| Error::InvalidRecord)?;
+            serde_json::from_slice(custom_icons_json).map_err(|_| Error::InvalidIconCatalog)?;
 
-        let mut simple_lookup = HashMap::with_capacity(simple_items.len());
-        let mut custom_lookup = HashMap::with_capacity(custom_file.icons.len() * 2);
+        let total = simple_items.len() + custom_file.icons.len();
+        let mut icons = Vec::with_capacity(total);
+        let mut lookup = HashMap::with_capacity(total + custom_file.icons.len());
         let mut processed_stems: HashSet<(BundledIconSource, String)> =
-            HashSet::with_capacity(simple_items.len() + custom_file.icons.len());
-        let mut picker_entries: HashMap<String, CatalogEntry> =
-            HashMap::with_capacity(simple_items.len() + custom_file.icons.len());
+            HashSet::with_capacity(total);
+        let mut picker_by_title: HashMap<String, PickerEntry> = HashMap::with_capacity(total);
 
         for item in simple_items {
             let title_key = normalize_provider_title(&item.title);
             let stem = simple_icon_asset_stem(&title_key, item.slug.as_deref());
-            let icon = BundledIcon {
+            let idx = icons.len() as u32;
+            icons.push(BundledIcon {
                 title: title_key.clone(),
                 source: BundledIconSource::Simple,
                 stem: stem.clone(),
-                hex_color: item.hex,
-            };
-            simple_lookup.insert(title_key.clone(), icon.clone());
+                rgb: parse_hex_rgb(item.hex.as_deref()),
+            });
+            lookup.insert(title_key.clone(), idx);
             if processed_stems.insert((BundledIconSource::Simple, stem)) {
-                picker_entries.insert(
+                picker_by_title.insert(
                     title_key,
-                    CatalogEntry {
-                        icon,
+                    PickerEntry {
+                        icon_index: idx,
                         alt_names: Vec::new(),
                     },
                 );
@@ -145,47 +154,44 @@ impl IconCatalog {
         for item in custom_file.icons {
             let title_key = normalize_provider_title(&item.title);
             let stem = item.slug.unwrap_or_else(|| title_key.clone());
-            let canonical_icon = BundledIcon {
+            let idx = icons.len() as u32;
+            icons.push(BundledIcon {
                 title: title_key.clone(),
                 source: BundledIconSource::Custom,
                 stem: stem.clone(),
-                hex_color: item.hex.clone(),
-            };
-            custom_lookup.insert(title_key.clone(), canonical_icon.clone());
+                rgb: parse_hex_rgb(item.hex.as_deref()),
+            });
+            lookup.insert(title_key.clone(), idx);
 
             let mut alt_keys = Vec::with_capacity(item.alt_names.len());
             for alt in item.alt_names {
                 let alt_key = normalize_provider_title(&alt);
-                custom_lookup.insert(
-                    alt_key.clone(),
-                    BundledIcon {
-                        title: alt_key.clone(),
-                        source: BundledIconSource::Custom,
-                        stem: stem.clone(),
-                        hex_color: item.hex.clone(),
-                    },
-                );
+                lookup.insert(alt_key.clone(), idx);
                 alt_keys.push(alt_key);
             }
 
             if processed_stems.insert((BundledIconSource::Custom, stem)) {
-                picker_entries.insert(
+                picker_by_title.insert(
                     title_key,
-                    CatalogEntry {
-                        icon: canonical_icon,
+                    PickerEntry {
+                        icon_index: idx,
                         alt_names: alt_keys,
                     },
                 );
             }
         }
 
-        let mut entries: Vec<CatalogEntry> = picker_entries.into_values().collect();
-        entries.sort_unstable_by(|a, b| a.icon.title.cmp(&b.icon.title));
+        let mut picker: Vec<PickerEntry> = picker_by_title.into_values().collect();
+        picker.sort_unstable_by(|a, b| {
+            icons[a.icon_index as usize]
+                .title
+                .cmp(&icons[b.icon_index as usize].title)
+        });
 
         Ok(Self(Arc::new(IconCatalogInner {
-            entries,
-            custom_lookup,
-            simple_lookup,
+            icons,
+            picker,
+            lookup,
         })))
     }
 
@@ -195,34 +201,38 @@ impl IconCatalog {
     ) -> Result<Self> {
         tokio::task::spawn_blocking(move || Self::from_json(&simple_icons_json, &custom_icons_json))
             .await
-            .map_err(|_| Error::InvalidRecord)?
+            .map_err(|_| Error::InvalidIconCatalog)?
     }
 
     pub fn len(&self) -> usize {
-        self.0.entries.len()
+        self.0.picker.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.entries.is_empty()
+        self.0.picker.is_empty()
     }
 
     pub fn get(&self, index: usize) -> Option<&BundledIcon> {
-        self.0.entries.get(index).map(|entry| &entry.icon)
+        self.0
+            .picker
+            .get(index)
+            .map(|entry| &self.0.icons[entry.icon_index as usize])
     }
 
     pub fn search(&self, query: &str) -> Vec<u32> {
         if query.is_empty() {
-            return (0..self.0.entries.len() as u32).collect();
+            return (0..self.0.picker.len() as u32).collect();
         }
         let q = query.to_lowercase();
         let q_compact = q.replace(' ', "");
         self.0
-            .entries
+            .picker
             .iter()
             .enumerate()
             .filter_map(|(idx, entry)| {
-                let title_match = entry.icon.title.contains(&q)
-                    || (!q_compact.is_empty() && entry.icon.title.contains(&q_compact));
+                let title = &self.0.icons[entry.icon_index as usize].title;
+                let title_match =
+                    title.contains(&q) || (!q_compact.is_empty() && title.contains(&q_compact));
                 let alt_match = entry.alt_names.iter().any(|alt| {
                     alt.contains(&q) || (!q_compact.is_empty() && alt.contains(&q_compact))
                 });
@@ -231,50 +241,34 @@ impl IconCatalog {
             .collect()
     }
 
-    pub fn resolve(
-        &self,
-        provider: &str,
-        icon_src: Option<&str>,
-        remote_icons_enabled: bool,
-    ) -> ResolvedIcon {
+    pub fn resolve(&self, provider: &str, prefer_website: bool) -> ResolvedIcon {
         let provider_title = normalize_provider_title(provider);
         if provider_title.is_empty() {
             return ResolvedIcon::Empty;
         }
 
         let bundled = self.resolve_bundled(&provider_title);
-        if icon_src == Some("website") {
-            if remote_icons_enabled && let Some(host) = IconHost::parse(provider) {
-                return ResolvedIcon::Website {
-                    host,
-                    fallback: bundled,
-                };
-            }
-            return bundled.map_or(ResolvedIcon::Fallback, ResolvedIcon::Bundled);
+        if prefer_website && let Some(host) = IconHost::parse(provider) {
+            return ResolvedIcon::Website {
+                host,
+                fallback: bundled,
+            };
         }
         bundled.map_or(ResolvedIcon::Fallback, ResolvedIcon::Bundled)
     }
 
     fn resolve_bundled(&self, provider_title: &str) -> Option<BundledIcon> {
-        if let Some(icon) = self.lookup_candidate(provider_title) {
-            return Some(icon);
+        if let Some(&idx) = self.0.lookup.get(provider_title) {
+            return Some(self.0.icons[idx as usize].clone());
         }
         for sep in ['(', '.'] {
             if let Some((prefix, _)) = provider_title.split_once(sep)
-                && let Some(icon) = self.lookup_candidate(prefix)
+                && let Some(&idx) = self.0.lookup.get(prefix)
             {
-                return Some(icon);
+                return Some(self.0.icons[idx as usize].clone());
             }
         }
         None
-    }
-
-    fn lookup_candidate(&self, key: &str) -> Option<BundledIcon> {
-        self.0
-            .custom_lookup
-            .get(key)
-            .or_else(|| self.0.simple_lookup.get(key))
-            .cloned()
     }
 }
 
@@ -305,7 +299,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_and_stem_match_dart_rules() {
+    fn normalize_stem_and_hex_match_rules() {
         assert_eq!(normalize_simple_icon_name(".net"), "dotnet");
         assert_eq!(normalize_simple_icon_name("1&1"), "1and1");
         assert_eq!(normalize_simple_icon_name("c++"), "cplusplus");
@@ -320,13 +314,16 @@ mod tests {
             "customslug"
         );
         assert_eq!(simple_icon_asset_stem(".net", None), "dotnet");
+
+        assert_eq!(parse_hex_rgb(Some("181717")), Some(0x18_17_17));
+        assert_eq!(parse_hex_rgb(Some("512BD4")), Some(0x51_2b_d4));
+        assert_eq!(parse_hex_rgb(Some("bad")), None);
+        assert_eq!(parse_hex_rgb(None), None);
     }
 
     #[test]
     fn from_json_deduplicates_stems_and_prefers_custom_over_simple() {
         let catalog = sample_catalog();
-        // DupSimpleTwo shares stem "dupslug" with DupSimple, and DupCustomTwo shares "same-custom" with DupCustomOne.
-        // SharedBrand exists in both, so custom overwrites simple in picker entries -> 9 simple + 5 custom - 2 dup stems - 1 shared = 11 entries.
         assert_eq!(catalog.len(), 11);
 
         let titles: Vec<&str> = (0..catalog.len())
@@ -342,81 +339,86 @@ mod tests {
             .unwrap();
         assert_eq!(shared.source, BundledIconSource::Custom);
         assert_eq!(shared.stem, "shared-custom");
-        assert_eq!(shared.hex_color.as_deref(), Some("BBBBBB"));
+        assert_eq!(shared.rgb, Some(0xbb_bb_bb));
+    }
+
+    #[test]
+    fn from_json_rejects_malformed_json_with_invalid_icon_catalog() {
+        let err = IconCatalog::from_json(b"{", br#"{"icons":[]}"#)
+            .err()
+            .unwrap();
+        assert!(matches!(err, Error::InvalidIconCatalog));
     }
 
     #[test]
     fn resolve_handles_empty_bundled_altnames_splits_website_and_fallback() {
         let catalog = sample_catalog();
 
-        assert_eq!(catalog.resolve("   ", None, true), ResolvedIcon::Empty);
+        assert_eq!(catalog.resolve("   ", true), ResolvedIcon::Empty);
 
         assert_eq!(
-            catalog.resolve("GitHub", None, false),
+            catalog.resolve("GitHub", false),
             ResolvedIcon::Bundled(BundledIcon {
                 title: "github".to_owned(),
                 source: BundledIconSource::Simple,
                 stem: "github".to_owned(),
-                hex_color: Some("181717".to_owned()),
+                rgb: Some(0x18_17_17),
             })
         );
 
         assert_eq!(
-            catalog.resolve("UIDAI", None, false),
+            catalog.resolve("UIDAI", false),
             ResolvedIcon::Bundled(BundledIcon {
-                title: "uidai".to_owned(),
+                title: "aadhaar".to_owned(),
                 source: BundledIconSource::Custom,
                 stem: "aadhaar".to_owned(),
-                hex_color: None,
+                rgb: None,
             })
         );
 
         assert_eq!(
-            catalog.resolve("GitHub (Work)", None, false),
+            catalog.resolve("GitHub (Work)", false),
             ResolvedIcon::Bundled(BundledIcon {
                 title: "github".to_owned(),
                 source: BundledIconSource::Simple,
                 stem: "github".to_owned(),
-                hex_color: Some("181717".to_owned()),
+                rgb: Some(0x18_17_17),
             })
         );
 
         assert_eq!(
-            catalog.resolve("github.com", None, true),
+            catalog.resolve("github.com", false),
             ResolvedIcon::Bundled(BundledIcon {
                 title: "github".to_owned(),
                 source: BundledIconSource::Simple,
                 stem: "github".to_owned(),
-                hex_color: Some("181717".to_owned()),
+                rgb: Some(0x18_17_17),
             })
         );
 
         assert_eq!(
-            catalog.resolve("github.com", Some("website"), true),
+            catalog.resolve("github.com", true),
             ResolvedIcon::Website {
                 host: IconHost::parse("github.com").unwrap(),
                 fallback: Some(BundledIcon {
                     title: "github".to_owned(),
                     source: BundledIconSource::Simple,
                     stem: "github".to_owned(),
-                    hex_color: Some("181717".to_owned()),
+                    rgb: Some(0x18_17_17),
                 }),
             }
         );
 
+        assert_eq!(catalog.resolve("zed.dev", false), ResolvedIcon::Fallback);
         assert_eq!(
-            catalog.resolve("zed.dev", Some("website"), false),
-            ResolvedIcon::Fallback
-        );
-        assert_eq!(
-            catalog.resolve("zed.dev", Some("website"), true),
+            catalog.resolve("zed.dev", true),
             ResolvedIcon::Website {
                 host: IconHost::parse("zed.dev").unwrap(),
                 fallback: None,
             }
         );
         assert_eq!(
-            catalog.resolve("Unknown Corp", Some("website"), true),
+            catalog.resolve("Unknown Corp", true),
             ResolvedIcon::Fallback
         );
     }

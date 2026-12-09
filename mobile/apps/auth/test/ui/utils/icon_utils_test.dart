@@ -40,8 +40,7 @@ void main() {
       for (final raw in simpleRegistry.cast<Map<String, dynamic>>()) {
         final resolved = catalog.resolve(
           provider: raw['title'].toString(),
-          iconSrc: null,
-          remoteIconsEnabled: false,
+          preferWebsite: false,
         );
         if (resolved case icons_api.ResolvedIcon_Bundled(:final icon)) {
           _expectAssetExists(_assetPath(icon), missingAssets);
@@ -56,8 +55,7 @@ void main() {
           in (customRegistry['icons'] as List<dynamic>).cast<Map>()) {
         final resolved = catalog.resolve(
           provider: raw['title'].toString(),
-          iconSrc: null,
-          remoteIconsEnabled: false,
+          preferWebsite: false,
         );
         if (resolved case icons_api.ResolvedIcon_Bundled(:final icon)) {
           _expectAssetExists(_assetPath(icon), missingAssets);
