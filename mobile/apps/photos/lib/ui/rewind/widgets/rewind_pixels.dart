@@ -101,6 +101,7 @@ class RewindAtlas {
     final clock = Stopwatch()..start();
     final loaded = <int>[];
     var stalled = false;
+    final retired = <ui.Image>[];
     ui.Image? sheet;
     bool isOver() =>
         clock.elapsed >= budget ||
@@ -152,11 +153,12 @@ class RewindAtlas {
         max(1, (loaded.length / columns).ceil()) * tile,
       );
       picture.dispose();
-      earlier?.dispose();
-      for (final image in images) {
-        image?.dispose();
-      }
+      if (earlier != null) retired.add(earlier);
+      retired.addAll(images.nonNulls);
       await Future<void>.delayed(_breather);
+    }
+    for (final image in retired) {
+      image.dispose();
     }
     final atlas = sheet;
     if (atlas == null || loaded.length < minimum) {
