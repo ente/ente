@@ -35,7 +35,7 @@ const Page: React.FC = () => {
             void router.replace("/");
         } else if (
             !user.isTwoFactorEnabled &&
-            (user.encryptedToken || user.token)
+            (user.encryptedToken || user.pqEncryptedToken || user.token)
         ) {
             void router.replace("/credentials");
         } else {
@@ -46,11 +46,10 @@ const Page: React.FC = () => {
     const handleSubmit = useCallback(
         async (otp: string) => {
             try {
-                const { keyAttributes, encryptedToken, id } =
-                    await verifyTwoFactor(otp, twoFactorSessionID);
-                await resetSavedLocalUserTokens(id, encryptedToken);
+                const response = await verifyTwoFactor(otp, twoFactorSessionID);
+                await resetSavedLocalUserTokens(response);
                 updateSavedLocalUser({ twoFactorSessionID: undefined });
-                saveKeyAttributes(keyAttributes);
+                saveKeyAttributes(response.keyAttributes);
                 await router.push(unstashRedirect() ?? "/credentials");
             } catch (e) {
                 if (isNamedError(e, "session_expired")) {

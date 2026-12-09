@@ -329,13 +329,6 @@ export const chunkHashFinal = async (hashState: SodiumStateAddress) => {
     return toB64(hash);
 };
 
-export const boxSeal = async (data: string, publicKey: string) => {
-    await sodium.ready;
-    return toB64(
-        sodium.crypto_box_seal(await fromB64(data), await fromB64(publicKey)),
-    );
-};
-
 const generateDeriveKeySalt = async () => {
     await sodium.ready;
     return await toB64(sodium.randombytes_buf(sodium.crypto_pwhash_SALTBYTES));

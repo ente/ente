@@ -70,8 +70,8 @@ func (pcr *FileLinkRepository) Insert(
 	}
 
 	_, err = tx.ExecContext(ctx, `INSERT INTO public_file_tokens 
-    (id, file_id, owner_id, access_token, app, encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key) 
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    (id, file_id, owner_id, access_token, app, encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key, pq_encrypted_share_key)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		id,
 		req.FileID,
 		ownerID,
@@ -83,6 +83,7 @@ func (pcr *FileLinkRepository) Insert(
 		req.KdfMemLimit,
 		req.KdfOpsLimit,
 		req.EncryptedShareKey,
+		req.PQEncryptedShareKey,
 	)
 	if err != nil {
 		var pgErr *pq.Error
@@ -114,7 +115,8 @@ func (pcr *FileLinkRepository) UpdateLinkSecretIfEmpty(
 		data.KdfNonce == nil &&
 		data.KdfMemLimit == nil &&
 		data.KdfOpsLimit == nil &&
-		data.EncryptedShareKey == nil {
+		data.EncryptedShareKey == nil &&
+		data.PQEncryptedShareKey == nil {
 		return nil
 	}
 	_, err := pcr.DB.ExecContext(ctx, `
@@ -124,7 +126,8 @@ func (pcr *FileLinkRepository) UpdateLinkSecretIfEmpty(
 		    kdf_nonce = COALESCE(kdf_nonce, $3),
 		    kdf_mem_limit = COALESCE(kdf_mem_limit, $4),
 		    kdf_ops_limit = COALESCE(kdf_ops_limit, $5),
-		    encrypted_share_key = COALESCE(encrypted_share_key, $6)
+		    encrypted_share_key = CASE WHEN COALESCE(encrypted_share_key, pq_encrypted_share_key) IS NULL THEN $6 ELSE encrypted_share_key END,
+		    pq_encrypted_share_key = CASE WHEN COALESCE(encrypted_share_key, pq_encrypted_share_key) IS NULL THEN $8 ELSE pq_encrypted_share_key END
 		WHERE id = $7`,
 		data.EncryptedFileKey,
 		data.EncryptedFileKeyNonce,
@@ -133,6 +136,7 @@ func (pcr *FileLinkRepository) UpdateLinkSecretIfEmpty(
 		data.KdfOpsLimit,
 		data.EncryptedShareKey,
 		linkID,
+		data.PQEncryptedShareKey,
 	)
 	return stacktrace.Propagate(err, "failed to update link secret metadata")
 }
@@ -141,14 +145,14 @@ func (pcr *FileLinkRepository) UpdateLinkSecretIfEmpty(
 func (pcr *FileLinkRepository) GetActiveFileUrlToken(ctx context.Context, fileID int64) (*ente.FileLinkRow, error) {
 	row := pcr.DB.QueryRowContext(ctx, `SELECT id, file_id, owner_id, access_token, valid_till, device_limit, 
        is_disabled, pw_hash, pw_nonce, mem_limit, ops_limit, enable_download,
-       encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key FROM 
+       encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key, pq_encrypted_share_key FROM
                                                    public_file_tokens WHERE file_id = $1 and is_disabled = FALSE`,
 		fileID)
 
 	ret := ente.FileLinkRow{}
 	err := row.Scan(&ret.LinkID, &ret.FileID, &ret.OwnerID, &ret.Token, &ret.ValidTill, &ret.DeviceLimit,
 		&ret.IsDisabled, &ret.PassHash, &ret.Nonce, &ret.MemLimit, &ret.OpsLimit, &ret.EnableDownload,
-		&ret.EncryptedFileKey, &ret.EncryptedFileKeyNonce, &ret.KdfNonce, &ret.KdfMemLimit, &ret.KdfOpsLimit, &ret.EncryptedShareKey)
+		&ret.EncryptedFileKey, &ret.EncryptedFileKeyNonce, &ret.KdfNonce, &ret.KdfMemLimit, &ret.KdfOpsLimit, &ret.EncryptedShareKey, &ret.PQEncryptedShareKey)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -159,7 +163,7 @@ func (pcr *FileLinkRepository) GetFileUrls(ctx context.Context, userID int64, si
 		limit = 500
 	}
 	query := `SELECT id, file_id, owner_id, is_disabled, valid_till, device_limit, enable_download, pw_hash, pw_nonce, mem_limit, ops_limit,
-	   created_at, updated_at, encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key
+	   created_at, updated_at, encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key, pq_encrypted_share_key
 	   FROM public_file_tokens
 	   WHERE owner_id = $1 AND created_at > $2 AND app = $3 ORDER BY updated_at DESC LIMIT $4`
 	rows, err := pcr.DB.QueryContext(ctx, query, userID, sinceTime, string(app), limit)
@@ -175,7 +179,7 @@ func (pcr *FileLinkRepository) GetFileUrls(ctx context.Context, userID int64, si
 			&row.ValidTill, &row.DeviceLimit, &row.EnableDownload,
 			&row.PassHash, &row.Nonce, &row.MemLimit,
 			&row.OpsLimit, &row.CreatedAt, &row.UpdatedAt,
-			&row.EncryptedFileKey, &row.EncryptedFileKeyNonce, &row.KdfNonce, &row.KdfMemLimit, &row.KdfOpsLimit, &row.EncryptedShareKey)
+			&row.EncryptedFileKey, &row.EncryptedFileKeyNonce, &row.KdfNonce, &row.KdfMemLimit, &row.KdfOpsLimit, &row.EncryptedShareKey, &row.PQEncryptedShareKey)
 		if err != nil {
 			return nil, stacktrace.Propagate(err, "failed to scan public file url row")
 		}
@@ -257,7 +261,7 @@ func (pcr *FileLinkRepository) GetFileUrlRowByToken(ctx context.Context, accessT
 func (pcr *FileLinkRepository) getActiveFileUrlRowByToken(ctx context.Context, accessToken string) (*ente.FileLinkRow, error) {
 	row := pcr.DB.QueryRowContext(ctx,
 		`SELECT id, file_id, owner_id, is_disabled, valid_till, device_limit, enable_download, pw_hash, pw_nonce, mem_limit, ops_limit,
-       created_at, updated_at, encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key
+       created_at, updated_at, encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key, pq_encrypted_share_key
 		from public_file_tokens
 		where access_token = $1 and is_disabled = FALSE
 `, accessToken)
@@ -267,7 +271,7 @@ func (pcr *FileLinkRepository) getActiveFileUrlRowByToken(ctx context.Context, a
 func (pcr *FileLinkRepository) getDisabledFileUrlRowByToken(ctx context.Context, accessToken string) (*ente.FileLinkRow, error) {
 	row := pcr.DB.QueryRowContext(ctx,
 		`SELECT id, file_id, owner_id, is_disabled, valid_till, device_limit, enable_download, pw_hash, pw_nonce, mem_limit, ops_limit,
-       created_at, updated_at, encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key
+       created_at, updated_at, encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key, pq_encrypted_share_key
 		from public_file_tokens
 		where access_token = $1 and is_disabled = TRUE
 		limit 1
@@ -277,7 +281,7 @@ func (pcr *FileLinkRepository) getDisabledFileUrlRowByToken(ctx context.Context,
 
 func scanFileLinkRow(row interface{ Scan(dest ...any) error }) (*ente.FileLinkRow, error) {
 	var result = ente.FileLinkRow{}
-	err := row.Scan(&result.LinkID, &result.FileID, &result.OwnerID, &result.IsDisabled, &result.ValidTill, &result.DeviceLimit, &result.EnableDownload, &result.PassHash, &result.Nonce, &result.MemLimit, &result.OpsLimit, &result.CreatedAt, &result.UpdatedAt, &result.EncryptedFileKey, &result.EncryptedFileKeyNonce, &result.KdfNonce, &result.KdfMemLimit, &result.KdfOpsLimit, &result.EncryptedShareKey)
+	err := row.Scan(&result.LinkID, &result.FileID, &result.OwnerID, &result.IsDisabled, &result.ValidTill, &result.DeviceLimit, &result.EnableDownload, &result.PassHash, &result.Nonce, &result.MemLimit, &result.OpsLimit, &result.CreatedAt, &result.UpdatedAt, &result.EncryptedFileKey, &result.EncryptedFileKeyNonce, &result.KdfNonce, &result.KdfMemLimit, &result.KdfOpsLimit, &result.EncryptedShareKey, &result.PQEncryptedShareKey)
 	if err != nil {
 		return nil, err
 	}
@@ -287,11 +291,11 @@ func scanFileLinkRow(row interface{ Scan(dest ...any) error }) (*ente.FileLinkRo
 func (pcr *FileLinkRepository) GetFileUrlRowByFileID(ctx context.Context, fileID int64) (*ente.FileLinkRow, error) {
 	row := pcr.DB.QueryRowContext(ctx,
 		`SELECT id, file_id, access_token, owner_id, is_disabled, enable_download, valid_till, device_limit, pw_hash, pw_nonce, mem_limit, ops_limit,
-	   created_at, updated_at, encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key
+	   created_at, updated_at, encrypted_file_key, encrypted_file_key_nonce, kdf_nonce, kdf_mem_limit, kdf_ops_limit, encrypted_share_key, pq_encrypted_share_key
 		from public_file_tokens 
 		where file_id = $1 and is_disabled = FALSE`, fileID)
 	var result = ente.FileLinkRow{}
-	err := row.Scan(&result.LinkID, &result.FileID, &result.Token, &result.OwnerID, &result.IsDisabled, &result.EnableDownload, &result.ValidTill, &result.DeviceLimit, &result.PassHash, &result.Nonce, &result.MemLimit, &result.OpsLimit, &result.CreatedAt, &result.UpdatedAt, &result.EncryptedFileKey, &result.EncryptedFileKeyNonce, &result.KdfNonce, &result.KdfMemLimit, &result.KdfOpsLimit, &result.EncryptedShareKey)
+	err := row.Scan(&result.LinkID, &result.FileID, &result.Token, &result.OwnerID, &result.IsDisabled, &result.EnableDownload, &result.ValidTill, &result.DeviceLimit, &result.PassHash, &result.Nonce, &result.MemLimit, &result.OpsLimit, &result.CreatedAt, &result.UpdatedAt, &result.EncryptedFileKey, &result.EncryptedFileKeyNonce, &result.KdfNonce, &result.KdfMemLimit, &result.KdfOpsLimit, &result.EncryptedShareKey, &result.PQEncryptedShareKey)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, ente.ErrNotFound

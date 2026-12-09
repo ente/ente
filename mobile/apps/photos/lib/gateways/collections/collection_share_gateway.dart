@@ -2,6 +2,7 @@ import "package:dio/dio.dart";
 import "package:photos/gateways/collections/models/collection_share.dart";
 import "package:photos/gateways/collections/models/public_url.dart";
 import "package:photos/models/api/collection/user.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
 
 const _linkDeviceLimitExceededCode = "LINK_DEVICE_LIMIT_EXCEEDED";
 
@@ -25,7 +26,7 @@ class CollectionShareGateway {
   Future<List<User>> share({
     required int collectionID,
     required String email,
-    required String encryptedKey,
+    required SealedCollectionKey sealedKey,
     required String role,
   }) async {
     final response = await _enteDio.post(
@@ -33,7 +34,8 @@ class CollectionShareGateway {
       data: {
         "collectionID": collectionID,
         "email": email,
-        "encryptedKey": encryptedKey,
+        "encryptedKey": ?sealedKey.encryptedKey,
+        "pqEncryptedKey": ?sealedKey.pqEncryptedKey,
         "role": role,
       },
     );
@@ -46,18 +48,19 @@ class CollectionShareGateway {
 
   Future<List<User>> shareBatch({
     required int collectionID,
-    required Map<String, String> encryptedKeys,
+    required Map<String, SealedCollectionKey> sealedKeys,
     required String role,
   }) async {
     final response = await _enteDio.post(
       "/collections/share/batch",
       data: {
-        "shares": encryptedKeys.entries
+        "shares": sealedKeys.entries
             .map(
               (entry) => {
                 "collectionID": collectionID,
                 "email": entry.key,
-                "encryptedKey": entry.value,
+                "encryptedKey": ?entry.value.encryptedKey,
+                "pqEncryptedKey": ?entry.value.pqEncryptedKey,
                 "role": role,
               },
             )

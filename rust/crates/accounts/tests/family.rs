@@ -250,5 +250,6 @@ fn session(endpoint: &str, account: &TestAccount) -> TestResult<Session> {
         Key::try_from_slice(&account.master_key)?,
         Key::try_from_slice(&account.recovery_key)?,
         SecretKey::try_from_slice(&account.secret_key)?,
+        None,
     )?)
 }

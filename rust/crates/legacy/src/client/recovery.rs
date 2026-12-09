@@ -1,6 +1,6 @@
 use ente_accounts::auth::{self, KeyAttributes, SrpSession};
-use ente_core::crypto::{self, Key, sealed, secretbox};
-use ente_core::{Session, b64};
+use ente_core::crypto::{self, Key, secretbox};
+use ente_core::{Session, b64, pq};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -74,9 +74,21 @@ pub async fn approve_recovery(
     .await
 }
 
-pub async fn recovery_bundle(session: &Session, recovery_id: &str) -> Result<LegacyRecoveryBundle> {
+pub async fn recovery_bundle(
+    session: &Session,
+    recovery_id: &str,
+    user_id: i64,
+) -> Result<LegacyRecoveryBundle> {
     let response = recovery_info(session, recovery_id).await?;
-    let recovery_key = decrypt_recovery_key(session, &response.encrypted_key)?;
+    let recovery_key = Key::try_from_slice(&session.open_sealed(
+        pq::SealedCopy {
+            classical: response.encrypted_key.as_deref(),
+            pq: response.pq_encrypted_key.as_deref(),
+            pq_wrapped: response.pq_wrapped_encrypted_key.as_deref(),
+        },
+        pq::RECOVERY_KEY,
+        &pq::aad(user_id),
+    )?)?;
 
     Ok(LegacyRecoveryBundle {
         recovery_key,
@@ -87,9 +99,10 @@ pub async fn recovery_bundle(session: &Session, recovery_id: &str) -> Result<Leg
 pub async fn change_password(
     session: &Session,
     recovery_id: &str,
+    user_id: i64,
     new_password: &str,
 ) -> Result<()> {
-    let bundle = recovery_bundle(session, recovery_id).await?;
+    let bundle = recovery_bundle(session, recovery_id, user_id).await?;
     let target_master_key =
         decrypt_master_key_with_recovery_key(&bundle.user_key_attributes, &bundle.recovery_key)?;
     let (updated_key_attrs, login_key) = auth::generate_key_attributes_for_new_password(
@@ -186,21 +199,12 @@ async fn recovery_info(session: &Session, recovery_id: &str) -> Result<LegacyRec
     Ok(session
         .api
         .get(&format!("/emergency-contacts/recovery-info/{recovery_id}"))
+        .query(session.pq_marker())
         .send()
         .await?
         .error_for_status()?
         .json::<LegacyRecoveryInfoResponse>()
         .await?)
-}
-
-fn decrypt_recovery_key(session: &Session, encrypted_key_b64: &str) -> Result<Key> {
-    let encrypted_key = b64::decode(encrypted_key_b64)?;
-    let decrypted = sealed::open(
-        &encrypted_key,
-        &session.secret_key.public_key(),
-        &session.secret_key,
-    )?;
-    Ok(Key::try_from_slice(&decrypted)?)
 }
 
 fn decrypt_master_key_with_recovery_key(
@@ -286,7 +290,9 @@ struct LegacyRecoveryIdentifier {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LegacyRecoveryInfoResponse {
-    encrypted_key: String,
+    encrypted_key: Option<String>,
+    pq_encrypted_key: Option<String>,
+    pq_wrapped_encrypted_key: Option<String>,
     #[serde(rename = "userKeyAttr")]
     user_key_attr: KeyAttributes,
 }

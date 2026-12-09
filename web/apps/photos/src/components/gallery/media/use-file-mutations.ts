@@ -175,10 +175,9 @@ export const useFileMutations = ({
                     quickLinkVisibility,
                 );
                 await addToCollection(quickLinkCollection, [file]);
-                const publicURL = await createPublicURL(
-                    quickLinkCollection.id,
-                    { enableJoin: false },
-                );
+                const publicURL = await createPublicURL(quickLinkCollection, {
+                    enableJoin: false,
+                });
                 const resolvedURL = await resolveQuickLinkURL(
                     publicURL.url,
                     quickLinkCollection.key,

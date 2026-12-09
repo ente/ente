@@ -1461,7 +1461,8 @@ With --json, returns {\"recoveryKey\":\"...\"}."
     },
     #[command(
         about = "Print your 24-word verification ID",
-        after_long_help = "Prints the words derived from this account's public key, without network access.
+        after_long_help = "Prints the words derived from this account's public keys.
+With --offline, uses the keys already saved on this device.
 People you share with see the same words for you in the Ente apps.
 With --json, returns {\"verificationId\":\"...\"}."
     )]

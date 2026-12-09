@@ -11,8 +11,12 @@ import "package:photos/models/metadata/common_keys.dart";
 class Collection {
   final int id;
   final User owner;
-  final String encryptedKey;
+  final String? encryptedKey;
   final String? keyDecryptionNonce;
+  final String? kekEncryptedKey;
+  final String? kekKeyDecryptionNonce;
+  final String? pqEncryptedKey;
+  final String? pqWrappedEncryptedKey;
 
   // Deprecated but required for old accounts. Use collectionName.
   String? name;
@@ -112,6 +116,10 @@ class Collection {
     this.sharees,
     this.publicURLs,
     this.updationTime, {
+    this.kekEncryptedKey,
+    this.kekKeyDecryptionNonce,
+    this.pqEncryptedKey,
+    this.pqWrappedEncryptedKey,
     this.sharedAt,
     this.isDeleted = false,
   });
@@ -289,6 +297,10 @@ class Collection {
       sharees ?? this.sharees,
       publicURLs ?? this.publicURLs,
       updationTime ?? this.updationTime,
+      kekEncryptedKey: kekEncryptedKey,
+      kekKeyDecryptionNonce: kekKeyDecryptionNonce,
+      pqEncryptedKey: pqEncryptedKey,
+      pqWrappedEncryptedKey: pqWrappedEncryptedKey,
       sharedAt: sharedAt ?? this.sharedAt,
       isDeleted: isDeleted ?? this.isDeleted,
     );
@@ -326,6 +338,10 @@ class Collection {
       sharees,
       publicURLs,
       map['updationTime'],
+      kekEncryptedKey: map['kekEncryptedKey'],
+      kekKeyDecryptionNonce: map['kekKeyDecryptionNonce'],
+      pqEncryptedKey: map['pqEncryptedKey'],
+      pqWrappedEncryptedKey: map['pqWrappedEncryptedKey'],
       sharedAt: _parseNullableInt(map['sharedAt']),
       isDeleted: map['isDeleted'] ?? false,
     );

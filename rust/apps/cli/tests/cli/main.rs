@@ -8,7 +8,8 @@ use std::{
 
 use ente_core::{
     b64,
-    crypto::{Header, Key, blob},
+    crypto::{Header, Key, blob, hpke},
+    pq::KeyAttributes,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -1125,7 +1126,11 @@ impl TestHome {
                 "origin": origin, "user_id": 9007199254740993i64,
                 "identity": {
                     "master_key": vec![0u8; 32], "recovery_key": vec![0u8; 32],
-                    "secret_key": vec![0u8; 32]
+                    "secret_key": vec![0u8; 32],
+                    "pq_key_attributes": KeyAttributes::lock(
+                        &hpke::SecretKey::generate(),
+                        &Key::try_from_slice(&[0; 32]).unwrap(),
+                    )
                 },
                 "sessions": {"photos": {"token": [0xfb, 0xef]}}
             }]

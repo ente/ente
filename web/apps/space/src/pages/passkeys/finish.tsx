@@ -21,16 +21,15 @@ const Page: React.FC = () => {
 
         const searchParams = new URLSearchParams(window.location.search);
         const passkeySessionID = searchParams.get("passkeySessionID");
-        const response = searchParams.get("response");
 
-        if (!passkeySessionID || !response) {
+        if (!passkeySessionID) {
             void router.replace(spaceRoutes.login);
             return;
         }
 
         void (async () => {
             try {
-                await completeSpaceLoginPasskey(passkeySessionID, response);
+                await completeSpaceLoginPasskey(passkeySessionID);
                 clearPendingSpacePasskeyVerification();
                 setPendingPasskeyVerification(null);
                 await routeAfterCompletedLogin(

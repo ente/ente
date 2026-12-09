@@ -13,8 +13,10 @@ import 'package:photos/events/local_photos_updated_event.dart';
 import 'package:photos/gateways/collections/models/create_request.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/file/file.dart';
+import "package:photos/services/authenticated_session.dart";
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
+import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
 import 'package:photos/ui/actions/collection/collection_sharing_actions.dart';
 
 class FavoritesService {
@@ -300,18 +302,16 @@ class FavoritesService {
       return _cachedFavoritesCollectionID!;
     }
     final favoriteCollectionKey = CryptoUtil.generateKey();
-    final encryptedKeyResult = CryptoUtil.encryptSync(
-      favoriteCollectionKey,
-      _config.getKey()!,
-    );
     final encName = CryptoUtil.encryptSync(
       utf8.encode("Favorites"),
       favoriteCollectionKey,
     );
     final collection = await _collectionsService.createAndCacheCollection(
       CreateRequest(
-        encryptedKey: CryptoUtil.bin2base64(encryptedKeyResult.encryptedData!),
-        keyDecryptionNonce: CryptoUtil.bin2base64(encryptedKeyResult.nonce!),
+        key: lockCollectionKey(
+          session: authenticatedSession(),
+          collectionKey: favoriteCollectionKey,
+        ),
         encryptedName: CryptoUtil.bin2base64(encName.encryptedData!),
         nameDecryptionNonce: CryptoUtil.bin2base64(encName.nonce!),
         type: CollectionType.favorites,

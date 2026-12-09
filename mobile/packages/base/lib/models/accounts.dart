@@ -13,6 +13,7 @@ export 'package:ente_frb/accounts.dart'
         AccountsError_SessionExpired,
         AccountsError_SessionInvalid,
         AuthResponse,
+        PqKeyAttributes,
         SignupKeys,
         SrpAttributes,
         TwoFactorAuthorizationResponse,
@@ -27,6 +28,7 @@ extension AuthResponseMap on AuthResponse {
     'id': id.toInt(),
     'keyAttributes': keyAttributes?.toMap(),
     'encryptedToken': encryptedToken,
+    'pqEncryptedToken': pqEncryptedToken,
     'token': token,
     'twoFactorSessionID': twoFactorSessionId,
     'twoFactorSessionIDV2': twoFactorSessionIdV2,
@@ -39,6 +41,7 @@ extension TwoFactorAuthorizationResponseMap on TwoFactorAuthorizationResponse {
   Map<String, dynamic> toMap() => {
     'id': id.toInt(),
     'encryptedToken': encryptedToken,
+    'pqEncryptedToken': pqEncryptedToken,
     'keyAttributes': keyAttributes.toMap(),
   };
 }
@@ -57,8 +60,26 @@ extension AccountsKeyAttributesMap on KeyAttributes {
     'masterKeyDecryptionNonce': masterKeyDecryptionNonce,
     'recoveryKeyEncryptedWithMasterKey': recoveryKeyEncryptedWithMasterKey,
     'recoveryKeyDecryptionNonce': recoveryKeyDecryptionNonce,
+    'pqKeyAttributes': pqKeyAttributes?.toMap(),
   };
 }
+
+extension PqKeyAttributesMap on PqKeyAttributes {
+  Map<String, dynamic> toMap() => {
+    'publicKey': publicKey,
+    'encryptedSecretKey': encryptedSecretKey,
+    'secretKeyDecryptionNonce': secretKeyDecryptionNonce,
+  };
+}
+
+PqKeyAttributes? accountsPqKeyAttributes(Map<String, dynamic>? value) =>
+    value == null
+    ? null
+    : PqKeyAttributes(
+        publicKey: value['publicKey'] as String,
+        encryptedSecretKey: value['encryptedSecretKey'] as String,
+        secretKeyDecryptionNonce: value['secretKeyDecryptionNonce'] as String,
+      );
 
 KeyAttributes accountsKeyAttributes(Map<String, dynamic> value) =>
     KeyAttributes(
@@ -77,4 +98,7 @@ KeyAttributes accountsKeyAttributes(Map<String, dynamic> value) =>
           value['recoveryKeyEncryptedWithMasterKey'] as String?,
       recoveryKeyDecryptionNonce:
           value['recoveryKeyDecryptionNonce'] as String?,
+      pqKeyAttributes: accountsPqKeyAttributes(
+        value['pqKeyAttributes'] as Map<String, dynamic>?,
+      ),
     );

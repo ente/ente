@@ -39,7 +39,7 @@ const Page: React.FC = () => {
                 return;
             }
 
-            if (!user.encryptedToken && !user.token) {
+            if (!user.encryptedToken && !user.pqEncryptedToken && !user.token) {
                 await sendOTT(user.email, undefined);
                 stashRedirect("/recover");
                 await router.replace("/verify");
@@ -65,7 +65,11 @@ const Page: React.FC = () => {
                     recoveryKeyMnemonic,
                 );
                 await saveMasterKeyInSessionAndSafeStore(masterKey);
-                updateSavedLocalUser({ token, encryptedToken: undefined });
+                updateSavedLocalUser({
+                    token,
+                    encryptedToken: undefined,
+                    pqEncryptedToken: undefined,
+                });
                 await saveAuthToken(token);
 
                 void router.push("/change-password?op=reset");

@@ -219,3 +219,20 @@ func TestGetPublicCollectionFileAccess(t *testing.T) {
 	_, err = collections.GetPublicCollectionFileAccess(ctx, otherAlbum, activeFile, &guest1)
 	require.ErrorIs(t, err, ente.ErrPermissionDenied)
 }
+
+func TestRenameClearsPlainName(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	album := insertObjectTestCollection(t, db, owner)
+
+	before, err := collections.GetCollectionByType(owner, "album", string(ente.Photos))
+	require.NoError(t, err)
+	require.Equal(t, "Test collection", before.Name)
+
+	require.NoError(t, collections.Rename(album, "encrypted-name", "name-nonce"))
+
+	after, err := collections.GetCollectionByType(owner, "album", string(ente.Photos))
+	require.NoError(t, err)
+	require.Empty(t, after.Name)
+	require.Equal(t, "encrypted-name", after.EncryptedName)
+	require.Equal(t, "name-nonce", after.NameDecryptionNonce)
+}
