@@ -61,13 +61,18 @@ class MLService {
   bool _clusteringIsHappening = false;
   bool _facesClusteredByLastRun = false;
   bool _mlControllerStatus = false;
+  bool _rerunRequested = false;
   final Set<MlRunControl> _runControls = {};
   MlRunControl? _activeRunControl;
   Timer? _deniedRunRetryTimer;
+  Timer? _newFilesDebounceTimer;
+  Timer? _newFilesMaxWaitTimer;
   Timer? _predownloadLocalModelsTimer;
 
   static const _kPredownloadLocalModelsDelay = Duration(seconds: 10);
   static const _kDeniedRunRetryDelay = Duration(seconds: 15);
+  static const _kNewFilesTriggerDebounce = Duration(seconds: 3);
+  static const _kNewFilesTriggerMaxWait = Duration(seconds: 15);
   static const _kVectorGraphBuildBatch = 2000;
 
   bool get isRunningML =>
@@ -94,6 +99,10 @@ class MLService {
 
   Future<void> init() async {
     if (_isInitialized) {
+      if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+        _mlControllerStatus = computeController.shouldRunCompute;
+        triggerML();
+      }
       _schedulePredownloadLocalModels();
       scheduleStartupOwnedRemoteHydration();
       return;
@@ -109,6 +118,7 @@ class MLService {
     _logger.info("client: $client");
 
     Bus.instance.on<ComputeControlEvent>().listen((event) {
+      _mlControllerStatus = event.shouldRun;
       if (!hasGrantedMLConsent) {
         if (!isProcessBg && event.shouldRun) {
           VideoPreviewService.instance.queueFiles(duration: Duration.zero);
@@ -116,7 +126,6 @@ class MLService {
         return;
       }
 
-      _mlControllerStatus = event.shouldRun;
       if (_mlControllerStatus) {
         _logger.info(
           "MLController allowed running ML, faces indexing starting",
@@ -133,27 +142,71 @@ class MLService {
         stopActiveRun(MlStopReason.controller);
       }
     });
+    Bus.instance.on<FilesUpdatedEvent>().listen((event) {
+      if (isProcessBg ||
+          !flagService.continuousML ||
+          !hasGrantedMLConsent ||
+          event.type != EventType.addedOrUpdated) {
+        return;
+      }
+      _scheduleWorkDrivenMLTrigger();
+    });
     // Every setAppMode call site fires this event, so a latched stop fully
     // replaces polled mode checks inside the pipeline.
     Bus.instance.on<AppModeChangedEvent>().listen((_) {
       stopActiveRun(MlStopReason.modeChanged);
+      if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+        _scheduleWorkDrivenMLTrigger();
+      }
     });
-    _syncMlControllerStatusForBg();
+    _syncMlControllerStatus();
 
     _isInitialized = true;
+    if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+      triggerML();
+    }
     _schedulePredownloadLocalModels();
     scheduleStartupOwnedRemoteHydration();
     _logger.info('init done');
   }
 
-  void _syncMlControllerStatusForBg() {
-    if (!isProcessBg || !hasGrantedMLConsent) {
+  void _syncMlControllerStatus() {
+    if (!hasGrantedMLConsent) {
+      return;
+    }
+    if (!isProcessBg && !flagService.continuousML) {
       return;
     }
     _mlControllerStatus = computeController.shouldRunCompute;
-    _logger.info(
-      "Background init synced MLController status to $_mlControllerStatus",
-    );
+    _logger.info("Init synced MLController status to $_mlControllerStatus");
+  }
+
+  void _cancelWorkDrivenMLTimers() {
+    _newFilesDebounceTimer?.cancel();
+    _newFilesDebounceTimer = null;
+    _newFilesMaxWaitTimer?.cancel();
+    _newFilesMaxWaitTimer = null;
+  }
+
+  void _scheduleWorkDrivenMLTrigger() {
+    if (isRunningML) {
+      _rerunRequested = true;
+      _cancelWorkDrivenMLTimers();
+      return;
+    }
+    _newFilesDebounceTimer?.cancel();
+    _newFilesDebounceTimer = Timer(_kNewFilesTriggerDebounce, () {
+      _cancelWorkDrivenMLTimers();
+      if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+        triggerML();
+      }
+    });
+    _newFilesMaxWaitTimer ??= Timer(_kNewFilesTriggerMaxWait, () {
+      _cancelWorkDrivenMLTimers();
+      if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+        triggerML();
+      }
+    });
   }
 
   Future<void> _maybePredownloadLocalModels() async {
@@ -210,11 +263,15 @@ class MLService {
       return;
     }
     try {
-      await hydrateRemoteEmbeddingsForOwnedFiles(
+      final attempt = await hydrateRemoteEmbeddingsForOwnedFiles(
         reason: "startup",
         skipHydrationIfCandidateFileCountAtMost:
             _kStartupOwnedRemoteHydrationMissingFileThreshold,
       );
+      if (attempt == MlLockAttempt.deniedFunnelBusy ||
+          attempt == MlLockAttempt.deniedByOtherEngine) {
+        _hasScheduledStartupOwnedRemoteHydration = false;
+      }
     } catch (e, s) {
       _logger.warning(
         "Skipping startup-owned remote ML hydration because owned hydration failed",
@@ -224,7 +281,7 @@ class MLService {
     }
   }
 
-  Future<void> hydrateRemoteEmbeddingsForOwnedFiles({
+  Future<MlLockAttempt> hydrateRemoteEmbeddingsForOwnedFiles({
     required String reason,
     int? skipHydrationIfCandidateFileCountAtMost,
   }) async {
@@ -232,14 +289,15 @@ class MLService {
         isLocalGalleryMode ||
         !hasGrantedMLConsent ||
         !localSettings.remoteFetchEnabled) {
-      return;
+      return MlLockAttempt.ran;
     }
     final existing = _ownedRemoteHydrationFuture;
     if (existing != null) {
       _logger.info(
         "Owned remote ML hydration already running, joining existing run ($reason)",
       );
-      return existing;
+      await existing;
+      return MlLockAttempt.ran;
     }
     final control = MlRunControl();
     final attempt = await _runExclusiveWithControl(
@@ -268,6 +326,7 @@ class MLService {
         "denied (${attempt.name})",
       );
     }
+    return attempt;
   }
 
   Future<void> _runOwnedRemoteHydrationSafely({
@@ -359,7 +418,11 @@ class MLService {
     }
     if (isRunningML) {
       _logger.info("runAllML called while already running, skipping");
-      _scheduleDeniedRunRetry();
+      if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+        _rerunRequested = true;
+      } else {
+        _scheduleDeniedRunRetry();
+      }
       return MlRunDisposition.denied;
     }
     if (!hasGrantedMLConsent) {
@@ -407,7 +470,9 @@ class MLService {
       if (attempt != MlLockAttempt.ran) {
         _logger.info("runAllML denied the ml process lock (${attempt.name})");
         disposition = MlRunDisposition.denied;
-        _scheduleDeniedRunRetry();
+        if (!runControl.stopRequested) {
+          _scheduleDeniedRunRetry();
+        }
       }
     } catch (e, s) {
       _logger.severe("runAllML failed", e, s);
@@ -420,6 +485,27 @@ class MLService {
         afterMlRun: true,
         justClustered: _facesClusteredByLastRun,
       );
+    }
+    if (!isProcessBg && flagService.continuousML) {
+      final canConsumeRerun =
+          disposition == MlRunDisposition.completed ||
+          (disposition == MlRunDisposition.stopped &&
+              runControl.stopReason != MlStopReason.logout &&
+              runControl.stopReason != MlStopReason.corruptModel);
+      final isForegroundResumed =
+          !Platform.isIOS ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      if (_rerunRequested &&
+          hasGrantedMLConsent &&
+          _mlControllerStatus &&
+          isForegroundResumed &&
+          canConsumeRerun &&
+          _canRunMLFunction(function: "AllML")) {
+        _rerunRequested = false;
+        unawaited(runAllML());
+      } else if (canConsumeRerun) {
+        scheduleStartupOwnedRemoteHydration();
+      }
     }
     return disposition;
   }
@@ -619,6 +705,14 @@ class MLService {
   }
 
   void stopActiveRun(MlStopReason reason) {
+    if (reason == MlStopReason.manual ||
+        reason == MlStopReason.modeChanged ||
+        reason == MlStopReason.logout) {
+      _rerunRequested = false;
+      _cancelWorkDrivenMLTimers();
+      _deniedRunRetryTimer?.cancel();
+      _deniedRunRetryTimer = null;
+    }
     for (final control in _runControls.toList(growable: false)) {
       control.requestStop(reason);
     }

@@ -129,6 +129,8 @@ class FlagService {
 
   bool get mLHydrationStaleFileRecovery => internalUser;
 
+  bool get continuousML => internalUser;
+
   bool get enableMultiCast =>
       internalUser || _isServerFlagEnabled(_castSessionsV2Flag);
 
