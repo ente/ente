@@ -1,1 +1,1 @@
-- See today's photos memories with `photos memory list`
+- See today's photos memories with `photos memories`

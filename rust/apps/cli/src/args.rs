@@ -520,14 +520,9 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: MlCommand,
     },
-    #[command(
-        about = "See today's memories, as the Ente Photos app picks them",
-        visible_alias = "memories"
-    )]
-    Memory {
-        #[command(subcommand)]
-        command: MemoryCommand,
-    },
+    #[command(about = "See today's memories, as the Ente Photos app picks them")]
+    #[command(after_long_help = MEMORIES_HELP)]
+    Memories(ListArgs),
     #[command(about = "Summarize a year of your photos, as Ente Rewind does")]
     #[command(after_long_help = REWIND_HELP)]
     Rewind(RewindArgs),
@@ -1023,7 +1018,7 @@ Examples:
   ente photos similar list
   ente photos similar list --threshold 0.02 --sort date";
 
-const MEMORY_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
+const MEMORIES_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
 Lists today's memories, as the Ente Photos app picks them for the top of its home screen: On this day, people, trips, themes and earlier years.
 Covers your files and the files others share with you, leaving out hidden and archived files.
 The app remembers which memories it showed you and moves on; the CLI does not, so its picks change once a day instead.
@@ -1038,15 +1033,8 @@ type is onThisDay, people, trip, theme, time or yearsAgo.
 Each file has id, name, createdAt (strings).
 
 Examples:
-  ente photos memory list
-  ente photos memories list --json";
-
-#[derive(Subcommand)]
-pub enum MemoryCommand {
-    #[command(about = "List today's memories and their files")]
-    #[command(after_long_help = MEMORY_HELP)]
-    List(ListArgs),
-}
+  ente photos memories
+  ente photos memories --json";
 
 const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
 Reports the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your own files.

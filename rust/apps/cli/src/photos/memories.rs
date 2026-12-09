@@ -121,7 +121,7 @@ pub async fn list(
     };
     let views = views(&shown, &titles, replica, &mut incomplete)?;
     output::memories(&views, args, options.json)?;
-    ensure!(!incomplete, "memory list is incomplete");
+    ensure!(!incomplete, "memories are incomplete");
     Ok(())
 }
 

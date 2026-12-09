@@ -27,9 +27,8 @@ use serde_json::json;
 use crate::{
     api,
     args::{
-        AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType,
-        MemoryCommand, MlCommand, Options, PersonCommand, PhotosCommand, PlaceCommand,
-        SimilarCommand,
+        AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType, MlCommand,
+        Options, PersonCommand, PhotosCommand, PlaceCommand, SimilarCommand,
     },
     core_db::SqliteResult,
     db, home,
@@ -64,7 +63,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
     let session = api::session(&account, App::Photos, !options.offline).await?;
     let ml_optional = matches!(
         command,
-        PhotosCommand::Rewind(_) | PhotosCommand::Memory { .. }
+        PhotosCommand::Rewind(_) | PhotosCommand::Memories(_)
     );
     let mut ml_used = !options.offline || !ml_optional || ml::exists(&home.path);
     if !ml_used {
@@ -191,9 +190,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
             )
             .await
         }
-        PhotosCommand::Memory {
-            command: MemoryCommand::List(args),
-        } => {
+        PhotosCommand::Memories(args) => {
             memories::list(
                 &args,
                 &account.email,
@@ -222,7 +219,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
 
 fn left_out_without_ml(command: &PhotosCommand) -> &'static str {
     match command {
-        PhotosCommand::Memory { .. } => "memories of people and themes are left out",
+        PhotosCommand::Memories(_) => "memories of people and themes are left out",
         _ => "Rewind leaves out the chapters that need it",
     }
 }
@@ -241,7 +238,7 @@ fn needs_ml(command: &PhotosCommand) -> bool {
         PhotosCommand::Discover { .. }
         | PhotosCommand::Similar { .. }
         | PhotosCommand::Ml { .. }
-        | PhotosCommand::Memory { .. }
+        | PhotosCommand::Memories(_)
         | PhotosCommand::Rewind(_) => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },
@@ -256,7 +253,7 @@ fn needs_people(command: &PhotosCommand) -> bool {
         PhotosCommand::Person { .. }
         | PhotosCommand::Similar { .. }
         | PhotosCommand::Ml { .. }
-        | PhotosCommand::Memory { .. }
+        | PhotosCommand::Memories(_)
         | PhotosCommand::Rewind(_) => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },

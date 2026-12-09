@@ -112,7 +112,7 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
             save_person(&origin, &owner, &people_key, None, &data).await;
         }
 
-        let memories = home.json(&["photos", "memory", "list"]);
+        let memories = home.json(&["photos", "memories"]);
         let listed_today = is_today(today);
         assert!(ml_directory(&home).exists());
         assert!(
@@ -129,12 +129,11 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
             assert_eq!(spotlight["type"], "people");
             assert_eq!(file_ids(spotlight), files_of(ME));
         }
-        let offline = home.json(&["--offline", "photos", "memories", "list"]);
+        let offline = home.json(&["--offline", "photos", "memories"]);
         if is_today(today) {
             assert_eq!(offline, memories);
         }
-        let text =
-            String::from_utf8(success(home.run(&["photos", "memory", "list"])).stdout).unwrap();
+        let text = String::from_utf8(success(home.run(&["photos", "memories"])).stdout).unwrap();
         if is_today(today) {
             assert!(text.contains("Ada is 28! (6 files)\nID"), "{text}");
         }
@@ -142,12 +141,12 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
         let index = ml_directory(&home).join("ml.vecdb.clip");
         fs::remove_file(&index).unwrap();
         std::os::unix::fs::symlink(home.dir.path().join("missing").join("index"), &index).unwrap();
-        let unindexed = home.run(&["--offline", "photos", "memory", "list", "--json"]);
+        let unindexed = home.run(&["--offline", "photos", "memories", "--json"]);
         let errors = failure(&unindexed);
         for expected in [
             "cannot build the machine learning index",
             "memories of people and themes are left out",
-            "memory list is incomplete",
+            "memories are incomplete",
         ] {
             assert!(errors.contains(expected), "{errors}");
         }
@@ -155,7 +154,7 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
         let unindexed: Value = serde_json::from_slice(&unindexed.stdout).unwrap();
 
         set_consent(&origin, &owner, false).await;
-        let without_ml = home.json(&["photos", "memory", "list"]);
+        let without_ml = home.json(&["photos", "memories"]);
         assert!(!ml_directory(&home).exists());
         assert!(
             without_ml

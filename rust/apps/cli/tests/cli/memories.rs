@@ -115,13 +115,13 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
     .create();
     home.json(&["photos", "file", "list"]);
 
-    let output = home.run(&["--offline", "photos", "memory", "list", "--json"]);
+    let output = home.run(&["--offline", "photos", "memories", "--json"]);
     let listed_today = is_today(today);
     let errors = failure(&output);
     for expected in [
         "no local machine learning data; memories of people and themes are left out",
         "trip names are left out: location data has not been downloaded",
-        "memory list is incomplete",
+        "memories are incomplete",
     ] {
         assert!(errors.contains(expected), "{errors}");
     }
@@ -145,7 +145,7 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
         assert!(first["createdAt"].as_str().unwrap().ends_with('Z'));
     }
 
-    let text = home.run(&["--offline", "photos", "memories", "list"]);
+    let text = home.run(&["--offline", "photos", "memories"]);
     let listed_today = is_today(today);
     failure(&text);
     let text = String::from_utf8(text.stdout).unwrap();
@@ -184,7 +184,7 @@ fn an_unreadable_album_stops_the_memory_list_before_any_memory() {
     .create();
     let consent = consent(&mut server, false, 1);
 
-    let output = home.run(&["photos", "memory", "list", "--json"]);
+    let output = home.run(&["photos", "memories", "--json"]);
     let error = failure(&output);
     assert!(
         error.contains("cannot list memories: album 9 is unavailable"),
@@ -225,7 +225,7 @@ fn an_unfinished_first_machine_learning_sync_stops_offline_memories() {
     failure(&home.run(&["photos", "discover", "list"]));
     assert!(ml_directory(&home).join("ml.db").exists());
 
-    let output = home.run(&["--offline", "photos", "memory", "list", "--json"]);
+    let output = home.run(&["--offline", "photos", "memories", "--json"]);
     let error = failure(&output);
     assert!(
         error.contains("no local machine learning data; run the command online first"),
@@ -253,7 +253,7 @@ fn machine_learning_data_without_people_stops_offline_memories() {
     );
     success(home.run(&["photos", "discover", "list"]));
 
-    let output = home.run(&["--offline", "photos", "memory", "list", "--json"]);
+    let output = home.run(&["--offline", "photos", "memories", "--json"]);
     let error = failure(&output);
     assert!(
         error.contains("no local people data; run the command online first"),
