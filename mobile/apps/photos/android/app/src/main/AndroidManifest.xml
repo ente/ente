@@ -26,6 +26,10 @@
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
                 <action android:name="es.antonborri.home_widget.action.LAUNCH" />
             </intent-filter>
             <intent-filter>
@@ -156,7 +160,6 @@
             </intent-filter>
         </activity>
 
-        <!-- The selected icon alias is the only launcher entry for Photos. -->
         <activity-alias
             android:name="${applicationId}.IconGreen"
             android:icon="@mipmap/icon_green"

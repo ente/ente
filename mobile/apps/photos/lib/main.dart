@@ -41,6 +41,7 @@ import 'package:photos/module/upload/service/local_file_update_service.dart';
 import "package:photos/service_locator.dart";
 import "package:photos/services/account/purchase_update_listener.dart";
 import "package:photos/services/account/user_service.dart";
+import "package:photos/services/app_icon_service.dart";
 import 'package:photos/services/app_lifecycle_service.dart';
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/favorites_service.dart';
@@ -66,6 +67,7 @@ import "package:photos/services/video_preview_service.dart";
 import "package:photos/src/rust/api/log.dart" as photos_rust_log;
 import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/common/offscreen_widget_tree.dart";
+import "package:photos/ui/settings/app_icon_selection_screen.dart" show AppIcon;
 import 'package:photos/ui/wallpaper/wallpaper_page.dart';
 import "package:photos/utils/bg_task_utils.dart";
 import "package:photos/utils/device_info.dart";
@@ -202,6 +204,10 @@ Future<void> _runInForeground(
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      AppIconService.instance.start(
+        AppIcon.values.map((icon) => icon.id).toList(),
+        AppIcon.iconGreen.id,
+      );
       unawaited(SemanticSearchService.instance.init());
       unawaited(MemoryLaneService.instance.init());
       unawaited(MemoryMusicService.instance.prepare());

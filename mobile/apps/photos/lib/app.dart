@@ -16,7 +16,6 @@ import "package:photos/events/memories_changed_event.dart";
 import "package:photos/events/people_changed_event.dart";
 import "package:photos/locale.dart";
 import "package:photos/service_locator.dart";
-import "package:photos/services/app_icon_service.dart";
 import 'package:photos/services/app_lifecycle_service.dart';
 import "package:photos/services/app_navigation_service.dart";
 import "package:photos/services/home_widget_service.dart";
@@ -89,13 +88,6 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
     setupSubscription();
     if (!_isPickerLaunch) {
       memoriesCacheService.onAppOpened();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            WidgetsBinding.instance.lifecycleState ==
-                AppLifecycleState.resumed) {
-          unawaited(AppIconService.instance.refreshSeasonalIcon());
-        }
-      });
     }
   }
 
@@ -285,7 +277,6 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
       if (_isPickerLaunch) {
         return;
       }
-      unawaited(AppIconService.instance.refreshSeasonalIcon());
       if (_wasPaused) {
         _wasPaused = false;
         unawaited(_reloadCachesUpdatedInBackground(lastAppOpenTime));
