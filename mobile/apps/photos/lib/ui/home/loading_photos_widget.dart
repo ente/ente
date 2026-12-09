@@ -189,6 +189,22 @@ class _LoadingPhotosWidgetState extends State<LoadingPhotosWidget> {
       answerTapGroup: _answerTapGroup,
       onContinue: _continue,
       help: _buildHelp(),
+      back: widget.isOnboardingFlow ? null : _buildBack(),
+    );
+  }
+
+  Widget _buildBack() {
+    return IconButtonComponent(
+      variant: IconButtonComponentVariant.unfilled,
+      size: kMinInteractiveDimension,
+      iconSize: IconSizes.medium,
+      shouldSurfaceExecutionStates: false,
+      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+      icon: Transform.flip(
+        flipX: Directionality.of(context) == TextDirection.rtl,
+        child: const HugeIcon(icon: HugeIcons.strokeRoundedArrowLeft02),
+      ),
+      onTap: () => Navigator.of(context).maybePop(),
     );
   }
 

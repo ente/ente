@@ -1,3 +1,6 @@
+import "dart:async";
+
+import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
@@ -54,17 +57,23 @@ void main() {
     bool isOnboardingFlow = true,
   }) async {
     await UserService.instance.setShouldAskReferralSource(asksSource);
+    final screen = LoadingPhotosWidget(
+      isOnboardingFlow: isOnboardingFlow,
+      onDone: () => timesDone++,
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: lightThemeData,
         localizationsDelegates: StringsLocalizations.localizationsDelegates,
         supportedLocales: StringsLocalizations.supportedLocales,
-        home: LoadingPhotosWidget(
-          isOnboardingFlow: isOnboardingFlow,
-          onDone: () => timesDone++,
-        ),
+        home: isOnboardingFlow ? screen : const Scaffold(),
       ),
     );
+    if (!isOnboardingFlow) {
+      unawaited(routeToPage(tester.element(find.byType(Scaffold)), screen));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
     await tester.pump();
     return tester.element(find.byType(LoadingPhotosWidget)).strings;
   }
@@ -171,6 +180,20 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     expect(client.sources, isEmpty);
+  });
+
+  testWidgets("the album-selection screen can be left with Back", (
+    tester,
+  ) async {
+    await open(tester, asksSource: true, isOnboardingFlow: false);
+    final back = MaterialLocalizations.of(
+      tester.element(find.byType(LoadingPhotosWidget)),
+    ).backButtonTooltip;
+    await tester.tap(find.byTooltip(back));
+    await tester.pump();
+    await wait(tester, const Duration(seconds: 1));
+
+    expect(find.byType(LoadingPhotosWidget), findsNothing);
   });
 
   testWidgets("an answer that could not be sent is not sent again", (

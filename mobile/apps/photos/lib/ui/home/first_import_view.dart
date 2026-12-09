@@ -18,6 +18,7 @@ class FirstImportView extends StatelessWidget {
     required this.answerTapGroup,
     required this.onContinue,
     this.help,
+    this.back,
   });
 
   final bool asksQuestion;
@@ -28,11 +29,13 @@ class FirstImportView extends StatelessWidget {
   final Object answerTapGroup;
   final VoidCallback onContinue;
   final Widget? help;
+  final Widget? back;
 
   static const double _duckyMinHeight = 64;
   static const double _duckyBottomGap = 40;
   static const double _topGapShare = 118;
   static const double _bottomGapShare = 58;
+  static const double _backBarHeight = Spacing.xs + kMinInteractiveDimension;
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +51,14 @@ class FirstImportView extends StatelessWidget {
                 builder: (context, constraints) {
                   return Column(
                     children: [
-                      Expanded(child: _buildStatus(context)),
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            top: back == null ? 0 : _backBarHeight,
+                          ),
+                          child: _buildStatus(context),
+                        ),
+                      ),
                       if (asksQuestion)
                         ConstrainedBox(
                           constraints: BoxConstraints(
@@ -86,8 +96,18 @@ class FirstImportView extends StatelessWidget {
                   );
                 },
               ),
+              if (back != null)
+                PositionedDirectional(
+                  top: Spacing.xs,
+                  start: Spacing.xs,
+                  child: back!,
+                ),
               if (help != null)
-                Positioned(top: Spacing.sm, right: Spacing.sm, child: help!),
+                PositionedDirectional(
+                  top: Spacing.sm,
+                  end: Spacing.sm,
+                  child: help!,
+                ),
             ],
           ),
         ),
