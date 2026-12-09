@@ -8,8 +8,13 @@ import {
 import { saveMasterKeyInSessionAndSafeStore } from "ente-accounts/services/prelogin-session";
 import { appHomeRoute, stashRedirect } from "ente-accounts/services/redirect";
 import type { KeyAttributes } from "ente-accounts/services/user";
-import { recoverAccount, sendOTT } from "ente-accounts/services/user";
+import {
+    recoverAccount,
+    sendEmailVerificationCode,
+} from "ente-accounts/services/user";
 import type { SingleInputFormProps } from "ente-base/components/SingleInputForm";
+import { useBaseContext } from "ente-base/context";
+import { isNamedError } from "ente-base/error";
 import log from "ente-base/log";
 import { haveMasterKeyInSession } from "ente-base/session-storage";
 import { saveAuthToken } from "ente-base/token";
@@ -24,6 +29,7 @@ export interface RecoverAccountPresentationProps {
 
 const Page: React.FC = () => {
     const { Shell } = useAuthPageConfig();
+    const { showMiniDialog } = useBaseContext();
 
     const [keyAttributes, setKeyAttributes] = useState<
         KeyAttributes | undefined
@@ -40,7 +46,21 @@ const Page: React.FC = () => {
             }
 
             if (!user.encryptedToken && !user.token) {
-                await sendOTT(user.email, undefined);
+                try {
+                    await sendEmailVerificationCode(user.email, undefined);
+                } catch (e) {
+                    log.error("Could not send account recovery email code", e);
+                    showMiniDialog({
+                        title: t("generic_error"),
+                        message: isNamedError(e, "email_code_rate_limited")
+                            ? t("email_code_rate_limited")
+                            : t("generic_error_retry"),
+                        continue: { text: t("go_back"), action: router.back },
+                        cancel: false,
+                        nonClosable: true,
+                    });
+                    return;
+                }
                 stashRedirect("/recover");
                 await router.replace("/verify");
                 return;
@@ -55,7 +75,7 @@ const Page: React.FC = () => {
                 setKeyAttributes(keyAttributes);
             }
         })();
-    }, [router]);
+    }, [router, showMiniDialog]);
 
     const handleSubmit: SingleInputFormProps["onSubmit"] = useCallback(
         async (recoveryKeyMnemonic: string, setFieldError) => {

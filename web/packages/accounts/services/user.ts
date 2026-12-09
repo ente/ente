@@ -134,6 +134,27 @@ export const sendOTT = (
     purpose: "change" | "signup" | "login" | undefined,
 ) => withAccountsClient((client) => sendOTP(client, email, purpose ?? ""));
 
+export const sendEmailVerificationCode = async (
+    email: string,
+    purpose: "signup" | "login" | undefined,
+) => {
+    await sendOTT(email, purpose);
+    sessionStorage.setItem(
+        resendDeadlineKey(email),
+        String(Date.now() + 30_000),
+    );
+};
+
+export const emailCodeResendSeconds = (email: string) => {
+    const deadline = Number(sessionStorage.getItem(resendDeadlineKey(email)));
+    return Number.isFinite(deadline)
+        ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+        : 0;
+};
+
+const resendDeadlineKey = (email: string) =>
+    `emailCodeResendDeadline:${email.trim().toLowerCase()}`;
+
 export interface EmailOrSRPVerificationResponse {
     id: number;
     keyAttributes?: KeyAttributes;

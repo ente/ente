@@ -4,7 +4,7 @@ import {
     saveSRPAttributes,
 } from "ente-accounts/services/accounts-db";
 import { getSRPAttributes } from "ente-accounts/services/srp";
-import { sendOTT } from "ente-accounts/services/user";
+import { sendEmailVerificationCode } from "ente-accounts/services/user";
 import { appName } from "ente-base/app";
 import { isNamedError } from "ente-base/error";
 import { JOIN_ALBUM_CONTEXT_KEY } from "ente-base/join-album";
@@ -52,7 +52,7 @@ export const LoginContents: React.FC<LoginContentsProps> = ({
         async (email: string) => {
             const srpAttributes = await getSRPAttributes(email);
             if (!srpAttributes || srpAttributes.isEmailMFAEnabled) {
-                await sendOTT(email, "login");
+                await sendEmailVerificationCode(email, "login");
                 replaceSavedLocalUser({ email });
                 void router.push("/verify");
             } else {
@@ -89,6 +89,8 @@ export const LoginContents: React.FC<LoginContentsProps> = ({
                     setEmailFieldError(
                         t("account_setup_incomplete_create_account"),
                     );
+                } else if (isNamedError(e, "email_code_rate_limited")) {
+                    setEmailFieldError(t("email_code_rate_limited"));
                 } else {
                     log.error("Failed to login", e);
                     setEmailFieldError(t("generic_error"));

@@ -65,7 +65,9 @@ const ChangeEmailForm: React.FC = () => {
                         "email",
                         isNamedError(e, "email_already_in_use")
                             ? t("email_already_taken")
-                            : t("generic_error"),
+                            : isNamedError(e, "email_code_rate_limited")
+                              ? t("email_code_rate_limited")
+                              : t("generic_error"),
                     );
                     return;
                 }

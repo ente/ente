@@ -26,7 +26,11 @@ import {
     completePendingSignup,
     getSRPAttributes,
 } from "ente-accounts/services/srp";
-import { sendOTT, verifyEmail } from "ente-accounts/services/user";
+import {
+    emailCodeResendSeconds,
+    sendEmailVerificationCode,
+    verifyEmail,
+} from "ente-accounts/services/user";
 import { LoadingIndicator } from "ente-base/components/loaders";
 import type { SingleInputFormProps } from "ente-base/components/SingleInputForm";
 import { useBaseContext } from "ente-base/context";
@@ -41,6 +45,8 @@ import { useCallback, useEffect, useState } from "react";
 export interface VerifyEmailPresentationProps {
     email: string;
     resend: "enable" | "sending" | "sent";
+    resendSeconds: number;
+    resendError: string | undefined;
     onSubmit: SingleInputFormProps["onSubmit"];
     onResend: () => void;
     onChangeEmail: () => void;
@@ -54,6 +60,8 @@ const Page: React.FC = () => {
     const [resend, setResend] = useState<"enable" | "sending" | "sent">(
         "enable",
     );
+    const [resendSeconds, setResendSeconds] = useState(0);
+    const [resendError, setResendError] = useState<string | undefined>();
     const [passkeyVerificationData, setPasskeyVerificationData] = useState<
         { passkeySessionID: string; url: string } | undefined
     >();
@@ -70,10 +78,21 @@ const Page: React.FC = () => {
             if (typeof redirectOrEmail == "string") {
                 void router.replace(redirectOrEmail);
             } else {
+                setResendSeconds(emailCodeResendSeconds(redirectOrEmail.email));
                 setEmail(redirectOrEmail.email);
             }
         });
     }, [router]);
+
+    const isCountingDown = resendSeconds > 0;
+    useEffect(() => {
+        if (!isCountingDown) return;
+        const interval = setInterval(
+            () => setResendSeconds(emailCodeResendSeconds(email)),
+            1000,
+        );
+        return () => clearInterval(interval);
+    }, [email, isCountingDown]);
 
     const onSubmit: SingleInputFormProps["onSubmit"] = async (
         ott,
@@ -142,11 +161,23 @@ const Page: React.FC = () => {
     };
 
     const resendEmail = useCallback(async () => {
+        if (resend === "sending" || emailCodeResendSeconds(email) > 0) return;
         setResend("sending");
-        await sendOTT(email, undefined);
-        setResend("sent");
-        setTimeout(() => setResend("enable"), 3000);
-    }, [email]);
+        setResendError(undefined);
+        try {
+            await sendEmailVerificationCode(email, undefined);
+            setResendSeconds(emailCodeResendSeconds(email));
+            setResend("sent");
+        } catch (e) {
+            log.error("Could not resend email verification code", e);
+            setResendError(
+                isNamedError(e, "email_code_rate_limited")
+                    ? t("email_code_rate_limited")
+                    : t("generic_error_retry"),
+            );
+            setResend("enable");
+        }
+    }, [email, resend]);
 
     const handlePasskeyRetry = useCallback(() => {
         if (passkeyVerificationData) {
@@ -184,6 +215,8 @@ const Page: React.FC = () => {
                 <VerifyEmailForm
                     email={email}
                     resend={resend}
+                    resendSeconds={resendSeconds}
+                    resendError={resendError}
                     onSubmit={onSubmit}
                     onResend={resendEmail}
                     onChangeEmail={logout}
