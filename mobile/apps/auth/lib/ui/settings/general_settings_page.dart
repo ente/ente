@@ -65,7 +65,7 @@ class GeneralSettingsPage extends StatelessWidget {
               ),
             ),
             _toggleItem(
-              title: pendingTranslation('Fetch website icons'),
+              title: pendingTranslation('Use website icons'),
               value: PreferenceService.instance.shouldFetchRemoteIcons,
               onChanged: () async {
                 final enabling = !PreferenceService.instance

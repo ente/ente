@@ -116,20 +116,23 @@ void main() {
       await tester.pumpWidget(_testApp(const GeneralSettingsPage()));
       await tester.pumpAndSettle();
 
-      final toggleTitle = find.text('Fetch website icons');
+      final toggleTitle = find.text('Use website icons');
       expect(toggleTitle, findsOneWidget);
       expect(PreferenceService.instance.shouldFetchRemoteIcons(), isFalse);
 
       final switchFinder = find.descendant(
-        of: find.widgetWithText(SettingsItem, 'Fetch website icons'),
+        of: find.widgetWithText(SettingsItem, 'Use website icons'),
         matching: find.byType(ToggleSwitchComponent),
       );
       await tester.tap(switchFinder);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
 
-      expect(find.text('Fetch website icons?'), findsOneWidget);
-      expect(find.textContaining('anonymous proxy server'), findsOneWidget);
+      expect(find.text('Use website icons?'), findsOneWidget);
+      expect(
+        find.textContaining("anonymously through Ente's proxy server"),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
@@ -139,7 +142,7 @@ void main() {
       await tester.tap(switchFinder);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Fetch website icons?'), findsOneWidget);
+      expect(find.text('Use website icons?'), findsOneWidget);
 
       await tester.tap(find.text('Enable'));
       await _waitForCondition(
@@ -160,7 +163,7 @@ void main() {
             find.byType(CircularProgressIndicator).evaluate().isEmpty,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Fetch website icons?'), findsNothing);
+      expect(find.text('Use website icons?'), findsNothing);
       expect(PreferenceService.instance.shouldFetchRemoteIcons(), isFalse);
     },
     skip: rustTestSkipReason != null,
@@ -309,26 +312,19 @@ void main() {
 
       expect(find.text('Use website icon'), findsNothing);
       expect(requestedPaths, isEmpty);
-      expect(find.text('Fetch website icons'), findsOneWidget);
-      expect(find.text('Enable'), findsOneWidget);
+      expect(find.text('Use website icons'), findsOneWidget);
+      expect(
+        find.text(
+          "Website icons are fetched anonymously through Ente's proxy server.",
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(ToggleSwitchComponent), findsOneWidget);
 
-      await tester.tap(find.text('Enable'));
-      await tester.pumpAndSettle();
-      expect(find.text('Fetch website icons?'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
-      expect(PreferenceService.instance.shouldFetchRemoteIcons(), isFalse);
-      expect(fired, isFalse);
-
-      await tester.tap(find.text('Enable'));
-      await tester.pumpAndSettle();
-      expect(find.text('Fetch website icons?'), findsOneWidget);
-
-      await tester.tap(find.text('Enable').last);
+      await tester.tap(find.byType(ToggleSwitchComponent));
+      await _waitForCondition(tester, () => fired);
       await tester.pumpAndSettle();
       expect(PreferenceService.instance.shouldFetchRemoteIcons(), isTrue);
-      expect(fired, isTrue);
       expect(find.text('Fetch'), findsOneWidget);
       expect(requestedPaths, isEmpty);
 

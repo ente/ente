@@ -6,7 +6,6 @@ import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
 import 'package:ente_auth/ui/utils/icon_utils.dart';
-import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
@@ -388,7 +387,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
   }
 
   Future<void> _enableRemoteIcons() async {
-    if (!await confirmEnableRemoteIcons(context)) return;
+    if (_remoteIconsEnabled) return;
     await PreferenceService.instance.setShouldFetchRemoteIcons(true);
     if (!mounted) return;
     setState(() {
@@ -474,16 +473,16 @@ class _CustomIconPageState extends State<CustomIconPage> {
     return _buildRemoteBannerCard(
       context,
       identifier: 'auth_enable_remote_icons',
+      isButton: false,
       leading: Icon(Icons.public, size: 28, color: colors.textLight),
-      title: pendingTranslation('Fetch website icons'),
-      subtitle: pendingTranslation('Enable to fetch icons by website domain'),
-      onTap: () => unawaited(_enableRemoteIcons()),
-      trailing: Text(
-        pendingTranslation('Enable'),
-        style: TextStyles.body.copyWith(
-          color: colors.primary,
-          fontWeight: FontWeight.w600,
-        ),
+      title: pendingTranslation('Use website icons'),
+      subtitle: pendingTranslation(
+        "Website icons are fetched anonymously through Ente's proxy server.",
+      ),
+      trailing: ToggleSwitchComponent.async(
+        value: () => _remoteIconsEnabled,
+        showStateIcon: false,
+        onChanged: _enableRemoteIcons,
       ),
     );
   }
