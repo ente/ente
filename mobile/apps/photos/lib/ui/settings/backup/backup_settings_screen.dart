@@ -8,6 +8,7 @@ import "package:ente_ui/utils/dialog_util.dart";
 import "package:flutter/material.dart";
 import "package:photo_manager/photo_manager.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/services/account/user_service.dart";
 import "package:photos/services/sync/local_sync_service.dart";
 import "package:photos/services/sync/sync_service.dart";
 import "package:photos/ui/common/backup_flow_helper.dart";
@@ -165,6 +166,9 @@ class _BackupOnlyNewPhotosToggle extends StatelessWidget {
     final state = await permissionService.requestPhotoManagerPermissions();
     if (state == PermissionState.authorized ||
         state == PermissionState.limited) {
+      if (backupPreferenceService.hasSkippedOnboardingPermission) {
+        await UserService.instance.setShouldAskReferralSource(false);
+      }
       await permissionService.onUpdatePermission(state);
       SyncService.instance.onPermissionGranted().ignore();
       return true;
