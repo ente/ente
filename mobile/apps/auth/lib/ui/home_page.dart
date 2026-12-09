@@ -2152,10 +2152,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
         unawaited(
           Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => CustomIconPage(
-                currentIcon: code.issuer,
-                allIcons: IconUtils.instance.getAllIcons(),
-              ),
+              builder: (_) => CustomIconPage(currentIcon: code.issuer),
             ),
           ),
         );

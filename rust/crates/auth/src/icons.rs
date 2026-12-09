@@ -1,3 +1,7 @@
+mod catalog;
+
+pub use catalog::*;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};

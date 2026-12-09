@@ -8,6 +8,7 @@ import 'package:ente_auth/models/all_icon_data.dart';
 import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
+import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
 import 'package:ente_auth/ui/components/remote_icon_image.dart';
 import 'package:ente_auth/ui/custom_icon_page.dart';
 import 'package:ente_auth/ui/settings/general_settings_page.dart';
@@ -247,8 +248,10 @@ void main() {
               onPressed: () async {
                 popped = await Navigator.of(context).push<AllIconData>(
                   MaterialPageRoute<AllIconData>(
-                    builder: (_) =>
-                        const CustomIconPage(allIcons: {}, currentIcon: ''),
+                    builder: (_) => CustomIconPage(
+                      catalog: icons_api.emptyIconCatalog(),
+                      currentIcon: '',
+                    ),
                   ),
                 );
               },
@@ -315,7 +318,12 @@ void main() {
       addTearDown(sub.cancel);
 
       await tester.pumpWidget(
-        _testApp(const CustomIconPage(allIcons: {}, currentIcon: '')),
+        _testApp(
+          CustomIconPage(
+            catalog: icons_api.emptyIconCatalog(),
+            currentIcon: '',
+          ),
+        ),
       );
       expect(find.byType(TextField), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'zed.dev');
@@ -357,7 +365,12 @@ void main() {
       await PreferenceService.instance.setShouldFetchRemoteIcons(true);
 
       await tester.pumpWidget(
-        _testApp(const CustomIconPage(allIcons: {}, currentIcon: '')),
+        _testApp(
+          CustomIconPage(
+            catalog: icons_api.emptyIconCatalog(),
+            currentIcon: '',
+          ),
+        ),
       );
       expect(find.byType(TextField), findsOneWidget);
 
@@ -399,6 +412,65 @@ void main() {
         '/v1/flaky.example',
         '/v1/missing.example',
       ]);
+    },
+    skip: rustTestSkipReason != null,
+  );
+
+  testWidgets(
+    'CustomIconPage searches loaded Rust catalog by title and altNames',
+    (tester) async {
+      AllIconData? popped;
+
+      await tester.pumpWidget(
+        _testApp(
+          Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                popped = await Navigator.of(context).push<AllIconData>(
+                  MaterialPageRoute<AllIconData>(
+                    builder: (_) => const CustomIconPage(currentIcon: ''),
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'uidai');
+      await tester.pump();
+      expect(find.text('Aadhaar'), findsOneWidget);
+
+      await tester.tap(find.text('Aadhaar'));
+      await tester.pumpAndSettle();
+      expect(popped?.title, 'aadhaar');
+      expect(popped?.type, IconType.customIcon);
+
+      popped = null;
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'tailscale');
+      await tester.pump();
+      await tester.tap(find.text('Tailscale'));
+      await tester.pumpAndSettle();
+      expect(popped?.title, 'tailscale');
+      expect(popped?.type, IconType.simpleIcon);
+
+      popped = null;
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'github');
+      await tester.pump();
+      await tester.tap(find.text('Github'));
+      await tester.pumpAndSettle();
+      expect(popped?.title, 'github');
+      expect(popped?.type, IconType.customIcon);
     },
     skip: rustTestSkipReason != null,
   );

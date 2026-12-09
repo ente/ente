@@ -8,7 +8,6 @@ import 'package:ente_auth/store/code_display_store.dart';
 import 'package:ente_auth/ui/components/custom_icon_widget.dart';
 import 'package:ente_auth/ui/custom_icon_page.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dart';
-import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_auth/utils/toast_util.dart';
 import 'package:ente_auth/utils/totp_util.dart';
@@ -658,7 +657,6 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
   }
 
   Future<void> navigateToCustomIconPage() async {
-    final allIcons = IconUtils.instance.getAllIcons();
     String currentIcon;
     if (widget.code!.display.isCustomIcon) {
       currentIcon = widget.code!.display.iconID;
@@ -668,7 +666,7 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
     final AllIconData? newCustomIcon = await Navigator.of(context).push(
       MaterialPageRoute<AllIconData>(
         builder: (context) {
-          return CustomIconPage(currentIcon: currentIcon, allIcons: allIcons);
+          return CustomIconPage(currentIcon: currentIcon);
         },
       ),
     );
