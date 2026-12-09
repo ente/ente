@@ -1026,7 +1026,7 @@ Runs on the same day pick the same memories unless your library changes.
 A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone; set TZ to use another zone.
 People and theme memories use the machine learning results the Ente apps saved for your own files; the CLI does not analyze files itself.
 When machine learning is off for your account, those memories are left out, and the people and machine learning data synced to this device are removed.
-Trip names use the location data that `place list` downloads on first use.
+Trips use the location data that `place list` downloads on first use to tell homes, countries and cities apart.
 Data that could not be read or downloaded makes the list incomplete; later runs try again.
 With --json, returns an array of memories. Fields: title, type (strings); files (array).
 type is onThisDay, people, trip, theme, time or yearsAgo.

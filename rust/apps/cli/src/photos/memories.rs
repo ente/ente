@@ -80,7 +80,7 @@ pub async fn list(
     let index = match places::open(options.offline).await {
         Ok(index) => Some(index),
         Err(error) => {
-            eprintln!("trip names are left out: {error:#}");
+            eprintln!("trips are approximate and named by year: {error:#}");
             incomplete = true;
             None
         }

@@ -120,7 +120,7 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
     let errors = failure(&output);
     for expected in [
         "no local machine learning data; memories of people and themes are left out",
-        "trip names are left out: location data has not been downloaded",
+        "trips are approximate and named by year: location data has not been downloaded",
         "memories are incomplete",
     ] {
         assert!(errors.contains(expected), "{errors}");
