@@ -260,6 +260,7 @@ mod tests {
             collection_id: None,
             location: None,
             shared: false,
+            is_video: false,
         }
     }
 

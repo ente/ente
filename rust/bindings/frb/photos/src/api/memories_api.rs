@@ -40,6 +40,7 @@ pub struct _MemoryFile {
     pub collection_id: Option<i64>,
     pub location: Option<Coordinate>,
     pub shared: bool,
+    pub is_video: bool,
 }
 
 #[frb(mirror(MemoriesRequest))]

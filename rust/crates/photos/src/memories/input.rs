@@ -16,6 +16,7 @@ pub struct MemoryFile {
     pub collection_id: Option<i64>,
     pub location: Option<Coordinate>,
     pub shared: bool,
+    pub is_video: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

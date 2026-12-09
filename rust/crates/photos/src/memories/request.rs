@@ -5,7 +5,7 @@ use ente_location::Coordinate;
 use super::calendar::LocalDate;
 use super::input::{MemoryFile, MemoryPerson};
 use crate::collections::{Collection, Kind as AlbumKind, Visibility};
-use crate::files::File;
+use crate::files::{File, Kind as FileKind};
 use crate::people::Person;
 
 pub(crate) const SCREENSHOT_ALBUM_NAME: &str = "screenshot";
@@ -79,6 +79,7 @@ impl MemoryAlbums {
                 .as_ref()
                 .map(|location| Coordinate::new(location.latitude, location.longitude)),
             shared: file.owner_id != self.user_id,
+            is_video: file.kind == FileKind::Video,
         })
     }
 
@@ -150,7 +151,7 @@ mod tests {
     use ente_core::crypto::{Header, Key};
 
     use super::*;
-    use crate::files::{Kind as FileKind, Location};
+    use crate::files::Location;
 
     const USER: i64 = 7;
     const FRIEND: i64 = 8;
@@ -268,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn files_carry_their_capture_details_and_owner() {
+    fn files_carry_their_capture_details_owner_and_kind() {
         let albums = albums();
         let own = File {
             date_time: Some("2024-05-01T10:00:00".to_owned()),
@@ -288,10 +289,16 @@ mod tests {
                 collection_id: Some(1),
                 location: Some(Coordinate::new(52.37, 4.89)),
                 shared: false,
+                is_video: false,
             })
         );
         let shared = albums.memory_file(&file(4, FRIEND), &[5], 0).unwrap();
         assert!(shared.shared);
+        let video = File {
+            kind: FileKind::Video,
+            ..file(5, USER)
+        };
+        assert!(albums.memory_file(&video, &[1], 0).unwrap().is_video);
     }
 
     #[test]
