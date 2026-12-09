@@ -97,8 +97,6 @@ class FlagService {
 
   bool get memoryVideoExportEnabled => internalUser;
 
-  bool get progressiveOriginalVideoPlayback => internalUser;
-
   bool get facesTimeline => true;
   bool get ritualsFlag => true;
 
