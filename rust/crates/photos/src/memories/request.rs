@@ -64,6 +64,7 @@ impl MemoryAlbums {
         utc_offset_seconds: i32,
     ) -> Option<MemoryFile> {
         let left_out = !matches!(file.visibility, None | Some(Visibility::Visible))
+            || is_screenshot_name(&file.name)
             || album_ids.iter().any(|id| self.left_out.contains(id));
         (!left_out).then(|| MemoryFile {
             id: file.id,
@@ -267,8 +268,15 @@ mod tests {
     }
 
     #[test]
-    fn files_in_any_screenshot_album_are_left_out() {
+    fn files_named_or_filed_as_screenshots_are_left_out() {
         let albums = albums();
+        let screenshot = File {
+            name: "Screenshot_20240501-101500.png".to_owned(),
+            ..file(3, USER)
+        };
+        assert!(albums.memory_file(&file(1, USER), &[1], 0).is_some());
+        assert!(albums.memory_file(&file(2, FRIEND), &[5], 0).is_some());
+        assert!(albums.memory_file(&screenshot, &[1], 0).is_none());
         assert!(albums.memory_file(&file(1, USER), &[1, 7], 0).is_none());
         assert!(albums.memory_file(&file(1, USER), &[8], 0).is_none());
         assert!(albums.memory_file(&file(2, FRIEND), &[8], 0).is_none());

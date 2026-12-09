@@ -226,6 +226,71 @@ fn library(server: &mut ServerGuard, trips_key: &Key, file: Value) {
 }
 
 #[test]
+fn memories_need_no_machine_learning_data_for_screenshots() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let trips_key = Key::generate();
+    let key = Key::generate();
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "Trips", &trips_key)]}).to_string())
+        .create();
+    page(
+        &mut server,
+        1,
+        0,
+        json!([
+            library_file(1, &trips_key, &key),
+            titled_photo(
+                2,
+                "Screenshot_20231114-120000.png",
+                &trips_key,
+                1_700_000_000_000_000,
+                false
+            ),
+        ]),
+        false,
+    )
+    .create();
+    let consent = consent(&mut server, true, 2);
+    people_without_records(&mut server);
+    let synced = statuses(
+        &mut server,
+        0,
+        &[status(1, 1, false), status(2, 2, false)],
+        1,
+    );
+    let downloaded = fetch(
+        &mut server,
+        &[1, 2],
+        json!({"data": [sealed(1, &key, &matching_nothing())], "errFileIDs": [2]}),
+    );
+    success(home.run(&["photos", "person", "list"]));
+    let discover = failure(&home.run(&["photos", "discover", "list"]));
+    assert!(
+        discover
+            .contains("machine learning data for some selected files could not be downloaded (1)"),
+        "{discover}"
+    );
+
+    let errors = failure(&home.run(&["--offline", "photos", "memories", "--json"]));
+
+    assert!(
+        !errors.contains("machine learning data for some selected files"),
+        "{errors}"
+    );
+    assert!(
+        errors.contains("location data has not been downloaded"),
+        "{errors}"
+    );
+    consent.assert();
+    synced.assert();
+    downloaded.assert();
+}
+
+#[test]
 fn an_unfinished_first_machine_learning_sync_stops_offline_memories() {
     let mut server = Server::new();
     let home = TestHome::new();
