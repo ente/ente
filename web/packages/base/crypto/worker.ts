@@ -28,7 +28,6 @@ export class CryptoWorker {
     chunkHashInit = libsodium.chunkHashInit;
     chunkHashUpdate = libsodium.chunkHashUpdate;
     chunkHashFinal = libsodium.chunkHashFinal;
-    boxSeal = libsodium.boxSeal;
     deriveKey = libsodium.deriveKey;
     deriveInteractiveKey = libsodium.deriveInteractiveKey;
 }

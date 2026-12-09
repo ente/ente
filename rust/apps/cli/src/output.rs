@@ -164,6 +164,23 @@ impl FileView {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PendingView {
+    #[serde(flatten)]
+    file: FileView,
+    uploaded_at: Option<String>,
+}
+
+impl PendingView {
+    pub fn new(file: FileView, uploaded_at_micros: Option<i64>) -> Result<Self> {
+        Ok(Self {
+            file,
+            uploaded_at: uploaded_at_micros.map(timestamp).transpose()?,
+        })
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PersonView {
     pub id: String,
     pub name: String,
@@ -236,6 +253,41 @@ impl SimilarFileView {
             photo_time: photo_date(photo_time)?,
             size_bytes: file.size,
             favorite,
+        })
+    }
+}
+
+#[derive(Serialize)]
+pub struct MemoryView {
+    title: String,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    files: Vec<MemoryFileView>,
+}
+
+impl MemoryView {
+    pub fn new(title: String, kind: &'static str, files: Vec<MemoryFileView>) -> Self {
+        Self { title, kind, files }
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryFileView {
+    id: String,
+    name: String,
+    created_at: String,
+    #[serde(skip)]
+    photo_time: String,
+}
+
+impl MemoryFileView {
+    pub fn new(file: &File, photo_time: i64) -> Result<Self> {
+        Ok(Self {
+            id: file.id.to_string(),
+            name: file.name.clone(),
+            created_at: timestamp(file.created_at_micros)?,
+            photo_time: photo_date(photo_time)?,
         })
     }
 }
@@ -489,6 +541,35 @@ pub fn files(
     )
 }
 
+pub fn pending(
+    uploads: impl Iterator<Item = Result<PendingView>>,
+    album: &str,
+    args: &ListArgs,
+    as_json: bool,
+) -> Result<()> {
+    list(
+        uploads,
+        args,
+        as_json,
+        ["ID", "NAME", "TYPE", "UPLOADED", "SIZE", "ALBUMS"],
+        &format!("No uploads waiting for approval in {album:?}."),
+        |upload| {
+            [
+                upload.file.id,
+                escape_controls(&upload.file.name),
+                type_label(upload.file.kind).to_owned(),
+                upload.uploaded_at.unwrap_or_default(),
+                upload
+                    .file
+                    .size_bytes
+                    .map(|bytes| bytes.to_string())
+                    .unwrap_or_default(),
+                upload.file.album_ids.join(","),
+            ]
+        },
+    )
+}
+
 pub fn duplicates(groups: &[&DuplicateGroupView], args: &ListArgs, as_json: bool) -> Result<()> {
     let limit = args.limit().map_or(usize::MAX, |n| n as usize);
     let shown = &groups[..groups.len().min(limit)];
@@ -612,6 +693,48 @@ pub fn similar(groups: &[SimilarGroupView], args: &ListArgs, as_json: bool) -> R
         stdout.flush()?;
     }
     if groups.len() > limit {
+        eprintln!("Showing first {limit} results; use --limit N or --all to see more.");
+    }
+    Ok(())
+}
+
+pub fn memories(memories: &[MemoryView], args: &ListArgs, as_json: bool) -> Result<()> {
+    let limit = args.limit().map_or(usize::MAX, |n| n as usize);
+    let shown = &memories[..memories.len().min(limit)];
+    if as_json {
+        json(&shown)?;
+    } else {
+        let mut stdout = std::io::stdout().lock();
+        if shown.is_empty() {
+            writeln!(stdout, "No memories to show today.")?;
+        }
+        for (index, memory) in shown.iter().enumerate() {
+            if index > 0 {
+                writeln!(stdout)?;
+            }
+            let count = memory.files.len();
+            writeln!(
+                stdout,
+                "{} ({count} {})",
+                escape_controls(&memory.title),
+                if count == 1 { "file" } else { "files" }
+            )?;
+            let rows = memory
+                .files
+                .iter()
+                .map(|file| {
+                    [
+                        file.id.clone(),
+                        escape_controls(&file.name),
+                        file.photo_time.clone(),
+                    ]
+                })
+                .collect::<Vec<_>>();
+            write_table(&mut stdout, ["ID", "NAME", "DATE"], &rows)?;
+        }
+        stdout.flush()?;
+    }
+    if memories.len() > limit {
         eprintln!("Showing first {limit} results; use --limit N or --all to see more.");
     }
     Ok(())

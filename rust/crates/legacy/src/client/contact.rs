@@ -1,5 +1,4 @@
-use ente_core::crypto::{self, sealed};
-use ente_core::{Session, b64};
+use ente_core::{Session, pq};
 use serde::{Deserialize, Serialize};
 
 use super::map_recovery_notice_error;
@@ -75,7 +74,7 @@ pub async fn info(session: &Session) -> Result<LegacyInfo> {
         .await?)
 }
 
-pub async fn public_key(session: &Session, email: &str) -> Result<Option<String>> {
+pub async fn public_keys(session: &Session, email: &str) -> Result<Option<LegacyPublicKeys>> {
     let response = session
         .api
         .get("/users/public-key")
@@ -85,23 +84,23 @@ pub async fn public_key(session: &Session, email: &str) -> Result<Option<String>
     if response.status() == 404 {
         return Ok(None);
     }
-    let response = response
-        .error_for_status()?
-        .json::<LegacyPublicKeyResponse>()
-        .await?;
-    Ok(Some(response.public_key))
+    Ok(Some(response.error_for_status()?.json().await?))
 }
 
 pub async fn add_contact(
     session: &Session,
     email: &str,
-    public_key_b64: &str,
+    public_keys: &LegacyPublicKeys,
     recovery_notice_in_days: Option<i32>,
 ) -> Result<()> {
-    let recipient_public_key = b64::decode(public_key_b64)?;
-    let encrypted_key = sealed::seal(
+    let sealed = pq::seal(
         session.recovery_key.as_bytes(),
-        &crypto::PublicKey::try_from_slice(&recipient_public_key)?,
+        &pq::Recipient::new(
+            &public_keys.public_key,
+            public_keys.pq_public_key.as_deref(),
+        )?,
+        pq::RECOVERY_KEY,
+        &pq::aad(session.user_id),
     )?;
 
     let response = session
@@ -109,7 +108,8 @@ pub async fn add_contact(
         .post("/emergency-contacts/add")
         .json(&LegacyAddContactRequest {
             email: email.trim().to_string(),
-            encrypted_key: b64::encode(&encrypted_key),
+            encrypted_key: sealed.classical,
+            pq_encrypted_key: sealed.pq,
             recovery_notice_in_days,
         })
         .send()
@@ -161,17 +161,21 @@ pub async fn update_recovery_notice(
     Ok(())
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-struct LegacyPublicKeyResponse {
-    public_key: String,
+pub struct LegacyPublicKeys {
+    pub public_key: String,
+    pub pq_public_key: Option<String>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct LegacyAddContactRequest {
     email: String,
-    encrypted_key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    encrypted_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pq_encrypted_key: Option<String>,
     recovery_notice_in_days: Option<i32>,
 }
 

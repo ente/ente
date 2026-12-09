@@ -6,6 +6,7 @@ import "package:logging/logging.dart";
 import 'package:photos/core/configuration.dart';
 import "package:photos/emergency/components/recovery_date_selector.dart";
 import "package:photos/emergency/model.dart";
+import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/models/api/collection/user.dart";
 import "package:photos/services/account/user_service.dart";
 import "package:photos/services/authenticated_session.dart";
@@ -51,7 +52,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
   final Set<String> _selectedEmails = <String>{};
   String _email = "";
   bool _emailIsValid = false;
-  final _recipientKeys = <String, String>{};
+  final _recipientKeys = <String, PublicKeys>{};
   int _selectedRecoveryDays = 14;
   late final Logger _logger = Logger("AddContactSheet");
 
@@ -195,7 +196,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
     );
   }
 
-  Future<String?> _recipientKey(String email) async {
+  Future<PublicKeys?> _recipientKey(String email) async {
     final address = email.trim().toLowerCase();
     final existing = _recipientKeys[address];
     if (existing != null) return existing;
@@ -234,7 +235,8 @@ class _AddContactSheetState extends State<AddContactSheet> {
       await legacy.addContact(
         session: authenticatedSession(),
         email: email,
-        publicKey: key,
+        publicKey: key.publicKey,
+        pqPublicKey: key.pqPublicKey,
         recoveryNoticeInDays: recoveryNoticeInDays,
       );
       return true;

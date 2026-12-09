@@ -33,6 +33,7 @@ const { ensureAuthenticatedSession, openCollectionKey, decryptMetadataJSON } =
     }));
 vi.mock("../src/services/authenticated-session", () => ({
     ensureAuthenticatedSession,
+    ensureAuthenticatedSessionWithPqKey: ensureAuthenticatedSession,
 }));
 vi.mock("ente-locker-wasm", () => ({
     openCollectionKey,
@@ -106,7 +107,7 @@ beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock);
     replaceLockerCache({ collections: new Map(), files: new Map() });
     vi.mocked(db.loadLockerSnapshotFromDB).mockResolvedValue(snapshot());
-    ensureAuthenticatedSession.mockResolvedValue("session");
+    ensureAuthenticatedSession.mockResolvedValue({ acceptsPq: false });
     openCollectionKey.mockResolvedValue("collection-key");
     decryptMetadataJSON.mockImplementation(
         (value: { encryptedData: string }) =>
@@ -255,10 +256,12 @@ test("empty mobile fields are normalized and unknown fields are excluded", async
 });
 
 test("partial decryption failure excludes only the failed collection and its cache records", async () => {
-    openCollectionKey.mockImplementation((_session, _owner, key) => {
-        if (key === "key-2") throw new Error("Bad key");
-        return "collection-key";
-    });
+    openCollectionKey.mockImplementation(
+        (_session, stored: { encryptedKey: string }) => {
+            if (stored.encryptedKey === "key-2") throw new Error("Bad key");
+            return "collection-key";
+        },
+    );
     const result = await loadPersistedLockerState();
     expect(result.collections.map((entry) => entry.id)).toEqual([1]);
     expect([...getLockerCacheSnapshot().collections.keys()]).toEqual([1]);

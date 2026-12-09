@@ -11,17 +11,261 @@ mod tensor;
 pub use golden_test::tooling as golden_tooling;
 pub(crate) use onnx::{set_kleidiai_enabled, set_webgpu_enabled};
 
+use backend::ProviderPlan;
 pub(crate) use backend::{
-    AccelerationValidation, BackendSession, DefaultBackend, DefaultSession, ExecutionMode,
-    GpuOptions, InferenceBackend, PreflightCheck, ProviderPlan, ProviderUsage, SessionBuildRequest,
-    SessionRunError, SessionRunResult,
+    AccelerationValidation, BackendSession, ExecutionMode, GpuOptions, InferenceBackend,
+    PreflightCheck, ProviderUsage, SessionBuildRequest, SessionRunError, SessionRunResult,
 };
+use canary::CrashCanaryConfig;
 pub(crate) use tensor::{
     BorrowedFloatTensor, FloatTensorData, NamedInput, NamedInputData, PreparedF32Input,
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EngineKind {
+    Onnx,
+    #[cfg(test)]
+    Fake,
+}
+
+impl EngineKind {
+    pub(crate) fn for_model_path(_model_path: &str) -> Self {
+        Self::Onnx
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn is_supported_model_file(file_name: &str) -> bool {
+    file_name.ends_with(".onnx")
+}
+
 #[derive(Debug)]
-pub(crate) struct InferenceSession<B: InferenceBackend = DefaultBackend> {
+pub(crate) enum ActiveSession<'a> {
+    Onnx(&'a mut onnx::OrtSession),
+    #[cfg(test)]
+    Fake(&'a mut tests::FakeSession),
+}
+
+#[derive(Debug)]
+pub(crate) enum EngineSession {
+    Onnx(onnx::OrtSession),
+    #[cfg(test)]
+    Fake(tests::FakeSession),
+}
+
+macro_rules! impl_backend_session_enum {
+    ($($ty:tt)*) => {
+        impl $($ty)* {
+            fn run_f32(
+                &mut self,
+                input: &PreparedF32Input,
+                input_shape: &[i64],
+            ) -> SessionRunResult<(Vec<i64>, Vec<f32>)> {
+                match self {
+                    Self::Onnx(session) => session.run_f32(input, input_shape),
+                    #[cfg(test)]
+                    Self::Fake(session) => session.run_f32(input, input_shape),
+                }
+            }
+
+            fn with_prepared_float_output<T>(
+                &mut self,
+                input: &PreparedF32Input,
+                input_shape: &[i64],
+                consume: impl FnOnce(&[i64], BorrowedFloatTensor<'_>) -> MlResult<T>,
+            ) -> SessionRunResult<T> {
+                match self {
+                    Self::Onnx(session) => {
+                        session.with_prepared_float_output(input, input_shape, consume)
+                    }
+                    #[cfg(test)]
+                    Self::Fake(session) => {
+                        session.with_prepared_float_output(input, input_shape, consume)
+                    }
+                }
+            }
+
+            fn run_i32_f32(
+                &mut self,
+                input: &[i32],
+                input_shape: &[i64],
+            ) -> SessionRunResult<(Vec<i64>, Vec<f32>)> {
+                match self {
+                    Self::Onnx(session) => session.run_i32_f32(input, input_shape),
+                    #[cfg(test)]
+                    Self::Fake(session) => session.run_i32_f32(input, input_shape),
+                }
+            }
+
+            fn run_named_f32(
+                &mut self,
+                inputs: &[NamedInput<'_>],
+            ) -> SessionRunResult<(Vec<i64>, Vec<f32>)> {
+                match self {
+                    Self::Onnx(session) => session.run_named_f32(inputs),
+                    #[cfg(test)]
+                    Self::Fake(session) => session.run_named_f32(inputs),
+                }
+            }
+
+            fn run_golden(
+                &mut self,
+                input_shape: &[i64],
+                input: &golden_test::PreparedGoldenInput,
+            ) -> SessionRunResult<Vec<f32>> {
+                match self {
+                    Self::Onnx(session) => session.run_golden(input_shape, input),
+                    #[cfg(test)]
+                    Self::Fake(session) => session.run_golden(input_shape, input),
+                }
+            }
+
+            fn static_input_shape(&self, file_name: &str) -> Result<Vec<i64>, String> {
+                match self {
+                    Self::Onnx(session) => session.static_input_shape(file_name),
+                    #[cfg(test)]
+                    Self::Fake(session) => session.static_input_shape(file_name),
+                }
+            }
+        }
+    };
+}
+
+impl_backend_session_enum!(BackendSession for ActiveSession<'_>);
+impl_backend_session_enum!(BackendSession for EngineSession);
+
+#[derive(Debug)]
+pub(crate) struct InferenceSession(SessionInner);
+
+#[derive(Debug)]
+enum SessionInner {
+    Onnx(SessionRunner<onnx::OrtBackend>),
+    #[cfg(test)]
+    Fake(SessionRunner<tests::FakeBackend>),
+}
+
+impl InferenceSession {
+    pub(crate) fn new(model_path: &str, model_namespace: &str, mode: ExecutionMode) -> Self {
+        Self::for_engine(
+            EngineKind::for_model_path(model_path),
+            model_path,
+            model_namespace,
+            mode,
+        )
+    }
+
+    pub(crate) fn for_engine(
+        engine: EngineKind,
+        model_path: &str,
+        model_namespace: &str,
+        mode: ExecutionMode,
+    ) -> Self {
+        let inner = match engine {
+            EngineKind::Onnx => {
+                SessionInner::Onnx(SessionRunner::new(model_path, model_namespace, mode))
+            }
+            #[cfg(test)]
+            EngineKind::Fake => {
+                SessionInner::Fake(SessionRunner::new(model_path, model_namespace, mode))
+            }
+        };
+        Self(inner)
+    }
+
+    pub(crate) fn with_unvalidated_acceleration(self) -> Self {
+        Self(match self.0 {
+            SessionInner::Onnx(runner) => {
+                SessionInner::Onnx(runner.with_unvalidated_acceleration())
+            }
+            #[cfg(test)]
+            SessionInner::Fake(runner) => {
+                SessionInner::Fake(runner.with_unvalidated_acceleration())
+            }
+        })
+    }
+
+    pub(crate) fn with_gpu_options(self, options: GpuOptions) -> Self {
+        Self(match self.0 {
+            SessionInner::Onnx(runner) => SessionInner::Onnx(runner.with_gpu_options(options)),
+            #[cfg(test)]
+            SessionInner::Fake(runner) => SessionInner::Fake(runner.with_gpu_options(options)),
+        })
+    }
+
+    pub(crate) fn model_path(&self) -> &str {
+        match &self.0 {
+            SessionInner::Onnx(runner) => runner.model_path(),
+            #[cfg(test)]
+            SessionInner::Fake(runner) => runner.model_path(),
+        }
+    }
+
+    pub(crate) fn unload(&mut self) {
+        match &mut self.0 {
+            SessionInner::Onnx(runner) => runner.unload(),
+            #[cfg(test)]
+            SessionInner::Fake(runner) => runner.unload(),
+        }
+    }
+
+    pub(crate) fn load(&mut self) -> MlResult<()> {
+        match &mut self.0 {
+            SessionInner::Onnx(runner) => runner.load(),
+            #[cfg(test)]
+            SessionInner::Fake(runner) => runner.load(),
+        }
+    }
+
+    pub(crate) fn run<T>(
+        &mut self,
+        mut operation: impl FnMut(&mut ActiveSession<'_>) -> SessionRunResult<T>,
+    ) -> MlResult<(T, ProviderUsage)> {
+        match &mut self.0 {
+            SessionInner::Onnx(runner) => {
+                runner.run(|session| operation(&mut ActiveSession::Onnx(session)))
+            }
+            #[cfg(test)]
+            SessionInner::Fake(runner) => {
+                runner.run(|session| operation(&mut ActiveSession::Fake(session)))
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn engine(&self) -> EngineKind {
+        match &self.0 {
+            SessionInner::Onnx(_) => EngineKind::Onnx,
+            SessionInner::Fake(_) => EngineKind::Fake,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_loaded(&self) -> bool {
+        match &self.0 {
+            SessionInner::Onnx(runner) => runner.is_loaded(),
+            SessionInner::Fake(runner) => runner.is_loaded(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_load_state(&self) -> bool {
+        match &self.0 {
+            SessionInner::Onnx(runner) => runner.has_load_state(),
+            SessionInner::Fake(runner) => runner.has_load_state(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn initialize_load_state(&mut self) {
+        match &mut self.0 {
+            SessionInner::Onnx(runner) => runner.initialize_load_state(),
+            SessionInner::Fake(runner) => runner.initialize_load_state(),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct SessionRunner<B: InferenceBackend> {
     model_path: String,
     model_namespace: String,
     mode: ExecutionMode,
@@ -30,12 +274,12 @@ pub(crate) struct InferenceSession<B: InferenceBackend = DefaultBackend> {
     provider_plan: Option<ProviderPlan<B::Provider>>,
     session: Option<(B::Session, B::Provider)>,
     first_run_canary: Option<canary::ArmedCanary>,
-    deferred_first_run_canary: bool,
+    deferred_first_run_canary: Option<CrashCanaryConfig>,
     _backend: PhantomData<fn() -> B>,
 }
 
-impl<B: InferenceBackend> InferenceSession<B> {
-    pub(crate) fn new(model_path: &str, model_namespace: &str, mode: ExecutionMode) -> Self {
+impl<B: InferenceBackend> SessionRunner<B> {
+    fn new(model_path: &str, model_namespace: &str, mode: ExecutionMode) -> Self {
         Self {
             model_path: model_path.to_string(),
             model_namespace: model_namespace.to_string(),
@@ -45,52 +289,52 @@ impl<B: InferenceBackend> InferenceSession<B> {
             provider_plan: None,
             session: None,
             first_run_canary: None,
-            deferred_first_run_canary: false,
+            deferred_first_run_canary: None,
             _backend: PhantomData,
         }
     }
 
     // Only for models whose output is not indexed and so cannot
     // silently poison stored data.
-    pub(crate) fn with_unvalidated_acceleration(mut self) -> Self {
+    fn with_unvalidated_acceleration(mut self) -> Self {
         self.validation = AccelerationValidation::Unvalidated;
         self
     }
 
-    pub(crate) fn with_gpu_options(mut self, options: GpuOptions) -> Self {
+    fn with_gpu_options(mut self, options: GpuOptions) -> Self {
         self.gpu_options = Some(options);
         self
     }
 
-    pub(crate) fn model_path(&self) -> &str {
+    fn model_path(&self) -> &str {
         &self.model_path
     }
 
-    pub(crate) fn unload(&mut self) {
+    fn unload(&mut self) {
         self.provider_plan = None;
         self.session = None;
-        self.deferred_first_run_canary = false;
+        self.deferred_first_run_canary = None;
         self.leave_first_run_canary_armed();
     }
 
-    pub(crate) fn load(&mut self) -> MlResult<()> {
+    fn load(&mut self) -> MlResult<()> {
         self.ensure_loaded()?;
         self.defer_first_run_canary();
         Ok(())
     }
 
     #[cfg(test)]
-    pub(crate) fn is_loaded(&self) -> bool {
+    fn is_loaded(&self) -> bool {
         self.session.is_some()
     }
 
     #[cfg(test)]
-    pub(crate) fn has_load_state(&self) -> bool {
+    fn has_load_state(&self) -> bool {
         self.provider_plan.is_some() || self.session.is_some() || self.first_run_canary.is_some()
     }
 
     #[cfg(test)]
-    pub(crate) fn initialize_load_state(&mut self) {
+    fn initialize_load_state(&mut self) {
         self.provider_plan = Some(ProviderPlan::new::<B>(
             self.mode,
             &self.model_path,
@@ -98,7 +342,7 @@ impl<B: InferenceBackend> InferenceSession<B> {
         ));
     }
 
-    pub(crate) fn run<T>(
+    fn run<T>(
         &mut self,
         mut operation: impl FnMut(&mut B::Session) -> SessionRunResult<T>,
     ) -> MlResult<(T, ProviderUsage)> {
@@ -162,27 +406,23 @@ impl<B: InferenceBackend> InferenceSession<B> {
 
     fn defer_first_run_canary(&mut self) {
         if let Some(canary) = self.first_run_canary.take() {
-            canary.defer();
-            self.deferred_first_run_canary = true;
+            self.deferred_first_run_canary = Some(canary.defer());
         }
     }
 
     fn arm_deferred_first_run_canary(&mut self) -> SessionRunResult<()> {
-        if self.deferred_first_run_canary {
+        if let Some(config) = self.deferred_first_run_canary {
             self.first_run_canary = Some(
-                canary::arm_canary(
-                    &self.model_path,
-                    &self.model_namespace,
-                    B::CRASH_CANARY_LABEL,
-                )
-                .map_err(|error| {
-                    SessionRunError::retryable(B::backend_error(format!(
-                        "failed to arm {} crash canary: {error}",
-                        B::CRASH_CANARY_LABEL
-                    )))
-                })?,
+                canary::arm_canary(&self.model_path, &self.model_namespace, config).map_err(
+                    |error| {
+                        SessionRunError::retryable(B::backend_error(format!(
+                            "failed to arm {} crash canary: {error}",
+                            config.label
+                        )))
+                    },
+                )?,
             );
-            self.deferred_first_run_canary = false;
+            self.deferred_first_run_canary = None;
         }
         Ok(())
     }
@@ -208,7 +448,7 @@ impl<B: InferenceBackend> InferenceSession<B> {
         }
 
         self.session = None;
-        self.deferred_first_run_canary = false;
+        self.deferred_first_run_canary = None;
         log::warn!(
             "execution provider failed, retrying model with the next provider fallback: {error}"
         );
@@ -231,15 +471,15 @@ fn build_next_session<B: InferenceBackend>(
     let result = backend::run_provider_plan(plan, |execution_provider| {
         // Keep the canary armed across preflight and golden self-testing so
         // native crashes or soft validation failures count toward quarantine.
-        let canary = if B::uses_crash_canary(execution_provider) {
+        let canary = if let Some(config) = B::crash_canary(execution_provider) {
             // Fail closed: without a durable failure record, a crash during the
             // attempt would go unnoticed and the crash loop protection would be lost.
-            match canary::arm_canary(model_path, model_namespace, B::CRASH_CANARY_LABEL) {
+            match canary::arm_canary(model_path, model_namespace, config) {
                 Ok(canary) => Some(canary),
                 Err(error) => {
                     let error = B::backend_error(format!(
                         "failed to arm {} crash canary: {error}",
-                        B::CRASH_CANARY_LABEL
+                        config.label
                     ));
                     record_provider_attempt_failure::<B>(
                         execution_provider,
@@ -358,13 +598,29 @@ fn build_next_session<B: InferenceBackend>(
     )))
 }
 
-pub(crate) fn build_cpu_session(model_path: &str) -> MlResult<DefaultSession> {
-    let mut plan = ProviderPlan::new::<DefaultBackend>(
+pub(crate) fn build_cpu_session(model_path: &str) -> MlResult<EngineSession> {
+    build_cpu_session_for_engine(EngineKind::for_model_path(model_path), model_path)
+}
+
+fn build_cpu_session_for_engine(engine: EngineKind, model_path: &str) -> MlResult<EngineSession> {
+    match engine {
+        EngineKind::Onnx => {
+            build_backend_cpu_session::<onnx::OrtBackend>(model_path).map(EngineSession::Onnx)
+        }
+        #[cfg(test)]
+        EngineKind::Fake => {
+            build_backend_cpu_session::<tests::FakeBackend>(model_path).map(EngineSession::Fake)
+        }
+    }
+}
+
+fn build_backend_cpu_session<B: InferenceBackend>(model_path: &str) -> MlResult<B::Session> {
+    let mut plan = ProviderPlan::new::<B>(
         ExecutionMode::CpuOnly,
         model_path,
         AccelerationValidation::GoldenRequired,
     );
-    build_next_session::<DefaultBackend>(
+    build_next_session::<B>(
         model_path,
         &mut plan,
         "golden-tooling",
@@ -376,14 +632,7 @@ pub(crate) fn build_cpu_session(model_path: &str) -> MlResult<DefaultSession> {
 
 // Missing goldens fail closed, usually indicating they were not regenerated
 // after an update.
-#[cfg(any(
-    target_os = "android",
-    target_os = "ios",
-    target_os = "linux",
-    target_os = "macos",
-    target_os = "windows"
-))]
-pub(crate) fn accelerated_provider_allowed(
+pub(super) fn accelerated_provider_allowed(
     model_path: &str,
     provider_label: &str,
     validation: AccelerationValidation,
@@ -515,16 +764,25 @@ mod tests {
     use crate::error::{MlError, MlResult};
 
     use super::{
-        AccelerationValidation, BackendSession, BorrowedFloatTensor, DefaultBackend, ExecutionMode,
-        InferenceBackend, InferenceSession, NamedInput, PreflightCheck, PreparedF32Input,
-        ProviderUsage, SessionBuildRequest, SessionRunError, SessionRunResult, canary, golden_test,
-        onnx::ExecutionProvider, provider_attempt_failure_message,
+        AccelerationValidation, BackendSession, BorrowedFloatTensor, CrashCanaryConfig, EngineKind,
+        EngineSession, ExecutionMode, InferenceBackend, InferenceSession, NamedInput,
+        PreflightCheck, PreparedF32Input, ProviderPlan, ProviderUsage, SessionBuildRequest,
+        SessionRunError, SessionRunResult, SessionRunner, build_cpu_session_for_engine, canary,
+        golden_test,
+        onnx::{ExecutionProvider, OrtBackend},
+        provider_attempt_failure_message,
+    };
+
+    const FAKE_CANARY: CrashCanaryConfig = CrashCanaryConfig {
+        file_prefix: ".ente-fake-canary-v1.",
+        label: "FakeGpu",
+        check_legacy_subdirs: false,
     };
 
     #[test]
     fn unvalidated_acceleration_does_not_enable_ocr_gpu_options() {
-        let indexing: InferenceSession =
-            InferenceSession::new("model.onnx", "indexing", ExecutionMode::PlatformDefault);
+        let indexing: SessionRunner<OrtBackend> =
+            SessionRunner::new("model.onnx", "indexing", ExecutionMode::PlatformDefault);
         assert!(indexing.gpu_options.is_none());
         assert_eq!(
             indexing.validation,
@@ -544,11 +802,15 @@ mod tests {
         temp.path().join("scanner").join("model.onnx")
     }
 
+    fn webgpu_canary_config() -> CrashCanaryConfig {
+        OrtBackend::crash_canary(ExecutionProvider::WebGpu).expect("WebGPU uses a crash canary")
+    }
+
     fn first_run_canary(temp: &tempfile::TempDir) -> canary::ArmedCanary {
         canary::arm_canary(
             &model_in(temp).to_string_lossy(),
             "scanner",
-            DefaultBackend::CRASH_CANARY_LABEL,
+            webgpu_canary_config(),
         )
         .unwrap()
     }
@@ -560,8 +822,8 @@ mod tests {
     #[test]
     fn successful_first_run_disarms_the_canary() {
         let temp = tempfile::tempdir().unwrap();
-        let mut session: InferenceSession =
-            InferenceSession::new("model.onnx", "scanner", ExecutionMode::CpuOnly);
+        let mut session: SessionRunner<OrtBackend> =
+            SessionRunner::new("model.onnx", "scanner", ExecutionMode::CpuOnly);
         session.first_run_canary = Some(first_run_canary(&temp));
 
         session.disarm_first_run_canary();
@@ -572,8 +834,8 @@ mod tests {
     #[test]
     fn retryable_first_run_failure_leaves_the_canary_armed() {
         let temp = tempfile::tempdir().unwrap();
-        let mut session: InferenceSession =
-            InferenceSession::new("model.onnx", "scanner", ExecutionMode::CpuOnly);
+        let mut session: SessionRunner<OrtBackend> =
+            SessionRunner::new("model.onnx", "scanner", ExecutionMode::CpuOnly);
         session.first_run_canary = Some(first_run_canary(&temp));
 
         session.leave_first_run_canary_armed();
@@ -585,7 +847,7 @@ mod tests {
     fn unused_preloaded_session_does_not_leave_a_crash_canary() {
         let temp = tempfile::tempdir().unwrap();
         let model = model_in(&temp);
-        let mut session: InferenceSession = InferenceSession::new(
+        let mut session: SessionRunner<OrtBackend> = SessionRunner::new(
             model.to_str().unwrap(),
             "scanner",
             ExecutionMode::GpuPreferred,
@@ -595,7 +857,10 @@ mod tests {
         session.defer_first_run_canary();
         session.defer_first_run_canary();
 
-        assert!(session.deferred_first_run_canary);
+        assert_eq!(
+            session.deferred_first_run_canary,
+            Some(webgpu_canary_config())
+        );
         assert!(!has_canary(&temp));
         drop(session);
         assert!(!has_canary(&temp));
@@ -605,7 +870,7 @@ mod tests {
     fn preloaded_session_rearms_canary_only_for_first_inference() {
         let temp = tempfile::tempdir().unwrap();
         let model = model_in(&temp);
-        let mut session: InferenceSession = InferenceSession::new(
+        let mut session: SessionRunner<OrtBackend> = SessionRunner::new(
             model.to_str().unwrap(),
             "scanner",
             ExecutionMode::GpuPreferred,
@@ -616,7 +881,7 @@ mod tests {
         session.arm_deferred_first_run_canary().unwrap();
 
         assert!(has_canary(&temp));
-        assert!(!session.deferred_first_run_canary);
+        assert!(session.deferred_first_run_canary.is_none());
         session.disarm_first_run_canary();
         session.arm_deferred_first_run_canary().unwrap();
         assert!(!has_canary(&temp));
@@ -627,7 +892,7 @@ mod tests {
         for previous_failures in 1..=2 {
             let temp = tempfile::tempdir().unwrap();
             let model = model_in(&temp);
-            let mut session: InferenceSession = InferenceSession::new(
+            let mut session: SessionRunner<OrtBackend> = SessionRunner::new(
                 model.to_str().unwrap(),
                 "scanner",
                 ExecutionMode::GpuPreferred,
@@ -666,12 +931,12 @@ mod tests {
         let parent = temp.path().join("not-a-directory");
         std::fs::write(&parent, []).unwrap();
         let model = parent.join("scanner").join("model.onnx");
-        let mut session: InferenceSession = InferenceSession::new(
+        let mut session: SessionRunner<OrtBackend> = SessionRunner::new(
             model.to_str().unwrap(),
             "scanner",
             ExecutionMode::GpuPreferred,
         );
-        session.deferred_first_run_canary = true;
+        session.deferred_first_run_canary = Some(webgpu_canary_config());
 
         for _ in 0..2 {
             let error = session.arm_deferred_first_run_canary().unwrap_err();
@@ -681,7 +946,7 @@ mod tests {
                     .to_string()
                     .contains("failed to arm WebGPU crash canary")
             );
-            assert!(session.deferred_first_run_canary);
+            assert!(session.deferred_first_run_canary.is_some());
         }
     }
 
@@ -689,7 +954,7 @@ mod tests {
     fn unloading_preloaded_session_clears_deferred_canary() {
         let temp = tempfile::tempdir().unwrap();
         let model = model_in(&temp);
-        let mut session: InferenceSession = InferenceSession::new(
+        let mut session: SessionRunner<OrtBackend> = SessionRunner::new(
             model.to_str().unwrap(),
             "ocr-detection-fixed-v1",
             ExecutionMode::GpuPreferred,
@@ -702,14 +967,14 @@ mod tests {
         session.arm_deferred_first_run_canary().unwrap();
 
         assert!(!session.has_load_state());
-        assert!(!session.deferred_first_run_canary);
+        assert!(session.deferred_first_run_canary.is_none());
         assert!(!has_canary(&temp));
     }
 
     #[test]
     fn unload_preserves_model_identity_and_armed_canary() {
         let temp = tempfile::tempdir().unwrap();
-        let mut session: InferenceSession = InferenceSession::new(
+        let mut session: SessionRunner<OrtBackend> = SessionRunner::new(
             "/models/document.onnx",
             "document-segmentation",
             ExecutionMode::CpuOnly,
@@ -729,7 +994,7 @@ mod tests {
     #[test]
     fn reports_accelerated_provider_attempt_failures_with_model_context() {
         let error = super::MlError::Ort("provider registration failed".to_string());
-        let message = provider_attempt_failure_message::<DefaultBackend>(
+        let message = provider_attempt_failure_message::<OrtBackend>(
             ExecutionProvider::CoreMl,
             "/models/face.onnx",
             "session construction",
@@ -748,7 +1013,7 @@ mod tests {
         let error = super::MlError::Ort("session construction failed".to_string());
 
         assert!(
-            provider_attempt_failure_message::<DefaultBackend>(
+            provider_attempt_failure_message::<OrtBackend>(
                 ExecutionProvider::Cpu,
                 "/models/face.onnx",
                 "session construction",
@@ -759,7 +1024,7 @@ mod tests {
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    enum FakeProvider {
+    pub(crate) enum FakeProvider {
         CoreMl,
         WebGpu,
         UncanaryPreflight,
@@ -777,6 +1042,7 @@ mod tests {
         finalized_caches: Vec<FakeProvider>,
         invalidated_caches: Vec<FakeProvider>,
         built_providers: Vec<FakeProvider>,
+        golden_checks: Vec<FakeProvider>,
         events: Vec<String>,
     }
 
@@ -793,10 +1059,10 @@ mod tests {
     }
 
     #[derive(Debug)]
-    struct FakeBackend;
+    pub(crate) struct FakeBackend;
 
     #[derive(Debug)]
-    struct FakeSession {
+    pub(crate) struct FakeSession {
         provider: FakeProvider,
     }
 
@@ -874,11 +1140,7 @@ mod tests {
 
         const SESSION_KIND: &'static str = "Fake";
 
-        fn plan_providers(
-            _mode: ExecutionMode,
-            _model_path: &str,
-            _validation: AccelerationValidation,
-        ) -> Vec<Self::Provider> {
+        fn plan_providers(_mode: ExecutionMode) -> Vec<Self::Provider> {
             with_fake_state(|state| state.providers.clone())
         }
 
@@ -898,11 +1160,12 @@ mod tests {
             }
         }
 
-        fn uses_crash_canary(provider: Self::Provider) -> bool {
-            provider == FakeProvider::WebGpu
+        fn crash_canary(provider: Self::Provider) -> Option<CrashCanaryConfig> {
+            (provider == FakeProvider::WebGpu).then_some(FAKE_CANARY)
         }
 
         fn requires_golden_self_test(provider: Self::Provider) -> bool {
+            with_fake_state(|state| state.golden_checks.push(provider));
             matches!(provider, FakeProvider::CoreMl | FakeProvider::WebGpu)
         }
 
@@ -982,11 +1245,9 @@ mod tests {
             ..FakeBackendState::default()
         });
 
-        let mut session = InferenceSession::<FakeBackend>::new(
-            "model.onnx",
-            "test",
-            ExecutionMode::PlatformDefault,
-        );
+        let mut session =
+            SessionRunner::<FakeBackend>::new("model.onnx", "test", ExecutionMode::PlatformDefault)
+                .with_unvalidated_acceleration();
         let input = PreparedF32Input::new(vec![1.0]);
         let ((_, values), usage) = session
             .run(|backend| backend.run_f32(&input, &[1, 1]))
@@ -1024,7 +1285,7 @@ mod tests {
 
         let temp = tempfile::tempdir().unwrap();
         let model = model_in(&temp);
-        let mut session = InferenceSession::<FakeBackend>::new(
+        let mut session = SessionRunner::<FakeBackend>::new(
             model.to_str().unwrap(),
             "test",
             ExecutionMode::PlatformDefault,
@@ -1053,7 +1314,7 @@ mod tests {
 
         let temp = tempfile::tempdir().unwrap();
         let model = model_in(&temp);
-        let mut session = InferenceSession::<FakeBackend>::new(
+        let mut session = SessionRunner::<FakeBackend>::new(
             model.to_str().unwrap(),
             "test",
             ExecutionMode::PlatformDefault,
@@ -1086,7 +1347,7 @@ mod tests {
             ..FakeBackendState::default()
         });
 
-        let mut session = InferenceSession::<FakeBackend>::new(
+        let mut session = SessionRunner::<FakeBackend>::new(
             "mobilefacenet_portable_static_b1.onnx",
             "face-embedding",
             ExecutionMode::PlatformDefault,
@@ -1120,7 +1381,7 @@ mod tests {
             ..FakeBackendState::default()
         });
 
-        let mut session = InferenceSession::<FakeBackend>::new(
+        let mut session = SessionRunner::<FakeBackend>::new(
             "mobilefacenet_portable_static_b1.onnx",
             "face-embedding",
             ExecutionMode::PlatformDefault,
@@ -1168,7 +1429,7 @@ mod tests {
             .join("face-embedding")
             .join("mobilefacenet_portable_static_b1.onnx");
 
-        let mut session = InferenceSession::<FakeBackend>::new(
+        let mut session = SessionRunner::<FakeBackend>::new(
             model.to_str().unwrap(),
             "face-embedding",
             ExecutionMode::PlatformDefault,
@@ -1211,7 +1472,7 @@ mod tests {
             .join("face-embedding")
             .join("mobilefacenet_portable_static_b1.onnx");
 
-        let mut session = InferenceSession::<FakeBackend>::new(
+        let mut session = SessionRunner::<FakeBackend>::new(
             model.to_str().unwrap(),
             "face-embedding",
             ExecutionMode::PlatformDefault,
@@ -1238,7 +1499,7 @@ mod tests {
             ..FakeBackendState::default()
         });
 
-        let mut session = InferenceSession::<FakeBackend>::new(
+        let mut session = SessionRunner::<FakeBackend>::new(
             model.to_str().unwrap(),
             "test",
             ExecutionMode::PlatformDefault,
@@ -1259,7 +1520,7 @@ mod tests {
             ..FakeBackendState::default()
         });
 
-        let mut session = InferenceSession::<FakeBackend>::new(
+        let mut session = SessionRunner::<FakeBackend>::new(
             model.to_str().unwrap(),
             "test",
             ExecutionMode::PlatformDefault,
@@ -1282,12 +1543,9 @@ mod tests {
             ..FakeBackendState::default()
         });
 
-        let mut session = InferenceSession::<FakeBackend>::new(
-            "model.onnx",
-            "test",
-            ExecutionMode::PlatformDefault,
-        )
-        .with_unvalidated_acceleration();
+        let mut session =
+            SessionRunner::<FakeBackend>::new("model.onnx", "test", ExecutionMode::PlatformDefault)
+                .with_unvalidated_acceleration();
         let input = PreparedF32Input::new(vec![1.0]);
         let ((_, values), _) = session
             .run(|backend| backend.run_f32(&input, &[1, 1]))
@@ -1320,12 +1578,9 @@ mod tests {
             ..FakeBackendState::default()
         });
 
-        let mut session = InferenceSession::<FakeBackend>::new(
-            &model_str,
-            "test",
-            ExecutionMode::PlatformDefault,
-        )
-        .with_unvalidated_acceleration();
+        let mut session =
+            SessionRunner::<FakeBackend>::new(&model_str, "test", ExecutionMode::PlatformDefault)
+                .with_unvalidated_acceleration();
         let error = session.load().unwrap_err();
         assert!(matches!(error, MlError::CorruptModel(path) if path == model_str));
         with_fake_state(|state| {
@@ -1350,12 +1605,9 @@ mod tests {
             ..FakeBackendState::default()
         });
 
-        let mut session = InferenceSession::<FakeBackend>::new(
-            &model_str,
-            "test",
-            ExecutionMode::PlatformDefault,
-        )
-        .with_unvalidated_acceleration();
+        let mut session =
+            SessionRunner::<FakeBackend>::new(&model_str, "test", ExecutionMode::PlatformDefault)
+                .with_unvalidated_acceleration();
         let error = session.load().unwrap_err();
         assert!(matches!(error, MlError::CorruptModel(path) if path == model_str));
         with_fake_state(|state| {
@@ -1382,12 +1634,9 @@ mod tests {
             ..FakeBackendState::default()
         });
 
-        let mut session = InferenceSession::<FakeBackend>::new(
-            &model_str,
-            "test",
-            ExecutionMode::PlatformDefault,
-        )
-        .with_unvalidated_acceleration();
+        let mut session =
+            SessionRunner::<FakeBackend>::new(&model_str, "test", ExecutionMode::PlatformDefault)
+                .with_unvalidated_acceleration();
         let error = session.load().unwrap_err();
         assert!(matches!(
             error,
@@ -1400,15 +1649,20 @@ mod tests {
 
     #[test]
     fn fake_backend_golden_self_test_failure_reports_neutral_runtime_error() {
+        let entry = golden_test::lookup("mobilefacenet_portable_static_b1.onnx").unwrap();
         reset_fake_state(FakeBackendState {
             providers: vec![FakeProvider::CoreMl],
             build_results: vec![(FakeProvider::CoreMl, Ok(()))],
+            golden_outputs: vec![
+                Ok(vec![0.0; entry.output_len]),
+                Ok(vec![0.0; entry.output_len]),
+            ],
             ..FakeBackendState::default()
         });
 
-        let mut session = InferenceSession::<FakeBackend>::new(
-            "unknown-model.onnx",
-            "test",
+        let mut session = SessionRunner::<FakeBackend>::new(
+            "mobilefacenet_portable_static_b1.onnx",
+            "face-embedding",
             ExecutionMode::PlatformDefault,
         );
         let error = session.load().unwrap_err();
@@ -1416,7 +1670,174 @@ mod tests {
             error,
             MlError::Runtime(ref message)
                 if message.contains("failed to create Fake session")
-                    && message.contains("golden self-test entry missing for 'unknown-model.onnx'")
+                    && message.contains("golden self-test failed for 'mobilefacenet_portable_static_b1.onnx'")
         ));
+    }
+
+    #[test]
+    fn provider_plan_filters_out_quarantined_provider_using_backends_own_prefix() {
+        let temp = tempfile::tempdir().unwrap();
+        let model = temp
+            .path()
+            .join("face-embedding")
+            .join("mobilefacenet_portable_static_b1.onnx");
+        let model_str = model.to_string_lossy().into_owned();
+
+        reset_fake_state(FakeBackendState {
+            providers: vec![FakeProvider::WebGpu, FakeProvider::Cpu],
+            ..FakeBackendState::default()
+        });
+
+        for _ in 0..3 {
+            drop(canary::arm_canary(&model_str, "face-embedding", webgpu_canary_config()).unwrap());
+        }
+        let mut plan = ProviderPlan::new::<FakeBackend>(
+            ExecutionMode::PlatformDefault,
+            &model_str,
+            AccelerationValidation::GoldenRequired,
+        );
+        let mut selected = Vec::new();
+        super::backend::run_provider_plan(&mut plan, |provider| {
+            selected.push(provider);
+            Err::<(), ()>(())
+        })
+        .unwrap_err();
+        assert_eq!(selected, [FakeProvider::WebGpu, FakeProvider::Cpu]);
+
+        for _ in 0..3 {
+            drop(canary::arm_canary(&model_str, "face-embedding", FAKE_CANARY).unwrap());
+        }
+        let mut plan = ProviderPlan::new::<FakeBackend>(
+            ExecutionMode::PlatformDefault,
+            &model_str,
+            AccelerationValidation::GoldenRequired,
+        );
+        selected.clear();
+        super::backend::run_provider_plan(&mut plan, |provider| {
+            selected.push(provider);
+            Err::<(), ()>(())
+        })
+        .unwrap_err();
+        assert_eq!(selected, [FakeProvider::Cpu]);
+    }
+
+    #[test]
+    fn quarantined_provider_short_circuits_before_golden_check() {
+        let temp = tempfile::tempdir().unwrap();
+        let model = temp
+            .path()
+            .join("face-embedding")
+            .join("unknown-model.onnx");
+        let model_str = model.to_string_lossy().into_owned();
+
+        reset_fake_state(FakeBackendState {
+            providers: vec![FakeProvider::WebGpu, FakeProvider::Cpu],
+            ..FakeBackendState::default()
+        });
+
+        for _ in 0..3 {
+            drop(canary::arm_canary(&model_str, "face-embedding", FAKE_CANARY).unwrap());
+        }
+
+        let mut plan = ProviderPlan::new::<FakeBackend>(
+            ExecutionMode::PlatformDefault,
+            &model_str,
+            AccelerationValidation::GoldenRequired,
+        );
+        let mut selected = Vec::new();
+        super::backend::run_provider_plan(&mut plan, |provider| {
+            selected.push(provider);
+            Err::<(), ()>(())
+        })
+        .unwrap_err();
+
+        assert_eq!(selected, [FakeProvider::Cpu]);
+        with_fake_state(|state| assert_eq!(state.golden_checks, [FakeProvider::Cpu]));
+    }
+
+    #[test]
+    fn provider_plan_filters_out_unvalidated_golden_required_provider() {
+        reset_fake_state(FakeBackendState {
+            providers: vec![FakeProvider::CoreMl, FakeProvider::Cpu],
+            ..FakeBackendState::default()
+        });
+
+        let mut gated = ProviderPlan::new::<FakeBackend>(
+            ExecutionMode::PlatformDefault,
+            "unknown-model.onnx",
+            AccelerationValidation::GoldenRequired,
+        );
+        let mut gated_selected = Vec::new();
+        super::backend::run_provider_plan(&mut gated, |provider| {
+            gated_selected.push(provider);
+            Err::<(), ()>(())
+        })
+        .unwrap_err();
+        assert_eq!(gated_selected, [FakeProvider::Cpu]);
+
+        let mut unvalidated = ProviderPlan::new::<FakeBackend>(
+            ExecutionMode::PlatformDefault,
+            "unknown-model.onnx",
+            AccelerationValidation::Unvalidated,
+        );
+        let mut unvalidated_selected = Vec::new();
+        super::backend::run_provider_plan(&mut unvalidated, |provider| {
+            unvalidated_selected.push(provider);
+            Err::<(), ()>(())
+        })
+        .unwrap_err();
+        assert_eq!(
+            unvalidated_selected,
+            [FakeProvider::CoreMl, FakeProvider::Cpu]
+        );
+    }
+
+    #[test]
+    fn inference_session_dispatches_across_engines_at_runtime() {
+        let onnx = InferenceSession::new("model.onnx", "indexing", ExecutionMode::CpuOnly);
+        assert_eq!(onnx.engine(), EngineKind::Onnx);
+        assert_eq!(onnx.model_path(), "model.onnx");
+        assert!(!onnx.is_loaded());
+
+        reset_fake_state(FakeBackendState {
+            providers: vec![FakeProvider::Cpu],
+            build_results: vec![(FakeProvider::Cpu, Ok(()))],
+            run_results: vec![(FakeProvider::Cpu, Ok(vec![9.0, 10.0]))],
+            ..FakeBackendState::default()
+        });
+
+        let mut fake = InferenceSession::for_engine(
+            EngineKind::Fake,
+            "model.fake",
+            "indexing",
+            ExecutionMode::CpuOnly,
+        )
+        .with_unvalidated_acceleration();
+        assert_eq!(fake.engine(), EngineKind::Fake);
+        assert_eq!(fake.model_path(), "model.fake");
+        fake.initialize_load_state();
+
+        let input = PreparedF32Input::new(vec![1.0]);
+        let ((shape, values), usage) = fake
+            .run(|session| session.run_f32(&input, &[1, 1]))
+            .unwrap();
+        assert_eq!(shape, [1, 2]);
+        assert_eq!(values, [9.0, 10.0]);
+        assert_eq!(usage, ProviderUsage::default());
+        assert!(fake.is_loaded());
+        fake.unload();
+        assert!(!fake.is_loaded());
+
+        reset_fake_state(FakeBackendState {
+            providers: vec![FakeProvider::Cpu],
+            build_results: vec![(FakeProvider::Cpu, Ok(()))],
+            ..FakeBackendState::default()
+        });
+        let cpu_session: EngineSession =
+            build_cpu_session_for_engine(EngineKind::Fake, "model.fake").unwrap();
+        assert_eq!(
+            cpu_session.static_input_shape("model.fake").unwrap(),
+            [1, 4]
+        );
     }
 }

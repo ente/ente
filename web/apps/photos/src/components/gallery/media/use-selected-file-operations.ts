@@ -156,7 +156,7 @@ export const useSelectedFileOperations = ({
                             ownedSelectedFiles,
                         );
                         const publicURL = await createPublicURL(
-                            quickLinkCollection.id,
+                            quickLinkCollection,
                             { enableJoin: false },
                         );
                         const resolvedURL = await resolveQuickLinkURL(

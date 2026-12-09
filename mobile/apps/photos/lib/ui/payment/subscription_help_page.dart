@@ -177,13 +177,6 @@ class SubscriptionHelpPage extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(height: Spacing.sm),
-                          Text(
-                            l10n.subscriptionHelpContactDescription,
-                            style: TextStyles.body.copyWith(
-                              color: colors.textLight,
-                            ),
-                          ),
                           const SizedBox(height: Spacing.xl),
                           ButtonComponent(
                             label: l10n.contactSupport,

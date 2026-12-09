@@ -5,7 +5,7 @@ use ente_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{CollectionFileRef, Error, Result, open_collection_key};
+use crate::{CollectionFileRef, Error, Result, StoredCollectionKey, open_collection_key};
 
 pub struct CollectionPage {
     pub collections: Vec<Collection>,
@@ -22,6 +22,7 @@ pub async fn diff(session: &Session, since: i64) -> Result<CollectionPage> {
             .api
             .get("/collections/v2")
             .query(&[("sinceTime", since)])
+            .query(session.pq_marker())
             .send()
             .await?
             .error_for_code()
@@ -253,8 +254,12 @@ pub async fn trash_diff(session: &Session, since: i64) -> Result<TrashPage> {
 pub struct Collection {
     pub id: i64,
     pub owner: Owner,
-    pub encrypted_key: String,
+    pub encrypted_key: Option<String>,
     pub key_decryption_nonce: Option<String>,
+    pub kek_encrypted_key: Option<String>,
+    pub kek_key_decryption_nonce: Option<String>,
+    pub pq_encrypted_key: Option<String>,
+    pub pq_wrapped_encrypted_key: Option<String>,
     pub encrypted_name: Option<String>,
     pub name_decryption_nonce: Option<String>,
     pub name: Option<String>,
@@ -277,9 +282,16 @@ impl Collection {
     pub fn open_key(&self, session: &Session) -> Result<Key> {
         open_collection_key(
             session,
-            self.owner.id,
-            &self.encrypted_key,
-            self.key_decryption_nonce.as_deref(),
+            StoredCollectionKey {
+                collection_id: self.id,
+                owner_id: self.owner.id,
+                encrypted_key: self.encrypted_key.as_deref(),
+                key_decryption_nonce: self.key_decryption_nonce.as_deref(),
+                kek_encrypted_key: self.kek_encrypted_key.as_deref(),
+                kek_key_decryption_nonce: self.kek_key_decryption_nonce.as_deref(),
+                pq_encrypted_key: self.pq_encrypted_key.as_deref(),
+                pq_wrapped_encrypted_key: self.pq_wrapped_encrypted_key.as_deref(),
+            },
         )
     }
 

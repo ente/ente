@@ -258,8 +258,12 @@ export const toEncryptedCollectionRecord = (
     const record: EncryptedCollectionRecord = {
         id: collection.id,
         ownerID: collection.owner.id,
-        encryptedKey: collection.encryptedKey,
+        encryptedKey: collection.encryptedKey ?? undefined,
         keyDecryptionNonce: collection.keyDecryptionNonce ?? undefined,
+        kekEncryptedKey: collection.kekEncryptedKey ?? undefined,
+        kekKeyDecryptionNonce: collection.kekKeyDecryptionNonce ?? undefined,
+        pqEncryptedKey: collection.pqEncryptedKey ?? undefined,
+        pqWrappedEncryptedKey: collection.pqWrappedEncryptedKey ?? undefined,
         encryptedName: collection.encryptedName ?? undefined,
         nameDecryptionNonce: collection.nameDecryptionNonce ?? undefined,
         type: collection.type,
@@ -385,12 +389,16 @@ export const openCollectionKeyForRecord = (
     session: Session,
     record: EncryptedCollectionRecord,
 ) =>
-    openCollectionKey(
-        session,
-        record.ownerID,
-        record.encryptedKey,
-        record.keyDecryptionNonce,
-    );
+    openCollectionKey(session, {
+        collectionID: record.id,
+        ownerID: record.ownerID,
+        encryptedKey: record.encryptedKey,
+        keyDecryptionNonce: record.keyDecryptionNonce,
+        kekEncryptedKey: record.kekEncryptedKey,
+        kekKeyDecryptionNonce: record.kekKeyDecryptionNonce,
+        pqEncryptedKey: record.pqEncryptedKey,
+        pqWrappedEncryptedKey: record.pqWrappedEncryptedKey,
+    });
 
 const decryptFileKeyForRecordFromCollections = async (
     record: EncryptedFileRecord,

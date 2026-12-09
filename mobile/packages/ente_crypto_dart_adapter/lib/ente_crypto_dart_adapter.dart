@@ -119,17 +119,6 @@ class EnteCryptoDartAdapter implements CryptoApi {
   }
 
   @override
-  Uint8List openSealSync(
-    Uint8List input,
-    Uint8List publicKey,
-    Uint8List secretKey,
-  ) => dart_impl.CryptoUtil.openSealSync(input, publicKey, secretKey);
-
-  @override
-  Uint8List sealSync(Uint8List input, Uint8List publicKey) =>
-      dart_impl.CryptoUtil.sealSync(input, publicKey);
-
-  @override
   Future<DerivedKeyResult> deriveSensitiveKey(
     Uint8List password,
     Uint8List salt,

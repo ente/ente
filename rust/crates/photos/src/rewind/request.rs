@@ -3,29 +3,8 @@ use std::collections::HashSet;
 use super::input::{RewindFile, RewindFileType, RewindLocation, RewindPerson, RewindVisibility};
 use crate::collections::{Collection, Kind as AlbumKind, Visibility};
 use crate::files::{File, Kind as FileKind};
+use crate::memories::{SCREENSHOT_ALBUM_NAME, is_junk_album_name, normalized_email};
 use crate::people::Person;
-
-const SCREENSHOT_NAME: &str = "screenshot";
-const JUNK_ALBUM_NAMES: [&str; 18] = [
-    SCREENSHOT_NAME,
-    "whatsapp",
-    "telegram",
-    "download",
-    "facebook",
-    "instagram",
-    "messenger",
-    "twitter",
-    "reddit",
-    "discord",
-    "signal",
-    "viber",
-    "wechat",
-    "line",
-    "meme",
-    "internet",
-    "saved images",
-    "document",
-];
 
 pub struct RewindAlbums {
     user_id: i64,
@@ -64,11 +43,11 @@ impl RewindAlbums {
                 (&mut roles.archived, archived),
                 (
                     &mut roles.junk,
-                    listed && !archived && JUNK_ALBUM_NAMES.iter().any(|junk| name.contains(junk)),
+                    listed && !archived && is_junk_album_name(&album.name),
                 ),
                 (
                     &mut roles.screenshots,
-                    listed && name.contains(SCREENSHOT_NAME),
+                    listed && name.contains(SCREENSHOT_ALBUM_NAME),
                 ),
                 (
                     &mut roles.shared,
@@ -155,11 +134,6 @@ pub fn rewind_people<'a>(
     (people, me)
 }
 
-fn normalized_email(email: &str) -> Option<String> {
-    let email = email.trim();
-    (!email.is_empty()).then(|| email.to_lowercase())
-}
-
 #[cfg(test)]
 mod tests {
     use ente_core::crypto::{Header, Key};
@@ -216,6 +190,7 @@ mod tests {
             hidden,
             hidden_from_memories,
             email: email.map(str::to_owned),
+            birth_date: None,
             clusters: Vec::new(),
             rejected_face_ids: Vec::new(),
             manually_assigned: Vec::new(),

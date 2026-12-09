@@ -71,7 +71,7 @@ func (h *CollectionHandler) GetV2(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get owned collections"))
 		return
 	}
-	sharedCollections, err := h.Controller.GetSharedWith(userID, sinceTime, app, nil)
+	sharedCollections, err := h.Controller.GetSharedWith(userID, sinceTime, app, nil, auth.AcceptsPQ(c))
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get shared collections"))
 		return
@@ -101,7 +101,7 @@ func (h *CollectionHandler) GetWithLimit(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get owned collections"))
 		return
 	}
-	sharedCollections, err := h.Controller.GetSharedWith(userID, sharedSinceTime, app, &limit)
+	sharedCollections, err := h.Controller.GetSharedWith(userID, sharedSinceTime, app, &limit, auth.AcceptsPQ(c))
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get shared collections"))
 		return

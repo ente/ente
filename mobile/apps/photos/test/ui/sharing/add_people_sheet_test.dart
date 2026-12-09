@@ -8,10 +8,15 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/db/ml/base.dart';
 import 'package:photos/ente_theme_data.dart';
+import 'package:photos/gateways/users/users_gateway.dart';
+import 'package:photos/models/api/collection/user.dart';
+import 'package:photos/models/collection/collection.dart';
 import 'package:photos/service_locator.dart';
 import 'package:photos/services/account/user_service.dart';
+import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/entity_service.dart';
 import 'package:photos/services/machine_learning/face_ml/person/person_service.dart';
+import 'package:photos/ui/actions/collection/collection_sharing_actions.dart';
 import 'package:photos/ui/sharing/add_people_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -68,6 +73,19 @@ void main() {
     } catch (_) {}
     await UserService.instance.init();
     PersonService.init(_FakeEntityService(), _FakeMLDataDB(), preferences);
+  });
+
+  test('a share seals to the keys the sheet looked up', () async {
+    final collections = _RecordingCollectionsService();
+    const PublicKeys keys = (publicKey: 'shown', pqPublicKey: 'shownPq');
+    final result = await CollectionActions(collections).addEmailsToCollections(
+      [librarySharingTestAlbum(1)],
+      {'friend@example.com'},
+      CollectionParticipantRole.viewer,
+      lookedUpKeys: {'friend@example.com': keys},
+    );
+    expect(result.succeeded, isTrue);
+    expect(collections.sharedWith, {'friend@example.com': keys});
   });
 
   testWidgets(
@@ -191,6 +209,20 @@ Future<void> _openSheet(WidgetTester tester, {ThemeData? theme}) async {
   );
   await tester.tap(find.text('Open'));
   await tester.pumpAndSettle();
+}
+
+class _RecordingCollectionsService extends Fake implements CollectionsService {
+  Map<String, PublicKeys>? sharedWith;
+
+  @override
+  Future<List<User>> shareBatch(
+    int collectionID,
+    Map<String, PublicKeys> publicKeys,
+    CollectionParticipantRole role,
+  ) async {
+    sharedWith = publicKeys;
+    return [];
+  }
 }
 
 class _FakeEntityService extends Fake implements EntityService {}

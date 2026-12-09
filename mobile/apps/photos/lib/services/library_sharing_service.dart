@@ -8,6 +8,7 @@ import 'package:photos/core/event_bus.dart';
 import 'package:photos/events/collection_updated_event.dart';
 import 'package:photos/events/user_details_changed_event.dart';
 import 'package:photos/gateways/collections/models/collection_share.dart';
+import 'package:photos/gateways/users/users_gateway.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/library_sharing/library_sharing_recipient.dart';
 import 'package:photos/models/metadata/collection_magic.dart';
@@ -460,7 +461,7 @@ class LibrarySharingService implements LibrarySharingRepository {
     required int ownerUserID,
     required int recipientUserID,
     required String recipientEmail,
-    required String publicKey,
+    required PublicKeys publicKey,
     required Map<int, CollectionParticipantRole> roles,
     required CollectionShareSource source,
   }) async {
@@ -565,9 +566,9 @@ class LibrarySharingService implements LibrarySharingRepository {
     return _store.write(ownerUserID, config);
   }
 
-  Future<String> _requirePublicKey(String email) async {
+  Future<PublicKeys> _requirePublicKey(String email) async {
     final publicKey = await _userService.getPublicKey(email);
-    if (publicKey == null || publicKey.isEmpty) {
+    if (publicKey == null || publicKey.publicKey.isEmpty) {
       throw StateError('No Ente public key found for recipient');
     }
     return publicKey;

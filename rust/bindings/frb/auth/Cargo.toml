@@ -6,7 +6,7 @@ edition.workspace = true
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
-ente-auth = { workspace = true, features = ["import", "watch"] }
+ente-auth = { workspace = true, features = ["icons", "import", "watch"] }
 ente-core.workspace = true
 ente-frb-lib.workspace = true
 flutter_rust_bridge.workspace = true

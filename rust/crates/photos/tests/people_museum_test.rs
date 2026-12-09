@@ -123,6 +123,7 @@ async fn session(endpoint: &str, prefix: &str) -> TestResult<Session> {
         Key::try_from_slice(&account.master_key)?,
         Key::try_from_slice(&account.recovery_key)?,
         SecretKey::try_from_slice(&account.secret_key)?,
+        None,
     )?)
 }
 

@@ -159,7 +159,7 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 		t.Run(string(app)+"/approval_setting", func(t *testing.T) {
 			album, err := collectionRepo.Create(ente.Collection{Owner: ente.CollectionUser{ID: ownerID}, App: string(app), Type: "album", Name: "album", EncryptedKey: "key", KeyDecryptionNonce: "nonce", UpdationTime: 1})
 			require.NoError(t, err)
-			require.NoError(t, collectionRepo.Share(album.ID, ownerID, adminID, "admin-key", ente.ADMIN, 1))
+			require.NoError(t, collectionRepo.Share(album.ID, ownerID, adminID, "admin-key", "", ente.ADMIN, 1))
 			created := linkRequest(t, http.MethodPost, ownerID, album.ID, `"enableCollect":true,"enableComment":false,"requireApproval":true`, http.StatusOK)
 			require.Contains(t, created, `"requireApproval":false`)
 			linkRequest(t, http.MethodPut, adminID, album.ID, `"requireApproval":true`, http.StatusForbidden)
@@ -212,9 +212,9 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 						require.NoError(t, err)
 						id := collection.ID
 						if tc.name != "join" {
-							require.NoError(t, collectionRepo.Share(id, ownerID, memberID, "original-key", ente.VIEWER, 1))
+							require.NoError(t, collectionRepo.Share(id, ownerID, memberID, "original-key", "", ente.VIEWER, 1))
 						}
-						require.NoError(t, collectionRepo.Share(id, ownerID, adminID, "admin-key", ente.ADMIN, 1))
+						require.NoError(t, collectionRepo.Share(id, ownerID, adminID, "admin-key", "", ente.ADMIN, 1))
 						linkToken := fmt.Sprintf("link-%d", id)
 						if tc.link {
 							enableJoin := true
@@ -269,7 +269,7 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 				collection, err := collectionRepo.Create(ente.Collection{Owner: ente.CollectionUser{ID: ownerID}, App: string(targetApp), Type: "album", EncryptedKey: "key", KeyDecryptionNonce: "nonce", Name: "album", UpdationTime: 1})
 				require.NoError(t, err)
 				ids[targetApp] = collection.ID
-				require.NoError(t, collectionRepo.Share(collection.ID, ownerID, memberID, "original-key", ente.VIEWER, 1))
+				require.NoError(t, collectionRepo.Share(collection.ID, ownerID, memberID, "original-key", "", ente.VIEWER, 1))
 			}
 			otherApp := ente.Photos
 			if app == ente.Photos {

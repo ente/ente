@@ -32,17 +32,9 @@ use std::num::NonZeroUsize;
 use super::session_load_error;
 #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
 use super::webgpu;
-#[cfg(any(
-    target_os = "android",
-    target_os = "ios",
-    target_os = "linux",
-    target_os = "macos",
-    target_os = "windows"
-))]
-use crate::inference::accelerated_provider_allowed;
 use crate::{
     error::MlResult,
-    inference::{AccelerationValidation, ExecutionMode, GpuOptions, SessionBuildRequest},
+    inference::{ExecutionMode, GpuOptions, SessionBuildRequest},
 };
 
 // Identifies the successful attempt's preferred provider, not its registered
@@ -175,14 +167,10 @@ pub(super) fn build_session(
     Ok(session)
 }
 
-pub(super) fn plan_providers(
-    mode: ExecutionMode,
-    model_path: &str,
-    validation: AccelerationValidation,
-) -> Vec<ExecutionProvider> {
+pub(super) fn plan_providers(mode: ExecutionMode) -> Vec<ExecutionProvider> {
     match mode {
-        ExecutionMode::PlatformDefault => platform_default_providers(model_path, validation),
-        ExecutionMode::GpuPreferred => platform_default_providers(model_path, validation)
+        ExecutionMode::PlatformDefault => platform_default_providers(),
+        ExecutionMode::GpuPreferred => platform_default_providers()
             .into_iter()
             .filter(|provider| *provider != ExecutionProvider::Xnnpack)
             .collect(),
@@ -191,27 +179,14 @@ pub(super) fn plan_providers(
 }
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-fn platform_default_providers(
-    model_path: &str,
-    validation: AccelerationValidation,
-) -> Vec<ExecutionProvider> {
-    let mut providers = Vec::new();
-    if accelerated_provider_allowed(model_path, "CoreML", validation) {
-        providers.push(ExecutionProvider::CoreMl);
-    }
-    providers.push(ExecutionProvider::Cpu);
-    providers
+fn platform_default_providers() -> Vec<ExecutionProvider> {
+    vec![ExecutionProvider::CoreMl, ExecutionProvider::Cpu]
 }
 
 #[cfg(target_os = "android")]
-fn platform_default_providers(
-    model_path: &str,
-    validation: AccelerationValidation,
-) -> Vec<ExecutionProvider> {
+fn platform_default_providers() -> Vec<ExecutionProvider> {
     let mut providers = Vec::new();
-    if webgpu::attempt_permitted(model_path)
-        && accelerated_provider_allowed(model_path, "WebGPU", validation)
-    {
+    if webgpu::is_enabled() {
         providers.push(ExecutionProvider::WebGpu);
     }
     providers.push(ExecutionProvider::Xnnpack);
@@ -220,14 +195,9 @@ fn platform_default_providers(
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-fn platform_default_providers(
-    model_path: &str,
-    validation: AccelerationValidation,
-) -> Vec<ExecutionProvider> {
+fn platform_default_providers() -> Vec<ExecutionProvider> {
     let mut providers = Vec::new();
-    if webgpu::attempt_permitted(model_path)
-        && accelerated_provider_allowed(model_path, "WebGPU", validation)
-    {
+    if webgpu::is_enabled() {
         providers.push(ExecutionProvider::WebGpu);
     }
     providers.push(ExecutionProvider::Cpu);
@@ -241,10 +211,7 @@ fn platform_default_providers(
     target_os = "macos",
     target_os = "windows"
 )))]
-fn platform_default_providers(
-    _model_path: &str,
-    _validation: AccelerationValidation,
-) -> Vec<ExecutionProvider> {
+fn platform_default_providers() -> Vec<ExecutionProvider> {
     vec![ExecutionProvider::Cpu]
 }
 
@@ -341,18 +308,11 @@ fn xnnpack_attempt() -> ProviderAttempt {
 #[cfg(test)]
 mod tests {
     use super::{ExecutionMode, ExecutionProvider, GpuOptions, plan_providers, provider_attempt};
-    use crate::inference::{
-        AccelerationValidation,
-        backend::{ProviderPlan, run_provider_plan},
-    };
+    use crate::inference::backend::{ProviderPlan, run_provider_plan};
 
     #[test]
     fn gpu_preferred_falls_back_directly_to_cpu() {
-        let mut plan = ProviderPlan::from_providers(plan_providers(
-            ExecutionMode::GpuPreferred,
-            "model.onnx",
-            AccelerationValidation::Unvalidated,
-        ));
+        let mut plan = ProviderPlan::from_providers(plan_providers(ExecutionMode::GpuPreferred));
         let mut attempted = Vec::new();
         let selected = run_provider_plan(&mut plan, |provider| {
             attempted.push(provider);

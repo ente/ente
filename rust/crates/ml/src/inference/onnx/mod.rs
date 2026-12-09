@@ -9,9 +9,9 @@ use ort::{
 use crate::{
     error::{MlError, MlResult},
     inference::{
-        AccelerationValidation, BackendSession, BorrowedFloatTensor, ExecutionMode,
-        InferenceBackend, NamedInput, NamedInputData, PreflightCheck, PreparedF32Input,
-        ProviderUsage, SessionBuildRequest, SessionRunError, SessionRunResult,
+        BackendSession, BorrowedFloatTensor, ExecutionMode, InferenceBackend, NamedInput,
+        NamedInputData, PreflightCheck, PreparedF32Input, ProviderUsage, SessionBuildRequest,
+        SessionRunError, SessionRunResult, canary::CrashCanaryConfig,
         golden_test::PreparedGoldenInput,
     },
 };
@@ -65,14 +65,9 @@ impl InferenceBackend for OrtBackend {
     type CacheHandle = PathBuf;
 
     const SESSION_KIND: &'static str = "ONNX";
-    const CRASH_CANARY_LABEL: &'static str = "WebGPU";
 
-    fn plan_providers(
-        mode: ExecutionMode,
-        model_path: &str,
-        validation: AccelerationValidation,
-    ) -> Vec<Self::Provider> {
-        providers::plan_providers(mode, model_path, validation)
+    fn plan_providers(mode: ExecutionMode) -> Vec<Self::Provider> {
+        providers::plan_providers(mode)
     }
 
     fn provider_label(provider: Self::Provider) -> Option<&'static str> {
@@ -90,8 +85,8 @@ impl InferenceBackend for OrtBackend {
         MlError::Ort(message)
     }
 
-    fn uses_crash_canary(provider: Self::Provider) -> bool {
-        provider == ExecutionProvider::WebGpu
+    fn crash_canary(provider: Self::Provider) -> Option<CrashCanaryConfig> {
+        (provider == ExecutionProvider::WebGpu).then_some(webgpu::WEBGPU_CANARY)
     }
 
     fn requires_golden_self_test(provider: Self::Provider) -> bool {
@@ -371,17 +366,22 @@ fn ensure_finite_f16(data: &[half::f16]) -> SessionRunResult<()> {
 mod tests {
     use crate::{
         error::MlError,
-        inference::{AccelerationValidation, ExecutionMode, InferenceBackend, ProviderUsage},
+        inference::{ExecutionMode, InferenceBackend, ProviderUsage},
     };
 
-    use super::{ExecutionProvider, OrtBackend, ensure_finite_f16, ensure_finite_f32};
+    use super::{
+        ExecutionProvider, OrtBackend, ensure_finite_f16, ensure_finite_f32, webgpu::WEBGPU_CANARY,
+    };
 
     #[test]
     fn provider_capability_and_usage_rules_match_ort_contract() {
-        assert!(!OrtBackend::uses_crash_canary(ExecutionProvider::CoreMl));
-        assert!(OrtBackend::uses_crash_canary(ExecutionProvider::WebGpu));
-        assert!(!OrtBackend::uses_crash_canary(ExecutionProvider::Xnnpack));
-        assert!(!OrtBackend::uses_crash_canary(ExecutionProvider::Cpu));
+        assert_eq!(OrtBackend::crash_canary(ExecutionProvider::CoreMl), None);
+        assert_eq!(
+            OrtBackend::crash_canary(ExecutionProvider::WebGpu),
+            Some(WEBGPU_CANARY)
+        );
+        assert_eq!(OrtBackend::crash_canary(ExecutionProvider::Xnnpack), None);
+        assert_eq!(OrtBackend::crash_canary(ExecutionProvider::Cpu), None);
 
         assert!(OrtBackend::requires_golden_self_test(
             ExecutionProvider::CoreMl
@@ -422,20 +422,15 @@ mod tests {
 
     #[test]
     fn cpu_only_mode_always_plans_only_cpu_provider() {
-        for validation in [
-            AccelerationValidation::GoldenRequired,
-            AccelerationValidation::Unvalidated,
-        ] {
-            assert_eq!(
-                OrtBackend::plan_providers(ExecutionMode::CpuOnly, "model.onnx", validation),
-                vec![ExecutionProvider::Cpu]
-            );
-        }
+        assert_eq!(
+            OrtBackend::plan_providers(ExecutionMode::CpuOnly),
+            vec![ExecutionProvider::Cpu]
+        );
     }
 
     #[test]
     fn backend_error_preserves_ort_variant() {
-        assert_eq!(OrtBackend::CRASH_CANARY_LABEL, "WebGPU");
+        assert_eq!(WEBGPU_CANARY.label, "WebGPU");
         let error = OrtBackend::backend_error("ort failure".to_string());
         assert!(matches!(error, MlError::Ort(ref message) if message == "ort failure"));
     }

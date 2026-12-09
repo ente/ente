@@ -260,7 +260,7 @@ class _LandingPageWidgetState extends State<LandingPageWidget> {
   Future<void> _navigateToSignUpPage() async {
     updateService.hideChangeLog().ignore();
     Widget page;
-    if (Configuration.instance.getEncryptedToken() == null) {
+    if (!Configuration.instance.hasEncryptedToken()) {
       page = const EmailEntryPage();
     } else {
       if (Configuration.instance.getKeyAttributes() == null) {
@@ -285,7 +285,7 @@ class _LandingPageWidgetState extends State<LandingPageWidget> {
   void _navigateToSignInPage() {
     updateService.hideChangeLog().ignore();
     Widget page;
-    if (Configuration.instance.getEncryptedToken() == null) {
+    if (!Configuration.instance.hasEncryptedToken()) {
       page = const LoginPage();
     } else {
       if (Configuration.instance.getKeyAttributes() == null) {

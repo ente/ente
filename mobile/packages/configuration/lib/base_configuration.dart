@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:ente_base/models/database.dart';
@@ -30,6 +31,7 @@ abstract class BaseConfiguration {
   static const tokenKey = "token";
   static const hasSecureTokenKey = "has_secure_token";
   static const encryptedTokenKey = "encrypted_token";
+  static const pqEncryptedTokenKey = "pq_encrypted_token";
   static const userIDKey = "user_id";
   static const endPointKey = "endpoint";
   static const lastTempFolderClearTimeKey = "last_temp_folder_clear_time";
@@ -57,7 +59,9 @@ abstract class BaseConfiguration {
 
   String recoveryKeyToMnemonic(String recoveryKeyHex);
 
-  String verificationId(String publicKey);
+  String verificationId(String publicKey, {String? pqPublicKey});
+
+  FutureOr<String> ownVerificationId();
 
   Future<void> init(List<EnteBaseDatabase> dbs) async {
     _databases = dbs;
@@ -161,12 +165,32 @@ abstract class BaseConfiguration {
     await _preferences.setBool(hasSecureTokenKey, true);
   }
 
-  Future<void> setEncryptedToken(String encryptedToken) async {
-    await _preferences.setString(encryptedTokenKey, encryptedToken);
+  Future<void> setEncryptedToken(
+    String? encryptedToken,
+    String? pqEncryptedToken,
+  ) async {
+    for (final (key, token) in [
+      (encryptedTokenKey, encryptedToken),
+      (pqEncryptedTokenKey, pqEncryptedToken),
+    ]) {
+      if (token == null) {
+        await _preferences.remove(key);
+      } else {
+        await _preferences.setString(key, token);
+      }
+    }
   }
 
   String? getEncryptedToken() {
     return _preferences.getString(encryptedTokenKey);
+  }
+
+  String? getPqEncryptedToken() {
+    return _preferences.getString(pqEncryptedTokenKey);
+  }
+
+  bool hasEncryptedToken() {
+    return getEncryptedToken() != null || getPqEncryptedToken() != null;
   }
 
   String? getEmail() {

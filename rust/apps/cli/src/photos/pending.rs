@@ -4,13 +4,16 @@ use anyhow::{Context, Result, ensure};
 use dialoguer::{Confirm, MultiSelect, console::Term};
 use ente_collections::client::{Review, review_pending_files};
 use ente_core::Session;
-use ente_photos::{collections::Collection, files};
+use ente_photos::{
+    collections::{self, Collection},
+    files,
+};
 use serde_json::json;
 
 use crate::{
     args::{Options, PendingCommand, PendingReviewArgs},
     core_db::SqliteResult,
-    output::{self, FileView, MAX_CANDIDATES, escape_controls, select},
+    output::{self, FileView, MAX_CANDIDATES, PendingView, escape_controls, select},
 };
 
 use super::{photo_time, replica::Replica};
@@ -41,10 +44,10 @@ pub async fn run(
 ) -> Result<()> {
     let (review, args) = match command {
         PendingCommand::List { album, list } => {
-            let album = find_album(replica, &album)?;
+            let album = find_album(replica, &album, session.user_id)?;
             let (uploads, unreadable) = load(session, &album).await?;
             let views = uploads.into_iter().map(|upload| Ok(upload.view));
-            output::files(views, &list, options.json)?;
+            output::pending(views, &album.name, &list, options.json)?;
             ensure!(unreadable.is_empty(), "pending uploads are incomplete");
             return Ok(());
         }
@@ -58,7 +61,7 @@ pub async fn run(
         dry_run,
         yes,
     } = args;
-    let album = find_album(replica, &album)?;
+    let album = find_album(replica, &album, session.user_id)?;
     let (uploads, unreadable) = load(session, &album).await?;
 
     let mut selected = Vec::new();
@@ -66,7 +69,7 @@ pub async fn run(
     for id in files {
         ensure!(
             uploads.iter().any(|upload| upload.id == id) || unreadable.contains(&id),
-            "no pending upload matches {id}; run photos pending list again"
+            "no pending upload matches {id}; run photos album pending list again"
         );
         if seen.insert(id) {
             selected.push(id);
@@ -137,10 +140,10 @@ pub async fn run(
 struct Upload {
     id: i64,
     label: String,
-    view: FileView,
+    view: PendingView,
 }
 
-fn find_album(replica: &Replica<'_>, selector: &str) -> Result<Collection> {
+fn find_album(replica: &Replica<'_>, selector: &str, user_id: i64) -> Result<Collection> {
     let entry = replica.collections(Some(selector), Some((MAX_CANDIDATES + 1) as i64), |rows| {
         select(
             rows.collect::<SqliteResult<Vec<_>>>()?,
@@ -150,7 +153,15 @@ fn find_album(replica: &Replica<'_>, selector: &str) -> Result<Collection> {
             |a| (a.id, a.name.as_deref().unwrap_or("unavailable").to_owned()),
         )
     })?;
-    entry.value.with_context(|| format!("album {}", entry.id))
+    let album = entry.value.with_context(|| format!("album {}", entry.id))?;
+    ensure!(
+        replica
+            .album_record(album.id)?
+            .is_some_and(|record| collections::can_moderate(&record.remote, user_id)),
+        "only the owner and admins of {:?} can review its uploads",
+        album.name
+    );
+    Ok(album)
 }
 
 async fn load(session: &Session, album: &Collection) -> Result<(Vec<Upload>, Vec<i64>)> {
@@ -159,6 +170,7 @@ async fn load(session: &Session, album: &Collection) -> Result<(Vec<Upload>, Vec
     let mut uploads = Vec::with_capacity(pending.files.len());
     for upload in pending.files {
         let id = upload.remote.id;
+        let uploaded_at = upload.remote.collection_added_at();
         let view = files::interpret(
             &upload.remote,
             &upload.key,
@@ -169,7 +181,8 @@ async fn load(session: &Session, album: &Collection) -> Result<(Vec<Upload>, Vec
         .and_then(|file| {
             let photo_time = photo_time(&file);
             let label = format!("{id}  {}", escape_controls(&file.name));
-            Ok((label, FileView::new(file, &[album.id], photo_time)?))
+            let view = FileView::new(file, &[album.id], photo_time)?;
+            Ok((label, PendingView::new(view, uploaded_at)?))
         });
         match view {
             Ok((label, view)) => uploads.push(Upload { id, label, view }),

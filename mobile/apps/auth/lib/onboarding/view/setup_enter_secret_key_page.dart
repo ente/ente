@@ -125,9 +125,11 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
         _customIconID = widget.code!.issuer;
       }
     }
-    _iconSrc = widget.code?.display.iconSrc == "simpleIcon"
-        ? IconType.simpleIcon
-        : IconType.customIcon;
+    _iconSrc = switch (widget.code?.display.iconSrc) {
+      "simpleIcon" => IconType.simpleIcon,
+      CodeDisplay.websiteIconSrc => IconType.websiteIcon,
+      _ => IconType.customIcon,
+    };
 
     _algorithm = widget.code == null ? Algorithm.sha1 : widget.code!.algorithm;
     _type = widget.code == null ? Type.totp : widget.code!.type;
@@ -191,7 +193,12 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
                           onTap: navigateToCustomIconPage,
                           child: Padding(
                             padding: const EdgeInsets.all(Spacing.sm),
-                            child: CustomIconWidget(iconData: _customIconID),
+                            child: CustomIconWidget(
+                              iconData: _customIconID,
+                              iconSrc: _iconSrc == IconType.websiteIcon
+                                  ? CodeDisplay.websiteIconSrc
+                                  : null,
+                            ),
                           ),
                         ),
                       ),
@@ -577,14 +584,17 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       if (widget.code != null) {
         if (widget.code!.display.iconID != _customIconID.toLowerCase()) {
           display.iconID = _customIconID.toLowerCase();
-        } else if (widget.code!.issuer != issuer) {
+        } else if (_iconSrc != IconType.websiteIcon &&
+            widget.code!.issuer != issuer) {
           display.iconID = issuer.toLowerCase();
         }
       }
 
-      display.iconSrc = _iconSrc == IconType.simpleIcon
-          ? 'simpleIcon'
-          : 'customIcon';
+      display.iconSrc = switch (_iconSrc) {
+        IconType.simpleIcon => 'simpleIcon',
+        IconType.websiteIcon => CodeDisplay.websiteIconSrc,
+        IconType.customIcon => 'customIcon',
+      };
 
       final Code newCode = widget.code == null
           ? Code.fromAccountAndSecret(

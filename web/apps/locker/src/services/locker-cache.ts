@@ -9,8 +9,12 @@ export interface LockerCollectionPayload {
 export interface EncryptedCollectionRecord {
     id: number;
     ownerID: number;
-    encryptedKey: string;
+    encryptedKey?: string;
     keyDecryptionNonce: string | undefined;
+    kekEncryptedKey?: string;
+    kekKeyDecryptionNonce?: string;
+    pqEncryptedKey?: string;
+    pqWrappedEncryptedKey?: string;
     encryptedName: string | undefined;
     nameDecryptionNonce: string | undefined;
     payloadEncryptedData?: string;

@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 
 class CodeDisplay {
+  static const websiteIconSrc = 'website';
+
   final bool pinned;
   final bool trashed;
   final int lastUsedAt;

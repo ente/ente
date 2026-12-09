@@ -443,11 +443,6 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: DuplicateCommand,
     },
-    #[command(about = "Review uploads waiting for approval in an album")]
-    Pending {
-        #[command(subcommand)]
-        command: PendingCommand,
-    },
     #[command(about = "Manage albums")]
     Album {
         #[command(subcommand)]
@@ -525,6 +520,9 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: MlCommand,
     },
+    #[command(about = "See today's memories, as the Ente Photos app picks them")]
+    #[command(after_long_help = MEMORIES_HELP)]
+    Memories(ListArgs),
     #[command(about = "Summarize a year of your photos, as Ente Rewind does")]
     #[command(after_long_help = REWIND_HELP)]
     Rewind(RewindArgs),
@@ -679,6 +677,11 @@ pub enum AlbumCommand {
         #[arg(help = "Album ID or exact name")]
         album: String,
     },
+    #[command(about = "Review uploads waiting for approval in an album")]
+    Pending {
+        #[command(subcommand)]
+        command: PendingCommand,
+    },
 }
 
 const FILE_HELP: &str = "Refreshes file metadata first; --offline reads previously synced data.
@@ -770,19 +773,19 @@ pub enum DuplicateCommand {
 const PENDING_HELP: &str = "Reviews the files that guests added through a public link with Require approval on, as Review uploads in the Ente Photos app does.
 Only the album's owner and admins can review; in other albums the list is empty.
 Reads the current uploads from the server each time; requires network access. The album is an ID or exact name.
-List shows the newest upload first. Approved files join the album for everyone. Rejected files stay out of it.
+List shows the newest upload first. Approved files join the album for everyone. Rejected files stay out of it and move to the album owner's trash.
 Pass file IDs or --all, or omit both to select with space and enter.
 Without --dry-run, approve and reject ask for confirmation; --yes approves it and --no-input only disables prompts.
 An upload that cannot be decrypted is reported on stderr with its ID and makes list exit with an error; review it by ID.
 List JSON: an array with the fields of file list; albumIds contains the album being reviewed.
 Approve and reject JSON: dryRun, action (approve or reject), albumId and fileIds. All IDs are strings.
-With --dry-run, fileIds are the selected uploads; otherwise they were reviewed. The selection goes to stderr.
+fileIds are the selected uploads. The selection goes to stderr.
 
 Examples:
-  ente photos pending list Holidays
-  ente photos pending approve Holidays
-  ente photos pending approve Holidays 1580559962386999 --dry-run
-  ente photos pending reject Holidays 1580559962386999 --yes --no-input --json";
+  ente photos album pending list Holidays
+  ente photos album pending approve Holidays
+  ente photos album pending approve Holidays 1580559962386999 --dry-run
+  ente photos album pending reject Holidays 1580559962386999 --yes --no-input --json";
 
 #[derive(Subcommand)]
 pub enum PendingCommand {
@@ -1014,6 +1017,24 @@ Each file has id, name, createdAt (strings); sizeBytes (integer, null when unkno
 Examples:
   ente photos similar list
   ente photos similar list --threshold 0.02 --sort date";
+
+const MEMORIES_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
+Lists today's memories, as the Ente Photos app picks them for the top of its home screen: On this day, people, trips, themes and earlier years.
+Covers your files and the files others share with you, leaving out hidden and archived files.
+The app remembers which memories it showed you and moves on; the CLI does not, so its picks change once a day instead.
+Runs on the same day pick the same memories unless your library changes.
+A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone; set TZ to use another zone.
+People and theme memories use the machine learning results the Ente apps saved for your own files; the CLI does not analyze files itself.
+When machine learning is off for your account, those memories are left out, and the people and machine learning data synced to this device are removed.
+Trips use the location data that `place list` downloads on first use to tell homes, countries and cities apart.
+Data that could not be read or downloaded makes the list incomplete; later runs try again.
+With --json, returns an array of memories. Fields: title, type (strings); files (array).
+type is onThisDay, people, trip, theme, time or yearsAgo.
+Each file has id, name, createdAt (strings).
+
+Examples:
+  ente photos memories
+  ente photos memories --json";
 
 const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
 Reports the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your own files.
@@ -1461,7 +1482,8 @@ With --json, returns {\"recoveryKey\":\"...\"}."
     },
     #[command(
         about = "Print your 24-word verification ID",
-        after_long_help = "Prints the words derived from this account's public key, without network access.
+        after_long_help = "Prints the words derived from this account's public keys.
+With --offline, uses the keys already saved on this device.
 People you share with see the same words for you in the Ente apps.
 With --json, returns {\"verificationId\":\"...\"}."
     )]

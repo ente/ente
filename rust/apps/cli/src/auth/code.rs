@@ -65,7 +65,7 @@ impl Failures {
 pub async fn run(command: CodeCommand, selected: Option<&str>, options: &Options) -> Result<()> {
     let found = {
         let (account, home) = home::open_account(selected, !options.offline)?;
-        let session = api::session(&account, App::Auth)?;
+        let session = api::session(&account, App::Auth, !options.offline).await?;
         let mut db = db::open(&home.path, &account.db_key, !options.offline)?;
         if !options.offline {
             replica::refresh(&mut db, &session).await?;
