@@ -458,6 +458,18 @@ impl AccountsClient {
         .await?)
     }
 
+    pub async fn set_source(&self, source: &str) -> Result<()> {
+        let body = serde_json::json!({ "source": source });
+        self.api
+            .put("/users/source")
+            .json(&body)
+            .send()
+            .await?
+            .error_for_code()
+            .await?;
+        Ok(())
+    }
+
     pub async fn verify_totp(&self, session_id: &str, code: &str) -> Result<AuthResponse> {
         let request = VerifyTotpRequest {
             session_id: session_id.to_string(),
@@ -656,6 +668,29 @@ mod tests {
                 .await;
             assert_eq!(client.client_package(), "io.ente.photos");
             assert_eq!(client.email().await.unwrap(), "user@example.org");
+            request.assert_async().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn set_source_sends_the_answer_once() {
+        for (status, is_saved) in [(200, true), (400, false), (429, false), (503, false)] {
+            let mut server = Server::new_async().await;
+            let request = server
+                .mock("PUT", "/users/source")
+                .match_header("x-auth-token", "tok")
+                .match_body(mockito::Matcher::Json(
+                    serde_json::json!({"source": "A podcast"}),
+                ))
+                .with_status(status)
+                .expect(1)
+                .create_async()
+                .await;
+            let saved = make_client(server.url())
+                .with_auth_token("tok".into())
+                .set_source("A podcast")
+                .await;
+            assert_eq!(saved.is_ok(), is_saved, "status {status}");
             request.assert_async().await;
         }
     }

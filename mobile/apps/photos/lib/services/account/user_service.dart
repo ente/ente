@@ -46,6 +46,7 @@ class UserService {
   static const keyHasEnabledTwoFactor = "has_enabled_two_factor";
   static const keyUserDetails = "user_details";
   static const kReferralSource = "referral_source";
+  static const kShouldAskReferralSource = "should_ask_referral_source";
   static const kIsEmailMFAEnabled = "is_email_mfa_enabled";
   static const _publicKeyBatchSize = 10;
 
@@ -481,6 +482,27 @@ class UserService {
 
   String _getRefSource() {
     return _preferences.getString(kReferralSource) ?? "";
+  }
+
+  bool get shouldAskReferralSource =>
+      _preferences.getBool(kShouldAskReferralSource) ?? false;
+
+  Future<void> setShouldAskReferralSource(bool shouldAsk) async {
+    await _preferences.setBool(kShouldAskReferralSource, shouldAsk);
+  }
+
+  Future<void> sendReferralSource(String source) async {
+    final token = _config.getToken();
+    if (token == null) {
+      return;
+    }
+    try {
+      await _withAccountsClient(
+        (client) => client.setSource(token: token, source: source),
+      );
+    } catch (e, s) {
+      _logger.warning("Failed to send referral source", e, s);
+    }
   }
 
   Future<void> changeEmail(
@@ -1123,6 +1145,11 @@ class UserService {
         KeyAttributes.fromMap(responseData["keyAttributes"]),
       );
     }
+    await setShouldAskReferralSource(
+      isSignUp &&
+          _getRefSource().isEmpty &&
+          !await installSourceService.hasInstallSource(),
+    );
     unawaited(installSourceService.autoAttributeSource(isSignUp: isSignUp));
 
     // Initialize shared feed cutoff at login; feed path keeps the same fallback.

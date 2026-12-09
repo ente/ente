@@ -307,6 +307,14 @@ impl AccountsClient {
             .map_err(Into::into)
     }
 
+    pub async fn set_source(&self, token: String, source: String) -> Result<(), AccountsError> {
+        self.0
+            .with_auth_token(token)
+            .set_source(&source)
+            .await
+            .map_err(Into::into)
+    }
+
     pub async fn get_two_factor_recovery(
         &self,
         two_factor_type: TwoFactorType,
