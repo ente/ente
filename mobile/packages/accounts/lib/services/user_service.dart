@@ -18,6 +18,7 @@ import 'package:ente_base/models/accounts.dart';
 import 'package:ente_base/models/key_attributes.dart';
 import 'package:ente_configuration/base_configuration.dart';
 import 'package:ente_events/event_bus.dart';
+import 'package:ente_events/models/signed_in_event.dart';
 import 'package:ente_events/models/user_details_changed_event.dart';
 import 'package:ente_network/network.dart';
 import 'package:ente_strings/ente_strings.dart';
@@ -536,6 +537,7 @@ class UserService {
     await _config.setKeyAttributes(
       KeyAttributes.fromMap(keyAttributes.toMap()),
     );
+    Bus.instance.fire(SignedInEvent());
   }
 
   Future<SrpAttributes> getSrpAttributes(String email) {
@@ -565,6 +567,7 @@ class UserService {
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);
     await _config.setToken(result.token);
+    Bus.instance.fire(SignedInEvent());
     return result.loginKey;
   }
 
@@ -680,6 +683,7 @@ class UserService {
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);
     await _config.setToken(result.token);
+    Bus.instance.fire(SignedInEvent());
   }
 
   Future<String> passkeyManagementUrl() => _withAccountsClient(

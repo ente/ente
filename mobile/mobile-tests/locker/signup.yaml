@@ -1,0 +1,28 @@
+appId: io.ente.locker
+---
+- launchApp:
+    clearState: true
+- tapOn: Create an Ente account
+- tapOn: "(?s).*Enter your email address.*"
+- inputText: ${'locker-' + Date.now() + ENTE_TEST_EMAIL_SUFFIX}
+- tapOn: "(?s).*Enter your password.*"
+- inputText: FirstLockerTest739
+- scrollUntilVisible:
+    element: "(?s).*Re-enter password.*"
+- tapOn: "(?s).*Re-enter password.*"
+- inputText: FirstLockerTest739
+- tapOn:
+    width: 56
+    height: 56
+    label: Submit the signup form
+- assertVisible: "(?s).*We have sent a code to.*"
+- inputText: ${ENTE_TEST_EMAIL_CODE}
+- extendedWaitUntil:
+    visible: Save key
+    timeout: 60000
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Save to Locker
+    timeout: 30000
+- tapOn: Search your documents
+- assertVisible: "(?s)^Documents(\n.*)?$"

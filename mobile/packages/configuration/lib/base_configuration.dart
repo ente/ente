@@ -8,7 +8,6 @@ import 'package:ente_configuration/constants.dart';
 import 'package:ente_crypto_api/ente_crypto_api.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_events/models/endpoint_updated_event.dart';
-import 'package:ente_events/models/signed_in_event.dart';
 import 'package:ente_events/models/signed_out_event.dart';
 import 'package:ente_logging/logging.dart';
 import 'package:flutter/services.dart';
@@ -154,7 +153,6 @@ abstract class BaseConfiguration {
     await _preferences.remove(tokenKey);
     _cachedToken = token;
     _isTokenUnavailable = false;
-    Bus.instance.fire(SignedInEvent());
   }
 
   Future<void> _storeTokenSecurely(String token) async {
