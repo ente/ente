@@ -78,6 +78,7 @@ void main() {
       requestedPaths.add(req.uri.path);
       if (req.uri.path == '/v1/zed.dev' ||
           req.uri.path == '/v1/github.com' ||
+          req.uri.path == '/v1/nocatalog.dev' ||
           (req.uri.path == '/v1/flaky.example' && !failFlaky)) {
         req.response.statusCode = 200;
         req.response.headers.contentType = ContentType('image', 'png');
@@ -260,7 +261,7 @@ void main() {
           Builder(
             builder: (context) => IconUtils.instance.getIcon(
               context,
-              'zed.dev',
+              'nocatalog.dev',
               iconSrc: IconSource.website.value,
             ),
           ),
@@ -272,6 +273,7 @@ void main() {
       );
       expect(find.byType(RemoteIconImage), findsOneWidget);
       expect(find.byType(Image), findsOneWidget);
+      expect(requestedPaths, contains('/v1/nocatalog.dev'));
     },
     skip: rustTestSkipReason != null,
   );
