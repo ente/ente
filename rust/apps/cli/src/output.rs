@@ -238,6 +238,7 @@ pub struct SimilarFileView {
     id: String,
     name: String,
     created_at: String,
+    date_time: Option<String>,
     #[serde(skip)]
     photo_time: String,
     size_bytes: Option<u64>,
@@ -250,6 +251,7 @@ impl SimilarFileView {
             id: file.id.to_string(),
             name: file.name.clone(),
             created_at: timestamp(file.created_at_micros)?,
+            date_time: file.date_time.clone(),
             photo_time: photo_date(photo_time)?,
             size_bytes: file.size,
             favorite,
@@ -277,6 +279,7 @@ pub struct MemoryFileView {
     id: String,
     name: String,
     created_at: String,
+    date_time: Option<String>,
     #[serde(skip)]
     photo_time: String,
 }
@@ -287,6 +290,7 @@ impl MemoryFileView {
             id: file.id.to_string(),
             name: file.name.clone(),
             created_at: timestamp(file.created_at_micros)?,
+            date_time: file.date_time.clone(),
             photo_time: photo_date(photo_time)?,
         })
     }
