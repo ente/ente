@@ -36,12 +36,12 @@ void main() {
         });
   });
 
-  test("windows are Dec 11-12 and Dec 24-26 for internal users only", () {
+  test("windows are Dec 9-11 and Dec 24-26 for internal users only", () {
     for (final (day, window) in [
-      (10, null),
+      (8, null),
+      (9, "preview"),
       (11, "preview"),
-      (12, "preview"),
-      (13, null),
+      (12, null),
       (23, null),
       (24, "holiday"),
       (26, "holiday"),
@@ -58,15 +58,15 @@ void main() {
   });
 
   test("switches once per window and restores the previous icon", () async {
-    await openApp(DateTime(2026, 12, 11));
+    await openApp(DateTime(2026, 12, 9));
     expect(launcherIcon, "IconChristmas");
 
     launcherIcon = "IconGreen";
-    await openApp(DateTime(2026, 12, 12));
+    await openApp(DateTime(2026, 12, 11));
     expect(launcherIcon, "IconGreen");
 
     launcherIcon = "IconChristmas";
-    await openApp(DateTime(2026, 12, 13));
+    await openApp(DateTime(2026, 12, 12));
     expect(launcherIcon, "IconDark");
 
     await openApp(DateTime(2026, 12, 24));

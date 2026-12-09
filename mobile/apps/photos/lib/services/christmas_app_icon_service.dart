@@ -71,7 +71,7 @@ String? christmasIconWindow(DateTime now, {required bool internalUser}) {
     return null;
   }
   return switch (now.day) {
-    11 || 12 => "preview",
+    9 || 10 || 11 => "preview",
     24 || 25 || 26 => "holiday",
     _ => null,
   };
