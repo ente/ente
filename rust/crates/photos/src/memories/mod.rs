@@ -8,6 +8,7 @@ mod output;
 mod people;
 mod photo;
 mod places;
+mod request;
 mod rng;
 mod selector;
 mod signals;
@@ -34,6 +35,7 @@ pub use output::{
     PeopleActivity, PeopleMemory, PeopleMemoryType, SmartMemories, Special, SpecialFormat,
     ThenAndNow, TimeMemory, TripMemory, TripName,
 };
+pub use request::{MemoryAlbums, MemoryPeople, memory_people};
 pub use store::compute_smart_memories_from_store;
 pub use video_end_card::select_memory_video_end_card_photos;
 pub use video_opening::{MemoryVideoOpeningPlan, plan_memory_video_opening};
@@ -49,6 +51,8 @@ use specials::Specials;
 use trips::TripHistory;
 
 use crate::ml_store::Result;
+
+pub(crate) use request::{SCREENSHOT_ALBUM_NAME, is_junk_album_name, normalized_email};
 
 const UPDATE_FREQUENCY_DAYS: i64 = 3;
 const SPECIALS_SEED: u64 = 0x5EC1_A15E_ED5E_EDED;

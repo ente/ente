@@ -1208,6 +1208,8 @@ mod files;
 
 mod duplicates;
 
+mod memories;
+
 mod ml_export;
 
 #[cfg(feature = "museum")]

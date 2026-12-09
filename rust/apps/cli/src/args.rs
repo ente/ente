@@ -520,6 +520,9 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: MlCommand,
     },
+    #[command(about = "See today's memories, as the Ente Photos app picks them")]
+    #[command(after_long_help = MEMORIES_HELP)]
+    Memories(ListArgs),
     #[command(about = "Summarize a year of your photos, as Ente Rewind does")]
     #[command(after_long_help = REWIND_HELP)]
     Rewind(RewindArgs),
@@ -1014,6 +1017,24 @@ Each file has id, name, createdAt (strings); sizeBytes (integer, null when unkno
 Examples:
   ente photos similar list
   ente photos similar list --threshold 0.02 --sort date";
+
+const MEMORIES_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
+Lists today's memories, as the Ente Photos app picks them for the top of its home screen: On this day, people, trips, themes and earlier years.
+Covers your files and the files others share with you, leaving out hidden and archived files.
+The app remembers which memories it showed you and moves on; the CLI does not, so its picks change once a day instead.
+Runs on the same day pick the same memories unless your library changes.
+A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone; set TZ to use another zone.
+People and theme memories use the machine learning results the Ente apps saved for your own files; the CLI does not analyze files itself.
+When machine learning is off for your account, those memories are left out, and the people and machine learning data synced to this device are removed.
+Trips use the location data that `place list` downloads on first use to tell homes, countries and cities apart.
+Data that could not be read or downloaded makes the list incomplete; later runs try again.
+With --json, returns an array of memories. Fields: title, type (strings); files (array).
+type is onThisDay, people, trip, theme, time or yearsAgo.
+Each file has id, name, createdAt (strings).
+
+Examples:
+  ente photos memories
+  ente photos memories --json";
 
 const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
 Reports the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your own files.
