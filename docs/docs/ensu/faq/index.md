@@ -115,9 +115,11 @@ Ensu can describe an attached photo, but it cannot look up a person online or pe
 
 ### Can I talk to Ensu instead of typing? {#voice-input}
 
-Yes, on iOS and Android. Tap the microphone in the chat composer and speak your prompt. Ensu transcribes it locally on your device, so your voice input is not sent to Ente or any external transcription service.
+Yes, on iOS, Android, and desktop. Tap or click the microphone in the chat composer and speak your prompt. Ensu transcribes it locally on your device, so your voice input is not sent to Ente or any external transcription service.
 
-This voice input feature is not available on the web and desktop version.
+Voice input is not available on the web version.
+
+On Mac, voice input requires macOS 13.3 or later.
 
 ### Can Ensu use my notes? {#local-notes}
 
