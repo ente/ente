@@ -6,7 +6,6 @@ declare global {
         photobookSaveLabels: string[];
         photobookSaveTransitions: { label: string; time: number }[];
         photobookSpinnerAppearances: number;
-        photobookFocusEvents: string[];
         photobookSaveTest: {
             heldTitles: string[];
             startedTitles: string[];
@@ -135,11 +134,6 @@ test("save status waits for the latest draft and never confirms a failed write",
         window.photobookSaveLabels = [];
         window.photobookSaveTransitions = [];
         window.photobookSpinnerAppearances = 0;
-        window.photobookFocusEvents = [];
-        for (const event of ["focus", "blur"])
-            window.addEventListener(event, () =>
-                window.photobookFocusEvents.push(event),
-            );
         new MutationObserver(() => {
             const label = document.querySelector(
                 'header [role="status"] > span[aria-hidden="false"] > span:last-child',
@@ -182,18 +176,13 @@ test("save status waits for the latest draft and never confirms a failed write",
     await photo.click();
     await interiorSpread.click({ position: { x: 2, y: 2 } });
     await caption.click();
-    const session = await page.context().newCDPSession(page);
-    await session.send("Emulation.setFocusEmulationEnabled", {
-        enabled: false,
-    });
-    const otherTab = await page.context().newPage();
-    await otherTab.bringToFront();
-    await page.bringToFront();
-    await otherTab.close();
-    await expect
-        .poll(() => page.evaluate(() => window.photobookFocusEvents))
-        .toEqual(expect.arrayContaining(["blur", "focus"]));
-    await session.detach();
+    const captionInput = interior.locator("input");
+    await expect(captionInput).toBeFocused();
+    await title.focus();
+    await expect(title).toBeFocused();
+    await expect(caption).toBeVisible();
+    await caption.click();
+    await expect(captionInput).toBeFocused();
     await photo.click();
     await page.waitForTimeout(1200);
     await expect(
@@ -253,8 +242,8 @@ test("save status waits for the latest draft and never confirms a failed write",
     expect(saved.time - saving.time).toBeGreaterThanOrEqual(950);
     await interiorSpread.click({ position: { x: 2, y: 2 } });
     await caption.click();
-    await interior.locator("input").fill("Edited caption");
-    await interior.locator("input").press("Enter");
+    await captionInput.fill("Edited caption");
+    await title.focus();
     await expect(label).toHaveText("Saving…");
     await expect(label).toHaveText("Saved in this browser");
     await page.reload();
