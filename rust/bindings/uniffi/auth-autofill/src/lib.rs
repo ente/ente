@@ -62,15 +62,6 @@ impl AutoFillCodes {
         self.0.logged_in
     }
 
-    pub fn entries(&self) -> Vec<AutoFillEntry> {
-        self.0
-            .snapshot
-            .entries
-            .iter()
-            .map(AutoFillEntry::from)
-            .collect()
-    }
-
     pub fn partition(&self, query: String, site: Option<String>) -> AutoFillPartition {
         let (suggested, others) =
             autofill::filter_entries(&self.0.snapshot.entries, &query, site.as_deref());
@@ -107,10 +98,8 @@ pub struct LockPolicyInfo {
 #[derive(uniffi::Record)]
 pub struct LockAttemptInfo {
     pub logout: bool,
-    pub cooldown_ms: i64,
     pub remaining_ms: i64,
     pub can_attempt: bool,
-    pub failed_attempts: i64,
     pub next_state_json: Option<String>,
     pub clamped_state_json: Option<String>,
 }
@@ -157,10 +146,8 @@ pub fn check_lock_attempts(
         .map_err(|_| AutoFillError::InvalidLock)?;
     Ok(LockAttemptInfo {
         logout: checked.status.logout,
-        cooldown_ms: checked.status.cooldown_ms,
         remaining_ms: checked.status.remaining_ms,
         can_attempt: checked.status.reservation.is_some(),
-        failed_attempts: checked.attempt.failed_attempts,
         next_state_json,
         clamped_state_json,
     })

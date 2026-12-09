@@ -124,15 +124,38 @@ void _tests() {
     await settings.clearAfterLogout();
     expect(buckets['TEAM.io.ente.auth'], isEmpty);
     expect(buckets['TEAM.io.ente.auth.lock'], isEmpty);
+
+    // Starting logged out leaves config unset; after sign-in, ensurePersisted writes explicit no-lock config.
+    final host = _Host();
+    host.hasLockData = false;
+    SharedPreferences.setMockInitialValues({});
+    await settings.init(
+      host,
+      iosKeychainGroups: (
+        shared: 'TEAM.io.ente.auth.lock',
+        unshared: 'TEAM.io.ente.auth',
+      ),
+    );
+    expect(await settings.shouldShowLockScreen(), isFalse);
+    expect(buckets['TEAM.io.ente.auth.lock'], isEmpty);
+    host.hasLockData = true;
+    await settings.ensurePersisted();
+    expect(
+      buckets['TEAM.io.ente.auth.lock'],
+      contains(LockScreenSettings.configKey),
+    );
   });
 }
 
 class _Host implements LockScreenHost {
+  bool hasLockData = true;
+
   @override
   final LockPolicy lockPolicy = lock.lockPolicy(legacyPhotos: false);
 
   @override
-  LockScreenData? get lockScreenData => const LockScreenData();
+  LockScreenData? get lockScreenData =>
+      hasLockData ? const LockScreenData() : null;
 
   @override
   bool isLoggedIn() => true;

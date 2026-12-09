@@ -205,6 +205,11 @@ class LockScreenSettings extends ChangeNotifier {
     }
   });
 
+  Future<void> ensurePersisted() => _withLoadedLock(() async {
+    if (_config != null || _host.lockScreenData == null) return;
+    await _setConfig(_host.lockPolicy.withoutSecret(deviceLock: false));
+  });
+
   Future<void> _migrate() async {
     final migration = _host.lockPolicy.migrate(
       legacy: policy.LegacyLock(

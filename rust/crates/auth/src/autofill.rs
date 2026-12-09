@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::codes::{Entry, Error, Result, Snapshot};
 
-#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Payload {
     v: u8,
@@ -146,17 +146,11 @@ pub fn site_name(service_identifier: &str, is_url: bool) -> Option<String> {
 }
 
 pub fn matches_site(issuer: &str, site: &str) -> bool {
-    let issuer = normalize_alnum(issuer);
     let site = normalize_alnum(site);
-    if issuer.is_empty() || site.is_empty() {
+    if site.is_empty() {
         return false;
     }
-    if issuer == site {
-        return true;
-    }
-    site.chars().count() >= 3
-        && issuer.chars().count() >= 3
-        && (issuer.contains(&site) || site.contains(&issuer))
+    normalize_alnum(issuer) == site || site_name(issuer, false).as_deref() == Some(site.as_str())
 }
 
 pub fn filter_entries<'a>(
@@ -165,12 +159,15 @@ pub fn filter_entries<'a>(
     site: Option<&str>,
 ) -> (Vec<&'a Entry>, Vec<&'a Entry>) {
     let query = query.trim().to_lowercase();
+    let words: Vec<&str> = query.split_whitespace().collect();
     let mut suggested = Vec::new();
     let mut others = Vec::new();
     for entry in entries {
-        if !query.is_empty()
-            && !entry.issuer.to_lowercase().contains(&query)
-            && !entry.account.to_lowercase().contains(&query)
+        let issuer = entry.issuer.to_lowercase();
+        let account = entry.account.to_lowercase();
+        if !words
+            .iter()
+            .all(|word| issuer.contains(word) || account.contains(word))
         {
             continue;
         }
@@ -303,6 +300,23 @@ mod tests {
             others.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
             ["2"]
         );
+
+        let (suggested, others) = filter_entries(&snapshot.entries, "github alice", Some("github"));
+        assert_eq!(
+            suggested.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+            ["1"]
+        );
+        assert!(others.is_empty());
+    }
+
+    #[test]
+    fn site_matching_rejects_lookalikes_and_allows_subdomains() {
+        assert!(matches_site("github.com", "github"));
+        assert!(matches_site("login.github.com", "github"));
+        assert!(matches_site("GitHub", "github"));
+        assert!(!matches_site("github-login.com", "github"));
+        assert!(!matches_site("pineapple.com", "apple"));
+        assert!(!matches_site("enterprise", "ente"));
     }
 
     #[cfg(feature = "vault")]

@@ -19,12 +19,14 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     for credentialRequest: any ASCredentialRequest
   ) {
     do {
-      if let configJson = try LockVault.read(key: LockVault.configKey) {
-        let policy = try parseLockConfig(configJson: configJson)
-        guard policy.kind == .none else {
-          extensionContext.cancelRequest(withError: ASExtensionError(.userInteractionRequired))
-          return
-        }
+      guard let configJson = try LockVault.read(key: LockVault.configKey) else {
+        extensionContext.cancelRequest(withError: ASExtensionError(.userInteractionRequired))
+        return
+      }
+      let policy = try parseLockConfig(configJson: configJson)
+      guard policy.kind == .none else {
+        extensionContext.cancelRequest(withError: ASExtensionError(.userInteractionRequired))
+        return
       }
       guard let data = try AutoFillVault.read() else {
         ASCredentialIdentityStore.shared.removeAllCredentialIdentities { _, _ in }
@@ -101,7 +103,7 @@ private final class AutoFillModel {
     case waiting
     case failed(LocalizedStringKey, retry: Bool)
     case secretLock(SecretLockState)
-    case ready(AutoFillCodes)
+    case ready(AutoFillCodes, authorizedConfig: String)
   }
 
   var phase = Phase.waiting
@@ -133,15 +135,19 @@ private final class AutoFillModel {
       phase = .failed("Couldn't read your app lock. Open Ente Auth and try again.", retry: true)
       return
     }
+    guard let configJson else {
+      phase = .failed(Self.unavailableMessage(), retry: false)
+      return
+    }
 
     switch policy.kind {
     case .none:
       guard let codes = readCodes() else { return }
-      completeOrShow(codes)
+      completeOrShow(codes, authorizedConfig: configJson)
     case .device:
       await unlockWithDevice()
     case .pin, .password:
-      guard let configJson, let codes = readCodes() else { return }
+      guard let codes = readCodes() else { return }
       await prepareSecretLock(
         kind: policy.kind,
         pinLength: Int(policy.pinLength ?? 4),
@@ -153,6 +159,14 @@ private final class AutoFillModel {
   func submitSecret(_ secret: String) async {
     guard case .secretLock(var lockState) = phase, !lockState.verifying else { return }
     do {
+      guard let currentConfig = try LockVault.read(key: LockVault.configKey) else {
+        phase = .failed(Self.unavailableMessage(), retry: false)
+        return
+      }
+      guard currentConfig == lockState.configJson else {
+        await start()
+        return
+      }
       let stateJson = try LockVault.read(key: LockVault.stateKey)
       let attemptInfo = try checkLockAttempts(
         stateJson: stateJson,
@@ -183,11 +197,20 @@ private final class AutoFillModel {
       }.value
 
       if verified.matched {
+        guard let latestConfig = try LockVault.read(key: LockVault.configKey) else {
+          phase = .failed(Self.unavailableMessage(), retry: false)
+          return
+        }
+        guard latestConfig == configJson else {
+          await start()
+          return
+        }
         try LockVault.remove(key: LockVault.stateKey)
         if let replacement = verified.replacementConfigJson {
           try? LockVault.write(replacement, key: LockVault.configKey)
         }
-        completeOrShow(lockState.codes)
+        guard let freshCodes = readCodes() else { return }
+        completeOrShow(freshCodes, authorizedConfig: verified.replacementConfigJson ?? configJson)
         return
       }
 
@@ -266,15 +289,40 @@ private final class AutoFillModel {
       phase = .failed("Couldn't unlock.", retry: true)
       return
     }
+    let currentConfig: String?
+    let currentKind: LockKind
+    do {
+      currentConfig = try LockVault.read(key: LockVault.configKey)
+      currentKind = try currentConfig.map { try parseLockConfig(configJson: $0).kind } ?? .none
+    } catch {
+      phase = .failed("Couldn't read your app lock. Open Ente Auth and try again.", retry: true)
+      return
+    }
+    guard let currentConfig else {
+      phase = .failed(Self.unavailableMessage(), retry: false)
+      return
+    }
+    guard currentKind == .device else {
+      await start()
+      return
+    }
     guard let codes = readCodes() else { return }
-    completeOrShow(codes)
+    completeOrShow(codes, authorizedConfig: currentConfig)
+  }
+
+  private static func unavailableMessage() -> LocalizedStringKey {
+    let context = LAContext()
+    guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+      return "Set a passcode on this device to use Ente Auth AutoFill."
+    }
+    return "Open Ente Auth to make your codes available here."
   }
 
   private func readCodes() -> AutoFillCodes? {
     do {
       guard let data = try AutoFillVault.read() else {
         ASCredentialIdentityStore.shared.removeAllCredentialIdentities { _, _ in }
-        phase = .failed("Open Ente Auth to make your codes available here.", retry: false)
+        phase = .failed(Self.unavailableMessage(), retry: false)
         return nil
       }
       let codes = try decodeAutofill(data: data)
@@ -290,14 +338,41 @@ private final class AutoFillModel {
     }
   }
 
-  private func completeOrShow(_ codes: AutoFillCodes) {
+  private func completeOrShow(_ codes: AutoFillCodes, authorizedConfig: String) {
     if let recordID,
       let code = codes.code(id: recordID, unixMs: CredentialProviderViewController.currentUnixMillis())
     {
       fill(code)
       return
     }
-    phase = .ready(codes)
+    phase = .ready(codes, authorizedConfig: authorizedConfig)
+  }
+
+  func select(entryID: String) async {
+    guard case .ready(_, let authorizedConfig) = phase else { return }
+    let currentConfig: String?
+    do {
+      currentConfig = try LockVault.read(key: LockVault.configKey)
+    } catch {
+      phase = .failed("Couldn't read your app lock. Open Ente Auth and try again.", retry: true)
+      return
+    }
+    guard let currentConfig else {
+      phase = .failed(Self.unavailableMessage(), retry: false)
+      return
+    }
+    guard currentConfig == authorizedConfig else {
+      await start()
+      return
+    }
+    guard let freshCodes = readCodes() else { return }
+    if let code = freshCodes.code(
+      id: entryID, unixMs: CredentialProviderViewController.currentUnixMillis())
+    {
+      fill(code)
+    } else {
+      phase = .ready(freshCodes, authorizedConfig: authorizedConfig)
+    }
   }
 
   private func wipeAutoFillForLockout() {
@@ -358,7 +433,7 @@ private struct AutoFillRootView: View {
       SecretLockView(state: lockState) { secret in
         await model.submitSecret(secret)
       }
-    case .ready(let codes):
+    case .ready(let codes, _):
       list(codes)
     }
   }
@@ -367,24 +442,20 @@ private struct AutoFillRootView: View {
     let partition = codes.partition(query: search, site: site)
     return List {
       if partition.suggested.isEmpty {
-        ForEach(partition.others, id: \.id, content: { row(codes, $0) })
+        ForEach(partition.others, id: \.id, content: row)
       } else {
-        Section("Suggested") { ForEach(partition.suggested, id: \.id, content: { row(codes, $0) }) }
+        Section("Suggested") { ForEach(partition.suggested, id: \.id, content: row) }
         if !partition.others.isEmpty {
-          Section("All codes") { ForEach(partition.others, id: \.id, content: { row(codes, $0) }) }
+          Section("All codes") { ForEach(partition.others, id: \.id, content: row) }
         }
       }
     }
     .searchable(text: $search)
   }
 
-  private func row(_ codes: AutoFillCodes, _ entry: AutoFillEntry) -> some View {
+  private func row(_ entry: AutoFillEntry) -> some View {
     Button {
-      if let code = codes.code(
-        id: entry.id, unixMs: CredentialProviderViewController.currentUnixMillis())
-      {
-        model.fill(code)
-      }
+      Task { await model.select(entryID: entry.id) }
     } label: {
       VStack(alignment: .leading, spacing: 2) {
         Text(entry.issuer.isEmpty ? entry.account : entry.issuer)

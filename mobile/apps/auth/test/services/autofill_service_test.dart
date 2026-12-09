@@ -7,6 +7,7 @@ import 'package:ente_auth/models/code.dart';
 import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -85,6 +86,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     await PreferenceService.instance.init();
     await Configuration.instance.init([]);
+    await LockScreenSettings.instance.init(Configuration.instance);
     AutoFillService.isIOSOverride = true;
 
     addTearDown(() async {

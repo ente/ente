@@ -10,6 +10,7 @@ import 'package:ente_auth/store/code_store.dart';
 import 'package:ente_auth/utils/code_sort.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_events/models/signed_out_event.dart';
+import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
@@ -172,6 +173,8 @@ class AutoFillService with WidgetsBindingObserver {
       timeOffsetMs: PreferenceService.instance.timeOffsetInMilliSeconds(),
       loggedIn: Configuration.instance.hasConfiguredAccount(),
     );
+    if (!_stillCurrent(generation, scope)) return;
+    await LockScreenSettings.instance.ensurePersisted();
     if (!_stillCurrent(generation, scope)) return;
     await _invoke<void>('publish', {
       'payload': bundle.payload,
