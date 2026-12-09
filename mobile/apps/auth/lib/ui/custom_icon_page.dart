@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ente_auth/models/all_icon_data.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
+import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
 import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
@@ -330,12 +331,11 @@ class _CustomIconPageState extends State<CustomIconPage> {
     }
 
     final cached = RemoteIconService.instance.getCachedSync(host);
-    final missing = RemoteIconService.instance.isKnownMissing(host);
     setState(() {
       _remoteHost = host;
       _remoteBytes = cached;
       _remoteLoading = false;
-      _remoteMissing = cached == null && missing;
+      _remoteMissing = false;
       _remoteFailed = false;
     });
   }
@@ -349,25 +349,40 @@ class _CustomIconPageState extends State<CustomIconPage> {
         _remoteMissing) {
       return;
     }
-    unawaited(_fetchRemoteCandidate(host));
+    unawaited(_fetchRemoteCandidate(host, bypassBackoff: _remoteFailed));
   }
 
-  Future<void> _fetchRemoteCandidate(String host) async {
+  Future<void> _fetchRemoteCandidate(
+    String host, {
+    bool bypassBackoff = false,
+  }) async {
     setState(() {
       _remoteHost = host;
       _remoteLoading = true;
       _remoteMissing = false;
       _remoteFailed = false;
     });
-    final bytes = await RemoteIconService.instance.fetchIcon(host);
+    final result = await RemoteIconService.instance.fetchIcon(
+      host,
+      bypassBackoff: bypassBackoff,
+    );
     if (!mounted || _remoteHost != host) return;
-    final missing =
-        bytes == null && RemoteIconService.instance.isKnownMissing(host);
     setState(() {
-      _remoteBytes = bytes;
       _remoteLoading = false;
-      _remoteMissing = missing;
-      _remoteFailed = bytes == null && !missing;
+      switch (result) {
+        case icons_api.IconFetchResult_Found(:final bytes):
+          _remoteBytes = bytes;
+          _remoteMissing = false;
+          _remoteFailed = false;
+        case icons_api.IconFetchResult_Missing():
+          _remoteBytes = null;
+          _remoteMissing = true;
+          _remoteFailed = false;
+        case icons_api.IconFetchResult_Unavailable():
+          _remoteBytes = null;
+          _remoteMissing = false;
+          _remoteFailed = true;
+      }
     });
   }
 
@@ -522,7 +537,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
         ? (
             Icon(Icons.public, size: 28, color: colors.textLight),
             pendingTranslation("Couldn't fetch website icon"),
-            () => unawaited(_fetchRemoteCandidate(host)),
+            () => unawaited(_fetchRemoteCandidate(host, bypassBackoff: true)),
             Text(
               pendingTranslation('Retry'),
               style: TextStyles.body.copyWith(

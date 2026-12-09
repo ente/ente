@@ -1,22 +1,30 @@
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
 use ente_core::crypto::{self, Key, Nonce, aead, hash, kdf};
 use ente_core::http::Http;
-#[cfg(not(target_arch = "wasm32"))]
 use futures_util::StreamExt as _;
+use tokio::sync::OnceCell;
 use url::{Host, Url};
 
 use crate::Result;
 
 pub const DEFAULT_ICON_ENDPOINT: &str = "https://icons.ente.com";
 pub const MAX_ICON_BYTES: usize = 256 * 1024;
+pub const MAX_ICON_DIMENSION: u32 = 1024;
 pub const DEFAULT_MAX_MEMORY_ENTRIES: usize = 200;
 pub const DEFAULT_MAX_DISK_ENTRIES: usize = 300;
 pub const DEFAULT_DISK_CACHE_TTL_SECS: u64 = 7 * 24 * 60 * 60;
-pub const CACHE_ENVELOPE_VERSION: u8 = 1;
-const CACHE_KEY_CONTEXT: &[u8; kdf::CONTEXT_BYTES] = b"iconcach";
+pub const DEFAULT_FAILURE_BACKOFF_SECS: u64 = 60;
+
+const CACHE_KEY_CONTEXT: &[u8; kdf::CONTEXT_BYTES] = b"authicon";
 const CACHE_FILENAME_SUBKEY_ID: u64 = 1;
 const CACHE_CONTENT_SUBKEY_ID: u64 = 2;
-pub const CACHE_ENVELOPE_HEADER_BYTES: usize = 1 + Nonce::BYTES + aead::TAG_BYTES;
-pub const MAX_ENCRYPTED_ICON_BYTES: usize = CACHE_ENVELOPE_HEADER_BYTES + MAX_ICON_BYTES;
+const CACHE_ENVELOPE_HEADER_BYTES: usize = Nonce::BYTES + aead::TAG_BYTES;
+const MAX_ENCRYPTED_ICON_BYTES: usize = CACHE_ENVELOPE_HEADER_BYTES + MAX_ICON_BYTES;
 
 const RESERVED_TLDS: &[&str] = &[
     "local",
@@ -33,50 +41,65 @@ const RESERVED_TLDS: &[&str] = &[
     "onion",
 ];
 
-const SELF_LOOP_HOSTS: &[&str] = &["icons.ente.com", "icons.ente.io", "icons.ente-dev.com"];
+static SHARED_HTTP: OnceLock<std::result::Result<Http, String>> = OnceLock::new();
 
-pub fn extract_host(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) || trimmed.contains('@') {
-        return None;
-    }
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct IconHost(String);
 
-    let parsed = if trimmed.contains("://") {
-        Url::parse(trimmed).ok()?
-    } else {
-        Url::parse(&format!("https://{trimmed}")).ok()?
-    };
-
-    if parsed.port().is_some() || !parsed.username().is_empty() || parsed.password().is_some() {
-        return None;
-    }
-
-    let Some(Host::Domain(domain)) = parsed.host() else {
-        return None;
-    };
-    if domain.is_empty() || domain.len() > 253 {
-        return None;
-    }
-
-    let labels: Vec<&str> = domain.split('.').collect();
-    if labels.len() < 2 {
-        return None;
-    }
-    for label in &labels {
-        if !is_valid_ldh_label(label) {
+impl IconHost {
+    pub fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) || trimmed.contains('@') {
             return None;
         }
+
+        let parsed = if trimmed.contains("://") {
+            Url::parse(trimmed).ok()?
+        } else {
+            Url::parse(&format!("https://{trimmed}")).ok()?
+        };
+
+        if !matches!(parsed.scheme(), "http" | "https")
+            || parsed.port().is_some()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+        {
+            return None;
+        }
+
+        let Some(Host::Domain(domain)) = parsed.host() else {
+            return None;
+        };
+        if domain.is_empty() || domain.len() > 253 {
+            return None;
+        }
+
+        let labels: Vec<&str> = domain.split('.').collect();
+        if labels.len() < 2 {
+            return None;
+        }
+        for label in &labels {
+            if !is_valid_ldh_label(label) {
+                return None;
+            }
+        }
+
+        let tld = labels.last().copied().unwrap_or_default();
+        if tld.len() < 2 || tld.bytes().all(|b| b.is_ascii_digit()) || RESERVED_TLDS.contains(&tld)
+        {
+            return None;
+        }
+
+        Some(Self(domain.to_owned()))
     }
 
-    let tld = labels.last().copied().unwrap_or_default();
-    if tld.len() < 2 || tld.bytes().all(|b| b.is_ascii_digit()) || RESERVED_TLDS.contains(&tld) {
-        return None;
-    }
-    if SELF_LOOP_HOSTS.contains(&domain) {
-        return None;
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 
-    Some(domain.to_owned())
+    pub fn into_string(self) -> String {
+        self.0
+    }
 }
 
 fn is_valid_ldh_label(label: &str) -> bool {
@@ -95,8 +118,7 @@ fn is_valid_ldh_label(label: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
 }
 
-pub fn icon_url(endpoint: &str, raw_host: &str) -> Option<String> {
-    let host = extract_host(raw_host)?;
+pub fn icon_url(endpoint: &str, host: &IconHost) -> Option<String> {
     let trimmed_endpoint = endpoint.trim();
     let parsed = Url::parse(trimmed_endpoint).ok()?;
     if !matches!(parsed.scheme(), "http" | "https")
@@ -107,20 +129,195 @@ pub fn icon_url(endpoint: &str, raw_host: &str) -> Option<String> {
         return None;
     }
     let base = trimmed_endpoint.trim_end_matches('/');
-    Some(format!("{base}/v1/{host}"))
+    Some(format!("{base}/v1/{}", host.as_str()))
+}
+
+fn is_valid_dimension(width: u32, height: u32) -> bool {
+    (1..=MAX_ICON_DIMENSION).contains(&width) && (1..=MAX_ICON_DIMENSION).contains(&height)
+}
+
+fn is_valid_png(bytes: &[u8]) -> bool {
+    if bytes.len() < 24 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || &bytes[12..16] != b"IHDR" {
+        return false;
+    }
+    let ihdr_len = u32::from_be_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]);
+    if ihdr_len < 13 {
+        return false;
+    }
+    let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+    let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+    is_valid_dimension(width, height)
+}
+
+fn is_valid_webp(bytes: &[u8]) -> bool {
+    if bytes.len() < 24 || !bytes.starts_with(b"RIFF") || &bytes[8..12] != b"WEBP" {
+        return false;
+    }
+    match &bytes[12..16] {
+        b"VP8 " => {
+            if bytes.len() < 30 || bytes[23..26] != [0x9d, 0x01, 0x2a] {
+                return false;
+            }
+            let width = u32::from(u16::from_le_bytes([bytes[26], bytes[27]]) & 0x3fff);
+            let height = u32::from(u16::from_le_bytes([bytes[28], bytes[29]]) & 0x3fff);
+            is_valid_dimension(width, height)
+        }
+        b"VP8L" => {
+            if bytes.len() < 25 || bytes[20] != 0x2f {
+                return false;
+            }
+            let bits = u32::from_le_bytes([bytes[21], bytes[22], bytes[23], bytes[24]]);
+            let width = (bits & 0x3fff) + 1;
+            let height = ((bits >> 14) & 0x3fff) + 1;
+            is_valid_dimension(width, height)
+        }
+        b"VP8X" => {
+            if bytes.len() < 30 || (bytes[20] & 0x02) != 0 {
+                return false;
+            }
+            let width = 1
+                + (u32::from(bytes[24])
+                    | (u32::from(bytes[25]) << 8)
+                    | (u32::from(bytes[26]) << 16));
+            let height = 1
+                + (u32::from(bytes[27])
+                    | (u32::from(bytes[28]) << 8)
+                    | (u32::from(bytes[29]) << 16));
+            is_valid_dimension(width, height)
+        }
+        _ => false,
+    }
+}
+
+fn skip_gif_subblocks(bytes: &[u8], mut pos: usize) -> Option<usize> {
+    loop {
+        let len = usize::from(*bytes.get(pos)?);
+        pos += 1;
+        if len == 0 {
+            return Some(pos);
+        }
+        pos = pos.checked_add(len)?;
+        if pos > bytes.len() {
+            return None;
+        }
+    }
+}
+
+fn is_valid_gif(bytes: &[u8]) -> bool {
+    if bytes.len() < 13 || (!bytes.starts_with(b"GIF87a") && !bytes.starts_with(b"GIF89a")) {
+        return false;
+    }
+    let width = u32::from(u16::from_le_bytes([bytes[6], bytes[7]]));
+    let height = u32::from(u16::from_le_bytes([bytes[8], bytes[9]]));
+    if !is_valid_dimension(width, height) {
+        return false;
+    }
+
+    let packed = bytes[10];
+    let mut pos = 13usize;
+    if (packed & 0x80) != 0 {
+        let gct_size = 3 * (1usize << usize::from((packed & 0x07) + 1));
+        pos += gct_size;
+        if pos > bytes.len() {
+            return false;
+        }
+    }
+
+    let mut frames = 0usize;
+    while let Some(&marker) = bytes.get(pos) {
+        match marker {
+            0x3b => return frames == 1,
+            0x21 => {
+                if bytes.get(pos + 1).is_none() {
+                    return false;
+                }
+                let Some(next) = skip_gif_subblocks(bytes, pos + 2) else {
+                    return false;
+                };
+                pos = next;
+            }
+            0x2c => {
+                frames += 1;
+                if frames > 1 || pos + 10 > bytes.len() {
+                    return false;
+                }
+                let img_packed = bytes[pos + 9];
+                let mut data_pos = pos + 10;
+                if (img_packed & 0x80) != 0 {
+                    data_pos += 3 * (1usize << usize::from((img_packed & 0x07) + 1));
+                }
+                if data_pos >= bytes.len() {
+                    return false;
+                }
+                let Some(next) = skip_gif_subblocks(bytes, data_pos + 1) else {
+                    return false;
+                };
+                pos = next;
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn is_valid_jpeg(bytes: &[u8]) -> bool {
+    if bytes.len() < 4 || bytes[0..2] != [0xff, 0xd8] {
+        return false;
+    }
+    let mut pos = 2usize;
+    while let Some(&prefix) = bytes.get(pos) {
+        if prefix != 0xff {
+            return false;
+        }
+        while pos < bytes.len() && bytes[pos] == 0xff {
+            pos += 1;
+        }
+        let Some(&marker) = bytes.get(pos) else {
+            return false;
+        };
+        pos += 1;
+        if marker == 0x00 || (0xd0..=0xd7).contains(&marker) || marker == 0x01 {
+            continue;
+        }
+        if marker == 0xd9 || marker == 0xda {
+            return false;
+        }
+        let Some(len_bytes) = bytes.get(pos..pos + 2) else {
+            return false;
+        };
+        let seg_len = usize::from(u16::from_be_bytes([len_bytes[0], len_bytes[1]]));
+        let Some(end) = pos.checked_add(seg_len) else {
+            return false;
+        };
+        if seg_len < 2 || end > bytes.len() {
+            return false;
+        }
+        if matches!(
+            marker,
+            0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf
+        ) {
+            if seg_len < 7 {
+                return false;
+            }
+            let height = u32::from(u16::from_be_bytes([bytes[pos + 3], bytes[pos + 4]]));
+            let width = u32::from(u16::from_be_bytes([bytes[pos + 5], bytes[pos + 6]]));
+            return is_valid_dimension(width, height);
+        }
+        pos = end;
+    }
+    false
 }
 
 pub fn is_supported_image(bytes: &[u8]) -> bool {
-    (6..=MAX_ICON_BYTES).contains(&bytes.len())
-        && (bytes.starts_with(b"\x89PNG\r\n\x1a\n")
-            || (bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP")
-            || bytes.starts_with(&[0xff, 0xd8, 0xff])
-            || bytes.starts_with(b"GIF87a")
-            || bytes.starts_with(b"GIF89a"))
+    bytes.len() <= MAX_ICON_BYTES
+        && (is_valid_png(bytes)
+            || is_valid_webp(bytes)
+            || is_valid_jpeg(bytes)
+            || is_valid_gif(bytes))
 }
 
-pub async fn fetch(http: &Http, endpoint: &str, raw_host: &str) -> Result<Option<Vec<u8>>> {
-    let Some(url) = icon_url(endpoint, raw_host) else {
+pub async fn fetch(http: &Http, endpoint: &str, host: &IconHost) -> Result<Option<Vec<u8>>> {
+    let Some(url) = icon_url(endpoint, host) else {
         return Ok(None);
     };
 
@@ -141,7 +338,6 @@ pub async fn fetch(http: &Http, endpoint: &str, raw_host: &str) -> Result<Option
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 async fn read_bounded_bytes(ok: ente_core::http::SuccessResponse) -> Result<Option<Vec<u8>>> {
     let mut stream = ok.bytes_stream();
     let mut bytes = Vec::new();
@@ -155,62 +351,40 @@ async fn read_bounded_bytes(ok: ente_core::http::SuccessResponse) -> Result<Opti
     Ok(Some(bytes))
 }
 
-#[cfg(target_arch = "wasm32")]
-async fn read_bounded_bytes(ok: ente_core::http::SuccessResponse) -> Result<Option<Vec<u8>>> {
-    let bytes = ok.bytes().await?;
-    if bytes.len() > MAX_ICON_BYTES {
-        return Ok(None);
-    }
-    Ok(Some(bytes))
-}
-
-fn derive_subkey(cache_key: &Key, subkey_id: u64) -> Result<Key> {
-    let subkey = kdf::derive_subkey(cache_key, Key::BYTES, subkey_id, CACHE_KEY_CONTEXT)?;
+fn derive_subkey(master_key: &Key, subkey_id: u64) -> Result<Key> {
+    let subkey = kdf::derive_subkey(master_key, Key::BYTES, subkey_id, CACHE_KEY_CONTEXT)?;
     Ok(Key::try_from(subkey)?)
 }
 
-fn cache_aad(host: &str) -> Vec<u8> {
-    format!("ente-auth-icon-cache:v1:{host}").into_bytes()
+fn cache_aad(host: &IconHost) -> Vec<u8> {
+    format!("ente-auth-icon-cache:v1:{}", host.as_str()).into_bytes()
 }
 
-fn encode_hex(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for &b in bytes {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0f) as usize] as char);
-    }
-    out
+fn cache_filename_with_key(filename_key: &Key, host: &IconHost) -> Result<String> {
+    let digest = hash::hash(
+        host.as_str().as_bytes(),
+        Some(32),
+        Some(filename_key.as_bytes()),
+    )?;
+    Ok(format!("{}.enc", hex::encode(digest)))
 }
 
-fn cache_filename_with_key(filename_key: &Key, host: &str) -> Result<String> {
-    let digest = hash::hash(host.as_bytes(), Some(32), Some(filename_key.as_bytes()))?;
-    Ok(format!("{}.enc", encode_hex(&digest)))
-}
-
-fn encrypt_with_key(content_key: &Key, host: &str, plaintext: &[u8]) -> Result<Vec<u8>> {
-    if !is_supported_image(plaintext) {
-        return Err(crypto::Error::EncryptionFailed.into());
-    }
+fn encrypt_with_key(content_key: &Key, host: &IconHost, plaintext: &[u8]) -> Result<Vec<u8>> {
     let mut buffer = plaintext.to_vec();
     let (nonce, tag) = aead::encrypt_detached(&mut buffer, &cache_aad(host), content_key)?;
 
     let mut envelope = Vec::with_capacity(CACHE_ENVELOPE_HEADER_BYTES + buffer.len());
-    envelope.push(CACHE_ENVELOPE_VERSION);
     envelope.extend_from_slice(nonce.as_bytes());
     envelope.extend_from_slice(&tag);
     envelope.extend_from_slice(&buffer);
     Ok(envelope)
 }
 
-fn decrypt_with_key(content_key: &Key, host: &str, envelope: &[u8]) -> Result<Vec<u8>> {
+fn decrypt_with_key(content_key: &Key, host: &IconHost, envelope: &[u8]) -> Result<Vec<u8>> {
     if envelope.len() <= CACHE_ENVELOPE_HEADER_BYTES || envelope.len() > MAX_ENCRYPTED_ICON_BYTES {
         return Err(crypto::Error::DecryptionFailed.into());
     }
-    let Some((&CACHE_ENVELOPE_VERSION, rest)) = envelope.split_first() else {
-        return Err(crypto::Error::DecryptionFailed.into());
-    };
-    let Some((nonce_slice, rest)) = rest.split_at_checked(Nonce::BYTES) else {
+    let Some((nonce_slice, rest)) = envelope.split_at_checked(Nonce::BYTES) else {
         return Err(crypto::Error::DecryptionFailed.into());
     };
     let Some((tag_slice, ciphertext)) = rest.split_at_checked(aead::TAG_BYTES) else {
@@ -224,383 +398,506 @@ fn decrypt_with_key(content_key: &Key, host: &str, envelope: &[u8]) -> Result<Ve
 
     let mut buffer = ciphertext.to_vec();
     aead::decrypt_detached(&mut buffer, &cache_aad(host), &tag, &nonce, content_key)?;
-    if !is_supported_image(&buffer) {
-        return Err(crypto::Error::DecryptionFailed.into());
-    }
     Ok(buffer)
 }
 
-pub fn cache_filename(cache_key: &Key, raw_host: &str) -> Result<Option<String>> {
-    let Some(host) = extract_host(raw_host) else {
-        return Ok(None);
-    };
-    let filename_key = derive_subkey(cache_key, CACHE_FILENAME_SUBKEY_ID)?;
-    cache_filename_with_key(&filename_key, &host).map(Some)
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum IconFetchResult {
+    Found(Vec<u8>),
+    Missing,
+    Unavailable,
 }
 
-pub fn encrypt_cached_icon(cache_key: &Key, raw_host: &str, plaintext: &[u8]) -> Result<Vec<u8>> {
-    let Some(host) = extract_host(raw_host) else {
-        return Err(crypto::Error::EncryptionFailed.into());
-    };
-    let content_key = derive_subkey(cache_key, CACHE_CONTENT_SUBKEY_ID)?;
-    encrypt_with_key(&content_key, &host, plaintext)
+pub struct IconCacheConfig {
+    pub endpoint: String,
+    pub cache_dir: PathBuf,
+    pub master_key: Key,
+    pub max_memory_entries: usize,
+    pub max_disk_entries: usize,
+    pub disk_ttl: Duration,
+    pub failure_backoff: Duration,
 }
 
-pub fn decrypt_cached_icon(cache_key: &Key, raw_host: &str, envelope: &[u8]) -> Result<Vec<u8>> {
-    let Some(host) = extract_host(raw_host) else {
-        return Err(crypto::Error::DecryptionFailed.into());
-    };
-    let content_key = derive_subkey(cache_key, CACHE_CONTENT_SUBKEY_ID)?;
-    decrypt_with_key(&content_key, &host, envelope)
+impl IconCacheConfig {
+    pub fn new(cache_dir: PathBuf, master_key: Key) -> Self {
+        Self {
+            endpoint: DEFAULT_ICON_ENDPOINT.to_owned(),
+            cache_dir,
+            master_key,
+            max_memory_entries: DEFAULT_MAX_MEMORY_ENTRIES,
+            max_disk_entries: DEFAULT_MAX_DISK_ENTRIES,
+            disk_ttl: Duration::from_secs(DEFAULT_DISK_CACHE_TTL_SECS),
+            failure_backoff: Duration::from_secs(DEFAULT_FAILURE_BACKOFF_SECS),
+        }
+    }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-mod native_cache {
-    use std::collections::{HashMap, HashSet, VecDeque};
-    use std::fs;
-    use std::path::{Path, PathBuf};
-    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-    use std::time::{Duration, SystemTime};
+#[derive(Default)]
+struct CacheState {
+    generation: u64,
+    lru: VecDeque<(IconHost, Vec<u8>)>,
+    missing: HashSet<IconHost>,
+    failed_until: HashMap<IconHost, Instant>,
+    in_flight: HashMap<IconHost, Arc<OnceCell<IconFetchResult>>>,
+    refreshing: HashSet<IconHost>,
+}
 
-    use ente_core::crypto::Key;
-    use ente_core::http::Http;
-    use tokio::sync::OnceCell;
-
-    use super::{
-        CACHE_CONTENT_SUBKEY_ID, CACHE_FILENAME_SUBKEY_ID, DEFAULT_DISK_CACHE_TTL_SECS,
-        DEFAULT_ICON_ENDPOINT, DEFAULT_MAX_DISK_ENTRIES, DEFAULT_MAX_MEMORY_ENTRIES,
-        cache_filename_with_key, decrypt_with_key, derive_subkey, encrypt_with_key, extract_host,
-        fetch as fetch_http,
-    };
-
-    pub struct IconCacheConfig {
-        pub endpoint: String,
-        pub cache_dir: Option<PathBuf>,
-        pub cache_key: Option<Key>,
-        pub max_memory_entries: usize,
-        pub max_disk_entries: usize,
-        pub disk_ttl: Duration,
+impl CacheState {
+    fn get_memory(&mut self, host: &IconHost) -> Option<Vec<u8>> {
+        let pos = self.lru.iter().position(|(h, _)| h == host)?;
+        let entry = self.lru.remove(pos)?;
+        let bytes = entry.1.clone();
+        self.lru.push_back(entry);
+        Some(bytes)
     }
 
-    impl Default for IconCacheConfig {
-        fn default() -> Self {
-            Self {
-                endpoint: DEFAULT_ICON_ENDPOINT.to_owned(),
-                cache_dir: None,
-                cache_key: None,
-                max_memory_entries: DEFAULT_MAX_MEMORY_ENTRIES,
-                max_disk_entries: DEFAULT_MAX_DISK_ENTRIES,
-                disk_ttl: Duration::from_secs(DEFAULT_DISK_CACHE_TTL_SECS),
-            }
+    fn put_memory(&mut self, host: &IconHost, bytes: &[u8], max_entries: usize) {
+        self.missing.remove(host);
+        self.failed_until.remove(host);
+        self.remove_memory(host);
+        if max_entries == 0 {
+            return;
+        }
+        while self.lru.len() >= max_entries {
+            self.lru.pop_front();
+        }
+        self.lru.push_back((host.clone(), bytes.to_vec()));
+    }
+
+    fn remove_memory(&mut self, host: &IconHost) {
+        if let Some(pos) = self.lru.iter().position(|(h, _)| h == host) {
+            self.lru.remove(pos);
+        }
+    }
+}
+
+struct DiskEntry {
+    bytes: Vec<u8>,
+    is_fresh: bool,
+}
+
+struct DiskCache {
+    dir: PathBuf,
+    filename_key: Key,
+    content_key: Key,
+    max_entries: usize,
+    ttl: Duration,
+}
+
+impl DiskCache {
+    fn new(dir: PathBuf, key: &Key, max_entries: usize, ttl: Duration) -> Result<Self> {
+        let filename_key = derive_subkey(key, CACHE_FILENAME_SUBKEY_ID)?;
+        let content_key = derive_subkey(key, CACHE_CONTENT_SUBKEY_ID)?;
+        Ok(Self {
+            dir,
+            filename_key,
+            content_key,
+            max_entries,
+            ttl,
+        })
+    }
+
+    fn path(&self, host: &IconHost) -> Option<PathBuf> {
+        cache_filename_with_key(&self.filename_key, host)
+            .ok()
+            .map(|name| self.dir.join(name))
+    }
+
+    fn delete(&self, host: &IconHost) {
+        if let Some(path) = self.path(host) {
+            let _ = fs::remove_file(path);
         }
     }
 
-    #[derive(Default)]
-    struct CacheState {
-        generation: u64,
-        lru: VecDeque<(String, Vec<u8>)>,
-        missing: HashSet<String>,
-        in_flight: HashMap<String, Arc<OnceCell<Option<Vec<u8>>>>>,
+    fn read(&self, host: &IconHost) -> Option<DiskEntry> {
+        let path = self.path(host)?;
+        let meta = fs::metadata(&path).ok()?;
+        if !meta.is_file() {
+            return None;
+        }
+        let is_fresh = meta.modified().ok().is_none_or(|modified| {
+            SystemTime::now()
+                .duration_since(modified)
+                .map_or(true, |age| age <= self.ttl)
+        });
+        let envelope = fs::read(&path).ok()?;
+        if let Ok(bytes) = decrypt_with_key(&self.content_key, host, &envelope) {
+            return Some(DiskEntry { bytes, is_fresh });
+        }
+        let _ = fs::remove_file(&path);
+        None
     }
 
-    impl CacheState {
-        fn get_memory(&mut self, host: &str) -> Option<Vec<u8>> {
-            let pos = self.lru.iter().position(|(h, _)| h == host)?;
-            let entry = self.lru.remove(pos)?;
-            let bytes = entry.1.clone();
-            self.lru.push_back(entry);
-            Some(bytes)
+    fn write(&self, host: &IconHost, bytes: &[u8]) {
+        let Some(path) = self.path(host) else {
+            return;
+        };
+        let Ok(envelope) = encrypt_with_key(&self.content_key, host, bytes) else {
+            return;
+        };
+        if fs::create_dir_all(&self.dir).is_err() {
+            return;
         }
-
-        fn put_memory(&mut self, host: &str, bytes: &[u8], max_entries: usize) {
-            self.missing.remove(host);
-            if let Some(pos) = self.lru.iter().position(|(h, _)| h == host) {
-                self.lru.remove(pos);
-            }
-            if max_entries == 0 {
-                return;
-            }
-            while self.lru.len() >= max_entries {
-                self.lru.pop_front();
-            }
-            self.lru.push_back((host.to_owned(), bytes.to_vec()));
+        if fs::write(path, envelope).is_ok() {
+            self.prune();
         }
     }
 
-    struct DiskEntry {
-        bytes: Vec<u8>,
-        is_fresh: bool,
-    }
-
-    struct DiskCache {
-        dir: PathBuf,
-        filename_key: Key,
-        content_key: Key,
-        max_entries: usize,
-        ttl: Duration,
-    }
-
-    impl DiskCache {
-        fn new(dir: PathBuf, key: &Key, max_entries: usize, ttl: Duration) -> Option<Self> {
-            let filename_key = derive_subkey(key, CACHE_FILENAME_SUBKEY_ID).ok()?;
-            let content_key = derive_subkey(key, CACHE_CONTENT_SUBKEY_ID).ok()?;
-            Some(Self {
-                dir,
-                filename_key,
-                content_key,
-                max_entries,
-                ttl,
-            })
-        }
-
-        fn path(&self, host: &str) -> Option<PathBuf> {
-            cache_filename_with_key(&self.filename_key, host)
-                .ok()
-                .map(|name| self.dir.join(name))
-        }
-
-        fn delete(&self, host: &str) {
-            if let Some(path) = self.path(host) {
-                let _ = fs::remove_file(path);
-            }
-        }
-
-        fn read(&self, host: &str) -> Option<DiskEntry> {
-            let path = self.path(host)?;
-            let meta = fs::metadata(&path).ok()?;
-            if !meta.is_file() {
-                return None;
-            }
-            let is_fresh = meta.modified().ok().is_none_or(|modified| {
-                SystemTime::now()
-                    .duration_since(modified)
-                    .map_or(true, |age| age <= self.ttl)
-            });
-            let envelope = fs::read(&path).ok()?;
-            if let Ok(bytes) = decrypt_with_key(&self.content_key, host, &envelope) {
-                return Some(DiskEntry { bytes, is_fresh });
-            }
-            let _ = fs::remove_file(&path);
-            None
-        }
-
-        fn write(&self, host: &str, bytes: &[u8]) {
-            let Some(path) = self.path(host) else {
-                return;
-            };
-            let Ok(envelope) = encrypt_with_key(&self.content_key, host, bytes) else {
-                return;
-            };
-            if fs::create_dir_all(&self.dir).is_err() {
-                return;
-            }
-            if fs::write(path, envelope).is_ok() {
-                self.prune();
-            }
-        }
-
-        fn prune(&self) {
-            let Ok(entries) = fs::read_dir(&self.dir) else {
-                return;
-            };
-            let mut dated: Vec<(PathBuf, SystemTime)> = entries
-                .filter_map(|entry| {
-                    let entry = entry.ok()?;
-                    let meta = entry.metadata().ok()?;
-                    meta.is_file().then(|| {
-                        (
-                            entry.path(),
-                            meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-                        )
-                    })
+    fn prune(&self) {
+        let Ok(entries) = fs::read_dir(&self.dir) else {
+            return;
+        };
+        let mut dated: Vec<(PathBuf, SystemTime)> = entries
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                let meta = entry.metadata().ok()?;
+                meta.is_file().then(|| {
+                    (
+                        entry.path(),
+                        meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                    )
                 })
-                .collect();
-            if dated.len() <= self.max_entries {
-                return;
-            }
-            dated.sort_by_key(|(_, modified)| *modified);
-            let excess = dated.len() - self.max_entries;
-            for (path, _) in dated.into_iter().take(excess) {
-                let _ = fs::remove_file(path);
-            }
+            })
+            .collect();
+        if dated.len() <= self.max_entries {
+            return;
+        }
+        dated.sort_by_key(|(_, modified)| *modified);
+        let remove_count = dated.len() - self.max_entries;
+        for (path, _) in dated.into_iter().take(remove_count) {
+            let _ = fs::remove_file(path);
         }
     }
+}
 
-    pub struct IconCache {
-        http: Http,
-        endpoint: String,
-        cache_dir: Option<PathBuf>,
-        disk: Option<DiskCache>,
-        max_memory_entries: usize,
-        state: Mutex<CacheState>,
+pub fn clear_cache_dir(cache_dir: &Path) {
+    let _ = fs::remove_dir_all(cache_dir);
+}
+
+pub async fn clear_cache_dir_async(cache_dir: PathBuf) {
+    let _ = tokio::task::spawn_blocking(move || clear_cache_dir(&cache_dir)).await;
+}
+
+struct IconCacheInner {
+    http: Http,
+    endpoint: String,
+    disk: DiskCache,
+    max_memory_entries: usize,
+    failure_backoff: Duration,
+    disk_lock: Mutex<()>,
+    state: Mutex<CacheState>,
+}
+
+impl IconCacheInner {
+    fn lock_disk(&self) -> MutexGuard<'_, ()> {
+        self.disk_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
-    impl IconCache {
-        pub fn new(http: Http, config: IconCacheConfig) -> Self {
-            let disk = match (&config.cache_dir, &config.cache_key) {
-                (Some(dir), Some(key)) => {
-                    DiskCache::new(dir.clone(), key, config.max_disk_entries, config.disk_ttl)
-                }
-                _ => None,
-            };
-            Self {
-                http,
-                endpoint: config.endpoint,
-                cache_dir: config.cache_dir,
-                disk,
-                max_memory_entries: config.max_memory_entries,
-                state: Mutex::new(CacheState::default()),
-            }
-        }
+    fn lock_state(&self) -> MutexGuard<'_, CacheState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 
-        fn lock_state(&self) -> MutexGuard<'_, CacheState> {
-            self.state.lock().unwrap_or_else(PoisonError::into_inner)
-        }
-
-        pub fn get_cached(&self, raw_host: &str) -> Option<Vec<u8>> {
-            let host = extract_host(raw_host)?;
-            self.lock_state().get_memory(&host)
-        }
-
-        pub fn is_known_missing(&self, raw_host: &str) -> bool {
-            extract_host(raw_host).is_some_and(|host| self.lock_state().missing.contains(&host))
-        }
-
-        pub fn clear_memory(&self) {
+    async fn fetch_and_cache(
+        self: &Arc<Self>,
+        host: &IconHost,
+        generation: u64,
+    ) -> IconFetchResult {
+        let disk_entry = {
+            let _disk = self.lock_disk();
+            self.disk.read(host)
+        };
+        if let Some(entry) = disk_entry {
             let mut state = self.lock_state();
+            if state.generation == generation {
+                state.put_memory(host, &entry.bytes, self.max_memory_entries);
+                if !entry.is_fresh && state.refreshing.insert(host.clone()) {
+                    let inner = Arc::clone(self);
+                    let refresh_host = host.clone();
+                    tokio::spawn(async move {
+                        inner.refresh_stale(&refresh_host, generation).await;
+                    });
+                }
+            }
+            return IconFetchResult::Found(entry.bytes);
+        }
+
+        match fetch(&self.http, &self.endpoint, host).await {
+            Ok(Some(bytes)) => {
+                let _disk = self.lock_disk();
+                let mut state = self.lock_state();
+                if state.generation == generation {
+                    state.put_memory(host, &bytes, self.max_memory_entries);
+                    self.disk.write(host, &bytes);
+                }
+                IconFetchResult::Found(bytes)
+            }
+            Ok(None) => {
+                let _disk = self.lock_disk();
+                let mut state = self.lock_state();
+                if state.generation == generation {
+                    state.remove_memory(host);
+                    state.failed_until.remove(host);
+                    state.missing.insert(host.clone());
+                    self.disk.delete(host);
+                }
+                IconFetchResult::Missing
+            }
+            Err(_) => {
+                let mut state = self.lock_state();
+                if state.generation == generation && !self.failure_backoff.is_zero() {
+                    state
+                        .failed_until
+                        .insert(host.clone(), Instant::now() + self.failure_backoff);
+                }
+                IconFetchResult::Unavailable
+            }
+        }
+    }
+
+    async fn refresh_stale(&self, host: &IconHost, generation: u64) {
+        match fetch(&self.http, &self.endpoint, host).await {
+            Ok(Some(bytes)) => {
+                let _disk = self.lock_disk();
+                let mut state = self.lock_state();
+                if state.generation == generation {
+                    state.put_memory(host, &bytes, self.max_memory_entries);
+                    self.disk.write(host, &bytes);
+                }
+            }
+            Ok(None) => {
+                let _disk = self.lock_disk();
+                let mut state = self.lock_state();
+                if state.generation == generation {
+                    state.remove_memory(host);
+                    state.failed_until.remove(host);
+                    state.missing.insert(host.clone());
+                    self.disk.delete(host);
+                }
+            }
+            Err(_) => {}
+        }
+        let mut state = self.lock_state();
+        if state.generation == generation {
+            state.refreshing.remove(host);
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct IconCache(Arc<IconCacheInner>);
+
+impl IconCache {
+    pub fn open(config: IconCacheConfig) -> std::result::Result<Self, String> {
+        let http = SHARED_HTTP
+            .get_or_init(|| Http::new().map_err(|err| ente_core::error::chain(&err)))
+            .clone()?;
+        Self::with_http(http, config).map_err(|err| ente_core::error::chain(&err))
+    }
+
+    pub fn with_http(http: Http, config: IconCacheConfig) -> Result<Self> {
+        let disk = DiskCache::new(
+            config.cache_dir,
+            &config.master_key,
+            config.max_disk_entries,
+            config.disk_ttl,
+        )?;
+        Ok(Self(Arc::new(IconCacheInner {
+            http,
+            endpoint: config.endpoint,
+            disk,
+            max_memory_entries: config.max_memory_entries,
+            failure_backoff: config.failure_backoff,
+            disk_lock: Mutex::new(()),
+            state: Mutex::new(CacheState::default()),
+        })))
+    }
+
+    pub fn get_cached(&self, host: &IconHost) -> Option<Vec<u8>> {
+        self.0.lock_state().get_memory(host)
+    }
+
+    pub fn clear_memory(&self) {
+        let mut state = self.0.lock_state();
+        state.generation = state.generation.wrapping_add(1);
+        state.lru.clear();
+        state.missing.clear();
+        state.failed_until.clear();
+        state.in_flight.clear();
+        state.refreshing.clear();
+    }
+
+    pub fn clear_all(&self) {
+        let _disk = self.0.lock_disk();
+        {
+            let mut state = self.0.lock_state();
             state.generation = state.generation.wrapping_add(1);
             state.lru.clear();
             state.missing.clear();
+            state.failed_until.clear();
             state.in_flight.clear();
+            state.refreshing.clear();
         }
-
-        pub fn clear_all(&self) {
-            self.clear_memory();
-            if let Some(dir) = &self.cache_dir {
-                clear_cache_dir(dir);
-            }
-        }
-
-        pub async fn fetch(&self, raw_host: &str) -> Option<Vec<u8>> {
-            let host = extract_host(raw_host)?;
-
-            let (cell, generation) = {
-                let mut state = self.lock_state();
-                if let Some(bytes) = state.get_memory(&host) {
-                    return Some(bytes);
-                }
-                if state.missing.contains(&host) {
-                    return None;
-                }
-                let cell = state
-                    .in_flight
-                    .entry(host.clone())
-                    .or_insert_with(|| Arc::new(OnceCell::new()))
-                    .clone();
-                (cell, state.generation)
-            };
-
-            let result = cell
-                .get_or_init(|| async { self.fetch_and_cache(&host, generation).await })
-                .await
-                .clone();
-
-            let mut state = self.lock_state();
-            if state.generation == generation
-                && state
-                    .in_flight
-                    .get(&host)
-                    .is_some_and(|current| Arc::ptr_eq(current, &cell))
-            {
-                state.in_flight.remove(&host);
-            }
-            result
-        }
-
-        async fn fetch_and_cache(&self, host: &str, generation: u64) -> Option<Vec<u8>> {
-            let disk_entry = self.disk.as_ref().and_then(|d| d.read(host));
-            if let Some(ref entry) = disk_entry
-                && entry.is_fresh
-            {
-                let mut state = self.lock_state();
-                if state.generation == generation {
-                    state.put_memory(host, &entry.bytes, self.max_memory_entries);
-                }
-                return Some(entry.bytes.clone());
-            }
-
-            match fetch_http(&self.http, &self.endpoint, host).await {
-                Ok(Some(bytes)) => {
-                    let should_persist = {
-                        let mut state = self.lock_state();
-                        if state.generation == generation {
-                            state.put_memory(host, &bytes, self.max_memory_entries);
-                            true
-                        } else {
-                            false
-                        }
-                    };
-                    if should_persist && let Some(ref disk) = self.disk {
-                        disk.write(host, &bytes);
-                    }
-                    Some(bytes)
-                }
-                Ok(None) => {
-                    let should_delete = {
-                        let mut state = self.lock_state();
-                        if state.generation == generation {
-                            state.missing.insert(host.to_owned());
-                            true
-                        } else {
-                            false
-                        }
-                    };
-                    if should_delete && let Some(ref disk) = self.disk {
-                        disk.delete(host);
-                    }
-                    None
-                }
-                Err(_) => {
-                    if let Some(entry) = disk_entry {
-                        let mut state = self.lock_state();
-                        if state.generation == generation {
-                            state.put_memory(host, &entry.bytes, self.max_memory_entries);
-                        }
-                        return Some(entry.bytes);
-                    }
-                    None
-                }
-            }
-        }
+        clear_cache_dir(&self.0.disk.dir);
     }
-    pub fn clear_cache_dir(cache_dir: &Path) {
-        let _ = fs::remove_dir_all(cache_dir);
+
+    pub async fn clear_all_async(&self) {
+        let cache = self.clone();
+        let _ = tokio::task::spawn_blocking(move || cache.clear_all()).await;
+    }
+
+    pub async fn fetch(&self, host: &IconHost, bypass_backoff: bool) -> IconFetchResult {
+        let (cell, generation) = {
+            let mut state = self.0.lock_state();
+            if let Some(bytes) = state.get_memory(host) {
+                return IconFetchResult::Found(bytes);
+            }
+            if state.missing.contains(host) {
+                return IconFetchResult::Missing;
+            }
+            if bypass_backoff {
+                state.failed_until.remove(host);
+            } else if state
+                .failed_until
+                .get(host)
+                .is_some_and(|until| Instant::now() < *until)
+            {
+                return IconFetchResult::Unavailable;
+            }
+            let cell = state
+                .in_flight
+                .entry(host.clone())
+                .or_insert_with(|| Arc::new(OnceCell::new()))
+                .clone();
+            (cell, state.generation)
+        };
+
+        let result = cell
+            .get_or_init(|| async { self.0.fetch_and_cache(host, generation).await })
+            .await
+            .clone();
+
+        let mut state = self.0.lock_state();
+        if state.generation == generation
+            && state
+                .in_flight
+                .get(host)
+                .is_some_and(|current| Arc::ptr_eq(current, &cell))
+        {
+            state.in_flight.remove(host);
+        }
+        result
     }
 }
-
-#[cfg(not(target_arch = "wasm32"))]
-pub use native_cache::{IconCache, IconCacheConfig, clear_cache_dir};
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const SAMPLE_PNG: &[u8] = &[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13];
-    const SAMPLE_WEBP: &[u8] = b"RIFF\x10\x00\x00\x00WEBP";
-    const SAMPLE_JPEG: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10];
-    const SAMPLE_GIF: &[u8] = b"GIF89a\x01\x00";
+    fn make_png(width: u32, height: u32) -> Vec<u8> {
+        let mut out = Vec::with_capacity(24);
+        out.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        out.extend_from_slice(&13u32.to_be_bytes());
+        out.extend_from_slice(b"IHDR");
+        out.extend_from_slice(&width.to_be_bytes());
+        out.extend_from_slice(&height.to_be_bytes());
+        out
+    }
+
+    fn make_jpeg(width: u16, height: u16) -> Vec<u8> {
+        let mut out = vec![0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08];
+        out.extend_from_slice(&height.to_be_bytes());
+        out.extend_from_slice(&width.to_be_bytes());
+        out.extend_from_slice(&[0x01, 0x01, 0x11, 0x00, 0xff, 0xd9]);
+        out
+    }
+
+    fn make_gif(width: u16, height: u16, frames: usize) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"GIF89a");
+        out.extend_from_slice(&width.to_le_bytes());
+        out.extend_from_slice(&height.to_le_bytes());
+        out.extend_from_slice(&[0x00, 0x00, 0x00]);
+        for _ in 0..frames {
+            out.push(0x2c);
+            out.extend_from_slice(&[0; 9]);
+            out.push(0x02);
+            out.extend_from_slice(&[0x02, 0x44, 0x01, 0x00]);
+        }
+        out.push(0x3b);
+        out
+    }
+
+    fn make_webp_vp8(width: u16, height: u16) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF\x16\x00\x00\x00WEBPVP8 ");
+        out.extend_from_slice(&10u32.to_le_bytes());
+        out.extend_from_slice(&[0x00, 0x00, 0x00, 0x9d, 0x01, 0x2a]);
+        out.extend_from_slice(&width.to_le_bytes());
+        out.extend_from_slice(&height.to_le_bytes());
+        out
+    }
+
+    fn make_webp_vp8l(width: u32, height: u32) -> Vec<u8> {
+        let bits = (width - 1) | ((height - 1) << 14);
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF\x11\x00\x00\x00WEBPVP8L");
+        out.extend_from_slice(&5u32.to_le_bytes());
+        out.push(0x2f);
+        out.extend_from_slice(&bits.to_le_bytes());
+        out
+    }
+
+    fn make_webp_vp8x(width: u32, height: u32, animated: bool) -> Vec<u8> {
+        let w = width - 1;
+        let h = height - 1;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF\x16\x00\x00\x00WEBPVP8X");
+        out.extend_from_slice(&10u32.to_le_bytes());
+        out.push(if animated { 0x02 } else { 0x00 });
+        out.extend_from_slice(&[0x00, 0x00, 0x00]);
+        out.extend_from_slice(&[w as u8, (w >> 8) as u8, (w >> 16) as u8]);
+        out.extend_from_slice(&[h as u8, (h >> 8) as u8, (h >> 16) as u8]);
+        out
+    }
+
+    fn host(raw: &str) -> IconHost {
+        IconHost::parse(raw).unwrap()
+    }
+
+    fn list_files(dir: &Path) -> Vec<PathBuf> {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        entries
+            .filter_map(|e| {
+                let path = e.ok()?.path();
+                path.is_file().then_some(path)
+            })
+            .collect()
+    }
 
     #[test]
-    fn extract_host_normalizes_and_validates() {
-        assert_eq!(extract_host("GitHub.com"), Some("github.com".into()));
-        assert_eq!(extract_host("ente.io"), Some("ente.io".into()));
+    fn icon_host_normalizes_and_validates() {
         assert_eq!(
-            extract_host("https://Accounts.Google.com/signin?x=1"),
-            Some("accounts.google.com".into())
+            IconHost::parse("GitHub.com").unwrap().as_str(),
+            "github.com"
+        );
+        assert_eq!(IconHost::parse("ente.io").unwrap().as_str(), "ente.io");
+        assert_eq!(
+            IconHost::parse("http://GitHub.com/login").unwrap().as_str(),
+            "github.com"
         );
         assert_eq!(
-            extract_host("bücher.example"),
-            Some("xn--bcher-kva.example".into())
+            IconHost::parse("https://Accounts.Google.com/signin?x=1")
+                .unwrap()
+                .as_str(),
+            "accounts.google.com"
+        );
+        assert_eq!(
+            IconHost::parse("bücher.example").unwrap().as_str(),
+            "xn--bcher-kva.example"
         );
 
         for invalid in [
@@ -608,6 +905,8 @@ mod tests {
             "   ",
             "ente",
             "example.c",
+            "foo://GitHub.com",
+            "ftp://example.com",
             "My Service",
             "alice@example.com",
             "https://user@example.com",
@@ -617,28 +916,42 @@ mod tests {
             "service.local",
             "db.internal",
             "host.123",
-            "icons.ente.com",
-            "icons.ente.io",
-            "icons.ente-dev.com",
         ] {
-            assert_eq!(extract_host(invalid), None, "expected None for {invalid}");
+            assert_eq!(
+                IconHost::parse(invalid),
+                None,
+                "expected None for {invalid}"
+            );
         }
     }
 
     #[test]
-    fn is_supported_image_accepts_raster_and_rejects_others() {
-        assert!(is_supported_image(SAMPLE_PNG));
-        assert!(is_supported_image(SAMPLE_WEBP));
-        assert!(is_supported_image(SAMPLE_JPEG));
-        assert!(is_supported_image(SAMPLE_GIF));
+    fn is_supported_image_validates_formats_dimensions_and_animation() {
+        assert!(is_supported_image(&make_png(16, 16)));
+        assert!(is_supported_image(&make_png(
+            MAX_ICON_DIMENSION,
+            MAX_ICON_DIMENSION
+        )));
+        assert!(is_supported_image(&make_jpeg(64, 64)));
+        assert!(is_supported_image(&make_gif(32, 32, 1)));
+        assert!(is_supported_image(&make_webp_vp8(64, 64)));
+        assert!(is_supported_image(&make_webp_vp8l(64, 64)));
+        assert!(is_supported_image(&make_webp_vp8x(64, 64, false)));
 
         assert!(!is_supported_image(b""));
         assert!(!is_supported_image(b"<svg></svg>"));
         assert!(!is_supported_image(b"<html>404</html>"));
         assert!(!is_supported_image(&[0, 0, 1, 0, 1, 0, 16, 16]));
+        assert!(!is_supported_image(&make_png(0, 16)));
+        assert!(!is_supported_image(&make_png(MAX_ICON_DIMENSION + 1, 16)));
+        assert!(!is_supported_image(&make_jpeg(0, 64)));
+        assert!(!is_supported_image(&make_jpeg(1025, 64)));
+        assert!(!is_supported_image(&make_gif(32, 32, 2)));
+        assert!(!is_supported_image(&make_gif(32, 32, 0)));
+        assert!(!is_supported_image(&make_webp_vp8x(64, 64, true)));
+        assert!(!is_supported_image(&make_webp_vp8(1025, 64)));
 
-        let mut big = Vec::with_capacity(MAX_ICON_BYTES + 1);
-        big.extend_from_slice(&[0xff, 0xd8, 0xff, 0xe0]);
+        let mut big = make_png(16, 16);
         big.resize(MAX_ICON_BYTES + 1, 0);
         assert!(!is_supported_image(&big));
     }
@@ -646,24 +959,21 @@ mod tests {
     #[tokio::test]
     async fn fetch_handles_success_missing_error_and_oversized() {
         let mut server = mockito::Server::new_async().await;
-        let http = match Http::new() {
-            Ok(http) => http,
-            Err(err) => panic!("Http::new failed: {err}"),
-        };
+        let http = Http::new().unwrap();
+        let png = make_png(32, 32);
 
         let ok_mock = server
             .mock("GET", "/v1/ente.io")
             .with_status(200)
             .with_header("content-type", "image/png")
-            .with_body(SAMPLE_PNG)
+            .with_body(&png)
             .create_async()
             .await;
 
-        let fetched = match fetch(&http, &server.url(), "https://Ente.io/app").await {
-            Ok(value) => value,
-            Err(err) => panic!("fetch failed: {err}"),
-        };
-        assert_eq!(fetched.as_deref(), Some(SAMPLE_PNG));
+        let fetched = fetch(&http, &server.url(), &host("https://Ente.io/app"))
+            .await
+            .unwrap();
+        assert_eq!(fetched.as_deref(), Some(png.as_slice()));
         ok_mock.assert_async().await;
 
         let missing_mock = server
@@ -671,11 +981,12 @@ mod tests {
             .with_status(404)
             .create_async()
             .await;
-        let missing = match fetch(&http, &server.url(), "missing.example").await {
-            Ok(value) => value,
-            Err(err) => panic!("404 should return Ok(None): {err}"),
-        };
-        assert_eq!(missing, None);
+        assert_eq!(
+            fetch(&http, &server.url(), &host("missing.example"))
+                .await
+                .unwrap(),
+            None
+        );
         missing_mock.assert_async().await;
 
         let html_mock = server
@@ -684,14 +995,15 @@ mod tests {
             .with_body("<html>not an image</html>")
             .create_async()
             .await;
-        let bad_mime = match fetch(&http, &server.url(), "html.example").await {
-            Ok(value) => value,
-            Err(err) => panic!("non-image 200 should return Ok(None): {err}"),
-        };
-        assert_eq!(bad_mime, None);
+        assert_eq!(
+            fetch(&http, &server.url(), &host("html.example"))
+                .await
+                .unwrap(),
+            None
+        );
         html_mock.assert_async().await;
 
-        let mut too_big = SAMPLE_PNG.to_vec();
+        let mut too_big = png.clone();
         too_big.resize(MAX_ICON_BYTES + 1, 0);
         let big_mock = server
             .mock("GET", "/v1/big.example")
@@ -699,11 +1011,12 @@ mod tests {
             .with_body(too_big)
             .create_async()
             .await;
-        let oversized = match fetch(&http, &server.url(), "big.example").await {
-            Ok(value) => value,
-            Err(err) => panic!("oversized body should return Ok(None): {err}"),
-        };
-        assert_eq!(oversized, None);
+        assert_eq!(
+            fetch(&http, &server.url(), &host("big.example"))
+                .await
+                .unwrap(),
+            None
+        );
         big_mock.assert_async().await;
 
         let err_mock = server
@@ -711,369 +1024,280 @@ mod tests {
             .with_status(503)
             .create_async()
             .await;
-        let err_res = fetch(&http, &server.url(), "down.example").await;
-        assert!(err_res.is_err());
+        assert!(
+            fetch(&http, &server.url(), &host("down.example"))
+                .await
+                .is_err()
+        );
         err_mock.assert_async().await;
-    }
-
-    #[test]
-    fn cache_filename_is_keyed_canonical_and_hex_encoded() {
-        let key1 = Key::from_bytes([0x11; Key::BYTES]);
-        let key2 = Key::from_bytes([0x22; Key::BYTES]);
-
-        let name1 = match cache_filename(&key1, "Ente.io") {
-            Ok(Some(name)) => name,
-            other => panic!("expected filename, got {other:?}"),
-        };
-        let canonical = match cache_filename(&key1, "https://ente.io/login") {
-            Ok(Some(name)) => name,
-            other => panic!("expected canonical filename, got {other:?}"),
-        };
-        assert_eq!(name1, canonical);
-        assert_eq!(name1.len(), 68);
-        assert!(name1.ends_with(".enc"));
-        assert!(
-            name1[..64]
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        );
-
-        let other_host = match cache_filename(&key1, "github.com") {
-            Ok(Some(name)) => name,
-            other => panic!("expected filename, got {other:?}"),
-        };
-        assert_ne!(name1, other_host);
-
-        let other_key = match cache_filename(&key2, "ente.io") {
-            Ok(Some(name)) => name,
-            other => panic!("expected filename, got {other:?}"),
-        };
-        assert_ne!(name1, other_key);
-
-        match cache_filename(&key1, "not a host") {
-            Ok(None) => {}
-            other => panic!("expected None for invalid host, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn encrypted_icon_round_trips_and_rejects_tampering_and_mismatches() {
-        let key1 = Key::from_bytes([0x33; Key::BYTES]);
-        let key2 = Key::from_bytes([0x44; Key::BYTES]);
-
-        let env1 = match encrypt_cached_icon(&key1, "Ente.io", SAMPLE_PNG) {
-            Ok(env) => env,
-            Err(err) => panic!("encrypt failed: {err}"),
-        };
-        let env2 = match encrypt_cached_icon(&key1, "ente.io", SAMPLE_PNG) {
-            Ok(env) => env,
-            Err(err) => panic!("encrypt failed: {err}"),
-        };
-        assert_ne!(
-            env1, env2,
-            "each encryption should use a fresh random nonce"
-        );
-        assert_eq!(env1.len(), CACHE_ENVELOPE_HEADER_BYTES + SAMPLE_PNG.len());
-
-        let decrypted = match decrypt_cached_icon(&key1, "https://ente.io/auth", &env1) {
-            Ok(bytes) => bytes,
-            Err(err) => panic!("decrypt failed: {err}"),
-        };
-        assert_eq!(decrypted, SAMPLE_PNG);
-
-        assert!(decrypt_cached_icon(&key2, "ente.io", &env1).is_err());
-        assert!(decrypt_cached_icon(&key1, "github.com", &env1).is_err());
-
-        let mut flipped_ver = env1.clone();
-        flipped_ver[0] = 2;
-        assert!(decrypt_cached_icon(&key1, "ente.io", &flipped_ver).is_err());
-
-        let mut flipped_tag = env1.clone();
-        flipped_tag[1 + Nonce::BYTES] ^= 1;
-        assert!(decrypt_cached_icon(&key1, "ente.io", &flipped_tag).is_err());
-
-        let mut flipped_ct = env1.clone();
-        let last = flipped_ct.len() - 1;
-        flipped_ct[last] ^= 1;
-        assert!(decrypt_cached_icon(&key1, "ente.io", &flipped_ct).is_err());
-
-        assert!(
-            decrypt_cached_icon(&key1, "ente.io", &env1[..CACHE_ENVELOPE_HEADER_BYTES]).is_err()
-        );
-        let oversized = vec![CACHE_ENVELOPE_VERSION; MAX_ENCRYPTED_ICON_BYTES + 1];
-        assert!(decrypt_cached_icon(&key1, "ente.io", &oversized).is_err());
-
-        assert!(encrypt_cached_icon(&key1, "ente.io", b"<svg></svg>").is_err());
-    }
-
-    fn temp_cache_dir() -> tempfile::TempDir {
-        match tempfile::tempdir() {
-            Ok(dir) => dir,
-            Err(err) => panic!("tempdir failed: {err}"),
-        }
-    }
-
-    fn test_http() -> Http {
-        match Http::new() {
-            Ok(http) => http,
-            Err(err) => panic!("Http::new failed: {err}"),
-        }
-    }
-
-    fn list_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return Vec::new();
-        };
-        entries
-            .filter_map(|e| e.ok().map(|entry| entry.path()))
-            .filter(|p| p.is_file())
-            .collect()
     }
 
     #[tokio::test]
     async fn icon_cache_deduplicates_encrypts_and_reads_from_disk_after_clear_memory() {
         let mut server = mockito::Server::new_async().await;
+        let png = make_png(32, 32);
         let mock = server
             .mock("GET", "/v1/ente.io")
             .with_status(200)
-            .with_header("content-type", "image/png")
-            .with_body(SAMPLE_PNG)
+            .with_body(&png)
             .expect(1)
             .create_async()
             .await;
 
-        let dir = temp_cache_dir();
-        let cache = IconCache::new(
-            test_http(),
-            IconCacheConfig {
-                endpoint: server.url(),
-                cache_dir: Some(dir.path().to_path_buf()),
-                cache_key: Some(Key::from_bytes([0x11; Key::BYTES])),
-                ..Default::default()
-            },
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = IconCacheConfig::new(
+            dir.path().to_path_buf(),
+            Key::from_bytes([0x11; Key::BYTES]),
         );
+        config.endpoint = server.url();
+        let cache = IconCache::with_http(Http::new().unwrap(), config).unwrap();
 
-        let (a, b) = tokio::join!(cache.fetch("Ente.io"), cache.fetch("https://ente.io/login"));
-        assert_eq!(a.as_deref(), Some(SAMPLE_PNG));
-        assert_eq!(b.as_deref(), Some(SAMPLE_PNG));
-        assert_eq!(cache.get_cached("ente.io").as_deref(), Some(SAMPLE_PNG));
+        let h1 = host("Ente.io");
+        let h2 = host("https://ente.io/auth");
+        let (a, b) = tokio::join!(cache.fetch(&h1, false), cache.fetch(&h2, false));
+        assert_eq!(a, IconFetchResult::Found(png.clone()));
+        assert_eq!(b, IconFetchResult::Found(png.clone()));
         mock.assert_async().await;
 
         let files = list_files(dir.path());
         assert_eq!(files.len(), 1);
+        let file_name = files[0].file_name().unwrap().to_str().unwrap();
+        assert_eq!(file_name.len(), 68);
+        assert!(file_name.ends_with(".enc"));
+        assert!(
+            file_name[..64]
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        );
+
+        let raw = fs::read(&files[0]).unwrap();
+        assert_ne!(&raw[..4], &png[..4]);
+        assert!(!raw.windows("ente.io".len()).any(|w| w == b"ente.io"));
 
         cache.clear_memory();
-        assert_eq!(cache.get_cached("ente.io"), None);
-        assert_eq!(cache.fetch("ente.io").await.as_deref(), Some(SAMPLE_PNG));
+        assert_eq!(cache.get_cached(&host("ente.io")), None);
+        assert_eq!(
+            cache.fetch(&host("ente.io"), false).await,
+            IconFetchResult::Found(png.clone())
+        );
+        assert_eq!(cache.get_cached(&host("ente.io")), Some(png));
         mock.assert_async().await;
-    }
-
-    #[tokio::test]
-    async fn icon_cache_handles_key_rotation_tampering_and_clear_all() {
-        let mut server = mockito::Server::new_async().await;
-        let mock = server
-            .mock("GET", "/v1/ente.io")
-            .with_status(200)
-            .with_header("content-type", "image/png")
-            .with_body(SAMPLE_PNG)
-            .expect(3)
-            .create_async()
-            .await;
-
-        let dir = temp_cache_dir();
-        let key_a = Key::from_bytes([0x11; Key::BYTES]);
-        let key_b = Key::from_bytes([0x22; Key::BYTES]);
-
-        let cache_a = IconCache::new(
-            test_http(),
-            IconCacheConfig {
-                endpoint: server.url(),
-                cache_dir: Some(dir.path().to_path_buf()),
-                cache_key: Some(key_a),
-                ..Default::default()
-            },
-        );
-        assert_eq!(cache_a.fetch("ente.io").await.as_deref(), Some(SAMPLE_PNG));
-        let first_files = list_files(dir.path());
-        assert_eq!(first_files.len(), 1);
-        let first_path = first_files[0].clone();
-        let wrong_key_bytes = match std::fs::read(&first_path) {
-            Ok(bytes) => bytes,
-            Err(err) => panic!("read failed: {err}"),
-        };
-
-        let cache_b = IconCache::new(
-            test_http(),
-            IconCacheConfig {
-                endpoint: server.url(),
-                cache_dir: Some(dir.path().to_path_buf()),
-                cache_key: Some(key_b),
-                ..Default::default()
-            },
-        );
-        assert_eq!(cache_b.fetch("ente.io").await.as_deref(), Some(SAMPLE_PNG));
-        let files = list_files(dir.path());
-        assert_eq!(files.len(), 2);
-        let Some(rotated_path) = files.into_iter().find(|p| *p != first_path) else {
-            panic!("expected second key filename");
-        };
-
-        if let Err(err) = std::fs::write(&rotated_path, wrong_key_bytes) {
-            panic!("write failed: {err}");
-        }
-        cache_b.clear_memory();
-        assert_eq!(cache_b.fetch("ente.io").await.as_deref(), Some(SAMPLE_PNG));
-        mock.assert_async().await;
-
-        cache_b.clear_all();
-        assert!(!dir.path().exists());
-    }
-
-    #[tokio::test]
-    async fn icon_cache_skips_disk_without_key_and_falls_back_to_stale_when_offline() {
-        let mut server = mockito::Server::new_async().await;
-        let ok_mock = server
-            .mock("GET", "/v1/stale.example")
-            .with_status(200)
-            .with_header("content-type", "image/png")
-            .with_body(SAMPLE_PNG)
-            .expect(1)
-            .create_async()
-            .await;
-
-        let dir = temp_cache_dir();
-        let memory_only = IconCache::new(
-            test_http(),
-            IconCacheConfig {
-                endpoint: server.url(),
-                cache_dir: Some(dir.path().to_path_buf()),
-                cache_key: None,
-                ..Default::default()
-            },
-        );
-        assert_eq!(
-            memory_only.fetch("stale.example").await.as_deref(),
-            Some(SAMPLE_PNG)
-        );
-        assert!(list_files(dir.path()).is_empty());
-        ok_mock.assert_async().await;
-        ok_mock.remove_async().await;
-
-        let seed_mock = server
-            .mock("GET", "/v1/offline.example")
-            .with_status(200)
-            .with_header("content-type", "image/png")
-            .with_body(SAMPLE_PNG)
-            .expect(1)
-            .create_async()
-            .await;
-
-        let cached = IconCache::new(
-            test_http(),
-            IconCacheConfig {
-                endpoint: server.url(),
-                cache_dir: Some(dir.path().to_path_buf()),
-                cache_key: Some(Key::from_bytes([0x55; Key::BYTES])),
-                disk_ttl: std::time::Duration::ZERO,
-                ..Default::default()
-            },
-        );
-        assert_eq!(
-            cached.fetch("offline.example").await.as_deref(),
-            Some(SAMPLE_PNG)
-        );
-        seed_mock.assert_async().await;
-        seed_mock.remove_async().await;
-        cached.clear_memory();
-
-        let cached_files = list_files(dir.path());
-        assert_eq!(cached_files.len(), 1);
-        if let Ok(file) = std::fs::File::options().write(true).open(&cached_files[0]) {
-            let _ = file
-                .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60));
-        }
-
-        let err_mock = server
-            .mock("GET", "/v1/offline.example")
-            .with_status(503)
-            .expect(1)
-            .create_async()
-            .await;
-        assert_eq!(
-            cached.fetch("offline.example").await.as_deref(),
-            Some(SAMPLE_PNG)
-        );
-        err_mock.assert_async().await;
     }
 
     #[tokio::test]
     async fn icon_cache_prunes_oldest_disk_entries_and_negative_caches_only_404() {
         let mut server = mockito::Server::new_async().await;
-        for host in ["one.example", "two.example", "three.example"] {
-            server
-                .mock("GET", format!("/v1/{host}").as_str())
-                .with_status(200)
-                .with_header("content-type", "image/png")
-                .with_body(SAMPLE_PNG)
-                .create_async()
-                .await;
-        }
+        let png = make_png(16, 16);
         let missing_mock = server
             .mock("GET", "/v1/missing.example")
             .with_status(404)
             .expect(1)
             .create_async()
             .await;
-        let down_mock = server
-            .mock("GET", "/v1/down.example")
-            .with_status(500)
+        let err_mock = server
+            .mock("GET", "/v1/flaky.example")
+            .with_status(503)
             .expect(2)
             .create_async()
             .await;
+        let one_mock = server
+            .mock("GET", "/v1/one.example")
+            .with_status(200)
+            .with_body(&png)
+            .expect(1)
+            .create_async()
+            .await;
+        let two_mock = server
+            .mock("GET", "/v1/two.example")
+            .with_status(200)
+            .with_body(&png)
+            .expect(1)
+            .create_async()
+            .await;
 
-        let dir = temp_cache_dir();
-        let cache = IconCache::new(
-            test_http(),
-            IconCacheConfig {
-                endpoint: server.url(),
-                cache_dir: Some(dir.path().to_path_buf()),
-                cache_key: Some(Key::from_bytes([0x77; Key::BYTES])),
-                max_disk_entries: 2,
-                ..Default::default()
-            },
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = IconCacheConfig::new(
+            dir.path().to_path_buf(),
+            Key::from_bytes([0x11; Key::BYTES]),
         );
+        config.endpoint = server.url();
+        config.max_disk_entries = 1;
+        let cache = IconCache::with_http(Http::new().unwrap(), config).unwrap();
 
         assert_eq!(
-            cache.fetch("one.example").await.as_deref(),
-            Some(SAMPLE_PNG)
+            cache.fetch(&host("missing.example"), false).await,
+            IconFetchResult::Missing
+        );
+        assert_eq!(
+            cache.fetch(&host("missing.example"), false).await,
+            IconFetchResult::Missing
+        );
+        missing_mock.assert_async().await;
+
+        assert_eq!(
+            cache.fetch(&host("flaky.example"), false).await,
+            IconFetchResult::Unavailable
+        );
+        assert_eq!(
+            cache.fetch(&host("flaky.example"), false).await,
+            IconFetchResult::Unavailable
+        );
+        assert_eq!(
+            cache.fetch(&host("flaky.example"), true).await,
+            IconFetchResult::Unavailable
+        );
+        err_mock.assert_async().await;
+
+        assert_eq!(
+            cache.fetch(&host("one.example"), false).await,
+            IconFetchResult::Found(png.clone())
         );
         let one_files = list_files(dir.path());
         assert_eq!(one_files.len(), 1);
         let one_path = one_files[0].clone();
-        if let Ok(file) = std::fs::File::options().write(true).open(&one_path) {
-            let _ = file
-                .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600));
+        if let Ok(file) = fs::File::options().write(true).open(&one_path) {
+            let _ = file.set_modified(SystemTime::now() - Duration::from_secs(3600));
         }
+
         assert_eq!(
-            cache.fetch("two.example").await.as_deref(),
-            Some(SAMPLE_PNG)
-        );
-        assert_eq!(
-            cache.fetch("three.example").await.as_deref(),
-            Some(SAMPLE_PNG)
+            cache.fetch(&host("two.example"), false).await,
+            IconFetchResult::Found(png)
         );
         let remaining = list_files(dir.path());
-        assert_eq!(remaining.len(), 2);
-        assert!(!one_path.exists());
+        assert_eq!(remaining.len(), 1);
+        assert_ne!(remaining[0], one_path);
+        one_mock.assert_async().await;
+        two_mock.assert_async().await;
+    }
 
-        assert_eq!(cache.fetch("missing.example").await, None);
-        assert!(cache.is_known_missing("missing.example"));
-        assert_eq!(cache.fetch("missing.example").await, None);
-        missing_mock.assert_async().await;
+    #[tokio::test]
+    async fn icon_cache_serves_stale_immediately_and_refreshes_in_background() {
+        let mut server = mockito::Server::new_async().await;
+        let old_png = make_png(16, 16);
+        let new_png = make_png(32, 32);
 
-        assert_eq!(cache.fetch("down.example").await, None);
-        assert!(!cache.is_known_missing("down.example"));
-        assert_eq!(cache.fetch("down.example").await, None);
-        down_mock.assert_async().await;
+        let initial_mock = server
+            .mock("GET", "/v1/ente.io")
+            .with_status(200)
+            .with_body(&old_png)
+            .expect(1)
+            .create_async()
+            .await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = IconCacheConfig::new(
+            dir.path().to_path_buf(),
+            Key::from_bytes([0x33; Key::BYTES]),
+        );
+        config.endpoint = server.url();
+        config.disk_ttl = Duration::from_secs(1);
+        let cache = IconCache::with_http(Http::new().unwrap(), config).unwrap();
+
+        assert_eq!(
+            cache.fetch(&host("ente.io"), false).await,
+            IconFetchResult::Found(old_png.clone())
+        );
+        initial_mock.assert_async().await;
+        cache.clear_memory();
+
+        let cached_files = list_files(dir.path());
+        assert_eq!(cached_files.len(), 1);
+        let file = fs::File::options()
+            .write(true)
+            .open(&cached_files[0])
+            .unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(60))
+            .unwrap();
+
+        let refresh_mock = server
+            .mock("GET", "/v1/ente.io")
+            .with_status(200)
+            .with_body(&new_png)
+            .expect(1)
+            .create_async()
+            .await;
+
+        assert_eq!(
+            cache.fetch(&host("ente.io"), false).await,
+            IconFetchResult::Found(old_png)
+        );
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while cache.get_cached(&host("ente.io")).as_deref() != Some(new_png.as_slice()) {
+            assert!(
+                Instant::now() < deadline,
+                "background refresh did not update cache"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        refresh_mock.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn icon_cache_handles_key_rotation_tampering_and_clear_all() {
+        let mut server = mockito::Server::new_async().await;
+        let old_png = make_png(16, 16);
+        let new_png = make_png(24, 24);
+        let rotated_mock = server
+            .mock("GET", "/v1/ente.io")
+            .with_status(200)
+            .with_body(&old_png)
+            .expect(1)
+            .create_async()
+            .await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut config1 = IconCacheConfig::new(
+            dir.path().to_path_buf(),
+            Key::from_bytes([0x11; Key::BYTES]),
+        );
+        config1.endpoint = server.url();
+        let cache1 = IconCache::with_http(Http::new().unwrap(), config1).unwrap();
+        assert_eq!(
+            cache1.fetch(&host("ente.io"), false).await,
+            IconFetchResult::Found(old_png)
+        );
+        rotated_mock.assert_async().await;
+
+        let rotated_files = list_files(dir.path());
+        assert_eq!(rotated_files.len(), 1);
+        let key2_mock = server
+            .mock("GET", "/v1/ente.io")
+            .with_status(200)
+            .with_body(&new_png)
+            .expect(2)
+            .create_async()
+            .await;
+
+        let mut config2 = IconCacheConfig::new(
+            dir.path().to_path_buf(),
+            Key::from_bytes([0x22; Key::BYTES]),
+        );
+        config2.endpoint = server.url();
+        let cache2 = IconCache::with_http(Http::new().unwrap(), config2).unwrap();
+        assert_eq!(
+            cache2.fetch(&host("ente.io"), false).await,
+            IconFetchResult::Found(new_png.clone())
+        );
+
+        let all_files = list_files(dir.path());
+        assert_eq!(all_files.len(), 2);
+        let key2_file = all_files.iter().find(|p| **p != rotated_files[0]).unwrap();
+        let mut tampered = fs::read(key2_file).unwrap();
+        let last = tampered.len() - 1;
+        tampered[last] ^= 1;
+        fs::write(key2_file, tampered).unwrap();
+
+        cache2.clear_memory();
+        assert_eq!(
+            cache2.fetch(&host("ente.io"), false).await,
+            IconFetchResult::Found(new_png)
+        );
+        assert!(key2_file.exists());
+        key2_mock.assert_async().await;
+
+        cache2.clear_all();
+        assert_eq!(cache2.get_cached(&host("ente.io")), None);
+        assert!(!dir.path().exists());
     }
 }

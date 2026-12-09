@@ -127,7 +127,7 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
     }
     _iconSrc = switch (widget.code?.display.iconSrc) {
       "simpleIcon" => IconType.simpleIcon,
-      "website" => IconType.websiteIcon,
+      CodeDisplay.websiteIconSrc => IconType.websiteIcon,
       _ => IconType.customIcon,
     };
 
@@ -196,7 +196,7 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
                             child: CustomIconWidget(
                               iconData: _customIconID,
                               iconSrc: _iconSrc == IconType.websiteIcon
-                                  ? 'website'
+                                  ? CodeDisplay.websiteIconSrc
                                   : null,
                             ),
                           ),
@@ -584,14 +584,15 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       if (widget.code != null) {
         if (widget.code!.display.iconID != _customIconID.toLowerCase()) {
           display.iconID = _customIconID.toLowerCase();
-        } else if (widget.code!.issuer != issuer) {
+        } else if (_iconSrc != IconType.websiteIcon &&
+            widget.code!.issuer != issuer) {
           display.iconID = issuer.toLowerCase();
         }
       }
 
       display.iconSrc = switch (_iconSrc) {
         IconType.simpleIcon => 'simpleIcon',
-        IconType.websiteIcon => 'website',
+        IconType.websiteIcon => CodeDisplay.websiteIconSrc,
         IconType.customIcon => 'customIcon',
       };
 

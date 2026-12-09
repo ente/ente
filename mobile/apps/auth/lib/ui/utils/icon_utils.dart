@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ente_auth/ente_theme_data.dart';
 import 'package:ente_auth/models/all_icon_data.dart';
+import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/theme/ente_theme.dart';
@@ -129,7 +130,7 @@ class IconUtils {
         return const SizedBox.shrink();
       }
       final bundled = _bundledIcon(context, providerTitle, width);
-      if (iconSrc != 'website' && bundled != null) {
+      if (iconSrc != CodeDisplay.websiteIconSrc && bundled != null) {
         return bundled;
       }
       final fallback = bundled ?? _fallbackAvatar(provider, width, context);

@@ -14,6 +14,7 @@ import 'package:ente_auth/services/billing_service.dart';
 import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_auth/services/notification_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/services/update_service.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/services/window_listener_service.dart';
@@ -223,6 +224,7 @@ Future<void> _init() async {
   await NotificationService.instance.init();
   await UpdateService.instance.init();
   await IconUtils.instance.init();
+  await RemoteIconService.instance.init();
   await LockScreenSettings.instance.init(
     Configuration.instance,
     hideAppContentDefault: true,

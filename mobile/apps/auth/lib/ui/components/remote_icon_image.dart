@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:ente_auth/services/remote_icon_service.dart';
+import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
 import 'package:flutter/material.dart';
 
 class RemoteIconImage extends StatefulWidget {
@@ -41,18 +42,20 @@ class _RemoteIconImageState extends State<RemoteIconImage> {
     final host = widget.host;
     final cached = RemoteIconService.instance.getCachedSync(host);
     _bytes = cached;
-    if (cached != null || RemoteIconService.instance.isKnownMissing(host)) {
+    if (cached != null) {
       return;
     }
     unawaited(_load(host));
   }
 
   Future<void> _load(String host) async {
-    final bytes = await RemoteIconService.instance.fetchIcon(host);
-    if (!mounted || widget.host != host || bytes == null) return;
-    setState(() {
-      _bytes = bytes;
-    });
+    final result = await RemoteIconService.instance.fetchIcon(host);
+    if (!mounted || widget.host != host) return;
+    if (result case icons_api.IconFetchResult_Found(:final bytes)) {
+      setState(() {
+        _bytes = bytes;
+      });
+    }
   }
 
   @override

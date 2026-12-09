@@ -1,10 +1,10 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
+import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,6 +38,8 @@ void main() {
         '',
         '   ',
         'ente',
+        'example.c',
+        'foo://GitHub.com',
         'My Service',
         'alice@example.com',
         'https://user@example.com',
@@ -47,9 +49,6 @@ void main() {
         'service.local',
         'db.internal',
         'host.123',
-        'icons.ente.com',
-        'icons.ente.io',
-        'icons.ente-dev.com',
       ]) {
         expect(
           extractRemoteIconHost(invalid),
@@ -68,17 +67,11 @@ void main() {
     late List<String> requests;
     late List<bool> seenAuth;
     late List<bool> seenCookie;
-    late Uint8List activeKey;
-    late int keyDeleteCalls;
 
-    void configure({FutureOr<Uint8List?> Function()? keyOverride}) {
-      RemoteIconService.instance.configureForTesting(
-        cacheDirProvider: () async => tempDir,
-        cacheKeyProvider: () async =>
-            keyOverride != null ? await keyOverride() : activeKey,
-        cacheKeyDeleter: () async {
-          keyDeleteCalls++;
-        },
+    void openCache() {
+      RemoteIconService.instance.openForTesting(
+        cacheDir: cacheDir.path,
+        masterKey: _keyA,
         endpoint: endpoint,
       );
     }
@@ -89,8 +82,6 @@ void main() {
       requests = <String>[];
       seenAuth = <bool>[];
       seenCookie = <bool>[];
-      activeKey = _keyA;
-      keyDeleteCalls = 0;
 
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       endpoint = 'http://127.0.0.1:${server.port}';
@@ -104,16 +95,19 @@ void main() {
           req.response.statusCode = 200;
           req.response.headers.contentType = ContentType('image', 'png');
           req.response.add(_validPng);
+        } else if (req.uri.path == '/v1/down.example') {
+          req.response.statusCode = 503;
         } else {
           req.response.statusCode = 404;
         }
         await req.response.close();
       });
 
-      configure();
+      openCache();
     });
 
     tearDown(() async {
+      RemoteIconService.instance.resetForTesting();
       await server.close(force: true);
       if (await tempDir.exists()) {
         await tempDir.delete(recursive: true);
@@ -127,8 +121,22 @@ void main() {
           RemoteIconService.instance.fetchIcon('Ente.io'),
           RemoteIconService.instance.fetchIcon('https://ente.io/login'),
         ]);
-        expect(results[0], _validPng);
-        expect(results[1], _validPng);
+        expect(
+          results[0],
+          isA<icons_api.IconFetchResult_Found>().having(
+            (r) => r.bytes,
+            'bytes',
+            _validPng,
+          ),
+        );
+        expect(
+          results[1],
+          isA<icons_api.IconFetchResult_Found>().having(
+            (r) => r.bytes,
+            'bytes',
+            _validPng,
+          ),
+        );
         expect(requests, ['/v1/ente.io']);
         expect(seenAuth, [false]);
         expect(seenCookie, [false]);
@@ -150,7 +158,11 @@ void main() {
         expect(RemoteIconService.instance.getCachedSync('ente.io'), isNull);
         expect(
           await RemoteIconService.instance.fetchIcon('ente.io'),
-          _validPng,
+          isA<icons_api.IconFetchResult_Found>().having(
+            (r) => r.bytes,
+            'bytes',
+            _validPng,
+          ),
         );
         expect(requests, ['/v1/ente.io']);
       },
@@ -158,60 +170,64 @@ void main() {
     );
 
     test(
-      'serves from memory without writing to disk when cache key is missing',
+      'returns Missing and Unavailable states with failure backoff',
       () async {
-        configure(keyOverride: () => null);
         expect(
-          await RemoteIconService.instance.fetchIcon('ente.io'),
-          _validPng,
+          await RemoteIconService.instance.fetchIcon('missing.example'),
+          isA<icons_api.IconFetchResult_Missing>(),
         );
-        expect(await cacheDir.exists(), isFalse);
+        expect(
+          await RemoteIconService.instance.fetchIcon('down.example'),
+          isA<icons_api.IconFetchResult_Unavailable>(),
+        );
+        expect(
+          await RemoteIconService.instance.fetchIcon('down.example'),
+          isA<icons_api.IconFetchResult_Unavailable>(),
+        );
+        expect(requests, ['/v1/missing.example', '/v1/down.example']);
+
+        expect(
+          await RemoteIconService.instance.fetchIcon(
+            'down.example',
+            bypassBackoff: true,
+          ),
+          isA<icons_api.IconFetchResult_Unavailable>(),
+        );
+        expect(requests, [
+          '/v1/missing.example',
+          '/v1/down.example',
+          '/v1/down.example',
+        ]);
       },
       skip: rustTestSkipReason,
     );
 
     test(
-      'clearAllCache and disabling PreferenceService flag wipe disk cache and key',
+      'closeAndClear and disabling PreferenceService flag wipe disk cache',
       () async {
         expect(
           await RemoteIconService.instance.fetchIcon('ente.io'),
-          _validPng,
+          isA<icons_api.IconFetchResult_Found>(),
         );
         expect(await cacheDir.exists(), isTrue);
 
-        await RemoteIconService.instance.clearAllCache(clearKey: true);
+        await RemoteIconService.instance.closeAndClear();
         expect(await cacheDir.exists(), isFalse);
-        expect(keyDeleteCalls, 1);
+        expect(
+          await RemoteIconService.instance.fetchIcon('ente.io'),
+          isA<icons_api.IconFetchResult_Unavailable>(),
+        );
 
+        openCache();
         expect(
           await RemoteIconService.instance.fetchIcon('host2.example'),
-          _validPng,
+          isA<icons_api.IconFetchResult_Found>(),
         );
         expect(await cacheDir.exists(), isTrue);
 
         SharedPreferences.setMockInitialValues({});
         await PreferenceService.instance.init();
         await PreferenceService.instance.setShouldFetchRemoteIcons(false);
-        expect(await cacheDir.exists(), isFalse);
-        expect(keyDeleteCalls, 2);
-      },
-      skip: rustTestSkipReason,
-    );
-
-    test(
-      'clearAllCache invalidates an in-flight cache initialization',
-      () async {
-        final keyCompleter = Completer<Uint8List?>();
-        configure(keyOverride: () => keyCompleter.future);
-
-        final pendingFetch = RemoteIconService.instance.fetchIcon('ente.io');
-        await Future<void>.delayed(Duration.zero);
-
-        await RemoteIconService.instance.clearAllCache(clearKey: true);
-        keyCompleter.complete(activeKey);
-
-        expect(await pendingFetch, isNull);
-        expect(requests, isEmpty);
         expect(await cacheDir.exists(), isFalse);
       },
       skip: rustTestSkipReason,

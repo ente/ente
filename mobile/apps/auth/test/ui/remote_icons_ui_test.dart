@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:ente_auth/ente_theme_data.dart';
 import 'package:ente_auth/events/icons_changed_event.dart';
 import 'package:ente_auth/models/all_icon_data.dart';
+import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/ui/components/remote_icon_image.dart';
@@ -86,16 +87,15 @@ void main() {
       await req.response.close();
     });
 
-    RemoteIconService.instance.configureForTesting(
-      cacheDirProvider: () async => tempDir,
-      cacheKeyProvider: () async =>
-          Uint8List.fromList(List<int>.generate(32, (i) => i + 1)),
-      cacheKeyDeleter: () async {},
+    RemoteIconService.instance.openForTesting(
+      cacheDir: '${tempDir.path}/remote_icons',
+      masterKey: Uint8List.fromList(List<int>.generate(32, (i) => i + 1)),
       endpoint: 'http://127.0.0.1:${server.port}',
     );
   });
 
   tearDown(() async {
+    RemoteIconService.instance.resetForTesting();
     await server.close(force: true);
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
@@ -162,7 +162,7 @@ void main() {
                 IconUtils.instance.getIcon(
                   context,
                   'github.com',
-                  iconSrc: 'website',
+                  iconSrc: CodeDisplay.websiteIconSrc,
                 ),
               ],
             ),

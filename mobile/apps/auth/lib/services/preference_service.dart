@@ -20,7 +20,6 @@ class PreferenceService {
       PreferenceService._privateConstructor();
 
   late SharedPreferences _prefs;
-  bool _initialized = false;
 
   static const kHasShownCoachMarkKey = "has_shown_coach_mark_v2";
   static const kLocalTimeOffsetKey = "local_time_offset";
@@ -37,7 +36,6 @@ class PreferenceService {
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
-    _initialized = true;
   }
 
   String get lastSelectedTag => _prefs.getString("lastSelectedTag") ?? "";
@@ -94,14 +92,15 @@ class PreferenceService {
   }
 
   bool shouldFetchRemoteIcons() {
-    if (!_initialized) return false;
     return _prefs.getBool(kShouldFetchRemoteIconsKey) ?? false;
   }
 
   Future<void> setShouldFetchRemoteIcons(bool value) async {
     await _prefs.setBool(kShouldFetchRemoteIconsKey, value);
-    if (!value) {
-      await RemoteIconService.instance.clearAllCache(clearKey: true);
+    if (value) {
+      await RemoteIconService.instance.open();
+    } else {
+      await RemoteIconService.instance.closeAndClear();
     }
     Bus.instance.fire(IconsChangedEvent());
   }
