@@ -106,6 +106,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   StreamSubscription<StreamSwitchedEvent>? _streamSwitchedSubscription;
   StreamSubscription<DownloadTask>? downloadTaskSubscription;
   ProgressiveVideoStream? _progressive;
+  ProgressiveVideoBufferTracker? _progressiveBufferTracker;
   Future<void>? _progressiveCleanup;
   int _videoLoad = 0;
   int _nativePlayerVersion = 0;
@@ -562,6 +563,11 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
                                             duration: duration,
                                             showControls: _showControls,
                                             seekController: _seekController,
+                                            bufferTracker:
+                                                _isProgressiveSource &&
+                                                    flagService.internalUser
+                                                ? _progressiveBufferTracker
+                                                : null,
                                           )
                                         : const SizedBox.shrink(),
                                   ),
@@ -794,6 +800,46 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
         _progressive?.url != _loadedProgressiveUrl) {
       return;
     }
+    if (_loadedProgressiveUrl != null &&
+        _progressive?.url != _loadedProgressiveUrl) {
+      return;
+    }
+    var info = _controller?.videoInfo;
+    if (_isProgressiveSource &&
+        (aspectRatio == null || duration == null || duration == "0:00") &&
+        (info == null ||
+            info.width <= 0 ||
+            info.height <= 0 ||
+            info.durationInMilliseconds <= 0)) {
+      // native_video_player fetches videoInfo asynchronously after emitting PlaybackReadyEvent.
+      for (var attempt = 0; attempt < 10 && mounted; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        info = _controller?.videoInfo;
+        if (info != null &&
+            info.width > 0 &&
+            info.height > 0 &&
+            info.durationInMilliseconds > 0) {
+          break;
+        }
+      }
+    }
+    var layoutChanged = false;
+    if (aspectRatio == null &&
+        info != null &&
+        info.width > 0 &&
+        info.height > 0) {
+      aspectRatio = info.width / info.height;
+      layoutChanged = true;
+    }
+    if ((duration == null || duration == "0:00") &&
+        info != null &&
+        info.durationInMilliseconds > 0) {
+      duration = secondsToDuration(info.durationInMilliseconds ~/ 1000);
+      layoutChanged = true;
+    }
+    if (layoutChanged && mounted) {
+      setState(() {});
+    }
     await _applyVolume();
     await _controller?.setPlaybackSpeed(widget.playbackSpeed.value);
     final pipResume = _pipResume;
@@ -852,6 +898,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   Future<void>? _disposeProgressive() {
     final stream = _progressive;
     _progressive = null;
+    _progressiveBufferTracker = null;
     if (stream == null) {
       return _progressiveCleanup;
     }
@@ -861,9 +908,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   }
 
   void _loadNetworkVideo(bool update) {
-    if (flagService.progressiveOriginalVideoPlayback &&
-        widget.file.hasDimensions &&
-        (widget.file.duration ?? 0) > 0) {
+    if (flagService.progressiveOriginalVideoPlayback) {
       unawaited(_loadProgressively(update));
     } else {
       _loadNetworkVideoFully(update);
@@ -875,6 +920,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     bool isCurrent() => mounted && generation == _videoLoad;
     final stream = ProgressiveVideoStream(
       widget.file,
+      allowTailMoov: flagService.internalUser,
       onProgress: (count, total) {
         if (isCurrent()) {
           _progressNotifier.value = count / total;
@@ -882,6 +928,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
       },
     );
     _progressive = stream;
+    _progressiveBufferTracker = stream.bufferTracker;
     try {
       final url = await stream.open();
       if (!isCurrent()) {
@@ -1061,8 +1108,18 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
 
   Future<void> _setAspectRatioFromVideoProps() async {
     if (_isProgressiveSource) {
-      aspectRatio = widget.file.width / widget.file.height;
-      duration = secondsToDuration(widget.file.duration!);
+      final moovAspect = _progressive?.aspectRatio;
+      if (moovAspect != null && moovAspect > 0) {
+        aspectRatio = moovAspect;
+      } else if (widget.file.hasDimensions) {
+        aspectRatio = widget.file.width / widget.file.height;
+      }
+      final moovDurationMs = _progressive?.durationMs;
+      if (moovDurationMs != null && moovDurationMs > 0) {
+        duration = secondsToDuration((moovDurationMs / 1000).round());
+      } else if ((widget.file.duration ?? 0) > 0) {
+        duration = secondsToDuration(widget.file.duration!);
+      }
       return;
     }
     if (aspectRatio != null && duration != null) return;
@@ -1163,12 +1220,14 @@ class _VideoProgressControls extends StatelessWidget {
   final String? duration;
   final ValueNotifier<bool> showControls;
   final VideoSeekController seekController;
+  final ProgressiveVideoBufferTracker? bufferTracker;
 
   const _VideoProgressControls({
     required this.controller,
     required this.duration,
     required this.showControls,
     required this.seekController,
+    this.bufferTracker,
   });
 
   @override
@@ -1186,6 +1245,7 @@ class _VideoProgressControls extends StatelessWidget {
               controller,
               durationToSeconds(duration),
               seekController,
+              bufferTracker: bufferTracker,
             ),
           ),
         );

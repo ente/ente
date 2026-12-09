@@ -84,9 +84,12 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
   StreamSubscription<StreamSwitchedEvent>? _streamSwitchedSubscription;
   StreamSubscription<DownloadTask>? _downloadTaskSubscription;
   ProgressiveVideoStream? _progressive;
+  ProgressiveVideoBufferTracker? _progressiveBufferTracker;
   Future<void>? _progressiveCleanup;
   int _videoLoad = 0;
   String? _loadedSource;
+  bool get _isProgressiveSource =>
+      _loadedSource?.startsWith('http://127.0.0.1:') ?? false;
   StreamSubscription<String>? _playerErrors;
   final _transformationController = TransformationController();
   bool _isZooming = false;
@@ -320,6 +323,9 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
                 isFromMemories: widget.isFromMemories,
                 isPreviewPlayer: widget.selectedPreview,
                 playbackSpeed: widget.playbackSpeed,
+                bufferTracker: _isProgressiveSource && flagService.internalUser
+                    ? _progressiveBufferTracker
+                    : null,
               )
             : Center(
                 child: ValueListenableBuilder(
@@ -336,6 +342,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
   Future<void>? _disposeProgressive() {
     final stream = _progressive;
     _progressive = null;
+    _progressiveBufferTracker = null;
     if (stream == null) {
       return _progressiveCleanup;
     }
@@ -358,6 +365,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
     bool isCurrent() => mounted && generation == _videoLoad;
     final stream = ProgressiveVideoStream(
       widget.file,
+      allowTailMoov: flagService.internalUser,
       onProgress: (count, total) {
         if (isCurrent()) {
           _progressNotifier.value = count / total;
@@ -365,6 +373,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
       },
     );
     _progressive = stream;
+    _progressiveBufferTracker = stream.bufferTracker;
     try {
       final url = await stream.open();
       if (!isCurrent()) {

@@ -128,6 +128,28 @@ class EqualHeightSliderTrackShape extends RoundedRectSliderTrackShape {
   }
 }
 
+/// Shared slider theme for video seek bars with optional YouTube-style ahead-buffered track.
+SliderThemeData videoSeekBarSliderTheme(
+  BuildContext context, {
+  bool showBufferTrack = false,
+}) {
+  return SliderTheme.of(context).copyWith(
+    trackHeight: 3.0,
+    trackShape: const EqualHeightSliderTrackShape(),
+    tickMarkShape: SliderTickMarkShape.noTickMark,
+    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.0),
+    overlayShape: const RoundSliderOverlayShape(overlayRadius: 12.0),
+    padding: EdgeInsets.zero,
+    activeTrackColor: backgroundElevatedLight,
+    secondaryActiveTrackColor: textBaseDark.withValues(alpha: 0.55),
+    inactiveTrackColor: textBaseDark.withValues(
+      alpha: showBufferTrack ? 0.22 : 0.3,
+    ),
+    thumbColor: backgroundElevatedLight,
+    overlayColor: fillMutedDark,
+  );
+}
+
 class VideoBottomScrim extends StatelessWidget {
   final bool hasCaption;
 

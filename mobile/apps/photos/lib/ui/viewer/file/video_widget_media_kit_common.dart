@@ -7,6 +7,7 @@ import "package:flutter/material.dart";
 import "package:logging/logging.dart";
 import "package:media_kit_video/media_kit_video.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/module/download/progressive_video_stream.dart";
 import "package:photos/states/detail_page_state.dart";
 import "package:photos/theme/colors.dart";
 import "package:photos/ui/viewer/file/video_control/gallery_video_controls.dart";
@@ -23,6 +24,7 @@ class VideoWidget extends StatefulWidget {
   final bool isFromMemories;
   final bool isPreviewPlayer;
   final ValueNotifier<double> playbackSpeed;
+  final ProgressiveVideoBufferTracker? bufferTracker;
 
   const VideoWidget(
     this.file,
@@ -34,6 +36,7 @@ class VideoWidget extends StatefulWidget {
     required this.isFromMemories,
     required this.isPreviewPlayer,
     required this.playbackSpeed,
+    this.bufferTracker,
   });
 
   @override
@@ -248,6 +251,7 @@ class _VideoWidgetState extends State<VideoWidget> {
                               child: _MediaKitVideoProgressControls(
                                 controller: widget.controller,
                                 seekController: _seekController,
+                                bufferTracker: widget.bufferTracker,
                               ),
                             ),
                           ),
@@ -348,10 +352,12 @@ class _PlayPauseButtonState extends State<PlayPauseButtonMediaKit> {
 class _MediaKitVideoProgressControls extends StatefulWidget {
   final VideoController controller;
   final VideoSeekController seekController;
+  final ProgressiveVideoBufferTracker? bufferTracker;
 
   const _MediaKitVideoProgressControls({
     required this.controller,
     required this.seekController,
+    this.bufferTracker,
   });
 
   @override
@@ -388,24 +394,30 @@ class _MediaKitVideoProgressControlsState
 
   @override
   Widget build(BuildContext context) {
+    final listenable = widget.bufferTracker;
+    if (listenable == null) {
+      return _buildControls(context);
+    }
+    return ListenableBuilder(
+      listenable: listenable,
+      builder: (context, _) => _buildControls(context),
+    );
+  }
+
+  Widget _buildControls(BuildContext context) {
     final canSeek = widget.seekController.canSeek;
+    final playValue = _sliderValue;
+    final bufferedValue = widget.bufferTracker?.bufferedFractionFor(playValue);
     final seekBar = SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        trackHeight: 3.0,
-        trackShape: const EqualHeightSliderTrackShape(),
-        tickMarkShape: SliderTickMarkShape.noTickMark,
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.0),
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 12.0),
-        padding: EdgeInsets.zero,
-        activeTrackColor: backgroundElevatedLight,
-        inactiveTrackColor: textBaseDark.withValues(alpha: 0.3),
-        thumbColor: backgroundElevatedLight,
-        overlayColor: fillMutedDark,
+      data: videoSeekBarSliderTheme(
+        context,
+        showBufferTrack: bufferedValue != null,
       ),
       child: Slider(
         min: 0.0,
         max: 1.0,
-        value: _sliderValue,
+        value: playValue,
+        secondaryTrackValue: bufferedValue,
         onChangeStart: canSeek
             ? (value) => widget.seekController.beginSliderInteraction()
             : null,

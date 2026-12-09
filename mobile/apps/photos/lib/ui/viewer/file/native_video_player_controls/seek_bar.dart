@@ -5,7 +5,7 @@ import "package:flutter/material.dart";
 import "package:native_video_player/native_video_player.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/seekbar_triggered_event.dart";
-import "package:photos/theme/colors.dart";
+import "package:photos/module/download/progressive_video_stream.dart";
 import "package:photos/ui/viewer/file/video_control/gallery_video_controls.dart";
 import "package:photos/ui/viewer/file/video_control/mute_button.dart";
 import "package:photos/ui/viewer/file/video_seek_controller.dart";
@@ -15,12 +15,14 @@ class NativeVideoProgressControls extends StatefulWidget {
   final int? duration;
   final VideoSeekController seekController;
   final Widget muteButton;
+  final ProgressiveVideoBufferTracker? bufferTracker;
 
   const NativeVideoProgressControls(
     this.controller,
     this.duration,
     this.seekController, {
     this.muteButton = const VideoMuteButton(),
+    this.bufferTracker,
     super.key,
   });
 
@@ -33,9 +35,17 @@ class _NativeVideoProgressControlsState
     extends State<NativeVideoProgressControls>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animationController;
+  late Listenable _sliderAnimation;
   int _elapsedMilliseconds = 0;
   StreamSubscription<void>? _eventsSubscription;
   StreamSubscription<SeekbarTriggeredEvent>? _seekbarSubscription;
+
+  Listenable _buildSliderAnimation() {
+    final bufferTracker = widget.bufferTracker;
+    return bufferTracker == null
+        ? _animationController
+        : Listenable.merge([_animationController, bufferTracker]);
+  }
 
   @override
   void initState() {
@@ -46,6 +56,7 @@ class _NativeVideoProgressControlsState
       animationBehavior: AnimationBehavior.preserve,
       value: 0,
     );
+    _sliderAnimation = _buildSliderAnimation();
 
     Future.microtask(() {
       _seekbarSubscription = Bus.instance.on<SeekbarTriggeredEvent>().listen((
@@ -65,6 +76,14 @@ class _NativeVideoProgressControlsState
   }
 
   @override
+  void didUpdateWidget(covariant NativeVideoProgressControls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.bufferTracker != widget.bufferTracker) {
+      _sliderAnimation = _buildSliderAnimation();
+    }
+  }
+
+  @override
   void dispose() {
     _seekbarSubscription?.cancel();
     _eventsSubscription?.cancel();
@@ -76,26 +95,23 @@ class _NativeVideoProgressControlsState
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _animationController,
+      animation: _sliderAnimation,
       builder: (_, _) {
         final canSeek = widget.seekController.canSeek;
+        final playValue = _animationController.value.clamp(0.0, 1.0);
+        final bufferedValue = widget.bufferTracker?.bufferedFractionFor(
+          playValue,
+        );
         final seekBar = SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: 3.0,
-            trackShape: const EqualHeightSliderTrackShape(),
-            tickMarkShape: SliderTickMarkShape.noTickMark,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.0),
-            overlayShape: const RoundSliderOverlayShape(overlayRadius: 12.0),
-            padding: EdgeInsets.zero,
-            activeTrackColor: backgroundElevatedLight,
-            inactiveTrackColor: textBaseDark.withValues(alpha: 0.3),
-            thumbColor: backgroundElevatedLight,
-            overlayColor: fillMutedDark,
+          data: videoSeekBarSliderTheme(
+            context,
+            showBufferTrack: bufferedValue != null,
           ),
           child: Slider(
             min: 0.0,
             max: 1.0,
-            value: _animationController.value,
+            value: playValue,
+            secondaryTrackValue: bufferedValue,
             onChangeStart: canSeek
                 ? (value) => widget.seekController.beginSliderInteraction()
                 : null,
