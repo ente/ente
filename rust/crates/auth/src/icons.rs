@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use ente_core::crypto::{self, Key, Nonce, aead, hash, kdf};
+use ente_core::crypto::{self, Key, Nonce, hash, kdf, secretbox};
 use ente_core::http::Http;
 use futures_util::StreamExt as _;
 use tokio::sync::OnceCell;
@@ -23,8 +23,7 @@ pub const DEFAULT_FAILURE_BACKOFF_SECS: u64 = 60;
 const CACHE_KEY_CONTEXT: &[u8; kdf::CONTEXT_BYTES] = b"authicon";
 const CACHE_FILENAME_SUBKEY_ID: u64 = 1;
 const CACHE_CONTENT_SUBKEY_ID: u64 = 2;
-const CACHE_ENVELOPE_HEADER_BYTES: usize = Nonce::BYTES + aead::TAG_BYTES;
-const MAX_ENCRYPTED_ICON_BYTES: usize = CACHE_ENVELOPE_HEADER_BYTES + MAX_ICON_BYTES;
+const MAX_ENCRYPTED_ICON_BYTES: usize = Nonce::BYTES + secretbox::MAC_BYTES + MAX_ICON_BYTES;
 
 const RESERVED_TLDS: &[&str] = &[
     "local",
@@ -316,25 +315,52 @@ pub fn is_supported_image(bytes: &[u8]) -> bool {
             || is_valid_gif(bytes))
 }
 
-pub async fn fetch(http: &Http, endpoint: &str, host: &IconHost) -> Result<Option<Vec<u8>>> {
+fn has_no_store(response: &ente_core::http::Response) -> bool {
+    response
+        .headers()
+        .get_all("cache-control")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .any(|directive| directive.trim().eq_ignore_ascii_case("no-store"))
+}
+
+enum FetchOutcome {
+    Found { bytes: Vec<u8>, cacheable: bool },
+    Missing { cacheable: bool },
+}
+
+async fn fetch_with_policy(http: &Http, endpoint: &str, host: &IconHost) -> Result<FetchOutcome> {
     let Some(url) = icon_url(endpoint, host) else {
-        return Ok(None);
+        return Ok(FetchOutcome::Missing { cacheable: true });
     };
 
     let response = http.get(&url).send().await?;
+    let cacheable = !has_no_store(&response);
     match response.status() {
-        400 | 404 => Ok(None),
+        400 | 404 => Ok(FetchOutcome::Missing { cacheable }),
         200 => {
             let ok = response.error_for_status()?;
             let Some(bytes) = read_bounded_bytes(ok).await? else {
-                return Ok(None);
+                return Ok(FetchOutcome::Missing { cacheable });
             };
-            Ok(is_supported_image(&bytes).then_some(bytes))
+            if is_supported_image(&bytes) {
+                Ok(FetchOutcome::Found { bytes, cacheable })
+            } else {
+                Ok(FetchOutcome::Missing { cacheable })
+            }
         }
         _ => match response.error_for_status() {
             Err(err) => Err(err.into()),
-            Ok(_) => Ok(None),
+            Ok(_) => Ok(FetchOutcome::Missing { cacheable }),
         },
+    }
+}
+
+pub async fn fetch(http: &Http, endpoint: &str, host: &IconHost) -> Result<Option<Vec<u8>>> {
+    match fetch_with_policy(http, endpoint, host).await? {
+        FetchOutcome::Found { bytes, .. } => Ok(Some(bytes)),
+        FetchOutcome::Missing { .. } => Ok(None),
     }
 }
 
@@ -356,8 +382,13 @@ fn derive_subkey(key: &Key, subkey_id: u64) -> Result<Key> {
     Ok(Key::try_from(subkey)?)
 }
 
-fn cache_aad(host: &IconHost) -> Vec<u8> {
-    format!("ente-auth-icon-cache:v1:{}", host.as_str()).into_bytes()
+fn derive_host_key(content_key: &Key, host: &IconHost) -> Result<Key> {
+    let digest = hash::hash(
+        host.as_str().as_bytes(),
+        Some(Key::BYTES),
+        Some(content_key.as_bytes()),
+    )?;
+    Ok(Key::try_from_slice(&digest)?)
 }
 
 fn cache_filename_with_key(filename_key: &Key, host: &IconHost) -> Result<String> {
@@ -370,35 +401,16 @@ fn cache_filename_with_key(filename_key: &Key, host: &IconHost) -> Result<String
 }
 
 fn encrypt_with_key(content_key: &Key, host: &IconHost, plaintext: &[u8]) -> Result<Vec<u8>> {
-    let mut buffer = plaintext.to_vec();
-    let (nonce, tag) = aead::encrypt_detached(&mut buffer, &cache_aad(host), content_key)?;
-
-    let mut envelope = Vec::with_capacity(CACHE_ENVELOPE_HEADER_BYTES + buffer.len());
-    envelope.extend_from_slice(nonce.as_bytes());
-    envelope.extend_from_slice(&tag);
-    envelope.extend_from_slice(&buffer);
-    Ok(envelope)
+    let host_key = derive_host_key(content_key, host)?;
+    Ok(secretbox::encrypt_combined(plaintext, &host_key))
 }
 
 fn decrypt_with_key(content_key: &Key, host: &IconHost, envelope: &[u8]) -> Result<Vec<u8>> {
-    if envelope.len() <= CACHE_ENVELOPE_HEADER_BYTES || envelope.len() > MAX_ENCRYPTED_ICON_BYTES {
+    if envelope.len() > MAX_ENCRYPTED_ICON_BYTES {
         return Err(crypto::Error::DecryptionFailed.into());
     }
-    let Some((nonce_slice, rest)) = envelope.split_at_checked(Nonce::BYTES) else {
-        return Err(crypto::Error::DecryptionFailed.into());
-    };
-    let Some((tag_slice, ciphertext)) = rest.split_at_checked(aead::TAG_BYTES) else {
-        return Err(crypto::Error::DecryptionFailed.into());
-    };
-
-    let nonce = Nonce::try_from_slice(nonce_slice)?;
-    let tag: aead::Tag = tag_slice
-        .try_into()
-        .map_err(|_| crypto::Error::DecryptionFailed)?;
-
-    let mut buffer = ciphertext.to_vec();
-    aead::decrypt_detached(&mut buffer, &cache_aad(host), &tag, &nonce, content_key)?;
-    Ok(buffer)
+    let host_key = derive_host_key(content_key, host)?;
+    Ok(secretbox::decrypt_combined(envelope, &host_key)?)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -623,23 +635,46 @@ impl IconCacheInner {
             return IconFetchResult::Found(entry.bytes);
         }
 
-        match fetch(&self.http, &self.endpoint, host).await {
-            Ok(Some(bytes)) => {
+        match fetch_with_policy(&self.http, &self.endpoint, host).await {
+            Ok(FetchOutcome::Found {
+                bytes,
+                cacheable: true,
+            }) => {
                 let _disk = self.lock_disk();
-                let mut state = self.lock_state();
-                if state.generation == generation {
-                    state.put_memory(host, &bytes, self.max_memory_entries);
+                let should_write = {
+                    let mut state = self.lock_state();
+                    if state.generation == generation {
+                        state.put_memory(host, &bytes, self.max_memory_entries);
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_write {
                     self.disk.write(host, &bytes);
                 }
                 IconFetchResult::Found(bytes)
             }
-            Ok(None) => {
+            Ok(FetchOutcome::Found {
+                bytes,
+                cacheable: false,
+            }) => IconFetchResult::Found(bytes),
+            Ok(FetchOutcome::Missing { cacheable }) => {
                 let _disk = self.lock_disk();
-                let mut state = self.lock_state();
-                if state.generation == generation {
-                    state.remove_memory(host);
-                    state.failed_until.remove(host);
-                    state.missing.insert(host.clone());
+                let should_delete = {
+                    let mut state = self.lock_state();
+                    if state.generation == generation {
+                        state.remove_memory(host);
+                        state.failed_until.remove(host);
+                        if cacheable {
+                            state.missing.insert(host.clone());
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_delete {
                     self.disk.delete(host);
                 }
                 IconFetchResult::Missing
@@ -657,22 +692,59 @@ impl IconCacheInner {
     }
 
     async fn refresh_stale(&self, host: &IconHost, generation: u64) {
-        match fetch(&self.http, &self.endpoint, host).await {
-            Ok(Some(bytes)) => {
+        match fetch_with_policy(&self.http, &self.endpoint, host).await {
+            Ok(FetchOutcome::Found {
+                bytes,
+                cacheable: true,
+            }) => {
                 let _disk = self.lock_disk();
-                let mut state = self.lock_state();
-                if state.generation == generation {
-                    state.put_memory(host, &bytes, self.max_memory_entries);
+                let should_write = {
+                    let mut state = self.lock_state();
+                    if state.generation == generation {
+                        state.put_memory(host, &bytes, self.max_memory_entries);
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_write {
                     self.disk.write(host, &bytes);
                 }
             }
-            Ok(None) => {
+            Ok(FetchOutcome::Found {
+                cacheable: false, ..
+            }) => {
                 let _disk = self.lock_disk();
-                let mut state = self.lock_state();
-                if state.generation == generation {
-                    state.remove_memory(host);
-                    state.failed_until.remove(host);
-                    state.missing.insert(host.clone());
+                let should_delete = {
+                    let mut state = self.lock_state();
+                    if state.generation == generation {
+                        state.remove_memory(host);
+                        state.failed_until.remove(host);
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_delete {
+                    self.disk.delete(host);
+                }
+            }
+            Ok(FetchOutcome::Missing { cacheable }) => {
+                let _disk = self.lock_disk();
+                let should_delete = {
+                    let mut state = self.lock_state();
+                    if state.generation == generation {
+                        state.remove_memory(host);
+                        state.failed_until.remove(host);
+                        if cacheable {
+                            state.missing.insert(host.clone());
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_delete {
                     self.disk.delete(host);
                 }
             }
@@ -1299,5 +1371,73 @@ mod tests {
         cache2.clear_all();
         assert_eq!(cache2.get_cached(&host("ente.io")), None);
         assert!(!dir.path().exists());
+    }
+
+    #[tokio::test]
+    async fn icon_cache_honors_no_store_on_found_and_missing() {
+        let mut server = mockito::Server::new_async().await;
+        let png = make_png(32, 32);
+
+        let found_mock = server
+            .mock("GET", "/v1/nostore.example")
+            .with_status(200)
+            .with_header("cache-control", "public, no-store")
+            .with_body(&png)
+            .expect(2)
+            .create_async()
+            .await;
+
+        let missing_mock = server
+            .mock("GET", "/v1/nostore-miss.example")
+            .with_status(404)
+            .with_header("cache-control", "no-store")
+            .expect(2)
+            .create_async()
+            .await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let key_bytes = [0x44; Key::BYTES];
+        let mut config = IconCacheConfig::new(dir.path().to_path_buf(), Key::from_bytes(key_bytes));
+        config.endpoint = server.url();
+        let cache = IconCache::with_http(Http::new().unwrap(), config).unwrap();
+
+        assert_eq!(
+            cache.fetch(&host("nostore.example"), false).await,
+            IconFetchResult::Found(png.clone())
+        );
+        assert_eq!(cache.get_cached(&host("nostore.example")), None);
+        assert!(list_files(dir.path()).is_empty());
+
+        let mut config2 =
+            IconCacheConfig::new(dir.path().to_path_buf(), Key::from_bytes(key_bytes));
+        config2.endpoint = server.url();
+        let cache2 = IconCache::with_http(Http::new().unwrap(), config2).unwrap();
+        assert_eq!(
+            cache2.fetch(&host("nostore.example"), false).await,
+            IconFetchResult::Found(png)
+        );
+        found_mock.assert_async().await;
+
+        assert_eq!(
+            cache2.fetch(&host("nostore-miss.example"), false).await,
+            IconFetchResult::Missing
+        );
+        assert_eq!(
+            cache2.fetch(&host("nostore-miss.example"), false).await,
+            IconFetchResult::Missing
+        );
+        missing_mock.assert_async().await;
+    }
+
+    #[test]
+    fn decrypt_with_key_rejects_wrong_host() {
+        let content_key = Key::from_bytes([0x55; Key::BYTES]);
+        let png = make_png(16, 16);
+        let encrypted = encrypt_with_key(&content_key, &host("a.example"), &png).unwrap();
+        assert_eq!(
+            decrypt_with_key(&content_key, &host("a.example"), &encrypted).unwrap(),
+            png
+        );
+        assert!(decrypt_with_key(&content_key, &host("b.example"), &encrypted).is_err());
     }
 }

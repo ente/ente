@@ -130,10 +130,10 @@ class IconUtils {
         return const SizedBox.shrink();
       }
       final bundled = _bundledIcon(context, providerTitle, width);
-      if (iconSrc != CodeDisplay.websiteIconSrc && bundled != null) {
-        return bundled;
-      }
       final fallback = bundled ?? _fallbackAvatar(provider, width, context);
+      if (iconSrc != CodeDisplay.websiteIconSrc) {
+        return fallback;
+      }
       final remoteHost = PreferenceService.instance.shouldFetchRemoteIcons()
           ? extractRemoteIconHost(provider)
           : null;

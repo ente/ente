@@ -172,7 +172,7 @@ void main() {
   );
 
   testWidgets(
-    'IconUtils.getIcon keeps bundled icons first and fetches remote domain when enabled',
+    'IconUtils.getIcon fetches remote domains only for explicit website icons when enabled',
     (tester) async {
       await tester.pumpWidget(
         _testApp(
@@ -181,6 +181,11 @@ void main() {
               children: [
                 IconUtils.instance.getIcon(context, 'github.com'),
                 IconUtils.instance.getIcon(context, 'zed.dev'),
+                IconUtils.instance.getIcon(
+                  context,
+                  'zed.dev',
+                  iconSrc: CodeDisplay.websiteIconSrc,
+                ),
               ],
             ),
           ),
@@ -198,10 +203,15 @@ void main() {
             builder: (context) => Column(
               children: [
                 IconUtils.instance.getIcon(context, 'github.com'),
-                IconUtils.instance.getIcon(context, 'zed.dev'),
+                IconUtils.instance.getIcon(context, 'example.org'),
                 IconUtils.instance.getIcon(
                   context,
                   'github.com',
+                  iconSrc: CodeDisplay.websiteIconSrc,
+                ),
+                IconUtils.instance.getIcon(
+                  context,
+                  'zed.dev',
                   iconSrc: CodeDisplay.websiteIconSrc,
                 ),
               ],
@@ -217,8 +227,9 @@ void main() {
 
       expect(find.byType(RemoteIconImage), findsNWidgets(2));
       expect(find.byType(Image), findsNWidgets(2));
-      expect(requestedPaths, contains('/v1/zed.dev'));
       expect(requestedPaths, contains('/v1/github.com'));
+      expect(requestedPaths, contains('/v1/zed.dev'));
+      expect(requestedPaths, isNot(contains('/v1/example.org')));
     },
     skip: rustTestSkipReason != null,
   );
