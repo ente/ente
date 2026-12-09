@@ -471,6 +471,7 @@ void main() {
   testWidgets(
     'CustomIconPage searches loaded Rust catalog by title and altNames',
     (tester) async {
+      final selections = <SelectedIcon>[];
       SelectedIcon? popped;
 
       await tester.pumpWidget(
@@ -501,6 +502,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(popped?.title, 'aadhaar');
       expect(popped?.source, IconSource.customIcon);
+      selections.add(popped!);
 
       popped = null;
       await tester.tap(find.text('Open'));
@@ -512,6 +514,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(popped?.title, 'tailscale');
       expect(popped?.source, IconSource.simpleIcon);
+      selections.add(popped!);
 
       popped = null;
       await tester.tap(find.text('Open'));
@@ -523,6 +526,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(popped?.title, 'github');
       expect(popped?.source, IconSource.customIcon);
+      selections.add(popped!);
+
+      popped = null;
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'brave');
+      await tester.pump();
+      expect(find.text('Brave'), findsNothing);
+      await tester.tap(find.text('Bravecreators'));
+      await tester.pumpAndSettle();
+      expect(popped?.title, 'bravecreators');
+      expect(popped?.source, IconSource.customIcon);
+      selections.add(popped!);
+
+      await tester.pumpWidget(
+        _testApp(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                for (final selected in selections)
+                  IconUtils.instance.getIcon(
+                    context,
+                    selected.title,
+                    iconSrc: selected.source.value,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widgetList<SvgPicture>(find.byType(SvgPicture))
+            .map((widget) => widget.semanticsLabel)
+            .toList(),
+        ['aadhaar', 'tailscale', 'github', 'bravecreators'],
+      );
     },
     skip: rustTestSkipReason != null,
   );

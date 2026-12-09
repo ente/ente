@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
+import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/rust.dart';
@@ -32,7 +33,23 @@ void main() {
       expect(count, greaterThan(3000));
       for (var i = 0; i < count; i++) {
         final icon = catalog.entryAt(index: i)!;
-        _expectAssetExists(_assetPath(icon), missingAssets);
+        _expectAssetExists(IconUtils.assetPath(icon), missingAssets);
+        final resolved = catalog.resolve(
+          provider: icon.title,
+          preferWebsite: false,
+        );
+        if (resolved case icons_api.ResolvedIcon_Bundled(icon: final matched)) {
+          if (matched.title != icon.title ||
+              matched.source != icon.source ||
+              matched.stem != icon.stem ||
+              matched.rgb != icon.rgb) {
+            missingAssets.add(
+              'picker mismatch for ${icon.title}: resolved to ${matched.title} (${matched.source}/${matched.stem})',
+            );
+          }
+        } else {
+          missingAssets.add('picker entry did not resolve: ${icon.title}');
+        }
       }
 
       final simpleRegistry =
@@ -43,7 +60,7 @@ void main() {
           preferWebsite: false,
         );
         if (resolved case icons_api.ResolvedIcon_Bundled(:final icon)) {
-          _expectAssetExists(_assetPath(icon), missingAssets);
+          _expectAssetExists(IconUtils.assetPath(icon), missingAssets);
         } else {
           missingAssets.add('unresolved simple icon: ${raw['title']}');
         }
@@ -58,7 +75,7 @@ void main() {
           preferWebsite: false,
         );
         if (resolved case icons_api.ResolvedIcon_Bundled(:final icon)) {
-          _expectAssetExists(_assetPath(icon), missingAssets);
+          _expectAssetExists(IconUtils.assetPath(icon), missingAssets);
         } else {
           missingAssets.add('unresolved custom icon: ${raw['title']}');
         }
@@ -68,13 +85,6 @@ void main() {
     },
     skip: rustTestSkipReason,
   );
-}
-
-String _assetPath(icons_api.BundledIcon icon) {
-  final dir = icon.source == icons_api.BundledIconSource.simple
-      ? 'assets/simple-icons/icons'
-      : 'assets/custom-icons/icons';
-  return '$dir/${icon.stem}.svg';
 }
 
 void _expectAssetExists(String assetPath, List<String> missingAssets) {

@@ -83,55 +83,40 @@ class IconUtils {
     }
   }
 
-  Widget buildBundledIcon(
-    BuildContext context,
-    icons_api.BundledIcon icon, {
-    double width = 24,
-  }) {
-    return _buildSvgIcon(
-      _assetPath(icon),
-      icon.title,
-      icon.rgb,
-      width,
-      context,
-    );
-  }
-
-  String _assetPath(icons_api.BundledIcon icon) {
+  static String assetPath(icons_api.BundledIcon icon) {
     final dir = icon.source == icons_api.BundledIconSource.simple
         ? 'assets/simple-icons/icons'
         : 'assets/custom-icons/icons';
     return '$dir/${icon.stem}.svg';
   }
 
-  Widget _buildSvgIcon(
-    String path,
-    String title,
-    int? rgb,
-    double width,
+  Widget buildBundledIcon(
     BuildContext context,
-  ) {
-    final iconColor = _getAdaptiveColor(rgb, context);
+    icons_api.BundledIcon icon, {
+    double width = 24,
+  }) {
+    final path = assetPath(icon);
+    final iconColor = _getAdaptiveColor(icon.rgb, context);
     try {
       return SvgPicture.asset(
         path,
         width: width,
-        semanticsLabel: title,
+        semanticsLabel: icon.title,
         colorFilter: iconColor != null
             ? ColorFilter.mode(iconColor, BlendMode.srcIn)
             : null,
         errorBuilder: (context, error, stackTrace) {
           _logger.warning("Failed to load icon $path", error, stackTrace);
-          return _fallbackAvatar(title, width, context);
+          return _fallbackAvatar(icon.title, width, context);
         },
       );
     } catch (e, s) {
       _logger.warning(
-        "Failed to create SVG icon for '$title' at path '$path'",
+        "Failed to create SVG icon for '${icon.title}' at path '$path'",
         e,
         s,
       );
-      return _fallbackAvatar(title, width, context);
+      return _fallbackAvatar(icon.title, width, context);
     }
   }
 
