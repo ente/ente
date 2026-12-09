@@ -83,13 +83,11 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
 
   void _choose(int id, ReviewChoice choice) {
     if (_submitting) return;
-    _queue.choose(id, choice);
-    setState(() {
-      if (_undecided.isEmpty && _queue.rejectCount > 0) {
-        _view = _View.choices;
-      }
-    });
-    if (_undecided.isEmpty && _queue.rejectCount == 0) {
+    setState(() => _queue.choose(id, choice));
+    if (_queue.choices.length != _files.length) return;
+    if (_queue.rejectCount > 0) {
+      setState(() => _view = _View.choices);
+    } else {
       unawaited(_approveQueued());
     }
   }
