@@ -15,9 +15,9 @@ const galleryRows = [
     [
         "group-cover",
         "beach-map",
-        "printed-spine",
-        "family-spread",
         "page-detail",
+        "family-spread",
+        "printed-spine",
         "travel-spread",
     ],
     [
