@@ -2435,6 +2435,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ente-auth-autofill-uniffi"
+version = "0.0.0"
+dependencies = [
+ "ente-auth",
+ "ente-lock",
+ "thiserror 2.0.21",
+ "uniffi",
+]
+
+[[package]]
 name = "ente-auth-frb"
 version = "0.0.0"
 dependencies = [

@@ -3,8 +3,9 @@ name = "ente-core"
 edition.workspace = true
 
 [features]
+argon = ["dep:argon2"]
 default = [
-    "dep:argon2",
+    "argon",
     "dep:blake2b_simd",
     "dep:bytes",
     "dep:chacha20poly1305",

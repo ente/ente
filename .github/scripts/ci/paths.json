@@ -106,6 +106,7 @@
         "rust/Cargo.lock",
         "rust/Cargo.toml",
         "rust/bindings/frb/**",
+        "rust/bindings/uniffi/auth-autofill/**",
         "rust/bindings/uniffi/auth-watch/**",
         "rust/crates/accounts/**",
         "rust/crates/assets/**",

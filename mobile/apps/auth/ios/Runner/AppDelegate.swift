@@ -10,6 +10,9 @@ import app_links
     if let registrar = registry.registrar(forPlugin: "WatchPlugin") {
       WatchPlugin.register(with: registrar)
     }
+    if #available(iOS 18, *), let registrar = registry.registrar(forPlugin: "AutoFillPlugin") {
+      AutoFillPlugin.register(with: registrar)
+    }
   }
 }
 

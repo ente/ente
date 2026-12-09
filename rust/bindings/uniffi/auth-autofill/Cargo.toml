@@ -1,0 +1,15 @@
+[package]
+name = "ente-auth-autofill-uniffi"
+edition.workspace = true
+
+[lib]
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+ente-auth = { workspace = true, default-features = false }
+ente-lock.workspace = true
+thiserror.workspace = true
+uniffi.workspace = true
+
+[lints]
+workspace = true

@@ -41,6 +41,12 @@ target 'AuthWatch' do
   pod 'ente_auth_watch_uniffi', :path => 'AuthWatchRust'
 end
 
+target 'AutoFill' do
+  use_frameworks! :linkage => :static
+  pod 'AuthCore', :path => 'AuthCore'
+  pod 'ente_auth_autofill_uniffi', :path => 'AutoFillRust'
+end
+
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)

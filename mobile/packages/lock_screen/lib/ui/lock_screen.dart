@@ -246,6 +246,10 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
 
   Future<bool> _applyAttemptPolicy({required bool promptWhenResumed}) async {
     _cooldownTimer?.cancel();
+    if (_settings.sharesAttempts) {
+      await _settings.reloadAttempts();
+      if (!mounted) return false;
+    }
     final status = _settings.attemptStatus;
     if (status.logout) {
       final appLock = AppLock.of(context)!;

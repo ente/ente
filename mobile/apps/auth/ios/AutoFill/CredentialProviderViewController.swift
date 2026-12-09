@@ -1,0 +1,506 @@
+import AuthCore
+import AuthenticationServices
+import LocalAuthentication
+import SwiftUI
+import ente_auth_autofill_uniffi
+
+final class CredentialProviderViewController: ASCredentialProviderViewController {
+  private var model: AutoFillModel?
+  private var started = false
+
+  override func prepareOneTimeCodeCredentialList(
+    for serviceIdentifiers: [ASCredentialServiceIdentifier]
+  ) {
+    let site = serviceIdentifiers.lazy.compactMap(Self.siteName).first
+    show(site: site, recordID: nil)
+  }
+
+  override func provideCredentialWithoutUserInteraction(
+    for credentialRequest: any ASCredentialRequest
+  ) {
+    do {
+      if let configJson = try LockVault.read(key: LockVault.configKey) {
+        let policy = try parseLockConfig(configJson: configJson)
+        guard policy.kind == .none else {
+          extensionContext.cancelRequest(withError: ASExtensionError(.userInteractionRequired))
+          return
+        }
+      }
+      guard let data = try AutoFillVault.read() else {
+        ASCredentialIdentityStore.shared.removeAllCredentialIdentities { _, _ in }
+        extensionContext.cancelRequest(withError: ASExtensionError(.userInteractionRequired))
+        return
+      }
+      let codes = try decodeAutofill(data: data)
+      if let recordID = credentialRequest.credentialIdentity.recordIdentifier,
+        let code = codes.code(id: recordID, unixMs: Self.currentUnixMillis())
+      {
+        extensionContext.completeOneTimeCodeRequest(using: ASOneTimeCodeCredential(code: code))
+        return
+      }
+    } catch {
+      // Fail closed and let the interactive UI surface the lock or storage state.
+    }
+    extensionContext.cancelRequest(withError: ASExtensionError(.userInteractionRequired))
+  }
+
+  override func prepareInterfaceToProvideCredential(for credentialRequest: any ASCredentialRequest)
+  {
+    let identity = credentialRequest.credentialIdentity
+    show(site: Self.siteName(identity.serviceIdentifier), recordID: identity.recordIdentifier)
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    guard let model, !started else { return }
+    started = true
+    Task { await model.start() }
+  }
+
+  private func show(site: String?, recordID: String?) {
+    let model = AutoFillModel(
+      recordID: recordID,
+      fill: { [weak self] code in
+        self?.extensionContext.completeOneTimeCodeRequest(
+          using: ASOneTimeCodeCredential(code: code))
+      },
+      cancel: { [weak self] in
+        self?.extensionContext.cancelRequest(withError: ASExtensionError(.userCanceled))
+      })
+    self.model = model
+    let host = UIHostingController(rootView: AutoFillRootView(site: site, model: model))
+    addChild(host)
+    host.view.frame = view.bounds
+    host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    view.addSubview(host.view)
+    host.didMove(toParent: self)
+  }
+
+  private static func siteName(_ identifier: ASCredentialServiceIdentifier) -> String? {
+    autofillSiteName(serviceIdentifier: identifier.identifier, isUrl: identifier.type == .URL)
+  }
+
+  fileprivate static func currentUnixMillis() -> Int64 {
+    Int64(Date().timeIntervalSince1970 * 1000)
+  }
+}
+
+@MainActor @Observable
+private final class AutoFillModel {
+  struct SecretLockState {
+    let kind: LockKind
+    let pinLength: Int
+    let configJson: String
+    let codes: AutoFillCodes
+    var remainingSeconds: Int
+    var verifying: Bool
+    var errorMessage: LocalizedStringKey?
+  }
+
+  enum Phase {
+    case waiting
+    case failed(LocalizedStringKey, retry: Bool)
+    case secretLock(SecretLockState)
+    case ready(AutoFillCodes)
+  }
+
+  var phase = Phase.waiting
+  let recordID: String?
+  let fill: @MainActor (String) -> Void
+  let cancel: @MainActor () -> Void
+  private var cooldownTask: Task<Void, Never>?
+
+  init(
+    recordID: String?,
+    fill: @escaping @MainActor (String) -> Void,
+    cancel: @escaping @MainActor () -> Void
+  ) {
+    self.recordID = recordID
+    self.fill = fill
+    self.cancel = cancel
+  }
+
+  func start() async {
+    cooldownTask?.cancel()
+    phase = .waiting
+    let configJson: String?
+    let policy: LockPolicyInfo
+    do {
+      configJson = try LockVault.read(key: LockVault.configKey)
+      policy = try configJson.map { try parseLockConfig(configJson: $0) }
+        ?? LockPolicyInfo(kind: .none, pinLength: nil)
+    } catch {
+      phase = .failed("Couldn't read your app lock. Open Ente Auth and try again.", retry: true)
+      return
+    }
+
+    switch policy.kind {
+    case .none:
+      guard let codes = readCodes() else { return }
+      completeOrShow(codes)
+    case .device:
+      await unlockWithDevice()
+    case .pin, .password:
+      guard let configJson, let codes = readCodes() else { return }
+      await prepareSecretLock(
+        kind: policy.kind,
+        pinLength: Int(policy.pinLength ?? 4),
+        configJson: configJson,
+        codes: codes)
+    }
+  }
+
+  func submitSecret(_ secret: String) async {
+    guard case .secretLock(var lockState) = phase, !lockState.verifying else { return }
+    do {
+      let stateJson = try LockVault.read(key: LockVault.stateKey)
+      let attemptInfo = try checkLockAttempts(
+        stateJson: stateJson,
+        nowMs: LockVault.bootClockMillis(),
+        loggedIn: lockState.codes.loggedIn())
+      if let clamped = attemptInfo.clampedStateJson {
+        try LockVault.write(clamped, key: LockVault.stateKey)
+      }
+      if attemptInfo.logout {
+        wipeAutoFillForLockout()
+        return
+      }
+      guard attemptInfo.canAttempt, let nextState = attemptInfo.nextStateJson else {
+        applyCooldown(&lockState, remainingMs: attemptInfo.remainingMs)
+        phase = .secretLock(lockState)
+        scheduleCooldownTick()
+        return
+      }
+      // Reserve the attempt before Argon2id so closing the extension still counts it.
+      try LockVault.write(nextState, key: LockVault.stateKey)
+      lockState.verifying = true
+      lockState.errorMessage = nil
+      phase = .secretLock(lockState)
+
+      let configJson = lockState.configJson
+      let verified = try await Task.detached(priority: .userInitiated) {
+        try verifyLockSecret(configJson: configJson, secret: secret)
+      }.value
+
+      if verified.matched {
+        try LockVault.remove(key: LockVault.stateKey)
+        if let replacement = verified.replacementConfigJson {
+          try? LockVault.write(replacement, key: LockVault.configKey)
+        }
+        completeOrShow(lockState.codes)
+        return
+      }
+
+      let afterFailure = try checkLockAttempts(
+        stateJson: nextState,
+        nowMs: LockVault.bootClockMillis(),
+        loggedIn: lockState.codes.loggedIn())
+      if afterFailure.logout {
+        wipeAutoFillForLockout()
+        return
+      }
+      lockState.verifying = false
+      lockState.errorMessage =
+        lockState.kind == .pin ? "Incorrect PIN." : "Incorrect password."
+      applyCooldown(&lockState, remainingMs: afterFailure.remainingMs)
+      phase = .secretLock(lockState)
+      if afterFailure.remainingMs > 0 {
+        scheduleCooldownTick()
+      }
+    } catch {
+      phase = .failed("Couldn't verify your app lock. Open Ente Auth and try again.", retry: true)
+    }
+  }
+
+  private func prepareSecretLock(
+    kind: LockKind,
+    pinLength: Int,
+    configJson: String,
+    codes: AutoFillCodes
+  ) async {
+    do {
+      let stateJson = try LockVault.read(key: LockVault.stateKey)
+      let attemptInfo = try checkLockAttempts(
+        stateJson: stateJson,
+        nowMs: LockVault.bootClockMillis(),
+        loggedIn: codes.loggedIn())
+      if let clamped = attemptInfo.clampedStateJson {
+        try LockVault.write(clamped, key: LockVault.stateKey)
+      }
+      if attemptInfo.logout {
+        wipeAutoFillForLockout()
+        return
+      }
+      var lockState = SecretLockState(
+        kind: kind,
+        pinLength: pinLength,
+        configJson: configJson,
+        codes: codes,
+        remainingSeconds: 0,
+        verifying: false,
+        errorMessage: nil)
+      applyCooldown(&lockState, remainingMs: attemptInfo.remainingMs)
+      phase = .secretLock(lockState)
+      if attemptInfo.remainingMs > 0 {
+        scheduleCooldownTick()
+      }
+    } catch {
+      phase = .failed("Couldn't read your app lock. Open Ente Auth and try again.", retry: true)
+    }
+  }
+
+  private func unlockWithDevice() async {
+    let context = LAContext()
+    guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+      phase = .failed("Set a passcode on this device to unlock Ente Auth.", retry: false)
+      return
+    }
+    do {
+      try await context.evaluatePolicy(
+        .deviceOwnerAuthentication, localizedReason: "Unlock to fill a code")
+    } catch let error as LAError
+      where [.userCancel, .appCancel, .systemCancel].contains(error.code)
+    {
+      return cancel()
+    } catch {
+      phase = .failed("Couldn't unlock.", retry: true)
+      return
+    }
+    guard let codes = readCodes() else { return }
+    completeOrShow(codes)
+  }
+
+  private func readCodes() -> AutoFillCodes? {
+    do {
+      guard let data = try AutoFillVault.read() else {
+        ASCredentialIdentityStore.shared.removeAllCredentialIdentities { _, _ in }
+        phase = .failed("Open Ente Auth to make your codes available here.", retry: false)
+        return nil
+      }
+      let codes = try decodeAutofill(data: data)
+      if codes.isEmpty() {
+        ASCredentialIdentityStore.shared.removeAllCredentialIdentities { _, _ in }
+        phase = .failed("Open Ente Auth to make your codes available here.", retry: false)
+        return nil
+      }
+      return codes
+    } catch {
+      phase = .failed("Couldn't read your codes. Open Ente Auth and try again.", retry: false)
+      return nil
+    }
+  }
+
+  private func completeOrShow(_ codes: AutoFillCodes) {
+    if let recordID,
+      let code = codes.code(id: recordID, unixMs: CredentialProviderViewController.currentUnixMillis())
+    {
+      fill(code)
+      return
+    }
+    phase = .ready(codes)
+  }
+
+  private func wipeAutoFillForLockout() {
+    cooldownTask?.cancel()
+    try? AutoFillVault.remove()
+    ASCredentialIdentityStore.shared.removeAllCredentialIdentities { _, _ in }
+    phase = .failed("Too many failed attempts. Open Ente Auth to sign in again.", retry: false)
+  }
+
+  private func applyCooldown(_ lockState: inout SecretLockState, remainingMs: Int64) {
+    lockState.remainingSeconds = remainingMs > 0 ? Int((remainingMs + 999) / 1000) : 0
+  }
+
+  private func scheduleCooldownTick() {
+    cooldownTask?.cancel()
+    cooldownTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(1))
+      guard !Task.isCancelled, let self else { return }
+      guard case .secretLock(let lockState) = self.phase else { return }
+      await self.prepareSecretLock(
+        kind: lockState.kind,
+        pinLength: lockState.pinLength,
+        configJson: lockState.configJson,
+        codes: lockState.codes)
+    }
+  }
+}
+
+private struct AutoFillRootView: View {
+  let site: String?
+  let model: AutoFillModel
+  @State private var search = ""
+
+  var body: some View {
+    NavigationStack {
+      content
+        .navigationTitle("Ente Auth")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: model.cancel) }
+        }
+    }
+  }
+
+  @ViewBuilder private var content: some View {
+    switch model.phase {
+    case .waiting:
+      ProgressView()
+    case .failed(let message, let retry):
+      VStack(spacing: 16) {
+        Text(message).multilineTextAlignment(.center).foregroundStyle(.secondary)
+        if retry {
+          Button("Try again") { Task { await model.start() } }
+        }
+      }
+      .padding()
+    case .secretLock(let lockState):
+      SecretLockView(state: lockState) { secret in
+        await model.submitSecret(secret)
+      }
+    case .ready(let codes):
+      list(codes)
+    }
+  }
+
+  private func list(_ codes: AutoFillCodes) -> some View {
+    let partition = codes.partition(query: search, site: site)
+    return List {
+      if partition.suggested.isEmpty {
+        ForEach(partition.others, id: \.id, content: { row(codes, $0) })
+      } else {
+        Section("Suggested") { ForEach(partition.suggested, id: \.id, content: { row(codes, $0) }) }
+        if !partition.others.isEmpty {
+          Section("All codes") { ForEach(partition.others, id: \.id, content: { row(codes, $0) }) }
+        }
+      }
+    }
+    .searchable(text: $search)
+  }
+
+  private func row(_ codes: AutoFillCodes, _ entry: AutoFillEntry) -> some View {
+    Button {
+      if let code = codes.code(
+        id: entry.id, unixMs: CredentialProviderViewController.currentUnixMillis())
+      {
+        model.fill(code)
+      }
+    } label: {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(entry.issuer.isEmpty ? entry.account : entry.issuer)
+        if !entry.issuer.isEmpty && !entry.account.isEmpty {
+          Text(entry.account).font(.footnote).foregroundStyle(.secondary)
+        }
+      }
+    }
+    .foregroundStyle(.primary)
+  }
+}
+
+private struct SecretLockView: View {
+  let state: AutoFillModel.SecretLockState
+  let onSubmit: @MainActor (String) async -> Void
+
+  @State private var input = ""
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    VStack(spacing: 20) {
+      Spacer()
+      Text(state.kind == .pin ? "Enter your Ente Auth PIN" : "Enter your Ente Auth password")
+        .font(.headline)
+      if state.remainingSeconds > 0 {
+        Text("Too many incorrect attempts. Try again in \(formatCooldown(state.remainingSeconds)).")
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+      } else {
+        if let error = state.errorMessage {
+          Text(error).font(.subheadline).foregroundStyle(.red)
+        }
+        if state.kind == .pin {
+          pinInput
+        } else {
+          passwordInput
+        }
+      }
+      if state.verifying {
+        ProgressView()
+      }
+      Spacer()
+    }
+    .padding()
+    .onAppear {
+      if state.remainingSeconds == 0 {
+        focused = true
+      }
+    }
+    .onChange(of: state.verifying) { _, verifying in
+      if !verifying && state.errorMessage != nil {
+        input = ""
+        focused = true
+      }
+    }
+  }
+
+  private var pinInput: some View {
+    ZStack {
+      HStack(spacing: 14) {
+        ForEach(0..<state.pinLength, id: \.self) { index in
+          Circle()
+            .fill(index < input.count ? Color.primary : Color.secondary.opacity(0.25))
+            .frame(width: 14, height: 14)
+        }
+      }
+      .padding(.vertical, 12)
+      .contentShape(Rectangle())
+      .onTapGesture { focused = true }
+
+      TextField("", text: $input)
+        .keyboardType(.numberPad)
+        .focused($focused)
+        .disabled(state.verifying)
+        .opacity(0.01)
+        .frame(width: 1, height: 1)
+        .onChange(of: input) { _, next in
+          let digits = String(next.filter(\.isASCII).filter(\.isNumber).prefix(state.pinLength))
+          if digits != next {
+            input = digits
+            return
+          }
+          if digits.count == state.pinLength {
+            Task { await onSubmit(digits) }
+          }
+        }
+    }
+  }
+
+  private var passwordInput: some View {
+    VStack(spacing: 12) {
+      SecureField("Password", text: $input)
+        .textFieldStyle(.roundedBorder)
+        .focused($focused)
+        .disabled(state.verifying)
+        .onSubmit { submitPassword() }
+      Button("Unlock", action: submitPassword)
+        .buttonStyle(.borderedProminent)
+        .disabled(input.isEmpty || state.verifying)
+    }
+    .frame(maxWidth: 320)
+  }
+
+  private func submitPassword() {
+    guard !input.isEmpty, !state.verifying else { return }
+    let secret = input
+    Task { await onSubmit(secret) }
+  }
+
+  private func formatCooldown(_ seconds: Int) -> String {
+    let hours = seconds / 3600
+    let minutes = (seconds % 3600) / 60
+    let rem = seconds % 60
+    if hours > 0 { return "\(hours)h \(minutes)m" }
+    if minutes > 0 { return "\(minutes)m \(rem)s" }
+    return "\(rem)s"
+  }
+}

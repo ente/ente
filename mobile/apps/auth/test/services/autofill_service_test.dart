@@ -1,0 +1,169 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ente_auth/core/configuration.dart';
+import 'package:ente_auth/models/code.dart';
+import 'package:ente_auth/models/code_display.dart';
+import 'package:ente_auth/services/autofill_service.dart';
+import 'package:ente_auth/services/preference_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/rust.dart';
+
+void main() {
+  final skipReason = rustTestSkipReason;
+  if (skipReason != null) {
+    test('AutoFillService', () {}, skip: skipReason);
+    return;
+  }
+
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(initializeTestRust);
+
+  late Directory tempRoot;
+  late List<({String method, Object? args})> calls;
+  late bool enabled;
+  Completer<void>? nextPublish;
+  Completer<void>? nextClear;
+
+  Code totpCode({
+    required int id,
+    required String issuer,
+    required String account,
+  }) => Code(
+    account,
+    issuer,
+    6,
+    30,
+    'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+    Algorithm.sha1,
+    Type.totp,
+    0,
+    'otpauth://totp/$issuer:$account?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=$issuer',
+    generatedID: id,
+    display: CodeDisplay(),
+  );
+
+  setUp(() async {
+    tempRoot = await Directory.systemTemp.createTemp('auth_autofill_test_');
+    calls = [];
+    enabled = true;
+    nextPublish = null;
+    nextClear = null;
+
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(paths, (_) async => tempRoot.path);
+    messenger.setMockMethodCallHandler(AutoFillService.channel, (call) async {
+      calls.add((method: call.method, args: call.arguments));
+      if (call.method == 'publish') {
+        nextPublish?.complete();
+        nextPublish = null;
+      } else if (call.method == 'clear') {
+        nextClear?.complete();
+        nextClear = null;
+      }
+      return switch (call.method) {
+        'isEnabled' => enabled,
+        'lockKeychainGroup' => 'TEAM.io.ente.auth.lock',
+        _ => null,
+      };
+    });
+
+    SharedPreferences.setMockInitialValues({
+      Configuration.hasOptedForOfflineModeKey: true,
+      PreferenceService.kLocalTimeOffsetKey: 30000,
+    });
+    FlutterSecureStorage.setMockInitialValues({});
+    await PreferenceService.instance.init();
+    await Configuration.instance.init([]);
+    AutoFillService.isIOSOverride = true;
+
+    addTearDown(() async {
+      AutoFillService.resetForTest();
+      messenger.setMockMethodCallHandler(paths, null);
+      messenger.setMockMethodCallHandler(AutoFillService.channel, null);
+      await tempRoot.delete(recursive: true);
+    });
+  });
+
+  test(
+    'holds publish while locked and publishes automatically on unlock',
+    () async {
+      AutoFillService.loadCodesOverride = () async => [
+        totpCode(id: 7, issuer: 'github.com', account: 'alice@example.com'),
+        totpCode(id: 8, issuer: 'Ente', account: 'bob@example.com'),
+      ];
+
+      AutoFillService.initialize();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(calls.where((c) => c.method == 'publish'), isEmpty);
+
+      final published = nextPublish = Completer<void>();
+      AutoFillService.appLockChanged(false);
+      await published.future;
+
+      final publish = calls.where((c) => c.method == 'publish').single;
+      final args = Map<Object?, Object?>.from(publish.args! as Map);
+      final payload =
+          jsonDecode(utf8.decode(args['payload']! as Uint8List))
+              as Map<String, dynamic>;
+      expect(payload['v'], 1);
+      expect(payload['timeOffsetMs'], 30000);
+      expect(payload['loggedIn'], isFalse);
+      expect((payload['snapshot']['entries'] as List).length, 2);
+
+      final identities = (args['identities']! as List)
+          .map((e) => Map<Object?, Object?>.from(e as Map))
+          .toList();
+      expect(identities, [
+        {'id': '7', 'domain': 'github.com', 'label': 'alice@example.com'},
+      ]);
+    },
+  );
+
+  test('clears vault when provider is disabled', () async {
+    enabled = false;
+    AutoFillService.loadCodesOverride = () async => [
+      totpCode(id: 7, issuer: 'github.com', account: 'alice@example.com'),
+    ];
+
+    final cleared = nextClear = Completer<void>();
+    AutoFillService.initialize();
+    AutoFillService.appLockChanged(false);
+    await cleared.future;
+
+    expect(calls.where((c) => c.method == 'publish'), isEmpty);
+    expect(calls.where((c) => c.method == 'clear'), isNotEmpty);
+  });
+
+  test(
+    'clearBeforeLogout prevents an in-flight sync from republishing',
+    () async {
+      final enteredLoad = Completer<void>();
+      final gate = Completer<List<Code>>();
+      AutoFillService.loadCodesOverride = () {
+        if (!enteredLoad.isCompleted) enteredLoad.complete();
+        return gate.future;
+      };
+
+      AutoFillService.initialize();
+      AutoFillService.appLockChanged(false);
+      await enteredLoad.future;
+
+      final clearFuture = AutoFillService.clearBeforeLogout();
+      gate.complete([
+        totpCode(id: 7, issuer: 'github.com', account: 'alice@example.com'),
+      ]);
+      await clearFuture;
+
+      expect(calls.where((c) => c.method == 'publish'), isEmpty);
+      expect(calls.last.method, 'clear');
+    },
+  );
+}

@@ -59,7 +59,7 @@ pub enum Error {
     #[error("JSON error: {0}")]
     Json(String),
 
-    #[cfg(feature = "default")]
+    #[cfg(any(feature = "default", feature = "argon"))]
     #[error("Argon2 error: {0:?}")]
     Argon2(argon2::Error),
 

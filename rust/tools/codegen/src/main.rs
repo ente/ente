@@ -243,6 +243,11 @@ fn generate_frb(target: FrbTarget) -> Result<(), DynError> {
             "mobile/apps/auth/wear/app/src/main/kotlin",
             "io/ente/auth/watch/bindings/ente_auth_watch.kt",
         )?;
+        let autofill = UniffiCrate {
+            crate_name: "ente_auth_autofill_uniffi",
+            crate_dir: rust_root.join("bindings/uniffi/auth-autofill"),
+        };
+        generate_swift(&autofill, "mobile/apps/auth/ios/AutoFillRust/Generated")?;
     }
     if apps.contains(&"photos") {
         let notifications = UniffiCrate {
