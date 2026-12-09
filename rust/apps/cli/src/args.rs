@@ -363,6 +363,7 @@ Quote queries containing spaces.
 A code in Trash must be restored in Ente Auth first.
 JSON fields: id, name, issuer, accountName, type, otp, validUntil (UTC).
 HOTP values are not supported yet.
+TOTP accounts can use a single-character Base32 secret.
 Codes use your computer's clock. Make sure its date and time are correct.
 
 Examples:
@@ -441,6 +442,11 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
     Duplicate {
         #[command(subcommand)]
         command: DuplicateCommand,
+    },
+    #[command(about = "Review uploads waiting for approval in an album")]
+    Pending {
+        #[command(subcommand)]
+        command: PendingCommand,
     },
     #[command(about = "Manage albums")]
     Album {
@@ -759,6 +765,59 @@ pub enum DuplicateCommand {
         #[arg(long, help = "Approve this change without prompting")]
         yes: bool,
     },
+}
+
+const PENDING_HELP: &str = "Reviews the files that guests added through a public link with Require approval on, as Review uploads in the Ente Photos app does.
+Only the album's owner and admins can review; in other albums the list is empty.
+Reads the current uploads from the server each time; requires network access. The album is an ID or exact name.
+List shows the newest upload first. Approved files join the album for everyone. Rejected files stay out of it.
+Pass file IDs or --all, or omit both to select with space and enter.
+Without --dry-run, approve and reject ask for confirmation; --yes approves it and --no-input only disables prompts.
+An upload that cannot be decrypted is reported on stderr with its ID and makes list exit with an error; review it by ID.
+List JSON: an array with the fields of file list; albumIds contains the album being reviewed.
+Approve and reject JSON: dryRun, action (approve or reject), albumId and fileIds. All IDs are strings.
+With --dry-run, fileIds are the selected uploads; otherwise they were reviewed. The selection goes to stderr.
+
+Examples:
+  ente photos pending list Holidays
+  ente photos pending approve Holidays
+  ente photos pending approve Holidays 1580559962386999 --dry-run
+  ente photos pending reject Holidays 1580559962386999 --yes --no-input --json";
+
+#[derive(Subcommand)]
+pub enum PendingCommand {
+    #[command(about = "List the uploads waiting for approval, newest first", after_long_help = PENDING_HELP)]
+    List {
+        #[arg(help = "Album ID or exact name")]
+        album: String,
+        #[command(flatten)]
+        list: ListArgs,
+    },
+    #[command(about = "Add pending uploads to the album", after_long_help = PENDING_HELP)]
+    Approve(PendingReviewArgs),
+    #[command(about = "Keep pending uploads out of the album", after_long_help = PENDING_HELP)]
+    Reject(PendingReviewArgs),
+}
+
+#[derive(Args)]
+pub struct PendingReviewArgs {
+    #[arg(help = "Album ID or exact name")]
+    pub album: String,
+    #[arg(
+        value_name = "FILE",
+        conflicts_with = "all",
+        help = "File IDs from pending list; omit to select interactively"
+    )]
+    pub files: Vec<i64>,
+    #[arg(
+        long,
+        help = "Select every upload waiting for approval, including those beyond the list limit"
+    )]
+    pub all: bool,
+    #[arg(long, help = "Show the selected uploads without changing them")]
+    pub dry_run: bool,
+    #[arg(long, help = "Approve this change without prompting")]
+    pub yes: bool,
 }
 
 #[derive(Args)]

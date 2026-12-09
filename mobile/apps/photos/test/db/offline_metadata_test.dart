@@ -5,6 +5,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/src/rust/frb_generated.dart";
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -13,6 +14,7 @@ void main() {
   late PathProviderPlatform previousPathProvider;
 
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _PhotosRustApi());
     directory = await Directory.systemTemp.createTemp("offline_metadata_");
     previousPathProvider = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _PathProvider(directory.path);
@@ -110,6 +112,15 @@ void main() {
       ("Keep me", 600, 800, 0, false, 2),
     );
   });
+}
+
+class _PhotosRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime;
 }
 
 class _PathProvider extends PathProviderPlatform {

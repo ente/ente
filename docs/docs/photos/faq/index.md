@@ -493,9 +493,9 @@ Jump to a category:
 - [Why is ML stuck on Windows (or models never download)?](/photos/faq/troubleshooting#windows-ml-stuck)
 - [Why aren't my watch folders syncing?](/photos/faq/troubleshooting#watch-folders-troubleshooting)
 - [Can I upload from a network drive (NAS)?](/photos/faq/troubleshooting#nas)
-- [Why can't the desktop app see the folders on my phone?](/photos/faq/troubleshooting#upload-from-phone-usb)
+- [Why can't the Windows desktop app see the folders on my phone?](/photos/faq/troubleshooting#upload-from-phone-usb)
 - [Can I safely close the desktop app while it's uploading?](/photos/faq/troubleshooting#close-during-upload)
-- [Why did the desktop app disappear when I closed its window?](/photos/faq/troubleshooting#desktop-keeps-running)
+- [Does the desktop app stop if I close its window?](/photos/faq/troubleshooting#desktop-keeps-running)
 - [How do I stop an upload that's in progress on desktop or web?](/photos/faq/troubleshooting#stop-upload)
 - [Why are files I add during an upload skipped on desktop or web?](/photos/faq/troubleshooting#add-files-during-upload)
 

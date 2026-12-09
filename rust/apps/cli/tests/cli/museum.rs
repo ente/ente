@@ -1560,6 +1560,9 @@ mod export;
 #[path = "duplicates_museum.rs"]
 mod duplicates;
 
+#[path = "pending_museum.rs"]
+mod pending;
+
 #[path = "people_museum.rs"]
 mod people;
 

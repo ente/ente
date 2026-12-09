@@ -279,6 +279,7 @@ flutter:
     - assets/
     - assets/subscription/
     - assets/rituals/
+    - assets/memories/
     - assets/video-editor/
     - assets/image-editor/
     - assets/icons/

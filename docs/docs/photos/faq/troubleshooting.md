@@ -400,7 +400,7 @@ Learn more in [Backup and Sync FAQ](/photos/faq/backup-and-sync#watch-folders).
 
 **Exception:** Exporting to network drives generally works better than importing. If exporting to a UNC path (Windows network path like `\\server\share`), map it to a network drive letter first.
 
-### Why can't the desktop app see the folders on my phone? {#upload-from-phone-usb}
+### Why can't the Windows desktop app see the folders on my phone? {#upload-from-phone-usb}
 
 When you connect a phone to a Windows computer with a USB cable, Windows treats it as a media device rather than a drive. The Ente desktop app can't open folders on it, even if the phone appears in the folder picker.
 
@@ -410,7 +410,7 @@ Copy the photos and videos from your phone to your computer or an external drive
 
 Yes! The desktop app supports resumable uploads. You can close the app at any time, and when you open it again, it will automatically resume from where it left off. Your progress is saved and no files will be uploaded twice.
 
-### Why did the desktop app disappear when I closed its window? {#desktop-keeps-running}
+### Does the desktop app stop if I close its window? {#desktop-keeps-running}
 
 Closing the window doesn't quit Ente, and Ente is still installed. The app keeps running in the background so uploads, exports and [watch folders](/photos/features/backup-and-sync/watch-folders) can continue.
 

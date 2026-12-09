@@ -16,10 +16,6 @@
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
   },
-  "dragToCompare": "Drag to compare",
-  "@dragToCompare": {
-    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
-  },
   "localGalleryPermissionDesc": "Grant permission to access and organise your photos with face recognition, processed entirely on your device.",
   "@localGalleryPermissionDesc": {
     "description": "Photo permission explanation shown during Local Gallery onboarding"
@@ -48,25 +44,11 @@
       }
     }
   },
-  "replay": "Replay",
-  "@replay": {
-    "description": "Button that plays a memory again from the start"
-  },
-  "thatWasYear": "That was {year}",
-  "@thatWasYear": {
-    "description": "Closing line of a memory that flips quickly through the photos of one year",
-    "placeholders": {
-      "year": {
-        "type": "int",
-        "example": "2023"
-      }
-    }
-  },
-  "thenAndNow": "Then and now",
+  "thenAndNow": "Then & now",
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
-  "thenAndNowInPlace": "{place}, then and now",
+  "thenAndNowInPlace": "{place}, then & now",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
     "placeholders": {
@@ -874,6 +856,7 @@
   "@couldNotLoadSelectedPhoto": {
     "description": "Toast when the selected contact photo cannot be loaded"
   },
+  "couldNotLoadUploads": "Could not load guest uploads",
   "couldNotOpenFile": "Could not open item: {error}",
   "@couldNotOpenFile": {
     "description": "Error message when item cannot be opened",
@@ -2522,13 +2505,13 @@
   "linkDeviceLimitFreePlan": "Your free plan supports up to 10 devices per link.",
   "linkDeviceLimitPaidPlanRequired": "Needs a paid Ente Photos plan",
   "linkDeviceLimitRenewPlan": "Renew your Ente Photos plan to change this device limit.",
-  "linkDeviceLimitUpgrade": "Unlock paid features with any {plan}",
+  "linkDeviceLimitUpgrade": "Allow more devices with a paid {plan}.",
   "@linkDeviceLimitUpgrade": {
     "placeholders": {
       "plan": {}
     }
   },
-  "linkDeviceLimitUpgradePlan": "Ente Photos plan.",
+  "linkDeviceLimitUpgradePlan": "Ente Photos plan",
   "linkEnabled": "Enabled",
   "linkExpired": "Expired",
   "linkExpiresOn": "Link will expire on {expiryTime}",
@@ -2729,6 +2712,10 @@
   },
   "memoryLink": "Memory link",
   "memoryShareLinkDescription": "This link will automatically expire in 7 days.",
+  "memoryVideoEndCardHeadline": "Memories worth keeping",
+  "@memoryVideoEndCardHeadline": {
+    "description": "Ente tagline on the closing card of an exported Memories video."
+  },
   "merchandise": "Merchandise",
   "merge": "Merge",
   "mergedPhotos": "Merged photos",
@@ -3720,6 +3707,14 @@
   },
   "reportAnIssue": "Report an issue",
   "requestAFeature": "Request a feature",
+  "resendCodeInSeconds": "Resend in {seconds}s",
+  "@resendCodeInSeconds": {
+    "placeholders": {
+      "seconds": {"type": "int"}
+    }
+  },
+  "tooManyCodeRequests": "Too many requests. Please try again later.",
+  "codeResent": "Code resent!",
   "resendCode": "Resend code",
   "resendInvite": "Resend invite",
   "reset": "Reset",
@@ -4613,6 +4608,21 @@
   "subscriptionLearnMore": "Learn more",
   "subscriptionCurrentPlan": "Current plan",
   "subscriptionFaqDescription": "Your questions, answered",
+  "subscriptionHelp": "Subscription help",
+  "subscriptionHelpEntryDescription": "Plans, billing, discounts",
+  "subscriptionHelpDescription": "Help with plans and billing",
+  "subscriptionHelpChangePlan": "Change or cancel plan",
+  "subscriptionHelpChangePlanDescription": "Upgrades, downgrades, renewals",
+  "subscriptionHelpSwitchFromAppStore": "Switch from App Store",
+  "subscriptionHelpSwitchFromAppStoreDescription": "Move billing to Ente",
+  "subscriptionHelpPaymentsAndRefunds": "Payments and refunds",
+  "subscriptionHelpPaymentsAndRefundsDescription": "Failed charges and refunds",
+  "subscriptionHelpPlanExpiry": "Plan expiry",
+  "subscriptionHelpPlanExpiryDescription": "Photo access, backups",
+  "subscriptionHelpStudentDiscount": "Student discount",
+  "subscriptionHelpStudentDiscountDescription": "Who qualifies, how to apply",
+  "subscriptionHelpContactTitle": "Still need help?",
+  "subscriptionHelpContactDescription": "Our team is here to help.",
   "subscriptionFamilyDescription": "Share your plan with your family",
   "subscriptionPaidPlansLockerNote": "All paid plans include {count} items on {appName}.",
   "@subscriptionPaidPlansLockerNote": {
@@ -5221,16 +5231,6 @@
   "year": "year",
   "@year": {
     "description": "Billing period suffix on the pricing page (/year)"
-  },
-  "yearsApart": "{count, plural, one{{count} year apart} other{{count} years apart}}",
-  "@yearsApart": {
-    "description": "How far apart in time two photos of the same scene were taken",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "6"
-      }
-    }
   },
   "yearShort": "yr",
   "@yearShort": {

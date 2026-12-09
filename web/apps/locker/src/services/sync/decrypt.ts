@@ -267,6 +267,10 @@ export const toEncryptedCollectionRecord = (
         updationTime: collection.updationTime,
     };
 
+    if (record.isDeleted) {
+        return Promise.resolve(record);
+    }
+
     const buildEncryptedRecord = async () => {
         const collectionKey = await openCollectionKeyForRecord(session, record);
         const payload: LockerCollectionPayload = {

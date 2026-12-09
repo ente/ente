@@ -127,12 +127,13 @@ class VideoExportEngine(
         require(
             request.items.all { File(it.path).canonicalFile != outputFile } &&
                 request.music?.let { File(it.path).canonicalFile } != outputFile &&
-                request.opening?.let { File(it.path).canonicalFile } != outputFile
-        ) { "Slideshow output must differ from input, music, and opening paths" }
+                request.opening?.let { File(it.path).canonicalFile } != outputFile &&
+                request.endingPath?.let { File(it).canonicalFile } != outputFile
+        ) { "Slideshow output must differ from its input paths" }
 
-        val composer = SlideshowComposer(context, request)
+        val composer = SlideshowComposer(context, request.width, request.height)
         try {
-            val composition = composer.compose()
+            val composition = composer.compose(request)
             withContext(Dispatchers.Main) {
                 export(
                     composition = composition,
@@ -157,6 +158,21 @@ class VideoExportEngine(
             throw VideoProcessingException("Slideshow export failed: ${error.message}", error)
         } finally {
             composer.close()
+        }
+    }
+
+    internal suspend fun renderSlideshowPhotoEnd(
+        photo: SlideshowItem.Photo,
+        outputPath: String,
+        width: Int,
+        height: Int,
+        frameRate: Int
+    ): String = withContext(Dispatchers.IO) {
+        require(outputPath.isNotBlank() && width > 0 && height > 0 && frameRate in 1..60) {
+            "Invalid slideshow photo output"
+        }
+        SlideshowComposer(context, width, height).use {
+            it.renderPhotoEnd(photo, outputPath, frameRate)
         }
     }
 

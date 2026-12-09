@@ -14,6 +14,10 @@ use super::location_api::LocationIndex;
 use super::ml_db_api::{MlDbError, MlStore};
 use crate::frb_generated::RustAutoOpaque;
 
+pub fn select_memory_video_end_card_photos(photo_slots: Vec<bool>) -> Option<Vec<u32>> {
+    memories::select_memory_video_end_card_photos(&photo_slots)
+}
+
 #[frb(mirror(Coordinate))]
 pub struct _Coordinate {
     pub latitude: f64,
