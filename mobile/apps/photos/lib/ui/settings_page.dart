@@ -166,7 +166,7 @@ class _SettingsBody extends StatelessWidget {
             ],
             MoreFromEnteFooter(
               currentApp: ComponentApp.photos,
-              onVersionTap: () => showChangeLogSheet(context),
+              onVersionTap: () => showChangeLogPage(context),
             ),
             if (hasLoggedIn &&
                 !isLocalGalleryMode &&

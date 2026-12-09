@@ -1326,8 +1326,8 @@ class _HomeWidgetState extends State<HomeWidget> {
         return;
       }
       if (!context.mounted) return;
-      await showChangeLogSheet(context);
-      await updateService.hideChangeLog();
+      updateService.hideChangeLog().ignore();
+      await showChangeLogPage(context);
     } finally {
       _isShowingChangeLog = false;
     }
