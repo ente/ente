@@ -120,10 +120,11 @@ class _ChangeLogPageState extends State<ChangeLogPage>
       TickerMode.valuesOf(context).enabled &&
       (ModalRoute.isCurrentOf(context) ?? true);
 
-  bool get _largeText => ChangeLogStage.usesLargeText(context);
+  bool get _scrollable => ChangeLogStage.usesScrollableLayout(context);
 
-  bool get _autoplays =>
-      !_largeText &&
+  bool get _autoplays => !_scrollable && _animates;
+
+  bool get _animates =>
       !MediaQuery.disableAnimationsOf(context) &&
       !MediaQuery.accessibleNavigationOf(context);
 
@@ -157,7 +158,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
   }
 
   void _syncRays() {
-    if (_page == 0 && _autoplays) {
+    if (_page == 0 && _animates) {
       if (!_rays.isAnimating) unawaited(_rays.repeat());
     } else {
       _rays.stop();
@@ -196,7 +197,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
   }
 
   void _goTo(int index) {
-    if (index < 0 || index >= _pageCount) return;
+    if (_openingAction || index < 0 || index >= _pageCount) return;
     _target = index;
     _turn++;
     unawaited(
@@ -210,7 +211,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
 
   void _onTapUp(TapUpDetails details) {
     if (_held && details.kind != PointerDeviceKind.unknown) return;
-    final width = context.size?.width ?? 0;
+    final width = _pageController.position.viewportDimension;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final dx = rtl
         ? width - details.localPosition.dx
@@ -254,7 +255,9 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     return math.max(minimum, (systemInset - margin) / scale + gap);
   }
 
-  double _clearOfSystemBar(double minimum) => _largeText
+  double get _chromeTop => _clearOf(MediaQuery.paddingOf(context).top, 56);
+
+  double _clearOfSystemBar(double minimum) => _scrollable
       ? Spacing.xl
       : _clearOf(MediaQuery.paddingOf(context).bottom, minimum, Spacing.sm);
 
@@ -263,13 +266,15 @@ class _ChangeLogPageState extends State<ChangeLogPage>
 
   Future<void> _openAction(Future<void> Function(BuildContext) open) async {
     if (_openingAction || ModalRoute.of(context)?.isCurrent != true) return;
-    _openingAction = true;
+    setState(() => _openingAction = true);
     _syncAutoplay();
     try {
       await open(context);
     } finally {
-      _openingAction = false;
-      if (mounted) _syncAutoplay();
+      if (mounted) {
+        setState(() => _openingAction = false);
+        _syncAutoplay();
+      }
     }
   }
 
@@ -307,13 +312,13 @@ class _ChangeLogPageState extends State<ChangeLogPage>
                   ),
                 ),
                 SafeArea(
-                  top: _largeText,
-                  bottom: _largeText,
-                  left: _largeText,
-                  right: _largeText,
+                  top: _scrollable,
+                  bottom: _scrollable,
+                  left: _scrollable,
+                  right: _scrollable,
                   child: Column(
                     children: [
-                      if (_largeText)
+                      if (_scrollable)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(
                             Spacing.xl,
@@ -327,15 +332,15 @@ class _ChangeLogPageState extends State<ChangeLogPage>
                     ],
                   ),
                 ),
-                if (!_largeText)
+                if (!_scrollable)
                   ChangeLogStage(
                     child: Stack(
                       children: [
                         Positioned(
                           left: Spacing.xl,
                           right: Spacing.xl,
-                          top: _clearOf(MediaQuery.paddingOf(context).top, 56),
-                          child: _chrome(context),
+                          top: _chromeTop,
+                          child: Builder(builder: _chrome),
                         ),
                       ],
                     ),
@@ -361,6 +366,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
         behavior: HitTestBehavior.opaque,
         onTapUp: _onTapUp,
         child: PageView.builder(
+          physics: _openingAction ? const NeverScrollableScrollPhysics() : null,
           controller: _pageController,
           itemCount: _pageCount,
           onPageChanged: _onPageChanged,
@@ -496,7 +502,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
                 : index <= _stories.length
                 ? _story(context, entrance, _stories[index - 1], offset, index)
                 : _more(context, entrance);
-            if (_largeText) {
+            if (_scrollable) {
               return SingleChildScrollView(
                 key: PageStorageKey(index),
                 primary: false,
@@ -510,13 +516,13 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     );
   }
 
-  Widget _visual(Widget child, {double height = 560}) => _largeText
+  Widget _visual(Widget child, {double height = 560}) => _scrollable
       ? FittedBox(
           fit: BoxFit.scaleDown,
           child: SizedBox(
             width: ChangeLogStage.size.width,
             height: height,
-            child: ClipRect(child: child),
+            child: child,
           ),
         )
       : Expanded(child: child);
@@ -525,9 +531,25 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     final colors = context.componentColors;
     final strings = context.strings;
     final tint = ColorTokens.light.greenStroke;
+    Widget label(
+      String text,
+      TextStyle style, {
+      required double at,
+      double rise = 20,
+      double inset = Spacing.xl,
+    }) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: _Reveal(
+        animation: entrance,
+        at: at,
+        rise: rise,
+        child: Text(text, textAlign: TextAlign.center, style: style),
+      ),
+    );
+
     return Column(
       children: [
-        if (!_largeText) const SizedBox(height: 200),
+        if (!_scrollable) const SizedBox(height: 200),
         _visual(
           _Reveal(
             animation: entrance,
@@ -569,7 +591,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
                   ),
                 ),
                 TickerMode(
-                  enabled: _autoplays,
+                  enabled: _animates,
                   child: const EmptyStateIllustration(
                     assetPath: "assets/onboarding.riv",
                     size: Size(340, double.infinity),
@@ -581,57 +603,39 @@ class _ChangeLogPageState extends State<ChangeLogPage>
           height: 300,
         ),
         const SizedBox(height: Spacing.lg),
-        _Reveal(
-          animation: entrance,
+        label(
+          strings
+              .appVersion(
+                versionValue: ServiceLocator.instance.packageInfo.version,
+              )
+              .toUpperCase(),
+          TextStyles.mini.copyWith(
+            fontWeight: FontWeight.w600,
+            letterSpacing: 1,
+            color: tint,
+          ),
           at: 0.1,
           rise: 14,
-          child: Text(
-            strings
-                .appVersion(
-                  versionValue: ServiceLocator.instance.packageInfo.version,
-                )
-                .toUpperCase(),
-            textAlign: TextAlign.center,
-            style: TextStyles.mini.copyWith(
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1,
-              color: tint,
-            ),
-          ),
         ),
         const SizedBox(height: Spacing.sm),
-        _Reveal(
-          animation: entrance,
+        label(
+          strings.whatsNew,
+          TextStyles.display1.copyWith(color: colors.textBase),
           at: 0.16,
-          child: Text(
-            strings.whatsNew,
-            textAlign: TextAlign.center,
-            style: TextStyles.display1.copyWith(color: colors.textBase),
-          ),
         ),
         const SizedBox(height: Spacing.md),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 36),
-          child: _Reveal(
-            animation: entrance,
-            at: 0.24,
-            child: Text(
-              widget.release.summary,
-              textAlign: TextAlign.center,
-              style: TextStyles.body.copyWith(color: colors.textDark),
-            ),
-          ),
+        label(
+          widget.release.summary,
+          TextStyles.body.copyWith(color: colors.textDark),
+          at: 0.24,
+          inset: 36,
         ),
-        SizedBox(height: _largeText ? Spacing.xl : 86),
-        _Reveal(
-          animation: entrance,
+        SizedBox(height: _scrollable ? Spacing.xl : 86),
+        label(
+          _text.tapToContinue,
+          TextStyles.mini.copyWith(color: colors.textDark),
           at: 0.5,
           rise: 8,
-          child: Text(
-            _text.tapToContinue,
-            textAlign: TextAlign.center,
-            style: TextStyles.mini.copyWith(color: colors.textDark),
-          ),
         ),
         SizedBox(height: _clearOfSystemBar(48)),
       ],
@@ -649,7 +653,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     return Padding(
       padding: EdgeInsets.fromLTRB(
         32,
-        _largeText ? Spacing.lg : 128,
+        _scrollable ? Spacing.lg : _chromeTop + 72,
         32,
         Spacing.xxl,
       ),
@@ -722,12 +726,12 @@ class _ChangeLogPageState extends State<ChangeLogPage>
                   onTap: () => _openAction(story.onTakeALook!),
                 ),
         ),
-        if (index < _pageCount - 1)
-          _visual(visual)
-        else ...[
-          _visual(ClipRect(child: visual)),
-          ..._ending(entrance),
-        ],
+        _visual(
+          _scrollable || index == _pageCount - 1
+              ? ClipRect(child: visual)
+              : visual,
+        ),
+        if (index == _pageCount - 1) ..._ending(entrance),
       ],
     );
   }
@@ -787,7 +791,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     return Column(
       children: [
         _header(context, entrance, title: _text.more),
-        if (_largeText)
+        if (_scrollable)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Spacing.xl),
             child: notes,
@@ -1176,7 +1180,12 @@ class _GlassPill extends StatelessWidget {
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 36),
-        padding: const EdgeInsetsDirectional.only(start: Spacing.lg, end: 14),
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          Spacing.lg,
+          Spacing.xs,
+          14,
+          Spacing.xs,
+        ),
         decoration: BoxDecoration(
           color: colors.specialWhiteOverlay,
           borderRadius: Radii.buttonBorder,
@@ -1223,7 +1232,10 @@ class _OfferButton extends StatelessWidget {
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 60),
-        padding: const EdgeInsets.symmetric(horizontal: Spacing.md),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Spacing.md,
+          vertical: Spacing.sm,
+        ),
         decoration: BoxDecoration(
           borderRadius: Radii.buttonBorder,
           gradient: LinearGradient(
@@ -1313,6 +1325,10 @@ class _ContinueButton extends StatelessWidget {
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Spacing.md,
+          vertical: Spacing.sm,
+        ),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: colors.specialWhiteOverlay,

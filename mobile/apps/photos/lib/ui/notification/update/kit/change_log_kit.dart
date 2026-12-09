@@ -140,15 +140,20 @@ class ChangeLogStage extends StatelessWidget {
 
   static const size = Size(390, 844);
 
-  static double scaleOf(BuildContext context) {
-    if (usesLargeText(context)) return 1;
+  static const _minScale = 0.9;
+
+  static double _stageScale(BuildContext context) {
     final view = MediaQuery.sizeOf(context);
     if (view.isEmpty) return 1;
     return math.min(view.width / size.width, view.height / size.height);
   }
 
-  static bool usesLargeText(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(14) > 14;
+  static bool usesScrollableLayout(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(14) > 14 ||
+      _stageScale(context) < _minScale;
+
+  static double scaleOf(BuildContext context) =>
+      usesScrollableLayout(context) ? 1 : _stageScale(context);
 
   final Widget child;
 

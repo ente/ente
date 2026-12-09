@@ -50,9 +50,10 @@ void main() {
     ChangeLogRelease release, {
     double? textScale,
     bool disableAnimations = true,
+    Size viewport = const Size(320, 568),
   }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 568);
+    tester.view.physicalSize = viewport;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
@@ -74,7 +75,9 @@ void main() {
   }
 
   Future<void> advance(WidgetTester tester) async {
-    await tester.tapAt(const Offset(290, 465));
+    await tester.tapAt(
+      tester.getRect(find.byType(PageView)).centerRight - const Offset(8, 0),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
     await tester.pump();
@@ -108,46 +111,66 @@ void main() {
     }
   }
 
-  testWidgets(
-    "large release text keeps its requested size and scrolls to actions",
-    (tester) async {
-      const locale = Locale("de");
-      final release = changeLogReleaseFor(locale).forAudience(isAndroid: true)!;
-      await show(tester, locale, release, textScale: 2);
-      await advance(tester);
-      final description = find.text(release.stories.first.description);
-      await tester.ensureVisible(description);
-      final paragraph = tester.renderObject<RenderParagraph>(description);
-      final fontSize = paragraph.text.style!.fontSize!;
-      final scaled = paragraph.textScaler.scale(fontSize);
-      expect(scaled, fontSize * 2);
-      expect(
-        (paragraph.localToGlobal(Offset(0, scaled)) -
-                paragraph.localToGlobal(Offset.zero))
-            .distance,
-        closeTo(scaled, 0.01),
-      );
-      for (var i = 1; i < release.stories.length + 1; i++) {
+  for (final (viewport, scale) in const [
+    (Size(320, 568), 1.0),
+    (Size(844, 390), 1.0),
+    (Size(320, 568), 2.0),
+  ]) {
+    testWidgets(
+      "release text keeps its size and scrolls to actions at $viewport and ${scale}x",
+      (tester) async {
+        const locale = Locale("de");
+        final release = changeLogReleaseFor(
+          locale,
+        ).forAudience(isAndroid: true)!;
+        await show(
+          tester,
+          locale,
+          release,
+          textScale: scale,
+          viewport: viewport,
+        );
         await advance(tester);
-      }
-      final offer = find.text(release.offer!.label);
-      await tester.ensureVisible(offer);
-      expect(offer.hitTestable(), findsOneWidget);
-      final label = tester.element(offer).strings.continueLabel;
-      await tester.ensureVisible(find.text(label));
-      expect(find.text(label).hitTestable(), findsOneWidget);
-    },
-  );
+        final description = find.text(release.stories.first.description);
+        await tester.ensureVisible(description);
+        final paragraph = tester.renderObject<RenderParagraph>(description);
+        final fontSize = paragraph.text.style!.fontSize!;
+        final scaled = paragraph.textScaler.scale(fontSize);
+        expect(scaled, 14 * scale);
+        expect(
+          (paragraph.localToGlobal(Offset(0, scaled)) -
+                  paragraph.localToGlobal(Offset.zero))
+              .distance,
+          closeTo(scaled, 0.01),
+        );
+        for (var i = 1; i < release.stories.length + 1; i++) {
+          await advance(tester);
+        }
+        final offer = find.text(release.offer!.label);
+        await tester.ensureVisible(offer);
+        expect(offer.hitTestable(), findsOneWidget);
+        final label = tester.element(offer).strings.continueLabel;
+        await tester.ensureVisible(find.text(label));
+        expect(find.text(label).hitTestable(), findsOneWidget);
+      },
+    );
+  }
 
-  testWidgets("changing text size while reading keeps the current slide", (
+  testWidgets("resizing or changing text size keeps the current slide", (
     tester,
   ) async {
     const locale = Locale("en");
     final release = changeLogReleaseFor(locale).forAudience(isAndroid: false)!;
-    await show(tester, locale, release);
+    await show(tester, locale, release, viewport: ChangeLogStage.size);
     await advance(tester);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    for (final scale in [2.0, 1.0]) {
+    for (final (viewport, scale) in const [
+      (Size(844, 390), 1.0),
+      (ChangeLogStage.size, 1.0),
+      (ChangeLogStage.size, 2.0),
+      (ChangeLogStage.size, 1.0),
+    ]) {
+      tester.view.physicalSize = viewport;
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       await tester.pumpAndSettle();
       final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
@@ -157,6 +180,19 @@ void main() {
         findsOneWidget,
       );
     }
+  });
+
+  testWidgets("story title clears the close button below a tall inset", (
+    tester,
+  ) async {
+    const locale = Locale("en");
+    final release = changeLogReleaseFor(locale).forAudience(isAndroid: false)!;
+    tester.view.padding = const FakeViewPadding(top: 84);
+    await show(tester, locale, release, viewport: ChangeLogStage.size);
+    await advance(tester);
+    final close = tester.getRect(find.bySemanticsLabel("Close"));
+    final title = tester.getRect(find.text(release.stories.first.title));
+    expect(close.bottom, lessThanOrEqualTo(title.top));
   });
 
   testWidgets("large text leaves room for each animated demo", (tester) async {
@@ -230,7 +266,12 @@ void main() {
           ),
         ],
       );
-      await show(tester, const Locale("en"), release);
+      await show(
+        tester,
+        const Locale("en"),
+        release,
+        viewport: const Size(360, 780),
+      );
       await advance(tester);
       for (final label in ["Close", "Take a look", "Continue"]) {
         final bounds = tester.getRect(find.bySemanticsLabel(label));
@@ -243,6 +284,16 @@ void main() {
       await tester.tap(action);
       await tester.tap(action);
       expect(opens, 1);
+      await tester.pump();
+      await tester.tapAt(
+        tester.getRect(find.byType(PageView)).centerLeft + const Offset(8, 0),
+      );
+      await tester.drag(find.byType(PageView), const Offset(250, 0));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<PageView>(find.byType(PageView)).controller!.page,
+        1,
+      );
       pending.complete();
       await tester.pump();
       await tester.tap(action);
