@@ -8,8 +8,10 @@ import {
 } from "ente-accounts/services/accounts-db";
 import { generateSignupKeys as rustGenerateSignupKeys } from "ente-accounts/services/crypto";
 import { generateInteractiveKeyAttributes } from "ente-accounts/services/key-attributes";
+import { appName } from "ente-base/app";
 import { namedError } from "ente-base/error";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
+import log from "ente-base/log";
 import { apiURL } from "ente-base/origins";
 import {
     ensureAuthToken,
@@ -129,20 +131,20 @@ export const putUserKeyAttributes = async (keyAttributes: KeyAttributes) => {
     );
 };
 
-export const sendOTT = (
+export const sendOTT = async (
     email: string,
     purpose: "change" | "signup" | "login" | undefined,
-) => withAccountsClient((client) => sendOTP(client, email, purpose ?? ""));
-
-export const sendEmailVerificationCode = async (
-    email: string,
-    purpose: "signup" | "login" | undefined,
 ) => {
-    await sendOTT(email, purpose);
-    sessionStorage.setItem(
-        resendDeadlineKey(email),
-        String(Date.now() + 30_000),
-    );
+    await withAccountsClient((client) => sendOTP(client, email, purpose ?? ""));
+    if (purpose === "change" || appName === "space") return;
+    try {
+        sessionStorage.setItem(
+            resendDeadlineKey(email),
+            String(Date.now() + 30_000),
+        );
+    } catch (e) {
+        log.warn("Could not save email code resend deadline", e);
+    }
 };
 
 export const emailCodeResendSeconds = (email: string) => {

@@ -4,7 +4,7 @@ import {
     saveSRPAttributes,
 } from "ente-accounts/services/accounts-db";
 import { getSRPAttributes } from "ente-accounts/services/srp";
-import { sendEmailVerificationCode } from "ente-accounts/services/user";
+import { sendOTT } from "ente-accounts/services/user";
 import { appName } from "ente-base/app";
 import { isNamedError } from "ente-base/error";
 import { JOIN_ALBUM_CONTEXT_KEY } from "ente-base/join-album";
@@ -52,7 +52,7 @@ export const LoginContents: React.FC<LoginContentsProps> = ({
         async (email: string) => {
             const srpAttributes = await getSRPAttributes(email);
             if (!srpAttributes || srpAttributes.isEmailMFAEnabled) {
-                await sendEmailVerificationCode(email, "login");
+                await sendOTT(email, "login");
                 replaceSavedLocalUser({ email });
                 void router.push("/verify");
             } else {

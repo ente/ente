@@ -10,7 +10,7 @@ import { saveMasterKeyInSessionAndSafeStore } from "ente-accounts/services/prelo
 import {
     generateAndSaveInteractiveKeyAttributes,
     generateSignupKeys,
-    sendEmailVerificationCode,
+    sendOTT,
 } from "ente-accounts/services/user";
 import {
     estimatePasswordStrength,
@@ -115,7 +115,7 @@ export const SignUpContents: React.FC<SignUpContentsProps> = ({
                 const cleanedReferral = referral.trim();
                 if (cleanedReferral) stashReferralSource(cleanedReferral);
 
-                await sendEmailVerificationCode(email, "signup");
+                await sendOTT(email, "signup");
                 replaceSavedLocalUser({ email });
                 const { masterKey, keyAttributes, srp } =
                     await generateSignupKeys(password);

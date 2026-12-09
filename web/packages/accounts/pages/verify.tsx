@@ -28,7 +28,7 @@ import {
 } from "ente-accounts/services/srp";
 import {
     emailCodeResendSeconds,
-    sendEmailVerificationCode,
+    sendOTT,
     verifyEmail,
 } from "ente-accounts/services/user";
 import { LoadingIndicator } from "ente-base/components/loaders";
@@ -165,7 +165,7 @@ const Page: React.FC = () => {
         setResend("sending");
         setResendError(undefined);
         try {
-            await sendEmailVerificationCode(email, undefined);
+            await sendOTT(email, undefined);
             setResendSeconds(emailCodeResendSeconds(email));
             setResend("sent");
         } catch (e) {
