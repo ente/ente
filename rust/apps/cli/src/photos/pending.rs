@@ -13,7 +13,7 @@ use serde_json::json;
 use crate::{
     args::{Options, PendingCommand, PendingReviewArgs},
     core_db::SqliteResult,
-    output::{self, FileView, MAX_CANDIDATES, escape_controls, select},
+    output::{self, FileView, MAX_CANDIDATES, PendingView, escape_controls, select},
 };
 
 use super::{photo_time, replica::Replica};
@@ -47,7 +47,7 @@ pub async fn run(
             let album = find_album(replica, &album, session.user_id)?;
             let (uploads, unreadable) = load(session, &album).await?;
             let views = uploads.into_iter().map(|upload| Ok(upload.view));
-            output::files(views, &list, options.json)?;
+            output::pending(views, &album.name, &list, options.json)?;
             ensure!(unreadable.is_empty(), "pending uploads are incomplete");
             return Ok(());
         }
@@ -140,7 +140,7 @@ pub async fn run(
 struct Upload {
     id: i64,
     label: String,
-    view: FileView,
+    view: PendingView,
 }
 
 fn find_album(replica: &Replica<'_>, selector: &str, user_id: i64) -> Result<Collection> {
@@ -170,6 +170,7 @@ async fn load(session: &Session, album: &Collection) -> Result<(Vec<Upload>, Vec
     let mut uploads = Vec::with_capacity(pending.files.len());
     for upload in pending.files {
         let id = upload.remote.id;
+        let uploaded_at = upload.remote.collection_added_at();
         let view = files::interpret(
             &upload.remote,
             &upload.key,
@@ -180,7 +181,8 @@ async fn load(session: &Session, album: &Collection) -> Result<(Vec<Upload>, Vec
         .and_then(|file| {
             let photo_time = photo_time(&file);
             let label = format!("{id}  {}", escape_controls(&file.name));
-            Ok((label, FileView::new(file, &[album.id], photo_time)?))
+            let view = FileView::new(file, &[album.id], photo_time)?;
+            Ok((label, PendingView::new(view, uploaded_at)?))
         });
         match view {
             Ok((label, view)) => uploads.push(Upload { id, label, view }),

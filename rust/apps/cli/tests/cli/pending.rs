@@ -22,8 +22,19 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
     server
         .mock("GET", "/collections/v2")
         .match_query(mockito::Matcher::Any)
-        .with_body(json!({"collections": [collection(1, "Party", &key)]}).to_string())
+        .with_body(
+            json!({"collections": [collection(1, "Party", &key), collection(2, "Quiet", &key)]})
+                .to_string(),
+        )
         .expect_at_least(1)
+        .create();
+    server
+        .mock("GET", "/collections/v2/diff")
+        .match_query(mockito::Matcher::UrlEncoded(
+            "collectionID".into(),
+            "2".into(),
+        ))
+        .with_body(json!({"diff": [], "hasMore": false}).to_string())
         .create();
     let mut broken = upload(12, &key, 7);
     broken["metadata"]["encryptedData"] = json!("broken");
@@ -54,7 +65,20 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
     assert_eq!(listed[0]["id"], "11");
     assert_eq!(listed[0]["name"], "guest-11.jpg");
     assert_eq!(listed[0]["albumIds"], json!(["1"]));
+    assert_eq!(listed[0]["uploadedAt"], "1970-01-01T00:00:00.000009Z");
     assert_eq!(listed[1]["id"], "10");
+    let table = home.run(&["photos", "album", "pending", "list", "Party"]);
+    let table = String::from_utf8_lossy(&table.stdout);
+    assert!(
+        table.lines().next().unwrap().contains("UPLOADED"),
+        "{table}"
+    );
+    assert!(table.contains("1970-01-01T00:00:00.000009Z"), "{table}");
+    let quiet = success(home.run(&["photos", "album", "pending", "list", "Quiet"]));
+    assert_eq!(
+        String::from_utf8_lossy(&quiet.stdout),
+        "No uploads waiting for approval in \"Quiet\".\n"
+    );
 
     let untouched = server
         .mock(
