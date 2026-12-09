@@ -131,7 +131,7 @@ void main() {
       expect(find.text('Use website icons?'), findsOneWidget);
       expect(
         find.textContaining(
-          "Requests aren't logged or linked to your account.",
+          "Requests go through our server and aren't logged or linked to you.",
         ),
         findsOneWidget,
       );
@@ -261,8 +261,7 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.search));
-      await tester.pump();
+      expect(find.byType(TextField), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'not a domain');
       await tester.pump();
@@ -318,8 +317,7 @@ void main() {
       await tester.pumpWidget(
         _testApp(const CustomIconPage(allIcons: {}, currentIcon: '')),
       );
-      await tester.tap(find.byIcon(Icons.search));
-      await tester.pump();
+      expect(find.byType(TextField), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'zed.dev');
       await tester.pump(const Duration(milliseconds: 400));
 
@@ -361,8 +359,7 @@ void main() {
       await tester.pumpWidget(
         _testApp(const CustomIconPage(allIcons: {}, currentIcon: '')),
       );
-      await tester.tap(find.byIcon(Icons.search));
-      await tester.pump();
+      expect(find.byType(TextField), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'flaky.example');
       await tester.pump();

@@ -26,8 +26,6 @@ class CustomIconPage extends StatefulWidget {
 }
 
 class _CustomIconPageState extends State<CustomIconPage> {
-  final bool _autoFocusSearch = PreferenceService.instance
-      .shouldAutoFocusOnSearchBar();
   bool _remoteIconsEnabled = PreferenceService.instance
       .shouldFetchRemoteIcons();
   final Set<LogicalKeyboardKey> _pressedKeys = <LogicalKeyboardKey>{};
@@ -35,7 +33,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
   final TextEditingController _textController = TextEditingController();
   late final FocusNode searchBoxFocusNode;
   late Map<String, AllIconData> _filteredIcons;
-  bool _showSearchBox = false;
+  bool _showSearchBox = true;
   String _searchText = '';
   String? _remoteHost;
   Uint8List? _remoteBytes;
@@ -47,7 +45,6 @@ class _CustomIconPageState extends State<CustomIconPage> {
   void initState() {
     super.initState();
     _filteredIcons = widget.allIcons;
-    _showSearchBox = _autoFocusSearch;
     searchBoxFocusNode = FocusNode();
     ServicesBinding.instance.keyboard.addHandler(_handleKeyEvent);
   }
@@ -109,12 +106,10 @@ class _CustomIconPageState extends State<CustomIconPage> {
                       child: TextInputComponent(
                         controller: _textController,
                         focusNode: searchBoxFocusNode,
-                        hintText: _remoteIconsEnabled
-                            ? pendingTranslation(
-                                'Search or enter a domain (e.g. example.com)',
-                              )
-                            : context.strings.searchHint,
-                        autofocus: _autoFocusSearch,
+                        hintText: pendingTranslation(
+                          'Search or enter a domain (e.g. example.com)',
+                        ),
+                        autofocus: true,
                         isClearable: true,
                         autocorrect: false,
                         enableSuggestions: false,
@@ -164,18 +159,16 @@ class _CustomIconPageState extends State<CustomIconPage> {
                                     color: colors.textLight,
                                   ),
                                 ),
-                                if (_remoteIconsEnabled) ...[
-                                  const SizedBox(height: Spacing.xs),
-                                  Text(
-                                    pendingTranslation(
-                                      'Enter a website domain (e.g. example.com) to fetch its icon',
-                                    ),
-                                    textAlign: TextAlign.center,
-                                    style: TextStyles.mini.copyWith(
-                                      color: colors.textLight,
-                                    ),
+                                const SizedBox(height: Spacing.xs),
+                                Text(
+                                  pendingTranslation(
+                                    'Enter a website domain (e.g. example.com) to fetch its icon',
                                   ),
-                                ],
+                                  textAlign: TextAlign.center,
+                                  style: TextStyles.mini.copyWith(
+                                    color: colors.textLight,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -447,7 +440,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyles.body.copyWith(color: colors.textBase),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
                         subtitle,
                         style: TextStyles.mini.copyWith(
