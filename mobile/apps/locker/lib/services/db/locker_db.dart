@@ -358,6 +358,12 @@ class LockerDB extends EnteBaseDatabase {
       whereArgs: [collection.id],
     );
 
+    batch.delete(
+      _syncTimesTable,
+      where: 'key = ?',
+      whereArgs: ['collection_sync_time_${collection.id}'],
+    );
+
     final filesInCollection = await _db.query(
       _collectionFilesTable,
       where: 'collection_id = ?',
@@ -382,6 +388,7 @@ class LockerDB extends EnteBaseDatabase {
     }
 
     await batch.commit();
+    _collectionSyncTimesCache.remove(collection.id);
   }
 
   Future<List<Collection>> getCollections() async {
