@@ -12,10 +12,10 @@ import "package:flutter_svg/flutter_svg.dart";
 import "package:logging/logging.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/ui/components/empty_state_illustration.dart";
 import "package:photos/ui/notification/update/change_log_strings.dart";
 import "package:photos/ui/notification/update/kit/change_log_kit.dart";
 import "package:photos/ui/notification/update/release/change_log_release.dart";
-import "package:rive/rive.dart" as rive;
 
 Future<void> showChangeLogPage(BuildContext context) async {
   final release = changeLogReleaseFor(Localizations.localeOf(context))
@@ -47,10 +47,12 @@ class ChangeLogPage extends StatefulWidget {
     pageBuilder: (_, _, _) =>
         ChangeLogPage(release: release, appTheme: appTheme),
     transitionsBuilder: (_, animation, _, child) => FadeTransition(
-      opacity: CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOut,
-        reverseCurve: Curves.easeIn,
+      opacity: animation.drive(
+        CurveTween(
+          curve: animation.status == AnimationStatus.reverse
+              ? Curves.easeIn
+              : Curves.easeOut,
+        ),
       ),
       child: child,
     ),
@@ -79,11 +81,8 @@ class _ChangeLogPageState extends State<ChangeLogPage>
       if (status == AnimationStatus.completed && !turning) _goTo(_page + 1);
     });
   late final AppLifecycleListener _lifecycle;
-  final _duck = rive.FileLoader.fromAsset(
-    "assets/onboarding.riv",
-    riveFactory: rive.Factory.flutter,
-  );
   final Set<int> _played = {};
+  final _samples = <(int, ChangeLogSampleShape), ui.Image>{};
   ui.Image? _doodle;
   int _page = 0;
   int _target = 0;
@@ -91,6 +90,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
   int _touches = 0;
   Duration _touchedAt = Duration.zero;
   bool _held = false;
+  bool _openingAction = false;
 
   List<ChangeLogStory> get _stories => widget.release.stories;
 
@@ -120,14 +120,21 @@ class _ChangeLogPageState extends State<ChangeLogPage>
       TickerMode.valuesOf(context).enabled &&
       (ModalRoute.isCurrentOf(context) ?? true);
 
+  bool get _largeText => ChangeLogStage.usesLargeText(context);
+
   bool get _autoplays =>
+      !_largeText &&
       !MediaQuery.disableAnimationsOf(context) &&
       !MediaQuery.accessibleNavigationOf(context);
 
   void _syncAutoplay() {
     final state = WidgetsBinding.instance.lifecycleState;
     final foreground = state == null || state == AppLifecycleState.resumed;
-    if (_autoplays && _touches == 0 && foreground && _onTop) {
+    if (_autoplays &&
+        !_openingAction &&
+        _touches == 0 &&
+        foreground &&
+        _onTop) {
       if (!_autoplay.isCompleted) unawaited(_autoplay.forward());
     } else {
       _autoplay.stop();
@@ -163,9 +170,10 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     _pageController.dispose();
     _autoplay.dispose();
     _rays.dispose();
-    _duck.dispose();
     _doodle?.dispose();
-    ChangeLogSample.disposeAll();
+    for (final sample in _samples.values) {
+      sample.dispose();
+    }
     super.dispose();
   }
 
@@ -201,7 +209,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
   }
 
   void _onTapUp(TapUpDetails details) {
-    if (_held) return;
+    if (_held && details.kind != PointerDeviceKind.unknown) return;
     final width = context.size?.width ?? 0;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final dx = rtl
@@ -233,7 +241,9 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     _syncAutoplay();
   }
 
-  void _close() => Navigator.of(context).pop();
+  void _close() {
+    if (ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).pop();
+  }
 
   double _clearOf(double systemInset, double minimum, [double gap = 0]) {
     final scale = ChangeLogStage.scaleOf(context);
@@ -244,14 +254,23 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     return math.max(minimum, (systemInset - margin) / scale + gap);
   }
 
-  double _clearOfSystemBar(double minimum) =>
-      _clearOf(MediaQuery.paddingOf(context).bottom, minimum, Spacing.sm);
+  double _clearOfSystemBar(double minimum) => _largeText
+      ? Spacing.xl
+      : _clearOf(MediaQuery.paddingOf(context).bottom, minimum, Spacing.sm);
 
   ChangeLogStrings get _text =>
       ChangeLogStrings.of(Localizations.localeOf(context));
 
-  void _takeALook(ChangeLogStory story) {
-    story.onTakeALook?.call(context);
+  Future<void> _openAction(Future<void> Function(BuildContext) open) async {
+    if (_openingAction || ModalRoute.of(context)?.isCurrent != true) return;
+    _openingAction = true;
+    _syncAutoplay();
+    try {
+      await open(context);
+    } finally {
+      _openingAction = false;
+      if (mounted) _syncAutoplay();
+    }
   }
 
   @override
@@ -261,6 +280,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
       data: ComponentTheme.darkTheme(),
       child: ChangeLogTheme(
         appTheme: widget.appTheme,
+        samples: _samples,
         child: AnnotatedRegion<SystemUiOverlayStyle>(
           value:
               (lightBars
@@ -286,39 +306,40 @@ class _ChangeLogPageState extends State<ChangeLogPage>
                     child: CustomPaint(painter: _DoodlePainter(_doodle)),
                   ),
                 ),
-                NotificationListener<ScrollEndNotification>(
-                  onNotification: (notification) {
-                    if (notification.depth == 0) _onSettled();
-                    return false;
-                  },
-                  child: Listener(
-                    onPointerDown: _onTouchDown,
-                    onPointerUp: _onTouchUp,
-                    onPointerCancel: _onTouchUp,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapUp: _onTapUp,
-                      child: PageView.builder(
-                        controller: _pageController,
-                        itemCount: _pageCount,
-                        onPageChanged: _onPageChanged,
-                        itemBuilder: _buildPage,
-                      ),
-                    ),
-                  ),
-                ),
-                ChangeLogStage(
-                  child: Stack(
+                SafeArea(
+                  top: _largeText,
+                  bottom: _largeText,
+                  left: _largeText,
+                  right: _largeText,
+                  child: Column(
                     children: [
-                      Positioned(
-                        left: Spacing.xl,
-                        right: Spacing.xl,
-                        top: _clearOf(MediaQuery.paddingOf(context).top, 56),
-                        child: _chrome(context),
-                      ),
+                      if (_largeText)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            Spacing.xl,
+                            Spacing.sm,
+                            Spacing.xl,
+                            0,
+                          ),
+                          child: Builder(builder: _chrome),
+                        ),
+                      Expanded(child: _pager()),
                     ],
                   ),
                 ),
+                if (!_largeText)
+                  ChangeLogStage(
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: Spacing.xl,
+                          right: Spacing.xl,
+                          top: _clearOf(MediaQuery.paddingOf(context).top, 56),
+                          child: _chrome(context),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -326,6 +347,28 @@ class _ChangeLogPageState extends State<ChangeLogPage>
       ),
     );
   }
+
+  Widget _pager() => NotificationListener<ScrollEndNotification>(
+    onNotification: (notification) {
+      if (notification.depth == 0) _onSettled();
+      return false;
+    },
+    child: Listener(
+      onPointerDown: _onTouchDown,
+      onPointerUp: _onTouchUp,
+      onPointerCancel: _onTouchUp,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: _onTapUp,
+        child: PageView.builder(
+          controller: _pageController,
+          itemCount: _pageCount,
+          onPageChanged: _onPageChanged,
+          itemBuilder: _buildPage,
+        ),
+      ),
+    ),
+  );
 
   ChangeLogTone _toneOf(int page) {
     if (page <= 0 || page > _stories.length) return ChangeLogTone.green;
@@ -407,31 +450,28 @@ class _ChangeLogPageState extends State<ChangeLogPage>
           ),
         ),
         const SizedBox(height: Spacing.md),
-        SizedBox(
-          height: 40,
-          child: Row(
-            children: [
-              SvgPicture.asset(
-                "packages/ente_components/assets/ente_wordmark.svg",
-                width: 50,
-                excludeFromSemantics: true,
-                colorFilter: ColorFilter.mode(
-                  colors.specialWhite,
-                  BlendMode.srcIn,
-                ),
+        Row(
+          children: [
+            SvgPicture.asset(
+              "packages/ente_components/assets/ente_wordmark.svg",
+              width: 50,
+              excludeFromSemantics: true,
+              colorFilter: ColorFilter.mode(
+                colors.specialWhite,
+                BlendMode.srcIn,
               ),
-              const Spacer(),
-              _GlassButton(
-                label: context.strings.close,
-                onTap: _close,
-                child: HugeIcon(
-                  icon: HugeIcons.strokeRoundedCancel01,
-                  size: IconSizes.small,
-                  color: colors.specialWhite,
-                ),
+            ),
+            const Spacer(),
+            _GlassButton(
+              label: context.strings.close,
+              onTap: _close,
+              child: HugeIcon(
+                icon: HugeIcons.strokeRoundedCancel01,
+                size: IconSizes.small,
+                color: colors.specialWhite,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );
@@ -450,17 +490,36 @@ class _ChangeLogPageState extends State<ChangeLogPage>
         child: _Entrance(
           active: index == _page,
           complete: _played.contains(index),
-          builder: (context, entrance) => ChangeLogStage(
-            child: index == 0
+          builder: (context, entrance) {
+            final content = index == 0
                 ? _cover(context, entrance)
                 : index <= _stories.length
                 ? _story(context, entrance, _stories[index - 1], offset, index)
-                : _more(context, entrance),
-          ),
+                : _more(context, entrance);
+            if (_largeText) {
+              return SingleChildScrollView(
+                key: PageStorageKey(index),
+                primary: false,
+                child: content,
+              );
+            }
+            return ChangeLogStage(child: content);
+          },
         ),
       ),
     );
   }
+
+  Widget _visual(Widget child, {double height = 560}) => _largeText
+      ? FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: ChangeLogStage.size.width,
+            height: height,
+            child: ClipRect(child: child),
+          ),
+        )
+      : Expanded(child: child);
 
   Widget _cover(BuildContext context, Animation<double> entrance) {
     final colors = context.componentColors;
@@ -468,9 +527,9 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     final tint = ColorTokens.light.greenStroke;
     return Column(
       children: [
-        const SizedBox(height: 200),
-        Expanded(
-          child: _Reveal(
+        if (!_largeText) const SizedBox(height: 200),
+        _visual(
+          _Reveal(
             animation: entrance,
             span: 0.6,
             rise: 28,
@@ -509,30 +568,17 @@ class _ChangeLogPageState extends State<ChangeLogPage>
                     ),
                   ),
                 ),
-                SizedBox(
-                  width: 340,
-                  child: rive.RiveWidgetBuilder(
-                    fileLoader: _duck,
-                    builder: (context, state) {
-                      if (state is rive.RiveLoaded &&
-                          state.controller.active != _autoplays) {
-                        state.controller.active = _autoplays;
-                      }
-                      return AnimatedSwitcher(
-                        duration: Motion.slow,
-                        child: state is rive.RiveLoaded
-                            ? rive.RiveWidget(
-                                controller: state.controller,
-                                fit: rive.Fit.contain,
-                              )
-                            : const SizedBox.shrink(),
-                      );
-                    },
+                TickerMode(
+                  enabled: _autoplays,
+                  child: const EmptyStateIllustration(
+                    assetPath: "assets/onboarding.riv",
+                    size: Size(340, double.infinity),
                   ),
                 ),
               ],
             ),
           ),
+          height: 300,
         ),
         const SizedBox(height: Spacing.lg),
         _Reveal(
@@ -576,7 +622,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
             ),
           ),
         ),
-        const SizedBox(height: 86),
+        SizedBox(height: _largeText ? Spacing.xl : 86),
         _Reveal(
           animation: entrance,
           at: 0.5,
@@ -601,7 +647,12 @@ class _ChangeLogPageState extends State<ChangeLogPage>
   }) {
     final colors = context.componentColors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 128, 32, Spacing.xxl),
+      padding: EdgeInsets.fromLTRB(
+        32,
+        _largeText ? Spacing.lg : 128,
+        32,
+        Spacing.xxl,
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: description == null ? 0 : 116),
         child: Column(
@@ -665,14 +716,16 @@ class _ChangeLogPageState extends State<ChangeLogPage>
               ? null
               : _GlassPill(
                   label: _text.takeALook,
-                  icon: HugeIcons.strokeRoundedArrowUpRight01,
-                  onTap: () => _takeALook(story),
+                  icon: Directionality.of(context) == TextDirection.rtl
+                      ? HugeIcons.strokeRoundedArrowUpLeft01
+                      : HugeIcons.strokeRoundedArrowUpRight01,
+                  onTap: () => _openAction(story.onTakeALook!),
                 ),
         ),
         if (index < _pageCount - 1)
-          Expanded(child: visual)
+          _visual(visual)
         else ...[
-          Expanded(child: ClipRect(child: visual)),
+          _visual(ClipRect(child: visual)),
           ..._ending(entrance),
         ],
       ],
@@ -701,7 +754,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
                   label: offer.label,
                   badge: offer.badge,
                   icon: offer.icon,
-                  onTap: () => offer.onTap(context),
+                  onTap: () => _openAction(offer.onTap),
                 ),
               ),
               const SizedBox(height: Spacing.md),
@@ -722,30 +775,37 @@ class _ChangeLogPageState extends State<ChangeLogPage>
   }
 
   Widget _more(BuildContext context, Animation<double> entrance) {
+    final notes = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (order, note) in _notes.indexed) ...[
+          if (order > 0) const SizedBox(height: Spacing.md),
+          _NoteRow(note: note, entrance: entrance, order: order),
+        ],
+      ],
+    );
     return Column(
       children: [
         _header(context, entrance, title: _text.more),
-        Expanded(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
+        if (_largeText)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Spacing.xl),
+            child: notes,
+          )
+        else
+          Expanded(
+            child: Align(
               alignment: Alignment.topCenter,
-              child: SizedBox(
-                width: ChangeLogStage.size.width - Spacing.xl * 2,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final (order, note) in _notes.indexed) ...[
-                      if (order > 0) const SizedBox(height: Spacing.md),
-                      _NoteRow(note: note, entrance: entrance, order: order),
-                    ],
-                  ],
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: ChangeLogStage.size.width - Spacing.xl * 2,
+                  child: notes,
                 ),
               ),
             ),
           ),
-        ),
         ..._ending(entrance),
       ],
     );
@@ -785,12 +845,13 @@ class _NoteRow extends StatelessWidget {
         child: Row(
           children: [
             ScaleTransition(
-              scale: CurvedAnimation(
-                parent: entrance,
-                curve: Interval(
-                  at + 0.08,
-                  math.min(1, at + 0.4),
-                  curve: Curves.easeOutBack,
+              scale: entrance.drive(
+                CurveTween(
+                  curve: Interval(
+                    at + 0.08,
+                    math.min(1, at + 0.4),
+                    curve: Curves.easeOutBack,
+                  ),
                 ),
               ),
               child: Container(
@@ -954,14 +1015,14 @@ class _Reveal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final end = math.min(1.0, at + span);
-    final motion = CurvedAnimation(
-      parent: animation,
-      curve: Interval(at, end, curve: changeLogExpoOut),
+    final motion = animation.drive(
+      CurveTween(curve: Interval(at, end, curve: changeLogExpoOut)),
     );
     return FadeTransition(
-      opacity: CurvedAnimation(
-        parent: animation,
-        curve: Interval(at, at + (end - at) * 0.6, curve: Curves.easeOut),
+      opacity: animation.drive(
+        CurveTween(
+          curve: Interval(at, at + (end - at) * 0.6, curve: Curves.easeOut),
+        ),
       ),
       child: AnimatedBuilder(
         animation: motion,
@@ -1032,6 +1093,7 @@ class _PressableState extends State<_Pressable> {
 
   @override
   Widget build(BuildContext context) {
+    final target = kMinInteractiveDimension / ChangeLogStage.scaleOf(context);
     return Semantics(
       button: true,
       label: widget.label,
@@ -1050,7 +1112,14 @@ class _PressableState extends State<_Pressable> {
           child: AnimatedOpacity(
             opacity: _pressed ? 0.8 : 1,
             duration: Motion.quick,
-            child: widget.child,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: target, minHeight: target),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: widget.child,
+              ),
+            ),
           ),
         ),
       ),
@@ -1102,34 +1171,29 @@ class _GlassPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.componentColors;
-    final stageScale = ChangeLogStage.scaleOf(context);
-    const pillHeight = 36.0;
-    final targetHeight = (kMinInteractiveDimension / stageScale).ceilToDouble();
     return _Pressable(
       label: label,
       onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          vertical: math.max(0, (targetHeight - pillHeight) / 2),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 36),
+        padding: const EdgeInsetsDirectional.only(start: Spacing.lg, end: 14),
+        decoration: BoxDecoration(
+          color: colors.specialWhiteOverlay,
+          borderRadius: Radii.buttonBorder,
         ),
-        child: Container(
-          height: pillHeight,
-          padding: const EdgeInsets.only(left: Spacing.lg, right: 14),
-          decoration: BoxDecoration(
-            color: colors.specialWhiteOverlay,
-            borderRadius: Radii.buttonBorder,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
                 label,
+                textAlign: TextAlign.center,
                 style: TextStyles.bodyBold.copyWith(color: colors.specialWhite),
               ),
-              const SizedBox(width: 6),
-              HugeIcon(icon: icon, size: 16, color: colors.specialWhite),
-            ],
-          ),
+            ),
+            const SizedBox(width: 6),
+            HugeIcon(icon: icon, size: 16, color: colors.specialWhite),
+          ],
         ),
       ),
     );
@@ -1158,7 +1222,7 @@ class _OfferButton extends StatelessWidget {
       label: badge == null ? label : "$label, $badge",
       onTap: onTap,
       child: Container(
-        height: 60,
+        constraints: const BoxConstraints(minHeight: 60),
         padding: const EdgeInsets.symmetric(horizontal: Spacing.md),
         decoration: BoxDecoration(
           borderRadius: Radii.buttonBorder,
@@ -1193,13 +1257,9 @@ class _OfferButton extends StatelessWidget {
             ),
             const SizedBox(width: Spacing.md),
             Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  label,
-                  style: TextStyles.bodyBold.copyWith(color: ink),
-                ),
+              child: Text(
+                label,
+                style: TextStyles.bodyBold.copyWith(color: ink),
               ),
             ),
             if (badge != null) ...[
@@ -1225,7 +1285,9 @@ class _OfferButton extends StatelessWidget {
             ],
             const SizedBox(width: Spacing.sm),
             HugeIcon(
-              icon: HugeIcons.strokeRoundedArrowRight01,
+              icon: Directionality.of(context) == TextDirection.rtl
+                  ? HugeIcons.strokeRoundedArrowLeft01
+                  : HugeIcons.strokeRoundedArrowRight01,
               size: IconSizes.small,
               color: ink,
             ),
@@ -1250,7 +1312,7 @@ class _ContinueButton extends StatelessWidget {
       label: label,
       onTap: onTap,
       child: Container(
-        height: 52,
+        constraints: const BoxConstraints(minHeight: 52),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: colors.specialWhiteOverlay,

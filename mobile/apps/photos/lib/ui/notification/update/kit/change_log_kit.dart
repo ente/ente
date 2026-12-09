@@ -67,7 +67,7 @@ class ChangeLogOffer {
   final String label;
   final String? badge;
   final ChangeLogIcon icon;
-  final void Function(BuildContext context) onTap;
+  final Future<void> Function(BuildContext context) onTap;
 }
 
 class ChangeLogStory {
@@ -84,7 +84,7 @@ class ChangeLogStory {
   final String description;
   final ChangeLogTone tone;
   final Widget visual;
-  final void Function(BuildContext context)? onTakeALook;
+  final Future<void> Function(BuildContext context)? onTakeALook;
   final ChangeLogAudience audience;
 }
 
@@ -141,39 +141,41 @@ class ChangeLogStage extends StatelessWidget {
   static const size = Size(390, 844);
 
   static double scaleOf(BuildContext context) {
+    if (usesLargeText(context)) return 1;
     final view = MediaQuery.sizeOf(context);
     if (view.isEmpty) return 1;
     return math.min(view.width / size.width, view.height / size.height);
   }
 
+  static bool usesLargeText(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(14) > 14;
+
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.2,
-      child: FittedBox(
-        child: SizedBox.fromSize(size: size, child: child),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => FittedBox(
+    child: SizedBox.fromSize(size: size, child: child),
+  );
 }
 
 class ChangeLogTheme extends InheritedWidget {
   const ChangeLogTheme({
     required this.appTheme,
+    required this.samples,
     required super.child,
     super.key,
   });
 
   final ThemeData appTheme;
 
-  static ThemeData of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ChangeLogTheme>()!.appTheme;
+  final Map<(int, ChangeLogSampleShape), ui.Image> samples;
+
+  static ChangeLogTheme of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ChangeLogTheme>()!;
 
   @override
   bool updateShouldNotify(ChangeLogTheme oldWidget) =>
-      oldWidget.appTheme != appTheme;
+      oldWidget.appTheme != appTheme || oldWidget.samples != samples;
 }
 
 enum ChangeLogSampleShape {
@@ -196,19 +198,11 @@ class ChangeLogSample extends StatelessWidget {
   final int index;
   final ChangeLogSampleShape shape;
 
-  static final _images = <(int, ChangeLogSampleShape), ui.Image>{};
-
-  static void disposeAll() {
-    for (final image in _images.values) {
-      image.dispose();
-    }
-    _images.clear();
-  }
-
   @override
   Widget build(BuildContext context) {
     return RawImage(
-      image: _images[(index, shape)] ??= paintChangeLogArt(index, shape.size),
+      image: ChangeLogTheme.of(context).samples[(index, shape)] ??=
+          paintChangeLogArt(index, shape.size),
       fit: BoxFit.cover,
     );
   }
@@ -282,7 +276,7 @@ class ChangeLogDeviceFrame extends StatelessWidget {
                     child: SizedBox.fromSize(
                       size: screen,
                       child: Theme(
-                        data: ChangeLogTheme.of(context),
+                        data: ChangeLogTheme.of(context).appTheme,
                         child: MediaQuery(
                           data: MediaQuery.of(context).copyWith(
                             size: screen,

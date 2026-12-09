@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:ente_components/hugeicons.dart";
 import "package:flutter/material.dart";
 import "package:photos/service_locator.dart";
@@ -22,7 +20,7 @@ ChangeLogRelease changeLogReleaseFor(Locale locale) {
         description: text.map.$2,
         tone: ChangeLogTone.blue,
         visual: const ChangeLogMapDemo(),
-        onTakeALook: (context) => unawaited(openSearchMap(context)),
+        onTakeALook: openSearchMap,
       ),
       ChangeLogStory(
         title: text.pictureInPicture.$1,
@@ -64,12 +62,9 @@ ChangeLogRelease changeLogReleaseFor(Locale locale) {
         ? ChangeLogOffer(
             label: text.signUp,
             icon: HugeIcons.strokeRoundedUserAdd01,
-            onTap: (context) => unawaited(
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      const EmailEntryPage(referralSource: "Offline"),
-                ),
+            onTap: (context) => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const EmailEntryPage(referralSource: "Offline"),
               ),
             ),
           )
@@ -78,7 +73,7 @@ ChangeLogRelease changeLogReleaseFor(Locale locale) {
             badge: "10 GB",
             icon: HugeIcons.strokeRoundedGift,
             onTap: (context) =>
-                unawaited(openReferralScreen(context, showLoadingDialog: true)),
+                openReferralScreen(context, showLoadingDialog: true),
           ),
   );
 }

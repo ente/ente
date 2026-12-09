@@ -174,9 +174,9 @@ class ChangeLogPictureInPictureDemo extends StatelessWidget {
                     ),
                   ),
                 ),
-                Positioned(
+                PositionedDirectional(
                   top: top + _barHeight - Spacing.xs,
-                  right: Spacing.md,
+                  end: Spacing.md,
                   child: Opacity(
                     opacity: menu.clamp(0.0, 1.0),
                     child: ChangeLogMenuCard(

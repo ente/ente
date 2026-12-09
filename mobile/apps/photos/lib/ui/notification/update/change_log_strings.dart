@@ -97,7 +97,7 @@ const _translations = {
     ),
     freeUpSpace: (
       "Allibera espai",
-      "Esborrar les fotos ja copiades és més ràpid.",
+      "Esborrar les fotos amb còpia de seguretat és més ràpid.",
     ),
     backupStatus: (
       "Estat de la còpia de seguretat",
@@ -125,7 +125,7 @@ const _translations = {
       "Nechte video hrát, zatímco používáte jiné aplikace.",
     ),
     approval: (
-      "Kontrolujte nahrávání hostů",
+      "Kontrolujte soubory od hostů",
       "Schvalte nebo odmítněte soubory nahrané přes veřejný odkaz, než je uvidí ostatní.",
     ),
     sharedUploads: (
@@ -138,7 +138,7 @@ const _translations = {
     ),
     backupStatus: (
       "Stav zálohování",
-      "Přehlednější pohled na každé nahrávání.",
+      "Přehlednější zobrazení každého nahrávání.",
     ),
     subscriptionHelp: (
       "Nápověda k předplatnému",
@@ -155,7 +155,7 @@ const _translations = {
         "Entdecke deine Karte nach Orten, schau Videos im Bild-im-Bild-Modus und mehr.",
     map: (
       "Entdecke deine Karte",
-      "Springe zu jedem Land oder jeder Stadt und sieh dir deine Fotos von dort an.",
+      "Springe direkt zu einem Land oder einer Stadt und sieh dir deine Fotos von dort an.",
     ),
     pictureInPicture: (
       "Bild im Bild",
@@ -205,7 +205,7 @@ const _translations = {
     ),
     freeUpSpace: (
       "Liberar espacio",
-      "Borrar las fotos ya copiadas es más rápido.",
+      "Borrar las fotos con copia de seguridad es más rápido.",
     ),
     backupStatus: (
       "Estado de la copia de seguridad",
@@ -219,14 +219,14 @@ const _translations = {
   "fr": ChangeLogStrings(
     giftStorage: "Offrez du stockage gratuit",
     signUp: "Inscrivez-vous à Ente",
-    tapToContinue: "Appuyer pour continuer",
+    tapToContinue: "Appuyez pour continuer",
     takeALook: "Jetez un œil",
     more: "Aussi dans cette mise à jour",
     summary:
         "Explorez votre carte par lieu, regardez vos vidéos en image dans l’image, et plus encore.",
     map: (
       "Explorez votre carte",
-      "Passez à n’importe quel pays ou ville et voyez les photos que vous y avez prises.",
+      "Accédez au pays ou à la ville de votre choix et voyez les photos que vous y avez prises.",
     ),
     pictureInPicture: (
       "Image dans l’image",
@@ -331,10 +331,10 @@ const _translations = {
     takeALook: "見てみる",
     more: "今回のアップデートではほかにも",
     summary: "地図を場所ごとに探索したり、ピクチャ・イン・ピクチャで動画を見たりできるようになりました。",
-    map: ("あなたの地図を探索", "好きな国や都市へ移動して、そこで撮った写真を見られます。"),
+    map: ("あなたの地図を探索", "国や都市を選んで、そこで撮った写真を見られます。"),
     pictureInPicture: ("ピクチャ・イン・ピクチャ", "ほかのアプリを使いながら動画を再生できます。"),
     approval: ("ゲストのアップロードを確認", "公開リンクからのアップロードを、ほかの人に表示される前に承認または拒否できます。"),
-    sharedUploads: ("共有アルバムへのアップロード", "写真の追加の進行状況を確認できます。"),
+    sharedUploads: ("共有アルバムへのアップロード", "写真の追加状況を確認できます。"),
     freeUpSpace: ("スペースを解放する", "バックアップ済みの写真をより速く削除できます。"),
     backupStatus: ("バックアップの状態", "各アップロードがより分かりやすくなりました。"),
     subscriptionHelp: ("サブスクリプションのヘルプ", "プランと請求についての回答です。"),
@@ -347,12 +347,12 @@ const _translations = {
     more: "이번 업데이트의 다른 소식",
     summary: "장소별로 지도를 둘러보고, 화면 속 화면으로 동영상을 보는 등 새로운 기능을 만나 보세요.",
     map: ("내 지도 둘러보기", "원하는 나라나 도시로 이동해 그곳에서 찍은 사진을 확인하세요."),
-    pictureInPicture: ("화면 속 화면", "다른 앱을 쓰는 동안에도 동영상을 계속 재생하세요."),
+    pictureInPicture: ("화면 속 화면", "다른 앱을 쓰는 동안에도 동영상을 계속 재생할 수 있어요."),
     approval: ("게스트 업로드 검토", "공개 링크로 올라온 항목을 다른 사람이 보기 전에 승인하거나 거절하세요."),
     sharedUploads: ("공유 앨범 업로드", "사진이 추가되는 진행 상황을 볼 수 있어요."),
     freeUpSpace: ("공간 확보", "백업된 사진을 더 빨리 지울 수 있어요."),
-    backupStatus: ("백업 상태", "각 업로드를 더 알아보기 쉬워졌어요."),
-    subscriptionHelp: ("구독 도움말", "요금제와 결제에 대한 답변이에요."),
+    backupStatus: ("백업 상태", "각 업로드 상태를 한눈에 보기 쉬워졌어요."),
+    subscriptionHelp: ("구독 도움말", "요금제와 결제에 대한 안내예요."),
   ),
   "nl": ChangeLogStrings(
     giftStorage: "Geef gratis opslag cadeau",
@@ -364,7 +364,7 @@ const _translations = {
         "Verken je kaart per plek, kijk video's in beeld-in-beeld en meer.",
     map: (
       "Verken je kaart",
-      "Spring naar elk land of elke stad en bekijk de foto's die je daar hebt gemaakt.",
+      "Spring naar een land of stad naar keuze en bekijk de foto's die je daar hebt gemaakt.",
     ),
     pictureInPicture: (
       "Beeld-in-beeld",
@@ -448,7 +448,7 @@ const _translations = {
     ),
     freeUpSpace: (
       "Zwolnij miejsce",
-      "Usuwanie zarchiwizowanych zdjęć jest szybsze.",
+      "Usuwanie zdjęć z kopią zapasową jest szybsze.",
     ),
     backupStatus: (
       "Status kopii zapasowej",
@@ -581,7 +581,7 @@ const _translations = {
     ),
     pictureInPicture: (
       "Картинка в картинке",
-      "Видео продолжает играть, пока вы пользуетесь другими приложениями.",
+      "Видео продолжает воспроизводиться, пока вы пользуетесь другими приложениями.",
     ),
     approval: (
       "Проверяйте загрузки гостей",
@@ -638,7 +638,7 @@ const _translations = {
   "tr": ChangeLogStrings(
     giftStorage: "Ücretsiz depolama hediye edin",
     signUp: "Ente'ye kaydolun",
-    tapToContinue: "Devam etmek için dokun",
+    tapToContinue: "Devam etmek için dokunun",
     takeALook: "Göz atın",
     more: "Bu güncellemede ayrıca",
     summary:
@@ -649,7 +649,7 @@ const _translations = {
     ),
     pictureInPicture: (
       "Resim içinde resim",
-      "Başka uygulamaları kullanırken videonuz oynamaya devam etsin.",
+      "Başka uygulamaları kullanırken videonuz oynatılmaya devam etsin.",
     ),
     approval: (
       "Misafir yüklemelerini inceleyin",
@@ -660,7 +660,7 @@ const _translations = {
       "Fotoğraflarınız eklenirken ilerlemeyi görün.",
     ),
     freeUpSpace: (
-      "Boş alan",
+      "Cihaz alanını boşaltın",
       "Yedeklenen fotoğrafları silmek artık daha hızlı.",
     ),
     backupStatus: ("Yedekleme durumu", "Her yüklemenin daha net görünümü."),
@@ -683,7 +683,7 @@ const _translations = {
     ),
     pictureInPicture: (
       "Картинка в картинці",
-      "Відео продовжує грати, поки ви користуєтеся іншими застосунками.",
+      "Відео продовжує відтворюватися, поки ви користуєтеся іншими застосунками.",
     ),
     approval: (
       "Перевіряйте завантаження гостей",
@@ -755,7 +755,7 @@ const _translations = {
   "zh_TW": ChangeLogStrings(
     giftStorage: "贈送免費儲存空間",
     signUp: "註冊 Ente",
-    tapToContinue: "點選繼續",
+    tapToContinue: "輕點繼續",
     takeALook: "去看看",
     more: "本次更新還有",
     summary: "依地點探索地圖，以子母畫面觀看影片，還有更多新功能。",
