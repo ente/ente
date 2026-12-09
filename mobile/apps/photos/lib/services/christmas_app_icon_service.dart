@@ -17,6 +17,16 @@ class ChristmasAppIconService {
     internalUser: flagService.internalUser,
     settings: localSettings,
   ).whenComplete(() => _update = null);
+
+  bool get isChristmasWindow =>
+      christmasIconWindow(
+        DateTime.now(),
+        internalUser: flagService.internalUser,
+      ) !=
+      null;
+
+  Future<void> rememberIconBeforeChristmas(String icon) =>
+      localSettings.setIconBeforeChristmas(icon);
 }
 
 @visibleForTesting

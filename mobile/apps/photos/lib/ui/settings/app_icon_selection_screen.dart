@@ -85,6 +85,7 @@ class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final showChristmas = ChristmasAppIconService.instance.isChristmasWindow;
     return SettingsPageScaffold(
       title: context.strings.appIcon,
       children: _currentIcon == null
@@ -98,7 +99,9 @@ class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
             ]
           : [
               for (final icon in AppIcon.values)
-                if (icon != AppIcon.iconChristmas || icon.id == _currentIcon)
+                if (icon != AppIcon.iconChristmas ||
+                    showChristmas ||
+                    icon.id == _currentIcon)
                   _AppIconTile(icon, icon.id == _currentIcon, () {
                     if (icon.id != _currentIcon) {
                       _changeIcon(icon.id);
@@ -110,6 +113,11 @@ class _AppIconSelectionScreenState extends State<AppIconSelectionScreen> {
 
   Future<void> _changeIcon(String icon) async {
     try {
+      if (icon == AppIcon.iconChristmas.id) {
+        await ChristmasAppIconService.instance.rememberIconBeforeChristmas(
+          _currentIcon!,
+        );
+      }
       _logger.info("Changing icon to " + icon);
       await _iconSwitcher.setIcon(icon);
       _logger.info("Icon changed to " + icon);
