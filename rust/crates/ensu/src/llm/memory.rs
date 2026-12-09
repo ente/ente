@@ -8,6 +8,13 @@ const CALIBRATED_LFM_ID: &str = "lfm-vl-1.6b";
 const CALIBRATED_LFM_BYTES: u64 = 695_752_480;
 const CALIBRATED_LFM_MAX_CONTEXT: u32 = 12032;
 
+const CHECKPOINT_BUDGET_BYTES: usize = 128 * MIB as usize;
+
+pub(super) fn can_hold_checkpoint(size: usize, held: usize, available: Option<u64>) -> bool {
+    size.saturating_add(held) <= CHECKPOINT_BUDGET_BYTES
+        && has_required_work_reserve(available.map(|free| free.saturating_sub(size as u64)))
+}
+
 pub fn has_required_work_reserve(available_bytes: Option<u64>) -> bool {
     available_bytes.is_none_or(|available| available >= MEMORY_RESERVE_BYTES)
 }
@@ -89,6 +96,22 @@ pub(super) fn title_context_params(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn checkpoints_fit_the_budget_and_keep_the_reserve() {
+        assert!(can_hold_checkpoint(1, CHECKPOINT_BUDGET_BYTES - 1, None));
+        assert!(!can_hold_checkpoint(2, CHECKPOINT_BUDGET_BYTES - 1, None));
+        assert!(can_hold_checkpoint(
+            1024,
+            100,
+            Some(MEMORY_RESERVE_BYTES + 1024)
+        ));
+        assert!(!can_hold_checkpoint(
+            1024,
+            100,
+            Some(MEMORY_RESERVE_BYTES + 1023)
+        ));
+    }
+
     use super::*;
     use MemoryOperation::{Embedding, Title, Voice};
     use ModelRuntimeSurface::{Android, Desktop, Ios};

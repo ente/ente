@@ -172,3 +172,64 @@ fn tool_follow_up_decodes_only_the_suffix() -> Result<(), Error> {
     );
     Ok(())
 }
+
+#[test]
+#[ignore = "requires ENSU_TEST_MODEL pointing to a hybrid GGUF model"]
+fn hybrid_checkpoints_match_a_fresh_context() -> Result<(), Error> {
+    let model = Model::load(ModelLoadParams {
+        model_path: std::env::var("ENSU_TEST_MODEL").unwrap(),
+        n_gpu_layers: Some(99),
+        use_mmap: Some(true),
+        use_mlock: Some(false),
+    })?;
+    let warm = context(&model)?;
+    assert!(!warm.prompt_cache_stats()?.rewindable);
+    let check = |request: ChatRequest, reuse: Option<bool>| -> Result<String, Error> {
+        let (actual, reused) = generate(&warm, request.clone())?;
+        let fresh = context(&model)?;
+        let (expected, cold_reused) = generate(&fresh, request)?;
+        assert!(!actual.is_empty());
+        assert_eq!(actual, expected);
+        assert_eq!(cold_reused, 0);
+        if let Some(reuse) = reuse {
+            assert_eq!(reused > 0, reuse);
+        }
+        Ok(actual)
+    };
+    let mut history = vec![
+        message("system", "Answer concisely."),
+        message("user", "The office room number is 27. Acknowledge it."),
+        message("assistant", "Understood."),
+        message("user", "What is the room number? Use only digits."),
+    ];
+    check(request(history.clone()), Some(false))?;
+    assert!(warm.prompt_cache_stats()?.checkpoints > 0);
+    check(request(history.clone()), Some(true))?;
+    history.last_mut().unwrap().content = "What is seven times three? Use only digits.".into();
+    check(request(history.clone()), Some(true))?;
+    history.push(message("assistant", "It is 21."));
+    history.push(message("user", "What is the room number? Use only digits."));
+    check(request(history.clone()), Some(true))?;
+    history[0].content = "Return only the requested value.".into();
+    check(request(history.clone()), Some(false))?;
+
+    let facts = "The garden has green trees and red flowers. ".repeat(65);
+    history.last_mut().unwrap().content =
+        format!("{facts}\nWhat is the room number? Use only digits.");
+    let interrupted = request(history);
+    let result = warm.generate_chat_stream(interrupted.clone(), &mut |event| {
+        if let GenerationEvent::PromptProgress {
+            job_id,
+            processed_tokens,
+            total_tokens,
+        } = event
+            && processed_tokens > 0
+            && processed_tokens < total_tokens
+        {
+            cancel(job_id);
+        }
+    });
+    assert!(matches!(result, Err(Error::Cancelled)));
+    check(interrupted, None)?;
+    Ok(())
+}

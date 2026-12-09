@@ -174,7 +174,7 @@ pub(super) struct Fake {
     pub(super) summary_contains_grounding: bool,
     incomplete_finish: Option<FinishReason>,
     cancel_after_generation: bool,
-    cancel_during_measure: bool,
+    pub(super) cancel_during_measure: bool,
     cancelled: bool,
     stale: bool,
     stale_after_lookup: bool,
@@ -366,36 +366,33 @@ fn fits_without_inference_and_reuses_saved_memory_after_restore() {
     assert_eq!(fresh.calls, 0);
     assert!(prompt_tokens <= 1280);
     assert_eq!(messages.last().unwrap().content, "What is pending?");
-    assert!(messages[0].content.contains("Keep data offline"));
-    let mut expanded = Preparation::new(
-        Uuid::from_u128(100),
-        history.clone(),
-        "System".into(),
-        "What is pending?".into(),
-        8192,
-        1024,
-        state.clone(),
-    )
-    .unwrap();
-    let PreparationResult {
-        messages,
-        prompt_tokens,
-        ..
-    } = expanded.run(&mut fresh).unwrap();
-    assert_eq!(
-        serde_json::to_value(&messages).unwrap(),
-        serde_json::to_value(answer_messages(
-            "System",
-            None,
-            &history,
-            "What is pending?"
-        ))
-        .unwrap()
-    );
-    assert_eq!(prompt_tokens, fresh.measure(&messages, None).unwrap());
-    assert_eq!(expanded.state(), state.as_ref());
-    assert_eq!(fresh.calls, 0);
-    assert!(fresh.checkpoints.is_empty());
+    assert!(messages[1].content.contains("Keep data offline"));
+    for history in [history.as_slice(), &history[..prep.covered()]] {
+        let mut expanded = Preparation::new(
+            Uuid::from_u128(100),
+            history.to_vec(),
+            "System".into(),
+            "What is pending?".into(),
+            8192,
+            1024,
+            state.clone(),
+        )
+        .unwrap();
+        let PreparationResult {
+            messages,
+            prompt_tokens,
+            ..
+        } = expanded.run(&mut fresh).unwrap();
+        assert_eq!(messages[0].content, "System");
+        assert_eq!(messages[1].role, "system");
+        assert!(messages[1].content.contains("Keep data offline"));
+        assert_eq!(expanded.covered(), prep.covered());
+        assert_eq!(messages.len(), history.len() - expanded.covered() + 3);
+        assert_eq!(prompt_tokens, fresh.measure(&messages, None).unwrap());
+        assert_eq!(expanded.state(), state.as_ref());
+        assert_eq!(fresh.calls, 0);
+        assert!(fresh.checkpoints.is_empty());
+    }
 }
 
 #[test]
@@ -422,7 +419,7 @@ fn larger_summary_chunks_reduce_work_and_preserve_restored_memory() {
         assert_eq!(restored_effects.calls, 0);
         assert!(restored_result.prompt_tokens <= 1280);
         assert!(
-            restored_result.messages[0]
+            restored_result.messages[1]
                 .content
                 .contains("Keep data offline")
         );
@@ -518,7 +515,7 @@ fn recovers_omitted_details_without_resummarizing_or_duplicating_tail() {
     .unwrap()
     .with_history_query(Some("What is the reservation code?".into()));
     let mut effects = Fake::default();
-    let base = answer_messages("System", Some(&state.summary.text), &history[2..], current);
+    let base = prep.answer_messages(Some(&state.summary.text), &history[2..], current);
     let base_tokens = effects.measure(&base, None).unwrap();
     let PreparationResult {
         messages,
@@ -533,7 +530,7 @@ fn recovers_omitted_details_without_resummarizing_or_duplicating_tail() {
     assert!(recovered.ends_with(current));
     assert!(!recovered.contains("departure is tomorrow"));
     assert_eq!(
-        messages[1].content,
+        messages[2].content,
         "The reservation departure is tomorrow."
     );
     assert!(prompt_tokens - base_tokens <= 2816 / 8);
@@ -570,7 +567,8 @@ fn history_recovery_respects_remaining_input_budget() {
     .unwrap();
     let mut effects = Fake::default();
     let current = "What is the reservation code?";
-    let base = answer_messages("System", Some(&state.summary.text), &[], current);
+    let mut base = answer_messages("System", &[], current);
+    base.insert(1, memory_message(&state.summary.text));
     let context = effects.measure(&base, None).unwrap() + 128 + SAFETY_TOKENS;
     let mut prep = Preparation::new(
         Uuid::from_u128(100),
@@ -823,6 +821,39 @@ fn turn_preparation_rejects_changed_current_messages_and_stale_history() {
 }
 
 #[test]
+fn mixed_tool_history_marks_only_the_offered_response_as_unconfirmed() {
+    let text = "Saved “Buy bread”.\nMark “Call Vidhi about Aadhar” as done?";
+    let reply = message(2, Sender::Other, text);
+    let turns = std::collections::HashMap::from([(
+        reply.uuid,
+        ToolTurnHistory {
+            responses: text.lines().map(str::to_owned).collect(),
+            asked: vec![1],
+            proposal: Some(false),
+            ..Default::default()
+        },
+    )]);
+    let row = &history_rows(std::slice::from_ref(&reply), &turns)[0]["text"];
+    assert_eq!(
+        row,
+        "Saved “Buy bread”.\nMark “Call Vidhi about Aadhar” as done?\nThe following changes were offered.\nMark “Call Vidhi about Aadhar” as done?\n(The user hasn't confirmed these changes, so they weren't made.)"
+    );
+    let messages = expand_tool_turns(
+        vec![
+            ChatMessage::new("system", ""),
+            ChatMessage::new("assistant", text),
+        ],
+        &[reply],
+        &turns,
+    );
+    assert_eq!(messages[2].content, "Saved “Buy bread”.");
+    assert_eq!(
+        messages[3].content,
+        "Mark “Call Vidhi about Aadhar” as done?\n(The user hasn't confirmed these changes, so they weren't made.)"
+    );
+}
+
+#[test]
 fn tool_turns_render_as_calls_and_tools_are_withdrawn_when_they_cannot_fit() {
     use crate::llm::{ToolCall, ToolValue};
     let history = vec![
@@ -840,6 +871,7 @@ fn tool_turns_render_as_calls_and_tools_are_withdrawn_when_they_cannot_fit() {
         crate::conversation::ToolTurnHistory {
             calls: vec![call.clone()],
             responses: vec!["Saved “Milk”.".into()],
+            asked: vec![],
             undone: true,
             kept_edits: false,
             proposal: None,
