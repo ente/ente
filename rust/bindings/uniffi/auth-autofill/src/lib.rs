@@ -142,30 +142,25 @@ pub fn check_lock_attempts(
     now_ms: i64,
     logged_in: bool,
 ) -> Result<LockAttemptInfo, AutoFillError> {
-    let attempt = state_json
-        .as_deref()
-        .map(Attempt::decode)
-        .transpose()
-        .map_err(|_| AutoFillError::InvalidLock)?
-        .unwrap_or_default();
-    let clamped = attempt.clamped(now_ms);
-    let effective = clamped.unwrap_or(attempt);
-    let status = effective.status(now_ms, logged_in);
-    let clamped_state_json = clamped
+    let checked = Attempt::check_encoded(state_json.as_deref(), now_ms, logged_in)
+        .map_err(|_| AutoFillError::InvalidLock)?;
+    let clamped_state_json = checked
+        .clamped
         .map(|a| a.encode())
         .transpose()
         .map_err(|_| AutoFillError::InvalidLock)?;
-    let next_state_json = status
+    let next_state_json = checked
+        .status
         .reservation
         .map(|a| a.encode())
         .transpose()
         .map_err(|_| AutoFillError::InvalidLock)?;
     Ok(LockAttemptInfo {
-        logout: status.logout,
-        cooldown_ms: status.cooldown_ms,
-        remaining_ms: status.remaining_ms,
-        can_attempt: status.reservation.is_some(),
-        failed_attempts: effective.failed_attempts,
+        logout: checked.status.logout,
+        cooldown_ms: checked.status.cooldown_ms,
+        remaining_ms: checked.status.remaining_ms,
+        can_attempt: checked.status.reservation.is_some(),
+        failed_attempts: checked.attempt.failed_attempts,
         next_state_json,
         clamped_state_json,
     })

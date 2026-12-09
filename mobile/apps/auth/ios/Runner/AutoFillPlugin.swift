@@ -12,8 +12,16 @@ final class AutoFillPlugin: NSObject, FlutterPlugin {
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
-    case "lockKeychainGroup":
-      result(Bundle.main.object(forInfoDictionaryKey: "EnteLockKeychainGroup") as? String)
+    case "lockKeychainGroups":
+      guard let shared = Bundle.main.object(forInfoDictionaryKey: "EnteLockKeychainGroup") as? String,
+        !shared.isEmpty,
+        let unshared = Bundle.main.object(forInfoDictionaryKey: "EnteAppKeychainGroup") as? String,
+        !unshared.isEmpty
+      else {
+        result(nil)
+        return
+      }
+      result(["shared": shared, "unshared": unshared])
     case "isEnabled":
       ASCredentialIdentityStore.shared.getState { state in
         DispatchQueue.main.async { result(state.isEnabled) }

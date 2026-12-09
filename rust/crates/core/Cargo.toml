@@ -3,9 +3,7 @@ name = "ente-core"
 edition.workspace = true
 
 [features]
-argon = ["dep:argon2"]
 default = [
-    "argon",
     "dep:blake2b_simd",
     "dep:bytes",
     "dep:chacha20poly1305",
@@ -29,7 +27,7 @@ default = [
 ]
 
 [dependencies]
-argon2 = { workspace = true, optional = true }
+argon2.workspace = true
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 blake2b_simd = { version = "1.0.5", optional = true }
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["zeroize"], optional = true }

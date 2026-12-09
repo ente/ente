@@ -7,6 +7,12 @@ pub struct AttemptStatus {
     pub reservation: Option<Attempt>,
 }
 
+pub struct AttemptCheck {
+    pub attempt: Attempt,
+    pub clamped: Option<Attempt>,
+    pub status: AttemptStatus,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Attempt {
     pub failed_attempts: i64,
@@ -49,6 +55,22 @@ impl Attempt {
         (until > latest).then_some(Self {
             failed_attempts: self.failed_attempts,
             cooldown_until: Some(latest),
+        })
+    }
+
+    pub fn check_encoded(
+        encoded: Option<&str>,
+        now_ms: i64,
+        logged_in: bool,
+    ) -> Result<AttemptCheck, crate::Error> {
+        let decoded = encoded.map(Self::decode).transpose()?.unwrap_or_default();
+        let clamped = decoded.clamped(now_ms);
+        let attempt = clamped.unwrap_or(decoded);
+        let status = attempt.status(now_ms, logged_in);
+        Ok(AttemptCheck {
+            attempt,
+            clamped,
+            status,
         })
     }
 
@@ -142,5 +164,40 @@ mod tests {
             })
         );
         assert_eq!(attempt.clamped(480_000), None);
+    }
+
+    #[test]
+    fn checks_encoded_attempts_with_fallback_and_clamping() {
+        let initial = Attempt::check_encoded(None, 1_000, true).unwrap();
+        assert_eq!(initial.attempt, Attempt::default());
+        assert_eq!(initial.clamped, None);
+        assert!(!initial.status.logout);
+        assert_eq!(
+            initial.status.reservation,
+            Some(Attempt {
+                failed_attempts: 1,
+                cooldown_until: None,
+            })
+        );
+
+        let oversized = Attempt {
+            failed_attempts: 5,
+            cooldown_until: Some(500_000),
+        }
+        .encode()
+        .unwrap();
+        let checked = Attempt::check_encoded(Some(&oversized), 1_000, true).unwrap();
+        assert_eq!(
+            checked.clamped,
+            Some(Attempt {
+                failed_attempts: 5,
+                cooldown_until: Some(31_000),
+            })
+        );
+        assert_eq!(checked.attempt.failed_attempts, 5);
+        assert_eq!(checked.status.remaining_ms, 30_000);
+        assert!(checked.status.reservation.is_none());
+
+        assert!(Attempt::check_encoded(Some("not json"), 1_000, true).is_err());
     }
 }

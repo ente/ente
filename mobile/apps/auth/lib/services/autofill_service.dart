@@ -36,9 +36,17 @@ class AutoFillService with WidgetsBindingObserver {
   bool _locked = true;
   int _generation = 0;
 
-  static Future<String?> lockKeychainGroup() async {
+  static Future<({String shared, String unshared})?>
+  lockKeychainGroups() async {
     if (!_isIOS) return null;
-    return _invoke<String>('lockKeychainGroup');
+    final groups = await _invoke<Map<Object?, Object?>>('lockKeychainGroups');
+    if (groups case {
+      'shared': final String shared,
+      'unshared': final String unshared,
+    }) {
+      return (shared: shared, unshared: unshared);
+    }
+    return null;
   }
 
   static void initialize() {

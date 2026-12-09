@@ -70,7 +70,10 @@ void main() {
       }
       return switch (call.method) {
         'isEnabled' => enabled,
-        'lockKeychainGroup' => 'TEAM.io.ente.auth.lock',
+        'lockKeychainGroups' => {
+          'shared': 'TEAM.io.ente.auth.lock',
+          'unshared': 'TEAM.io.ente.auth',
+        },
         _ => null,
       };
     });

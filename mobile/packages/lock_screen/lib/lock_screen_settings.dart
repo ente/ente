@@ -40,16 +40,21 @@ class LockScreenSettings extends ChangeNotifier {
     "should_show_lock_screen",
   ];
 
-  static const _defaultStorage = FlutterSecureStorage(
-    iOptions: IOSOptions(
-      accountName: "io.ente.lock",
-      accessibility: KeychainAccessibility.first_unlock_this_device,
-    ),
-    mOptions: MacOsOptions(
-      accountName: "io.ente.lock",
-      accessibility: KeychainAccessibility.first_unlock_this_device,
-    ),
-  );
+  static FlutterSecureStorage _lockStorage({String? groupId}) =>
+      FlutterSecureStorage(
+        iOptions: IOSOptions(
+          accountName: "io.ente.lock",
+          groupId: groupId,
+          accessibility: KeychainAccessibility.first_unlock_this_device,
+        ),
+        mOptions: MacOsOptions(
+          accountName: "io.ente.lock",
+          groupId: groupId,
+          accessibility: KeychainAccessibility.first_unlock_this_device,
+        ),
+      );
+
+  static final _defaultStorage = _lockStorage();
   static const _legacyStorage = FlutterSecureStorage();
   FlutterSecureStorage _storage = _defaultStorage;
   FlutterSecureStorage? _unsharedLockStorage;
@@ -86,26 +91,15 @@ class LockScreenSettings extends ChangeNotifier {
     bool hideAppContentDefault = false,
     String appLogoAsset = 'assets/svg/app-logo.svg',
     double? appLogoHeight,
-    String? iosKeychainGroup,
+    ({String shared, String unshared})? iosKeychainGroups,
   }) async {
     _host = config;
     _hideAppContentDefault = hideAppContentDefault;
     _appLogoAsset = appLogoAsset;
     _appLogoHeight = appLogoHeight;
-    if (iosKeychainGroup != null) {
-      _storage = FlutterSecureStorage(
-        iOptions: IOSOptions(
-          accountName: "io.ente.lock",
-          groupId: iosKeychainGroup,
-          accessibility: KeychainAccessibility.first_unlock_this_device,
-        ),
-        mOptions: MacOsOptions(
-          accountName: "io.ente.lock",
-          groupId: iosKeychainGroup,
-          accessibility: KeychainAccessibility.first_unlock_this_device,
-        ),
-      );
-      _unsharedLockStorage = _defaultStorage;
+    if (iosKeychainGroups != null) {
+      _storage = _lockStorage(groupId: iosKeychainGroups.shared);
+      _unsharedLockStorage = _lockStorage(groupId: iosKeychainGroups.unshared);
     } else {
       _storage = _defaultStorage;
       _unsharedLockStorage = null;

@@ -3,7 +3,7 @@ name = "ente-lock"
 edition.workspace = true
 
 [dependencies]
-ente-core = { workspace = true, default-features = false, features = ["argon"] }
+ente-core = { workspace = true, default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

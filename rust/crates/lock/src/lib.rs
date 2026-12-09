@@ -1,6 +1,6 @@
 mod attempts;
 mod config;
-pub use attempts::{Attempt, AttemptStatus};
+pub use attempts::{Attempt, AttemptCheck, AttemptStatus};
 pub use config::{Config, LegacyLock, LockMethod, VerifiedConfig};
 
 use ente_core::{

@@ -233,7 +233,7 @@ Future<void> _init() async {
   await LockScreenSettings.instance.init(
     Configuration.instance,
     hideAppContentDefault: true,
-    iosKeychainGroup: await AutoFillService.lockKeychainGroup(),
+    iosKeychainGroups: await AutoFillService.lockKeychainGroups(),
   );
   if (shouldAllowAuthScreenCapture) {
     await LockScreenSettings.instance.setHideAppContent(false, persist: false);
