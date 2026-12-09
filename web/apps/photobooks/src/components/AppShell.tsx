@@ -54,6 +54,8 @@ export default function AppShell() {
         loading,
         importNotice,
         clearImportNotice,
+        spreadPageNotice,
+        clearSpreadPageNotice,
         book,
         addPhotos,
         processingPhotos,
@@ -65,6 +67,8 @@ export default function AppShell() {
         "loading",
         "importNotice",
         "clearImportNotice",
+        "spreadPageNotice",
+        "clearSpreadPageNotice",
         "book",
         "addPhotos",
         "processingPhotos",
@@ -104,11 +108,13 @@ export default function AppShell() {
         if (importActive) {
             sidebarScrollPositions.current = { pages: 0, photos: 0 };
             setSidebarOpen(true);
-        } else if (importCompleted) {
+        }
+        if (importCompleted) {
             setSidebarTab(
                 hasPlacedPhotos && !isLargeAlbum ? "pages" : "photos",
             );
-            if (!isLargeAlbum || mobile) clearImportCompleted();
+            if (!importActive && (!isLargeAlbum || mobile))
+                clearImportCompleted();
         }
     }, [
         importActive,
@@ -265,6 +271,23 @@ export default function AppShell() {
                     onClick: clearImportCompleted,
                 }}
                 onClose={clearImportCompleted}
+            />
+
+            <PhotoChoiceDialog
+                open={spreadPageNotice > 0}
+                icon="book"
+                title={
+                    spreadPageNotice > 1
+                        ? "Extra pages were added"
+                        : "An extra page was added"
+                }
+                description={
+                    spreadPageNotice > 1
+                        ? `We added ${spreadPageNotice} blank pages to keep your full-spread photos together.`
+                        : "We added a blank page to keep your full-spread photos together."
+                }
+                primary={{ label: "Got it", onClick: clearSpreadPageNotice }}
+                onClose={clearSpreadPageNotice}
             />
 
             {!importActive &&

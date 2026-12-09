@@ -1,15 +1,16 @@
 use std::sync::Arc;
 
 use ente_accounts::auth::{self, KeyAttributes, SrpSession};
-use ente_core::b64;
-use ente_core::crypto::{self, SecretString, SecretVec, sealed, secretbox};
+use ente_core::crypto::{self, SecretString, SecretVec, secretbox};
 use ente_core::http::{self, Api, ApiConfig, Http};
+use ente_core::{b64, pq};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
     LegacyKitRecoveryBundle, LegacyKitRecoverySession, LegacyKitShare, derive_kit_auth_keypair,
-    derive_kit_encryption_key, reconstruct_secret_2_of_3, used_part_indexes,
+    derive_kit_encryption_key, derive_kit_pq_auth_key, reconstruct_secret_2_of_3,
+    used_part_indexes,
 };
 use crate::{Error, Result};
 
@@ -68,6 +69,7 @@ impl LegacyKitRecoveryClient {
         let challenge = self
             .api
             .post("/legacy-kits/recovery/challenge")
+            .query(pq::MARKER)
             .json(&LegacyKitChallengeRequest {
                 kit_id: first_share.kit_id.clone(),
             })
@@ -75,16 +77,15 @@ impl LegacyKitRecoveryClient {
             .await?
             .error_for_status()
             .map_err(map_kit_error)?
-            .json::<LegacyKitChallengeResponse>()
+            .json::<LegacyKitChallenge>()
             .await?;
-        self.open_from_encrypted_challenge(shares, &challenge.encrypted_challenge, email)
-            .await
+        self.open_from_challenge(shares, &challenge, email).await
     }
 
-    pub async fn open_from_encrypted_challenge(
+    pub async fn open_from_challenge(
         &self,
         shares: &[LegacyKitShare],
-        encrypted_challenge: &str,
+        challenge: &LegacyKitChallenge,
         email: Option<&str>,
     ) -> Result<LegacyKitRecoveryHandle> {
         let kit_secret = reconstruct_secret_2_of_3(shares)?;
@@ -94,7 +95,7 @@ impl LegacyKitRecoveryClient {
         self.open(
             first_share,
             kit_secret,
-            encrypted_challenge,
+            challenge,
             Some(used_part_indexes(shares)?),
             email.map(ToOwned::to_owned),
         )
@@ -105,12 +106,11 @@ impl LegacyKitRecoveryClient {
         &self,
         first_share: &LegacyKitShare,
         kit_secret: SecretVec,
-        encrypted_challenge: &str,
+        challenge: &LegacyKitChallenge,
         used_part_indexes: Option<Vec<u8>>,
         email: Option<String>,
     ) -> Result<LegacyKitRecoveryHandle> {
-        let (auth_public_key, auth_secret_key) = derive_kit_auth_keypair(&kit_secret)?;
-        let challenge = decrypt_challenge(&auth_public_key, &auth_secret_key, encrypted_challenge)?;
+        let challenge = open_challenge(&kit_secret, &first_share.kit_id, challenge)?;
         let response = self
             .api
             .post("/legacy-kits/recovery/open")
@@ -260,14 +260,26 @@ fn map_kit_error(error: http::Error) -> Error {
     }
 }
 
-fn decrypt_challenge(
-    public_key: &crypto::PublicKey,
-    secret_key: &crypto::SecretKey,
-    encrypted_challenge_b64: &str,
+fn open_challenge(
+    kit_secret: &[u8],
+    kit_id: &str,
+    challenge: &LegacyKitChallenge,
 ) -> Result<String> {
-    let encrypted_challenge = b64::decode(encrypted_challenge_b64)?;
-    let plaintext = sealed::open(&encrypted_challenge, public_key, secret_key)?;
-    String::from_utf8(plaintext).map_err(|error| {
+    let kit_id = Uuid::parse_str(kit_id)
+        .map_err(|error| Error::InvalidInput(format!("legacy kit ID: {error}")))?;
+    let (_, auth_secret_key) = derive_kit_auth_keypair(kit_secret)?;
+    let challenge = pq::open(
+        pq::SealedCopy {
+            classical: challenge.encrypted_challenge.as_deref(),
+            pq: challenge.pq_encrypted_challenge.as_deref(),
+            pq_wrapped: None,
+        },
+        &auth_secret_key,
+        Some(&derive_kit_pq_auth_key(kit_secret)?),
+        pq::LEGACY_KIT_CHALLENGE,
+        kit_id.as_bytes(),
+    )?;
+    String::from_utf8(challenge).map_err(|error| {
         Error::InvalidInput(format!("legacy kit challenge was not valid UTF-8: {error}"))
     })
 }
@@ -324,10 +336,11 @@ struct LegacyKitChallengeRequest {
     kit_id: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct LegacyKitChallengeResponse {
-    encrypted_challenge: String,
+pub struct LegacyKitChallenge {
+    pub encrypted_challenge: Option<String>,
+    pub pq_encrypted_challenge: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -429,4 +442,55 @@ struct LegacyKitChangePasswordRequest {
 struct LegacyKitChangePasswordResponse {
     #[serde(rename = "srpM2")]
     srp_m2: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use ente_core::crypto::{hpke, sealed};
+
+    use super::*;
+
+    #[test]
+    fn opens_the_challenge_of_an_existing_kit_and_of_a_new_one() {
+        let kit_secret = [7u8; 32];
+        let kit_id = Uuid::new_v4();
+        let other_kit_id = Uuid::new_v4().to_string();
+
+        let (auth_public_key, _) = derive_kit_auth_keypair(&kit_secret).unwrap();
+        let existing = LegacyKitChallenge {
+            encrypted_challenge: Some(b64::encode(
+                &sealed::seal(b"challenge", &auth_public_key).unwrap(),
+            )),
+            pq_encrypted_challenge: None,
+        };
+        assert_eq!(
+            open_challenge(&kit_secret, &kit_id.to_string(), &existing).unwrap(),
+            "challenge"
+        );
+
+        let new = LegacyKitChallenge {
+            encrypted_challenge: None,
+            pq_encrypted_challenge: Some(b64::encode(
+                &hpke::seal(
+                    b"challenge",
+                    &derive_kit_pq_auth_key(&kit_secret).unwrap().public_key(),
+                    pq::LEGACY_KIT_CHALLENGE.as_bytes(),
+                    kit_id.as_bytes(),
+                )
+                .unwrap(),
+            )),
+        };
+        assert_eq!(
+            open_challenge(&kit_secret, &kit_id.to_string(), &new).unwrap(),
+            "challenge"
+        );
+        assert!(open_challenge(&kit_secret, &other_kit_id, &new).is_err());
+        assert!(open_challenge(&[8u8; 32], &kit_id.to_string(), &new).is_err());
+
+        let seed: [u8; 32] = std::array::from_fn(|i| i as u8);
+        assert_eq!(
+            b64::encode(derive_kit_pq_auth_key(&seed).unwrap().as_bytes()),
+            "X4zxSEol1rbE9WIBelwdspvO9g36WG5CE6GcVELEeeA="
+        );
+    }
 }

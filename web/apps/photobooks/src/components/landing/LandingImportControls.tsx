@@ -58,7 +58,7 @@ export default function LandingImportControls() {
             >
                 or upload photos from your device
             </button>
-            {!loading && book.pages.length > 0 && (
+            {!busy && book.pages.length > 0 && (
                 <Link className="btn continue-book" href="/app">
                     Continue existing photobook
                     <ArrowRightIcon fontSize="small" />

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A80000012F11111100AA0001 = {isa = PBXBuildFile; fileRef = A80000022F11111100AA0001; };
 		A70000012F11111100AA0001 = {isa = PBXBuildFile; fileRef = A70000022F11111100AA0001; };
 		A60000012F11111100AA0001 = {isa = PBXBuildFile; fileRef = A60000022F11111100AA0001; };
 		A50000012F11111100AA0001 = {isa = PBXBuildFile; fileRef = A50000022F11111100AA0001; };
@@ -31,6 +32,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A80000022F11111100AA0001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGenerationControlTests.swift; sourceTree = "<group>"; };
 		A70000022F11111100AA0001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCaptureDeliveryTests.swift; sourceTree = "<group>"; };
 		A50000022F11111100AA0001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgePreferencesTests.swift; sourceTree = "<group>"; };
 		A40000022F11111100AA0001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelMemoryCoordinationTests.swift; sourceTree = "<group>"; };
@@ -89,6 +91,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000022F11111100AA0001 /* LlmIntegrationTests.swift */,
+				A80000022F11111100AA0001,
 				A70000022F11111100AA0001,
 				A40000022F11111100AA0001,
 				A50000022F11111100AA0001,
@@ -262,6 +265,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000012F11111100AA0001 /* LlmIntegrationTests.swift in Sources */,
+				A80000012F11111100AA0001,
 				A70000012F11111100AA0001,
 				A40000012F11111100AA0001,
 				A50000012F11111100AA0001,

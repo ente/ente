@@ -4,8 +4,10 @@ import { usePageDrag } from "@/hooks/usePageDrag";
 import { usePhotoDrag } from "@/hooks/usePhotoDrag";
 import { useSpreads } from "@/hooks/useSpreads";
 import { isRequiredBlankPage } from "@/lib/bookPages";
+import { fullSpreadRange, needsSpreadBlank } from "@/lib/fullSpread";
+import { canInsertPage } from "@/lib/printProducts";
 import { getSpreadPageIndices } from "@/lib/spreads";
-import type { TextBlock } from "@/lib/types";
+import type { PhotoSlot, TextBlock } from "@/lib/types";
 import { toolbarColors, toolbarShadow, uiColors } from "@/theme/colors";
 import { Box, useMediaQuery } from "@mui/material";
 import React, {
@@ -38,9 +40,8 @@ import {
     EDITOR_SCROLLBAR_SX,
     LARGE_DESKTOP_QUERY,
     MAX_DISPLAY_PAGE_SIZE,
+    PAGE_GAP,
 } from "./editorLayout";
-
-const PAGE_GAP = 2;
 
 function EditPage({
     sidebarOpen,
@@ -92,6 +93,9 @@ function EditPage({
     const [editingTextId, setEditingTextId] = useState<string | null>(null);
     const [insertedPageId, setInsertedPageId] = useState<string | null>(null);
     const [addPageDialogOpen, setAddPageDialogOpen] = useState(false);
+    const [spreadCropDraft, setSpreadCropDraft] = useState<PhotoSlot | null>(
+        null,
+    );
     const containerRef = useRef<HTMLDivElement>(null);
 
     const [containerWidth, setContainerWidth] = useState(0);
@@ -257,6 +261,11 @@ function EditPage({
         return { pageWidth: size, pageHeight: size };
     }, [containerWidth, largeDesktop]);
 
+    const fullSpreadThumbnailWidth = Math.min(
+        88,
+        Math.max(44, (containerWidth - pageWidth * 2 - PAGE_GAP) / 2 - 12),
+    );
+
     const scrollRafRef = useRef<number | null>(null);
     const handleMainScroll = useCallback(() => {
         if (scrollRafRef.current !== null) return;
@@ -333,14 +342,17 @@ function EditPage({
 
     const handleInsertPage = useCallback(
         (pageIndex: number, position: PageInsertPosition, count = 1) => {
+            const range = fullSpreadRange(pages, pageIndex);
+            const insertionIndex =
+                position === "before" ? range.start : range.end + 1;
+            const extraBlank = needsSpreadBlank(pages, insertionIndex, count);
+            if (!canInsertPage(pages.length, count + Number(extraBlank)))
+                return;
             clearSelection();
-            const pageId = addPage(
-                position === "before" ? pageIndex - 1 : pageIndex,
-                count,
-            );
+            const pageId = addPage(insertionIndex - 1, count);
             setInsertedPageId(pageId);
         },
-        [addPage, clearSelection],
+        [addPage, clearSelection, pages],
     );
 
     useEffect(() => {
@@ -390,6 +402,7 @@ function EditPage({
             }}
         >
             <BookHeader
+                showSavedIndicator
                 showBookControls={pages.length > 0}
                 sidebarOpen={sidebarOpen}
                 onToggleSidebar={onToggleSidebar}
@@ -518,6 +531,14 @@ function EditPage({
                                         rightIndex !== null
                                             ? pages[rightIndex]
                                             : null;
+                                    const fullSpreadSelected =
+                                        !!lp?.slots[0]?.spread &&
+                                        ((selectedPageId === lp.id &&
+                                            selectedSlotId ===
+                                                lp.slots[0].id) ||
+                                            (selectedPageId === rp?.id &&
+                                                selectedSlotId ===
+                                                    rp.slots[0]?.id));
 
                                     const isVisible =
                                         visibleSpreads.has(spreadIdx) ||
@@ -567,9 +588,21 @@ function EditPage({
                                             {isVisible && lp && (
                                                 <SpreadPage
                                                     page={lp}
+                                                    fullSpreadSelected={
+                                                        fullSpreadSelected
+                                                    }
+                                                    spreadCropDraft={
+                                                        spreadCropDraft
+                                                    }
+                                                    onSpreadCropDraftChange={
+                                                        setSpreadCropDraft
+                                                    }
                                                     pageIndex={leftIndex!}
                                                     pickerSide="left"
                                                     pageWidth={pageWidth}
+                                                    fullSpreadThumbnailWidth={
+                                                        fullSpreadThumbnailWidth
+                                                    }
                                                     pageHeight={pageHeight}
                                                     totalPages={totalPages}
                                                     requiredBlank={isRequiredBlankPage(
@@ -670,9 +703,21 @@ function EditPage({
                                             {isVisible && rp && (
                                                 <SpreadPage
                                                     page={rp}
+                                                    fullSpreadSelected={
+                                                        fullSpreadSelected
+                                                    }
+                                                    spreadCropDraft={
+                                                        spreadCropDraft
+                                                    }
+                                                    onSpreadCropDraftChange={
+                                                        setSpreadCropDraft
+                                                    }
                                                     pageIndex={rightIndex!}
                                                     pickerSide="right"
                                                     pageWidth={pageWidth}
+                                                    fullSpreadThumbnailWidth={
+                                                        fullSpreadThumbnailWidth
+                                                    }
                                                     pageHeight={pageHeight}
                                                     totalPages={totalPages}
                                                     requiredBlank={isRequiredBlankPage(

@@ -16,11 +16,13 @@ class LinksClient {
 
   Future<ShareableLink> getOrCreateLink(
     int fileID, {
+    required bool pq,
     Map<String, dynamic>? metadata,
   }) async {
     try {
       final response = await _enteDio.post(
         '/files/share-url',
+        queryParameters: {if (pq) 'pq': true},
         data: {'fileID': fileID, 'app': 'locker', ...?metadata},
       );
       return ShareableLink.fromJson(response.data as Map<String, dynamic>);

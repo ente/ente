@@ -9,7 +9,7 @@ use super::map_recovery_notice_error;
 use crate::kit::{
     LEGACY_KIT_PAYLOAD_VERSION, LegacyKit, LegacyKitCreateResult, LegacyKitOwnerRecoverySession,
     LegacyKitRecoveryInitiator, LegacyKitRecoverySession, LegacyKitShare, LegacyKitVariant,
-    checksum, derive_kit_auth_keypair, derive_kit_encryption_key, split_secret_2_of_3,
+    checksum, derive_kit_encryption_key, derive_kit_pq_auth_key, split_secret_2_of_3,
 };
 use crate::{Error, Result};
 use owner_blob::{
@@ -164,7 +164,7 @@ fn create_kit_request(
         .collect::<Vec<_>>();
 
     let encryption_key = derive_kit_encryption_key(&kit_secret)?;
-    let (auth_public_key, _) = derive_kit_auth_keypair(&kit_secret)?;
+    let pq_auth_public_key = derive_kit_pq_auth_key(&kit_secret)?.public_key();
     let encrypted_recovery_blob =
         secretbox::encrypt_combined(recovery_key, &crypto::Key::try_from_slice(&encryption_key)?);
     let encrypted_owner_blob = encrypt_owner_blob(&create_owner_blob(&shares), master_key)?;
@@ -175,7 +175,7 @@ fn create_kit_request(
             variant,
             notice_period_in_hours,
             encrypted_recovery_blob: b64::encode(&encrypted_recovery_blob),
-            auth_public_key: b64::encode(auth_public_key.as_bytes()),
+            pq_auth_public_key: b64::encode(pq_auth_public_key.as_bytes()),
             encrypted_owner_blob,
         },
         shares,
@@ -233,7 +233,7 @@ struct CreateLegacyKitRequest {
     variant: LegacyKitVariant,
     notice_period_in_hours: i32,
     encrypted_recovery_blob: String,
-    auth_public_key: String,
+    pq_auth_public_key: String,
     encrypted_owner_blob: String,
 }
 

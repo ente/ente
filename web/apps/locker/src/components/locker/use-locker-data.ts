@@ -301,7 +301,6 @@ export const useLockerData = ({
         collections,
         hasFetched,
         initialLoadError,
-        masterKey,
         refreshCollections,
         refreshData,
         removeCollectionFromState,

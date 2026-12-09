@@ -16,6 +16,7 @@ const (
 	ACCOUNTS       ClaimScope = "ACCOUNTS"
 	DELETE_ACCOUNT ClaimScope = "DELETE_ACCOUNT"
 	RestoreAccount ClaimScope = "RestoreAccount"
+	PQ_KEY         ClaimScope = "PQ_KEY"
 )
 
 func (c ClaimScope) Ptr() *ClaimScope {

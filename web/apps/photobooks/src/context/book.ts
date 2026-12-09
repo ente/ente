@@ -22,6 +22,7 @@ export interface BookContextValue {
     appView: AppView;
     setAppView: (view: AppView) => void;
     loading: boolean;
+    saveStatus: "saving" | "saved" | null;
     deliveryDestination: DeliveryDestination | null;
     setDeliveryDestination: (destination: DeliveryDestination | null) => void;
 
@@ -42,6 +43,8 @@ export interface BookContextValue {
     processingProgress: number;
     importNotice: string | null;
     clearImportNotice: () => void;
+    spreadPageNotice: number;
+    clearSpreadPageNotice: () => void;
     pendingEnteOriginals: Set<string>;
     waitForEnteOriginals: (
         photoIds: string[],

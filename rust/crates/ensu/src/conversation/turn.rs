@@ -1,12 +1,16 @@
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::db::{self, AttachmentMeta, Backend, ChatDb, chat::ConversationSnapshot};
+use crate::db::{self, Backend, ChatDb, chat::ConversationSnapshot};
 use crate::llm::{self, EventSink, GenerationEvent, GenerationSummary, ToolOutcome};
 use crate::todo::{Todo, follow_up::FollowUp};
 use crate::tools::turn as tool_turn;
 
-use super::prompt::{Answer, save_prepared_reply};
+use super::prompt::{Answer, ReplyMode, save_prepared_reply};
 use super::*;
+
+const UNFINISHED_FOLLOW_UP: &str =
+    "I couldn't work out the rest of that message. If you asked for something more, send it again.";
 
 pub(crate) struct TurnInput {
     pub session: Uuid,
@@ -27,6 +31,7 @@ pub(crate) struct TurnTools {
     pub tools: Option<ToolRequest>,
     pub history: std::collections::HashMap<Uuid, ToolTurnHistory>,
     pub current_override: Option<String>,
+    pub applied: bool,
 }
 
 pub(crate) struct PreparedTurn {
@@ -45,23 +50,10 @@ pub(crate) fn prepare_turn(
 
 pub(super) fn prepare_turn_with_anchor(
     mut input: TurnInput,
-    anchor: Option<GroundingAnchor>,
+    anchor: Option<BlockAnchor>,
     effects: &mut impl Effects,
 ) -> Result<PreparedTurn, PrepareError> {
-    effects.check_current()?;
-    validate_path(&input.messages)?;
-    if input
-        .messages
-        .first()
-        .is_some_and(|message| message.session_uuid != input.session)
-    {
-        return Err(Error::InvalidHistory.into());
-    }
-    let current = input.messages.last().ok_or(Error::InvalidHistory)?;
-    if current.sender != Sender::SelfUser || current.text != input.expected_user_text {
-        return Err(PrepareError::Stale);
-    }
-    let budget = resolve_generation_budget(input.context, input.output)?;
+    let budget = validate_turn(&input, effects)?;
     let asked = input
         .tools
         .current_override
@@ -70,10 +62,9 @@ pub(super) fn prepare_turn_with_anchor(
     let tools = match input.tools.tools.take() {
         Some(tools)
             if effects.supports_tools()
-                && effects.measure(
-                    &answer_messages(&input.system, None, &[], &asked),
-                    Some(&tools),
-                )? <= budget.input =>
+                && effects
+                    .measure(&answer_messages(&input.system, &[], &asked), Some(&tools))?
+                    <= budget.input =>
         {
             input.current = asked;
             Some(tools)
@@ -120,7 +111,16 @@ pub(super) fn prepare_turn_with_anchor(
     }
     let prompt_grounding = match (placement, grounding.context.as_ref()) {
         (GroundingPlacement::CurrentTurn, Some(context)) => {
-            Some(PromptGrounding::new(context, anchor, &input.messages)?)
+            let fingerprint_input = serde_json::to_vec(context)
+                .map_err(|error| PrepareError::Backend(error.to_string()))?;
+            Some(VolatileBlock::new(
+                &[super::prompt::BlockPart {
+                    text: &context.text,
+                    fingerprint_input: &fingerprint_input,
+                }],
+                anchor,
+                &input.messages,
+            )?)
         }
         _ => {
             (input.system, input.current) =
@@ -150,6 +150,26 @@ pub(super) fn prepare_turn_with_anchor(
     })
 }
 
+fn validate_turn(
+    input: &TurnInput,
+    effects: &mut impl Effects,
+) -> Result<GenerationBudget, PrepareError> {
+    effects.check_current()?;
+    validate_path(&input.messages)?;
+    if input
+        .messages
+        .first()
+        .is_some_and(|message| message.session_uuid != input.session)
+    {
+        return Err(Error::InvalidHistory.into());
+    }
+    let current = input.messages.last().ok_or(Error::InvalidHistory)?;
+    if current.sender != Sender::SelfUser || current.text != input.expected_user_text {
+        return Err(PrepareError::Stale);
+    }
+    Ok(resolve_generation_budget(input.context, input.output)?)
+}
+
 pub struct TurnRequest {
     pub session: Uuid,
     pub system: String,
@@ -172,10 +192,16 @@ struct ToolSession {
     follow_up: FollowUp,
 }
 
+enum TurnPhase {
+    Incomplete,
+    Completed(Option<ToolOutcome>),
+}
+
 struct TurnState {
     prepared: PreparationResult,
-    outcome: Option<ToolOutcome>,
+    phase: TurnPhase,
     text: String,
+    notice_at: Option<usize>,
 }
 
 pub struct Turn {
@@ -183,6 +209,10 @@ pub struct Turn {
     grounding: FittedGrounding,
     cache: Option<Arc<GroundingCache>>,
     tools: Option<ToolSession>,
+    applied_retry: bool,
+    running: Mutex<()>,
+    stopped: AtomicBool,
+    job_id: AtomicI64,
     state: Mutex<TurnState>,
 }
 
@@ -192,25 +222,51 @@ impl<B: Backend> TurnDraft<'_, B> {
         cache: Option<Arc<GroundingCache>>,
         effects: &mut impl Effects,
     ) -> Result<Turn, PrepareError> {
-        let mut prepared = match &cache {
-            Some(cache) => cache.prepare_turn(self.input, effects)?,
-            None => prepare_turn(self.input, effects)?,
+        let applied_retry = self.input.tools.applied;
+        let (budget, grounding, request, result) = if applied_retry {
+            (
+                validate_turn(&self.input, effects)?,
+                FittedGrounding {
+                    history_included: false,
+                    context: None,
+                    repacked: false,
+                    evidence_tokens: 0,
+                },
+                None,
+                PreparationResult {
+                    messages: Vec::new(),
+                    prompt_tokens: 0,
+                    grounding_anchor: None,
+                    saved: false,
+                },
+            )
+        } else {
+            let mut prepared = match &cache {
+                Some(cache) => cache.prepare_turn(self.input, effects)?,
+                None => prepare_turn(self.input, effects)?,
+            };
+            let result = prepared.preparation.run(effects)?;
+            (prepared.budget, prepared.grounding, prepared.tools, result)
         };
-        let result = prepared.preparation.run(effects)?;
         effects.check_current()?;
-        let tools = prepared.tools.map(|request| ToolSession {
+        let tools = request.map(|request| ToolSession {
             follow_up: FollowUp::new(self.todos, self.db.now_ms(), request.quote_source.clone()),
             request,
         });
         Ok(Turn {
-            budget: prepared.budget,
-            grounding: prepared.grounding,
+            budget,
+            grounding,
             cache,
             tools,
+            applied_retry,
+            running: Mutex::new(()),
+            stopped: AtomicBool::new(false),
+            job_id: AtomicI64::new(0),
             state: Mutex::new(TurnState {
                 prepared: result,
-                outcome: None,
+                phase: TurnPhase::Incomplete,
                 text: String::new(),
+                notice_at: None,
             }),
         })
     }
@@ -249,7 +305,7 @@ impl Turn {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub fn messages(&self) -> Vec<ChatMessage> {
+    pub(super) fn messages(&self) -> Vec<ChatMessage> {
         self.state().prepared.messages.clone()
     }
 
@@ -265,7 +321,7 @@ impl Turn {
         &self.grounding
     }
 
-    pub fn tools(&self) -> Option<&ToolRequest> {
+    pub(super) fn tools(&self) -> Option<&ToolRequest> {
         self.tools.as_ref().map(|session| &session.request)
     }
 
@@ -275,7 +331,7 @@ impl Turn {
 
     #[cfg(all(test, feature = "sqlite"))]
     pub(super) fn has_outcome(&self) -> bool {
-        self.state().outcome.is_some()
+        matches!(self.state().phase, TurnPhase::Completed(Some(_)))
     }
 
     pub fn is_saved(&self) -> bool {
@@ -285,32 +341,62 @@ impl Turn {
     pub fn generate(
         &self,
         runner: &mut dyn PassRunner,
-        mut request: ChatRequest,
+        sampling: llm::Sampling,
         sink: &mut dyn EventSink,
         zone: &impl chrono::TimeZone,
     ) -> Result<GenerationSummary, llm::Error> {
+        let _running = self
+            .running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         {
             let mut state = self.state();
-            state.outcome = None;
+            state.phase = TurnPhase::Incomplete;
             state.text.clear();
+            state.notice_at = None;
         }
-        request.tools = self.tools().cloned();
-        let mut text = String::new();
+        let job_id = runner.job_id();
+        self.job_id.store(job_id, Ordering::SeqCst);
+        self.check_cancelled(runner)?;
+        if self.applied_retry {
+            let summary = GenerationSummary {
+                job_id,
+                prompt_tokens: Some(0),
+                generated_tokens: Some(0),
+                total_time_ms: None,
+                finish_reason: llm::FinishReason::Eog,
+                tools: None,
+            };
+            return Ok(self.complete(summary, sink));
+        }
+        let max_tokens = self.budget.output as i32;
+        let request = ChatRequest {
+            messages: self.messages(),
+            max_tokens: Some(max_tokens),
+            temperature: sampling.temperature,
+            top_p: sampling.top_p,
+            top_k: sampling.top_k,
+            repeat_penalty: sampling.repeat_penalty,
+            frequency_penalty: sampling.frequency_penalty,
+            presence_penalty: sampling.presence_penalty,
+            seed: sampling.seed,
+            tools: self.tools().cloned(),
+            ..Default::default()
+        };
         let mut tee = |event| {
             if let GenerationEvent::Text { text: piece, .. } = &event {
-                text.extend(piece.chars().filter(|&c| c != '\0'));
+                self.state()
+                    .text
+                    .extend(piece.chars().filter(|&c| c != '\0'));
             }
             sink.add(event);
         };
-        let max_tokens = request.max_tokens.unwrap_or(8192);
         let follow_up = self
             .tools
             .as_ref()
             .map(|session| (&session.follow_up, request.clone()));
         let first = runner.pass(request, &mut tee)?;
-        if runner.cancelled() {
-            return Err(llm::Error::Cancelled);
-        }
+        self.check_cancelled(runner)?;
         let remaining = max_tokens
             .saturating_sub(first.generated_tokens.unwrap_or(i32::MAX))
             .max(0);
@@ -318,47 +404,121 @@ impl Turn {
             .zip(first.tools.as_ref())
             .filter(|_| remaining > 0)
             .and_then(|((follow_up, request), outcome)| follow_up.next(request, outcome, zone));
-        let summary = if let Some(mut next) = next
-            && runner.measure(&next)?.saturating_add(remaining as usize) <= runner.context_size()
-        {
-            if runner.cancelled() {
-                return Err(llm::Error::Cancelled);
+        let mut summary = first;
+        if let Some(mut next) = next {
+            let measured = runner.measure(&next)?;
+            self.check_cancelled(runner)?;
+            if measured.saturating_add(remaining as usize) <= runner.context_size() {
+                next.max_tokens = Some(remaining);
+                let previous_text_len = self.state().text.len();
+                match runner.pass(next, &mut tee) {
+                    Ok(second) => summary = merge(summary, second),
+                    Err(llm::Error::ToolCall(_)) if self.check_cancelled(runner).is_ok() => {
+                        {
+                            let mut state = self.state();
+                            state.text.truncate(previous_text_len);
+                            state.notice_at = Some(previous_text_len);
+                        }
+                        tee(GenerationEvent::Text {
+                            job_id,
+                            text: UNFINISHED_FOLLOW_UP.into(),
+                            token_id: None,
+                        });
+                    }
+                    Err(error) => return Err(error),
+                }
             }
-            next.max_tokens = Some(remaining);
-            merge(first, runner.pass(next, &mut tee)?)
-        } else {
-            first
-        };
-        if runner.cancelled() {
-            return Err(llm::Error::Cancelled);
         }
-        {
-            let mut state = self.state();
-            state.outcome = summary.tools.clone();
-            state.text = text;
-        }
+        self.check_cancelled(runner)?;
+        Ok(self.complete(summary, sink))
+    }
+
+    fn complete(&self, summary: GenerationSummary, sink: &mut dyn EventSink) -> GenerationSummary {
         sink.add(GenerationEvent::Done {
             summary: summary.clone(),
         });
-        Ok(summary)
+        self.state().phase = TurnPhase::Completed(summary.tools.clone());
+        summary
+    }
+
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        let job_id = self.job_id.load(Ordering::SeqCst);
+        if job_id > 0 {
+            llm::cancel(job_id);
+        }
+    }
+
+    fn check_cancelled(&self, runner: &dyn PassRunner) -> Result<(), llm::Error> {
+        if self.stopped.load(Ordering::SeqCst) || runner.cancelled() {
+            return Err(llm::Error::Cancelled);
+        }
+        Ok(())
     }
 
     pub fn finish<B: Backend>(
         &self,
         db: &ChatDb<B>,
         snapshot: &ConversationSnapshot,
-        text: &str,
-        attachments: Vec<AttachmentMeta>,
+        stopped: bool,
         zone: &impl chrono::TimeZone,
-    ) -> db::Result<FinishedTurn> {
+    ) -> db::Result<Option<FinishedTurn>> {
+        let _running = self
+            .running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut state = self.state();
+        let stopped = stopped || self.stopped.load(Ordering::SeqCst);
         let TurnState {
             prepared,
-            outcome,
-            text: streamed,
+            phase,
+            text,
+            notice_at,
         } = &mut *state;
-        let calls = outcome.as_ref().filter(|outcome| !outcome.calls.is_empty());
-        let text = if calls.is_some() { streamed } else { text };
+        let mode = match phase {
+            TurnPhase::Completed(outcome) if !stopped => {
+                if self.applied_retry {
+                    ReplyMode::AppliedRetry
+                } else {
+                    ReplyMode::ToolAware(
+                        outcome.as_ref().filter(|outcome| !outcome.calls.is_empty()),
+                    )
+                }
+            }
+            _ => ReplyMode::Plain,
+        };
+        let text = if matches!(mode, ReplyMode::Plain) {
+            notice_at.and_then(|at| text.get(..at)).unwrap_or(text)
+        } else {
+            text.as_str()
+        }
+        .trim();
+        if text.is_empty()
+            && !prepared.is_saved()
+            && matches!(mode, ReplyMode::Plain | ReplyMode::ToolAware(None))
+        {
+            return Ok(None);
+        }
+        let finished = save_prepared_reply(
+            self.cache.as_deref(),
+            db,
+            snapshot,
+            prepared,
+            self.answer(text, mode),
+            &|outcome, now| {
+                self.tools
+                    .as_ref()
+                    .is_none_or(|tools| tools.follow_up.can_finish(outcome, now, zone))
+            },
+            zone,
+        )?;
+        if let TurnPhase::Completed(outcome) = phase {
+            *outcome = None;
+        }
+        Ok(Some(finished))
+    }
+
+    fn answer<'a>(&'a self, text: &'a str, mode: ReplyMode<'a>) -> Answer<'a> {
         let (sources, passages) = self
             .grounding
             .context
@@ -370,27 +530,12 @@ impl Turn {
                 )
             })
             .unwrap_or_default();
-        let finished = save_prepared_reply(
-            self.cache.as_deref(),
-            db,
-            snapshot,
-            prepared,
-            Answer {
-                text,
-                sources,
-                passages,
-                attachments,
-                outcome: calls,
-            },
-            &|outcome, now| {
-                self.tools
-                    .as_ref()
-                    .is_none_or(|tools| tools.follow_up.can_finish(outcome, now, zone))
-            },
-            zone,
-        )?;
-        *outcome = None;
-        Ok(finished)
+        Answer {
+            text,
+            sources,
+            passages,
+            mode,
+        }
     }
 }
 

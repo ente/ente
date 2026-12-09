@@ -7,7 +7,7 @@ use once_cell::sync::Lazy;
 
 use crate::{
     error::{MlError, MlResult},
-    inference::{self, DefaultSession, InferenceSession, ProviderUsage, SessionRunResult},
+    inference::{self, ActiveSession, InferenceSession, ProviderUsage, SessionRunResult},
     models::{Model, ModelPaths},
 };
 
@@ -91,7 +91,7 @@ impl ModelRuntime {
     fn run<T>(
         &self,
         path: &str,
-        operation: impl FnMut(&mut DefaultSession) -> SessionRunResult<T>,
+        operation: impl FnMut(&mut ActiveSession<'_>) -> SessionRunResult<T>,
     ) -> MlResult<(T, ProviderUsage)> {
         if path.trim().is_empty() {
             return Err(MlError::InvalidRequest(self.model.missing_path_error()));
@@ -172,7 +172,7 @@ impl<'a> MlRuntimeView<'a> {
     pub(crate) fn run<T>(
         &self,
         model: Model,
-        operation: impl FnMut(&mut DefaultSession) -> SessionRunResult<T>,
+        operation: impl FnMut(&mut ActiveSession<'_>) -> SessionRunResult<T>,
     ) -> MlResult<T> {
         let (value, provider_usage) = self
             .runtime

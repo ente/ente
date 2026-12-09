@@ -1,6 +1,7 @@
 use crate::session::Session;
 
 use super::types::{LegacyContactState, LegacyError, LegacyInfo};
+use ente_legacy::LegacyPublicKeys;
 
 pub async fn info(session: &Session) -> Result<LegacyInfo, LegacyError> {
     Ok(ente_legacy::info(session.as_ref()).await?.into())
@@ -10,12 +11,16 @@ pub async fn add_contact(
     session: &Session,
     email: String,
     public_key: String,
+    pq_public_key: Option<String>,
     recovery_notice_in_days: i32,
 ) -> Result<(), LegacyError> {
     ente_legacy::add_contact(
         session.as_ref(),
         &email,
-        &public_key,
+        &LegacyPublicKeys {
+            public_key,
+            pq_public_key,
+        },
         Some(recovery_notice_in_days),
     )
     .await

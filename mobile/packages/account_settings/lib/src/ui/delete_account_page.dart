@@ -144,9 +144,9 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
     final reason = _selectedReason!;
     try {
       setState(() => _isDeleting = true);
-      final encryptedChallenge = await _host.getDeleteChallenge();
+      final challenge = await _host.getDeleteChallenge();
       await _host.deleteAccount(
-        encryptedChallenge: encryptedChallenge,
+        challenge: challenge,
         reason: reason.apiValue,
         feedback: _optionalFeedback,
       );

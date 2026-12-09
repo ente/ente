@@ -1,5 +1,10 @@
 import { makeBlankPage, normalizeBookPages } from "./bookPages";
 import {
+    fullSpreadRange,
+    needsSpreadBlank,
+    updatePhotoSlot,
+} from "./fullSpread";
+import {
     applyVariant,
     chooseBestVariantKey,
     generateAutoLayout,
@@ -85,6 +90,7 @@ export function availablePhotoSpaces(
     page: BookPage,
     isFrontCover = false,
 ): number {
+    if (page.slots[0]?.spread) return 0;
     const capacity = isFrontCover ? 1 : MAX_PAGE_PHOTOS;
     return Math.max(
         0,
@@ -150,6 +156,7 @@ export function placeImportedPhotos(
     allPhotos: Photo[],
     newPhotos: Photo[],
     destination: PhotoDestination,
+    onSpreadPadding?: (count: number) => void,
 ): BookPage[] {
     if (newPhotos.length === 0 || destination.kind === "gallery") return pages;
     const error = photoDestinationError(pages, destination, newPhotos.length);
@@ -183,7 +190,7 @@ export function placeImportedPhotos(
                 newPhotos.slice(0, spaces),
             );
         remaining = newPhotos.slice(spaces);
-        insertAt = index + 1;
+        insertAt = fullSpreadRange(pages, index).end + 1;
     }
     if (remaining.length === 0) return updated;
 
@@ -191,6 +198,10 @@ export function placeImportedPhotos(
     for (let i = 0; i < remaining.length; i += MAX_PAGE_PHOTOS) {
         const photos = remaining.slice(i, i + MAX_PAGE_PHOTOS);
         inserted.push(addPhotosToPage(makeBlankPage(), allPhotos, photos));
+    }
+    if (needsSpreadBlank(pages, insertAt, inserted.length)) {
+        inserted.push(makeBlankPage());
+        onSpreadPadding?.(1);
     }
     return normalizeBookPages([
         ...updated.slice(0, insertAt),
@@ -211,25 +222,13 @@ export function placeGalleryPhoto(
     if (!photo || !page || page === pages.at(-1)) return pages;
     if (slotId) {
         if (!page.slots.some((slot) => slot.id === slotId)) return pages;
-        return pages.map((current) =>
-            current.id === pageId
-                ? {
-                      ...current,
-                      slots: current.slots.map((slot) =>
-                          slot.id === slotId
-                              ? {
-                                    ...slot,
-                                    photoId,
-                                    cropX: 0.5,
-                                    cropY: 0.5,
-                                    cropZoom: 1,
-                                    rotation: 0,
-                                }
-                              : slot,
-                      ),
-                  }
-                : current,
-        );
+        return updatePhotoSlot(pages, pageId, slotId, {
+            photoId,
+            cropX: 0.5,
+            cropY: 0.5,
+            cropZoom: 1,
+            rotation: 0,
+        });
     }
     if (availablePhotoSpaces(page, page === pages[0]) === 0) return pages;
     return placeImportedPhotos(pages, photos, [photo], {

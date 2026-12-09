@@ -70,6 +70,7 @@ import "package:photos/ui/home/home_bottom_nav_bar.dart";
 import "package:photos/ui/home/home_gallery_widget.dart";
 import "package:photos/ui/home/landing_page_widget.dart";
 import "package:photos/ui/home/loading_photos_widget.dart";
+import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/notification/update/change_log_page.dart";
 import "package:photos/ui/rewind/entry/rewind_entry.dart";
 import "package:photos/ui/rituals/ritual_camera_page.dart";
@@ -119,6 +120,7 @@ class _HomeWidgetState extends State<HomeWidget> {
   bool _mediaViewFallbackNavigationScheduled = false;
   bool _personSyncTriggered = false;
   bool _collectionsSyncTriggered = false;
+  bool _isLoadingPhotosOpen = false;
   bool _isShowingChangeLog = false;
   bool _startWithoutAccount = localSettings.isLocalGalleryOnboardingPending;
   final isOnSearchTabNotifier = ValueNotifier<bool>(false);
@@ -250,6 +252,7 @@ class _HomeWidgetState extends State<HomeWidget> {
     });
     _loggedOutEvent = Bus.instance.on<UserLoggedOutEvent>().listen((event) {
       _logger.info('logged out, selectTab index to 0');
+      _scaffoldKey.currentState?.closeDrawer();
       _selectedTabIndex = 0;
       _selectedTabIndexNotifier.value = 0;
       isOnSearchTabNotifier.value = false;
@@ -1054,6 +1057,7 @@ class _HomeWidgetState extends State<HomeWidget> {
     final bool localGalleryMode = isLocalGalleryMode;
     final tabIndices = _tabIndices;
     if (!Configuration.instance.hasConfiguredAccount()) {
+      _isLoadingPhotosOpen = false;
       _closeDrawerIfOpen();
       final shouldBootstrapLocalGalleryEntryFlow =
           _startWithoutAccount && !localGalleryMode;
@@ -1084,7 +1088,8 @@ class _HomeWidgetState extends State<HomeWidget> {
       return const GrantPermissionsWidget();
     }
     if (_shouldShowLoadingWidget()) {
-      return const LoadingPhotosWidget();
+      _isLoadingPhotosOpen = true;
+      return LoadingPhotosWidget(onDone: _closeLoadingPhotos);
     }
     if (_sharedFiles != null &&
         _sharedFiles!.isNotEmpty &&
@@ -1411,7 +1416,7 @@ class _HomeWidgetState extends State<HomeWidget> {
   bool _shouldEnableDrawer() {
     final isFirstImportCompleted = LocalSyncService.instance
         .hasCompletedFirstImportOrBypassed();
-    return isFirstImportCompleted;
+    return isFirstImportCompleted && !_shouldShowLoadingWidget();
   }
 
   bool _shouldShowPermissionWidget() {
@@ -1419,12 +1424,28 @@ class _HomeWidgetState extends State<HomeWidget> {
         !backupPreferenceService.hasSkippedOnboardingPermission;
   }
 
+  void _closeLoadingPhotos() {
+    _isLoadingPhotosOpen = false;
+    if (!mounted) return;
+    setState(() {});
+    if (backupPreferenceService.isOnlyNewBackupEnabled) {
+      showToast(context, context.strings.backingUpLastSevenDaysPhotos);
+    }
+  }
+
   bool _shouldShowLoadingWidget() {
+    if (_isLoadingPhotosOpen) {
+      return true;
+    }
     if (isLocalGalleryMode) {
       return false;
     }
     if (!permissionService.hasGrantedPermissions()) {
       return false;
+    }
+    if (UserService.instance.shouldAskReferralSource &&
+        !backupPreferenceService.hasSkippedOnboardingPermission) {
+      return true;
     }
     final isFirstImportCompletedOrBypassed = LocalSyncService.instance
         .hasCompletedFirstImportOrBypassed();

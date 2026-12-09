@@ -12,7 +12,7 @@ use ente_core::{
 use ente_photos::{
     db::{self as photos_db, Connection},
     discover::{self, DiscoverQuery},
-    memories::CityLookup,
+    memories::{self, CityLookup, MemoriesRequest, Period, SmartMemories},
     ml_data::{self, FETCH_LIMIT, MlData, Outcome},
     ml_db::{CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceRow},
     ml_store::{self, Index, MlStore, VecDbError},
@@ -151,15 +151,36 @@ impl Cache {
         ))
     }
 
-    fn fill_clip_index(&self, fallback: &str) -> Result<()> {
-        if let Err(error) = self.store.fill_clip_index(false) {
-            let error = anyhow::Error::from(error);
-            if is_damaged(&error, self.clip_index()) {
-                return Err(self.damaged(error));
-            }
-            eprintln!("cannot build the machine learning index ({error:#}); {fallback}");
+    pub fn memories(
+        &self,
+        request: &MemoriesRequest,
+        period: Period,
+        links: &PersonLinks,
+        cities: Option<&dyn CityLookup>,
+    ) -> Result<Option<SmartMemories>> {
+        self.checked(self.store.replace_person_links(links))?;
+        if !self.fill_clip_index("memories of people and themes are left out")? {
+            return Ok(None);
         }
-        Ok(())
+        self.checked(memories::compute_smart_memories_from_store(
+            request,
+            &[period],
+            Some(&self.store),
+            cities,
+        ))
+        .map(Some)
+    }
+
+    fn fill_clip_index(&self, fallback: &str) -> Result<bool> {
+        let Err(error) = self.store.fill_clip_index(false) else {
+            return Ok(true);
+        };
+        let error = anyhow::Error::from(error);
+        if is_damaged(&error, self.clip_index()) {
+            return Err(self.damaged(error));
+        }
+        eprintln!("cannot build the machine learning index ({error:#}); {fallback}");
+        Ok(false)
     }
 
     pub fn similar(

@@ -1,0 +1,1 @@
+- Fixed a blank screen when swiping down on a trackpad to close a photo on iPad.

@@ -352,6 +352,7 @@ mod tests {
             collection_id: None,
             location: Some(location),
             shared: false,
+            is_video: false,
         }
     }
 

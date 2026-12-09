@@ -23,6 +23,7 @@ fn session(origin: String) -> Result<Session, ente_core::http::Error> {
         Key::generate(),
         Key::generate(),
         SecretKey::generate(),
+        None,
     )
 }
 

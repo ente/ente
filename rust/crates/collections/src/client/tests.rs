@@ -21,6 +21,7 @@ fn test_session(origin: String) -> Result<Session> {
         Key::generate(),
         Key::generate(),
         SecretKey::generate(),
+        None,
     )?)
 }
 

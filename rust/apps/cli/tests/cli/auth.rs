@@ -694,7 +694,7 @@ fn slow_stdout_releases_account_storage_before_publication() {
     let mut first = [0];
     stdout.read_exact(&mut first).unwrap();
     success(home.run(&[
-        "accounts",
+        "account",
         "logout",
         "--account",
         "fixture",

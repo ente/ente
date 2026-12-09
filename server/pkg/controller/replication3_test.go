@@ -324,6 +324,10 @@ func TestReplicationWorkerRouting(t *testing.T) {
 }
 
 func newReplicationTestController(t *testing.T, endpoint, primary string, local, compliance bool) *ReplicationController3 {
+	return newReplicationTestControllerWithScaleway(t, endpoint, primary, local, compliance, true)
+}
+
+func newReplicationTestControllerWithScaleway(t *testing.T, endpoint, primary string, local, compliance, includeScaleway bool) *ReplicationController3 {
 	t.Helper()
 	viper.Reset()
 	t.Cleanup(viper.Reset)
@@ -337,6 +341,9 @@ func newReplicationTestController(t *testing.T, endpoint, primary string, local,
 	viper.Set("s3.are_local_buckets", local)
 	viper.Set("s3.wasabi-eu-central-2-v3.compliance", compliance)
 	for provider, dc := range replicationTestDCs {
+		if provider == "scw" && !includeScaleway {
+			continue
+		}
 		prefix := "s3." + dc + "."
 		viper.Set(prefix+"key", "test-key")
 		viper.Set(prefix+"secret", "test-secret")
@@ -351,9 +358,175 @@ func newReplicationTestController(t *testing.T, endpoint, primary string, local,
 	}
 	c.createDestinations()
 	for _, dest := range []*UploadDestination{c.b2Dest, c.wasabiDest, c.scwDest} {
-		dest.Client.Retryer = client.DefaultRetryer{NumMaxRetries: 0}
+		if dest != nil {
+			dest.Client.Retryer = client.DefaultRetryer{NumMaxRetries: 0}
+		}
 	}
 	return c
+}
+
+func TestReplicationWithoutScaleway(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		primary      string
+		copies       []string
+		wantSCW      bool
+		wantErr      error
+		wantPruned   bool
+		wantCopies   []string
+		wantRequests []string
+	}{
+		{
+			name:         "new b2 file replicates only to wasabi and prunes",
+			primary:      "b2",
+			copies:       []string{"b2"},
+			wantSCW:      false,
+			wantPruned:   true,
+			wantCopies:   []string{"b2", "wasabi"},
+			wantRequests: []string{"GET b2", "PUT wasabi", "HEAD wasabi"},
+		},
+		{
+			name:         "new wasabi file replicates only to b2 and prunes",
+			primary:      "wasabi",
+			copies:       []string{"wasabi"},
+			wantSCW:      false,
+			wantPruned:   true,
+			wantCopies:   []string{"wasabi", "b2"},
+			wantRequests: []string{"GET wasabi", "PUT b2", "HEAD b2"},
+		},
+		{
+			name:         "pre-existing row missing only scw is skipped with zero requests",
+			primary:      "b2",
+			copies:       []string{"b2", "wasabi"},
+			wantSCW:      true,
+			wantErr:      sql.ErrNoRows,
+			wantPruned:   false,
+			wantCopies:   []string{"b2", "wasabi"},
+			wantRequests: nil,
+		},
+		{
+			name:         "pre-existing row missing wasabi and scw replicates only wasabi and preserves want_scw",
+			primary:      "b2",
+			copies:       []string{"b2"},
+			wantSCW:      true,
+			wantPruned:   false,
+			wantCopies:   []string{"b2", "wasabi"},
+			wantRequests: []string{"GET b2", "PUT wasabi", "HEAD wasabi"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const content = "encrypted object"
+			var mu sync.Mutex
+			var requests []string
+			storage := make(map[string]string)
+			for _, provider := range tc.copies {
+				storage[provider] = content
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				provider := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[0]
+				request := r.Method + " " + provider
+				requests = append(requests, request)
+				if provider == "scw" {
+					t.Errorf("unexpected Scaleway request %s", request)
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				switch r.Method {
+				case http.MethodGet:
+					body, ok := storage[provider]
+					if !ok {
+						w.WriteHeader(http.StatusNotFound)
+						return
+					}
+					_, _ = io.WriteString(w, body)
+				case http.MethodPut:
+					body, err := io.ReadAll(r.Body)
+					if err != nil {
+						t.Error(err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					storage[provider] = string(body)
+				case http.MethodHead:
+					w.Header().Set("Content-Length", strconv.Itoa(len(storage[provider])))
+				default:
+					t.Errorf("unexpected storage request %s", request)
+					w.WriteHeader(http.StatusBadRequest)
+				}
+			}))
+			t.Cleanup(server.Close)
+
+			c := newReplicationTestControllerWithScaleway(t, server.URL, tc.primary, false, false, false)
+			require.Nil(t, c.scwDest)
+			db := testutil.RequireTestDB(t)
+			testutil.ResetTables(t, db)
+			t.Cleanup(func() { testutil.ResetTables(t, db) })
+			c.ObjectRepo = &repo.ObjectRepository{DB: db}
+			c.ObjectCopiesRepo = &repo.ObjectCopiesRepository{DB: db}
+
+			ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "no-scw-rep@example.com", CreationTime: 1})
+			var fileID int64
+			require.NoError(t, db.QueryRow(`INSERT INTO files (owner_id, file_decryption_header,
+				thumbnail_decryption_header, metadata_decryption_header, encrypted_metadata, updation_time)
+				VALUES ($1, 'file', 'thumbnail', 'metadata', 'encrypted', 1) RETURNING file_id`, ownerID).Scan(&fileID))
+			const objectKey = "1/no-scw-replication"
+			locations := make([]string, 0, len(tc.copies))
+			for _, provider := range tc.copies {
+				locations = append(locations, replicationTestDCs[provider])
+			}
+			_, err := db.Exec(`INSERT INTO object_keys (file_id, o_type, object_key, size, datacenters, is_deleted)
+				VALUES ($1, 'file', $2, $3, $4, false)`, fileID, objectKey, len(content), pq.Array(locations))
+			require.NoError(t, err)
+			_, err = db.Exec(`INSERT INTO object_copies (object_key, b2, wasabi, scw, want_b2, want_wasabi, want_scw)
+				VALUES ($1, CASE WHEN $2 THEN 1 END, CASE WHEN $3 THEN 1 END, NULL, true, true, $4)`,
+				objectKey, slices.Contains(tc.copies, "b2"), slices.Contains(tc.copies, "wasabi"), tc.wantSCW)
+			require.NoError(t, err)
+
+			err = c.tryReplicate()
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+
+			var b2, wasabi, scw sql.NullInt64
+			var wantB2, wantWasabi, wantSCW bool
+			err = db.QueryRow(`SELECT b2, wasabi, scw, want_b2, want_wasabi, want_scw
+				FROM object_copies WHERE object_key = $1`, objectKey).Scan(&b2, &wasabi, &scw, &wantB2, &wantWasabi, &wantSCW)
+			if tc.wantPruned {
+				require.ErrorIs(t, err, sql.ErrNoRows)
+			} else {
+				require.NoError(t, err)
+				require.True(t, b2.Valid)
+				require.True(t, wasabi.Valid)
+				require.False(t, scw.Valid)
+				require.Equal(t, tc.wantSCW, wantSCW)
+
+				_, err = db.Exec(`UPDATE object_copies SET last_attempt = 0 WHERE object_key = $1`, objectKey)
+				require.NoError(t, err)
+			}
+			require.ErrorIs(t, c.tryReplicate(), sql.ErrNoRows)
+
+			actualLocations, err := c.ObjectRepo.GetDataCentersForObject(objectKey)
+			require.NoError(t, err)
+			expectedLocations := make([]string, 0, len(tc.wantCopies))
+			for _, provider := range tc.wantCopies {
+				expectedLocations = append(expectedLocations, replicationTestDCs[provider])
+			}
+			require.ElementsMatch(t, expectedLocations, actualLocations)
+
+			mu.Lock()
+			actualRequests := slices.Clone(requests)
+			mu.Unlock()
+			require.Equal(t, tc.wantRequests, actualRequests)
+
+			files, err := os.ReadDir(c.tempStorage)
+			require.NoError(t, err)
+			require.Empty(t, files)
+		})
+	}
 }
 
 type countingRoundTripper struct {

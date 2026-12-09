@@ -276,6 +276,23 @@ Future<ButtonResult?> showChoiceDialog(
   );
 }
 
+Future<bool> confirmEnableRemoteIcons(BuildContext context) async {
+  final result = await showChoiceDialog(
+    context,
+    title: pendingTranslation('Use website icons?'),
+    icon: Icons.public,
+    body: pendingTranslation(
+      "Search for a website (like ente.com) in the icon picker to use its "
+      "icon. Requests go through our server and aren't logged or linked to "
+      "you.",
+    ),
+    firstButtonLabel: pendingTranslation('Enable'),
+    firstButtonType: ButtonType.primary,
+    secondButtonLabel: context.strings.cancel,
+  );
+  return result?.action == ButtonAction.first;
+}
+
 Future<ButtonResult?> showChoiceActionSheet(
   BuildContext context, {
   required String title,

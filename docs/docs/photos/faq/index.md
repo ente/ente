@@ -317,6 +317,7 @@ Jump to a category:
 - [Why does Machine Learning stay just below 100%?](/photos/faq/search-and-discovery#ml-stuck-below-100)
 - [Why does Machine Learning say processing is paused?](/photos/faq/search-and-discovery#ml-indexing-paused)
 - [Will I lose my faces and search results if I turn machine learning off?](/photos/faq/search-and-discovery#ml-turn-back-on)
+- [How do I remove the machine learning banner, or turn off AI features?](/photos/faq/search-and-discovery#ml-banner-dismiss)
 - [Why does my desktop app show different unnamed people than my phone?](/photos/faq/search-and-discovery#unnamed-people-differ)
 
 ### Magic Search
@@ -492,8 +493,11 @@ Jump to a category:
 - [Why is ML stuck on Windows (or models never download)?](/photos/faq/troubleshooting#windows-ml-stuck)
 - [Why aren't my watch folders syncing?](/photos/faq/troubleshooting#watch-folders-troubleshooting)
 - [Can I upload from a network drive (NAS)?](/photos/faq/troubleshooting#nas)
+- [Why can't the Windows desktop app see the folders on my phone?](/photos/faq/troubleshooting#upload-from-phone-usb)
 - [Can I safely close the desktop app while it's uploading?](/photos/faq/troubleshooting#close-during-upload)
+- [Does the desktop app stop if I close its window?](/photos/faq/troubleshooting#desktop-keeps-running)
 - [How do I stop an upload that's in progress on desktop or web?](/photos/faq/troubleshooting#stop-upload)
+- [Why are files I add during an upload skipped on desktop or web?](/photos/faq/troubleshooting#add-files-during-upload)
 
 ### Platform-Specific Issues
 

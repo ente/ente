@@ -14,6 +14,7 @@ interface PageMenuProps {
     totalPages: number;
     side: "left" | "right";
     requiredBlank: boolean;
+    fullSpread: boolean;
     onInsert: (position: PageInsertPosition) => void;
     onDelete: () => void;
 }
@@ -24,6 +25,7 @@ export default function PageMenu({
     totalPages,
     side,
     requiredBlank,
+    fullSpread,
     onInsert,
     onDelete,
 }: PageMenuProps) {
@@ -107,7 +109,9 @@ export default function PageMenu({
                         sx={pageMenuItemSx}
                     >
                         <AddPageIcon sx={{ fontSize: 18, flexShrink: 0 }} />
-                        Insert page before
+                        {fullSpread
+                            ? "Insert page before spread"
+                            : "Insert page before"}
                     </MenuItem>
                 )}
                 {!isBackCover && (
@@ -119,7 +123,9 @@ export default function PageMenu({
                         sx={pageMenuItemSx}
                     >
                         <AddPageIcon sx={{ fontSize: 18, flexShrink: 0 }} />
-                        Insert page after
+                        {fullSpread
+                            ? "Insert page after spread"
+                            : "Insert page after"}
                     </MenuItem>
                 )}
                 {isInterior && (
@@ -152,7 +158,7 @@ export default function PageMenu({
                         }}
                     >
                         <DeleteIcon sx={{ fontSize: 18, flexShrink: 0 }} />
-                        Delete page
+                        {fullSpread ? "Delete spread" : "Delete page"}
                     </MenuItem>
                 )}
             </Menu>

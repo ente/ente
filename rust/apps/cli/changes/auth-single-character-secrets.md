@@ -1,1 +1,0 @@
-- Fixed `auth code view` for saved TOTP accounts with a single-character Base32 secret.

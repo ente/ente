@@ -17,6 +17,10 @@ class CollectionsDB with SqlDbBase {
   static const columnOwner = 'owner';
   static const columnEncryptedKey = 'encrypted_key';
   static const columnKeyDecryptionNonce = 'key_decryption_nonce';
+  static const columnKekEncryptedKey = 'kek_encrypted_key';
+  static const columnKekKeyDecryptionNonce = 'kek_key_decryption_nonce';
+  static const columnPqEncryptedKey = 'pq_encrypted_key';
+  static const columnPqWrappedEncryptedKey = 'pq_wrapped_encrypted_key';
   static const columnName = 'name';
   static const columnEncryptedName = 'encrypted_name';
   static const columnNameDecryptionNonce = 'name_decryption_nonce';
@@ -51,6 +55,7 @@ class CollectionsDB with SqlDbBase {
     ...addPublicMetadata(),
     ...addShareeMetadata(),
     ...addSharedAt(),
+    ...addKekAndPqKeys(),
   ];
 
   CollectionsDB._privateConstructor();
@@ -186,6 +191,18 @@ class CollectionsDB with SqlDbBase {
     ];
   }
 
+  static List<String> addKekAndPqKeys() {
+    return [
+      for (final column in [
+        columnKekEncryptedKey,
+        columnKekKeyDecryptionNonce,
+        columnPqEncryptedKey,
+        columnPqWrappedEncryptedKey,
+      ])
+        'ALTER TABLE $table ADD COLUMN $column TEXT;',
+    ];
+  }
+
   Future<void> insert(List<Collection> collections) async {
     final db = await instance.database;
     await _insertBatch(db, [
@@ -246,8 +263,10 @@ class CollectionsDB with SqlDbBase {
         $columnPublicURLs, $columnUpdationTime, $columnSharedAt,
         $columnIsDeleted, $columnMMdVersion, $columnMMdEncodedJson,
         $columnPubMMdVersion, $columnPubMMdEncodedJson,
-        $columnSharedMMdVersion, $columnSharedMMdJson
-      ) VALUES (${SqlDbBase.getParams(22)})
+        $columnSharedMMdVersion, $columnSharedMMdJson,
+        $columnKekEncryptedKey, $columnKekKeyDecryptionNonce,
+        $columnPqEncryptedKey, $columnPqWrappedEncryptedKey
+      ) VALUES (${SqlDbBase.getParams(26)})
       ''', parameterSets);
   }
 
@@ -255,7 +274,7 @@ class CollectionsDB with SqlDbBase {
     return [
       collection.id,
       collection.owner.toJson(),
-      collection.encryptedKey,
+      collection.encryptedKey ?? '',
       collection.keyDecryptionNonce,
       // ignore: deprecated_member_use_from_same_package
       collection.name,
@@ -276,6 +295,10 @@ class CollectionsDB with SqlDbBase {
       collection.mMdPubEncodedJson ?? '{}',
       collection.sharedMmdVersion,
       collection.sharedMmdJson ?? '{}',
+      collection.kekEncryptedKey,
+      collection.kekKeyDecryptionNonce,
+      collection.pqEncryptedKey,
+      collection.pqWrappedEncryptedKey,
     ];
   }
 
@@ -283,7 +306,7 @@ class CollectionsDB with SqlDbBase {
     final Collection result = Collection(
       row[columnID],
       User.fromJson(row[columnOwner]),
-      row[columnEncryptedKey],
+      row[columnEncryptedKey] == '' ? null : row[columnEncryptedKey],
       row[columnKeyDecryptionNonce],
       row[columnName],
       row[columnEncryptedName],
@@ -305,6 +328,10 @@ class CollectionsDB with SqlDbBase {
               ),
             ),
       int.parse(row[columnUpdationTime]),
+      kekEncryptedKey: row[columnKekEncryptedKey],
+      kekKeyDecryptionNonce: row[columnKekKeyDecryptionNonce],
+      pqEncryptedKey: row[columnPqEncryptedKey],
+      pqWrappedEncryptedKey: row[columnPqWrappedEncryptedKey],
       sharedAt: _parseNullableInt(row[columnSharedAt]),
       isDeleted: (row[columnIsDeleted] ?? _sqlBoolFalse) == _sqlBoolTrue,
     );

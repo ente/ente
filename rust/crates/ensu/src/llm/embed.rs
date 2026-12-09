@@ -38,7 +38,7 @@ impl LocalContext {
             "Context is not configured for embeddings",
         ))?;
         let (batch_size, source_dim, dim) = (params.batch_size, params.source_dim, params.dim);
-        self.with_context_and_cache_mut(|context, cached_tokens| {
+        self.with_context_and_cache_mut(|context, prompt_cache| {
             let tokens = context
                 .model
                 .vocab()
@@ -59,7 +59,7 @@ impl LocalContext {
             }
 
             context.clear_kv_cache();
-            cached_tokens.clear();
+            prompt_cache.clear();
             let mut batch = LlamaBatch::new(tokens.len(), 1);
             for (index, token) in tokens.into_iter().enumerate() {
                 let position = i32::try_from(index).map_err(|_| {

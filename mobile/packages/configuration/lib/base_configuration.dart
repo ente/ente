@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:ente_base/models/database.dart';
@@ -7,7 +8,6 @@ import 'package:ente_configuration/constants.dart';
 import 'package:ente_crypto_api/ente_crypto_api.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_events/models/endpoint_updated_event.dart';
-import 'package:ente_events/models/signed_in_event.dart';
 import 'package:ente_events/models/signed_out_event.dart';
 import 'package:ente_logging/logging.dart';
 import 'package:flutter/services.dart';
@@ -30,6 +30,7 @@ abstract class BaseConfiguration {
   static const tokenKey = "token";
   static const hasSecureTokenKey = "has_secure_token";
   static const encryptedTokenKey = "encrypted_token";
+  static const pqEncryptedTokenKey = "pq_encrypted_token";
   static const userIDKey = "user_id";
   static const endPointKey = "endpoint";
   static const lastTempFolderClearTimeKey = "last_temp_folder_clear_time";
@@ -57,7 +58,9 @@ abstract class BaseConfiguration {
 
   String recoveryKeyToMnemonic(String recoveryKeyHex);
 
-  String verificationId(String publicKey);
+  String verificationId(String publicKey, {String? pqPublicKey});
+
+  FutureOr<String> ownVerificationId();
 
   Future<void> init(List<EnteBaseDatabase> dbs) async {
     _databases = dbs;
@@ -150,7 +153,6 @@ abstract class BaseConfiguration {
     await _preferences.remove(tokenKey);
     _cachedToken = token;
     _isTokenUnavailable = false;
-    Bus.instance.fire(SignedInEvent());
   }
 
   Future<void> _storeTokenSecurely(String token) async {
@@ -161,12 +163,32 @@ abstract class BaseConfiguration {
     await _preferences.setBool(hasSecureTokenKey, true);
   }
 
-  Future<void> setEncryptedToken(String encryptedToken) async {
-    await _preferences.setString(encryptedTokenKey, encryptedToken);
+  Future<void> setEncryptedToken(
+    String? encryptedToken,
+    String? pqEncryptedToken,
+  ) async {
+    for (final (key, token) in [
+      (encryptedTokenKey, encryptedToken),
+      (pqEncryptedTokenKey, pqEncryptedToken),
+    ]) {
+      if (token == null) {
+        await _preferences.remove(key);
+      } else {
+        await _preferences.setString(key, token);
+      }
+    }
   }
 
   String? getEncryptedToken() {
     return _preferences.getString(encryptedTokenKey);
+  }
+
+  String? getPqEncryptedToken() {
+    return _preferences.getString(pqEncryptedTokenKey);
+  }
+
+  bool hasEncryptedToken() {
+    return getEncryptedToken() != null || getPqEncryptedToken() != null;
   }
 
   String? getEmail() {

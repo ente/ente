@@ -163,16 +163,21 @@ func (c *ReplicationController3) createDestinations() {
 		HasComplianceHold: config.WasabiComplianceDC() == wasabiDC,
 	}
 
-	scwDC := config.GetColdScalewayDC()
-	scwClient := config.GetS3Client(scwDC)
-	c.scwDest = &UploadDestination{
-		DC:       scwDC,
-		Client:   &scwClient,
-		Uploader: s3manager.NewUploaderWithClient(&scwClient, limitUploadParts),
-		Bucket:   config.GetBucket(scwDC),
-		Label:    "scaleway",
-		// MinIO does not support the GLACIER storage class.
-		IsGlacier: !config.AreLocalBuckets(),
+	if config.IsColdScalewayActive() {
+		scwDC := config.GetColdScalewayDC()
+		scwClient := config.GetS3Client(scwDC)
+		c.scwDest = &UploadDestination{
+			DC:       scwDC,
+			Client:   &scwClient,
+			Uploader: s3manager.NewUploaderWithClient(&scwClient, limitUploadParts),
+			Bucket:   config.GetBucket(scwDC),
+			Label:    "scaleway",
+			// MinIO does not support the GLACIER storage class.
+			IsGlacier: !config.AreLocalBuckets(),
+		}
+	} else {
+		c.scwDest = nil
+		log.Infof("Cold storage (%s) is not configured, Scaleway replication is disabled", config.GetColdScalewayDC())
 	}
 }
 
@@ -188,7 +193,7 @@ func (c *ReplicationController3) replicate(i int) {
 func (c *ReplicationController3) tryReplicate() error {
 	ctxWithTimeout, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	copies, err := c.ObjectCopiesRepo.GetAndLockUnreplicatedObject(ctxWithTimeout)
+	copies, err := c.ObjectCopiesRepo.GetAndLockUnreplicatedObject(ctxWithTimeout, c.scwDest != nil)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			log.Errorf("Could not fetch an object to replicate: %s", err)
@@ -224,7 +229,7 @@ func (c *ReplicationController3) tryReplicate() error {
 
 	logger.Info("Replication attempt start")
 
-	if !copies.WantB2 && !copies.WantWasabi && !copies.WantSCW {
+	if !copies.WantB2 && !copies.WantWasabi && !(c.scwDest != nil && copies.WantSCW) {
 		err := errors.New("expected at least one requested replica when trying to replicate")
 		return done(stacktrace.Propagate(err, "Sanity check failed"))
 	}
@@ -284,7 +289,7 @@ func (c *ReplicationController3) tryReplicate() error {
 		}))
 	}
 
-	if copies.WantSCW && copies.SCW == nil {
+	if c.scwDest != nil && copies.WantSCW && copies.SCW == nil {
 		err = errors.Join(err, c.replicateFile(in, c.scwDest, func() error {
 			return c.ObjectCopiesRepo.MarkObjectReplicatedScaleway(objectKey)
 		}))

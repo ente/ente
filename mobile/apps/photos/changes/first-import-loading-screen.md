@@ -1,0 +1,1 @@
+- Added a screen that shows your own photos while Ente gets them ready for the first time. The optional "How did you hear about Ente?" question moved here from sign-up.

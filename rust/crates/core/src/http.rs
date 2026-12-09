@@ -359,6 +359,10 @@ impl Response {
         self.0.status().as_u16()
     }
 
+    pub fn headers(&self) -> &reqwest::header::HeaderMap {
+        self.0.headers()
+    }
+
     pub fn error_for_status(self) -> Result<SuccessResponse, Error> {
         if self.0.status().is_success() {
             Ok(SuccessResponse(self.0))
