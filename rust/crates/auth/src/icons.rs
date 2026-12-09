@@ -357,13 +357,6 @@ async fn fetch_with_policy(http: &Http, endpoint: &str, host: &IconHost) -> Resu
     }
 }
 
-pub async fn fetch(http: &Http, endpoint: &str, host: &IconHost) -> Result<Option<Vec<u8>>> {
-    match fetch_with_policy(http, endpoint, host).await? {
-        FetchOutcome::Found { bytes, .. } => Ok(Some(bytes)),
-        FetchOutcome::Missing { .. } => Ok(None),
-    }
-}
-
 async fn read_bounded_bytes(ok: ente_core::http::SuccessResponse) -> Result<Option<Vec<u8>>> {
     let mut stream = ok.bytes_stream();
     let mut bytes = Vec::new();
@@ -948,6 +941,13 @@ mod tests {
                 path.is_file().then_some(path)
             })
             .collect()
+    }
+
+    async fn fetch(http: &Http, endpoint: &str, host: &IconHost) -> Result<Option<Vec<u8>>> {
+        match fetch_with_policy(http, endpoint, host).await? {
+            FetchOutcome::Found { bytes, .. } => Ok(Some(bytes)),
+            FetchOutcome::Missing { .. } => Ok(None),
+        }
     }
 
     #[test]
