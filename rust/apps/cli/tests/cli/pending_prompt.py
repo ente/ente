@@ -9,7 +9,7 @@ binary, action, mode = sys.argv[1:]
 done = {"approve": "Approved", "reject": "Rejected"}[action]
 pid, fd = pty.fork()
 if pid == 0:
-    os.execv(binary, [binary, "photos", "pending", action, "Party"])
+    os.execv(binary, [binary, "photos", "album", "pending", action, "Party"])
 output = b""
 cursor = 0
 deadline = time.monotonic() + 60

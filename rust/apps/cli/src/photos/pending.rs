@@ -66,7 +66,7 @@ pub async fn run(
     for id in files {
         ensure!(
             uploads.iter().any(|upload| upload.id == id) || unreadable.contains(&id),
-            "no pending upload matches {id}; run photos pending list again"
+            "no pending upload matches {id}; run photos album pending list again"
         );
         if seen.insert(id) {
             selected.push(id);

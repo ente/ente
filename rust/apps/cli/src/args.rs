@@ -443,11 +443,6 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: DuplicateCommand,
     },
-    #[command(about = "Review uploads waiting for approval in an album")]
-    Pending {
-        #[command(subcommand)]
-        command: PendingCommand,
-    },
     #[command(about = "Manage albums")]
     Album {
         #[command(subcommand)]
@@ -679,6 +674,11 @@ pub enum AlbumCommand {
         #[arg(help = "Album ID or exact name")]
         album: String,
     },
+    #[command(about = "Review uploads waiting for approval in an album")]
+    Pending {
+        #[command(subcommand)]
+        command: PendingCommand,
+    },
 }
 
 const FILE_HELP: &str = "Refreshes file metadata first; --offline reads previously synced data.
@@ -779,10 +779,10 @@ Approve and reject JSON: dryRun, action (approve or reject), albumId and fileIds
 With --dry-run, fileIds are the selected uploads; otherwise they were reviewed. The selection goes to stderr.
 
 Examples:
-  ente photos pending list Holidays
-  ente photos pending approve Holidays
-  ente photos pending approve Holidays 1580559962386999 --dry-run
-  ente photos pending reject Holidays 1580559962386999 --yes --no-input --json";
+  ente photos album pending list Holidays
+  ente photos album pending approve Holidays
+  ente photos album pending approve Holidays 1580559962386999 --dry-run
+  ente photos album pending reject Holidays 1580559962386999 --yes --no-input --json";
 
 #[derive(Subcommand)]
 pub enum PendingCommand {

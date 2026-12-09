@@ -42,7 +42,7 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         .expect_at_least(1)
         .create();
 
-    let output = home.run(&["photos", "pending", "list", "Party", "--json"]);
+    let output = home.run(&["photos", "album", "pending", "list", "Party", "--json"]);
     let error = failure(&output);
     assert!(
         error.contains("1 pending upload could not be read; review by ID: 12"),
@@ -65,6 +65,7 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         .create();
     let preview = home.json(&[
         "photos",
+        "album",
         "pending",
         "approve",
         "Party",
@@ -76,7 +77,9 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         preview,
         json!({"dryRun": true, "action": "approve", "albumId": "1", "fileIds": ["10"]})
     );
-    let error = failure(&home.run(&["photos", "pending", "approve", "Party", "13", "--yes"]));
+    let error = failure(&home.run(&[
+        "photos", "album", "pending", "approve", "Party", "13", "--yes",
+    ]));
     assert!(error.contains("no pending upload matches 13"), "{error}");
     untouched.assert();
     untouched.remove();
@@ -90,6 +93,7 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         .create();
     let rejected = home.json(&[
         "photos",
+        "album",
         "pending",
         "reject",
         "1",
@@ -106,7 +110,9 @@ fn pending_uploads_list_newest_first_and_review_by_id() {
         ))
         .expect(1)
         .create();
-    let output = success(home.run(&["photos", "pending", "approve", "Party", "--all", "--yes"]));
+    let output = success(home.run(&[
+        "photos", "album", "pending", "approve", "Party", "--all", "--yes",
+    ]));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         "Approved 3 uploads in \"Party\".\n"
@@ -140,13 +146,13 @@ fn pending_reviews_require_explicit_selection_and_confirmation_without_a_termina
             "cannot be used with",
         ),
     ] {
-        let mut full = vec!["photos", "pending", command];
+        let mut full = vec!["photos", "album", "pending", command];
         full.extend(args);
         let error = failure(&home.run(&full));
         assert!(error.contains(expected), "{error}");
     }
     assert_eq!(fs::read_dir(home.dir.path()).unwrap().count(), 0);
-    let help = success(home.run(&["help", "photos", "pending", "approve"]));
+    let help = success(home.run(&["help", "photos", "album", "pending", "approve"]));
     let help = String::from_utf8_lossy(&help.stdout);
-    assert!(help.contains("ente photos pending approve Holidays 1580559962386999 --dry-run"));
+    assert!(help.contains("ente photos album pending approve Holidays 1580559962386999 --dry-run"));
 }
