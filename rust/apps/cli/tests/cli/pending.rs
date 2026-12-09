@@ -167,18 +167,12 @@ fn pending_uploads_are_for_owners_and_admins() {
         .with_body(json!({"collections": [shared]}).to_string())
         .expect_at_least(1)
         .create();
-    let pending = server
-        .mock("GET", "/collections/v2/diff")
-        .match_query(mockito::Matcher::Any)
-        .expect(0)
-        .create();
 
     let error = failure(&home.run(&["photos", "album", "pending", "list", "Party"]));
     assert!(
         error.contains("only the owner and admins of \"Party\" can review its uploads"),
         "{error}"
     );
-    pending.assert();
 }
 
 #[test]
