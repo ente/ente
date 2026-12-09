@@ -2,6 +2,7 @@ use ente_location::Coordinate;
 
 use super::calendar::{LocalDate, MICROS_PER_SECOND};
 use super::input::MemoryFile;
+use super::request::is_screenshot_name;
 use crate::metadata::wall_clock_micros;
 
 #[derive(Debug)]
@@ -18,7 +19,11 @@ pub(super) struct Photo {
 }
 
 pub(super) fn prepare(files: &[MemoryFile]) -> Vec<Photo> {
-    let mut photos: Vec<Photo> = files.iter().map(Photo::new).collect();
+    let mut photos: Vec<Photo> = files
+        .iter()
+        .filter(|file| !file.name.as_deref().is_some_and(is_screenshot_name))
+        .map(Photo::new)
+        .collect();
     photos.sort_by_key(|photo| (photo.creation_time, photo.id));
     photos
 }

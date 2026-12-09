@@ -166,6 +166,7 @@ class RustMemoriesComputer implements MemoriesComputer {
     final files = await getFilesAndMapForMemories(
       useLocalIntIds: isLocalGalleryMode,
       requireLocalId: isLocalGalleryMode,
+      excludeScreenshots: true,
     );
     final collectionIDsToExclude = await getCollectionIDsToExclude();
     final seenTimes = await memoriesDB.getSeenTimes();
@@ -260,6 +261,7 @@ class RustMemoriesComputer implements MemoriesComputer {
     final creationTime = file.creationTime!;
     return rust.MemoryFile(
       id: id,
+      name: file.displayName,
       creationTime: creationTime,
       localDateTime: file.pubMagicMetadata?.dateTime,
       utcOffsetSeconds: DateTime.fromMicrosecondsSinceEpoch(

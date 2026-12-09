@@ -8,6 +8,7 @@ import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/services/filter/db_filters.dart";
 import "package:photos/services/search_service.dart";
+import "package:photos/src/rust/api/memories_api.dart" as rust;
 
 MemoriesDB get memoriesDB =>
     isLocalGalleryMode ? MemoriesDB.localGalleryInstance : MemoriesDB.instance;
@@ -17,6 +18,7 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
   bool requireLocalId = false,
   bool useLocalIntIds = false,
   List<int>? uploadedFileIDs,
+  bool excludeScreenshots = false,
 }) async {
   final uploadRows = uploadedFileIDs == null
       ? null
@@ -27,21 +29,26 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
           uploadRows.sorted(_newestFirst),
           DBFilterOptions(dedupeUploadID: true),
         );
-  final archivedOrHiddenCollectionIDs = CollectionsService.instance
-      .archivedOrHiddenCollectionIds();
+  final skippedCollectionIDs = {
+    ...CollectionsService.instance.archivedOrHiddenCollectionIds(),
+    if (excludeScreenshots) ..._screenshotCollectionIDs(),
+  };
+  final screenshotFolders = excludeScreenshots
+      ? _screenshotNames(sourceFiles.map((file) => file.deviceFolder))
+      : const <String>{};
   final excludedUploadFileIDs = <int>{};
-  if (archivedOrHiddenCollectionIDs.isNotEmpty) {
-    final filesInArchivedCollections = uploadRows == null
+  if (skippedCollectionIDs.isNotEmpty) {
+    final filesInSkippedCollections = uploadRows == null
         ? await FilesDB.instance.getAllFilesFromCollections(
-            archivedOrHiddenCollectionIDs,
+            skippedCollectionIDs,
           )
         : uploadRows.where(
-            (file) => archivedOrHiddenCollectionIDs.contains(file.collectionID),
+            (file) => skippedCollectionIDs.contains(file.collectionID),
           );
-    for (final archivedFile in filesInArchivedCollections) {
-      final archivedUploadID = archivedFile.uploadedFileID;
-      if (archivedUploadID != null && archivedUploadID != -1) {
-        excludedUploadFileIDs.add(archivedUploadID);
+    for (final skippedFile in filesInSkippedCollections) {
+      final skippedUploadID = skippedFile.uploadedFileID;
+      if (skippedUploadID != null && skippedUploadID != -1) {
+        excludedUploadFileIDs.add(skippedUploadID);
       }
     }
   }
@@ -66,9 +73,11 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
           file.magicMetadata.visibility == hiddenVisibility) {
         continue;
       }
+      if (screenshotFolders.contains(file.deviceFolder)) {
+        continue;
+      }
       final collectionID = file.collectionID;
-      if (collectionID != null &&
-          archivedOrHiddenCollectionIDs.contains(collectionID)) {
+      if (collectionID != null && skippedCollectionIDs.contains(collectionID)) {
         continue;
       }
       candidateFiles.add(file);
@@ -135,6 +144,23 @@ const _junkAlbumNames = {
 bool isJunkAlbumName(String? name) {
   final lowercased = name?.toLowerCase();
   return lowercased != null && _junkAlbumNames.any(lowercased.contains);
+}
+
+Set<String> _screenshotNames(Iterable<String?> names) => {
+  for (final name in names.nonNulls.toSet())
+    if (rust.isScreenshotName(name: name)) name,
+};
+
+Set<int> _screenshotCollectionIDs() {
+  if (isLocalGalleryMode) {
+    return <int>{};
+  }
+  return {
+    for (final collection in CollectionsService.instance.getCollectionsForUI(
+      includedShared: true,
+    ))
+      if (rust.isScreenshotName(name: collection.displayName)) collection.id,
+  };
 }
 
 Future<Set<int>> getCollectionIDsToExclude() async {

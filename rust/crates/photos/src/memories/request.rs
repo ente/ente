@@ -9,6 +9,7 @@ use crate::files::{File, Kind as FileKind};
 use crate::people::Person;
 
 pub(crate) const SCREENSHOT_ALBUM_NAME: &str = "screenshot";
+const SCREENSHOT_NAMES: [&str; 2] = [SCREENSHOT_ALBUM_NAME, "screen shot"];
 const JUNK_ALBUM_NAMES: [&str; 18] = [
     SCREENSHOT_ALBUM_NAME,
     "whatsapp",
@@ -44,7 +45,7 @@ impl MemoryAlbums {
             junk: HashSet::new(),
         };
         for album in albums {
-            if !matches!(album.visibility, Visibility::Visible) {
+            if !matches!(album.visibility, Visibility::Visible) || is_screenshot_name(&album.name) {
                 roles.left_out.insert(album.id);
             } else if album.owner_id == user_id
                 && album.kind != AlbumKind::Uncategorized
@@ -63,9 +64,11 @@ impl MemoryAlbums {
         utc_offset_seconds: i32,
     ) -> Option<MemoryFile> {
         let left_out = !matches!(file.visibility, None | Some(Visibility::Visible))
+            || is_screenshot_name(&file.name)
             || album_ids.iter().any(|id| self.left_out.contains(id));
         (!left_out).then(|| MemoryFile {
             id: file.id,
+            name: Some(file.name.clone()),
             creation_time: file.created_at_micros,
             local_date_time: file.date_time.clone(),
             utc_offset_seconds,
@@ -126,6 +129,13 @@ pub fn memory_people<'a>(
 pub(crate) fn normalized_email(email: &str) -> Option<String> {
     let email = email.trim();
     (!email.is_empty()).then(|| email.to_lowercase())
+}
+
+pub fn is_screenshot_name(name: &str) -> bool {
+    let name = name.to_lowercase();
+    SCREENSHOT_NAMES
+        .iter()
+        .any(|screenshot| name.contains(screenshot))
 }
 
 pub(crate) fn is_junk_album_name(name: &str) -> bool {
@@ -214,6 +224,10 @@ mod tests {
             owner_id: FRIEND,
             ..album(5, "WhatsApp", AlbumKind::Album, Visibility::Visible)
         };
+        let friends_screen_shots = Collection {
+            owner_id: FRIEND,
+            ..album(8, "Screen Shots", AlbumKind::Album, Visibility::Visible)
+        };
         MemoryAlbums::new(
             USER,
             &[
@@ -228,6 +242,8 @@ mod tests {
                     AlbumKind::Uncategorized,
                     Visibility::Visible,
                 ),
+                album(7, "Screenshots", AlbumKind::Folder, Visibility::Visible),
+                friends_screen_shots,
             ],
         )
     }
@@ -250,6 +266,35 @@ mod tests {
             ..file(1, USER)
         };
         assert!(albums.memory_file(&visible, &[1], 0).is_some());
+    }
+
+    #[test]
+    fn files_named_or_filed_as_screenshots_are_left_out() {
+        let albums = albums();
+        let screenshot = File {
+            name: "Screenshot_20240501-101500.png".to_owned(),
+            ..file(3, USER)
+        };
+        assert!(albums.memory_file(&file(1, USER), &[1], 0).is_some());
+        assert!(albums.memory_file(&file(2, FRIEND), &[5], 0).is_some());
+        assert!(albums.memory_file(&screenshot, &[1], 0).is_none());
+        assert!(albums.memory_file(&file(1, USER), &[1, 7], 0).is_none());
+        assert!(albums.memory_file(&file(1, USER), &[8], 0).is_none());
+        assert!(albums.memory_file(&file(2, FRIEND), &[8], 0).is_none());
+    }
+
+    #[test]
+    fn screenshot_names_match_either_spelling_in_any_case() {
+        for name in [
+            "Screenshot_20240501-101500.png",
+            "Screen Shot 2019-03-02 at 10.15.00.png",
+            "SCREENSHOTS",
+        ] {
+            assert!(is_screenshot_name(name), "{name}");
+        }
+        for name in ["IMG_1234.PNG", "Screens", "shot.jpg"] {
+            assert!(!is_screenshot_name(name), "{name}");
+        }
     }
 
     #[test]
@@ -283,6 +328,7 @@ mod tests {
             albums.memory_file(&own, &[1], 3600),
             Some(MemoryFile {
                 id: 3,
+                name: Some("3.jpg".to_owned()),
                 creation_time: 30,
                 local_date_time: Some("2024-05-01T10:00:00".to_owned()),
                 utc_offset_seconds: 3600,
