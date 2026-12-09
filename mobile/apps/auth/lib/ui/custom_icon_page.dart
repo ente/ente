@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:ente_auth/models/all_icon_data.dart';
+import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
@@ -11,6 +11,13 @@ import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+class SelectedIcon {
+  const SelectedIcon({required this.title, required this.source});
+
+  final String title;
+  final IconSource source;
+}
 
 class CustomIconPage extends StatefulWidget {
   const CustomIconPage({super.key, this.catalog, required this.currentIcon});
@@ -230,11 +237,11 @@ class _CustomIconPageState extends State<CustomIconPage> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => Navigator.of(context).pop(
-            AllIconData(
+            SelectedIcon(
               title: title,
-              type: icon.source == icons_api.BundledIconSource.simple
-                  ? IconType.simpleIcon
-                  : IconType.customIcon,
+              source: icon.source == icons_api.BundledIconSource.simple
+                  ? IconSource.simpleIcon
+                  : IconSource.customIcon,
             ),
           ),
           child: Container(
@@ -515,7 +522,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
             pendingTranslation('Use website icon'),
             () => Navigator.of(
               context,
-            ).pop(AllIconData(title: host, type: IconType.websiteIcon)),
+            ).pop(SelectedIcon(title: host, source: IconSource.website)),
             Icon(
               Icons.chevron_right,
               size: IconSizes.medium,

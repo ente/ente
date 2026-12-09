@@ -22,6 +22,9 @@ class IconUtils {
 
   icons_api.IconCatalog? get catalog => _catalog;
 
+  @visibleForTesting
+  void setCatalogForTest(icons_api.IconCatalog? catalog) => _catalog = catalog;
+
   Future<void> init() async {
     try {
       final simpleData = await rootBundle.load(
@@ -51,12 +54,9 @@ class IconUtils {
     String? iconSrc,
   }) {
     try {
-      final catalog = _catalog;
-      if (catalog == null) {
-        return _fallbackAvatar(provider, width, context);
-      }
+      final catalog = _catalog ??= icons_api.emptyIconCatalog();
       final preferWebsite =
-          iconSrc == CodeDisplay.websiteIconSrc &&
+          iconSrc == IconSource.website.value &&
           PreferenceService.instance.shouldFetchRemoteIcons();
       switch (catalog.resolve(
         provider: provider,
