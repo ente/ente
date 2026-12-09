@@ -6,6 +6,7 @@ import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
 import 'package:ente_auth/ui/utils/icon_utils.dart';
+import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
@@ -387,6 +388,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
   }
 
   Future<void> _enableRemoteIcons() async {
+    if (!await confirmEnableRemoteIcons(context)) return;
     await PreferenceService.instance.setShouldFetchRemoteIcons(true);
     if (!mounted) return;
     setState(() {

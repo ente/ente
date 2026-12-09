@@ -10,6 +10,7 @@ import 'package:ente_auth/ui/settings/components/auth_settings_navigation.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dart';
 import 'package:ente_auth/ui/settings/language_picker.dart';
 import 'package:ente_auth/ui/settings/watch_settings_page.dart';
+import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_auth/utils/toast_util.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_components/hugeicons.dart';
@@ -66,10 +67,16 @@ class GeneralSettingsPage extends StatelessWidget {
             _toggleItem(
               title: pendingTranslation('Fetch website icons'),
               value: PreferenceService.instance.shouldFetchRemoteIcons,
-              onChanged: () =>
-                  PreferenceService.instance.setShouldFetchRemoteIcons(
-                    !PreferenceService.instance.shouldFetchRemoteIcons(),
-                  ),
+              onChanged: () async {
+                final enabling = !PreferenceService.instance
+                    .shouldFetchRemoteIcons();
+                if (enabling && !await confirmEnableRemoteIcons(context)) {
+                  return;
+                }
+                await PreferenceService.instance.setShouldFetchRemoteIcons(
+                  enabling,
+                );
+              },
             ),
             _toggleItem(
               title: l10n.compactMode,

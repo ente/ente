@@ -276,6 +276,24 @@ Future<ButtonResult?> showChoiceDialog(
   );
 }
 
+Future<bool> confirmEnableRemoteIcons(BuildContext context) async {
+  final result = await showChoiceDialog(
+    context,
+    title: pendingTranslation('Fetch website icons?'),
+    icon: Icons.public,
+    body: pendingTranslation(
+      "Requests are routed through Ente's anonymous proxy server "
+      '(icons.ente.com) with only the website domain—no account details or '
+      'secrets are sent. Icons are cached encrypted on your device and '
+      'cleared if you turn this off.',
+    ),
+    firstButtonLabel: pendingTranslation('Enable'),
+    firstButtonType: ButtonType.primary,
+    secondButtonLabel: context.strings.cancel,
+  );
+  return result?.action == ButtonAction.first;
+}
+
 Future<ButtonResult?> showChoiceActionSheet(
   BuildContext context, {
   required String title,

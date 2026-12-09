@@ -107,9 +107,9 @@ void main() {
   testWidgets(
     'GeneralSettingsPage toggle updates PreferenceService and fires IconsChangedEvent',
     (tester) async {
-      var fired = false;
+      var events = 0;
       final sub = Bus.instance.on<IconsChangedEvent>().listen((_) {
-        fired = true;
+        events++;
       });
       addTearDown(sub.cancel);
 
@@ -125,10 +125,43 @@ void main() {
         matching: find.byType(ToggleSwitchComponent),
       );
       await tester.tap(switchFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.text('Fetch website icons?'), findsOneWidget);
+      expect(find.textContaining('anonymous proxy server'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(PreferenceService.instance.shouldFetchRemoteIcons(), isFalse);
+      expect(events, 0);
+
+      await tester.tap(switchFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Fetch website icons?'), findsOneWidget);
+
+      await tester.tap(find.text('Enable'));
+      await _waitForCondition(
+        tester,
+        () =>
+            events == 1 &&
+            find.byType(CircularProgressIndicator).evaluate().isEmpty,
+      );
       await tester.pumpAndSettle();
 
       expect(PreferenceService.instance.shouldFetchRemoteIcons(), isTrue);
-      expect(fired, isTrue);
+
+      await tester.tap(switchFinder);
+      await _waitForCondition(
+        tester,
+        () =>
+            events == 2 &&
+            find.byType(CircularProgressIndicator).evaluate().isEmpty,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Fetch website icons?'), findsNothing);
+      expect(PreferenceService.instance.shouldFetchRemoteIcons(), isFalse);
     },
     skip: rustTestSkipReason != null,
   );
@@ -280,7 +313,20 @@ void main() {
       expect(find.text('Enable'), findsOneWidget);
 
       await tester.tap(find.text('Enable'));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('Fetch website icons?'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(PreferenceService.instance.shouldFetchRemoteIcons(), isFalse);
+      expect(fired, isFalse);
+
+      await tester.tap(find.text('Enable'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fetch website icons?'), findsOneWidget);
+
+      await tester.tap(find.text('Enable').last);
+      await tester.pumpAndSettle();
       expect(PreferenceService.instance.shouldFetchRemoteIcons(), isTrue);
       expect(fired, isTrue);
       expect(find.text('Fetch'), findsOneWidget);
