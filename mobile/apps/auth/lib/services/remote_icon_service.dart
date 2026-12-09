@@ -28,18 +28,16 @@ class RemoteIconService {
 
   Future<void> open() async {
     if (_cache != null) return;
-    final key =
-        Configuration.instance.getAuthSecretKey() ??
-        Configuration.instance.getOfflineSecretKey();
-    if (key == null) return;
-    final dir = await _cacheDirectory();
-    if (dir == null ||
-        _cache != null ||
-        !PreferenceService.instance.shouldFetchRemoteIcons()) {
-      return;
+    try {
+      final key = await Configuration.instance.getOrCreateRemoteIconCacheKey();
+      final dir = await _cacheDirectory();
+      if (dir == null || !PreferenceService.instance.shouldFetchRemoteIcons()) {
+        return;
+      }
+      _cache ??= icons_api.openRemoteIconCache(cacheDir: dir, key: key);
+    } catch (e, s) {
+      _logger.warning('Failed to open icon cache', e, s);
     }
-    _cacheDir = dir;
-    _cache = icons_api.openRemoteIconCache(cacheDir: dir, masterKey: key);
   }
 
   Future<void> closeAndClear() async {
@@ -47,24 +45,25 @@ class RemoteIconService {
     _cache = null;
     if (cache != null) {
       await cache.clearAll();
-      return;
+    } else {
+      final dir = await _cacheDirectory();
+      if (dir != null && await Directory(dir).exists()) {
+        await icons_api.clearRemoteIconCacheDir(cacheDir: dir);
+      }
     }
-    final dir = await _cacheDirectory();
-    if (dir != null && await Directory(dir).exists()) {
-      await icons_api.clearRemoteIconCacheDir(cacheDir: dir);
-    }
+    await Configuration.instance.clearRemoteIconCacheKey();
   }
 
   @visibleForTesting
   void openForTesting({
     required String cacheDir,
-    required Uint8List masterKey,
+    required Uint8List key,
     String? endpoint,
   }) {
     _cacheDir = cacheDir;
     _cache = icons_api.openRemoteIconCache(
       cacheDir: cacheDir,
-      masterKey: masterKey,
+      key: key,
       endpoint: endpoint,
     );
   }

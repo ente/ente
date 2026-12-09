@@ -25,10 +25,10 @@ pub fn extract_icon_host(raw: String) -> Option<String> {
 #[frb(sync)]
 pub fn open_remote_icon_cache(
     cache_dir: String,
-    master_key: Vec<u8>,
+    key: Vec<u8>,
     endpoint: Option<String>,
 ) -> Result<RemoteIconCache, String> {
-    let key = Key::try_from_slice(&master_key).map_err(|err| ente_core::error::chain(&err))?;
+    let key = Key::try_from_slice(&key).map_err(|err| ente_core::error::chain(&err))?;
     let mut config = IconCacheConfig::new(PathBuf::from(cache_dir), key);
     if let Some(endpoint) = endpoint {
         config.endpoint = endpoint;

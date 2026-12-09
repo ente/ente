@@ -351,8 +351,8 @@ async fn read_bounded_bytes(ok: ente_core::http::SuccessResponse) -> Result<Opti
     Ok(Some(bytes))
 }
 
-fn derive_subkey(master_key: &Key, subkey_id: u64) -> Result<Key> {
-    let subkey = kdf::derive_subkey(master_key, Key::BYTES, subkey_id, CACHE_KEY_CONTEXT)?;
+fn derive_subkey(key: &Key, subkey_id: u64) -> Result<Key> {
+    let subkey = kdf::derive_subkey(key, Key::BYTES, subkey_id, CACHE_KEY_CONTEXT)?;
     Ok(Key::try_from(subkey)?)
 }
 
@@ -411,7 +411,7 @@ pub enum IconFetchResult {
 pub struct IconCacheConfig {
     pub endpoint: String,
     pub cache_dir: PathBuf,
-    pub master_key: Key,
+    pub key: Key,
     pub max_memory_entries: usize,
     pub max_disk_entries: usize,
     pub disk_ttl: Duration,
@@ -419,11 +419,11 @@ pub struct IconCacheConfig {
 }
 
 impl IconCacheConfig {
-    pub fn new(cache_dir: PathBuf, master_key: Key) -> Self {
+    pub fn new(cache_dir: PathBuf, key: Key) -> Self {
         Self {
             endpoint: DEFAULT_ICON_ENDPOINT.to_owned(),
             cache_dir,
-            master_key,
+            key,
             max_memory_entries: DEFAULT_MAX_MEMORY_ENTRIES,
             max_disk_entries: DEFAULT_MAX_DISK_ENTRIES,
             disk_ttl: Duration::from_secs(DEFAULT_DISK_CACHE_TTL_SECS),
@@ -699,7 +699,7 @@ impl IconCache {
     pub fn with_http(http: Http, config: IconCacheConfig) -> Result<Self> {
         let disk = DiskCache::new(
             config.cache_dir,
-            &config.master_key,
+            &config.key,
             config.max_disk_entries,
             config.disk_ttl,
         )?;

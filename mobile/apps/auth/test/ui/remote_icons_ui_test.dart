@@ -17,6 +17,7 @@ import 'package:ente_events/event_bus.dart';
 import 'package:ente_logging/logging.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,6 +64,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     await PreferenceService.instance.init();
     SuperLogging.appVersion = '1.0.0+1';
     await SuperLogging.main(LogConfig());
@@ -89,7 +91,7 @@ void main() {
 
     RemoteIconService.instance.openForTesting(
       cacheDir: '${tempDir.path}/remote_icons',
-      masterKey: Uint8List.fromList(List<int>.generate(32, (i) => i + 1)),
+      key: Uint8List.fromList(List<int>.generate(32, (i) => i + 1)),
       endpoint: 'http://127.0.0.1:${server.port}',
     );
   });

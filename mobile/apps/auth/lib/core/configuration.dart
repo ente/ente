@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/services/user_service.dart';
 import 'package:ente_auth/services/authenticated_session.dart';
-import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/account_deletion.dart'
@@ -57,21 +56,21 @@ class Configuration extends BaseConfiguration
   static const offlineAuthSecretKey = "offline_auth_secret_key";
   static const hasOptedForOfflineModeKey = "has_opted_for_offline_mode";
   static const autoBackupPasswordKey = "autoBackupPassword";
+  static const remoteIconCacheKeyKey = "remote_icon_cache_key";
 
   late SharedPreferences _preferences;
   String? _authSecretKey;
   String? _offlineAuthKey;
-  late FlutterSecureStorage _secureStorage;
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
 
   @override
   Future<void> init(List<EnteBaseDatabase> dbs) async {
     await super.init(dbs);
     _preferences = await SharedPreferences.getInstance();
-    _secureStorage = const FlutterSecureStorage(
-      iOptions: IOSOptions(
-        accessibility: KeychainAccessibility.first_unlock_this_device,
-      ),
-    );
     sqfliteFfiInit();
     await _initOfflineAccount();
     await _initOnlineAccount();
@@ -168,10 +167,6 @@ class Configuration extends BaseConfiguration
   Future<void> setAuthSecretKey(String? authSecretKey) async {
     _authSecretKey = authSecretKey;
     await _secureStorage.write(key: authSecretKeyKey, value: authSecretKey);
-    if (authSecretKey != null &&
-        PreferenceService.instance.shouldFetchRemoteIcons()) {
-      await RemoteIconService.instance.open();
-    }
   }
 
   Uint8List? getAuthSecretKey() {
@@ -201,10 +196,21 @@ class Configuration extends BaseConfiguration
       );
     }
     await _preferences.setBool(hasOptedForOfflineModeKey, true);
-    if (PreferenceService.instance.shouldFetchRemoteIcons()) {
-      await RemoteIconService.instance.open();
-    }
   }
+
+  Future<Uint8List> getOrCreateRemoteIconCacheKey() async {
+    final stored = await _secureStorage.read(key: remoteIconCacheKeyKey);
+    if (stored != null) return CryptoUtil.base642bin(stored);
+    final key = CryptoUtil.generateKey();
+    await _secureStorage.write(
+      key: remoteIconCacheKeyKey,
+      value: CryptoUtil.bin2base64(key),
+    );
+    return key;
+  }
+
+  Future<void> clearRemoteIconCacheKey() =>
+      _secureStorage.delete(key: remoteIconCacheKeyKey);
 
   Future<String?> getBackupPassword() async {
     return _secureStorage.read(key: autoBackupPasswordKey);
