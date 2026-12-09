@@ -959,10 +959,9 @@ pub enum PlaceCommand {
     },
 }
 
-const PERSON_HELP: &str = "Refreshes people and file metadata first; --offline reads previously synced data.
+const PERSON_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Lists the people saved in Ente Photos with the most files first, including hidden and ignored people.
-Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and machine learning data synced to this device are removed.
+Requires machine learning to be on for your account in the Ente Photos app.
 A person's files are the photos and videos you assigned to them in Ente Photos, including files in hidden albums.
 People with none of their files in the selected albums are left out.
 With --json, returns an array. Fields: id, name (strings); hidden (boolean); fileCount (integer).
@@ -978,14 +977,12 @@ pub enum PersonCommand {
     List(ListArgs),
 }
 
-const DISCOVER_HELP: &str = "Refreshes machine learning data and file metadata first; --offline reads previously synced data.
+const DISCOVER_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Lists the Discover categories that have files, with the most files first, as the Discover section of the Ente Photos app groups them.
-Uses the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
+Uses the machine learning results the Ente apps saved for your files.
 Covers your own files, including files in hidden albums; files others share with you are not included.
 Some categories leave out videos, as in the app.
-Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and machine learning data synced to this device are removed.
-Files whose machine learning data could not be downloaded make the list incomplete; later runs try them again.
+Requires machine learning to be on for your account in the Ente Photos app.
 With --json, returns an array. Fields: name (string); fileCount (integer).
 
 Examples:
@@ -999,51 +996,47 @@ pub enum DiscoverCommand {
     List(ListArgs),
 }
 
-const SIMILAR_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
+const SIMILAR_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Groups photos that look alike, as Similar images in the Ente Photos app does.
-Uses the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
+Uses the machine learning results the Ente apps saved for your files.
 Covers your own photos, not videos, and leaves out any photo that is in a hidden album, as the app does.
 Near-identical copies are grouped first, whoever is in them. Then each remaining photo, newest first, is grouped with the photos
 within --threshold of it that show the same people. Each photo is compared with its 100 closest matches among the photos covered.
 A group's distance is the largest distance from the photo it was formed around, and its tier comes from that distance:
 close up to 0.001, similar up to 0.02, related above that.
 Files in a group are listed favorites first, then largest first.
-Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and machine learning data synced to this device are removed.
-Files whose machine learning data could not be downloaded make the list incomplete; later runs try them again.
+Requires machine learning to be on for your account in the Ente Photos app.
 With --json, returns an array of groups. Fields: tier (close, similar or related); distance (number); sizeBytes (integer); files (array).
-Each file has id, name, createdAt (strings); sizeBytes (integer, null when unknown); favorite (boolean).
+Each file has id, name, createdAt (strings); dateTime (string, null when not recorded); sizeBytes (integer, null when unknown); favorite (boolean).
 
 Examples:
   ente photos similar list
   ente photos similar list --threshold 0.02 --sort date";
 
-const MEMORIES_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
+const MEMORIES_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Lists today's memories, as the Ente Photos app picks them for the top of its home screen: On this day, people, trips, themes and earlier years.
 Covers your files and the files others share with you, leaving out hidden and archived files.
 The app remembers which memories it showed you and moves on; the CLI does not, so its picks change once a day instead.
 Runs on the same day pick the same memories unless your library changes.
-A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone; set TZ to use another zone.
-People and theme memories use the machine learning results the Ente apps saved for your own files; the CLI does not analyze files itself.
-When machine learning is off for your account, those memories are left out, and the people and machine learning data synced to this device are removed.
+A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone.
+People and theme memories use the machine learning results the Ente apps saved for your own files.
+When machine learning is off for your account, those memories are left out.
 Trips use the location data that `place list` downloads on first use to tell homes, countries and cities apart.
-Data that could not be read or downloaded makes the list incomplete; later runs try again.
 With --json, returns an array of memories. Fields: title, type (strings); files (array).
 type is onThisDay, people, trip, theme, time or yearsAgo.
-Each file has id, name, createdAt (strings).
+Each file has id, name, createdAt (strings); dateTime (string, null when not recorded).
 
 Examples:
   ente photos memories
   ente photos memories --json";
 
-const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
+const REWIND_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Reports the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your own files.
 A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone.
 A chapter appears only when the year has enough photos for it, as in the app. Picks leave out hidden and archived files.
-Color, the people chapters and some badges use the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
-When machine learning is off for your account, those chapters are left out, and the people and machine learning data synced to this device are removed.
+Color, the people chapters and some badges use the machine learning results the Ente apps saved for your files.
+When machine learning is off for your account, those chapters are left out.
 Places and tour use the location data that `place list` downloads on first use.
-Data that could not be read or downloaded makes the report incomplete; later runs try again.
 With --json, returns an object. Fields: year (integer); mlCoveragePercent (integer, null without machine learning data); chapters (object).
 mlCoveragePercent is the percentage of the year's photos and videos that have both face and CLIP results.
 Each chapter is null when it does not appear. IDs, names and dates (YYYY-MM-DD) are strings; counts and percents are integers; fileIds lists picks, best first.
@@ -1116,13 +1109,11 @@ pub enum SimilarSort {
     Count,
 }
 
-const ML_EXPORT_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
+const ML_EXPORT_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Writes the machine learning results the Ente apps saved for your files to stdout as JSON Lines, one line per file, ordered by file ID.
-The CLI does not analyze files itself. Covers your own files, including files in hidden albums; files others share with you are not included.
+Covers your own files, including files in hidden albums; files others share with you are not included.
 A file has a line when it has face or CLIP results or people assigned to it.
-Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and machine learning data synced to this device are removed.
-Files whose machine learning data could not be read or downloaded make the export incomplete; later runs try them again.
+Requires machine learning to be on for your account in the Ente Photos app.
 Each line has fileId (string); people (array); faces (array, null when the file has no usable face results).
 A person has id, name (strings); hidden (boolean), as in `person list`. people lists the named people assigned to the file.
 A face has faceId (string); person (null without a named person); box (x, y, width, height); landmarks (array of x, y); score, blur (numbers).

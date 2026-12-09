@@ -205,6 +205,7 @@ fn similar_list_groups_photos_against_museum() -> TestResult {
                 "id": favorite_copy.to_string(),
                 "name": "Favorite copy.jpg",
                 "createdAt": "2023-11-15T03:13:20.000000Z",
+                "dateTime": null,
                 "sizeBytes": listed[1]["files"][0]["sizeBytes"],
                 "favorite": true,
             })
