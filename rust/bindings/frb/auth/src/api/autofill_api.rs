@@ -21,25 +21,25 @@ pub fn build_autofill_bundle(
     time_offset_ms: i64,
     logged_in: bool,
 ) -> Result<AutoFillBundle, String> {
-    let (snapshot, _) = ente_auth::code::snapshot(
+    let bundle = autofill::build_bundle(
         codes
             .iter()
             .map(|code| (code.id.clone(), code.record.as_str())),
-    );
-    let identities = autofill::quicktype_identities(&snapshot)
-        .into_iter()
-        .map(|identity| AutoFillIdentity {
-            id: identity.id,
-            domain: identity.domain,
-            label: identity.label,
-        })
-        .collect();
-    let payload = autofill::Payload::new(snapshot, time_offset_ms, logged_in)
-        .encode()
-        .map_err(|error| error.to_string())?;
+        time_offset_ms,
+        logged_in,
+    )
+    .map_err(|error| error.to_string())?;
     Ok(AutoFillBundle {
-        payload,
-        identities,
+        payload: bundle.payload,
+        identities: bundle
+            .identities
+            .into_iter()
+            .map(|identity| AutoFillIdentity {
+                id: identity.id,
+                domain: identity.domain,
+                label: identity.label,
+            })
+            .collect(),
     })
 }
 

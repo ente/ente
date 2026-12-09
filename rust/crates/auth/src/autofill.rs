@@ -56,6 +56,27 @@ pub struct DomainIdentity {
     pub label: String,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct Bundle {
+    pub payload: Vec<u8>,
+    pub identities: Vec<DomainIdentity>,
+}
+
+#[cfg(feature = "vault")]
+pub fn build_bundle<'a>(
+    codes: impl IntoIterator<Item = (String, &'a str)>,
+    time_offset_ms: i64,
+    logged_in: bool,
+) -> Result<Bundle> {
+    let (snapshot, _) = crate::code::snapshot(codes);
+    let identities = quicktype_identities(&snapshot);
+    let payload = Payload::new(snapshot, time_offset_ms, logged_in).encode()?;
+    Ok(Bundle {
+        payload,
+        identities,
+    })
+}
+
 pub fn quicktype_identities(snapshot: &Snapshot) -> Vec<DomainIdentity> {
     snapshot
         .entries
@@ -282,5 +303,39 @@ mod tests {
             others.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
             ["2"]
         );
+    }
+
+    #[cfg(feature = "vault")]
+    #[test]
+    fn builds_bundle_from_records_and_offset() {
+        let codes = [
+            (
+                "1".to_owned(),
+                r#""otpauth://totp/github.com:alice?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=github.com""#,
+            ),
+            (
+                "2".to_owned(),
+                r#""otpauth://steam/bob?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ""#,
+            ),
+            (
+                "3".to_owned(),
+                r#""otpauth://hotp/c?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&counter=1""#,
+            ),
+        ];
+        let bundle = build_bundle(codes, 30_000, true).unwrap();
+        assert_eq!(
+            bundle.identities,
+            vec![DomainIdentity {
+                id: "1".into(),
+                domain: "github.com".into(),
+                label: "alice".into(),
+            }]
+        );
+        let payload = Payload::decode(&bundle.payload).unwrap();
+        assert!(payload.logged_in);
+        assert_eq!(payload.time_offset_ms, 30_000);
+        assert_eq!(payload.snapshot.entries.len(), 2);
+        assert_eq!(payload.code("1", 29_000).as_deref(), Some("287082"));
+        assert_eq!(payload.code("2", 29_000).as_deref(), Some("PV9M4"));
     }
 }
