@@ -26,7 +26,6 @@ const tileSize = 148;
 const gap = 10;
 const padding = 24;
 
-// A virtualized selection grid without the gallery's interactions.
 export const PhotoSelectionGrid = ({
     width,
     height,
