@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use ente_vecdb::VecDb;
 
 use super::fill::decode_centroid;
+use super::index::FACE_INDEX_MINIMUM_SCORE;
 use super::{Error, FillState, Index, IndexResult, MlStore, Result, state};
 use crate::ml_data::MlData;
 use crate::ml_db::{
@@ -54,11 +55,64 @@ impl MlStore {
         let clips: Vec<ClipEmbedding> = data.iter().filter_map(|file| file.clip.clone()).collect();
         let _mutations = self.lock_mutations();
         if !with_faces.is_empty() {
-            let result = self.db.replace_faces_for_files(&with_faces, &faces);
+            let result = self.replace_faces(&with_faces, &faces);
             self.bump_cluster_mutation_epoch();
             result?;
         }
         self.write_clip(&clips)
+    }
+
+    fn replace_faces(&self, file_ids: &[i64], faces: &[FaceRow]) -> Result<()> {
+        let write_rows = || self.db.replace_faces_for_files(file_ids, faces);
+        if self.index_is_stale(Index::Face)? {
+            return write_rows().map_err(Into::into);
+        }
+        let replaced = self.db.get_face_ids_for_file_ids(file_ids)?;
+        self.upsert_faces(&face_batch(faces, replaced), write_rows)
+    }
+
+    fn upsert_faces(
+        &self,
+        batch: &IndexBatch,
+        write_rows: impl FnOnce() -> ml_db::Result<()>,
+    ) -> Result<()> {
+        let outcome = tolerate_face_index_failure(self.upsert(Index::Face, batch, write_rows));
+        if outcome.is_err() {
+            self.invalidate(Index::Face)?;
+        }
+        outcome
+    }
+
+    fn delete_faces(
+        &self,
+        file_ids: &[i64],
+        delete_rows: impl FnOnce() -> ml_db::Result<()>,
+    ) -> Result<()> {
+        if self.index_is_stale(Index::Face)? {
+            return delete_rows().map_err(Into::into);
+        }
+        let stored = self.db.get_face_ids_for_file_ids(file_ids)?;
+        delete_rows()?;
+        let removed = self.remove_deleted_face_vectors(file_ids, stored);
+        if removed.is_err() {
+            self.invalidate(Index::Face)?;
+        }
+        removed
+    }
+
+    fn remove_deleted_face_vectors(&self, file_ids: &[i64], stored: Vec<String>) -> Result<()> {
+        let kept: HashSet<String> = self
+            .db
+            .get_face_ids_for_file_ids(file_ids)?
+            .into_iter()
+            .collect();
+        let deleted: Vec<String> = stored
+            .into_iter()
+            .filter(|face_id| !kept.contains(face_id))
+            .collect();
+        tolerate_face_index_failure(
+            self.index_write(Index::Face, |vecdb| vecdb.bulk_remove(&deleted)),
+        )
     }
 
     pub(super) fn mutate_clusters<T>(&self, write: impl FnOnce() -> Result<T>) -> Result<T> {
@@ -190,8 +244,9 @@ impl MlStore {
             return Ok(());
         }
         self.mutate_clusters(|| {
-            self.db.bulk_insert_faces(faces)?;
-            Ok(())
+            self.upsert_faces(&face_batch(faces, Vec::new()), || {
+                self.db.bulk_insert_faces(faces)
+            })
         })
     }
 
@@ -240,8 +295,9 @@ impl MlStore {
         if file_ids.is_empty() {
             return Ok(());
         }
-        self.db.delete_unclustered_face_index_for_files(file_ids)?;
-        Ok(())
+        self.delete_faces(file_ids, || {
+            self.db.delete_unclustered_face_index_for_files(file_ids)
+        })
     }
 
     pub fn update_face_id_to_cluster_id(
@@ -339,8 +395,7 @@ impl MlStore {
             return Ok(());
         }
         self.mutate_clusters(|| {
-            self.db.delete_face_index_for_files(file_ids)?;
-            Ok(())
+            self.delete_faces(file_ids, || self.db.delete_face_index_for_files(file_ids))
         })
     }
 
@@ -377,18 +432,26 @@ impl MlStore {
 
     pub fn drop_clusters_and_person_table(&self, faces: bool) -> Result<()> {
         self.mutate_clusters(|| {
+            if faces {
+                state::mark_stale(&self.db, Index::Face)?;
+            }
             self.db.reset_cluster_tables(faces)?;
-            self.reset_index(Index::ClusterCentroid)
+            let centroid_reset = self.reset_index(Index::ClusterCentroid);
+            if faces {
+                tolerate_face_index_failure(self.reset_index(Index::Face))?;
+            }
+            centroid_reset
         })
     }
 
     pub fn clear_all(&self) -> Result<()> {
         self.mutate_clusters(|| {
             self.db.clear_all_tables()?;
+            let mut outcome = Ok(());
             for slot in &self.indexes {
-                slot.purge()?;
+                outcome = outcome.and(slot.purge());
             }
-            Ok(())
+            outcome
         })
     }
 
@@ -425,12 +488,17 @@ impl MlStore {
     ) -> Result<()> {
         let outcome = self.with_index(index, operation);
         if let Err(Error::Index(_)) = &outcome {
-            state::mark_stale(&self.db, index)?;
-            if let Err(error) = self.indexes[index.position()].purge() {
-                log::warn!("could not purge the stale {} index: {error}", index.name());
-            }
+            self.invalidate(index)?;
         }
         outcome.map(drop)
+    }
+
+    fn invalidate(&self, index: Index) -> Result<()> {
+        state::mark_stale(&self.db, index)?;
+        if let Err(error) = self.indexes[index.position()].purge() {
+            log::warn!("could not purge the stale {} index: {error}", index.name());
+        }
+        Ok(())
     }
 
     fn reset_index(&self, index: Index) -> Result<()> {
@@ -477,6 +545,41 @@ fn clip_batch(embeddings: &[ClipEmbedding]) -> IndexBatch {
             (key, accepted)
         })
         .collect()
+}
+
+fn face_batch(faces: &[FaceRow], replaced: Vec<String>) -> IndexBatch {
+    let last_positions: HashMap<&str, usize> = faces
+        .iter()
+        .enumerate()
+        .map(|(position, face)| (face.face_id.as_str(), position))
+        .collect();
+    faces
+        .iter()
+        .enumerate()
+        .filter(|(position, face)| last_positions[face.face_id.as_str()] == *position)
+        .map(|(_, face)| (face.face_id.clone(), face_vector(face)))
+        .chain(replaced.into_iter().map(|face_id| (face_id, None)))
+        .collect()
+}
+
+fn tolerate_face_index_failure(outcome: Result<()>) -> Result<()> {
+    match outcome {
+        Err(Error::Index(error)) => {
+            log::warn!("face index write failed, it stays stale until refilled: {error}");
+            Ok(())
+        }
+        outcome => outcome,
+    }
+}
+
+fn face_vector(face: &FaceRow) -> Option<Vec<f32>> {
+    if face.score < FACE_INDEX_MINIMUM_SCORE {
+        return None;
+    }
+    let vector: Vec<f32> = face.embedding.iter().map(|value| *value as f32).collect();
+    Index::Face
+        .accepts(&face.face_id, &vector)
+        .then_some(vector)
 }
 
 fn centroid_batch(summary: &HashMap<String, ClusterSummary>) -> IndexBatch {
@@ -1053,8 +1156,10 @@ mod tests {
         store
             .cluster_summary_update(&HashMap::from([centroid("c1", 1)]))
             .unwrap();
+        store.bulk_insert_faces(&[face(1, 0.0)]).unwrap();
         store.fill_clip_index(false).unwrap();
         store.fill_cluster_centroid_index(false).unwrap();
+        store.fill_face_index(false).unwrap();
         store
             .db()
             .put_face_id_cached_for_person_or_cluster("p1", "1_0")
@@ -1230,6 +1335,291 @@ mod tests {
         );
         assert!(store.contains(Index::Clip, "65").unwrap());
         assert!(!store.contains(Index::Clip, "66").unwrap());
+    }
+
+    #[test]
+    fn face_writes_keep_a_filled_face_index_in_sync() {
+        let (_directory, store) = open();
+        store.fill_face_index(false).unwrap();
+        let indexed = |face_id: &str| store.contains(Index::Face, face_id).unwrap();
+
+        store
+            .put_ml_data(&[MlData {
+                file_id: 1,
+                faces: Some(vec![named(1, "a"), named(1, "b")]),
+                clip: None,
+            }])
+            .unwrap();
+        assert!(indexed("1_a") && indexed("1_b"));
+
+        store
+            .put_ml_data(&[MlData {
+                file_id: 1,
+                faces: Some(vec![
+                    named(1, "c"),
+                    FaceRow {
+                        score: 0.49,
+                        ..named(1, "b")
+                    },
+                ]),
+                clip: None,
+            }])
+            .unwrap();
+        assert!(!indexed("1_a") && !indexed("1_b") && indexed("1_c"));
+
+        store
+            .bulk_insert_faces(&[
+                named(2, "a"),
+                FaceRow {
+                    score: 0.5,
+                    ..named(2, "b")
+                },
+            ])
+            .unwrap();
+        assert!(indexed("2_a") && indexed("2_b"));
+        store
+            .bulk_insert_faces(&[FaceRow {
+                score: 0.49,
+                ..named(2, "a")
+            }])
+            .unwrap();
+        assert!(!indexed("2_a"));
+        assert_eq!(live_count(&store, Index::Face), 2);
+
+        store.delete_face_index_for_files(&[1]).unwrap();
+        assert!(!indexed("1_c"));
+        assert_eq!(live_count(&store, Index::Face), 1);
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Filled);
+    }
+
+    #[test]
+    fn deleting_unclustered_faces_keeps_clustered_face_vectors() {
+        let (_directory, store) = open();
+        store.fill_face_index(false).unwrap();
+        store
+            .bulk_insert_faces(&[named(1, "a"), named(1, "b"), named(2, "a")])
+            .unwrap();
+        store
+            .update_face_id_to_cluster_id(&HashMap::from([("1_a".to_owned(), "c1".to_owned())]))
+            .unwrap();
+
+        let epoch = store.current_cluster_mutation_epoch();
+        store
+            .delete_unclustered_faces_if_epoch_matches(epoch, &[1])
+            .unwrap();
+        assert!(store.contains(Index::Face, "1_a").unwrap());
+        assert!(!store.contains(Index::Face, "1_b").unwrap());
+        assert!(store.contains(Index::Face, "2_a").unwrap());
+        assert_eq!(live_count(&store, Index::Face), 2);
+    }
+
+    #[test]
+    fn face_writes_leave_a_stale_face_index_unopened() {
+        let (directory, store) = open();
+        store
+            .put_ml_data(&[MlData {
+                file_id: 1,
+                faces: Some(vec![named(1, "a")]),
+                clip: None,
+            }])
+            .unwrap();
+        store
+            .bulk_insert_faces(&[named(2, "a"), named(3, "a")])
+            .unwrap();
+        store.delete_face_index_for_files(&[3]).unwrap();
+        let epoch = store.current_cluster_mutation_epoch();
+        store
+            .delete_unclustered_faces_if_epoch_matches(epoch, &[2])
+            .unwrap();
+        assert!(!index_path(&directory, Index::Face).exists());
+
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Stale);
+        assert_eq!(face_ids(&store, 1), ["1_a"]);
+        assert_eq!(store.fill_face_index(false).unwrap().indexed, 1);
+        assert!(store.contains(Index::Face, "1_a").unwrap());
+    }
+
+    #[test]
+    fn dropping_faces_leaves_a_filled_empty_face_index() {
+        let (_directory, store) = open();
+        store.fill_face_index(false).unwrap();
+        store.bulk_insert_faces(&[face(1, 0.0)]).unwrap();
+
+        store.drop_clusters_and_person_table(false).unwrap();
+        assert!(store.contains(Index::Face, "1_0").unwrap());
+
+        store.drop_clusters_and_person_table(true).unwrap();
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Filled);
+        assert_eq!(live_count(&store, Index::Face), 0);
+        store.bulk_insert_faces(&[face(2, 0.0)]).unwrap();
+        assert!(store.contains(Index::Face, "2_0").unwrap());
+    }
+
+    #[test]
+    fn repeated_face_ids_are_indexed_by_their_last_row() {
+        let (_directory, store) = open();
+        store.fill_face_index(false).unwrap();
+        let below_threshold = |face: FaceRow| FaceRow {
+            score: 0.49,
+            ..face
+        };
+
+        store
+            .bulk_insert_faces(&[named(1, "a"), below_threshold(named(1, "a"))])
+            .unwrap();
+        store
+            .bulk_insert_faces(&[below_threshold(named(2, "a")), named(2, "a")])
+            .unwrap();
+        assert!(!store.contains(Index::Face, "1_a").unwrap());
+        assert!(store.contains(Index::Face, "2_a").unwrap());
+
+        assert_eq!(store.fill_face_index(true).unwrap().indexed, 1);
+        assert!(!store.contains(Index::Face, "1_a").unwrap());
+        assert!(store.contains(Index::Face, "2_a").unwrap());
+    }
+
+    #[test]
+    fn rejected_face_rows_leave_the_face_index_stale() {
+        let (directory, store) = open();
+        store.fill_face_index(false).unwrap();
+        Connection::open(directory.path().join(DB_FILE))
+            .unwrap()
+            .execute_batch(
+                "CREATE TRIGGER deny_face_insert BEFORE INSERT ON faces
+                 BEGIN SELECT RAISE(FAIL, 'insert denied'); END;",
+            )
+            .unwrap();
+
+        assert!(matches!(
+            store.bulk_insert_faces(&[named(1, "a")]),
+            Err(Error::Database(_))
+        ));
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Stale);
+        assert_eq!(store.fill_face_index(false).unwrap().indexed, 0);
+        assert!(!store.contains(Index::Face, "1_a").unwrap());
+    }
+
+    #[cfg(unix)]
+    fn degrade_through_a_failed_compaction(
+        directory: &tempfile::TempDir,
+        index: Index,
+        remove_most: impl FnOnce(),
+    ) {
+        let log = index_path(directory, index);
+        std::fs::remove_file(&log).unwrap();
+        std::fs::create_dir(&log).unwrap();
+        remove_most();
+        std::fs::remove_dir(&log).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn degrade_face_index(directory: &tempfile::TempDir, store: &MlStore) {
+        store.fill_face_index(false).unwrap();
+        let faces: Vec<FaceRow> = (0..70).map(|file_id| face(file_id, 0.0)).collect();
+        store.bulk_insert_faces(&faces).unwrap();
+        degrade_through_a_failed_compaction(directory, Index::Face, || {
+            store
+                .delete_face_index_for_files(&(0..65).collect::<Vec<_>>())
+                .unwrap();
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn face_index_failures_keep_face_and_clip_writes() {
+        let (directory, store) = open();
+        store.fill_clip_index(false).unwrap();
+        degrade_face_index(&directory, &store);
+
+        store
+            .put_ml_data(&[MlData {
+                file_id: 100,
+                faces: Some(vec![named(100, "a")]),
+                clip: Some(clip(100)),
+            }])
+            .unwrap();
+        assert_eq!(face_ids(&store, 100), ["100_a"]);
+        assert!(store.contains(Index::Clip, "100").unwrap());
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Stale);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn face_index_failures_keep_face_deletions() {
+        let (directory, store) = open();
+        degrade_face_index(&directory, &store);
+
+        store.delete_face_index_for_files(&[66]).unwrap();
+        assert!(face_ids(&store, 66).is_empty());
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Stale);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_centroid_reset_still_resets_the_face_index() {
+        let (directory, store) = open();
+        store.fill_cluster_centroid_index(false).unwrap();
+        store.fill_face_index(false).unwrap();
+        store.bulk_insert_faces(&[face(1, 0.0)]).unwrap();
+        let centroids: HashMap<String, ClusterSummary> = (0..70)
+            .map(|hot| centroid(&format!("c{hot}"), hot))
+            .collect();
+        store.cluster_summary_update(&centroids).unwrap();
+        degrade_through_a_failed_compaction(&directory, Index::ClusterCentroid, || {
+            let malformed: HashMap<String, ClusterSummary> = (0..65)
+                .map(|hot| {
+                    let summary = ClusterSummary {
+                        avg: encode_evector(&[1.0, 2.0]),
+                        count: 1,
+                    };
+                    (format!("c{hot}"), summary)
+                })
+                .collect();
+            store.cluster_summary_update(&malformed).unwrap();
+        });
+
+        assert!(matches!(
+            store.drop_clusters_and_person_table(true),
+            Err(Error::Index(_))
+        ));
+        assert_eq!(
+            store.fill_state(Index::ClusterCentroid).unwrap(),
+            FillState::Stale
+        );
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Filled);
+        assert_eq!(live_count(&store, Index::Face), 0);
+    }
+
+    #[test]
+    fn a_failed_read_after_a_face_deletion_leaves_the_face_index_stale() {
+        let (directory, store) = open();
+        store.fill_face_index(false).unwrap();
+        store.bulk_insert_faces(&[face(1, 0.0)]).unwrap();
+        let path = directory.path().join(DB_FILE);
+
+        let deleted = store.delete_faces(&[1], || {
+            Connection::open(&path)
+                .unwrap()
+                .execute_batch("DELETE FROM faces; ALTER TABLE faces RENAME TO renamed_faces;")
+                .unwrap();
+            Ok(())
+        });
+        assert!(matches!(deleted, Err(Error::Database(_))));
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Stale);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clear_all_purges_the_face_index_when_an_earlier_purge_fails() {
+        let (directory, store) = open();
+        store.fill_face_index(false).unwrap();
+        store.bulk_insert_faces(&[face(1, 0.0)]).unwrap();
+        let clip_index = index_path(&directory, Index::Clip);
+        std::fs::create_dir(&clip_index).unwrap();
+        std::fs::write(clip_index.join("blocker"), b"").unwrap();
+
+        assert!(store.clear_all().is_err());
+        assert!(!index_path(&directory, Index::Face).exists());
     }
 
     #[test]

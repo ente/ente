@@ -27,6 +27,7 @@ class RustMLDataDB implements IMLDataDB<int> {
   static const _clipFillBlocker = "clip_vector_db_migration_in_progress";
   static const _clusterCentroidFillBlocker =
       "cluster_centroid_vector_db_migration_in_progress";
+  static const _faceFillBlocker = "face_vector_db_migration_in_progress";
 
   final String _databaseName;
 
@@ -103,6 +104,16 @@ class RustMLDataDB implements IMLDataDB<int> {
         operation: MlOperation.clusterCentroidVectorMigration,
         blocker: _clusterCentroidFillBlocker,
         fill: (db) => db.fillClusterCentroidIndex(force: force),
+      );
+
+  @override
+  Future<void> checkMigrateFillFaceVectorDB({bool force = false}) =>
+      _checkMigrateFillIndex(
+        rust.Index.face,
+        force: force,
+        operation: MlOperation.faceVectorMigration,
+        blocker: _faceFillBlocker,
+        fill: (db) => db.fillFaceIndex(force: force),
       );
 
   Future<void> _checkMigrateFillIndex(
