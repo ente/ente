@@ -14,6 +14,7 @@ pub(super) struct Photo {
     pub(super) collection_id: Option<i64>,
     pub(super) location: Option<Coordinate>,
     pub(super) shared: bool,
+    pub(super) is_video: bool,
 }
 
 pub(super) fn prepare(files: &[MemoryFile]) -> Vec<Photo> {
@@ -42,6 +43,7 @@ impl Photo {
                 .location
                 .filter(|location| location.latitude != 0.0 || location.longitude != 0.0),
             shared: file.shared,
+            is_video: file.is_video,
         }
     }
 }

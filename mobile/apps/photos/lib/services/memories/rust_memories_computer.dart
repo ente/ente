@@ -7,6 +7,7 @@ import "package:photos/core/configuration.dart";
 import "package:photos/db/ml/rust_db.dart";
 import "package:photos/models/base_location.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/file/file_type.dart";
 import "package:photos/models/location/location.dart";
 import "package:photos/models/memories/clip_memory.dart";
 import "package:photos/models/memories/filler_memory.dart";
@@ -270,6 +271,7 @@ class RustMemoriesComputer implements MemoriesComputer {
           currentUserID != null &&
           file.ownerID != null &&
           file.ownerID != currentUserID,
+      isVideo: file.fileType == FileType.video,
     );
   }
 
