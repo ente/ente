@@ -4,6 +4,7 @@ import { accentGreen } from "@/theme/buttons";
 import { pageMenuColors, popupShadow, toolbarColors } from "@/theme/colors";
 import { Box, IconButton, Tooltip } from "@mui/material";
 import { useState } from "react";
+import { PAGE_GAP } from "./editorLayout";
 import {
     DeleteIcon,
     PanIcon,
@@ -29,12 +30,13 @@ export default function PhotoToolbar({
     const [panning, setPanning] = useState(false);
     const buttonSize = Math.max(32, Math.min(38, pageWidth * 0.08));
     const toolbarWidth = buttonSize * 5 + 34;
-    const slotLeft = (slot.x / 100) * pageWidth;
-    const center = ((slot.x + slot.width / 2) / 100) * pageWidth;
+    const canvasWidth = slot.spread ? pageWidth * 2 + PAGE_GAP : pageWidth;
+    const slotLeft = (slot.x / 100) * canvasWidth;
+    const center = ((slot.x + slot.width / 2) / 100) * canvasWidth;
     const toolbarLeft =
         Math.max(
             toolbarWidth / 2 + 4,
-            Math.min(pageWidth - toolbarWidth / 2 - 4, center),
+            Math.min(canvasWidth - toolbarWidth / 2 - 4, center),
         ) - slotLeft;
     const buttonSx = {
         width: buttonSize,
@@ -53,7 +55,7 @@ export default function PhotoToolbar({
                 position: "absolute",
                 left: slotLeft,
                 top: (slot.y / 100) * pageHeight,
-                width: (slot.width / 100) * pageWidth,
+                width: (slot.width / 100) * canvasWidth,
                 height: (slot.height / 100) * pageHeight,
                 zIndex: 5,
                 pointerEvents: "none",

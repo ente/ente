@@ -7,7 +7,7 @@ export function getPhotoDrawLayout(
     pageWidth: number,
     pageHeight: number,
 ) {
-    const slotWidth = (slot.width / 100) * pageWidth;
+    const slotWidth = (slot.width / 100) * pageWidth * (slot.spread ? 2 : 1);
     const slotHeight = (slot.height / 100) * pageHeight;
     const rotation = slot.rotation ?? 0;
     const sideways = rotation % 180 !== 0;
@@ -24,7 +24,11 @@ export function getPhotoDrawLayout(
     const slackY = slotHeight - boundsHeight;
 
     return {
-        x: (slot.x / 100) * pageWidth + slackX * slot.cropX + boundsWidth / 2,
+        x:
+            (slot.x / 100) * pageWidth +
+            slackX * slot.cropX +
+            boundsWidth / 2 -
+            (slot.spread?.side === "right" ? pageWidth : 0),
         y: (slot.y / 100) * pageHeight + slackY * slot.cropY + boundsHeight / 2,
         width,
         height,

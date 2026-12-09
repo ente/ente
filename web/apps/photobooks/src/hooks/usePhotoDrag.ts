@@ -234,6 +234,10 @@ export function usePhotoDrag(
             if (!page || page === pages.at(-1)) return;
             const isFrontCover = page === pages[0];
             const slot = page.slots[0];
+            if (slot?.spread) {
+                placePhoto(source, pageId, slot.id);
+                return;
+            }
             if (
                 !isFrontCover &&
                 (source.kind === "gallery" || source.pageId !== pageId) &&

@@ -1,3 +1,4 @@
+import { fullSpreadRange, needsSpreadBlank } from "@/lib/fullSpread";
 import { canInsertPage, MAX_PRINT_PAGES } from "@/lib/printProducts";
 import type { BookPage } from "@/lib/types";
 import { accentGreen, accentGreenHover } from "@/theme/buttons";
@@ -98,25 +99,37 @@ export default function AddPageDialog({
             pages.findIndex((page) => page.id === pageId),
         ),
     );
-    const targetPage = pages.at(pageIndex);
+    const range = fullSpreadRange(pages, pageIndex);
+    const targetPage = pages.at(range.start);
+    const insertionIndex = position === "before" ? range.start : range.end + 1;
+    const insertCount =
+        count + Number(needsSpreadBlank(pages, insertionIndex, count));
     const remainingPages = Math.max(0, MAX_PRINT_PAGES - pages.length);
     const canInsert =
-        !disabled && canInsertPage(pages.length, count) && !!targetPage;
+        !disabled && canInsertPage(pages.length, insertCount) && !!targetPage;
     const countOptions = Array.from({ length: remainingPages }, (_, i) => ({
         value: i + 1,
         label: `${i + 1} ${i === 0 ? "page" : "pages"}`,
     }));
     const pageOptions = pages
-        .slice(firstAllowedIndex, lastAllowedIndex + 1)
         .map((page, i) => ({
             value: page.id,
             label:
-                i + firstAllowedIndex === 0
+                i === 0
                     ? "Front cover"
-                    : i + firstAllowedIndex === lastIndex
+                    : i === lastIndex
                       ? "Back cover"
-                      : `Page ${i + firstAllowedIndex}`,
-        }));
+                      : page.slots[0]?.spread
+                        ? `Pages ${i}–${i + 1}`
+                        : `Page ${i}`,
+            index: i,
+        }))
+        .filter(
+            ({ index }) =>
+                index >= firstAllowedIndex &&
+                index <= lastAllowedIndex &&
+                pages[index]?.slots[0]?.spread?.side !== "right",
+        );
 
     return (
         <Dialog

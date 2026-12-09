@@ -347,7 +347,11 @@ export function initializeLandingAnimations(root, bookScenes) {
         var pl = book.querySelector(".pg3.l"),
             pr = book.querySelector(".pg3.r"),
             leaf = book.querySelector(".leaf3");
-        if (mobileHero) {
+        if (
+            mobileHero &&
+            (selector === ".mobile-hero-book" ||
+                matchMedia("(prefers-reduced-motion: reduce)").matches)
+        ) {
             pl.innerHTML = page(spreads[0][0]);
             pr.innerHTML = page(spreads[0][1]);
             leaf.remove();
@@ -432,12 +436,14 @@ export function initializeLandingAnimations(root, bookScenes) {
                 return;
             busy = true;
             snap();
-            bendTurn(strips, 0, -180, D, EASE, "").then(function () {
-                if (!active) return;
-                i = (i + 1) % n;
-                set();
-                busy = false;
-            });
+            bendTurn(strips, 0, -180, D, EASE, "", BEND, mobileHero).then(
+                function () {
+                    if (!active) return;
+                    i = (i + 1) % n;
+                    set();
+                    busy = false;
+                },
+            );
         }
         setInterval(flip, 2800 * bookTimingScale);
     });
@@ -1153,16 +1159,16 @@ export function initializeLandingAnimations(root, bookScenes) {
         check();
     })();
     (function () {
-        if (
-            mobileHero ||
-            matchMedia("(prefers-reduced-motion: reduce)").matches
-        )
-            return;
-        const stage = root.querySelector(".opener .bookstage");
-        const book = stage.querySelector(".book");
-        const left = book.querySelector(".pg.l");
-        const right = book.querySelector(".pg.r");
-        const prints = Array.from(stage.querySelectorAll(".print"));
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const stage = root.querySelector(
+            mobileHero ? ".mobile-hero-book" : ".opener .bookstage",
+        );
+        const book = stage.querySelector(mobileHero ? ".book3" : ".book");
+        const left = book.querySelector(mobileHero ? ".pg3.l" : ".pg.l");
+        const right = book.querySelector(mobileHero ? ".pg3.r" : ".pg.r");
+        const prints = Array.from(
+            root.querySelectorAll(".opener .bookstage .print"),
+        );
         const original = [0, 1].map((side) =>
             prints
                 .filter(
@@ -1180,6 +1186,11 @@ export function initializeLandingAnimations(root, bookScenes) {
                 )
                 .join(""),
         );
+        if (mobileHero) {
+            book.classList.add("flipbook");
+            left.innerHTML = original[0];
+            right.innerHTML = original[1];
+        }
         function page(layout, photos) {
             return getVariantPreview(layout)
                 .map(({ x, y, width, height }, i) =>
@@ -1341,7 +1352,7 @@ export function initializeLandingAnimations(root, bookScenes) {
             schedule(index === 0 ? 1800 : 1400);
         }
         function check() {
-            const next = stage.classList.contains("full");
+            const next = mobileHero || stage.classList.contains("full");
             if (next === full) return;
             full = next;
             if (full) {

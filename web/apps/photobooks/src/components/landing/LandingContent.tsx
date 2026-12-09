@@ -11,6 +11,24 @@ import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import LandingImportControls from "./LandingImportControls";
 import { bookScenes } from "./bookScenes";
 
+const galleryRows = [
+    [
+        "group-cover",
+        "beach-map",
+        "page-detail",
+        "family-spread",
+        "printed-spine",
+        "travel-spread",
+    ],
+    [
+        "friends-spread",
+        "held-cover",
+        "coastal-spread",
+        "page-edges",
+        "layflat-detail",
+    ],
+];
+
 const layoutDemoPhotos = [2, 3, 4, 5];
 const mobileLayouts = getVariantsForCount(layoutDemoPhotos.length)
     .slice(0, 4)
@@ -117,7 +135,19 @@ export default function LandingContent() {
                                 <span className="w">in</span>{" "}
                                 <span className="w">a</span>
                                 <br className="mobile-break" />{" "}
-                                <span className="w bookw">photobook</span>
+                                <span className="w bookw green-bg">
+                                    book
+                                    <svg
+                                        viewBox="0 0 160 20"
+                                        preserveAspectRatio="none"
+                                        aria-hidden="true"
+                                    >
+                                        <path
+                                            pathLength="1"
+                                            d="M4 14 C 40 6, 96 3, 156 9"
+                                        />
+                                    </svg>
+                                </span>
                             </span>
                         </h1>
                         <div className="start">
@@ -146,6 +176,143 @@ export default function LandingContent() {
                     </div>
                 </div>
             </div>
+
+            <section
+                className="looks"
+                id="looks"
+                aria-labelledby="looks-heading"
+            >
+                <div className="wrap">
+                    <h2 id="looks-heading">How it looks</h2>
+                </div>
+                <div className="looks-gallery" aria-hidden="true">
+                    {galleryRows.map((photos, row) => (
+                        <div className="looks-row" key={row}>
+                            <div className="looks-track">
+                                {[0, 1].map((copy) => (
+                                    <div className="looks-group" key={copy}>
+                                        {photos.map((photo, card) => (
+                                            <div
+                                                className="looks-photo"
+                                                key={card}
+                                            >
+                                                <img
+                                                    src={`/landing/img/gallery/${photo}.avif`}
+                                                    alt=""
+                                                    decoding="async"
+                                                />
+                                            </div>
+                                        ))}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </section>
+
+            <section className="pricing" id="pricing">
+                <div className="wrap">
+                    <h2>Pricing</h2>
+                    <div className="offer green-bg">
+                        <div className="vis pricing-cover" aria-hidden="true">
+                            <div className="pricing-book">
+                                <div className="pricing-book-back" />
+                                <div className="pricing-book-pages" />
+                                <div className="pricing-book-spine">
+                                    <span>Himalaya Hike &apos;26</span>
+                                </div>
+                                <div className="pricing-book-front">
+                                    <img
+                                        src="/landing/img/pricing/summit-family.avif"
+                                        alt=""
+                                        loading="lazy"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                        <div className="odet">
+                            <p className="price">
+                                {price.slice(0, -1)}
+                                <span className="n9">
+                                    {price.slice(-1)}
+                                    <svg
+                                        className="kn kb"
+                                        viewBox="0 0 1000 860"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M340 350C302 362 300 404 352 414C440 428 560 432 610 410" />
+                                    </svg>
+                                    <svg
+                                        className="kn kf"
+                                        viewBox="0 0 1000 860"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M610 410C596 336 478 312 340 350" />
+                                    </svg>
+                                    <span className="pr-hang">
+                                        <span className="pr-tag">
+                                            <svg
+                                                className="pr-card"
+                                                viewBox="0 0 1620 500"
+                                                aria-hidden="true"
+                                            >
+                                                <path
+                                                    className="pr-paper"
+                                                    fillRule="evenodd"
+                                                    d="M242 0H1570Q1620 0 1620 50V450Q1620 500 1570 500H242Q220 500 200 488L20 372Q0 360 0 336V164Q0 140 20 128L200 12Q220 0 242 0ZM152 250A35 35 0 1 0 82 250A35 35 0 1 0 152 250Z"
+                                                />
+                                                <circle
+                                                    className="pr-ring"
+                                                    cx="117"
+                                                    cy="250"
+                                                    r="52"
+                                                />
+                                            </svg>
+                                            <span className="pr-free">
+                                                free shipping!
+                                            </span>
+                                        </span>
+                                        <svg
+                                            className="pr-cord"
+                                            viewBox="0 0 1000 1000"
+                                            aria-hidden="true"
+                                        >
+                                            <path d="M0 0C6 50 30 110 50 160" />
+                                        </svg>
+                                    </span>
+                                </span>
+                            </p>
+                            <h3>Hardcover Premium</h3>
+                            <ul>
+                                <li>Layflat binding</li>
+                                <li>Gloss-coated 190 GSM paper</li>
+                                <li>8.3 × 8.3” (210 × 210 mm)</li>
+                                <li>Up to 100 pages</li>
+                            </ul>
+                            <button
+                                className="btn"
+                                type="button"
+                                onClick={() =>
+                                    window.scrollTo({
+                                        top: 0,
+                                        behavior: "smooth",
+                                    })
+                                }
+                            >
+                                Make your book
+                                <svg
+                                    className="heart"
+                                    viewBox="0 0 24 24"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.1 0 3.6 1.2 5.4 3.1 1.8-1.9 3.3-3.1 5.4-3.1 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
 
             <section className="steps" id="how">
                 <div className="wrap">
@@ -371,107 +538,6 @@ export default function LandingContent() {
                 </div>
             </section>
 
-            <section className="pricing" id="pricing">
-                <div className="wrap">
-                    <h2>Pricing</h2>
-                    <div className="offer green-bg">
-                        <div className="vis pricing-cover" aria-hidden="true">
-                            <div className="pricing-book">
-                                <div className="pricing-book-back" />
-                                <div className="pricing-book-pages" />
-                                <div className="pricing-book-spine" />
-                                <div className="pricing-book-front">
-                                    <img
-                                        src="/landing/img/how-it-works/cover.avif"
-                                        alt=""
-                                        loading="lazy"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                        <div className="odet">
-                            <p className="price">
-                                {price.slice(0, -1)}
-                                <span className="n9">
-                                    {price.slice(-1)}
-                                    <svg
-                                        className="kn kb"
-                                        viewBox="0 0 1000 860"
-                                        aria-hidden="true"
-                                    >
-                                        <path d="M340 350C302 362 300 404 352 414C440 428 560 432 610 410" />
-                                    </svg>
-                                    <svg
-                                        className="kn kf"
-                                        viewBox="0 0 1000 860"
-                                        aria-hidden="true"
-                                    >
-                                        <path d="M610 410C596 336 478 312 340 350" />
-                                    </svg>
-                                    <span className="pr-hang">
-                                        <span className="pr-tag">
-                                            <svg
-                                                className="pr-card"
-                                                viewBox="0 0 1620 500"
-                                                aria-hidden="true"
-                                            >
-                                                <path
-                                                    className="pr-paper"
-                                                    fillRule="evenodd"
-                                                    d="M242 0H1570Q1620 0 1620 50V450Q1620 500 1570 500H242Q220 500 200 488L20 372Q0 360 0 336V164Q0 140 20 128L200 12Q220 0 242 0ZM152 250A35 35 0 1 0 82 250A35 35 0 1 0 152 250Z"
-                                                />
-                                                <circle
-                                                    className="pr-ring"
-                                                    cx="117"
-                                                    cy="250"
-                                                    r="52"
-                                                />
-                                            </svg>
-                                            <span className="pr-free">
-                                                free shipping!
-                                            </span>
-                                        </span>
-                                        <svg
-                                            className="pr-cord"
-                                            viewBox="0 0 1000 1000"
-                                            aria-hidden="true"
-                                        >
-                                            <path d="M0 0C6 50 30 110 50 160" />
-                                        </svg>
-                                    </span>
-                                </span>
-                            </p>
-                            <h3>Layflat Premium</h3>
-                            <ul>
-                                <li>Matte-laminate hardcover</li>
-                                <li>Gloss-coated 190 GSM paper</li>
-                                <li>8.3 × 8.3” (210 × 210 mm)</li>
-                                <li>Up to 100 pages</li>
-                            </ul>
-                            <button
-                                className="btn"
-                                type="button"
-                                onClick={() =>
-                                    window.scrollTo({
-                                        top: 0,
-                                        behavior: "smooth",
-                                    })
-                                }
-                            >
-                                Make your book
-                                <svg
-                                    className="heart"
-                                    viewBox="0 0 24 24"
-                                    aria-hidden="true"
-                                >
-                                    <path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.1 0 3.6 1.2 5.4 3.1 1.8-1.9 3.3-3.1 5.4-3.1 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z" />
-                                </svg>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
             <section className="faq" id="faq">
                 <div className="wrap">
                     <h2>Questions?</h2>
@@ -563,8 +629,7 @@ export default function LandingContent() {
                             <span className="bookw">moments</span> home
                         </h2>
                         <p className="closing-description">
-                            Turn the pages, share a laugh, and tell the stories
-                            all over again.
+                            Turn the pages and tell the stories all over again.
                         </p>
                         <div className="start">
                             <LandingImportControls />
