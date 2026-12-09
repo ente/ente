@@ -35,7 +35,7 @@ pub use output::{
     PeopleActivity, PeopleMemory, PeopleMemoryType, SmartMemories, Special, SpecialFormat,
     ThenAndNow, TimeMemory, TripMemory, TripName,
 };
-pub use request::{MemoryAlbums, MemoryPeople, memory_people};
+pub use request::{MemoryAlbums, MemoryPeople, is_screenshot_name, memory_people};
 pub use store::compute_smart_memories_from_store;
 pub use video_end_card::select_memory_video_end_card_photos;
 pub use video_opening::{MemoryVideoOpeningPlan, plan_memory_video_opening};
@@ -264,6 +264,7 @@ mod tests {
     pub(super) fn file(id: i64, date_time: &str) -> MemoryFile {
         MemoryFile {
             id,
+            name: None,
             creation_time: micros(date_time),
             local_date_time: None,
             utc_offset_seconds: 0,
@@ -394,6 +395,49 @@ mod tests {
                 MemoryKind::Filler { years_ago: 3 },
                 MemoryKind::Filler { years_ago: 5 },
             ]
+        );
+    }
+
+    #[test]
+    fn files_named_like_screenshots_stay_out_of_every_memory() {
+        let mut request = request();
+        for (id, name) in [
+            (1, "Screenshot_20231030-101500.png"),
+            (12, "Screen Shot 2021-10-30 at 10.15.00.png"),
+            (30, "screenshot.jpg"),
+            (31, "IMG_0031.jpg"),
+        ] {
+            request
+                .files
+                .iter_mut()
+                .find(|file| file.id == id)
+                .unwrap()
+                .name = Some(name.to_owned());
+        }
+        let shown = |memories: Vec<Memory>| -> HashSet<i64> {
+            memories
+                .into_iter()
+                .flat_map(|memory| memory.file_ids)
+                .collect()
+        };
+
+        let smart = shown(
+            compute_smart_memories(&request, &[period("2026-10-30T09:00:00")], None, None)
+                .unwrap()
+                .periods
+                .remove(0),
+        );
+        let simple = shown(compute_simple_memories(
+            &request,
+            period("2026-10-30T09:00:00"),
+        ));
+
+        assert!([2, 3, 10, 11, 31].iter().all(|id| smart.contains(id)));
+        assert!([2, 3, 10, 11].iter().all(|id| simple.contains(id)));
+        assert!(
+            [1, 12, 30]
+                .iter()
+                .all(|id| !smart.contains(id) && !simple.contains(id))
         );
     }
 

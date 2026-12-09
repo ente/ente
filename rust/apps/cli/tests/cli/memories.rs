@@ -41,7 +41,11 @@ pub(super) fn file_ids(memory: &Value) -> BTreeSet<i64> {
 }
 
 fn photo(id: i64, collection_key: &Key, created: i64, archived: bool) -> Value {
-    let metadata = json!({"title": format!("{id}.jpg"), "fileType": 0, "creationTime": created});
+    titled_photo(id, &format!("{id}.jpg"), collection_key, created, archived)
+}
+
+fn titled_photo(id: i64, title: &str, collection_key: &Key, created: i64, archived: bool) -> Value {
+    let metadata = json!({"title": title, "fileType": 0, "creationTime": created});
     let (mut file, _) = remote_file_with_key(
         id,
         collection_key,
@@ -64,6 +68,7 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
     let trips_key = Key::generate();
     let junk_key = Key::generate();
     let hidden_key = Key::generate();
+    let screenshots_key = Key::generate();
     let mut hidden = collection(3, "Secret", &hidden_key);
     let visibility = blob::encrypt_json(&json!({"visibility": 2}), &hidden_key).unwrap();
     hidden["magicMetadata"] = json!({"data": b64::encode(&visibility.encrypted_data), "header": b64::encode(visibility.decryption_header.as_bytes())});
@@ -75,6 +80,7 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
                 collection(1, "Trips", &trips_key),
                 collection(2, "WhatsApp Images", &junk_key),
                 hidden,
+                collection(4, "Screenshots", &screenshots_key),
             ]})
             .to_string(),
         )
@@ -93,6 +99,13 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
             photo(4, &trips_key, eight_years_ago + 1, false),
             photo(5, &trips_key, eight_years_ago + 2, false),
             photo(6, &trips_key, eight_years_ago + 3, true),
+            titled_photo(
+                9,
+                "Screenshot_20220101-120000.png",
+                &trips_key,
+                four_years_ago + 4,
+                false
+            ),
         ]),
         false,
     )
@@ -113,6 +126,14 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
         false,
     )
     .create();
+    page(
+        &mut server,
+        4,
+        0,
+        json!([photo(10, &screenshots_key, four_years_ago + 5, false)]),
+        false,
+    )
+    .create();
     home.json(&["photos", "file", "list"]);
 
     let output = home.run(&["--offline", "photos", "memories", "--json"]);
@@ -128,8 +149,9 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
     let memories: Value = serde_json::from_slice(&output.stdout).unwrap();
     let memories = memories.as_array().unwrap();
     let shown: BTreeSet<i64> = memories.iter().flat_map(file_ids).collect();
-    assert!(!shown.contains(&6), "{memories:?}");
-    assert!(!shown.contains(&8), "{memories:?}");
+    for left_out in [6, 8, 9, 10] {
+        assert!(!shown.contains(&left_out), "{memories:?}");
+    }
     if listed_today {
         let on_this_day = memories
             .iter()

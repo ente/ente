@@ -8,6 +8,7 @@ import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/services/filter/db_filters.dart";
 import "package:photos/services/search_service.dart";
+import "package:photos/src/rust/api/memories_api.dart" as rust;
 
 MemoriesDB get memoriesDB =>
     isLocalGalleryMode ? MemoriesDB.localGalleryInstance : MemoriesDB.instance;
@@ -32,6 +33,9 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
     ...CollectionsService.instance.archivedOrHiddenCollectionIds(),
     if (excludeScreenshots) ..._screenshotCollectionIDs(),
   };
+  final screenshotFolders = excludeScreenshots
+      ? _screenshotNames(sourceFiles.map((file) => file.deviceFolder))
+      : const <String>{};
   final excludedUploadFileIDs = <int>{};
   if (skippedCollectionIDs.isNotEmpty) {
     final filesInSkippedCollections = uploadRows == null
@@ -69,7 +73,7 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
           file.magicMetadata.visibility == hiddenVisibility) {
         continue;
       }
-      if (excludeScreenshots && _isScreenshotName(file.title)) {
+      if (screenshotFolders.contains(file.deviceFolder)) {
         continue;
       }
       final collectionID = file.collectionID;
@@ -142,20 +146,20 @@ bool isJunkAlbumName(String? name) {
   return lowercased != null && _junkAlbumNames.any(lowercased.contains);
 }
 
-const _screenshotNames = ['screenshot', 'screen shot'];
-
-bool _isScreenshotName(String? name) {
-  final lowercased = name?.toLowerCase();
-  return lowercased != null && _screenshotNames.any(lowercased.contains);
-}
+Set<String> _screenshotNames(Iterable<String?> names) => {
+  for (final name in names.nonNulls.toSet())
+    if (rust.isScreenshotName(name: name)) name,
+};
 
 Set<int> _screenshotCollectionIDs() {
   if (isLocalGalleryMode) {
     return <int>{};
   }
   return {
-    for (final collection in CollectionsService.instance.getCollectionsForUI())
-      if (_isScreenshotName(collection.displayName)) collection.id,
+    for (final collection in CollectionsService.instance.getCollectionsForUI(
+      includedShared: true,
+    ))
+      if (rust.isScreenshotName(name: collection.displayName)) collection.id,
   };
 }
 

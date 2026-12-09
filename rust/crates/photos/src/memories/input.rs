@@ -10,6 +10,7 @@ use crate::ml_store::Result;
 #[derive(Clone, Debug, PartialEq)]
 pub struct MemoryFile {
     pub id: i64,
+    pub name: Option<String>,
     pub creation_time: i64,
     pub local_date_time: Option<String>,
     pub utc_offset_seconds: i32,
