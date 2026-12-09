@@ -112,7 +112,7 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
             save_person(&origin, &owner, &people_key, None, &data).await;
         }
 
-        let memories = home.json(&["photos", "memories"]);
+        let memories = home.json(&["photos", "memories", "list"]);
         let listed_today = is_today(today);
         assert!(ml_directory(&home).exists());
         assert!(
@@ -129,11 +129,12 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
             assert_eq!(spotlight["type"], "people");
             assert_eq!(file_ids(spotlight), files_of(ME));
         }
-        let offline = home.json(&["--offline", "photos", "memories"]);
+        let offline = home.json(&["--offline", "photos", "memories", "list"]);
         if is_today(today) {
             assert_eq!(offline, memories);
         }
-        let text = String::from_utf8(success(home.run(&["photos", "memories"])).stdout).unwrap();
+        let text =
+            String::from_utf8(success(home.run(&["photos", "memories", "list"])).stdout).unwrap();
         if is_today(today) {
             assert!(text.contains("Ada is 28! (6 files)\nID"), "{text}");
         }
@@ -141,7 +142,7 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
         let index = ml_directory(&home).join("ml.vecdb.clip");
         fs::remove_file(&index).unwrap();
         std::os::unix::fs::symlink(home.dir.path().join("missing").join("index"), &index).unwrap();
-        let unindexed = home.run(&["--offline", "photos", "memories", "--json"]);
+        let unindexed = home.run(&["--offline", "photos", "memories", "list", "--json"]);
         let errors = failure(&unindexed);
         for expected in [
             "cannot build the machine learning index",
@@ -154,7 +155,7 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
         let unindexed: Value = serde_json::from_slice(&unindexed.stdout).unwrap();
 
         set_consent(&origin, &owner, false).await;
-        let without_ml = home.json(&["photos", "memories"]);
+        let without_ml = home.json(&["photos", "memories", "list"]);
         assert!(!ml_directory(&home).exists());
         assert!(
             without_ml
