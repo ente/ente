@@ -63,6 +63,7 @@ class MLService {
   bool _facesClusteredByLastRun = false;
   bool _mlControllerStatus = false;
   bool _rerunRequested = false;
+  bool _pendingForcedRun = false;
   final Set<MlRunControl> _runControls = {};
   MlRunControl? _activeRunControl;
   Timer? _deniedRunRetryTimer;
@@ -422,6 +423,7 @@ class MLService {
     Duration? lockWait,
   }) async {
     final runControl = control ?? MlRunControl();
+    final forced = force || _pendingForcedRun;
     // A latched stop always wins, force included.
     if (runControl.stopRequested) {
       _logger.info(
@@ -432,6 +434,7 @@ class MLService {
     }
     if (isRunningML) {
       _logger.info("runAllML called while already running, skipping");
+      if (forced) _pendingForcedRun = true;
       if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
         _rerunRequested = true;
       } else {
@@ -445,7 +448,7 @@ class MLService {
     }
     // On iOS the main engine may be woken without being resumed; the resume
     // hook re-triggers ML, so no retry is scheduled here.
-    if (!force &&
+    if (!forced &&
         !isProcessBg &&
         Platform.isIOS &&
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
@@ -455,13 +458,13 @@ class MLService {
     final MLMode mode = isLocalGalleryMode
         ? MLMode.localGallery
         : MLMode.enteGallery;
-    if (force) {
+    if (forced) {
       _mlControllerStatus = true;
     }
-    if (!_canRunMLFunction(function: "AllML") && !force) {
+    if (!_canRunMLFunction(function: "AllML") && !forced) {
       return MlRunDisposition.denied;
     }
-    if (!force && !computeController.requestCompute(ml: true)) {
+    if (!forced && !computeController.requestCompute(ml: true)) {
       return MlRunDisposition.denied;
     }
     var disposition = MlRunDisposition.completed;
@@ -470,9 +473,12 @@ class MLService {
         MlOperation.fullRun,
         runControl,
         () async {
+          _rerunRequested = false;
+          _pendingForcedRun = false;
+          _cancelWorkDrivenMLTimers();
           disposition = await _runAllMLProtected(
             mode: mode,
-            force: force,
+            force: forced,
             remoteSyncOnly: remoteSyncOnly,
             allowImageIndexing: allowImageIndexing,
             maxFilesToIndex: maxFilesToIndex,
@@ -485,6 +491,7 @@ class MLService {
         _logger.info("runAllML denied the ml process lock (${attempt.name})");
         disposition = MlRunDisposition.denied;
         if (!runControl.stopRequested) {
+          if (forced) _pendingForcedRun = true;
           _scheduleDeniedRunRetry();
         }
       }
@@ -517,6 +524,9 @@ class MLService {
           _canRunMLFunction(function: "AllML")) {
         _rerunRequested = false;
         unawaited(runAllML());
+      } else if (disposition == MlRunDisposition.failed && _rerunRequested) {
+        _rerunRequested = false;
+        _scheduleDeniedRunRetry();
       }
     }
     return disposition;
@@ -719,7 +729,7 @@ class MLService {
   }
 
   void triggerML() {
-    if (_mlControllerStatus) {
+    if (_mlControllerStatus || _pendingForcedRun) {
       unawaited(runAllML());
     }
   }
@@ -729,6 +739,7 @@ class MLService {
         reason == MlStopReason.modeChanged ||
         reason == MlStopReason.logout) {
       _rerunRequested = false;
+      _pendingForcedRun = false;
       _cancelWorkDrivenMLTimers();
       _deniedRunRetryTimer?.cancel();
       _deniedRunRetryTimer = null;
