@@ -116,7 +116,7 @@ func main() {
 
 	viper.SetDefault("apps.public-albums", "https://albums.ente.com")
 	viper.SetDefault("apps.embed-albums", "https://embed.ente.com")
-	viper.SetDefault("apps.photobooks", "https://photobooks.ente.com")
+	viper.SetDefault("apps.photobook", "https://photobook.ente.com")
 	viper.SetDefault("apps.custom-domain.cname", "my.ente.com")
 	viper.SetDefault("apps.public-locker", "https://share.ente.com")
 	viper.SetDefault("apps.public-paste", "https://paste.ente.com")
@@ -527,6 +527,7 @@ func main() {
 		FileController: fileController,
 		FileLinkRepo:   fileLinkRepo,
 		FileRepo:       fileRepo,
+		UserRepo:       userRepo,
 		JwtSecret:      jwtSecretBytes,
 	}
 	pasteCtrl := &publicCtrl.PasteController{
@@ -772,6 +773,8 @@ func main() {
 	publicAPI.POST("/users/srp/verify-session", userHandler.VerifySRPSession)
 	publicAPI.POST("/users/srp/create-session", userHandler.CreateSRPSession)
 	privateAPI.PUT("/users/recovery-key", userHandler.SetRecoveryKey)
+	privateAPI.GET("/users/pq-key", userHandler.GetPQKey)
+	privateAPI.PUT("/users/pq-key", userHandler.SetPQKey)
 	privateAPI.GET("/users/public-key", userHandler.GetPublicKey)
 	privateAPI.POST("/users/public-keys", userHandler.GetPublicKeys)
 	privateAPI.GET("/users/session-validity/v2", userHandler.GetSessionValidityV2)
@@ -1490,7 +1493,7 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 		embeddingCtrl.CleanupDeletedEmbeddings()
 	})
 
-	schedule(c, "@every 17m", func() {
+	schedule(c, "@every 127s", func() {
 		trashController.DropFileMetadataCron()
 	})
 

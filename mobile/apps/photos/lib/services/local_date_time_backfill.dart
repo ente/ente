@@ -1,27 +1,23 @@
 import "dart:async";
 
 import "package:logging/logging.dart";
+import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
-import "package:shared_preferences/shared_preferences.dart";
+import "package:photos/events/force_reload_home_gallery_event.dart";
+import "package:photos/services/collections_service.dart";
+import "package:photos/services/search_service.dart";
 
 class LocalDateTimeBackfill {
-  LocalDateTimeBackfill(this._prefs);
-
-  static const _completedKey = "local_datetime_backfill_completed";
   static const _delay = Duration(seconds: 20);
 
-  final SharedPreferences _prefs;
   final _logger = Logger("LocalDateTimeBackfill");
   bool _isScheduled = false;
 
-  bool get isCompleted => _prefs.getBool(_completedKey) ?? false;
-
   Future<void> scheduleIfNeeded() async {
-    if (isCompleted || _isScheduled) return;
+    if (_isScheduled) return;
     _isScheduled = true;
     try {
-      if (!await FilesDB.instance.hasFilesWithoutLocalDateTime()) {
-        await _prefs.setBool(_completedKey, true);
+      if (await FilesDB.instance.ordersByLocalDateTime()) {
         _isScheduled = false;
         return;
       }
@@ -38,10 +34,12 @@ class LocalDateTimeBackfill {
       await Future<void>.delayed(_delay);
       final stopwatch = Stopwatch()..start();
       await FilesDB.instance.backfillLocalDateTimes();
-      await _prefs.setBool(_completedKey, true);
       _logger.info(
         "Backfilled local datetimes in ${stopwatch.elapsedMilliseconds}ms",
       );
+      SearchService.instance.invalidateFileCaches();
+      CollectionsService.instance.invalidateNewestFileTimes();
+      Bus.instance.fire(ForceReloadHomeGalleryEvent("localDateTimeOrder"));
     } catch (e, s) {
       _logger.severe("Local datetime backfill failed", e, s);
     } finally {

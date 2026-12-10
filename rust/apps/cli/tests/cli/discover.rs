@@ -585,7 +585,7 @@ fn revoked_consent_removes_people_and_discover_data() {
     assert!(!ml_directory(&home).exists());
     assert!(failure(&home.run(&["--offline", "photos", "discover", "list"])).contains(not_synced));
     assert!(
-        failure(&home.run(&["--offline", "photos", "person", "list"]))
+        failure(&home.run(&["--offline", "photos", "people", "list"]))
             .contains("no local people data; run the command online first")
     );
     revoked.assert();
@@ -596,7 +596,7 @@ fn revoked_consent_removes_people_and_discover_data() {
     granted.assert();
     granted.remove();
     let revoked = consent(&mut server, false, 1);
-    let error = failure(&home.run(&["photos", "person", "list"]));
+    let error = failure(&home.run(&["photos", "people", "list"]));
     assert!(error.contains("to see people"), "{error}");
     assert!(!ml_directory(&home).exists());
     revoked.assert();

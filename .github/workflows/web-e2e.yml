@@ -15,25 +15,25 @@ jobs:
                 working-directory: web
         steps:
             - name: Checkout
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
 
             - name: Setup Node
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: 24
                   cache: npm
                   cache-dependency-path: web/package-lock.json
 
             - name: Setup Go
-              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               with:
                   go-version-file: server/go.mod
                   cache: false
 
             - name: Restore Rust cache
-              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   workspaces: rust
                   shared-key: rust-wasm
@@ -46,7 +46,7 @@ jobs:
                   shared-key: rust-wasm
 
             - name: Restore Museum cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   key: museum-${{ github.sha }}
                   restore-keys: museum-
@@ -76,7 +76,7 @@ jobs:
 
             - name: Upload failure diagnostics
               if: failure()
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: web-e2e-failure
                   path: |

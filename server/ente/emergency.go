@@ -3,8 +3,9 @@ package ente
 import "github.com/google/uuid"
 
 type AddContact struct {
-	Email        string `json:"email" binding:"required"`
-	EncryptedKey string `json:"encryptedKey" binding:"required"`
+	Email          string `json:"email" binding:"required"`
+	EncryptedKey   string `json:"encryptedKey"`
+	PQEncryptedKey string `json:"pqEncryptedKey"`
 	// Indicates after how many days, the emergency contact will be able to recover the account, if the user
 	// does not deny the recovery request
 	RecoveryNoticeInDays *int `json:"recoveryNoticeInDays"`

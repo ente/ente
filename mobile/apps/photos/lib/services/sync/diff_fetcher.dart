@@ -21,7 +21,6 @@ class DiffFetcher {
   Future<List<EnteFile>> getPublicFiles(
     BuildContext context,
     int collectionID,
-    bool sortAsc,
   ) async {
     try {
       bool hasMore = false;
@@ -89,6 +88,7 @@ class DiffFetcher {
 
           // Do not use local media for public collection files.
           file.localID = null;
+          file.localDateTime = file.metadataWallClock;
 
           sharedFiles.add(file);
         }
@@ -97,9 +97,6 @@ class DiffFetcher {
           sinceTime = diff.last["updationTime"];
         }
       } while (hasMore);
-      if (sortAsc) {
-        sharedFiles.sort((a, b) => a.creationTime!.compareTo(b.creationTime!));
-      }
       return sharedFiles;
     } catch (e, s) {
       _logger.severe("Failed to decrypt collection ", e, s);

@@ -305,6 +305,7 @@ pub struct _PreviewInfo {
 pub enum _Index {
     Clip,
     ClusterCentroid,
+    Face,
 }
 
 #[frb(mirror(FillState))]
@@ -429,6 +430,10 @@ impl MlStore {
 
     pub fn fill_cluster_centroid_index(&self, force: bool) -> Result<FillReport, MlDbError> {
         Ok(self.inner.fill_cluster_centroid_index(force)?.into())
+    }
+
+    pub fn fill_face_index(&self, force: bool) -> Result<FillReport, MlDbError> {
+        Ok(self.inner.fill_face_index(force)?.into())
     }
 
     pub fn put_clip(&self, embeddings: Vec<ClipEmbedding>) -> Result<(), MlDbError> {

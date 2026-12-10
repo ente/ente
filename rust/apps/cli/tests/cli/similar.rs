@@ -2,7 +2,7 @@ use mockito::{Matcher, Server};
 
 use super::{
     discover::{consent, fetch, library_file, sealed, status, statuses},
-    files::{collection, page},
+    files::{collection, page, remote_file_with_key},
     *,
 };
 
@@ -160,13 +160,22 @@ fn album_runs_keep_favorites_and_skip_photos_in_hidden_albums() {
         )
         .create();
     let keys: Vec<Key> = (0..5).map(|_| Key::generate()).collect();
+    let dated = remote_file_with_key(
+        2,
+        &trips_key,
+        &keys[1],
+        b"original",
+        &json!({"title": "File 2.jpg", "fileType": 0, "creationTime": 1_700_000_000_000_000i64}),
+        &json!({"dateTime": "2023-11-14T09:30:00"}),
+    )
+    .0;
     page(
         &mut server,
         1,
         0,
         json!([
             library_file(1, &trips_key, &keys[0]),
-            library_file(2, &trips_key, &keys[1]),
+            dated,
             library_file(5, &trips_key, &keys[4])
         ]),
         false,
@@ -232,6 +241,10 @@ fn album_runs_keep_favorites_and_skip_photos_in_hidden_albums() {
     assert_eq!(file_ids(&in_trips), [["1", "2"]], "{in_trips}");
     assert_eq!(in_trips[0]["files"][0]["favorite"], true, "{in_trips}");
     assert_eq!(in_trips[0]["files"][1]["favorite"], false, "{in_trips}");
+    assert_eq!(
+        in_trips[0]["files"][1]["dateTime"], "2023-11-14T09:30:00",
+        "{in_trips}"
+    );
     assert_eq!(
         home.json(&["photos", "similar", "list", "--album", "Hidden"]),
         json!([])

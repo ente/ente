@@ -13,6 +13,7 @@ class KeyAttributes {
   final String? masterKeyDecryptionNonce;
   final String? recoveryKeyEncryptedWithMasterKey;
   final String? recoveryKeyDecryptionNonce;
+  final Map<String, dynamic>? pqKeyAttributes;
 
   KeyAttributes(
     this.kekSalt,
@@ -26,8 +27,9 @@ class KeyAttributes {
     this.masterKeyEncryptedWithRecoveryKey,
     this.masterKeyDecryptionNonce,
     this.recoveryKeyEncryptedWithMasterKey,
-    this.recoveryKeyDecryptionNonce,
-  );
+    this.recoveryKeyDecryptionNonce, {
+    this.pqKeyAttributes,
+  });
 
   Map<String, dynamic> toMap() {
     return {
@@ -43,6 +45,7 @@ class KeyAttributes {
       'masterKeyDecryptionNonce': masterKeyDecryptionNonce,
       'recoveryKeyEncryptedWithMasterKey': recoveryKeyEncryptedWithMasterKey,
       'recoveryKeyDecryptionNonce': recoveryKeyDecryptionNonce,
+      'pqKeyAttributes': pqKeyAttributes,
     };
   }
 
@@ -60,6 +63,7 @@ class KeyAttributes {
       map['masterKeyDecryptionNonce'],
       map['recoveryKeyEncryptedWithMasterKey'],
       map['recoveryKeyDecryptionNonce'],
+      pqKeyAttributes: map['pqKeyAttributes'],
     );
   }
 
@@ -81,6 +85,7 @@ class KeyAttributes {
     String? masterKeyDecryptionNonce,
     String? recoveryKeyEncryptedWithMasterKey,
     String? recoveryKeyDecryptionNonce,
+    Map<String, dynamic>? pqKeyAttributes,
   }) {
     return KeyAttributes(
       kekSalt ?? this.kekSalt,
@@ -97,6 +102,7 @@ class KeyAttributes {
       recoveryKeyEncryptedWithMasterKey ??
           this.recoveryKeyEncryptedWithMasterKey,
       recoveryKeyDecryptionNonce ?? this.recoveryKeyDecryptionNonce,
+      pqKeyAttributes: pqKeyAttributes ?? this.pqKeyAttributes,
     );
   }
 }

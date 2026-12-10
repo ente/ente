@@ -122,8 +122,11 @@ class RewindStory {
   Future<({int cached, int total})> cachePhotos(
     int from,
     bool Function() isCurrent,
+    Set<int> savedIDs,
   ) async {
-    final photos = _cacheOrder(from);
+    final photos = _cacheOrder(
+      from,
+    ).where((photo) => !savedIDs.contains(photo.uploadedFileID)).toList();
     final cache = RewindThumbnailCache(stopsAfterServerStall: true);
     final untouched = Queue.of(Iterable<int>.generate(photos.length));
     final retries = Queue<int>();
@@ -146,6 +149,7 @@ class RewindStory {
         final index = next();
         if (index == null) return;
         if (await cache.save(photos[index])) {
+          savedIDs.add(photos[index].uploadedFileID!);
           cached++;
           failures = 0;
         } else {

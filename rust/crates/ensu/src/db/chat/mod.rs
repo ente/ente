@@ -250,7 +250,8 @@ impl<B: Backend> ChatDb<B> {
                 self.touch_session(tx, session_uuid, message.created_at)?;
                 match (message.sender, parent) {
                     (crate::db::Sender::Other, Some(parent)) => {
-                        crate::tools::turn::withdraw_offers(self, tx, parent)
+                        Ok(crate::tools::turn::withdraw_offers(self, tx, parent)?
+                            || self.session_has_tool_turns(tx, session_uuid)?)
                     }
                     _ => Ok(false),
                 }

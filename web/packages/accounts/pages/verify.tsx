@@ -106,6 +106,7 @@ const Page: React.FC = () => {
             const {
                 keyAttributes,
                 encryptedToken,
+                pqEncryptedToken,
                 token,
                 id,
                 twoFactorSessionID,
@@ -133,7 +134,13 @@ const Page: React.FC = () => {
                 void router.push("/two-factor/verify");
             } else {
                 if (token) await saveAuthToken(token);
-                replaceSavedLocalUser({ id, email, token, encryptedToken });
+                replaceSavedLocalUser({
+                    id,
+                    email,
+                    token,
+                    encryptedToken,
+                    pqEncryptedToken,
+                });
                 if (keyAttributes) {
                     saveKeyAttributes(keyAttributes);
                     saveOriginalKeyAttributes(keyAttributes);
@@ -237,7 +244,10 @@ const redirectionIfNeededOrEmail = async () => {
         return "/";
     }
 
-    if (savedKeyAttributes() && (user.token || user.encryptedToken)) {
+    if (
+        savedKeyAttributes() &&
+        (user.token || user.encryptedToken || user.pqEncryptedToken)
+    ) {
         return "/credentials";
     }
 

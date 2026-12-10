@@ -1,11 +1,12 @@
 use std::{collections::BTreeMap, io::Write, path::Path, time::Duration};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use ente_accounts::{AccountsClient, AccountsClientConfig};
 use ente_core::{
     Session, b64,
     crypto::{Key, SecretKey},
     http::{ApiConfig, Auth},
+    pq::KeyAttributes,
 };
 use reqwest::{
     Client, Method,
@@ -18,7 +19,7 @@ use zeroize::Zeroizing;
 use crate::{
     args::{ApiArgs, App, Options},
     parse_json, read_input,
-    vault::{Account, State},
+    vault::{Account, State, Vault},
 };
 
 pub(crate) const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
@@ -85,19 +86,41 @@ pub async fn logout_session(origin: &str, app: App, token: &[u8]) -> Result<()> 
     }
 }
 
-pub fn session(account: &Account, app: App) -> Result<Session> {
-    let mut config = ApiConfig::new(account.origin.clone());
-    config.client_package = Some(app.client_package().into());
-    config.user_agent = Some(USER_AGENT.into());
-    config.auth = Some(Auth::User(b64::encode_url_safe(account.token(app)?)));
-    Session::new(
-        config,
-        account.user_id,
-        Key::try_from_slice(&account.identity.master_key)?,
-        Key::try_from_slice(&account.identity.recovery_key)?,
-        SecretKey::try_from_slice(&account.identity.secret_key)?,
-    )
-    .map_err(Into::into)
+pub async fn session(account: &Account, app: App, online: bool) -> Result<Session> {
+    let open = |pq_key_attributes: Option<&KeyAttributes>| -> Result<Session> {
+        let mut config = ApiConfig::new(account.origin.clone());
+        config.client_package = Some(app.client_package().into());
+        config.user_agent = Some(USER_AGENT.into());
+        config.auth = Some(Auth::User(b64::encode_url_safe(account.token(app)?)));
+        let master_key = Key::try_from_slice(&account.identity.master_key)?;
+        let pq_secret_key = pq_key_attributes
+            .map(|attributes| attributes.unlock(&master_key))
+            .transpose()?;
+        Ok(Session::new(
+            config,
+            account.user_id,
+            master_key,
+            Key::try_from_slice(&account.identity.recovery_key)?,
+            SecretKey::try_from_slice(&account.identity.secret_key)?,
+            pq_secret_key,
+        )?)
+    };
+    let session = open(account.identity.pq_key_attributes.as_ref())?;
+    if session.accepts_pq() || !online {
+        return Ok(session);
+    }
+    match ente_accounts::pq::request_pq_key(&session).await {
+        Ok(Some(stored)) => {
+            let session = open(Some(&stored))?;
+            Vault::save_pq_key(account.storage_id, stored)?;
+            Ok(session)
+        }
+        Ok(None) => Ok(session),
+        Err(ente_accounts::Error::Http(error)) if error.status_code() == Some(401) => {
+            bail!("this login has ended; log in again")
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 pub async fn run(app: App, args: ApiArgs, selected: Option<&str>, options: &Options) -> Result<()> {

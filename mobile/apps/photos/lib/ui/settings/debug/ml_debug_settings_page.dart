@@ -6,7 +6,6 @@ import "package:flutter/material.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/ml/db.dart";
-import "package:photos/db/ml/rust_db.dart";
 import "package:photos/events/people_changed_event.dart";
 import "package:photos/models/ml/face/person.dart";
 import "package:photos/service_locator.dart";
@@ -368,12 +367,14 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
   static String _vectorIndexTitle(rust.Index index) => switch (index) {
     rust.Index.clip => "Clip vector index",
     rust.Index.clusterCentroid => "Cluster centroid vector index",
+    rust.Index.face => "Face vector index",
   };
 
   static List<List<dynamic>> _vectorIndexIcon(rust.Index index) =>
       switch (index) {
         rust.Index.clip => HugeIcons.strokeRoundedAiSearch,
         rust.Index.clusterCentroid => HugeIcons.strokeRoundedUserMultiple,
+        rust.Index.face => HugeIcons.strokeRoundedFaceId,
       };
 
   Widget _buildVectorIndexStatusWidget(
@@ -407,7 +408,7 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
   }
 
   Future<Map<rust.Index, _VectorIndexStatus>> _getVectorIndexStatuses() async {
-    final store = await RustMLDataDB.instance.store;
+    final store = await MLDataDB.instance.store;
     return {
       for (final index in rust.Index.values)
         index: (
@@ -1100,6 +1101,9 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
             ),
             rust.Index.clusterCentroid =>
               mlDataDB.checkMigrateFillClusterCentroidVectorDB(force: true),
+            rust.Index.face => mlDataDB.checkMigrateFillFaceVectorDB(
+              force: true,
+            ),
           };
           if (!context.mounted) return;
           showShortToast(context, "Done");

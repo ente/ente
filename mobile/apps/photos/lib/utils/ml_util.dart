@@ -8,7 +8,6 @@ import "package:logging/logging.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/db/offline_files_db.dart";
 import "package:photos/events/files_updated_event.dart";
@@ -354,6 +353,11 @@ Future<List<FileMLInstruction>> getLocalGalleryFilesForMlIndexing() async {
     candidateFiles.add(enteFile);
     localIds.add(localID);
   }
+  candidateFiles.sort((first, second) {
+    final result = second.creationTime!.compareTo(first.creationTime!);
+    if (result != 0) return result;
+    return second.generatedID!.compareTo(first.generatedID!);
+  });
 
   final localIdToIntId = await OfflineFilesDB.instance.ensureLocalIntIds(
     localIds,
@@ -472,7 +476,7 @@ Stream<List<FileMLInstruction>> fetchEmbeddingsAndInstructions(
 }
 
 Future<RemoteMLHydrationSummary> hydrateOwnedRemoteMLData({
-  required IMLDataDB<int> mlDataDB,
+  required MLDataDB mlDataDB,
   MlRunControl? control,
   int? skipHydrationIfCandidateFileCountAtMost,
 }) async {
@@ -530,7 +534,7 @@ bool _isRecoverableMlFetchForbidden(Object error) =>
 
 Future<List<rust_db.HydratedFile>> _hydrate(
   Iterable<FileMLInstruction> instructions,
-  IMLDataDB<int> mlDataDB,
+  MLDataDB mlDataDB,
 ) => mlDataDB.hydrate([
   for (final instruction in instructions)
     rust_db.HydrationRequest(
@@ -555,7 +559,7 @@ Uint8List? _fileKeyOrNull(EnteFile file) {
 
 Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
   Map<int, FileMLInstruction> pendingIndex,
-  IMLDataDB<int> mlDataDB,
+  MLDataDB mlDataDB,
 ) async {
   final batchIds = pendingIndex.keys.toSet();
   try {
@@ -619,7 +623,7 @@ Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
 
 Future<List<FileMLInstruction>> hydrateRemoteMLDataForInstructions(
   List<FileMLInstruction> instructions, {
-  required IMLDataDB<int> mlDataDB,
+  required MLDataDB mlDataDB,
 }) async {
   if (instructions.isEmpty) {
     return <FileMLInstruction>[];

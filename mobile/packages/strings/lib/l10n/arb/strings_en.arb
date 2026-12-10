@@ -1169,7 +1169,6 @@
   "devicePickerLimitedAccess": "Showing the photos you allowed",
   "devicePickerPermissionHint": "To add photos and videos to this album, allow access in settings.",
   "devicePickerSelectionChanged": "Some selected items couldn't be found. Check your selection and try again.",
-  "didYouKnow": "Did you know?",
   "digits": "Digits",
   "disableBackup": "Disable backup",
   "disableDownloadWarningBody": "Viewers can still take screenshots or save a copy of your photos using external tools",
@@ -1962,6 +1961,7 @@
   "gettingReady": "Getting ready",
   "gettingStarted": "Getting started",
   "gettingStartedDesc": "Install Locker, create an account, and save your first item",
+  "gettingYourPhotosReady": "Getting your photos ready",
   "giveUsAStarOnGithub": "Give us a star on GitHub",
   "goldenHourPortraits": "Golden hour faces",
   "googlePlayId": "Google Play ID",
@@ -1996,6 +1996,10 @@
   "hearUsWhereOptionalTitle": "How did you hear about Ente? (optional)",
   "@hearUsWhereOptionalTitle": {
     "description": "Title asking how user heard about Ente"
+  },
+  "hearUsWhereOtherHint": "Tell us where",
+  "@hearUsWhereOtherHint": {
+    "description": "Placeholder of the text field for typing where the user heard about Ente"
   },
   "hearUsWhereTitle": "How did you hear about Ente?",
   "help": "Help",
@@ -2539,31 +2543,6 @@
   "loadingGallery": "Loading gallery...",
   "loadingModel": "Downloading models...",
   "loadingYourPhotos": "Loading your photos...",
-  "loadMessage1": "You can share your subscription with your family",
-  "loadMessage2": "We have preserved over {memoriesCountInMillions} million memories so far",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "We keep 2 copies of your data, in 2 different countries",
-  "loadMessage4": "All our apps are open source",
-  "loadMessage5": "Our source code and cryptography have been externally audited",
-  "loadMessage6": "You can share links to your albums with your loved ones",
-  "loadMessage7": "Our mobile apps run in the background to encrypt and backup any new photos you click",
-  "loadMessage8": "{webUrl} has a slick uploader",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "We use Xchacha20Poly1305 to safely encrypt your data",
   "localBackupDailyManualCopy": "Creates one local backup per day when you open the app. Use \"Backup now\" to run a manual backup. Backups are retained up to 5 files.",
   "localBackupSidebarTitle": "Local backup",
   "localGallery": "Local gallery",
@@ -4628,7 +4607,6 @@
   "subscriptionHelpStudentDiscount": "Student discount",
   "subscriptionHelpStudentDiscountDescription": "Who qualifies, how to apply",
   "subscriptionHelpContactTitle": "Still need help?",
-  "subscriptionHelpContactDescription": "Our team is here to help.",
   "subscriptionFamilyDescription": "Share your plan with your family",
   "subscriptionPaidPlansLockerNote": "All paid plans include {count} items on {appName}.",
   "@subscriptionPaidPlansLockerNote": {
@@ -5291,6 +5269,10 @@
     }
   },
   "yourMap": "Your map",
+  "yourPhotosAreReady": "Your photos are ready",
+  "@yourPhotosAreReady": {
+    "description": "Title on the first-import screen once the device library has been processed"
+  },
   "yourPhotosLookUnique": "Your photos look unique",
   "yourPlanSupportsFamily": "Your plan already supports a family",
   "yourPlanWasSuccessfullyDowngraded": "Your plan was successfully downgraded",

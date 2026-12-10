@@ -535,7 +535,7 @@ impl ConversationCase {
         )
         .unwrap();
         let changed = self.db.list_todos().unwrap() != before;
-        self.record(case, outcome, reply, finished, changed)
+        self.record(case, outcome, reply, Some(finished), changed)
     }
 
     fn record(
@@ -543,23 +543,23 @@ impl ConversationCase {
         case: &Case,
         outcome: &llm::ToolOutcome,
         reply: &str,
-        finished: FinishedReply,
+        finished: Option<FinishedReply>,
         changed: bool,
     ) -> Recorded {
         let confirmation = finished
-            .tool_turn
+            .as_ref()
+            .and_then(|finished| finished.tool_turn)
             .is_some_and(|turn| turn.confirm == Confirm::Offered);
-        if confirmation && case.expects_change() {
-            tool_turn::confirm(&self.db, finished.message.uuid).unwrap();
-        }
-        let history =
-            tool_turn::history(&self.db, std::slice::from_ref(&finished.message)).unwrap();
-        let calls = history
-            .get(&finished.message.uuid)
-            .map(|turn| turn.calls.clone())
-            .unwrap_or_default();
-        let listed = history
-            .get(&finished.message.uuid)
+        let stored = finished.as_ref().and_then(|finished| {
+            if confirmation && case.expects_change() {
+                tool_turn::confirm(&self.db, finished.message.uuid).unwrap();
+            }
+            tool_turn::history(&self.db, std::slice::from_ref(&finished.message))
+                .unwrap()
+                .remove(&finished.message.uuid)
+        });
+        let listed = stored
+            .as_ref()
             .map(|turn| {
                 turn.calls
                     .iter()
@@ -569,6 +569,7 @@ impl ConversationCase {
                     .collect()
             })
             .unwrap_or_default();
+        let calls = stored.map(|turn| turn.calls).unwrap_or_default();
         Recorded {
             id: case.id.clone(),
             raw_calls: outcome.calls.clone(),
@@ -577,7 +578,9 @@ impl ConversationCase {
             unsure: confirmation,
             abstained: outcome.abstained,
             rejected_steps: outcome.rejected_steps,
-            text: finished.message.text,
+            text: finished
+                .map(|finished| finished.message.text)
+                .unwrap_or_default(),
             reply: reply.to_owned(),
             state: StateResult {
                 tasks: self
@@ -792,22 +795,27 @@ fn todo_tool_calls_meet_accuracy_targets() {
     let mut recorded = Vec::new();
     let mut guard_results = Vec::new();
     for case in &cases {
-        let conversation = ConversationCase::new(case);
+        let mut conversation = ConversationCase::new(case);
         let completion_context = conversation.completion_context();
         let before = conversation.db.list_todos().unwrap();
         let run = support::run_turn(
             &conversation.db,
             &context,
             &Arc::<GroundingCache>::default(),
-            &conversation.snapshot,
-            &system,
-            160,
+            &mut conversation.snapshot,
+            support::TurnOptions {
+                system: &system,
+                output: 160,
+                candidates: GroundingCandidates::new(vec![], vec![], 0).unwrap(),
+                allow_summary: false,
+            },
             |tools| {
                 if let Some(probability) = probability {
                     tools.min_call_probability = probability;
                 }
             },
         );
+        assert!(!run.summarized);
         elapsed_ms += run.events.last().unwrap().0.as_millis();
         prompt_tokens += i64::from(run.summary.prompt_tokens.unwrap_or_default());
         let outcome = run.summary.tools.unwrap_or_default();
@@ -1257,6 +1265,10 @@ impl conversation::Effects for ReplayEffects {
 struct Replay<'a>(Option<(llm::ToolOutcome, &'a str)>);
 
 impl conversation::PassRunner for Replay<'_> {
+    fn job_id(&self) -> llm::JobId {
+        0
+    }
+
     fn context_size(&self) -> usize {
         4096
     }
@@ -1347,22 +1359,17 @@ fn recorded_model_calls_plan_the_same() {
         .unwrap()
         .prepare(None, &mut ReplayEffects)
         .unwrap();
-        let request = ChatRequest {
-            messages: turn.messages(),
-            max_tokens: Some(160),
-            ..Default::default()
-        };
         turn.generate(
             &mut Replay(Some((outcome.clone(), &record.reply))),
-            request,
+            llm::Sampling::default(),
             &mut |_| {},
             &support::zone(),
         )
         .unwrap();
         let finished = turn
-            .finish(db, snapshot, &record.reply, vec![], &support::zone())
+            .finish(db, snapshot, false, &support::zone())
             .unwrap()
-            .reply;
+            .map(|finished| finished.reply);
         let changed = db.list_todos().unwrap() != before;
         let result = conversation.record(case, &outcome, &record.reply, finished, changed);
         tally.add(case, &outcome, &result, &completion);
@@ -1375,9 +1382,9 @@ fn recorded_model_calls_plan_the_same() {
         );
     }
     assert_eq!(replayed, cases.keys().cloned().collect());
-    assert_eq!(tally.offers, 2);
+    assert_eq!(tally.offers, 1);
     assert_eq!(tally.applied_false_changes, 0);
     assert_eq!(tally.offered_false_changes, 0);
     assert_eq!(tally.unnecessary_confirmations, 1);
-    assert_eq!(tally.wrong_offers, 1);
+    assert_eq!(tally.wrong_offers, 0);
 }

@@ -107,7 +107,7 @@ pub fn list(
         (Reverse(a.file_count), &a.name, &a.id).cmp(&(Reverse(b.file_count), &b.name, &b.id))
     });
     output::people(people.into_iter(), args, as_json)?;
-    ensure!(!incomplete, "person list is incomplete");
+    ensure!(!incomplete, "people list is incomplete");
     Ok(())
 }
 

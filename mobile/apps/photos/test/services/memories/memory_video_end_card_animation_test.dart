@@ -45,10 +45,11 @@ void main() {
     expect(animation.frame(26).markScale, greaterThan(0));
     expect(animation.frame(35).hearts, hasLength(3));
     expect(animation.frame(36).markShinePosition, isNotNull);
-    final lastFrame = animation.frame(
-      MemoryVideoEndCardAnimation.frameCount - 1,
-    );
-    expect(lastFrame.wordmarkOpacity, 1);
+    const frameCount = MemoryVideoEndCardAnimation.frameCount;
+    final holdFrames = (1.5 * MemoryVideoEndCardAnimation.frameRate).ceil();
+    for (var index = frameCount - holdFrames; index < frameCount; index++) {
+      expect(animation.frame(index).wordmarkOpacity, 1, reason: "frame $index");
+    }
   });
 
   test("star ripples use actual photo landings in chronological order", () {

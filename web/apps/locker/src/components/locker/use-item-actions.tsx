@@ -30,7 +30,6 @@ const collectionIDsForItemMutation = (
 
 interface UseItemActionsProps {
     collections: LockerCollection[];
-    masterKey?: string;
     selectedCollectionID: number | null;
     refreshData: (masterKey?: string) => Promise<void>;
     setToast: (message: string | null) => void;
@@ -39,7 +38,6 @@ interface UseItemActionsProps {
 
 export const useItemActions = ({
     collections,
-    masterKey,
     selectedCollectionID,
     refreshData,
     setToast,
@@ -66,14 +64,11 @@ export const useItemActions = ({
             data: Record<string, unknown>,
             collectionIDs: number[],
         ) => {
-            if (!masterKey) {
-                throw new Error("No master key");
-            }
-            await createInfoItem(collectionIDs, type, data, masterKey);
+            await createInfoItem(collectionIDs, type, data);
             await refreshData();
             setToast(t("recordSavedSuccessfully"));
         },
-        [masterKey, refreshData, setToast],
+        [refreshData, setToast],
     );
 
     const handleUpdateItem = useCallback(
@@ -82,8 +77,8 @@ export const useItemActions = ({
             data: Record<string, unknown>,
             collectionIDs: number[],
         ) => {
-            if (!masterKey || !editItem) {
-                throw new Error("No master key or item");
+            if (!editItem) {
+                throw new Error("No item");
             }
 
             if (type === "file") {
@@ -94,11 +89,11 @@ export const useItemActions = ({
                 await updateInfoItem(editItem.id, type, data);
             }
 
-            await updateItemCollections(editItem.id, collectionIDs, masterKey);
+            await updateItemCollections(editItem.id, collectionIDs);
             await refreshData();
             setToast(t("fileUpdatedSuccessfully"));
         },
-        [editItem, masterKey, refreshData, setToast],
+        [editItem, refreshData, setToast],
     );
 
     const handleDeleteItem = useCallback(
@@ -214,9 +209,6 @@ export const useItemActions = ({
 
     const handleSetItemsImportant = useCallback(
         async (items: LockerItem[], shouldBeImportant: boolean) => {
-            if (!masterKey) {
-                throw new Error("No master key");
-            }
             if (items.length === 0) {
                 return;
             }
@@ -225,13 +217,7 @@ export const useItemActions = ({
             let pendingError: unknown;
             try {
                 for (const item of items) {
-                    if (
-                        await setItemImportant(
-                            item.id,
-                            shouldBeImportant,
-                            masterKey,
-                        )
-                    ) {
+                    if (await setItemImportant(item.id, shouldBeImportant)) {
                         changedCount += 1;
                     }
                 }
@@ -270,7 +256,7 @@ export const useItemActions = ({
                     : t("itemsRemovedFromImportant", { count: changedCount }),
             );
         },
-        [masterKey, refreshData, setToast],
+        [refreshData, setToast],
     );
 
     return {

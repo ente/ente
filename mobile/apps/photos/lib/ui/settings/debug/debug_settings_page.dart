@@ -207,7 +207,7 @@ class _DebugSettingsPageState extends State<DebugSettingsPage> {
                             trailingIcon: Icons.chevron_right_outlined,
                             trailingIconIsMuted: true,
                             onTap: () async {
-                              await showChangeLogSheet(context);
+                              await showChangeLogPage(context);
                             },
                           ),
                           MenuItemWidgetNew(

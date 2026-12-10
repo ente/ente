@@ -89,6 +89,13 @@
         ".github/workflows/infra-lint-staff.yml",
         "infra/staff/**"
     ],
+    "locker-e2e": [
+        ".github/actions/setup-flutter/**",
+        ".github/workflows/locker-build.yml",
+        ".github/workflows/mobile-e2e.yml",
+        "mobile/mobile-tests/locker/**",
+        "rust/crates/test-support/**"
+    ],
     "mobile-lint": [
         ".github/actions/restore-frb-outputs/**",
         ".github/actions/restore-rust-target/**",

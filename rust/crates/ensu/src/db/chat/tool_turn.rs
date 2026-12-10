@@ -89,6 +89,36 @@ impl<B: Backend> ChatDb<B> {
             .collect()
     }
 
+    pub(crate) fn session_has_tool_turns<T: BackendTx>(
+        &self,
+        tx: &T,
+        session: Uuid,
+    ) -> Result<bool> {
+        Ok(tx
+            .query_row(
+                "SELECT 1 FROM tool_turns t
+             JOIN messages m ON m.message_uuid = t.reply_id
+             WHERE m.session_uuid = ? LIMIT 1",
+                &[Value::Text(session.to_string())],
+            )?
+            .is_some())
+    }
+
+    pub(crate) fn users_answered_after<T: BackendTx>(&self, tx: &T, reply: Uuid) -> Result<i64> {
+        let row = tx.query_row(
+            "SELECT COUNT(DISTINCT answer.parent_message_uuid)
+             FROM messages offered
+             JOIN messages answer ON answer.session_uuid = offered.session_uuid
+             JOIN messages request ON request.message_uuid = answer.parent_message_uuid
+             WHERE offered.message_uuid = ?
+               AND answer.sender = 'other' AND answer.created_at > offered.created_at
+               AND request.session_uuid = offered.session_uuid
+               AND request.sender = 'self' AND request.created_at > offered.created_at",
+            &[Value::Text(reply.to_string())],
+        )?;
+        row.map_or(Ok(0), |row| row.get_i64(0))
+    }
+
     pub(crate) fn turn<T: BackendTx, R: DeserializeOwned>(
         &self,
         tx: &T,

@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/event_bus.dart';
-import 'package:photos/db/ml/base.dart';
+import 'package:photos/db/ml/db.dart';
 import 'package:photos/ente_theme_data.dart';
 import 'package:photos/events/contact_relationships_invalidated_event.dart';
 import 'package:photos/models/api/collection/user.dart';
@@ -235,4 +235,4 @@ void _updateCachedAlbum(Collection album) {
 
 class _FakeEntityService extends Fake implements EntityService {}
 
-class _FakeMLDataDB extends Fake implements IMLDataDB<int> {}
+class _FakeMLDataDB extends Fake implements MLDataDB {}

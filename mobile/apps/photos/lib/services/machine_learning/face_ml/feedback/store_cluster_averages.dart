@@ -1,12 +1,12 @@
 import "package:logging/logging.dart";
-import "package:photos/db/ml/rust_db.dart";
-import "package:photos/db/ml/store_cluster_centroid_vector_db.dart";
+import "package:photos/db/ml/cluster_centroid_vector_db.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/services/machine_learning/face_ml/feedback/cluster_averages.dart";
 
 class StoreClusterAverages implements ClusterAverages {
   static final Logger _logger = Logger("StoreClusterAverages");
 
-  final RustMLDataDB _mlDataDB;
+  final MLDataDB _mlDataDB;
 
   @override
   final Set<String> clusterIDs;
@@ -18,7 +18,7 @@ class StoreClusterAverages implements ClusterAverages {
     Set<String> ignoredClusters, {
     required int minClusterSize,
   }) async {
-    final mlDataDB = RustMLDataDB.instance;
+    final mlDataDB = MLDataDB.instance;
     final stopwatch = Stopwatch()..start();
     final clusterIDs = await (await mlDataDB.store).refreshClusterAverages(
       clusterFaceCounts: allClusterIdsToCountMap,
@@ -38,13 +38,12 @@ class StoreClusterAverages implements ClusterAverages {
     required double maxDistance,
     required int count,
   }) {
-    return StoreClusterCentroidVectorDB.instance
-        .bulkSearchNearestAllowedForClusters(
-          queryClusterIDs,
-          allowedClusterIDs,
-          maxDistance: maxDistance,
-          count: count,
-        );
+    return ClusterCentroidVectorDB.instance.bulkSearchNearestAllowedForClusters(
+      queryClusterIDs,
+      allowedClusterIDs,
+      maxDistance: maxDistance,
+      count: count,
+    );
   }
 
   @override

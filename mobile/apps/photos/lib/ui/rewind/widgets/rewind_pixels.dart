@@ -8,6 +8,7 @@ import "package:ente_pure_utils/ente_pure_utils.dart"
     show isFileSystemPathMissing;
 import "package:flutter/widgets.dart";
 import "package:logging/logging.dart";
+import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/module/download/thumbnail.dart";
@@ -57,7 +58,10 @@ Future<Uint8List?> _serverThumbnail(EnteFile file) async {
   }
 }
 
-void preloadRewindPhoto(EnteFile file) => rewindThumbnailBytes(file).ignore();
+void preloadRewindPhoto(EnteFile file) {
+  if (ThumbnailInMemoryLruCache.get(file) != null) return;
+  rewindThumbnailBytes(file).ignore();
+}
 
 class RewindAtlas {
   RewindAtlas._(this.image, this.tile, this.columns, this.files);
@@ -99,41 +103,43 @@ class RewindAtlas {
   }) async {
     final columns = max(1, sqrt(files.length).ceil());
     final clock = Stopwatch()..start();
-    final loaded = <int>[];
+    final loaded = <(int, ui.Image)>[];
     var stalled = false;
-    ui.Image? sheet;
     bool isOver() =>
         clock.elapsed >= budget ||
         (loaded.length >= minimum &&
             clock.elapsed >= _rushedBudget &&
             (isRushed?.call() ?? false));
-    for (var start = 0; start < files.length && !isOver(); start += _batch) {
-      final end = min(files.length, start + _batch);
-      final images = List<ui.Image?>.filled(end - start, null);
-      var next = start;
-      Future<void> worker() async {
-        while (next < end && !isOver()) {
-          final index = next++;
-          final data = await _fetch(
-            files[index],
-            bytes,
-            stalled,
-            () => stalled = true,
-          );
-          if (data != null) {
-            images[index - start] = await _decode(data, decodeSide ?? tile);
+    try {
+      for (var start = 0; start < files.length && !isOver(); start += _batch) {
+        final end = min(files.length, start + _batch);
+        final images = List<ui.Image?>.filled(end - start, null);
+        var next = start;
+        Future<void> worker() async {
+          while (next < end && !isOver()) {
+            final index = next++;
+            final data = await _fetch(
+              files[index],
+              bytes,
+              stalled,
+              () => stalled = true,
+            );
+            if (data != null) {
+              images[index - start] = await _decode(data, decodeSide ?? tile);
+            }
           }
         }
-      }
 
-      await Future.wait([for (var i = 0; i < _workers; i++) worker()]);
+        await Future.wait([for (var i = 0; i < _workers; i++) worker()]);
+        for (final (offset, image) in images.indexed) {
+          if (image != null) loaded.add((start + offset, image));
+        }
+        await Future<void>.delayed(_breather);
+      }
+      if (loaded.isEmpty || loaded.length < minimum) return null;
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
-      final earlier = sheet;
-      if (earlier != null) canvas.drawImage(earlier, Offset.zero, Paint());
-      for (final (offset, image) in images.indexed) {
-        if (image == null) continue;
-        final slot = loaded.length;
+      for (final (slot, (index, image)) in loaded.indexed) {
         final cell = Rect.fromLTWH(
           (slot % columns) * tile.toDouble(),
           (slot ~/ columns) * tile.toDouble(),
@@ -142,30 +148,23 @@ class RewindAtlas {
         );
         canvas.save();
         canvas.clipRect(cell);
-        paint(canvas, image, cell, start + offset);
+        paint(canvas, image, cell, index);
         canvas.restore();
-        loaded.add(start + offset);
       }
       final picture = recorder.endRecording();
-      sheet = await picture.toImage(
+      final sheet = await picture.toImage(
         columns * tile,
         max(1, (loaded.length / columns).ceil()) * tile,
       );
       picture.dispose();
-      earlier?.dispose();
-      for (final image in images) {
-        image?.dispose();
+      return RewindAtlas._(sheet, tile.toDouble(), columns, [
+        for (final (index, _) in loaded) files[index],
+      ]);
+    } finally {
+      for (final (_, image) in loaded) {
+        image.dispose();
       }
-      await Future<void>.delayed(_breather);
     }
-    final atlas = sheet;
-    if (atlas == null || loaded.length < minimum) {
-      atlas?.dispose();
-      return null;
-    }
-    return RewindAtlas._(atlas, tile.toDouble(), columns, [
-      for (final index in loaded) files[index],
-    ]);
   }
 
   static void paintCover(Canvas canvas, ui.Image image, Rect cell, int index) {

@@ -113,7 +113,7 @@ fn stored_multi_call_turns_render_each_gemma_response_with_its_own_call() {
                 &|_| true,
                 &Specials::new([]),
             );
-            let prompt = render_gemma("<bos>", &adapted, true);
+            let prompt = render_gemma("<bos>", &adapted, true).0;
             let mut suffix = String::new();
             if confidence < 0.9 {
                 suffix.push_str(if stage == 0 {
@@ -163,9 +163,9 @@ const FORMATS: [Format; 3] = [Format::Gemma, Format::Lfm, Format::Qwen];
 
 fn render_for(format: Format, messages: &[ChatMessage], add: bool) -> String {
     match format {
-        Format::Gemma => render_gemma("<bos>", messages, add),
-        Format::Lfm => render_lfm("<bos>", messages, add),
-        Format::Qwen => render_qwen(messages, add).unwrap(),
+        Format::Gemma => render_gemma("<bos>", messages, add).0,
+        Format::Lfm => render_lfm("<bos>", messages, add).0,
+        Format::Qwen => render_qwen(messages, add).unwrap().0,
     }
 }
 
@@ -375,24 +375,68 @@ fn the_follow_up_pass_extends_the_first_pass() {
         tools: Some(tools),
         ..Default::default()
     };
-    let outcome = ToolOutcome {
-        calls: vec![ToolCall {
-            name: LIST_TOOL.into(),
-            arguments: Default::default(),
-        }],
-        call_probability: Some(1.0),
-        ..Default::default()
-    };
     let follow_up =
         crate::todo::follow_up::FollowUp::new(db.list_todos().unwrap(), db.now_ms(), user.into());
-    let second = follow_up.next(first.clone(), &outcome, &zone()).unwrap();
+    for count in [1, 2] {
+        let outcome = ToolOutcome {
+            calls: [
+                ToolCall {
+                    name: LIST_TOOL.into(),
+                    arguments: Default::default(),
+                },
+                ToolCall {
+                    name: LIST_TOOL.into(),
+                    arguments: [("query".into(), ToolValue::Text("milk".into()))].into(),
+                },
+            ][..count]
+                .to_vec(),
+            call_probability: Some(1.0),
+            ..Default::default()
+        };
+        let second = follow_up.next(first.clone(), &outcome, &zone()).unwrap();
+        for format in FORMATS {
+            let first_prompt =
+                crate::llm::render_native(format, first.messages.clone(), first.tools.as_ref());
+            let prefix = first_prompt + &format.render_calls(&outcome.calls);
+            let second_prompt =
+                crate::llm::render_native(format, second.messages.clone(), second.tools.as_ref());
+            let suffix = second_prompt.strip_prefix(&prefix).unwrap();
+            assert_eq!(suffix.matches("1. Buy milk").count(), count);
+            assert!(suffix.contains("The listing is complete."));
+        }
+    }
+}
+
+#[test]
+fn memory_follows_an_empty_system_message() {
+    let memory = ChatMessage::new("system", "Conversation memory follows. The code is 123.");
+    let current = ChatMessage::new("user", "What is pending?");
+    let messages = vec![ChatMessage::new("system", ""), memory.clone(), current];
+    let adapted =
+        super::super::tools::adapt_messages(None, messages, None, &|_| false, &Specials::default());
+    assert_eq!(adapted.len(), 2);
+    assert_eq!(adapted[0].content, format!("\n\n{}", memory.content));
+}
+
+#[test]
+fn a_memory_change_keeps_the_declarations_prefix() {
+    let tools = crate::todo::chat_tools("Buy tea", &["Buy milk"]);
     for format in FORMATS {
-        let first_prompt =
-            crate::llm::render_native(format, first.messages.clone(), first.tools.as_ref());
-        let prefix = first_prompt + &format.render_calls(&outcome.calls);
-        let second_prompt =
-            crate::llm::render_native(format, second.messages.clone(), second.tools.as_ref());
-        let suffix = second_prompt.strip_prefix(&prefix).unwrap();
-        assert!(suffix.contains("1. Buy milk") && suffix.contains("The listing is complete."));
+        let prompt = |memory| {
+            crate::llm::render_native(
+                format,
+                vec![
+                    ChatMessage::new("system", "Be concise."),
+                    ChatMessage::new("system", format!("Conversation memory follows. {memory}")),
+                    ChatMessage::new("user", "What is pending?"),
+                ],
+                Some(&tools),
+            )
+        };
+        let first = prompt("The code is 123.");
+        let second = prompt("The code is 456.");
+        let prefix = first.split_once("Conversation memory follows.").unwrap().0;
+        assert!(prefix.contains("save_to_do"));
+        assert!(second.starts_with(prefix), "{format:?}");
     }
 }

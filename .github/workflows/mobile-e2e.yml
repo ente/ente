@@ -1,0 +1,70 @@
+name: "Test (Mobile E2E)"
+
+on:
+    workflow_call:
+        inputs:
+            app:
+                required: true
+                type: string
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        defaults:
+            run:
+                working-directory: mobile/mobile-tests/${{ inputs.app }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: $/.github/actions/setup-flutter
+
+            - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+              with:
+                  go-version-file: server/go.mod
+                  cache: false
+
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+              with:
+                  distribution: temurin
+                  java-version: "17"
+
+            - name: Install Maestro
+              working-directory: ${{ runner.temp }}
+              run: |
+                  curl --fail --location --retry 3 -o maestro.zip https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip
+                  echo "ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  maestro.zip" | shasum -a 256 -c -
+                  unzip -q maestro.zip
+                  echo "$PWD/maestro/bin" >> "$GITHUB_PATH"
+
+            - name: Start Android emulator
+              run: |
+                  sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+                  export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+                  echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+                  image='system-images;android-30;google_apis;x86_64'
+                  sdkmanager "emulator" "$image"
+                  export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+                  mkdir -p "$ANDROID_AVD_HOME"
+                  avdmanager create avd --name mobile-e2e --device pixel_6 --package "$image"
+                  "$ANDROID_HOME/emulator/emulator" -avd mobile-e2e -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+                  timeout 5m adb -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
+
+            - name: Build and install ${{ inputs.app }}
+              run: ./run android emulator-5554 build
+
+            - name: Run ${{ inputs.app }} Android flows
+              id: flows
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+                  MAESTRO_CLI_NO_ANALYTICS: 1
+              run: ./run android emulator-5554 test
+
+            - name: Show Android crash log
+              if: failure() && steps.flows.outcome == 'failure'
+              run: adb -s emulator-5554 logcat -d -b crash

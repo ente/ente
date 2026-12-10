@@ -1,6 +1,8 @@
 pub mod account_deletion;
 pub mod accounts;
 pub mod active_sessions;
+#[cfg(feature = "collections")]
+pub mod collections;
 #[cfg(feature = "contacts")]
 pub mod contacts;
 pub mod crypto;
@@ -10,6 +12,8 @@ pub mod legacy;
 pub mod lock;
 #[cfg(feature = "locker")]
 pub mod locker;
+#[cfg(feature = "ocr")]
+pub mod ocr;
 pub mod recovery;
 pub mod security;
 pub mod session;

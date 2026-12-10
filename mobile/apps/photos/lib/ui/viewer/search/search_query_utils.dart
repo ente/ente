@@ -9,5 +9,5 @@ bool isYearSearchQuery(String query) {
   final yearAsInt = int.tryParse(query);
   return yearAsInt != null &&
       yearAsInt >= _minimumSearchYear &&
-      yearAsInt <= currentYear;
+      yearAsInt <= currentYear + 1;
 }

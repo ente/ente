@@ -48,14 +48,6 @@ abstract class CryptoApi {
   Uint8List generateKey();
   CryptoKeyPair generateKeyPair();
 
-  Uint8List openSealSync(
-    Uint8List input,
-    Uint8List publicKey,
-    Uint8List secretKey,
-  );
-
-  Uint8List sealSync(Uint8List input, Uint8List publicKey);
-
   Future<DerivedKeyResult> deriveSensitiveKey(
     Uint8List password,
     Uint8List salt,
@@ -187,15 +179,6 @@ class CryptoUtil {
 
   static Uint8List generateKey() => _impl.generateKey();
   static CryptoKeyPair generateKeyPair() => _impl.generateKeyPair();
-
-  static Uint8List openSealSync(
-    Uint8List input,
-    Uint8List publicKey,
-    Uint8List secretKey,
-  ) => _impl.openSealSync(input, publicKey, secretKey);
-
-  static Uint8List sealSync(Uint8List input, Uint8List publicKey) =>
-      _impl.sealSync(input, publicKey);
 
   static Future<DerivedKeyResult> deriveSensitiveKey(
     Uint8List password,

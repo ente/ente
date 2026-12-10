@@ -693,8 +693,7 @@ func (c *UserController) onVerificationSuccess(context *gin.Context, email strin
 		return ente.EmailAuthorizationResponse{ID: userID, Token: token}, nil
 	}
 	token := generateAuthToken()
-	var encryptedToken string
-	encryptedToken, err = crypto.GetEncryptedToken(token, keyAttributes.PublicKey)
+	encryptedToken, pqEncryptedToken, err := sealForUser(context, userID, *keyAttributes, crypto.PQInfoSessionToken, token, false)
 	if err != nil {
 		return ente.EmailAuthorizationResponse{}, stacktrace.Propagate(err, "")
 	}
@@ -711,9 +710,10 @@ func (c *UserController) onVerificationSuccess(context *gin.Context, email strin
 		return ente.EmailAuthorizationResponse{}, stacktrace.Propagate(err, "")
 	}
 	return ente.EmailAuthorizationResponse{
-		ID:             userID,
-		KeyAttributes:  keyAttributes,
-		EncryptedToken: encryptedToken,
+		ID:               userID,
+		KeyAttributes:    keyAttributes,
+		EncryptedToken:   encryptedToken,
+		PQEncryptedToken: pqEncryptedToken,
 	}, nil
 
 }

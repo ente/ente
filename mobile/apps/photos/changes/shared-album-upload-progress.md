@@ -1,1 +1,0 @@
-- See upload progress when contributing photos and videos to a shared album.

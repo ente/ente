@@ -8,7 +8,7 @@ import 'package:photos/core/constants.dart';
 import 'package:photos/core/network/network.dart';
 import "package:photos/services/language_service.dart";
 import 'package:photos/services/notification_service.dart';
-import 'package:photos/ui/notification/update/change_log_strings.dart';
+import 'package:photos/ui/notification/update/release/change_log_release.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum ChangeLogAction { skip, consumeWithoutShowing, show }
@@ -17,7 +17,7 @@ class UpdateService {
   static const kUpdateAvailableShownTimeKey = "update_available_shown_time_key";
   static const _updateNotificationsEnabledKey = "update_notifications_enabled";
   static const changeLogVersionKey = "update_change_log_key";
-  static const currentChangeLogVersion = 63;
+  static const currentChangeLogVersion = 64;
 
   LatestVersionInfo? _latestVersion;
   final _logger = Logger("UpdateService");
@@ -53,11 +53,10 @@ class UpdateService {
       return ChangeLogAction.skip;
     }
 
-    return ChangeLogStrings.hasContentForLocale(
-          locale,
-          isLocalGallery: isLocalGallery,
-          isAndroid: Platform.isAndroid,
-        )
+    return changeLogReleaseFor(
+              locale,
+            ).forAudience(isAndroid: Platform.isAndroid) !=
+            null
         ? ChangeLogAction.show
         : ChangeLogAction.consumeWithoutShowing;
   }

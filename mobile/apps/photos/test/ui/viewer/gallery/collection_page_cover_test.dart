@@ -1501,7 +1501,7 @@ class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
     required int creationTime,
     String? localDateTime,
     required int utcOffsetSeconds,
-  }) => creationTime;
+  }) => creationTime + utcOffsetSeconds * Duration.microsecondsPerSecond;
 }
 
 class _FakePhotosRustApi extends _LocalTimeRustApi {

@@ -1,6 +1,7 @@
 package ente
 
 import (
+	"encoding/base64"
 	"fmt"
 	"github.com/ente/museum/pkg/utils/time"
 )
@@ -14,9 +15,16 @@ type CreateFileUrl struct {
 	KdfMemLimit           *int64  `json:"kdfMemLimit,omitempty"`
 	KdfOpsLimit           *int64  `json:"kdfOpsLimit,omitempty"`
 	EncryptedShareKey     *string `json:"encryptedShareKey,omitempty"`
+	PQEncryptedShareKey   *string `json:"pqEncryptedShareKey,omitempty"`
 }
 
 func (r *CreateFileUrl) Validate() error {
+	if r.PQEncryptedShareKey != nil {
+		decoded, err := base64.StdEncoding.Strict().DecodeString(*r.PQEncryptedShareKey)
+		if err != nil || len(decoded) <= PQSealOverhead {
+			return NewBadRequestWithMessage("invalid PQ share key")
+		}
+	}
 	return validatePublicLinkKDFParams(r.KdfMemLimit, r.KdfOpsLimit)
 }
 
@@ -84,28 +92,31 @@ type FileLinkRow struct {
 	KdfMemLimit           *int64
 	KdfOpsLimit           *int64
 	EncryptedShareKey     *string
+	PQEncryptedShareKey   *string
 }
 
 type FileUrl struct {
-	LinkID                string  `json:"linkID" binding:"required"`
-	URL                   string  `json:"url" binding:"required"`
-	OwnerID               int64   `json:"ownerID" binding:"required"`
-	FileID                int64   `json:"fileID" binding:"required"`
-	IsDisabled            bool    `json:"isDisabled"`
-	ValidTill             int64   `json:"validTill"`
-	DeviceLimit           int     `json:"deviceLimit"`
-	PasswordEnabled       bool    `json:"passwordEnabled"`
-	Nonce                 *string `json:"nonce,omitempty"`
-	MemLimit              *int64  `json:"memLimit,omitempty"`
-	OpsLimit              *int64  `json:"opsLimit,omitempty"`
-	EnableDownload        bool    `json:"enableDownload"`
-	CreatedAt             int64   `json:"createdAt"`
-	EncryptedFileKey      *string `json:"encryptedFileKey,omitempty"`
-	EncryptedFileKeyNonce *string `json:"encryptedFileKeyNonce,omitempty"`
-	KdfNonce              *string `json:"kdfNonce,omitempty"`
-	KdfMemLimit           *int64  `json:"kdfMemLimit,omitempty"`
-	KdfOpsLimit           *int64  `json:"kdfOpsLimit,omitempty"`
-	EncryptedShareKey     *string `json:"encryptedShareKey,omitempty"`
+	LinkID                     string  `json:"linkID" binding:"required"`
+	URL                        string  `json:"url" binding:"required"`
+	OwnerID                    int64   `json:"ownerID" binding:"required"`
+	FileID                     int64   `json:"fileID" binding:"required"`
+	IsDisabled                 bool    `json:"isDisabled"`
+	ValidTill                  int64   `json:"validTill"`
+	DeviceLimit                int     `json:"deviceLimit"`
+	PasswordEnabled            bool    `json:"passwordEnabled"`
+	Nonce                      *string `json:"nonce,omitempty"`
+	MemLimit                   *int64  `json:"memLimit,omitempty"`
+	OpsLimit                   *int64  `json:"opsLimit,omitempty"`
+	EnableDownload             bool    `json:"enableDownload"`
+	CreatedAt                  int64   `json:"createdAt"`
+	EncryptedFileKey           *string `json:"encryptedFileKey,omitempty"`
+	EncryptedFileKeyNonce      *string `json:"encryptedFileKeyNonce,omitempty"`
+	KdfNonce                   *string `json:"kdfNonce,omitempty"`
+	KdfMemLimit                *int64  `json:"kdfMemLimit,omitempty"`
+	KdfOpsLimit                *int64  `json:"kdfOpsLimit,omitempty"`
+	EncryptedShareKey          *string `json:"encryptedShareKey,omitempty"`
+	PQEncryptedShareKey        *string `json:"pqEncryptedShareKey,omitempty"`
+	PQWrappedEncryptedShareKey *string `json:"pqWrappedEncryptedShareKey,omitempty"`
 }
 
 type FileLinkAccessContext struct {

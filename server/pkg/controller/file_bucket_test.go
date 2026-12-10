@@ -469,7 +469,7 @@ func (test *fileBucketTest) assertObject(t *testing.T, fileID int64, objectType 
 	require.Equal(t, locations[0] == fileBucketWasabi || len(locations) > 1, wasabi.Valid)
 	require.True(t, wantB2)
 	require.True(t, wantWasabi)
-	require.Equal(t, objectType == ente.FILE, wantScw)
+	require.Equal(t, test.controller.S3Config.IsColdScalewayActive() && objectType == ente.FILE, wantScw)
 }
 
 func (test *fileBucketTest) assertUsageAndStaging(t *testing.T, storage int64, staged int) {

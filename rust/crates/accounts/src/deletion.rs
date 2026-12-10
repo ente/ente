@@ -1,4 +1,4 @@
-use ente_core::{Session, b64, crypto::sealed, http};
+use ente_core::{Session, http, pq};
 use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result, auth::payload};
@@ -24,19 +24,35 @@ pub async fn get_delete_challenge(session: &Session) -> Result<String> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Response {
-        encrypted_challenge: String,
+        encrypted_challenge: Option<String>,
+        pq_encrypted_challenge: Option<String>,
     }
 
-    let response: Response = send_request(session.api.get("/users/delete-challenge"))
-        .await?
-        .json()
-        .await?;
-    Ok(response.encrypted_challenge)
+    let response: Response = send_request(
+        session
+            .api
+            .get("/users/delete-challenge")
+            .query(session.pq_marker()),
+    )
+    .await?
+    .json()
+    .await?;
+    let challenge = session.open_sealed(
+        pq::SealedCopy {
+            classical: response.encrypted_challenge.as_deref(),
+            pq: response.pq_encrypted_challenge.as_deref(),
+            pq_wrapped: None,
+        },
+        pq::ACCOUNT_DELETION_CHALLENGE,
+        &pq::aad(session.user_id),
+    )?;
+    let challenge = String::from_utf8(challenge).map_err(|e| Error::Decode(e.to_string()))?;
+    Ok(payload::challenge(&challenge, "delete-jwt")?.to_owned())
 }
 
 pub async fn delete_account(
     session: &Session,
-    encrypted_challenge: &str,
+    challenge: &str,
     reason: &str,
     feedback: Option<&str>,
 ) -> Result<()> {
@@ -49,13 +65,6 @@ pub async fn delete_account(
         feedback: Option<&'a str>,
     }
 
-    let challenge = sealed::open(
-        &b64::decode(encrypted_challenge)?,
-        &session.secret_key.public_key(),
-        &session.secret_key,
-    )?;
-    let challenge = String::from_utf8(challenge).map_err(|e| Error::Decode(e.to_string()))?;
-    let challenge = payload::deletion_challenge(&challenge)?;
     send_request(session.api.delete("/users/delete").json(&Request {
         challenge,
         reason_category: reason,

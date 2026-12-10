@@ -65,7 +65,7 @@ jobs:
             - name: Reset ML test cache
               run: rm -rf .cache
 
-            - run: cargo install cargo-audit --version 0.22.2 --locked
+            - run: cargo install cargo-audit --version 0.23.0 --locked
 
             - run: ./scripts/lint.sh
 

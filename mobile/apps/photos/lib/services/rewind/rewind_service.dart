@@ -11,7 +11,7 @@ import "package:path_provider/path_provider.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/rust_db.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/events/app_mode_changed_event.dart";
 import "package:photos/events/diff_sync_complete_event.dart";
 import "package:photos/events/files_updated_event.dart";
@@ -72,6 +72,7 @@ class RewindService {
   final _state = ValueNotifier<rust.RewindState?>(null);
   final _story = ValueNotifier<RewindStory?>(null);
   final _revealed = ValueNotifier<bool>(false);
+  final _savedPhotoIDs = <int>{};
   int? _storyComputedAt;
   String? _hiddenReason;
   String _missingStateReason = "no state";
@@ -376,6 +377,7 @@ class RewindService {
     _state.value = null;
     _hiddenReason = null;
     _missingStateReason = "no state";
+    _savedPhotoIDs.clear();
     _setStory(null, null);
   }
 
@@ -589,8 +591,12 @@ class RewindService {
   Future<void> _cachePhotos(RewindStory story, int from) async {
     final timer = Stopwatch()..start();
     bool isCurrent() => identical(_story.value, story);
-    final (:cached, :total) = await story.cachePhotos(from, isCurrent);
-    if (!isCurrent()) return;
+    final (:cached, :total) = await story.cachePhotos(
+      from,
+      isCurrent,
+      _savedPhotoIDs,
+    );
+    if (!isCurrent() || total == 0) return;
     _logger.info(
       "Cached $cached of $total Rewind photos in "
       "${timer.elapsedMilliseconds} ms",
@@ -622,9 +628,7 @@ class RewindService {
   }
 
   Future<MlStore> get _mlStore =>
-      (isLocalGalleryMode
-              ? RustMLDataDB.localGalleryInstance
-              : RustMLDataDB.instance)
+      (isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance)
           .store;
 
   int? get _owner =>

@@ -4,9 +4,10 @@ import "package:collection/collection.dart";
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import "package:logging/logging.dart";
 import "package:photos/core/configuration.dart";
-import "package:photos/db/ml/rust_db.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/models/base_location.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/file/file_type.dart";
 import "package:photos/models/location/location.dart";
 import "package:photos/models/memories/clip_memory.dart";
 import "package:photos/models/memories/filler_memory.dart";
@@ -30,9 +31,8 @@ class RustMemoriesComputer implements MemoriesComputer {
 
   static const _minimumClipIndexedFiles = 5;
 
-  RustMLDataDB get _mlDataDB => isLocalGalleryMode
-      ? RustMLDataDB.localGalleryInstance
-      : RustMLDataDB.instance;
+  MLDataDB get _mlDataDB =>
+      isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance;
 
   @override
   Future<bool> isMlReady() async {
@@ -165,6 +165,7 @@ class RustMemoriesComputer implements MemoriesComputer {
     final files = await getFilesAndMapForMemories(
       useLocalIntIds: isLocalGalleryMode,
       requireLocalId: isLocalGalleryMode,
+      excludeScreenshots: true,
     );
     final collectionIDsToExclude = await getCollectionIDsToExclude();
     final seenTimes = await memoriesDB.getSeenTimes();
@@ -259,6 +260,7 @@ class RustMemoriesComputer implements MemoriesComputer {
     final creationTime = file.creationTime!;
     return rust.MemoryFile(
       id: id,
+      name: file.displayName,
       creationTime: creationTime,
       localDateTime: file.pubMagicMetadata?.dateTime,
       utcOffsetSeconds: DateTime.fromMicrosecondsSinceEpoch(
@@ -270,6 +272,7 @@ class RustMemoriesComputer implements MemoriesComputer {
           currentUserID != null &&
           file.ownerID != null &&
           file.ownerID != currentUserID,
+      isVideo: file.fileType == FileType.video,
     );
   }
 

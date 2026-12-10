@@ -14,15 +14,22 @@ import org.junit.Test
 
 class ConversationPreparationControlTest {
     @Test
-    fun cancellationAfterCloseDoesNotReachDestroyedWork() {
+    fun stopKeepsPreparationAvailableUntilClose() {
         val work = RecordingPreparation()
         val control = ConversationPreparationControl(work)
 
+        control.stop()
+        assertEquals(1, work.stopCalls.get())
+        assertEquals(0, work.cancelCalls.get())
+        assertEquals(0, work.destroyCalls.get())
+
         control.close()
         control.cancel()
+        control.stop()
         control.close()
 
         assertEquals(1, work.cancelCalls.get())
+        assertEquals(1, work.stopCalls.get())
         assertEquals(1, work.destroyCalls.get())
     }
 
@@ -66,6 +73,7 @@ class ConversationPreparationControlTest {
     private class RecordingPreparation(private val onCancel: (Int) -> Unit = {}) :
         ConversationPreparation(NoHandle) {
         val cancelCalls = AtomicInteger()
+        val stopCalls = AtomicInteger()
         val destroyCalls = AtomicInteger()
         private val destroyed = AtomicBoolean()
 
@@ -73,6 +81,11 @@ class ConversationPreparationControlTest {
             check(!destroyed.get()) { "Preparation was already destroyed" }
             onCancel(cancelCalls.incrementAndGet())
             check(!destroyed.get()) { "Preparation was destroyed during cancellation" }
+        }
+
+        override fun stop() {
+            check(!destroyed.get()) { "Preparation was already destroyed" }
+            stopCalls.incrementAndGet()
         }
 
         override fun destroy() {
