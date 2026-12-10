@@ -115,7 +115,7 @@ export default function LandingContent() {
                 <div className="wrap">
                     <a className="brand" href="#">
                         <img src="/ente-branding.svg" alt="ente" />
-                        <span className="green-bg">photobooks</span>
+                        <span className="green-bg">photobook</span>
                     </a>
                 </div>
             </nav>

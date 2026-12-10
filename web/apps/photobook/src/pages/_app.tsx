@@ -32,9 +32,9 @@ const landingFontURLs = [
 
 const description =
     "Turn your favorite moments into a layflat photobook. Add your photos, customize the pages, and have it delivered to your door.";
-const canonicalURL = "https://photobooks.ente.com/";
+const canonicalURL = "https://photobook.ente.com/";
 const previewImage = `${canonicalURL}images/photobook-preview.png`;
-const previewImageAlt = "Ente Photobooks logo above an open photobook";
+const previewImageAlt = "Ente Photobook logo above an open photobook";
 
 export default function App({ Component, pageProps }: AppProps) {
     useSetupLogs({ disableDiskLogs: true });
