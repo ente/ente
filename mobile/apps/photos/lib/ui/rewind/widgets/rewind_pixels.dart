@@ -8,6 +8,7 @@ import "package:ente_pure_utils/ente_pure_utils.dart"
     show isFileSystemPathMissing;
 import "package:flutter/widgets.dart";
 import "package:logging/logging.dart";
+import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/module/download/thumbnail.dart";
@@ -57,7 +58,10 @@ Future<Uint8List?> _serverThumbnail(EnteFile file) async {
   }
 }
 
-void preloadRewindPhoto(EnteFile file) => rewindThumbnailBytes(file).ignore();
+void preloadRewindPhoto(EnteFile file) {
+  if (ThumbnailInMemoryLruCache.get(file) != null) return;
+  rewindThumbnailBytes(file).ignore();
+}
 
 class RewindAtlas {
   RewindAtlas._(this.image, this.tile, this.columns, this.files);
