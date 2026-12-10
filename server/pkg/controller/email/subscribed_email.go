@@ -2,6 +2,7 @@ package email
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"github.com/ente/museum/ente"
@@ -26,7 +27,9 @@ func (s *SubscriptionSender) Configured(emailType ente.EmailType) bool {
 		s.From != "" && s.Streams[emailType] != ""
 }
 
-func (s *SubscriptionSender) Send(ctx context.Context, userIDs []int64, emailType ente.EmailType, notificationID, subject, templateName string) {
+func (s *SubscriptionSender) Send(ctx context.Context, userIDs []int64, emailType ente.EmailType, notificationID, subject, templateName string, data map[string]any) {
+	templateData := make(map[string]any, len(data)+1)
+	maps.Copy(templateData, data)
 	logger := log.WithField("notification", notificationID)
 	for batch := range slices.Chunk(userIDs, postmark.MaxBatchSize) {
 		messages := make([]postmark.Message, 0, len(batch))
@@ -39,9 +42,8 @@ func (s *SubscriptionSender) Send(ctx context.Context, userIDs []int64, emailTyp
 				continue
 			}
 			unsubscribeURL := s.Links.URL(userID, emailType)
-			body, err := email.RenderMailBodyWithBase("base_v2.html", templateName, map[string]interface{}{
-				"UnsubscribeURL": unsubscribeURL,
-			})
+			templateData["UnsubscribeURL"] = unsubscribeURL
+			body, err := email.RenderMailBodyWithBase("base_v2.html", templateName, templateData)
 			if err != nil {
 				logger.WithError(err).Error("Could not render subscription email")
 				return
