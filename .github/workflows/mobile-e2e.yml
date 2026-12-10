@@ -2,6 +2,10 @@ name: "Test (Mobile E2E)"
 
 on:
     workflow_call:
+        inputs:
+            app:
+                required: true
+                type: string
 
 permissions:
     contents: read
@@ -10,6 +14,9 @@ jobs:
     test:
         runs-on: ubuntu-latest
         timeout-minutes: 60
+        defaults:
+            run:
+                working-directory: mobile/mobile-tests/${{ inputs.app }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -42,15 +49,15 @@ jobs:
                   echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
                   image='system-images;android-30;google_apis;x86_64'
                   sdkmanager "emulator" "$image"
-                  avdmanager create avd --name locker --device pixel_6 --package "$image"
-                  "$ANDROID_HOME/emulator/emulator" -avd locker -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+                  avdmanager create avd --name mobile-e2e --device pixel_6 --package "$image"
+                  "$ANDROID_HOME/emulator/emulator" -avd mobile-e2e -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
                   timeout 5m adb -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
 
-            - name: Build and install Locker
-              run: mobile/mobile-tests/locker/run android emulator-5554 build
+            - name: Build and install ${{ inputs.app }}
+              run: ./run android emulator-5554 build
 
-            - name: Run Locker Android flows
+            - name: Run ${{ inputs.app }} Android flows
               env:
                   GITHUB_TOKEN: ${{ github.token }}
                   MAESTRO_CLI_NO_ANALYTICS: 1
-              run: mobile/mobile-tests/locker/run android emulator-5554 test
+              run: ./run android emulator-5554 test

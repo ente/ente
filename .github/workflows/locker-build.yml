@@ -86,6 +86,8 @@ jobs:
         needs: build-metadata
         if: needs.build-metadata.outputs.should_build == 'true'
         uses: ./.github/workflows/mobile-e2e.yml
+        with:
+            app: locker
 
     build-android:
         permissions:
