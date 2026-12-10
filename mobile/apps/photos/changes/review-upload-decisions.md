@@ -1,1 +1,0 @@
-- Improved upload review with automatic batch approval and a separate review of photos queued for rejection.

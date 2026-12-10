@@ -1,1 +1,0 @@
-- Fixed a cut-off message when adding photos to a public album.

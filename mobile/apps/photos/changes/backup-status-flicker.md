@@ -1,1 +1,0 @@
-- Fixed a flash that turned thumbnails gray as uploads finished in Backup status.

@@ -1,1 +1,0 @@
-- Fixed the review shield staying out of date after turning album approval on or off.
