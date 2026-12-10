@@ -5,7 +5,7 @@ publish = false
 
 [dependencies]
 ente-location.workspace = true
-geo = { version = "0.33.1", default-features = false }
+geo = { version = "0.34.0", default-features = false }
 reqwest = { workspace = true, features = ["blocking", "rustls-tls-webpki-roots"] }
 rusqlite.workspace = true
 sha2.workspace = true
