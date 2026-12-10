@@ -11,7 +11,7 @@ import "package:path_provider/path_provider.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/rust_db.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/events/app_mode_changed_event.dart";
 import "package:photos/events/diff_sync_complete_event.dart";
 import "package:photos/events/files_updated_event.dart";
@@ -622,9 +622,7 @@ class RewindService {
   }
 
   Future<MlStore> get _mlStore =>
-      (isLocalGalleryMode
-              ? RustMLDataDB.localGalleryInstance
-              : RustMLDataDB.instance)
+      (isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance)
           .store;
 
   int? get _owner =>

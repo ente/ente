@@ -7,9 +7,7 @@ import "package:flutter/widgets.dart" show AppLifecycleState, WidgetsBinding;
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/db.dart";
-import "package:photos/db/ml/rust_db.dart";
 import "package:photos/db/offline_files_db.dart";
 import "package:photos/events/app_mode_changed_event.dart";
 import "package:photos/events/compute_control_event.dart";
@@ -86,7 +84,7 @@ class MLService {
       ? FaceClustering.localGalleryInstance
       : FaceClustering.instance;
 
-  IMLDataDB<int> _dbForMode(MLMode mode) {
+  MLDataDB _dbForMode(MLMode mode) {
     return mode == MLMode.localGallery
         ? MLDataDB.localGalleryInstance
         : MLDataDB.instance;
@@ -532,7 +530,7 @@ class MLService {
           return MlRunDisposition.stopped;
         }
       }
-      if (mlDataDB is RustMLDataDB && mode != MLMode.localGallery) {
+      if (mode != MLMode.localGallery) {
         await _buildPendingVectorGraphs(mlDataDB, control);
         if (control.stopRequested) {
           _logRunStopped(control, "after building vector graphs");
@@ -549,7 +547,7 @@ class MLService {
   }
 
   Future<void> _buildPendingVectorGraphs(
-    RustMLDataDB mlDataDB,
+    MLDataDB mlDataDB,
     MlRunControl control,
   ) async {
     try {
