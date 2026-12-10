@@ -76,7 +76,7 @@ func (t *TrashController) DropFileMetadataCron() {
 	}
 	ctxLogger := logger.WithFields(log.Fields{
 		"maxUpdatedAt": maxUpdatedAt,
-		"fileIds":      fileIDs,
+		"fileCount":    len(fileIDs),
 	})
 	ctxLogger.Info("start dropping metadata")
 	err = t.FileRepo.DropFilesMetadata(ctx, fileIDs)
