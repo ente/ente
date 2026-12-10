@@ -6,10 +6,22 @@ use ente_test_support::{Museum, TestResult};
 use tokio::process::{Child, Command};
 
 fn main() -> TestResult {
-    let mut args = std::env::args_os().skip(1);
+    let mut args = std::env::args_os().skip(1).peekable();
+    let port = if args.next_if(|arg| arg == "--port").is_some() {
+        Some(args.next().ok_or("expected --port PORT")?)
+    } else {
+        None
+    };
+    let mut env = vec![("ENTE_INTERNAL_DISABLE_RATE_LIMIT", "true")];
+    if let Some(port) = &port {
+        env.push((
+            "ENTE_HTTP_PORT",
+            port.to_str().ok_or("invalid Museum port")?,
+        ));
+    }
     let command = args.next().ok_or("expected a command to run")?;
 
-    Museum::run_with_env(&[("ENTE_INTERNAL_DISABLE_RATE_LIMIT", "true")], |museum| {
+    Museum::run_with_env(&env, |museum| {
         eprintln!("Test Museum ready at {}", museum.endpoint());
         tokio::runtime::Runtime::new()?.block_on(async {
             let mut command = Command::new(command);

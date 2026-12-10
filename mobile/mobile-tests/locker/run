@@ -1,0 +1,66 @@
+#!/bin/bash
+set -euo pipefail
+platform=${1:?Expected android or ios}
+usage="Usage: run-$platform DEVICE [build|test]"
+device=${2:?$usage}
+mode=${3:-all}
+if [[ $# -gt 3 ]] || [[ "$mode" != all && "$mode" != build && "$mode" != test ]]; then
+    echo "$usage" >&2
+    exit 2
+fi
+case "$platform" in
+    android)
+        host=10.0.2.2
+        port=${ENTE_TEST_MUSEUM_PORT:-21901}
+        ;;
+    ios)
+        host=127.0.0.1
+        port=${ENTE_TEST_MUSEUM_PORT:-21902}
+        xcrun simctl bootstatus "$device" -b
+        ;;
+    *)
+        echo "Expected android or ios" >&2
+        exit 2
+        ;;
+esac
+cd "$(dirname "$0")/../../../rust"
+
+if [[ "$mode" != test ]]; then
+    (cd ../mobile && flutter pub get --enforce-lockfile)
+    cargo codegen frb locker
+    (
+        cd ../mobile/apps/locker
+        endpoint="http://$host:$port"
+        if [[ "$platform" == android ]]; then
+            flutter build apk --debug --flavor playstore --target-platform android-arm64 --no-pub \
+                --dart-define="endpoint=$endpoint" \
+                --dart-define="locker.release_info_url=$endpoint/release-info/locker-independent.json"
+            adb -s "$device" install -r build/app/outputs/flutter-apk/app-playstore-debug.apk
+        else
+            flutter build ios --debug --simulator --no-pub --dart-define="endpoint=$endpoint"
+            xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
+        fi
+    )
+fi
+if [[ "$mode" == build ]]; then
+    exit 0
+fi
+
+if [[ "$platform" == ios ]]; then
+    auto_fill=$(xcrun simctl spawn "$device" defaults read -g AutoFillPasswords 2>/dev/null || true)
+    restore_autofill() {
+        if [[ -n "$auto_fill" ]]; then
+            xcrun simctl spawn "$device" defaults write -g AutoFillPasswords -bool "$auto_fill"
+        else
+            xcrun simctl spawn "$device" defaults delete -g AutoFillPasswords
+        fi
+    }
+    trap restore_autofill EXIT
+    xcrun simctl spawn "$device" defaults write -g AutoFillPasswords -bool NO
+fi
+cargo run --locked -p ente-test-support --bin with-museum -- --port "$port" bash -eu -c '
+    exec maestro test --udid "$1" \
+        -e ENTE_TEST_EMAIL_SUFFIX="$ENTE_TEST_EMAIL_SUFFIX" \
+        -e ENTE_TEST_EMAIL_CODE="$ENTE_TEST_EMAIL_CODE" \
+        ../mobile/mobile-tests/locker/ci
+' -- "$device"

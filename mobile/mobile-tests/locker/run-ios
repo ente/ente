@@ -1,27 +1,2 @@
 #!/bin/bash
-set -euo pipefail
-device=${1:?Usage: run-ios SIMULATOR_UDID}
-cd "$(dirname "$0")/../../../rust"
-
-xcrun simctl bootstatus "$device" -b
-auto_fill=$(xcrun simctl spawn "$device" defaults read -g AutoFillPasswords 2>/dev/null || true)
-restore_autofill() {
-    if [[ -n "$auto_fill" ]]; then
-        xcrun simctl spawn "$device" defaults write -g AutoFillPasswords -bool "$auto_fill"
-    else
-        xcrun simctl spawn "$device" defaults delete -g AutoFillPasswords
-    fi
-}
-trap restore_autofill EXIT
-xcrun simctl spawn "$device" defaults write -g AutoFillPasswords -bool NO
-(cd ../mobile && flutter pub get --enforce-lockfile)
-cargo codegen frb locker
-cargo run --locked -p ente-test-support --bin with-museum -- bash -euo pipefail -c '
-    cd ../mobile/apps/locker
-    flutter build ios --debug --simulator --no-pub --dart-define="endpoint=$NEXT_PUBLIC_ENTE_ENDPOINT"
-    xcrun simctl install "$1" build/ios/iphonesimulator/Runner.app
-    maestro test --udid "$1" \
-        -e ENTE_TEST_EMAIL_SUFFIX="$ENTE_TEST_EMAIL_SUFFIX" \
-        -e ENTE_TEST_EMAIL_CODE="$ENTE_TEST_EMAIL_CODE" \
-        ../../mobile-tests/locker/ci
-' -- "$device"
+exec "$(dirname "$0")/run" ios "$@"

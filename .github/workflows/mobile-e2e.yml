@@ -46,8 +46,11 @@ jobs:
                   "$ANDROID_HOME/emulator/emulator" -avd locker -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
                   timeout 5m adb -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
 
+            - name: Build and install Locker
+              run: mobile/mobile-tests/locker/run-android emulator-5554 build
+
             - name: Run Locker Android flows
               env:
                   GITHUB_TOKEN: ${{ github.token }}
                   MAESTRO_CLI_NO_ANALYTICS: 1
-              run: mobile/mobile-tests/locker/run-android emulator-5554
+              run: mobile/mobile-tests/locker/run-android emulator-5554 test

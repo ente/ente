@@ -21,7 +21,7 @@ URL as `NEXT_PUBLIC_ENTE_ENDPOINT` and the test email settings as
 `ENTE_TEST_EMAIL_SUFFIX` and `ENTE_TEST_EMAIL_CODE`:
 
 ```sh
-cargo run -p ente-test-support --bin with-museum -- <command> [args...]
+cargo run -p ente-test-support --bin with-museum -- [--port PORT] <command> [args...]
 ```
 
 The command inherits the working directory and standard streams. Backend resources
