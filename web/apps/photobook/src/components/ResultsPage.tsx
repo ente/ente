@@ -26,14 +26,13 @@ import {
     editorToolbarButtonSx,
     headerButtonSx,
 } from "@/theme/buttons";
-import { popupShadow, toolbarColors, uiColors } from "@/theme/colors";
+import { toolbarColors, uiColors } from "@/theme/colors";
+import { dialogPaperSx } from "@/theme/dialogs";
 import {
     Alert,
     Box,
     Button,
-    CircularProgress,
     Dialog,
-    LinearProgress,
     Link,
     Snackbar,
     Typography,
@@ -43,6 +42,7 @@ import { saveAsFileAndRevokeObjectURL } from "ente-base/utils/web";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BookBindingSelect from "./BookBindingSelect";
 import BookHeader from "./BookHeader";
+import BookProgressContent from "./BookProgressContent";
 import BookSidebar, {
     type SidebarScrollPositions,
     type SidebarTabsState,
@@ -60,7 +60,7 @@ import {
     EDITOR_PANEL_SX,
     MOBILE_QUERY,
 } from "./editorLayout";
-import { ArrowRightIcon, CheckoutIcon, EditIcon } from "./icons";
+import { ArrowRightIcon, BookIcon, CheckoutIcon, EditIcon } from "./icons";
 import PrintValidationDialog, {
     type PrintValidation,
 } from "./PrintValidationDialog";
@@ -353,9 +353,7 @@ function ResultsPage({
                 setOriginalsProgress,
             );
             if (!pdf) {
-                setExportError(
-                    "Some photos couldn't download. Click Download to try again. Your edits are unchanged.",
-                );
+                setExportError("Couldn't load photos. Try again.");
                 return;
             }
             saveAsFileAndRevokeObjectURL(
@@ -621,82 +619,31 @@ function ResultsPage({
             )}
             <Dialog
                 open={waitingForOriginals}
+                maxWidth={false}
+                aria-labelledby="download-progress-title"
+                aria-describedby="download-progress-description"
                 slotProps={{
-                    backdrop: { sx: { bgcolor: "rgba(0,0,0,0.25)" } },
-                    paper: {
-                        sx: {
-                            borderRadius: 3,
-                            bgcolor: uiColors.surface,
-                            minWidth: 360,
-                            "@media (max-width: 959px)": {
-                                minWidth: 0,
-                                width: 360,
-                                maxWidth: "calc(100% - 32px)",
-                            },
-                            boxShadow: popupShadow,
-                        },
-                    },
+                    paper: { sx: dialogPaperSx },
+                    backdrop: { sx: { bgcolor: "rgba(0,0,0,0.5)" } },
                 }}
             >
-                <Box sx={{ textAlign: "center", px: 3.5, py: 3.5 }}>
-                    <CircularProgress
-                        sx={{ color: "#08C225", mb: 2 }}
-                        size={36}
-                    />
-                    <Typography
-                        sx={{
-                            fontFamily: "var(--font-inter), sans-serif",
-                            fontWeight: 700,
-                            fontSize: "1.05rem",
-                            color: uiColors.text,
-                            mb: 0.5,
-                        }}
-                    >
-                        Finishing your album download
-                    </Typography>
-                    <Typography
-                        sx={{
-                            fontFamily: "var(--font-inter), sans-serif",
-                            color: uiColors.muted,
-                            fontSize: "0.8rem",
-                            lineHeight: 1.6,
-                            mb: 2.5,
-                        }}
-                    >
-                        We need the full-resolution photos before we can build a
-                        print-ready file.
-                    </Typography>
-                    <LinearProgress
-                        variant="determinate"
-                        value={
-                            originalsProgress.total
-                                ? (originalsProgress.done /
+                <BookProgressContent
+                    id="download-progress"
+                    Icon={BookIcon}
+                    title="Loading your photos"
+                    description="Downloading the full-resolution photos used in your book before creating your PDF."
+                    percent={
+                        originalsProgress.total
+                            ? Math.round(
+                                  (originalsProgress.done /
                                       originalsProgress.total) *
-                                  100
-                                : 0
-                        }
-                        sx={{
-                            height: 6,
-                            borderRadius: 3,
-                            mb: 1,
-                            bgcolor: uiColors.control,
-                            "& .MuiLinearProgress-bar": {
-                                background: "#08C225",
-                                borderRadius: 3,
-                            },
-                        }}
-                    />
-                    <Typography
-                        sx={{
-                            fontFamily: "var(--font-inter), sans-serif",
-                            color: uiColors.muted,
-                            fontSize: "0.8rem",
-                        }}
-                    >
-                        {originalsProgress.done} / {originalsProgress.total}{" "}
-                        photos
-                    </Typography>
-                </Box>
+                                      100,
+                              )
+                            : 0
+                    }
+                    progressLabel="Photo download"
+                    showPercentage={false}
+                />
             </Dialog>
 
             <Snackbar
@@ -704,11 +651,45 @@ function ResultsPage({
                 autoHideDuration={6000}
                 onClose={() => setExportError(null)}
                 anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+                sx={{
+                    width: "max-content",
+                    maxWidth: "calc(100% - 24px)",
+                    left: "50%",
+                    right: "auto",
+                    bottom: { xs: 16, sm: 24 },
+                    transform: "translateX(-50%)",
+                }}
             >
                 <Alert
                     onClose={() => setExportError(null)}
                     severity="error"
                     variant="filled"
+                    sx={{
+                        ...dialogPaperSx,
+                        width: "100%",
+                        maxWidth: "none",
+                        m: 0,
+                        px: 1.5,
+                        py: 0.5,
+                        borderRadius: "16px",
+                        border: "none",
+                        bgcolor: "#B71C1C",
+                        backgroundImage:
+                            "linear-gradient(135deg, #D32F2F, #B71C1C)",
+                        color: "#FFFFFF",
+                        boxShadow: "0 4px 12px rgba(0,0,0,0.16)",
+                        alignItems: "center",
+                        fontSize: { xs: 13, sm: 14 },
+                        lineHeight: "20px",
+                        "& .MuiAlert-icon": {
+                            color: "#FFFFFF",
+                            fontSize: 20,
+                            mr: 1,
+                            py: 0,
+                        },
+                        "& .MuiAlert-message": { py: 0 },
+                        "& .MuiAlert-action": { pt: 0, pl: 1 },
+                    }}
                 >
                     {exportError}
                 </Alert>

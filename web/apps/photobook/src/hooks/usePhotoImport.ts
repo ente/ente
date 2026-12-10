@@ -3,6 +3,7 @@ import {
     albumImportIssue,
     type AlbumImportIssue,
 } from "@/lib/ente/import-error";
+import { isSupportedImage } from "@/lib/imageFormats";
 import { useRouter } from "next/router";
 import {
     createContext,
@@ -14,14 +15,6 @@ import {
     useState,
     type ReactNode,
 } from "react";
-
-const ACCEPTED_TYPES = [
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/heic",
-    "image/heif",
-];
 
 type EnteDialogStage = "closed" | "url" | "password" | "replace";
 
@@ -53,6 +46,8 @@ function usePhotoImportSession() {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [dragOver, setDragOver] = useState(false);
     const [importError, setImportError] = useState<string | null>(null);
+    const [skippedPhotoCount, setSkippedPhotoCount] = useState(0);
+    const clearSkippedPhotos = useCallback(() => setSkippedPhotoCount(0), []);
     const [importActive, setImportActive] = useState(false);
     const [importCompleted, setImportCompleted] = useState(false);
     const [deliveryCheckPending, setDeliveryCheckPending] = useState(false);
@@ -97,6 +92,7 @@ function usePhotoImportSession() {
         setDeliveryCheckPending(false);
         setImporting(true);
         setImportError(null);
+        setSkippedPhotoCount(0);
         setEnteError(null);
         setEnteStage("closed");
         setAppView("edit");
@@ -154,13 +150,20 @@ function usePhotoImportSession() {
 
             try {
                 const { prepareEnteAlbum } = await import("@/lib/ente/import");
-                const { credentials, files } = await prepareEnteAlbum(
-                    url,
-                    requestPassword,
-                    options.linkDeviceToken,
-                );
+                const { credentials, files, skippedPhotos } =
+                    await prepareEnteAlbum(
+                        url,
+                        requestPassword,
+                        options.linkDeviceToken,
+                    );
                 setEnteStage("closed");
                 setVerifyingPassword(false);
+                if (!files.length && skippedPhotos > 0) {
+                    setSkippedPhotoCount(skippedPhotos);
+                    setImportActive(false);
+                    handoffRef.current = null;
+                    return;
+                }
                 if (!files.length)
                     throw new Error(
                         "This album has no photos we can import. Add photos to the album, then try again.",
@@ -177,6 +180,7 @@ function usePhotoImportSession() {
                     }
                 }
                 await addEntePhotos(credentials, files);
+                setSkippedPhotoCount(skippedPhotos);
                 handoffRef.current = null;
                 setEnteUrl("");
                 setDeliveryDestination(null);
@@ -248,41 +252,46 @@ function usePhotoImportSession() {
 
     const handleFiles = useCallback(
         async (files: FileList | File[]) => {
-            const valid = Array.from(files).filter((f) => {
-                const ext = f.name.toLowerCase().split(".").pop();
-                return (
-                    ACCEPTED_TYPES.includes(f.type) ||
-                    ext === "heic" ||
-                    ext === "heif" ||
-                    ext === "jpg" ||
-                    ext === "jpeg" ||
-                    ext === "png" ||
-                    ext === "webp"
-                );
-            });
+            if (loading || importingRef.current) return;
+            const selected = Array.from(files);
+            if (selected.length === 0) return;
+            const valid = selected.filter((file) =>
+                isSupportedImage(file.name, file.type),
+            );
+            const skipped = selected.length - valid.length;
+            if (valid.length === 0) {
+                dismissImport();
+                setSkippedPhotoCount(skipped);
+                return;
+            }
 
-            if (valid.length > 0) {
-                if (!beginImport()) return;
-                retryFilesRef.current = valid;
-                try {
-                    await addPhotos(valid, { replace: true });
-                    retryFilesRef.current = [];
-                    setDeliveryDestination(null);
-                    setDeliveryCheckPending(true);
-                    setImportCompleted(true);
-                } catch (error) {
-                    setImportError(
-                        error instanceof Error
-                            ? error.message
-                            : "Couldn't import these photos. Please try again.",
-                    );
-                } finally {
-                    importingRef.current = false;
-                    setImporting(false);
-                }
+            if (!beginImport()) return;
+            retryFilesRef.current = selected;
+            try {
+                await addPhotos(valid, { replace: true });
+                retryFilesRef.current = [];
+                setSkippedPhotoCount(skipped);
+                setDeliveryDestination(null);
+                setDeliveryCheckPending(true);
+                setImportCompleted(true);
+            } catch (error) {
+                setImportError(
+                    error instanceof Error
+                        ? error.message
+                        : "Couldn't import these photos. Please try again.",
+                );
+            } finally {
+                importingRef.current = false;
+                setImporting(false);
             }
         },
-        [addPhotos, beginImport, setDeliveryDestination],
+        [
+            loading,
+            addPhotos,
+            beginImport,
+            dismissImport,
+            setDeliveryDestination,
+        ],
     );
 
     const retryImport = useCallback(() => {
@@ -338,6 +347,9 @@ function usePhotoImportSession() {
         verifyingPassword,
         enteError,
         importError,
+        skippedPhotoCount,
+        setSkippedPhotoCount,
+        clearSkippedPhotos,
         processingPhotos,
         processingProgress: importCompleted
             ? 100

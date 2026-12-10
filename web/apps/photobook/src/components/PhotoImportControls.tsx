@@ -1,4 +1,5 @@
 import { usePhotoImport } from "@/hooks/usePhotoImport";
+import { imageFileAccept } from "@/lib/imageFormats";
 import { TextField } from "@mui/material";
 import EntePasswordDialog from "./EntePasswordDialog";
 import OriginalDownloadErrorDialog from "./OriginalDownloadErrorDialog";
@@ -20,6 +21,10 @@ export default function PhotoImportControls() {
         handleSubmitPassword,
         handleCancelPassword,
         handleReplaceBook,
+        skippedPhotoCount,
+        clearSkippedPhotos,
+        importActive,
+        processingPhotos,
     } = usePhotoImport();
     return (
         <>
@@ -27,7 +32,7 @@ export default function PhotoImportControls() {
             <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                accept={imageFileAccept}
                 multiple
                 hidden
                 onChange={(event) => {
@@ -35,6 +40,16 @@ export default function PhotoImportControls() {
                         void handleFiles(event.currentTarget.files);
                     event.currentTarget.value = "";
                 }}
+            />
+            <PhotoChoiceDialog
+                open={
+                    skippedPhotoCount > 0 && !importActive && !processingPhotos
+                }
+                icon="warning"
+                title={`${skippedPhotoCount} photo${skippedPhotoCount === 1 ? "" : "s"} skipped`}
+                description="Photos in unsupported formats were skipped and weren't added to your book."
+                primary={{ label: "Got it", onClick: clearSkippedPhotos }}
+                onClose={clearSkippedPhotos}
             />
             <PhotoChoiceDialog
                 open={enteStage === "url"}
