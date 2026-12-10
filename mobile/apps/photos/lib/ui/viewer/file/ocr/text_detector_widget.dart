@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ente_strings/ente_strings.dart';
+import 'package:ente_ui/ocr/text_overlay_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:photos/services/machine_learning/ocr/ocr_models.dart'
     show TextBlock;
@@ -9,7 +10,6 @@ import 'package:photos/services/machine_learning/ocr_service.dart';
 import 'package:photos/theme/colors.dart';
 import 'package:photos/theme/ente_theme.dart';
 import 'package:photos/ui/notification/toast.dart';
-import 'package:photos/ui/viewer/file/ocr/text_overlay_widget.dart';
 
 const double _enteSelectionHighlightOpacity = 0.28;
 
@@ -376,6 +376,9 @@ class _TextDetectorWidgetState extends State<TextDetectorWidget> {
         isImageZoomed: widget.isImageZoomed,
         uiScale: widget.uiScale,
         uiOffset: widget.uiOffset,
+        toolbarButtonTextStyle: getEnteTextTheme(
+          context,
+        ).small.copyWith(color: textBaseDark),
       ),
     );
   }
