@@ -120,16 +120,32 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final connectivity = Completer<List<String>>();
     var reconnecting = false;
+    var network = "none";
     messenger.setMockMethodCallHandler(
       channel,
-      (_) async => reconnecting ? connectivity.future : ["mobile"],
+      (_) async => reconnecting ? connectivity.future : [network],
     );
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await showHeader(tester);
     await send(
       tester,
+      SyncStatusUpdate(SyncStatus.paused, reason: "Waiting for network..."),
+    );
+    expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel("Waiting for network...")),
+      isSemantics(isButton: true, hasTapAction: true, value: ""),
+    );
+    await send(
+      tester,
       SyncStatusUpdate(SyncStatus.inProgress, completed: 1, total: 2),
     );
+    await send(tester, SyncStatusUpdate(SyncStatus.completedBackup));
+    expect(
+      tester.getSemantics(find.bySemanticsLabel("No internet connection")),
+      isSemantics(value: "50%"),
+    );
+    network = "mobile";
     await send(tester, SyncStatusUpdate(SyncStatus.applyingRemoteDiff));
     await send(
       tester,
@@ -193,14 +209,43 @@ void main() {
     expect(progress(), 0.25);
   });
 
-  final library = Platform.environment["ENTE_PHOTOS_FRB_LIBRARY"];
+  testWidgets("large backup captions fit inside the tappable header", (
+    tester,
+  ) async {
+    await showHeader(tester, largeText: true);
+    for (final (event, caption) in [
+      (SyncStatusUpdate(SyncStatus.applyingRemoteDiff), "Syncing..."),
+      (
+        SyncStatusUpdate(SyncStatus.completedBackup, wasStopped: true),
+        "Sync stopped",
+      ),
+      (
+        SyncStatusUpdate(SyncStatus.preparingForUpload, total: 1),
+        "Encrypting backup...",
+      ),
+    ]) {
+      await send(tester, event);
+      final label = find.text(caption);
+      expect(tester.getSize(label).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSize(find.byType(BackupStatusIndicator)).height,
+        greaterThan(48),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(caption)),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+    }
+  });
+
+  final library = Platform.environment["ENTE_PHOTOS_FRB_LIBRARY"] ?? "";
   testWidgets(
     "only visible uploads get a preview and a hide removes it immediately",
     (tester) async {
       await tester.runAsync(() async {
         EntePhotosRust.dispose();
         await EntePhotosRust.init(
-          externalLibrary: ExternalLibrary.open(library!),
+          externalLibrary: ExternalLibrary.open(library),
         );
       });
       await showHeader(tester, largeText: true);
@@ -243,7 +288,7 @@ void main() {
       );
       expect(image, findsNothing);
     },
-    skip: library == null,
+    skip: library.isEmpty,
   );
 }
 

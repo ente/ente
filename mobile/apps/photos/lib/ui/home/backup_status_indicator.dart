@@ -45,34 +45,41 @@ class BackupStatusIndicator extends StatelessWidget {
       fontWeight: FontWeight.w400,
     );
     if ((progress == null && !done) || event.wasStopped) {
-      return SizedBox(
-        height: 48,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (event.wasStopped || reducedMotion)
-              Icon(
-                event.wasStopped ? Icons.pause_rounded : Icons.sync_rounded,
-                size: 18,
-                color: colors.textLight,
-              )
-            else
-              SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: colors.green,
+      return Semantics(
+        button: true,
+        excludeSemantics: true,
+        label: caption,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (event.wasStopped || paused || reducedMotion)
+                Icon(
+                  event.wasStopped || paused
+                      ? Icons.pause_rounded
+                      : Icons.sync_rounded,
+                  size: 18,
+                  color: colors.textLight,
+                )
+              else
+                SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colors.green,
+                  ),
+                ),
+              const SizedBox(width: Spacing.md),
+              Flexible(
+                child: Text(
+                  caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-            const SizedBox(width: Spacing.md),
-            Flexible(
-              child: Text(
-                caption,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
@@ -89,8 +96,8 @@ class BackupStatusIndicator extends StatelessWidget {
       value: !indeterminate && progress != null && !done
           ? NumberFormat.percentPattern(locale).format(progress)
           : null,
-      child: SizedBox(
-        height: 48,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

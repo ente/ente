@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import "package:connectivity_plus/connectivity_plus.dart";
 import "package:dio/dio.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
@@ -175,19 +176,32 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
     final emptyCompletion =
         event.status == SyncStatus.completedBackup &&
         event.completed == null &&
-        !event.wasStopped &&
-        (_event?.status != SyncStatus.paused ||
-            _uploadStartSubscription != null);
+        !event.wasStopped;
     if ((emptyCompletion || event.status == SyncStatus.paused) &&
         _hasInterruptedUpload) {
-      final allowed = await canUseHighBandwidth().onError((_, _) => true);
+      final waitingForWifi =
+          (!emptyCompletion ||
+              _event?.status != SyncStatus.paused ||
+              _uploadStartSubscription != null) &&
+          !await canUseHighBandwidth().onError((_, _) => true);
+      final offline =
+          emptyCompletion &&
+          !waitingForWifi &&
+          await Connectivity()
+              .checkConnectivity()
+              .then(
+                (connections) => connections.contains(ConnectivityResult.none),
+              )
+              .onError((_, _) => false);
       if (!mounted || !identical(_latestStatus, event)) return;
-      if (!allowed) {
+      if (waitingForWifi || offline) {
         setState(
           () => _updateStatus(
             SyncStatusUpdate(
               SyncStatus.paused,
-              reason: context.strings.waitingForWifi,
+              reason: offline
+                  ? context.strings.noInternetConnection
+                  : context.strings.waitingForWifi,
             ),
           ),
         );
@@ -208,7 +222,8 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
     switch (event.status) {
       case SyncStatus.preparingForUpload:
         final resuming =
-            _event?.status == SyncStatus.paused || _hasInterruptedUpload;
+            (_event?.status == SyncStatus.paused && _progress != null) ||
+            _hasInterruptedUpload;
         if (resuming) {
           _progressAtResume = _progress ?? 0;
         } else {
@@ -237,7 +252,6 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
           _progress = _progressAtResume + (1 - _progressAtResume) * fraction;
         }
       case SyncStatus.paused:
-        _progress ??= 0;
       case SyncStatus.applyingRemoteDiff:
         if (_event?.status == SyncStatus.completedBackup) {
           _progress = null;

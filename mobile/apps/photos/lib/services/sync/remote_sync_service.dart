@@ -112,7 +112,9 @@ class RemoteSyncService {
         });
   }
 
-  Future<void> sync({bool silently = false}) async {
+  Future<void> sync({bool silently = false}) => _sync(silently: silently);
+
+  Future<void> _sync({bool silently = false, int? previousUploads}) async {
     if (!_config.hasConfiguredAccount()) {
       _logger.info("Skipping remote sync since account is not configured");
       return;
@@ -176,7 +178,7 @@ class RemoteSyncService {
       }
 
       final filesToBeUploaded = await _getFilesToBeUploaded();
-      final hasUploadedFiles = await _uploadFiles(filesToBeUploaded);
+      final allFilesAccountedFor = await _uploadFiles(filesToBeUploaded);
       if (filesToBeUploaded.isNotEmpty) {
         _logger.info(
           "Files ${filesToBeUploaded.length} queued for upload, completed: "
@@ -185,8 +187,8 @@ class RemoteSyncService {
       } else {
         _logger.info("No files to upload for this session");
       }
-      if (hasUploadedFiles) {
-        final completedUploads = _completedUploads;
+      if (_completedUploads > 0) {
+        final completedUploads = (previousUploads ?? 0) + _completedUploads;
         await _pullDiff();
         _existingSync?.complete();
         _existingSync = null;
@@ -194,7 +196,7 @@ class RemoteSyncService {
         final hasMoreFilesToBackup = (await _getFilesToBeUploaded()).isNotEmpty;
         _logger.info("hasMoreFilesToBackup?" + hasMoreFilesToBackup.toString());
         if (hasMoreFilesToBackup) {
-          await sync();
+          await _sync(previousUploads: completedUploads);
         } else {
           _logger.info("Fire backup completed event");
           Bus.instance.fire(
@@ -208,12 +210,18 @@ class RemoteSyncService {
         if (filesToBeUploaded.isEmpty) {
           await _uploader.removeStaleFiles();
         }
-        if (_ignoredUploads > 0) {
+        final completedUploads = allFilesAccountedFor ? previousUploads : null;
+        if (_ignoredUploads > 0 || completedUploads != null) {
           _logger.info(
             "Ignored $_ignoredUploads files for upload, fire "
             "backup done",
           );
-          Bus.instance.fire(SyncStatusUpdate(SyncStatus.completedBackup));
+          Bus.instance.fire(
+            SyncStatusUpdate(
+              SyncStatus.completedBackup,
+              completed: completedUploads,
+            ),
+          );
         }
         _existingSync?.complete();
         _existingSync = null;
@@ -808,7 +816,7 @@ class RemoteSyncService {
       // Do nothing
     }
 
-    return _completedUploads > 0;
+    return _completedUploads + _ignoredUploads == toBeUploaded;
   }
 
   void _uploadFile(EnteFile file, int collectionID, List<Future> futures) {
