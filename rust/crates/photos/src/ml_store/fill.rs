@@ -2,6 +2,7 @@ use std::num::NonZeroUsize;
 
 use ente_vecdb::VecDb;
 
+use super::index::FACE_INDEX_MINIMUM_SCORE;
 use super::{FillState, Index, MlStore, Result, state};
 use crate::ml_db::MlDb;
 use crate::ml_db::vector_encoding::{decode_evector, decode_f32};
@@ -97,15 +98,38 @@ impl FillSource for ClusterCentroidSource {
 }
 
 pub(super) fn decode_centroid(cluster_id: &str, avg: &[u8]) -> Option<Vec<f32>> {
-    match decode_evector(avg) {
+    decode_evector_for(Index::ClusterCentroid, cluster_id, avg)
+}
+
+struct FaceSource;
+
+impl FillSource for FaceSource {
+    const INDEX: Index = Index::Face;
+
+    fn read_page(db: &MlDb, after: Option<&str>, limit: NonZeroUsize) -> Result<Vec<FillRow>> {
+        let rows = db.get_face_embeddings_before(after, FACE_INDEX_MINIMUM_SCORE, limit)?;
+        Ok(rows
+            .into_iter()
+            .map(|(face_id, embedding)| FillRow {
+                key: face_id,
+                blob: embedding,
+            })
+            .collect())
+    }
+
+    fn decode(key: &str, blob: &[u8]) -> Option<Vec<f32>> {
+        decode_evector_for(Index::Face, key, blob)
+    }
+}
+
+fn decode_evector_for(index: Index, key: &str, blob: &[u8]) -> Option<Vec<f32>> {
+    match decode_evector(blob) {
         Ok(values) => {
             let vector: Vec<f32> = values.into_iter().map(|value| value as f32).collect();
-            Index::ClusterCentroid
-                .accepts(cluster_id, &vector)
-                .then_some(vector)
+            index.accepts(key, &vector).then_some(vector)
         }
         Err(error) => {
-            log::warn!("skipping cluster summary {cluster_id}: {error}");
+            log::warn!("skipping {} vector {key}: {error}", index.name());
             None
         }
     }
@@ -124,6 +148,10 @@ impl MlStore {
 
     pub fn fill_cluster_centroid_index(&self, force: bool) -> Result<FillReport> {
         self.fill::<ClusterCentroidSource>(force)
+    }
+
+    pub fn fill_face_index(&self, force: bool) -> Result<FillReport> {
+        self.fill::<FaceSource>(force)
     }
 
     fn fill<S: FillSource>(&self, force: bool) -> Result<FillReport> {
@@ -218,13 +246,14 @@ mod tests {
     use std::sync::{TryLockError, mpsc};
     use std::thread;
 
+    use ente_vecdb::{SearchParams, StorageKind};
     use tempfile::TempDir;
 
     use super::{ClipSource, FillOutcome, FillReport, FillRow, FillSource};
-    use crate::ml_db::{ClipEmbedding, ClusterSummary, MlDb};
+    use crate::ml_db::{ClipEmbedding, ClusterSummary, FaceRow, MlDb};
     use crate::ml_store::tests::{
-        all_exist, centroid, clips, create_usearch_files, empty, hot_position, index_path,
-        live_count, lose_index_files, meta, nearest, one_hot, open, open_in,
+        all_exist, centroid, clips, create_usearch_files, embedding, empty, face, hot_position,
+        index_path, live_count, lose_index_files, meta, nearest, one_hot, open, open_in,
         open_with_unusable_clip_index,
     };
     use crate::ml_store::{Error, FillState, Index, MlStore, Result};
@@ -372,6 +401,71 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(hot_position(&stored), Some(1));
+    }
+
+    #[test]
+    fn face_fill_pages_through_detected_faces_into_an_i8_index() {
+        let (_directory, store) = open();
+        let mut faces: Vec<FaceRow> = (1..=1200)
+            .map(|file_id| face(file_id, (file_id % 60) as f64))
+            .collect();
+        faces.push(face(2000, 120.0));
+        faces.push(FaceRow {
+            score: 0.5,
+            blur: 5.0,
+            ..face(2001, 60.0)
+        });
+        faces.push(FaceRow {
+            score: 0.49,
+            ..face(2002, 120.0)
+        });
+        faces.push(FaceRow {
+            score: 0.0,
+            embedding: Vec::new(),
+            ..face(2003, 120.0)
+        });
+        faces.push(FaceRow {
+            embedding: vec![1.0, 0.0],
+            ..face(2004, 120.0)
+        });
+        store.db().bulk_insert_faces(&faces).unwrap();
+
+        let report = store.fill_face_index(false).unwrap();
+        assert_eq!(
+            report,
+            FillReport {
+                outcome: FillOutcome::Completed,
+                rows: 1203,
+                indexed: 1202,
+                skipped: 1,
+                resumed: false
+            }
+        );
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Filled);
+        assert_eq!(meta(&store, "face.fill").as_deref(), Some("filled"));
+        assert_eq!(meta(&store, "face.cursor"), None);
+        assert_eq!(store.stats(Index::Face).unwrap().storage, StorageKind::I8);
+        assert_eq!(live_count(&store, Index::Face), 1202);
+        assert!(store.contains(Index::Face, "1_0").unwrap());
+        assert!(store.contains(Index::Face, "1200_0").unwrap());
+        assert!(store.contains(Index::Face, "2001_0").unwrap());
+        for unindexed in ["2002_0", "2003_0", "2004_0"] {
+            assert!(!store.contains(Index::Face, unindexed).unwrap());
+        }
+        let query: Vec<f32> = embedding(120.0).into_iter().map(|v| v as f32).collect();
+        let params = SearchParams {
+            limit: Some(1),
+            exact: true,
+            ..SearchParams::default()
+        };
+        assert_eq!(
+            store.search(Index::Face, &query, &params).unwrap()[0].key,
+            "2000_0"
+        );
+        assert_eq!(
+            store.fill_face_index(false).unwrap(),
+            empty(FillOutcome::AlreadyFilled)
+        );
     }
 
     #[test]

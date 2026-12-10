@@ -439,6 +439,7 @@ mod tests {
             store.fill_state(Index::ClusterCentroid).unwrap(),
             FillState::Stale
         );
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Stale);
     }
 
     #[test]

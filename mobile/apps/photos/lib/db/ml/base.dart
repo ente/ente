@@ -112,6 +112,7 @@ abstract class IMLDataDB<T> {
 
   Future<void> checkMigrateFillClipVectorDB({bool force});
   Future<void> checkMigrateFillClusterCentroidVectorDB({bool force});
+  Future<void> checkMigrateFillFaceVectorDB({bool force});
   Future<Set<String>> getClustersForMemoryLane(Set<String> assigned);
   Future<List<String>> getFaceIDsForClusterOrderedByScore(
     String clusterID, {

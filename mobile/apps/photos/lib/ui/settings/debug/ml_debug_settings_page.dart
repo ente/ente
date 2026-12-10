@@ -368,12 +368,14 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
   static String _vectorIndexTitle(rust.Index index) => switch (index) {
     rust.Index.clip => "Clip vector index",
     rust.Index.clusterCentroid => "Cluster centroid vector index",
+    rust.Index.face => "Face vector index",
   };
 
   static List<List<dynamic>> _vectorIndexIcon(rust.Index index) =>
       switch (index) {
         rust.Index.clip => HugeIcons.strokeRoundedAiSearch,
         rust.Index.clusterCentroid => HugeIcons.strokeRoundedUserMultiple,
+        rust.Index.face => HugeIcons.strokeRoundedFaceId,
       };
 
   Widget _buildVectorIndexStatusWidget(
@@ -1100,6 +1102,9 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
             ),
             rust.Index.clusterCentroid =>
               mlDataDB.checkMigrateFillClusterCentroidVectorDB(force: true),
+            rust.Index.face => mlDataDB.checkMigrateFillFaceVectorDB(
+              force: true,
+            ),
           };
           if (!context.mounted) return;
           showShortToast(context, "Done");
