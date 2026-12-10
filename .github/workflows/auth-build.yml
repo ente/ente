@@ -461,11 +461,11 @@ jobs:
 
                   $toolsDir = Join-Path $env:RUNNER_TEMP ("auth-innosetup-" + [guid]::NewGuid())
                   New-Item -ItemType Directory -Path $toolsDir | Out-Null
-                  $installer = Join-Path $toolsDir "innosetup-6.7.3.exe"
+                  $installer = Join-Path $toolsDir "innosetup-7.1.1-x64.exe"
                   Invoke-WebRequest `
-                      -Uri "https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe" `
+                      -Uri "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe" `
                       -OutFile $installer
-                  if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732") {
+                  if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0") {
                       throw "Inno Setup installer checksum mismatch"
                   }
 

@@ -138,7 +138,7 @@ jobs:
               uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1.14
               with:
                   codex-home: ${{ runner.temp }}/pr-review-codex
-                  codex-version: "0.169.0"
+                  codex-version: "0.173.0"
                   working-directory: ${{ github.workspace }}/review
                   openai-api-key: ${{ secrets.OPENAI_API_KEY }}
                   responses-api-endpoint: ${{ format('{0}/responses', vars.OPENAI_BASE_URL) }}
