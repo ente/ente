@@ -9,7 +9,6 @@ import "package:flutter_svg/flutter_svg.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/files_updated_event.dart";
-import "package:photos/events/force_reload_home_gallery_event.dart";
 import "package:photos/events/photo_review_updated_event.dart";
 import "package:photos/models/photo_review/photo_review_models.dart";
 import "package:photos/services/app_navigation_service.dart";
@@ -38,8 +37,6 @@ class _ReviewOldPhotosPageState extends State<ReviewOldPhotosPage>
   final _service = PhotoReviewService.instance;
   final _reloadDebouncer = Debouncer(const Duration(seconds: 2));
   late final StreamSubscription<FilesUpdatedEvent> _filesSubscription;
-  late final StreamSubscription<ForceReloadHomeGalleryEvent>
-  _galleryReloadSubscription;
   late final StreamSubscription<PhotoReviewUpdatedEvent> _reviewSubscription;
 
   ReviewOverview? _overview;
@@ -69,12 +66,11 @@ class _ReviewOldPhotosPageState extends State<ReviewOldPhotosPage>
           ? _scrollController.offset
           : null;
     });
-    _filesSubscription = Bus.instance.on<FilesUpdatedEvent>().listen(
-      (_) => _scheduleFullReload(),
-    );
-    _galleryReloadSubscription = Bus.instance
-        .on<ForceReloadHomeGalleryEvent>()
-        .listen((_) => _scheduleFullReload());
+    _filesSubscription = Bus.instance.on<FilesUpdatedEvent>().listen((_) {
+      _fullReloadRequired = true;
+      _loadGeneration++;
+      _scheduleReload(debounce: true);
+    });
     _reviewSubscription = Bus.instance.on<PhotoReviewUpdatedEvent>().listen((
       event,
     ) {
@@ -84,12 +80,6 @@ class _ReviewOldPhotosPageState extends State<ReviewOldPhotosPage>
       _scheduleReload(debounce: false);
     });
     unawaited(_load());
-  }
-
-  void _scheduleFullReload() {
-    _fullReloadRequired = true;
-    _loadGeneration++;
-    _scheduleReload(debounce: true);
   }
 
   @override
@@ -117,7 +107,6 @@ class _ReviewOldPhotosPageState extends State<ReviewOldPhotosPage>
   void dispose() {
     AppNavigationService.instance.routeObserver.unsubscribe(this);
     _filesSubscription.cancel();
-    _galleryReloadSubscription.cancel();
     _reviewSubscription.cancel();
     _reloadDebouncer.cancelDebounceTimer();
     _scrollController.dispose();

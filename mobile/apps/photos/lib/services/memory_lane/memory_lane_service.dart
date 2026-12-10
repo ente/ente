@@ -102,15 +102,6 @@ class MemoryLaneService {
     _startupBackfillTimer = null;
   }
 
-  Future<void> recomputeTimelines() async {
-    if (!_initialized) return;
-    try {
-      await _queueFullRecompute(force: true);
-    } catch (e, s) {
-      _logger.severe("Timeline recompute failed", e, s);
-    }
-  }
-
   Future<void> _queueFullRecompute({bool force = false}) async {
     if (!isFeatureEnabled) {
       return;

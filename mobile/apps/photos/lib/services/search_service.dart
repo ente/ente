@@ -69,7 +69,6 @@ import "package:photos/utils/people_sort_util.dart";
 
 class SearchService {
   Future<List<EnteFile>>? _cachedFilesFuture;
-  Future<bool>? _cachedFilesInLocalOrder;
   Future<List<EnteFile>>? _cachedFilesForSearch;
   Future<List<EnteFile>>? _cachedFilesForHierarchicalSearch;
   Future<List<EnteFile>>? _cachedFilesForGenericGallery;
@@ -98,7 +97,6 @@ class SearchService {
 
   void invalidateFileCaches() {
     _cachedFilesFuture = null;
-    _cachedFilesInLocalOrder = null;
     _cachedFilesForSearch = null;
     _cachedFilesForHierarchicalSearch = null;
     _cachedFilesForGenericGallery = null;
@@ -282,25 +280,18 @@ class SearchService {
     return source.email == target.email;
   }
 
-  void _loadAllFilesIfNeeded() {
-    if (_cachedFilesFuture != null) return;
-    _logger.info("Reading all files from db");
-    final inLocalOrder = FilesDB.instance.ordersByLocalDateTime();
-    _cachedFilesInLocalOrder = inLocalOrder;
-    _cachedFilesFuture = inLocalOrder.then(
-      (_) => FilesDB.instance.getAllFilesFromDB(
-        ignoreCollections(),
-        dedupeByUploadId: false,
-      ),
-    );
-  }
-
   Future<List<EnteFile>> getAllFilesForSearch() async {
     if (_cachedFilesFuture != null && _cachedFilesForSearch != null) {
       return _cachedFilesForSearch!;
     }
 
-    _loadAllFilesIfNeeded();
+    if (_cachedFilesFuture == null) {
+      _logger.info("Reading all files from db");
+      _cachedFilesFuture = FilesDB.instance.getAllFilesFromDB(
+        ignoreCollections(),
+        dedupeByUploadId: false,
+      );
+    }
 
     _cachedFilesForSearch = _cachedFilesFuture!.then((files) {
       return applyDBFilters(files, DBFilterOptions(dedupeUploadID: true));
@@ -316,26 +307,12 @@ class SearchService {
       return [];
     }
 
-    final filesFuture = getAllFilesForSearch();
-    final inLocalOrderFuture = _cachedFilesInLocalOrder;
-    final files = await filesFuture;
-    final inLocalOrder = await inLocalOrderFuture ?? false;
-    final times = inLocalOrder
-        ? const <int>[]
-        : [for (final file in files) file.galleryWallClock];
+    final files = await getAllFilesForSearch();
     final matchedFiles = <EnteFile>[];
     for (final duration in durations.reversed) {
-      if (inLocalOrder) {
-        final firstIndex = _firstFileCreatedBefore(files, duration[1]);
-        final endIndex = _firstFileCreatedBefore(files, duration[0]);
-        matchedFiles.addAll(files.getRange(firstIndex, endIndex));
-      } else {
-        for (var i = 0; i < files.length; i++) {
-          if (times[i] >= duration[0] && times[i] < duration[1]) {
-            matchedFiles.add(files[i]);
-          }
-        }
-      }
+      final firstIndex = _firstFileCreatedBefore(files, duration[1]);
+      final endIndex = _firstFileCreatedBefore(files, duration[0]);
+      matchedFiles.addAll(files.getRange(firstIndex, endIndex));
     }
     return matchedFiles;
   }
@@ -455,7 +432,13 @@ class SearchService {
       return _cachedFilesForHierarchicalSearch!;
     }
 
-    _loadAllFilesIfNeeded();
+    if (_cachedFilesFuture == null) {
+      _logger.info("Reading all files from db");
+      _cachedFilesFuture = FilesDB.instance.getAllFilesFromDB(
+        ignoreCollections(),
+        dedupeByUploadId: false,
+      );
+    }
 
     _cachedFilesForHierarchicalSearch = _cachedFilesFuture!.then((files) {
       return applyDBFilters(
@@ -479,7 +462,13 @@ class SearchService {
       }
     }
 
-    _loadAllFilesIfNeeded();
+    if (_cachedFilesFuture == null) {
+      _logger.info("Reading all files from db");
+      _cachedFilesFuture = FilesDB.instance.getAllFilesFromDB(
+        ignoreCollections(),
+        dedupeByUploadId: false,
+      );
+    }
 
     final filteredFiles = _cachedFilesFuture!.then((files) {
       return applyDBFilters(

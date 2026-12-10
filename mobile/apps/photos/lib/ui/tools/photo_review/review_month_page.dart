@@ -13,7 +13,6 @@ import "package:intl/intl.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/files_updated_event.dart";
-import "package:photos/events/force_reload_home_gallery_event.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/photo_review/photo_review_models.dart";
 import "package:photos/service_locator.dart";
@@ -61,8 +60,6 @@ class _ReviewMonthPageState extends State<ReviewMonthPage> {
     leading: true,
   );
   late final StreamSubscription<FilesUpdatedEvent> _filesSubscription;
-  late final StreamSubscription<ForceReloadHomeGalleryEvent>
-  _galleryReloadSubscription;
 
   List<EnteFile> _files = [];
   final Map<String, ReviewDecision> _decisions = {};
@@ -88,18 +85,14 @@ class _ReviewMonthPageState extends State<ReviewMonthPage> {
     _lastWrite =
         widget.pendingWritesForMonth?.call(widget.monthKey) ?? Future.value();
     _filesSubscription = Bus.instance.on<FilesUpdatedEvent>().listen(
-      (_) => _onFilesUpdated(),
+      _onFilesUpdated,
     );
-    _galleryReloadSubscription = Bus.instance
-        .on<ForceReloadHomeGalleryEvent>()
-        .listen((_) => _onFilesUpdated());
     unawaited(_load());
   }
 
   @override
   void dispose() {
     _filesSubscription.cancel();
-    _galleryReloadSubscription.cancel();
     _reloadDebouncer.cancelDebounceTimer();
     super.dispose();
   }
@@ -201,7 +194,7 @@ class _ReviewMonthPageState extends State<ReviewMonthPage> {
     }
   }
 
-  void _onFilesUpdated() {
+  void _onFilesUpdated(FilesUpdatedEvent event) {
     _filesRevision++;
     if (_deleting) return;
     _reloadDebouncer.run(() => _load(resetView: false));
