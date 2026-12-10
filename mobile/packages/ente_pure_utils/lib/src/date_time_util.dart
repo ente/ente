@@ -276,9 +276,7 @@ DateTime startOfNextISOWeek(DateTime date) {
       : DateTime(start.year, start.month, start.day + 7);
 }
 
-String getNameForDateRange(int firstCreationTime, int secondCreationTime) {
-  final startTime = DateTime.fromMicrosecondsSinceEpoch(firstCreationTime);
-  final endTime = DateTime.fromMicrosecondsSinceEpoch(secondCreationTime);
+String getNameForDateRange(DateTime startTime, DateTime endTime) {
   if (startTime.year != endTime.year) {
     return "${_shortMonths[startTime.month]!} ${startTime.day}, ${startTime.year} - "
         "${_shortMonths[endTime.month]!} ${endTime.day}, ${endTime.year}";

@@ -31,6 +31,7 @@ import "package:photos/ui/viewer/people/memory_lane_page_v2.dart";
 import "package:photos/ui/viewer/people/people_page.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
 import "package:photos/ui/viewer/people/save_person_banner.dart";
+import "package:photos/utils/file_sort_util.dart";
 
 class ClusterPage extends StatefulWidget {
   final List<EnteFile> searchResult;
@@ -79,8 +80,8 @@ class _ClusterPageState extends State<ClusterPage> {
   void initState() {
     super.initState();
     ClusterFeedbackService.setLastViewedClusterID(widget.clusterID);
-    files = List<EnteFile>.from(widget.searchResult)
-      ..sort((a, b) => (b.creationTime ?? 0).compareTo(a.creationTime ?? 0));
+    files = List<EnteFile>.from(widget.searchResult);
+    sortFilesByGalleryTime(files);
     _filesUpdatedEvent = Bus.instance.on<LocalPhotosUpdatedEvent>().listen((
       event,
     ) {

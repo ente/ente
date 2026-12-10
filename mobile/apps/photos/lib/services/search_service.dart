@@ -64,10 +64,12 @@ import "package:photos/ui/viewer/people/people_page.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
 import "package:photos/ui/viewer/search/result/magic_result_screen.dart";
 import "package:photos/utils/cache_util.dart";
+import "package:photos/utils/file_sort_util.dart";
 import "package:photos/utils/people_sort_util.dart";
 
 class SearchService {
   Future<List<EnteFile>>? _cachedFilesFuture;
+  Future<bool>? _cachedFilesInLocalOrder;
   Future<List<EnteFile>>? _cachedFilesForSearch;
   Future<List<EnteFile>>? _cachedFilesForHierarchicalSearch;
   Future<List<EnteFile>>? _cachedFilesForGenericGallery;
@@ -96,6 +98,7 @@ class SearchService {
 
   void invalidateFileCaches() {
     _cachedFilesFuture = null;
+    _cachedFilesInLocalOrder = null;
     _cachedFilesForSearch = null;
     _cachedFilesForHierarchicalSearch = null;
     _cachedFilesForGenericGallery = null;
@@ -279,18 +282,25 @@ class SearchService {
     return source.email == target.email;
   }
 
+  void _loadAllFilesIfNeeded() {
+    if (_cachedFilesFuture != null) return;
+    _logger.info("Reading all files from db");
+    final inLocalOrder = FilesDB.instance.ordersByLocalDateTime();
+    _cachedFilesInLocalOrder = inLocalOrder;
+    _cachedFilesFuture = inLocalOrder.then(
+      (_) => FilesDB.instance.getAllFilesFromDB(
+        ignoreCollections(),
+        dedupeByUploadId: false,
+      ),
+    );
+  }
+
   Future<List<EnteFile>> getAllFilesForSearch() async {
     if (_cachedFilesFuture != null && _cachedFilesForSearch != null) {
       return _cachedFilesForSearch!;
     }
 
-    if (_cachedFilesFuture == null) {
-      _logger.info("Reading all files from db");
-      _cachedFilesFuture = FilesDB.instance.getAllFilesFromDB(
-        ignoreCollections(),
-        dedupeByUploadId: false,
-      );
-    }
+    _loadAllFilesIfNeeded();
 
     _cachedFilesForSearch = _cachedFilesFuture!.then((files) {
       return applyDBFilters(files, DBFilterOptions(dedupeUploadID: true));
@@ -306,12 +316,26 @@ class SearchService {
       return [];
     }
 
-    final files = await getAllFilesForSearch();
+    final filesFuture = getAllFilesForSearch();
+    final inLocalOrderFuture = _cachedFilesInLocalOrder;
+    final files = await filesFuture;
+    final inLocalOrder = await inLocalOrderFuture ?? false;
+    final times = inLocalOrder
+        ? const <int>[]
+        : [for (final file in files) file.galleryWallClock];
     final matchedFiles = <EnteFile>[];
     for (final duration in durations.reversed) {
-      final firstIndex = _firstFileCreatedBefore(files, duration[1]);
-      final endIndex = _firstFileCreatedBefore(files, duration[0]);
-      matchedFiles.addAll(files.getRange(firstIndex, endIndex));
+      if (inLocalOrder) {
+        final firstIndex = _firstFileCreatedBefore(files, duration[1]);
+        final endIndex = _firstFileCreatedBefore(files, duration[0]);
+        matchedFiles.addAll(files.getRange(firstIndex, endIndex));
+      } else {
+        for (var i = 0; i < files.length; i++) {
+          if (times[i] >= duration[0] && times[i] < duration[1]) {
+            matchedFiles.add(files[i]);
+          }
+        }
+      }
     }
     return matchedFiles;
   }
@@ -321,7 +345,7 @@ class SearchService {
     var high = files.length;
     while (low < high) {
       final middle = low + ((high - low) >> 1);
-      if (files[middle].creationTime! >= timestamp) {
+      if (files[middle].galleryWallClock >= timestamp) {
         low = middle + 1;
       } else {
         high = middle;
@@ -364,6 +388,7 @@ class SearchService {
         uploadedFileIDs.toList(),
         dedupeByUploadId: true,
         collectionsToIgnore: ignoreCollections(),
+        localDateTimeOrder: true,
       );
       if (files.isEmpty) {
         return [];
@@ -430,13 +455,7 @@ class SearchService {
       return _cachedFilesForHierarchicalSearch!;
     }
 
-    if (_cachedFilesFuture == null) {
-      _logger.info("Reading all files from db");
-      _cachedFilesFuture = FilesDB.instance.getAllFilesFromDB(
-        ignoreCollections(),
-        dedupeByUploadId: false,
-      );
-    }
+    _loadAllFilesIfNeeded();
 
     _cachedFilesForHierarchicalSearch = _cachedFilesFuture!.then((files) {
       return applyDBFilters(
@@ -460,13 +479,7 @@ class SearchService {
       }
     }
 
-    if (_cachedFilesFuture == null) {
-      _logger.info("Reading all files from db");
-      _cachedFilesFuture = FilesDB.instance.getAllFilesFromDB(
-        ignoreCollections(),
-        dedupeByUploadId: false,
-      );
-    }
+    _loadAllFilesIfNeeded();
 
     final filteredFiles = _cachedFilesFuture!.then((files) {
       return applyDBFilters(
@@ -1292,9 +1305,7 @@ class SearchService {
       }
     }
     if (sortOnTime) {
-      files.sort(
-        (a, b) => (b.creationTime ?? 0).compareTo(a.creationTime ?? 0),
-      );
+      sortFilesByGalleryTime(files);
     }
     return files;
   }
@@ -2026,12 +2037,12 @@ class SearchService {
   }) {
     final List<List<int>> durationsOfHolidayInEveryYear = [];
     final int startYear = year ?? searchStartYear;
-    final int endYear = year ?? currentYear;
+    final int endYear = year ?? currentYear + 1;
     for (var yr = startYear; yr <= endYear; yr++) {
       if (isValidGregorianDate(day: day, month: month, year: yr)) {
         durationsOfHolidayInEveryYear.add([
-          DateTime(yr, month, day).microsecondsSinceEpoch,
-          DateTime(yr, month, day + 1).microsecondsSinceEpoch,
+          DateTime.utc(yr, month, day).microsecondsSinceEpoch,
+          DateTime.utc(yr, month, day + 1).microsecondsSinceEpoch,
         ]);
       }
     }
@@ -2040,12 +2051,12 @@ class SearchService {
 
   List<List<int>> _getDurationsOfMonthInEveryYear(int month) {
     final List<List<int>> durationsOfMonthInEveryYear = [];
-    for (var year = searchStartYear; year <= currentYear; year++) {
+    for (var year = searchStartYear; year <= currentYear + 1; year++) {
       durationsOfMonthInEveryYear.add([
         DateTime.utc(year, month, 1).microsecondsSinceEpoch,
         month == 12
-            ? DateTime(year + 1, 1, 1).microsecondsSinceEpoch
-            : DateTime(year, month + 1, 1).microsecondsSinceEpoch,
+            ? DateTime.utc(year + 1, 1, 1).microsecondsSinceEpoch
+            : DateTime.utc(year, month + 1, 1).microsecondsSinceEpoch,
       ]);
     }
     return durationsOfMonthInEveryYear;
@@ -2053,10 +2064,10 @@ class SearchService {
 
   List<int> _getDurationForMonthInYear(int month, int year) {
     return [
-      DateTime(year, month, 1).microsecondsSinceEpoch,
+      DateTime.utc(year, month, 1).microsecondsSinceEpoch,
       month == 12
-          ? DateTime(year + 1, 1, 1).microsecondsSinceEpoch
-          : DateTime(year, month + 1, 1).microsecondsSinceEpoch,
+          ? DateTime.utc(year + 1, 1, 1).microsecondsSinceEpoch
+          : DateTime.utc(year, month + 1, 1).microsecondsSinceEpoch,
     ];
   }
 }

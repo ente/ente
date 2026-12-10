@@ -8,6 +8,26 @@ int _compareFileIDs(EnteFile first, EnteFile second) {
   );
 }
 
+void sortFilesByGalleryTime(List<EnteFile> files, {bool ascending = false}) {
+  final keyed = [
+    for (final (index, file) in files.indexed)
+      (file: file, index: index, time: file.galleryWallClock),
+  ];
+  keyed.sort((first, second) {
+    var result = first.time.compareTo(second.time);
+    if (result == 0) {
+      result = (first.file.modificationTime ?? 0).compareTo(
+        second.file.modificationTime ?? 0,
+      );
+    }
+    if (result != 0) return ascending ? result : -result;
+    return first.index.compareTo(second.index);
+  });
+  for (var i = 0; i < files.length; i++) {
+    files[i] = keyed[i].file;
+  }
+}
+
 void sortFilesByName(List<EnteFile> files, FileSortOrder order) {
   assert(order.isFilename);
   if (files.length < 2) return;

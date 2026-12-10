@@ -27,6 +27,7 @@ import 'package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.da
 import "package:photos/ui/viewer/people/cluster_page.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
 import "package:photos/utils/dialog_util.dart";
+import "package:photos/utils/file_sort_util.dart";
 
 class ClusterAppBar extends StatefulWidget {
   static GalleryAppBarConfig sliverConfig(
@@ -323,9 +324,7 @@ class _AppBarWidgetState extends State<ClusterAppBar> {
               .getFileIDToFileFromIDs(biggestClusterFileIDs)
               .then((mapping) => mapping.values.toList());
           // Keep the replacement gallery in newest-first order.
-          biggestClusterFiles.sort(
-            (a, b) => b.creationTime!.compareTo(a.creationTime!),
-          );
+          sortFilesByGalleryTime(biggestClusterFiles);
 
           userConfirmed = true;
         } catch (e, s) {

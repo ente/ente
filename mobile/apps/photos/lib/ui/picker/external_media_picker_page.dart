@@ -61,6 +61,7 @@ import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.da
 import "package:photos/ui/viewer/gallery/state/selection_state.dart";
 import "package:photos/ui/viewer/gallery/swipe_selection_wrapper.dart";
 import "package:photos/ui/viewer/search/search_suggestions.dart";
+import "package:photos/utils/file_sort_util.dart";
 
 typedef _PickerSearchResults = ({
   List<EnteFile> files,
@@ -478,13 +479,11 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
     int creationEndTime, {
     int? limit,
     bool? asc,
-    bool localDateTimeOrder = true,
   }) async {
     if (!Configuration.instance.hasConfiguredAccount()) {
       return FileLoadResult(<EnteFile>[], false);
     }
     final searchResult = _searchResult;
-    final ordersByLocalDateTime = localDateTimeOrder && searchResult == null;
     final ownerID = Configuration.instance.getUserIDV2();
     final collection = _collection;
     final filterOptions = DBFilterOptions(
@@ -510,7 +509,6 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
         creationEndTime,
         limit: limit,
         asc: asc,
-        localDateTimeOrder: ordersByLocalDateTime,
       );
       result = FileLoadResult(
         await applyDBFilters(
@@ -531,7 +529,6 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
         limit: limit,
         asc: asc,
         filterOptions: filterOptions,
-        localDateTimeOrder: ordersByLocalDateTime,
       );
     }
 
@@ -659,11 +656,7 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
       final Map<Object, EnteFile?> eligibleByID = device != null
           ? localFiles
           : await (_searchFiles ??=
-                _loadFiles(
-                  galleryLoadStartTime,
-                  galleryLoadEndTime,
-                  localDateTimeOrder: false,
-                ).then(
+                _loadFiles(galleryLoadStartTime, galleryLoadEndTime).then(
                   (result) => {
                     for (final file in result.files) file.uploadedFileID!: file,
                   },
@@ -738,9 +731,7 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
             if (result.type() == ResultType.shared ||
                 result.type() == ResultType.file ||
                 result.type() == ResultType.faces) {
-              files.sort(
-                (a, b) => (b.creationTime ?? 0).compareTo(a.creationTime ?? 0),
-              );
+              sortFilesByGalleryTime(files);
             }
             if (result.type() == ResultType.file) {
               fileMatches = [...fileMatches, ...files];

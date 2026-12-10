@@ -23,6 +23,7 @@ import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/memories/memory_music_controller.dart";
 import "package:photos/services/memories/memory_music_player.dart";
+import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/home/memories/full_screen_memory.dart";
 import "package:photos/ui/home/memories/memory_music_session.dart";
 import "package:photos/ui/viewer/file/file_widget.dart";
@@ -48,6 +49,7 @@ void main() {
   );
 
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _LocalTimeRustApi());
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     ServiceLocator.instance.init(
@@ -367,4 +369,13 @@ class _MemoryMusicPlayer implements MemoryMusicPlayer {
 
   @override
   Future<void> dispose() async {}
+}
+
+class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime + utcOffsetSeconds * Duration.microsecondsPerSecond;
 }

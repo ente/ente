@@ -449,8 +449,12 @@ class CollectionsService {
 
   Future<Map<int, int>> getCollectionIDToNewestFileTime() {
     _collectionIDToNewestFileTime ??= _filesDB
-        .getCollectionIDToMaxCreationTime();
+        .getCollectionIDToNewestFileTime();
     return _collectionIDToNewestFileTime!;
+  }
+
+  void invalidateNewestFileTimes() {
+    _collectionIDToNewestFileTime = null;
   }
 
   Future<void> sortCollectionsByAlbumPreferences(

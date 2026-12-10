@@ -119,7 +119,6 @@ class UnCategorizedPage extends StatelessWidget {
                                   tagPrefix: tagPrefix,
                                   selectedFiles: _selectedFiles,
                                   appBar: appBar,
-                                  localDateTimeOrder: true,
                                 )
                               : gallery;
                         },

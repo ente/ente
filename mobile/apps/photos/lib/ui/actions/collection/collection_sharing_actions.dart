@@ -14,6 +14,7 @@ import 'package:photos/gateways/users/users_gateway.dart';
 import 'package:photos/models/button_result.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/file/file.dart';
+import 'package:photos/models/file/local_date_time.dart';
 import 'package:photos/models/files_split.dart';
 import "package:photos/models/metadata/collection_magic.dart";
 import "package:photos/models/metadata/common_keys.dart";
@@ -141,15 +142,11 @@ class CollectionActions {
     late final Collection newCollection;
     try {
       logger.info("creating album for sharing files");
-      final EnteFile fileWithMinCreationTime = files.reduce(
-        (a, b) => (a.creationTime ?? 0) < (b.creationTime ?? 0) ? a : b,
-      );
-      final EnteFile fileWithMaxCreationTime = files.reduce(
-        (a, b) => (a.creationTime ?? 0) > (b.creationTime ?? 0) ? a : b,
-      );
+      final captureTimes = files.map((file) => file.captureWallClock).toList()
+        ..sort();
       final String dummyName = getNameForDateRange(
-        fileWithMinCreationTime.creationTime!,
-        fileWithMaxCreationTime.creationTime!,
+        wallClockDateTime(captureTimes.first),
+        wallClockDateTime(captureTimes.last),
       );
       final CreateRequest req = await collectionsService
           .buildCollectionCreateRequest(
