@@ -489,7 +489,7 @@ class MLService {
         () async {
           _rerunRequested = false;
           _pendingForcedRun = false;
-          _lastRunLeftWork = false;
+          _lastRunLeftWork = true;
           _cancelWorkDrivenMLTimers();
           disposition = await _runAllMLProtected(
             mode: mode,
@@ -753,9 +753,11 @@ class MLService {
   void stopActiveRun(MlStopReason reason) {
     if (reason == MlStopReason.manual ||
         reason == MlStopReason.modeChanged ||
-        reason == MlStopReason.logout) {
+        reason == MlStopReason.logout ||
+        reason == MlStopReason.corruptModel) {
       _rerunRequested = false;
       _pendingForcedRun = false;
+      _lastRunLeftWork = false;
       _cancelWorkDrivenMLTimers();
       _deniedRunRetryTimer?.cancel();
       _deniedRunRetryTimer = null;
@@ -831,6 +833,7 @@ class MLService {
       final Stopwatch stopwatch = Stopwatch()..start();
 
       bool stopRun = false;
+      bool indexingCutShort = false;
       await for (final chunk in instructionStream) {
         if (control.stopRequested) {
           _logRunStopped(control, "between indexing chunks");
@@ -844,7 +847,7 @@ class MLService {
           _logger.info(
             'stopping indexing because user is not connected to wifi and in online mode',
           );
-          _lastRunLeftWork = true;
+          indexingCutShort = true;
           if (maxFilesToIndex != null) {
             allowImageIndexing = false;
             continue;
@@ -891,6 +894,9 @@ class MLService {
           nextRewindCheck = DateTime.now();
         }
         await checkRewind();
+      }
+      if (!indexingCutShort && !control.stopRequested) {
+        _lastRunLeftWork = false;
       }
       if (fileAnalyzedCount > 0) {
         magicCacheService.queueUpdate('fileIndexed');
