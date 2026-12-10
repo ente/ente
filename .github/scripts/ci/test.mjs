@@ -48,7 +48,6 @@ test("shared build inputs select their consumers", (t) => {
         "apple-lint",
         "auth-watch-rust",
         "desktop-lint",
-        "mobile-e2e",
         "mobile-lint",
         "repo-lint",
         "rust-cli-test",
