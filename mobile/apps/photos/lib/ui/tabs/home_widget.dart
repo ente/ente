@@ -472,11 +472,7 @@ class _HomeWidgetState extends State<HomeWidget> {
 
                         if (!mounted) return;
                         final List<EnteFile> sharedFiles = await _diffFetcher
-                            .getPublicFiles(
-                              context,
-                              collection.id,
-                              collection.pubMagicMetadata.asc ?? false,
-                            );
+                            .getPublicFiles(context, collection.id);
                         await dialog.hide();
                         if (!mounted || _isGuestViewActive) return;
                         Navigator.of(context).pop();
@@ -508,7 +504,6 @@ class _HomeWidgetState extends State<HomeWidget> {
         final List<EnteFile> sharedFiles = await _diffFetcher.getPublicFiles(
           context,
           collection.id,
-          collection.pubMagicMetadata.asc ?? false,
         );
         await dialog.hide();
 
