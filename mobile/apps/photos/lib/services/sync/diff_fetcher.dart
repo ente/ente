@@ -14,7 +14,6 @@ import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/file_key.dart";
-import "package:photos/utils/file_sort_util.dart";
 
 class DiffFetcher {
   final _logger = Logger("DiffFetcher");
@@ -22,7 +21,6 @@ class DiffFetcher {
   Future<List<EnteFile>> getPublicFiles(
     BuildContext context,
     int collectionID,
-    bool sortAsc,
   ) async {
     try {
       bool hasMore = false;
@@ -99,9 +97,6 @@ class DiffFetcher {
           sinceTime = diff.last["updationTime"];
         }
       } while (hasMore);
-      if (sortAsc) {
-        sortFilesByGalleryTime(sharedFiles, ascending: true);
-      }
       return sharedFiles;
     } catch (e, s) {
       _logger.severe("Failed to decrypt collection ", e, s);

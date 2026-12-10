@@ -143,7 +143,7 @@ class _SharedPublicCollectionPageState
     final gallery = Gallery(
       appBar: appBar,
       asyncLoader: (creationStartTime, creationEndTime, {limit, asc}) async {
-        sortFilesByGalleryTime(widget.files!);
+        sortFilesByGalleryTime(widget.files!, ascending: asc ?? false);
 
         return FileLoadResult(widget.files!, false);
       },
