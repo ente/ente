@@ -32,9 +32,13 @@ class _HomeHeaderWidgetState extends State<HomeHeaderWidget> {
             ),
           ],
         ),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          child: widget.centerWidget,
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 250),
+            child: widget.centerWidget,
+          ),
         ),
         showAddAlbumAction
             ? IconButtonWidget(

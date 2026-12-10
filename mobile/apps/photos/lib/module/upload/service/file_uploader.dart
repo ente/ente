@@ -829,7 +829,14 @@ class FileUploader {
         );
         _logger.info("File upload complete for " + remoteFile.toString());
         uploadCompleted = true;
-        Bus.instance.fire(FileUploadedEvent(remoteFile));
+        Bus.instance.fire(
+          FileUploadedEvent(
+            remoteFile,
+            thumbnail: isUpdatedFile || mediaUploadData.isDeleted
+                ? null
+                : mediaUploadData.thumbnail,
+          ),
+        );
         return remoteFile;
       } catch (e, s) {
         if (isDeviceStorageFullError(e)) {

@@ -186,6 +186,7 @@ class RemoteSyncService {
         _logger.info("No files to upload for this session");
       }
       if (hasUploadedFiles) {
+        final completedUploads = _completedUploads;
         await _pullDiff();
         _existingSync?.complete();
         _existingSync = null;
@@ -196,7 +197,12 @@ class RemoteSyncService {
           await sync();
         } else {
           _logger.info("Fire backup completed event");
-          Bus.instance.fire(SyncStatusUpdate(SyncStatus.completedBackup));
+          Bus.instance.fire(
+            SyncStatusUpdate(
+              SyncStatus.completedBackup,
+              completed: completedUploads,
+            ),
+          );
         }
       } else {
         if (filesToBeUploaded.isEmpty) {

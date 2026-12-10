@@ -38,6 +38,22 @@ pub struct File {
     pub header: Header,
 }
 
+pub fn can_preview_backup(
+    current_user_id: Option<i64>,
+    file_owner_id: Option<i64>,
+    file_visibility: Option<Visibility>,
+    collection_deleted: bool,
+    collection_hidden: bool,
+    collection_archived: bool,
+) -> bool {
+    current_user_id.is_some()
+        && file_owner_id == current_user_id
+        && matches!(file_visibility, Some(Visibility::Visible))
+        && !collection_deleted
+        && !collection_hidden
+        && !collection_archived
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Image,
@@ -325,4 +341,35 @@ enum Caption {
 #[derive(Default, Deserialize)]
 struct PrivateMetadata {
     visibility: Option<u8>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backup_preview_requires_an_owned_visible_file_in_a_visible_collection() {
+        let user = Some(1);
+        let visible = Some(Visibility::Visible);
+        let eligible = |owner, visibility, deleted, hidden, archived| {
+            can_preview_backup(user, owner, visibility, deleted, hidden, archived)
+        };
+        assert!(eligible(user, visible, false, false, false));
+        for owner in [None, Some(2)] {
+            assert!(!eligible(owner, visible, false, false, false));
+        }
+        for visibility in [None, Some(Visibility::Archived), Some(Visibility::Hidden)] {
+            assert!(!eligible(user, visibility, false, false, false));
+        }
+        for (deleted, hidden, archived) in [
+            (true, false, false),
+            (false, true, false),
+            (false, false, true),
+        ] {
+            assert!(!eligible(user, visible, deleted, hidden, archived));
+        }
+        assert!(!can_preview_backup(
+            None, None, visible, false, false, false
+        ));
+    }
 }

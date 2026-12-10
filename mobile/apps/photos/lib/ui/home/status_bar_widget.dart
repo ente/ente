@@ -1,27 +1,36 @@
 import 'dart:async';
 import 'dart:io';
 
+import "package:dio/dio.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:ente_strings/ente_strings.dart";
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import "package:intl/intl.dart";
-import "package:logging/logging.dart";
+import "package:photos/core/configuration.dart";
+import "package:photos/core/errors.dart";
 import 'package:photos/core/event_bus.dart';
-import 'package:photos/ente_theme_data.dart';
+import 'package:photos/events/backup_updated_event.dart';
 import 'package:photos/events/christmas_banner_event.dart';
+import "package:photos/events/file_uploaded_event.dart";
+import "package:photos/events/files_updated_event.dart";
 import 'package:photos/events/notification_event.dart';
 import 'package:photos/events/sync_status_update_event.dart';
 import 'package:photos/events/tab_changed_event.dart';
+import 'package:photos/models/backup/backup_item_status.dart';
 import 'package:photos/models/home_tab.dart';
+import "package:photos/models/metadata/common_keys.dart";
+import "package:photos/module/upload/service/file_uploader.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/services/collections_service.dart";
 import "package:photos/services/sync/large_backup_session_tracker.dart";
 import 'package:photos/services/sync/sync_service.dart';
+import "package:photos/src/rust/api/metadata_api.dart" as rust;
 import "package:photos/theme/ente_theme.dart";
 import 'package:photos/ui/account/verify_recovery_page.dart';
 import 'package:photos/ui/components/home_header_widget.dart';
+import "package:photos/ui/home/backup_status_indicator.dart";
 import 'package:photos/ui/home/christmas/christmas_lights_banner.dart';
 import 'package:photos/ui/home/christmas/christmas_utils.dart';
 import 'package:photos/ui/home/header_error_widget.dart';
@@ -29,8 +38,7 @@ import "package:photos/ui/home/large_backup_screen.dart";
 import "package:photos/ui/settings/backup/backup_settings_screen.dart";
 import "package:photos/ui/settings/backup/backup_status_screen.dart";
 import "package:photos/ui/settings/ml/ml_consent_sheet.dart";
-
-const double kContainerHeight = 36;
+import "package:photos/utils/network_util.dart";
 
 class StatusBarWidget extends StatefulWidget {
   const StatusBarWidget({super.key});
@@ -40,51 +48,72 @@ class StatusBarWidget extends StatefulWidget {
 }
 
 class _StatusBarWidgetState extends State<StatusBarWidget> {
-  static final _logger = Logger("StatusBarWidget");
-
   late StreamSubscription<SyncStatusUpdate> _subscription;
   late StreamSubscription<NotificationEvent> _notificationSubscription;
   late StreamSubscription<ChristmasBannerEvent> _christmasBannerSubscription;
-  bool _isPausedDueToNetwork = false;
-  bool _showStatus = false;
-  bool _showErrorBanner = false;
+  late final StreamSubscription<FileUploadedEvent> _uploadSubscription;
+  late final StreamSubscription<FilesUpdatedEvent> _filesSubscription;
+  Timer? _dismissStatus;
+  SyncStatusUpdate? _event;
+  SyncStatusUpdate? _latestStatus;
+  double? _progress;
+  double _progressAtResume = 0;
+  StreamSubscription<BackupUpdatedEvent>? _uploadStartSubscription;
+  FileUploadedEvent? _preview;
+  Key? _indicatorKey;
+
+  bool get _showErrorBanner => _event?.status == SyncStatus.error;
   bool _showMlBanner =
       !hasGrantedMLConsent &&
       (isLocalGalleryMode || flagService.hasSyncedAccountFlags()) &&
       !localSettings.hasSeenMLEnablingBanner;
   final LargeBackupSessionTracker _largeBackupSession =
       SyncService.instance.largeBackupSessionTracker;
-  Error? _syncError;
 
   @override
   void initState() {
-    _subscription = Bus.instance.on<SyncStatusUpdate>().listen((event) {
-      _logger.info("Received event " + event.status.toString());
-      _isPausedDueToNetwork = event.status == SyncStatus.paused;
-      if (event.status == SyncStatus.error) {
-        setState(() {
-          _syncError = event.error;
-          _showErrorBanner = true;
-        });
-      } else {
-        setState(() {
-          _syncError = null;
-          _showErrorBanner = false;
-        });
+    super.initState();
+    final last = SyncService.instance.getLastSyncStatusEvent();
+    if (last != null &&
+        last.status != SyncStatus.completedBackup &&
+        last.status != SyncStatus.completedFirstGalleryImport) {
+      _updateStatus(last);
+    }
+    _subscription = Bus.instance.on<SyncStatusUpdate>().listen(_onStatus);
+    _uploadSubscription = Bus.instance.on<FileUploadedEvent>().listen((event) {
+      if (_event?.status != SyncStatus.preparingForUpload &&
+          _event?.status != SyncStatus.inProgress) {
+        return;
       }
-      if (event.status == SyncStatus.completedFirstGalleryImport ||
-          event.status == SyncStatus.completedBackup) {
-        Future.delayed(const Duration(milliseconds: 2000), () {
-          if (mounted) {
-            setState(() {
-              _showStatus = false;
-            });
-          }
-        });
-      } else {
-        setState(() {
-          _showStatus = true;
-        });
+      if (_canShowPreview(event)) {
+        setState(() => _preview = event);
+      } else if (_preview != null) {
+        setState(_clearPreview);
+      }
+    });
+    _filesSubscription = Bus.instance.on<FilesUpdatedEvent>().listen((event) {
+      final preview = _preview;
+      if (preview == null) return;
+      final removed =
+          event.type == EventType.hide ||
+          event.type == EventType.archived ||
+          event.type == EventType.deletedFromEverywhere ||
+          event.type == EventType.deletedFromRemote ||
+          event.type == EventType.deletedFromDevice;
+      if (!_canShowPreview(preview) ||
+          event.updatedFiles.any(
+            (file) =>
+                file.uploadedFileID == preview.file.uploadedFileID &&
+                (removed ||
+                    file.collectionID != preview.file.collectionID ||
+                    file.magicMetadata.visibility != visibleVisibility),
+          )) {
+        setState(_clearPreview);
+      } else if (removed ||
+          event.updatedFiles.any(
+            (file) => file.magicMetadata.visibility != visibleVisibility,
+          )) {
+        setState(() => _indicatorKey = UniqueKey());
       }
     });
     _notificationSubscription = Bus.instance.on<NotificationEvent>().listen((
@@ -103,12 +132,156 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
             setState(() {});
           }
         });
+  }
 
-    super.initState();
+  bool _canShowPreview(FileUploadedEvent event) {
+    final file = event.file;
+    final collectionID = file.collectionID;
+    if (event.thumbnail == null || collectionID == null) return false;
+    final collection = CollectionsService.instance.getCollectionByID(
+      collectionID,
+    );
+    return collection != null &&
+        rust.canPreviewBackup(
+          currentUserId: Configuration.instance.getUserID(),
+          fileOwnerId: file.ownerID,
+          fileVisibility: file.magicMetadata.visibility,
+          collectionDeleted: collection.isDeleted,
+          collectionHidden: collection.isHidden(),
+          collectionArchived: collection.isArchived(),
+        );
+  }
+
+  bool get _hasInterruptedUpload =>
+      (_progress ?? 1) < 1 &&
+      _event?.status != SyncStatus.completedBackup &&
+      FileUploader.instance.allBackups.values.any(
+        (item) => switch (item.error) {
+          WiFiUnavailableError() ||
+          SocketException() ||
+          DioException(error: SocketException()) ||
+          DioException(
+            type: DioExceptionType.connectionError ||
+                DioExceptionType.connectionTimeout ||
+                DioExceptionType.sendTimeout ||
+                DioExceptionType.receiveTimeout,
+          ) => true,
+          _ => false,
+        },
+      );
+
+  Future<void> _onStatus(SyncStatusUpdate event) async {
+    _latestStatus = event;
+    final emptyCompletion =
+        event.status == SyncStatus.completedBackup &&
+        event.completed == null &&
+        !event.wasStopped &&
+        (_event?.status != SyncStatus.paused ||
+            _uploadStartSubscription != null);
+    if ((emptyCompletion || event.status == SyncStatus.paused) &&
+        _hasInterruptedUpload) {
+      final allowed = await canUseHighBandwidth().onError((_, _) => true);
+      if (!mounted || !identical(_latestStatus, event)) return;
+      if (!allowed) {
+        setState(
+          () => _updateStatus(
+            SyncStatusUpdate(
+              SyncStatus.paused,
+              reason: context.strings.waitingForWifi,
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    setState(() => _updateStatus(event));
+  }
+
+  void _updateStatus(SyncStatusUpdate event) {
+    if (_event?.status == SyncStatus.paused &&
+        event.status == SyncStatus.applyingRemoteDiff) {
+      return;
+    }
+    _uploadStartSubscription?.cancel();
+    _uploadStartSubscription = null;
+    _dismissStatus?.cancel();
+    switch (event.status) {
+      case SyncStatus.preparingForUpload:
+        final resuming =
+            _event?.status == SyncStatus.paused || _hasInterruptedUpload;
+        if (resuming) {
+          _progressAtResume = _progress ?? 0;
+        } else {
+          _clearPreview();
+          _progressAtResume = 0;
+          _progress = 0;
+        }
+        if (resuming || !FileUploader.instance.isUploading) {
+          _uploadStartSubscription = Bus.instance
+              .on<BackupUpdatedEvent>()
+              .listen((update) {
+                if (update.upserts.values.any(
+                  (item) => item.status == BackupItemStatus.uploading,
+                )) {
+                  _uploadStartSubscription?.cancel();
+                  _uploadStartSubscription = null;
+                  setState(() => _event = event);
+                }
+              });
+          if (resuming) return;
+        }
+      case SyncStatus.inProgress:
+        final total = event.total ?? 0;
+        if (total > 0) {
+          final fraction = ((event.completed ?? 0) / total).clamp(0, 1);
+          _progress = _progressAtResume + (1 - _progressAtResume) * fraction;
+        }
+      case SyncStatus.paused:
+        _progress ??= 0;
+      case SyncStatus.applyingRemoteDiff:
+        if (_event?.status == SyncStatus.completedBackup) {
+          _progress = null;
+          _clearPreview();
+        }
+      case SyncStatus.error:
+      case SyncStatus.startedFirstGalleryImport:
+        _clearPreview();
+        _progress = null;
+      case SyncStatus.completedBackup:
+      case SyncStatus.completedFirstGalleryImport:
+        if (event.status == SyncStatus.completedBackup &&
+            !event.wasStopped &&
+            (event.completed ?? 0) == 0) {
+          _clearStatus();
+          return;
+        }
+        _dismissStatus = Timer(
+          const Duration(seconds: 2),
+          () => setState(_clearStatus),
+        );
+    }
+    _event = event;
+  }
+
+  void _clearPreview() {
+    if (_preview == null) return;
+    _preview = null;
+    _indicatorKey = UniqueKey();
+  }
+
+  void _clearStatus() {
+    _event = null;
+    _progressAtResume = 0;
+    _progress = null;
+    _clearPreview();
   }
 
   @override
   void dispose() {
+    _uploadStartSubscription?.cancel();
+    _dismissStatus?.cancel();
+    _uploadSubscription.cancel();
+    _filesSubscription.cancel();
     _subscription.cancel();
     _notificationSubscription.cancel();
     _christmasBannerSubscription.cancel();
@@ -117,22 +290,30 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final event = _event;
     return Column(
       children: [
         if (isChristmasPeriod()) const ChristmasLightsBanner(),
         HomeHeaderWidget(
-          centerWidget: _showStatus && !_showErrorBanner
+          centerWidget: event != null && !_showErrorBanner
               ? GestureDetector(
                   onTap: () {
                     routeToPage(
                       context,
-                      _isPausedDueToNetwork
+                      event.status == SyncStatus.paused
                           ? const BackupSettingsScreen()
                           : const BackupStatusScreen(),
                       forceCustomPageRoute: true,
                     ).ignore();
                   },
-                  child: const SyncStatusWidget(),
+                  behavior: HitTestBehavior.opaque,
+                  child: BackupStatusIndicator(
+                    key: _indicatorKey,
+                    event: event,
+                    progress: _progress,
+                    waitingForUpload: _uploadStartSubscription != null,
+                    thumbnail: _preview?.thumbnail,
+                  ),
                 )
               : SvgPicture.asset(
                   "assets/ente-branding.svg",
@@ -148,7 +329,7 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
         _showErrorBanner
             ? Divider(height: 8, color: getEnteColorScheme(context).strokeFaint)
             : const SizedBox.shrink(),
-        if (_showErrorBanner) HeaderErrorWidget(error: _syncError),
+        if (_showErrorBanner) HeaderErrorWidget(error: event?.error),
         if (_shouldShowLargeBackupBanner) _largeBackupBanner(context),
         if (_showMlBanner && !_showErrorBanner) const _MachineLearningBanner(),
         if (_showVerificationBanner()) const _RecoveryKeyBanner(),
@@ -241,178 +422,4 @@ Widget _bannerPadding(Widget child) {
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
     child: child,
   );
-}
-
-class SyncStatusWidget extends StatefulWidget {
-  const SyncStatusWidget({super.key});
-
-  @override
-  State<SyncStatusWidget> createState() => _SyncStatusWidgetState();
-}
-
-class _SyncStatusWidgetState extends State<SyncStatusWidget> {
-  static const Duration kSleepDuration = Duration(milliseconds: 3000);
-
-  SyncStatusUpdate? _event;
-  late StreamSubscription<SyncStatusUpdate> _subscription;
-
-  @override
-  void initState() {
-    _subscription = Bus.instance.on<SyncStatusUpdate>().listen((event) {
-      setState(() {
-        _event = event;
-      });
-    });
-    _event = SyncService.instance.getLastSyncStatusEvent();
-    super.initState();
-  }
-
-  @override
-  void dispose() {
-    _subscription.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bool isNotOutdatedEvent =
-        _event != null &&
-        (_event!.status == SyncStatus.completedBackup ||
-            _event!.status == SyncStatus.completedFirstGalleryImport) &&
-        (DateTime.now().microsecondsSinceEpoch - _event!.timestamp >
-            kSleepDuration.inMicroseconds);
-    if (_event == null ||
-        isNotOutdatedEvent ||
-        // StatusBarWidget handles sync errors.
-        _event!.status == SyncStatus.error) {
-      return const SizedBox.shrink();
-    }
-    if (_event!.status == SyncStatus.completedBackup) {
-      return const SyncStatusCompletedWidget();
-    }
-    return RefreshIndicatorWidget(_getRefreshingText(context));
-  }
-
-  String _getRefreshingText(BuildContext context) {
-    if (_event == null) {
-      return context.strings.loadingGallery;
-    }
-    if (_event!.status == SyncStatus.startedFirstGalleryImport ||
-        _event!.status == SyncStatus.completedFirstGalleryImport) {
-      return context.strings.loadingGallery;
-    }
-    if (_event!.status == SyncStatus.applyingRemoteDiff) {
-      return context.strings.syncing;
-    }
-    if (_event!.status == SyncStatus.preparingForUpload) {
-      if (_event!.total == null || _event!.total! <= 0) {
-        return context.strings.encryptingBackup;
-      } else if (_event!.total == 1) {
-        return context.strings.uploadingSingleMemory;
-      } else {
-        return context.strings.uploadingMultipleMemories(
-          count: NumberFormat().format(_event!.total!),
-        );
-      }
-    }
-    if (_event!.status == SyncStatus.inProgress) {
-      final format = NumberFormat();
-      return context.strings.syncProgress(
-        completed: format.format(_event!.completed!),
-        total: format.format(_event!.total!),
-      );
-    }
-    if (_event!.status == SyncStatus.paused) {
-      return _event!.reason;
-    }
-    if (_event!.status == SyncStatus.error) {
-      return _event!.reason;
-    }
-    if (_event!.status == SyncStatus.completedBackup) {
-      if (_event!.wasStopped) {
-        return context.strings.syncStopped;
-      }
-    }
-    return context.strings.allMemoriesPreserved;
-  }
-}
-
-class RefreshIndicatorWidget extends StatelessWidget {
-  static const _inProgressIcon = CircularProgressIndicator(
-    strokeWidth: 2,
-    valueColor: AlwaysStoppedAnimation<Color>(Color.fromRGBO(45, 194, 98, 1.0)),
-  );
-
-  final String text;
-
-  const RefreshIndicatorWidget(this.text, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: kContainerHeight,
-      alignment: Alignment.center,
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(2),
-                  width: 22,
-                  height: 22,
-                  child: _inProgressIcon,
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 0, 0),
-                  child: Text(text),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class SyncStatusCompletedWidget extends StatelessWidget {
-  const SyncStatusCompletedWidget({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: Theme.of(context).colorScheme.defaultBackgroundColor,
-      height: kContainerHeight,
-      child: Align(
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.cloud_done_outlined,
-                  color: Theme.of(context).colorScheme.greenAlternative,
-                  size: 22,
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 12),
-                  child: Text(context.strings.allMemoriesPreserved),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
