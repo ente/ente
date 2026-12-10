@@ -548,11 +548,6 @@ export default function LandingContent() {
                             are deleted 45 days after shipping, or after 7 days
                             if you don’t complete checkout.
                         </FAQCard>
-                        <FAQCard question="Can I customize my photobook?">
-                            Yes! Rearrange photos, change layouts and edit text
-                            on desktop. Your draft is saved in the same browser
-                            on the same device, so you can finish it later.
-                        </FAQCard>
                         <FAQCard question="When will my photobook arrive?">
                             Printing usually takes 4–6 days, plus shipping time,
                             which varies by destination. We’ll email you when
@@ -567,6 +562,10 @@ export default function LandingContent() {
                             expected for US and EU deliveries. Any applicable
                             customs duties or import taxes are paid separately
                             by the recipient.
+                        </FAQCard>
+                        <FAQCard question="Can I print it myself?">
+                            Yes! Download a print-ready PDF from the preview
+                            screen on desktop and print it wherever you like.
                         </FAQCard>
                         <FAQCard question="I still have questions">
                             Email us at{" "}
