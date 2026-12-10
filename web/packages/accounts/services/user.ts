@@ -157,7 +157,7 @@ export const sendOTT = async (
     try {
         sessionStorage.setItem(
             resendDeadlineKey(email),
-            String(Date.now() + 30_000),
+            String(Date.now() + emailCodeResendCooldownSeconds * 1000),
         );
     } catch (e) {
         log.warn("Could not save email code resend deadline", e);
@@ -170,12 +170,17 @@ export const emailCodeResendSeconds = (email: string) => {
             sessionStorage.getItem(resendDeadlineKey(email)),
         );
         return Number.isFinite(deadline)
-            ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+            ? Math.min(
+                  emailCodeResendCooldownSeconds,
+                  Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
+              )
             : 0;
     } catch {
         return 0;
     }
 };
+
+const emailCodeResendCooldownSeconds = 30;
 
 const resendDeadlineKey = (email: string) =>
     `emailCodeResendDeadline:${email.trim().toLowerCase()}`;
