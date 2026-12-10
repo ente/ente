@@ -89,6 +89,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
       cover: isLocation ? files.firstOrNull : null,
       coverHeroTag: isLocation ? heroTag : null,
       files: isLocation ? files : null,
+      showPlaceMap: isLocation,
     );
     final gallery = Gallery(
       appBar: appBar,
