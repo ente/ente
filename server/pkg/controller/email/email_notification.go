@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	stdtime "time"
 
 	"github.com/avct/uasurfer"
@@ -23,6 +24,8 @@ type UserAccessResetter interface {
 }
 
 const (
+	welcomeSubject = "Welcome to Ente"
+
 	WebAppFirstUploadTemplate    = "web_app_first_upload.html"
 	MobileAppFirstUploadTemplate = "mobile_app_first_upload.html"
 	FirstUploadEmailSubject      = "Congratulations! 🎉"
@@ -78,6 +81,34 @@ type EmailNotificationController struct {
 	UserAccessResetter                 UserAccessResetter
 	SubscriptionSender                 *SubscriptionSender
 	isSendingStorageLimitExceededMails bool
+}
+
+func (s *SubscriptionSender) SendWelcomeMail(userID int64, clientPackage string) {
+	if viper.GetBool("internal.silent") || !s.Configured(ente.ProductMailsEmailType) {
+		return
+	}
+	id, useWebCopy := welcomeMail(clientPackage)
+	if id == "" {
+		return
+	}
+	s.Send(context.Background(), []int64{userID}, ente.ProductMailsEmailType, id, welcomeSubject, id+".html",
+		map[string]any{"UseWebCopy": useWebCopy})
+}
+
+func welcomeMail(clientPackage string) (id string, useWebCopy bool) {
+	pkg := clientPackage + "."
+	web := strings.HasSuffix(clientPackage, ".web")
+	desktop := strings.HasSuffix(clientPackage, ".desktop")
+	switch {
+	case clientPackage == "io.ente.frame", strings.HasPrefix(pkg, "io.ente.photos."):
+		return "welcome_photos", web || desktop
+	case strings.HasPrefix(pkg, "io.ente.auth."):
+		return "welcome_auth", web
+	case strings.HasPrefix(pkg, "io.ente.locker."):
+		return "welcome_locker", web || desktop
+	default:
+		return "", false
+	}
 }
 
 func (c *EmailNotificationController) OnFirstFileUpload(userID int64, userAgent string) {
@@ -332,5 +363,5 @@ func (c *EmailNotificationController) SendLockerIntroMails(now int64) {
 		return
 	}
 	c.SubscriptionSender.Send(context.Background(), userIDs, ente.ProductMailsEmailType,
-		LockerIntroTemplateID, LockerIntroSubject, LockerIntroTemplate)
+		LockerIntroTemplateID, LockerIntroSubject, LockerIntroTemplate, nil)
 }
