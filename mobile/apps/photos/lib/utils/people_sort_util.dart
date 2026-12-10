@@ -85,12 +85,10 @@ bool _hasPersonId(GenericSearchResult face) {
 int _latestAssignedTime(GenericSearchResult face) {
   var latestTime = 0;
   for (final file in face.resultFiles()) {
-    int creationTime = 0;
-    if (file.creationTime != null && file.creationTime! > 0) {
-      creationTime = file.creationTime!;
-    }
-    if (creationTime > latestTime) {
-      latestTime = creationTime;
+    if ((file.creationTime ?? 0) <= 0) continue;
+    final galleryTime = file.galleryWallClock;
+    if (galleryTime > latestTime) {
+      latestTime = galleryTime;
     }
   }
   return latestTime;

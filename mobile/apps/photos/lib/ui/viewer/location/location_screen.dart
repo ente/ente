@@ -213,7 +213,6 @@ class _LocationGalleryWidgetState extends State<LocationGalleryWidget> {
                                 tagPrefix: "${widget.tagPrefix}_files",
                                 selectedFiles: _selectedFiles,
                                 appBar: appBar,
-                                localDateTimeOrder: true,
                               )
                             : Gallery(
                                 appBar: appBar,

@@ -95,7 +95,8 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
   for (final file in candidateFiles) {
     final localIntId = useLocalIntIds ? localIdToIntId[file.localID] : null;
     final mappedFile = localIntId != null
-        ? file.copyWith(generatedID: localIntId)
+        ? (file.copyWith(generatedID: localIntId)
+            ..localDateTime = file.localDateTime)
         : file;
     final key = useLocalIntIds
         ? localIntId

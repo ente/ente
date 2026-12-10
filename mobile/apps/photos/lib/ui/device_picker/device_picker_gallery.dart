@@ -16,6 +16,7 @@ import "package:photos/ui/device_picker/device_picker_controller.dart";
 import "package:photos/ui/device_picker/device_picker_selection.dart";
 import "package:photos/ui/viewer/gallery/gallery.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.dart";
+import "package:photos/utils/file_sort_util.dart";
 
 typedef DevicePickerFileLoader =
     Future<Map<String, EnteFile>> Function(List<String> localIDs);
@@ -140,15 +141,9 @@ class _DevicePickerGalleryState extends State<DevicePickerGallery> {
         );
       }
     }
-    return FileLoadResult(
-      snapshot
-          .map(_fileFor)
-          .sortedByCompare(
-            (file) => file.creationTime ?? 0,
-            (first, second) => second.compareTo(first),
-          ),
-      false,
-    );
+    final sorted = snapshot.map(_fileFor).toList();
+    sortFilesByGalleryTime(sorted);
+    return FileLoadResult(sorted, false);
   }
 
   void _readSelection() {

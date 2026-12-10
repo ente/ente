@@ -386,10 +386,9 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
         }
         final file = _files.isEmpty ? null : _files[i];
         final entry = _entries.isEmpty ? null : _chunkinator!.get(_entries[i]);
-        final creationTime = file?.creationTime;
-        final creationDate = creationTime == null
+        final creationDate = file?.creationTime == null
             ? null
-            : DateTime.fromMicrosecondsSinceEpoch(creationTime);
+            : file!.captureDateTime;
         const captionPlaceholder = MemoryLaneCaption.timePlaceholder;
         final captionName = name == null || name.isEmpty
             ? ""
@@ -519,7 +518,7 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (file != null && creationTime != null)
+                        if (file != null && creationDate != null)
                           GestureDetector(
                             onTap: () => _onDateTap(file),
                             child: Row(
@@ -530,11 +529,7 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
                                     Localizations.localeOf(
                                       context,
                                     ).toLanguageTag(),
-                                  ).format(
-                                    DateTime.fromMicrosecondsSinceEpoch(
-                                      creationTime,
-                                    ),
-                                  ),
+                                  ).format(creationDate),
                                   style: darkTheme.textTheme.small,
                                 ),
                                 const Icon(

@@ -13,6 +13,7 @@ import "package:photos/events/ml_consent_changed_event.dart";
 import "package:photos/events/people_changed_event.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/models/memory_lane/memory_lane_models.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
 import "package:photos/models/ml/face/person.dart";
@@ -34,7 +35,7 @@ class MemoryLaneService {
   static const _minimumYears = 2;
   static const _minimumFacesPerYear = 4;
   static const _recomputeCooldown = Duration(hours: 2);
-  static const _timelineLogicVersion = 4;
+  static const _timelineLogicVersion = 5;
   static const _minimumFaceSidePixels = 128;
   static const _startupBackfillDelay = Duration(seconds: 15);
   static const _startupBackfillBatchSize = 200;
@@ -570,15 +571,15 @@ class MemoryLaneService {
         continue;
       }
       final file = fileMap[fileId];
-      final creationTime = file?.creationTime;
-      if (creationTime == null || creationTime <= 0) {
+      if (file == null || (file.creationTime ?? 0) <= 0) {
         continue;
       }
+      final captureTime = file.captureWallClock;
       if (minCreationTimeMicros != null &&
-          creationTime < minCreationTimeMicros) {
+          captureTime < minCreationTimeMicros) {
         continue;
       }
-      final year = DateTime.fromMicrosecondsSinceEpoch(creationTime).year;
+      final year = wallClockDateTime(captureTime).year;
       counts[year] = (counts[year] ?? 0) + 1;
     }
     return counts;
@@ -749,8 +750,7 @@ class MemoryLaneService {
       if (file == null || file.fileType == FileType.video) {
         continue;
       }
-      final creationTime = file.creationTime;
-      if (creationTime == null || creationTime <= 0) {
+      if ((file.creationTime ?? 0) <= 0) {
         continue;
       }
       Map<String, FaceWithoutEmbedding>? facesForFile = facesByFileId[fileId];
@@ -769,13 +769,13 @@ class MemoryLaneService {
       }
       final faceScore = faceDetails?.score ?? 0.0;
       final blurScore = faceDetails?.blur ?? 0.0;
-      final date = DateTime.fromMicrosecondsSinceEpoch(creationTime);
+      final captureTime = file.captureWallClock;
       faces.add(
         _TimelineFaceData(
           faceId: faceId,
           fileId: fileId,
-          creationTimeMicros: creationTime,
-          year: date.year,
+          creationTimeMicros: captureTime,
+          year: wallClockDateTime(captureTime).year,
           score: faceScore,
           blur: blurScore,
         ),
@@ -1215,7 +1215,7 @@ List<_TimelineFaceData> _pickFacesForYear(List<_TimelineFaceData> faces) {
   });
 
   final byDays = groupBy(byQuality, (face) {
-    final date = DateTime.fromMicrosecondsSinceEpoch(face.creationTimeMicros);
+    final date = wallClockDateTime(face.creationTimeMicros);
     return date.year * 10000 + date.month * 100 + date.day;
   });
 
@@ -1241,8 +1241,8 @@ int? _eligibleCreationTimeCutoffMicros(String? birthDateString) {
     return null;
   }
   final year = birthDate.year + 3;
-  final lastDay = DateTime(year, birthDate.month + 1, 0).day;
-  return DateTime(
+  final lastDay = DateTime.utc(year, birthDate.month + 1, 0).day;
+  return DateTime.utc(
     year,
     birthDate.month,
     birthDate.day.clamp(1, lastDay),

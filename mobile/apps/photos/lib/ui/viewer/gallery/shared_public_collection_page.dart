@@ -29,6 +29,7 @@ import "package:photos/ui/viewer/gallery/state/gallery_boundaries_provider.dart"
 import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.dart";
 import "package:photos/ui/viewer/gallery/state/selection_state.dart";
 import "package:photos/utils/dialog_util.dart";
+import "package:photos/utils/file_sort_util.dart";
 import "package:photos/utils/public_link_layout_util.dart";
 
 class SharedPublicCollectionPage extends StatefulWidget {
@@ -142,9 +143,7 @@ class _SharedPublicCollectionPageState
     final gallery = Gallery(
       appBar: appBar,
       asyncLoader: (creationStartTime, creationEndTime, {limit, asc}) async {
-        widget.files!.sort(
-          (a, b) => b.creationTime!.compareTo(a.creationTime!),
-        );
+        sortFilesByGalleryTime(widget.files!);
 
         return FileLoadResult(widget.files!, false);
       },

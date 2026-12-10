@@ -14,6 +14,7 @@ import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/file_key.dart";
+import "package:photos/utils/file_sort_util.dart";
 
 class DiffFetcher {
   final _logger = Logger("DiffFetcher");
@@ -89,6 +90,7 @@ class DiffFetcher {
 
           // Do not use local media for public collection files.
           file.localID = null;
+          file.localDateTime = file.metadataWallClock;
 
           sharedFiles.add(file);
         }
@@ -98,7 +100,7 @@ class DiffFetcher {
         }
       } while (hasMore);
       if (sortAsc) {
-        sharedFiles.sort((a, b) => a.creationTime!.compareTo(b.creationTime!));
+        sortFilesByGalleryTime(sharedFiles, ascending: true);
       }
       return sharedFiles;
     } catch (e, s) {

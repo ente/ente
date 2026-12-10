@@ -201,9 +201,8 @@ class PhotoReviewService {
     final index = ReviewDecisionIndex(decisions);
     final buckets = <ReviewMonthKey, _ReviewMonthAccumulator>{};
     for (final file in files) {
-      final creationTime = file.creationTime;
-      if (creationTime == null) continue;
-      final key = ReviewMonthKey.fromCreationTime(creationTime);
+      if (file.creationTime == null) continue;
+      final key = ReviewMonthKey.forFile(file);
       final bucket = buckets[key] ??= _ReviewMonthAccumulator(file);
       bucket.totalCount++;
       final record = index.lookup(file);
@@ -307,7 +306,7 @@ class PhotoReviewService {
         endMicros,
         ownerID,
         filterOptions: filterOptions,
-        localDateTimeOrder: false,
+        localDateTimeRange: true,
       );
     } else {
       result = await FilesDB.instance.getAllPendingOrUploadedFiles(
@@ -315,7 +314,7 @@ class PhotoReviewService {
         endMicros,
         ownerID,
         filterOptions: filterOptions,
-        localDateTimeOrder: false,
+        localDateTimeRange: true,
       );
     }
     _logger.info(
@@ -332,10 +331,9 @@ class PhotoReviewService {
     final updated = <String, ReviewDecisionRecord>{};
     for (final file in files) {
       final record = index.lookup(file);
-      final creationTime = file.creationTime;
-      if (record == null || creationTime == null) continue;
+      if (record == null || file.creationTime == null) continue;
       final key = fileKey(file);
-      final monthKey = ReviewMonthKey.fromCreationTime(creationTime).key;
+      final monthKey = ReviewMonthKey.forFile(file).key;
       if (record.fileKey == key && record.monthKey == monthKey) {
         continue;
       }

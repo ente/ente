@@ -163,7 +163,7 @@ class HomeWidgetService {
       await setData(key, thumbnailPath);
 
       final subText = await SmartMemoriesService.getDateFormattedLocale(
-        creationTime: file.creationTime!,
+        localDateTime: file.captureWallClock,
       );
 
       final Map<String, dynamic> metadata = {

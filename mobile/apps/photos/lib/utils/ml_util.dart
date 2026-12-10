@@ -353,6 +353,11 @@ Future<List<FileMLInstruction>> getLocalGalleryFilesForMlIndexing() async {
     candidateFiles.add(enteFile);
     localIds.add(localID);
   }
+  candidateFiles.sort((first, second) {
+    final result = second.creationTime!.compareTo(first.creationTime!);
+    if (result != 0) return result;
+    return second.generatedID!.compareTo(first.generatedID!);
+  });
 
   final localIdToIntId = await OfflineFilesDB.instance.ensureLocalIntIds(
     localIds,
