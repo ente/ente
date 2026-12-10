@@ -2,6 +2,7 @@ use std::{
     fs,
     io::{Read, Write},
     net::TcpStream,
+    num::NonZeroU16,
     path::Path,
     process::Command,
     time::{Duration, Instant},
@@ -30,6 +31,13 @@ pub fn start(
     object_store_endpoint: &str,
     mut next_port: impl FnMut() -> TestResult<u16>,
 ) -> TestResult<(ChildProcess, u16)> {
+    let requested_port = env
+        .iter()
+        .rev()
+        .find(|(key, _)| *key == "ENTE_HTTP_PORT")
+        .map(|(_, value)| value.parse::<NonZeroU16>())
+        .transpose()
+        .map_err(|_| "Museum port must be between 1 and 65535")?;
     require_go()?;
     build_museum(server_dir, museum_bin)?;
 
@@ -66,7 +74,10 @@ pub fn start(
     let mut attempts = 0;
     loop {
         attempts += 1;
-        let port = next_port()?;
+        let port = match requested_port {
+            Some(port) => port.get(),
+            None => next_port()?,
+        };
         let instance = Uuid::new_v4().to_string();
         command
             .env("ENTE_HTTP_PORT", port.to_string())
@@ -74,7 +85,7 @@ pub fn start(
         let mut museum = ChildProcess::spawn("museum", &mut command, &log_dir)?;
         match wait_for_museum(&mut museum, port, &instance)? {
             Startup::Ready => return Ok((museum, port)),
-            Startup::PortTaken if attempts < PORT_ATTEMPTS => {
+            Startup::PortTaken if requested_port.is_none() && attempts < PORT_ATTEMPTS => {
                 eprintln!("Museum port {port} is taken, retrying on another port");
                 drop(museum);
                 db.reset_database()?;

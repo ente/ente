@@ -1,0 +1,74 @@
+#!/bin/bash
+set -euo pipefail
+usage="Usage: run {android|ios} DEVICE [build|test]"
+platform=${1:?$usage}
+device=${2:?$usage}
+mode=${3:-all}
+if [[ $# -gt 3 ]] || [[ "$mode" != all && "$mode" != build && "$mode" != test ]]; then
+    echo "$usage" >&2
+    exit 2
+fi
+case "$platform" in
+    android)
+        host=10.0.2.2
+        port=${ENTE_TEST_MUSEUM_PORT:-21901}
+        ;;
+    ios)
+        host=127.0.0.1
+        port=${ENTE_TEST_MUSEUM_PORT:-21902}
+        xcrun simctl bootstatus "$device" -b
+        ;;
+    *)
+        echo "$usage" >&2
+        exit 2
+        ;;
+esac
+cd "$(dirname "$0")/../../../rust"
+
+if [[ "$mode" != test ]]; then
+    (cd ../mobile && flutter pub get --enforce-lockfile)
+    cargo codegen frb locker
+    (
+        cd ../mobile/apps/locker
+        endpoint="http://$host:$port"
+        if [[ "$platform" == android ]]; then
+            abi=$(adb -s "$device" shell getprop ro.product.cpu.abi)
+            case "$abi" in
+                arm64-v8a) target=android-arm64 ;;
+                armeabi-v7a) target=android-arm ;;
+                x86_64) target=android-x64 ;;
+                *) echo "Unsupported Android device ABI: $abi" >&2; exit 1 ;;
+            esac
+            flutter build apk --debug --flavor playstore --target-platform "$target" --no-pub \
+                --dart-define="endpoint=$endpoint" \
+                --dart-define="locker.release_info_url=$endpoint/release-info/locker-independent.json"
+            adb -s "$device" install -r build/app/outputs/flutter-apk/app-playstore-debug.apk
+        else
+            flutter build ios --debug --simulator --no-pub --dart-define="endpoint=$endpoint"
+            xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
+        fi
+    )
+fi
+if [[ "$mode" == build ]]; then
+    exit 0
+fi
+
+if [[ "$platform" == ios ]]; then
+    auto_fill=$(xcrun simctl spawn "$device" defaults read -g AutoFillPasswords 2>/dev/null || true)
+    restore_autofill() {
+        if [[ "$auto_fill" == 1 ]]; then
+            xcrun simctl spawn "$device" defaults write -g AutoFillPasswords -bool YES
+        elif [[ -z "$auto_fill" ]]; then
+            xcrun simctl spawn "$device" defaults delete -g AutoFillPasswords
+        fi
+    }
+    trap restore_autofill EXIT
+    xcrun simctl spawn "$device" defaults write -g AutoFillPasswords -bool NO
+fi
+export ENTE_TEST_MUSEUM_PORT="$port"
+cargo run --locked -p ente-test-support --bin with-museum -- bash -eu -c '
+    exec maestro test --udid "$1" \
+        -e ENTE_TEST_EMAIL_SUFFIX="$ENTE_TEST_EMAIL_SUFFIX" \
+        -e ENTE_TEST_EMAIL_CODE="$ENTE_TEST_EMAIL_CODE" \
+        ../mobile/mobile-tests/locker/ci
+' -- "$device"

@@ -82,11 +82,17 @@ jobs:
                   echo "artifact_stem=ente-${release_tag%-rc}" >> "${GITHUB_OUTPUT}"
                   node .github/scripts/release-notes.mjs mobile/apps/locker/changes "${release_tag}" >> "${GITHUB_OUTPUT}"
 
+    locker-e2e:
+        needs: build-metadata
+        if: needs.build-metadata.outputs.should_build == 'true'
+        uses: ./.github/workflows/mobile-e2e.yml
+        with:
+            app: locker
+
     build-android:
         permissions:
             contents: write
-        needs: build-metadata
-        if: needs.build-metadata.outputs.should_build == 'true'
+        needs: [build-metadata, locker-e2e]
         runs-on: ubuntu-latest
         environment:
             name: production
@@ -213,8 +219,7 @@ jobs:
                   mappingFile: mobile/apps/locker/build/app/outputs/mapping/playstoreRelease/mapping.txt
 
     build-ios:
-        needs: build-metadata
-        if: needs.build-metadata.outputs.should_build == 'true'
+        needs: [build-metadata, locker-e2e]
         runs-on: macos-latest
         environment:
             name: production
