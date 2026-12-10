@@ -117,10 +117,12 @@ test("a successful resend starts the countdown", async () => {
     );
 });
 
-test("resend does nothing while the countdown is running", () => {
+test("resend is blocked only while the countdown is running", () => {
     emailCodeResendSeconds.mockReturnValue(12);
-
     render().onResend();
-
     expect(sendOTT).not.toHaveBeenCalled();
+
+    emailCodeResendSeconds.mockReturnValue(0);
+    render().onResend();
+    expect(sendOTT).toHaveBeenCalledOnce();
 });
