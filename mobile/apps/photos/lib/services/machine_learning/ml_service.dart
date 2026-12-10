@@ -15,6 +15,7 @@ import "package:photos/events/app_mode_changed_event.dart";
 import "package:photos/events/compute_control_event.dart";
 import "package:photos/events/files_updated_event.dart";
 import "package:photos/events/local_photos_updated_event.dart";
+import "package:photos/events/user_idle_event.dart";
 import "package:photos/main.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
@@ -157,6 +158,14 @@ class MLService {
       stopActiveRun(MlStopReason.modeChanged);
       if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
         _scheduleWorkDrivenMLTrigger();
+      }
+    });
+    Bus.instance.on<UserIdleEvent>().listen((_) {
+      if (!isProcessBg &&
+          flagService.continuousML &&
+          hasGrantedMLConsent &&
+          !isRunningML) {
+        triggerML();
       }
     });
     _syncMlControllerStatus();
@@ -337,6 +346,10 @@ class MLService {
           e,
           s,
         );
+        return;
+      }
+      if (control.stopRequested) {
+        _logRunStopped(control, "after FD status refresh");
         return;
       }
     }
