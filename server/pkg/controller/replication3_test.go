@@ -3,6 +3,7 @@ package controller
 import (
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,21 +38,23 @@ var replicationTestDCs = map[string]string{
 
 func TestReplicationHotCopies(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		primary      string
-		copies       []string
-		thumbnail    bool
-		failure      string
-		badDownload  bool
-		badUpload    bool
-		compliance   bool
-		interrupted  bool
-		deleted      bool
-		deletedUser  bool
-		prunedSource string
-		wantError    bool
-		wantCopies   []string
-		wantRequests []string
+		name                string
+		primary             string
+		copies              []string
+		thumbnail           bool
+		failure             string
+		extraFailure        string
+		badDownload         bool
+		badUpload           bool
+		compliance          bool
+		interrupted         bool
+		deleted             bool
+		deletedUser         bool
+		prunedSource        string
+		wantError           bool
+		wantScalewayOnlyErr bool
+		wantCopies          []string
+		wantRequests        []string
 	}{
 		{name: "wasabi file", primary: "wasabi", copies: []string{"wasabi"}, wantCopies: []string{"b2", "wasabi", "scw"},
 			wantRequests: []string{"GET wasabi", "PUT b2", "HEAD b2", "PUT scw", "HEAD scw"}},
@@ -76,14 +80,18 @@ func TestReplicationHotCopies(t *testing.T) {
 			wantRequests: []string{"GET b2", "PUT scw", "HEAD scw"}},
 		{name: "b2 destination unavailable", primary: "wasabi", copies: []string{"wasabi"}, failure: "PUT b2", wantError: true, wantCopies: []string{"wasabi", "scw"},
 			wantRequests: []string{"GET wasabi", "PUT b2", "PUT scw", "HEAD scw"}},
-		{name: "scaleway destination unavailable", primary: "wasabi", copies: []string{"wasabi"}, failure: "PUT scw", wantError: true, wantCopies: []string{"b2", "wasabi"},
+		{name: "scaleway destination unavailable", primary: "wasabi", copies: []string{"wasabi"}, failure: "PUT scw", wantError: true, wantScalewayOnlyErr: true, wantCopies: []string{"b2", "wasabi"},
 			wantRequests: []string{"GET wasabi", "PUT b2", "HEAD b2", "PUT scw"}},
 		{name: "wasabi destination unavailable", primary: "b2", copies: []string{"b2"}, failure: "PUT wasabi", wantError: true, wantCopies: []string{"b2", "scw"},
 			wantRequests: []string{"GET b2", "PUT wasabi", "PUT scw", "HEAD scw"}},
 		{name: "b2 verification unavailable", primary: "wasabi", copies: []string{"wasabi"}, failure: "HEAD b2", wantError: true, wantCopies: []string{"wasabi", "scw"},
 			wantRequests: []string{"GET wasabi", "PUT b2", "HEAD b2", "PUT scw", "HEAD scw"}},
-		{name: "scaleway verification unavailable", primary: "wasabi", copies: []string{"wasabi"}, failure: "HEAD scw", wantError: true, wantCopies: []string{"b2", "wasabi"},
+		{name: "scaleway verification unavailable", primary: "wasabi", copies: []string{"wasabi"}, failure: "HEAD scw", wantError: true, wantScalewayOnlyErr: true, wantCopies: []string{"b2", "wasabi"},
 			wantRequests: []string{"GET wasabi", "PUT b2", "HEAD b2", "PUT scw", "HEAD scw"}},
+		{name: "scaleway only copy unavailable", primary: "wasabi", copies: []string{"b2", "wasabi"}, failure: "PUT scw", wantError: true, wantScalewayOnlyErr: true, wantCopies: []string{"b2", "wasabi"},
+			wantRequests: []string{"GET wasabi", "PUT scw"}},
+		{name: "b2 and scaleway destinations unavailable", primary: "wasabi", copies: []string{"wasabi"}, failure: "PUT b2", extraFailure: "PUT scw", wantError: true, wantCopies: []string{"wasabi"},
+			wantRequests: []string{"GET wasabi", "PUT b2", "PUT scw"}},
 		{name: "preferred source unavailable", primary: "b2", copies: []string{"b2", "wasabi"}, failure: "GET b2", wantCopies: []string{"b2", "wasabi", "scw"},
 			wantRequests: []string{"GET b2", "GET wasabi", "PUT scw", "HEAD scw"}},
 		{name: "sole source unavailable", primary: "wasabi", copies: []string{"wasabi"}, failure: "GET wasabi", wantError: true, wantCopies: []string{"wasabi"},
@@ -120,7 +128,7 @@ func TestReplicationHotCopies(t *testing.T) {
 				provider := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[0]
 				request := r.Method + " " + provider
 				requests = append(requests, request)
-				if request == failure || tc.compliance && request == "PUT wasabi" {
+				if request == failure || (tc.extraFailure != "" && request == tc.extraFailure) || tc.compliance && request == "PUT wasabi" {
 					w.WriteHeader(http.StatusForbidden)
 					_, _ = io.WriteString(w, `<Error><Code>AccessDenied</Code></Error>`)
 					return
@@ -214,6 +222,9 @@ func TestReplicationHotCopies(t *testing.T) {
 			err = c.tryReplicate()
 			if tc.wantError {
 				require.Error(t, err)
+				var scwOnlyErr *scalewayOnlyError
+				require.Equal(t, tc.wantScalewayOnlyErr, errors.As(err, &scwOnlyErr))
+				require.Equal(t, tc.wantScalewayOnlyErr, !shouldSleepAfterReplicationError(err))
 			} else {
 				require.NoError(t, err)
 			}
@@ -248,7 +259,7 @@ func TestReplicationHotCopies(t *testing.T) {
 			actualRequests := slices.Clone(requests)
 			mu.Unlock()
 			require.Equal(t, tc.wantRequests, actualRequests)
-			if tc.failure == "PUT b2" {
+			if tc.failure == "PUT b2" && tc.extraFailure == "" {
 				mu.Lock()
 				failure = ""
 				requests = nil
@@ -270,6 +281,101 @@ func TestReplicationHotCopies(t *testing.T) {
 			require.Empty(t, files)
 		})
 	}
+}
+
+func TestReplicationWorkerContinuesAfterScalewayFailure(t *testing.T) {
+	db := testutil.RequireTestDB(t)
+	// The worker loops forever. Run it in a child process so cleanup can stop it.
+	if endpoint := os.Getenv("ENTE_TEST_REPLICATION_ENDPOINT"); endpoint != "" {
+		c := newReplicationTestController(t, endpoint, "b2", true, false)
+		c.ObjectRepo = &repo.ObjectRepository{DB: db}
+		c.ObjectCopiesRepo = &repo.ObjectCopiesRepository{DB: db}
+		c.replicate(0)
+		return
+	}
+
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+	ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "worker@example.com", CreationTime: 1})
+	var fileID int64
+	require.NoError(t, db.QueryRow(`INSERT INTO files (owner_id, file_decryption_header,
+		thumbnail_decryption_header, metadata_decryption_header, encrypted_metadata, updation_time)
+		VALUES ($1, 'file', 'thumbnail', 'metadata', 'encrypted', 1) RETURNING file_id`, ownerID).Scan(&fileID))
+
+	const body = "encrypted object"
+	const coldKey = "1/file"
+	const hotKey = "1/thumbnail"
+	_, err := db.Exec(`INSERT INTO object_keys (file_id, o_type, object_key, size, datacenters, is_deleted)
+		VALUES ($1, 'file', $2, $4, $5, false), ($1, 'thumbnail', $3, $4, $6, false)`,
+		fileID, coldKey, hotKey, len(body), pq.Array([]string{replicationTestDCs["b2"], replicationTestDCs["wasabi"]}),
+		pq.Array([]string{replicationTestDCs["b2"]}))
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO object_copies (object_key, b2, wasabi, want_b2, want_wasabi, want_scw)
+		VALUES ($1, 1, 1, true, true, true)`, coldKey)
+	require.NoError(t, err)
+
+	scalewayPut := make(chan struct{})
+	failScalewayPut := make(chan struct{})
+	wasabiPut := make(chan struct{})
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /b2/" + coldKey, "GET /b2/" + hotKey:
+			_, _ = io.WriteString(w, body)
+		case "PUT /scw/" + coldKey:
+			close(scalewayPut)
+			select {
+			case <-failScalewayPut:
+			case <-t.Context().Done():
+				return
+			}
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, "<Error><Code>AccessDenied</Code></Error>")
+		case "PUT /wasabi/" + hotKey:
+			contents, err := io.ReadAll(r.Body)
+			if err != nil || string(contents) != body {
+				t.Errorf("unexpected hot upload %q, err %v", contents, err)
+			}
+			close(wasabiPut)
+		case "HEAD /wasabi/" + hotKey:
+			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(storage.Close)
+
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	cmd := exec.Command(exe, "-test.run=^"+t.Name()+"$", "-test.timeout=1m")
+	cmd.Env = append(os.Environ(), "ENTE_TEST_REPLICATION_ENDPOINT="+storage.URL, "TMPDIR="+t.TempDir())
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	select {
+	case <-scalewayPut:
+	case <-time.After(10 * time.Second):
+		t.Fatal("worker never attempted the Scaleway upload")
+	}
+	// Queue the hot copy while the first request is in flight to fix the processing order.
+	_, err = db.Exec(`INSERT INTO object_copies (object_key, b2, want_b2, want_wasabi, want_scw)
+		VALUES ($1, 1, true, true, false)`, hotKey)
+	require.NoError(t, err)
+	close(failScalewayPut)
+	select {
+	case <-wasabiPut:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not upload the queued hot object within 5s of the Scaleway failure")
+	}
+	require.Eventually(t, func() bool {
+		var done bool
+		return db.QueryRowContext(t.Context(), `SELECT $2 = ANY(datacenters) AND NOT EXISTS
+			(SELECT 1 FROM object_copies WHERE object_key = $1)
+			FROM object_keys WHERE object_key = $1`, hotKey, replicationTestDCs["wasabi"]).Scan(&done) == nil && done
+	}, 5*time.Second, 10*time.Millisecond)
 }
 
 func TestReplicationWorkerRouting(t *testing.T) {
@@ -618,4 +724,15 @@ func TestReplicationDownloadBoundsStalledErrorDrain(t *testing.T) {
 
 	require.ErrorContains(t, err, "500")
 	require.Less(t, elapsed, time.Second)
+}
+
+func TestShouldSleepAfterReplicationError(t *testing.T) {
+	scwErr := &scalewayOnlyError{err: errors.New("scaleway 500")}
+	require.False(t, shouldSleepAfterReplicationError(nil))
+	require.False(t, shouldSleepAfterReplicationError(scwErr))
+	require.False(t, shouldSleepAfterReplicationError(fmt.Errorf("wrapped: %w", scwErr)))
+	require.True(t, shouldSleepAfterReplicationError(sql.ErrNoRows))
+	require.True(t, shouldSleepAfterReplicationError(errors.New("b2 error")))
+	require.True(t, shouldSleepAfterReplicationError(errors.Join(errors.New("b2 error"), errors.New("scaleway 500"))))
+	require.Equal(t, "size of the uploaded file", (&scalewayOnlyError{err: errors.New("size of the uploaded file")}).Error())
 }
