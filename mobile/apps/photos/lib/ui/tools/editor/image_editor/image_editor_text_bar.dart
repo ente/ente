@@ -29,8 +29,8 @@ TextEditorConfigs imageEditorTextConfigs(BuildContext context) {
   final colors = context.componentColors;
   final textScaler = MediaQuery.textScalerOf(context);
   return TextEditorConfigs(
-    initialPrimaryColor: Colors.white,
-    initialSecondaryColor: Colors.black,
+    initialPrimaryColor: Colors.black,
+    initialSecondaryColor: Colors.white,
     initialBackgroundColorMode: LayerBackgroundMode.backgroundAndColor,
     customTextStyles: const [
       TextStyle(
@@ -196,6 +196,18 @@ class _ImageEditorTextBarState extends State<ImageEditorTextBar> {
     } else {
       _editor.primaryColor = value;
     }
+  }
+
+  void _selectSwatch(Color swatch) {
+    final textColor = _editor.primaryColor;
+    final backgroundColor = _editor.secondaryColor;
+    if (_forBackground && swatch == textColor.withValues(alpha: 1)) {
+      _editor.primaryColor = backgroundColor.withValues(alpha: 1);
+    } else if (!_forBackground &&
+        swatch == backgroundColor.withValues(alpha: 1)) {
+      _editor.secondaryColor = textColor.withValues(alpha: backgroundColor.a);
+    }
+    _selectColor(swatch);
   }
 
   void _selectHue(double value) {
@@ -679,7 +691,7 @@ class _ImageEditorTextBarState extends State<ImageEditorTextBar> {
                     color: swatch,
                     label: name,
                     isSelected: _color == swatch,
-                    onTap: () => _selectColor(swatch),
+                    onTap: () => _selectSwatch(swatch),
                   ),
               ],
             ),
