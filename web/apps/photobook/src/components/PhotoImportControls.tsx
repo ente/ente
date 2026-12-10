@@ -1,5 +1,7 @@
 import { usePhotoImport } from "@/hooks/usePhotoImport";
+import { imageFileAccept } from "@/lib/imageFormats";
 import { TextField } from "@mui/material";
+import { useState } from "react";
 import EntePasswordDialog from "./EntePasswordDialog";
 import OriginalDownloadErrorDialog from "./OriginalDownloadErrorDialog";
 import PhotoChoiceDialog from "./PhotoChoiceDialog";
@@ -20,20 +22,43 @@ export default function PhotoImportControls() {
         handleSubmitPassword,
         handleCancelPassword,
         handleReplaceBook,
+        skippedPhotoCount,
+        clearSkippedPhotos,
+        importActive,
+        processingPhotos,
     } = usePhotoImport();
+    const [skippedPhotosClosing, setSkippedPhotosClosing] = useState(false);
+    const closeSkippedPhotos = () => setSkippedPhotosClosing(true);
     return (
         <>
             <OriginalDownloadErrorDialog />
             <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                accept={imageFileAccept}
                 multiple
                 hidden
                 onChange={(event) => {
                     if (event.currentTarget.files)
                         void handleFiles(event.currentTarget.files);
                     event.currentTarget.value = "";
+                }}
+            />
+            <PhotoChoiceDialog
+                open={
+                    skippedPhotoCount > 0 &&
+                    !importActive &&
+                    !processingPhotos &&
+                    !skippedPhotosClosing
+                }
+                icon="warning"
+                title={`${skippedPhotoCount} photo${skippedPhotoCount === 1 ? "" : "s"} skipped`}
+                description="Photos in unsupported formats were skipped and weren't added to your book."
+                primary={{ label: "Got it", onClick: closeSkippedPhotos }}
+                onClose={closeSkippedPhotos}
+                onExited={() => {
+                    clearSkippedPhotos();
+                    setSkippedPhotosClosing(false);
                 }}
             />
             <PhotoChoiceDialog

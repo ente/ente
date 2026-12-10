@@ -2,6 +2,7 @@ import EditPage from "@/components/EditPage";
 import ResultsPage from "@/components/ResultsPage";
 import { useBook, useBookSelector } from "@/context/book";
 import { usePhotoImport } from "@/hooks/usePhotoImport";
+import { imageFileAccept, isSupportedImage } from "@/lib/imageFormats";
 import { MAX_AUTO_LAYOUT_PHOTOS } from "@/lib/photoPlacement";
 import { getPrintBinding, PRINT_BINDINGS } from "@/lib/printProducts";
 import { popupShadow, uiColors } from "@/theme/colors";
@@ -89,10 +90,12 @@ export default function AppShell() {
         clearImportCompleted,
         deliveryCheckPending,
         dismissDeliveryCheck,
+        skippedPhotoCount,
+        setSkippedPhotoCount,
     } = usePhotoImport();
     const [deliveryCheckOpen, setDeliveryCheckOpen] = useState(false);
     useEffect(() => {
-        if (importActive || !deliveryCheckPending) {
+        if (importActive || skippedPhotoCount > 0 || !deliveryCheckPending) {
             setDeliveryCheckOpen(false);
             return;
         }
@@ -101,9 +104,13 @@ export default function AppShell() {
             8000,
         );
         return () => window.clearTimeout(timeout);
-    }, [importActive, deliveryCheckPending]);
+    }, [importActive, skippedPhotoCount, deliveryCheckPending]);
     const showPhotoChoice =
-        !importActive && importCompleted && isLargeAlbum && !mobile;
+        !importActive &&
+        skippedPhotoCount === 0 &&
+        importCompleted &&
+        isLargeAlbum &&
+        !mobile;
     useEffect(() => {
         if (importActive) {
             sidebarScrollPositions.current = { pages: 0, photos: 0 };
@@ -198,20 +205,30 @@ export default function AppShell() {
             <input
                 ref={photoInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                accept={imageFileAccept}
                 multiple
                 style={{ display: "none" }}
                 onChange={async (event) => {
                     const files = Array.from(event.currentTarget.files ?? []);
                     event.currentTarget.value = "";
                     if (files.length === 0) return;
+                    const supported = files.filter((file) =>
+                        isSupportedImage(file.name, file.type),
+                    );
+                    const skipped = files.length - supported.length;
+                    setSkippedPhotoCount(0);
+                    if (supported.length === 0) {
+                        setSkippedPhotoCount(skipped);
+                        return;
+                    }
                     setSidebarTab("photos");
                     openSidebar();
                     try {
-                        await addPhotos(files, {
+                        await addPhotos(supported, {
                             replace: book.pages.length === 0,
                             destination: { kind: "gallery" },
                         });
+                        setSkippedPhotoCount(skipped);
                     } catch (error) {
                         setPhotoImportError(
                             error instanceof Error

@@ -1,5 +1,7 @@
 import { HTTPError } from "ente-base/http";
 import { getKVS, setKV } from "ente-base/kv";
+import { decryptRemoteFile } from "ente-media/file";
+import { FileType } from "ente-media/file-type";
 import {
     downloadPublicCollectionFile,
     getPublicCollectionDiff,
@@ -46,12 +48,71 @@ const info = (download: boolean, password = false) =>
         referralCode: "",
     }) as Awaited<ReturnType<typeof getPublicCollectionInfo>>;
 
+const mockAlbumFiles = (files: { name: string; type?: number }[]) => {
+    vi.mocked(getPublicCollectionDiff).mockResolvedValue({
+        diff: files.map((_, id) => ({ id, updationTime: id + 1 })),
+        hasMore: false,
+    } as Awaited<ReturnType<typeof getPublicCollectionDiff>>);
+    vi.mocked(decryptRemoteFile).mockImplementation(({ id }) =>
+        Promise.resolve({
+            id,
+            key: "file-key",
+            metadata: {
+                title: files[id]!.name,
+                fileType: files[id]!.type ?? FileType.image,
+                creationTime: id * 1000,
+                modificationTime: id * 1000,
+            },
+            file: { decryptionHeader: "original-header" },
+            thumbnail: { decryptionHeader: "thumbnail-header" },
+        } as Awaited<ReturnType<typeof decryptRemoteFile>>),
+    );
+};
+
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(getPublicCollectionInfo).mockResolvedValue(info(true));
     vi.mocked(getPublicCollectionDiff).mockResolvedValue({
         diff: [],
         hasMore: false,
+    });
+});
+
+describe("album image formats", () => {
+    test("skips RAW photos before downloading and keeps supported images and Live Photos", async () => {
+        mockAlbumFiles([
+            { name: "photo.DNG" },
+            { name: "photo.NEF" },
+            { name: "photo.jpg" },
+            { name: "photo.heif" },
+            { name: "photo.gif" },
+            { name: "photo.bmp" },
+            { name: "photo.avif" },
+            { name: "live.zip", type: FileType.livePhoto },
+            { name: "video.mp4", type: FileType.video },
+        ]);
+        const { files, skippedPhotos } = await prepareEnteAlbum(
+            albumUrl,
+            vi.fn(),
+        );
+        expect(files.map((file) => file.fileName)).toEqual([
+            "photo.jpg",
+            "photo.heif",
+            "photo.gif",
+            "photo.bmp",
+            "photo.avif",
+            "live.zip",
+        ]);
+        expect(skippedPhotos).toBe(2);
+        expect(downloadPublicCollectionFile).not.toHaveBeenCalled();
+    });
+
+    test("returns the skipped count when every photo uses an unsupported format", async () => {
+        mockAlbumFiles([{ name: "photo.dng" }, { name: "photo.nef" }]);
+        const result = await prepareEnteAlbum(albumUrl, vi.fn());
+        expect(result.files).toEqual([]);
+        expect(result.skippedPhotos).toBe(2);
+        expect(downloadPublicCollectionFile).not.toHaveBeenCalled();
     });
 });
 
