@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
-platform=${1:?Expected android or ios}
-usage="Usage: run-$platform DEVICE [build|test]"
+usage="Usage: run {android|ios} DEVICE [build|test]"
+platform=${1:?$usage}
 device=${2:?$usage}
 mode=${3:-all}
 if [[ $# -gt 3 ]] || [[ "$mode" != all && "$mode" != build && "$mode" != test ]]; then
@@ -19,7 +19,7 @@ case "$platform" in
         xcrun simctl bootstatus "$device" -b
         ;;
     *)
-        echo "Expected android or ios" >&2
+        echo "$usage" >&2
         exit 2
         ;;
 esac
@@ -58,7 +58,8 @@ if [[ "$platform" == ios ]]; then
     trap restore_autofill EXIT
     xcrun simctl spawn "$device" defaults write -g AutoFillPasswords -bool NO
 fi
-cargo run --locked -p ente-test-support --bin with-museum -- --port "$port" bash -eu -c '
+export ENTE_TEST_MUSEUM_PORT="$port"
+cargo run --locked -p ente-test-support --bin with-museum -- bash -eu -c '
     exec maestro test --udid "$1" \
         -e ENTE_TEST_EMAIL_SUFFIX="$ENTE_TEST_EMAIL_SUFFIX" \
         -e ENTE_TEST_EMAIL_CODE="$ENTE_TEST_EMAIL_CODE" \

@@ -6,12 +6,8 @@ use ente_test_support::{Museum, TestResult};
 use tokio::process::{Child, Command};
 
 fn main() -> TestResult {
-    let mut args = std::env::args_os().skip(1).peekable();
-    let port = if args.next_if(|arg| arg == "--port").is_some() {
-        Some(args.next().ok_or("expected --port PORT")?)
-    } else {
-        None
-    };
+    let mut args = std::env::args_os().skip(1);
+    let port = std::env::var_os("ENTE_TEST_MUSEUM_PORT");
     let mut env = vec![("ENTE_INTERNAL_DISABLE_RATE_LIMIT", "true")];
     if let Some(port) = &port {
         env.push((
