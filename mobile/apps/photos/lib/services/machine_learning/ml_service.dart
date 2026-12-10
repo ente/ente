@@ -64,7 +64,7 @@ class MLService {
   bool _mlControllerStatus = false;
   bool _rerunRequested = false;
   bool _pendingForcedRun = false;
-  bool _lastRunLeftWork = false;
+  bool _hasPendingMLWork = false;
   final Set<MlRunControl> _runControls = {};
   MlRunControl? _activeRunControl;
   Timer? _deniedRunRetryTimer;
@@ -116,6 +116,7 @@ class MLService {
       scheduleStartupOwnedRemoteHydration();
       if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
         _mlControllerStatus = computeController.shouldRunCompute;
+        _hasPendingMLWork = true;
         triggerML();
       }
       return;
@@ -178,7 +179,7 @@ class MLService {
       if (!isProcessBg &&
           flagService.continuousML &&
           hasGrantedMLConsent &&
-          _lastRunLeftWork &&
+          _hasPendingMLWork &&
           !isRunningML) {
         triggerML();
       }
@@ -189,6 +190,7 @@ class MLService {
     _schedulePredownloadLocalModels();
     scheduleStartupOwnedRemoteHydration();
     if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+      _hasPendingMLWork = true;
       triggerML();
     }
     _logger.info('init done');
@@ -213,6 +215,7 @@ class MLService {
   }
 
   void _scheduleWorkDrivenMLTrigger() {
+    _hasPendingMLWork = true;
     if (isRunningML) {
       _rerunRequested = true;
       _cancelWorkDrivenMLTimers();
@@ -489,7 +492,6 @@ class MLService {
         () async {
           _rerunRequested = false;
           _pendingForcedRun = false;
-          _lastRunLeftWork = true;
           _cancelWorkDrivenMLTimers();
           disposition = await _runAllMLProtected(
             mode: mode,
@@ -513,7 +515,7 @@ class MLService {
     } catch (e, s) {
       _logger.severe("runAllML failed", e, s);
       disposition = MlRunDisposition.failed;
-      _lastRunLeftWork = true;
+      _hasPendingMLWork = true;
     } finally {
       computeController.releaseCompute(ml: true);
     }
@@ -757,7 +759,7 @@ class MLService {
         reason == MlStopReason.corruptModel) {
       _rerunRequested = false;
       _pendingForcedRun = false;
-      _lastRunLeftWork = false;
+      _hasPendingMLWork = false;
       _cancelWorkDrivenMLTimers();
       _deniedRunRetryTimer?.cancel();
       _deniedRunRetryTimer = null;
@@ -895,8 +897,10 @@ class MLService {
         }
         await checkRewind();
       }
-      if (!indexingCutShort && !control.stopRequested) {
-        _lastRunLeftWork = false;
+      if (indexingCutShort) {
+        _hasPendingMLWork = true;
+      } else if (!control.stopRequested) {
+        _hasPendingMLWork = false;
       }
       if (fileAnalyzedCount > 0) {
         magicCacheService.queueUpdate('fileIndexed');
@@ -915,6 +919,7 @@ class MLService {
       );
     } catch (e, s) {
       _logger.severe("indexAllImages failed", e, s);
+      _hasPendingMLWork = true;
     } finally {
       await MLIndexingRuntime.instance.releaseRustRuntime();
     }
