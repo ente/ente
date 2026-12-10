@@ -49,6 +49,8 @@ jobs:
                   echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
                   image='system-images;android-30;google_apis;x86_64'
                   sdkmanager "emulator" "$image"
+                  export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+                  mkdir -p "$ANDROID_AVD_HOME"
                   avdmanager create avd --name mobile-e2e --device pixel_6 --package "$image"
                   "$ANDROID_HOME/emulator/emulator" -avd mobile-e2e -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
                   timeout 5m adb -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
