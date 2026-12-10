@@ -8,7 +8,7 @@ permissions:
 
 jobs:
     test:
-        runs-on: macos-latest
+        runs-on: ubuntu-latest
         timeout-minutes: 60
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -35,10 +35,19 @@ jobs:
                   unzip -q maestro.zip
                   echo "$PWD/maestro/bin" >> "$GITHUB_PATH"
 
-            - name: Run Locker iOS flows
+            - name: Start Android emulator
+              run: |
+                  sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+                  export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+                  echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+                  image='system-images;android-30;google_apis;x86_64'
+                  sdkmanager "emulator" "$image"
+                  avdmanager create avd --name locker --device pixel_6 --package "$image"
+                  "$ANDROID_HOME/emulator/emulator" -avd locker -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+                  timeout 5m adb -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
+
+            - name: Run Locker Android flows
               env:
                   GITHUB_TOKEN: ${{ github.token }}
                   MAESTRO_CLI_NO_ANALYTICS: 1
-              run: |
-                  device=$(xcrun simctl create Locker-CI 'iPhone 17')
-                  mobile/mobile-tests/locker/run-ios "$device"
+              run: mobile/mobile-tests/locker/run-android emulator-5554

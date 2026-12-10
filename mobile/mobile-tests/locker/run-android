@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+device=${1:?Usage: run-android EMULATOR_SERIAL}
+cd "$(dirname "$0")/../../../rust"
+
+(cd ../mobile && flutter pub get --enforce-lockfile)
+cargo codegen frb locker
+cargo run --locked -p ente-test-support --bin with-museum -- bash -euo pipefail -c '
+    cd ../mobile/apps/locker
+    endpoint="http://10.0.2.2:${NEXT_PUBLIC_ENTE_ENDPOINT##*:}"
+    flutter build apk --debug --flavor playstore --target-platform android-arm64 --no-pub \
+        --dart-define="endpoint=$endpoint" \
+        --dart-define="locker.release_info_url=$endpoint/release-info/locker-independent.json"
+    adb -s "$1" install -r build/app/outputs/flutter-apk/app-playstore-debug.apk
+    maestro test --udid "$1" \
+        -e ENTE_TEST_EMAIL_SUFFIX="$ENTE_TEST_EMAIL_SUFFIX" \
+        -e ENTE_TEST_EMAIL_CODE="$ENTE_TEST_EMAIL_CODE" \
+        ../../mobile-tests/locker/ci
+' -- "$device"

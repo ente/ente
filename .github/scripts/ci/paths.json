@@ -92,9 +92,9 @@
     "mobile-e2e": [
         ".github/actions/setup-flutter/**",
         ".github/workflows/mobile-e2e.yml",
-        "apple/packages/EnteOnnxRuntime/**",
         "mobile/apps/locker/**",
         "mobile/cargokit/**",
+        "mobile/gradle/**",
         "mobile/mobile-tests/locker/**",
         "mobile/packages/**",
         "mobile/pubspec.*",
