@@ -37,7 +37,7 @@ jobs:
         run: |
           git show origin/main:.github/checks/workflow-security/check.rb > "$RUNNER_TEMP/workflow-security.rb"
           ruby "$RUNNER_TEMP/workflow-security.rb"
-          gh extension install github/gh-actions-lock --pin v0.4.1
+          gh extension install github/gh-actions-lock --pin v0.5.1
           gh actions-lock --verify
 
       - run: node --test .github/checks/change-approval/test.mjs
