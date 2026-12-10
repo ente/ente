@@ -4,7 +4,7 @@ import "package:collection/collection.dart";
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import "package:logging/logging.dart";
 import "package:photos/core/configuration.dart";
-import "package:photos/db/ml/rust_db.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/models/base_location.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
@@ -31,9 +31,8 @@ class RustMemoriesComputer implements MemoriesComputer {
 
   static const _minimumClipIndexedFiles = 5;
 
-  RustMLDataDB get _mlDataDB => isLocalGalleryMode
-      ? RustMLDataDB.localGalleryInstance
-      : RustMLDataDB.instance;
+  MLDataDB get _mlDataDB =>
+      isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance;
 
   @override
   Future<bool> isMlReady() async {

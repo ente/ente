@@ -6,7 +6,6 @@ import "package:flutter/material.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/ml/db.dart";
-import "package:photos/db/ml/rust_db.dart";
 import "package:photos/events/people_changed_event.dart";
 import "package:photos/models/ml/face/person.dart";
 import "package:photos/service_locator.dart";
@@ -409,7 +408,7 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
   }
 
   Future<Map<rust.Index, _VectorIndexStatus>> _getVectorIndexStatuses() async {
-    final store = await RustMLDataDB.instance.store;
+    final store = await MLDataDB.instance.store;
     return {
       for (final index in rust.Index.values)
         index: (

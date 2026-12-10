@@ -1,6 +1,6 @@
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
-import "package:photos/db/ml/rust_db.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/events/people_changed_event.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering_service.dart";
@@ -11,13 +11,13 @@ import "package:photos/src/rust/api/ml_db_api.dart" as rust;
 class StoreFaceClustering implements FaceClustering {
   static final Logger _logger = Logger("StoreFaceClustering");
 
-  final RustMLDataDB _mlDataDB;
+  final MLDataDB _mlDataDB;
 
   StoreFaceClustering._(this._mlDataDB);
 
-  static final instance = StoreFaceClustering._(RustMLDataDB.instance);
+  static final instance = StoreFaceClustering._(MLDataDB.instance);
   static final localGalleryInstance = StoreFaceClustering._(
-    RustMLDataDB.localGalleryInstance,
+    MLDataDB.localGalleryInstance,
   );
 
   @override

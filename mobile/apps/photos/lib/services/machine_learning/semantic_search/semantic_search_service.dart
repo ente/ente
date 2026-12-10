@@ -5,10 +5,8 @@ import "package:logging/logging.dart";
 import "package:photos/core/cache/lru_map.dart";
 import "package:photos/core/errors.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/clip_vector_db.dart";
 import "package:photos/db/ml/db.dart";
-import "package:photos/db/ml/rust_db.dart";
 import "package:photos/db/offline_files_db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/service_locator.dart";
@@ -34,7 +32,7 @@ class SemanticSearchService {
 
   final LRUMap<String, List<double>> _queryEmbeddingCache = LRUMap(20);
   static const kMinimumSimilarityThreshold = 0.175;
-  IMLDataDB<int> get _mlDataDB =>
+  MLDataDB get _mlDataDB =>
       isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance;
   ClipVectorDB get _vectorDB => isLocalGalleryMode
       ? ClipVectorDB.localGalleryInstance
@@ -254,11 +252,8 @@ class SemanticSearchService {
   Future<Map<String, List<int>>> getMatchingFileIDsForCommonQueries(
     Map<String, double> queryToScore,
   ) async {
-    final mlDataDB = isLocalGalleryMode
-        ? RustMLDataDB.localGalleryInstance
-        : RustMLDataDB.instance;
     final queries = queryToScore.keys.toList(growable: false);
-    final matches = await (await mlDataDB.store).discoverMatches(
+    final matches = await (await _mlDataDB.store).discoverMatches(
       queries: [
         for (final query in queries)
           rust.DiscoverQuery(

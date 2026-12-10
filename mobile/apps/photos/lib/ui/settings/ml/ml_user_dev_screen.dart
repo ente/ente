@@ -4,7 +4,6 @@ import "package:ente_components/ente_components.dart";
 import "package:flutter/material.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
-import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/events/people_changed_event.dart";
 import "package:photos/service_locator.dart";
@@ -30,7 +29,7 @@ class MLUserDeveloperOptions extends StatefulWidget {
 }
 
 class _MLUserDeveloperOptionsState extends State<MLUserDeveloperOptions> {
-  late final IMLDataDB<int> mlDataDB = MLDataDB.instance;
+  late final MLDataDB mlDataDB = MLDataDB.instance;
   static const double _autoMergeMin = 0.01;
   static const double _autoMergeMax = 0.35;
   static const double _clusteringMin = 0.10;

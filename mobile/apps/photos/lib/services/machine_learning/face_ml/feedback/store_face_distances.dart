@@ -1,13 +1,13 @@
-import "package:photos/db/ml/rust_db.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/services/machine_learning/face_ml/feedback/face_distances.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust;
 
 class StoreFaceDistances implements FaceDistances {
-  final RustMLDataDB _mlDataDB;
+  final MLDataDB _mlDataDB;
 
   StoreFaceDistances._(this._mlDataDB);
 
-  static final instance = StoreFaceDistances._(RustMLDataDB.instance);
+  static final instance = StoreFaceDistances._(MLDataDB.instance);
 
   @override
   Future<List<(String, double)>> suggestByMedian(

@@ -2,7 +2,7 @@ import "package:logging/logging.dart";
 import "package:path/path.dart" show join;
 import "package:path_provider/path_provider.dart";
 import "package:photos/db/common/base.dart";
-import "package:photos/db/ml/schema.dart";
+import "package:photos/db/offline_files_schema.dart";
 import "package:sqlite_async/sqlite_async.dart";
 
 class OfflineFilesDB with SqlDbBase {
