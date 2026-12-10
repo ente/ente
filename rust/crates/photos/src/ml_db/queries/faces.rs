@@ -417,6 +417,13 @@ impl MlDb {
         }
     }
 
+    pub fn get_face_ids_scoring_at_least(&self, minimum_score: f64) -> Result<Vec<String>> {
+        self.read_column(
+            "SELECT face_id FROM faces WHERE score >= ? ORDER BY face_id",
+            [minimum_score],
+        )
+    }
+
     pub fn get_face_embedding_rows_for_faces(
         &self,
         face_ids: &[String],
