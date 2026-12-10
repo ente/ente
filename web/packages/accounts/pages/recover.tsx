@@ -40,7 +40,11 @@ const Page: React.FC = () => {
             }
 
             if (!user.encryptedToken && !user.token) {
-                await sendOTT(user.email, undefined);
+                try {
+                    await sendOTT(user.email, undefined);
+                } catch (e) {
+                    log.error("Could not send email verification code", e);
+                }
                 stashRedirect("/recover");
                 await router.replace("/verify");
                 return;
