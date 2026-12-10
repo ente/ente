@@ -32,7 +32,14 @@ if [[ "$mode" != test ]]; then
         cd ../mobile/apps/locker
         endpoint="http://$host:$port"
         if [[ "$platform" == android ]]; then
-            flutter build apk --debug --flavor playstore --target-platform android-arm64 --no-pub \
+            abi=$(adb -s "$device" shell getprop ro.product.cpu.abi)
+            case "$abi" in
+                arm64-v8a) target=android-arm64 ;;
+                armeabi-v7a) target=android-arm ;;
+                x86_64) target=android-x64 ;;
+                *) echo "Unsupported Android device ABI: $abi" >&2; exit 1 ;;
+            esac
+            flutter build apk --debug --flavor playstore --target-platform "$target" --no-pub \
                 --dart-define="endpoint=$endpoint" \
                 --dart-define="locker.release_info_url=$endpoint/release-info/locker-independent.json"
             adb -s "$device" install -r build/app/outputs/flutter-apk/app-playstore-debug.apk

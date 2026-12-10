@@ -59,7 +59,12 @@ jobs:
               run: ./run android emulator-5554 build
 
             - name: Run ${{ inputs.app }} Android flows
+              id: flows
               env:
                   GITHUB_TOKEN: ${{ github.token }}
                   MAESTRO_CLI_NO_ANALYTICS: 1
               run: ./run android emulator-5554 test
+
+            - name: Show Android crash log
+              if: failure() && steps.flows.outcome == 'failure'
+              run: adb -s emulator-5554 logcat -d -b crash
