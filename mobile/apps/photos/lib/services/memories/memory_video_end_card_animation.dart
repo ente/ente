@@ -12,7 +12,7 @@ class MemoryVideoEndCardAnimation {
     _arrivals = [for (final photo in _photos) photo.landsAt]..sort();
   }
 
-  static const frameCount = 72;
+  static const frameCount = 90;
   static const frameRate = 30;
   static const width = 1080.0;
   static const height = 1920.0;
