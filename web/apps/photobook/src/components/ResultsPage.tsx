@@ -503,7 +503,7 @@ function ResultsPage({
                                 }}
                             >
                                 {exportProgress === null
-                                    ? "View the full-resolution print file"
+                                    ? "Download the full-resolution print file"
                                     : `Preparing PDF… ${exportProgress}%`}
                             </Link>
                         </Typography>
