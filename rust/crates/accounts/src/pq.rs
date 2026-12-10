@@ -142,6 +142,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_key_the_server_answers_with_is_kept_over_the_one_sent() {
+        let mut server = mockito::Server::new_async().await;
+        let session = session(server.url(), None);
+        let challenge = sealed::seal(b"pq-key-jwtjwt", &session.secret_key.public_key()).unwrap();
+        let stored = KeyAttributes::lock(&hpke::SecretKey::generate(), &session.master_key);
+        server
+            .mock("GET", "/users/pq-key")
+            .with_body(
+                serde_json::json!({"encryptedChallenge": b64::encode(&challenge)}).to_string(),
+            )
+            .create_async()
+            .await;
+        server
+            .mock("PUT", "/users/pq-key")
+            .with_body(serde_json::json!(stored).to_string())
+            .create_async()
+            .await;
+
+        assert_eq!(request_pq_key(&session).await.unwrap(), Some(stored));
+    }
+
+    #[tokio::test]
     async fn a_challenge_for_something_else_is_not_answered() {
         let mut server = mockito::Server::new_async().await;
         let session = session(server.url(), None);
