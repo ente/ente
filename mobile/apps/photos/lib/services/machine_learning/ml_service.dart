@@ -515,7 +515,7 @@ class MLService {
     } catch (e, s) {
       _logger.severe("runAllML failed", e, s);
       disposition = MlRunDisposition.failed;
-      _hasPendingMLWork = true;
+      if (!runControl.stopRequested) _hasPendingMLWork = true;
     } finally {
       computeController.releaseCompute(ml: true);
     }
@@ -897,10 +897,8 @@ class MLService {
         }
         await checkRewind();
       }
-      if (indexingCutShort) {
-        _hasPendingMLWork = true;
-      } else if (!control.stopRequested) {
-        _hasPendingMLWork = false;
+      if (!control.stopRequested) {
+        _hasPendingMLWork = indexingCutShort;
       }
       if (fileAnalyzedCount > 0) {
         magicCacheService.queueUpdate('fileIndexed');
@@ -919,7 +917,7 @@ class MLService {
       );
     } catch (e, s) {
       _logger.severe("indexAllImages failed", e, s);
-      _hasPendingMLWork = true;
+      if (!control.stopRequested) _hasPendingMLWork = true;
     } finally {
       await MLIndexingRuntime.instance.releaseRustRuntime();
     }
