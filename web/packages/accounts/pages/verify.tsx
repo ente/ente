@@ -175,6 +175,7 @@ const Page: React.FC = () => {
             await sendOTT(email, undefined);
             setResendSeconds(emailCodeResendSeconds(email));
             setResend("sent");
+            setTimeout(() => setResend("enable"), 3000);
         } catch (e) {
             log.error("Could not resend email verification code", e);
             setResendError(
