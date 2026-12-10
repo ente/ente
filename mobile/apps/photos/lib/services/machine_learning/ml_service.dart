@@ -148,7 +148,8 @@ class MLService {
       if (isProcessBg ||
           !flagService.continuousML ||
           !hasGrantedMLConsent ||
-          event.type != EventType.addedOrUpdated) {
+          event.type != EventType.addedOrUpdated ||
+          event.updatedFiles.isEmpty) {
         return;
       }
       _scheduleWorkDrivenMLTrigger();
