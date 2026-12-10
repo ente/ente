@@ -2,7 +2,6 @@ import "dart:async";
 import "dart:io";
 
 import "package:ente_photos_platform/ente_photos_platform.dart";
-import "package:flutter/foundation.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/compute_control_event.dart";
@@ -21,7 +20,6 @@ class ComputeController {
   final kDefaultInteractionTimeout = Duration(seconds: Platform.isIOS ? 5 : 15);
   final DeviceHealthSource _deviceHealthSource;
   final DeviceHealthPolicy _deviceHealthPolicy;
-  final bool Function() _isContinuousMLEnabled;
   // Process-lifetime subscription owned by this singleton.
   // ignore: cancel_subscriptions
   StreamSubscription<DeviceHealthSnapshot>? _deviceHealthSubscription;
@@ -33,18 +31,15 @@ class ComputeController {
   bool _canRunCompute = false;
   bool _hasCompletedInitialHealthChecks = false;
   bool _temporaryInteractionOverride = false;
-  bool _disposed = false;
   Future<void>? _initFuture;
 
-  bool get isContinuousMLEnabled => _isContinuousMLEnabled();
-
   bool get interactionOverride =>
-      isContinuousMLEnabled || _temporaryInteractionOverride;
+      flagService.continuousML || _temporaryInteractionOverride;
 
   bool get computeBlocked => _computeBlocks.isNotEmpty;
   final Set<String> _computeBlocks = {};
 
-  Timer? _userInteractionTimer;
+  late Timer _userInteractionTimer;
 
   ComputeRunState _currentRunState = ComputeRunState.idle;
   bool _waitingToRunML = false;
@@ -66,11 +61,8 @@ class ComputeController {
   ComputeController({
     DeviceHealthSource? deviceHealthSource,
     DeviceHealthPolicy deviceHealthPolicy = const DeviceHealthPolicy(),
-    bool Function()? isContinuousMLEnabled,
   }) : _deviceHealthSource = deviceHealthSource ?? DeviceHealthClient.instance,
-       _deviceHealthPolicy = deviceHealthPolicy,
-       _isContinuousMLEnabled =
-           isContinuousMLEnabled ?? (() => flagService.continuousML) {
+       _deviceHealthPolicy = deviceHealthPolicy {
     _logger.info('ComputeController constructor');
     unawaited(init());
     _logger.info('init done ');
@@ -94,7 +86,6 @@ class ComputeController {
       onError: _onDeviceHealthError,
     );
     await _refreshDeviceHealth();
-    if (_disposed) return;
     _deviceHealthRefreshTimer ??= Timer.periodic(
       DeviceHealthPolicy.refreshInterval,
       (_) => unawaited(_refreshDeviceHealth()),
@@ -102,14 +93,6 @@ class ComputeController {
 
     _hasCompletedInitialHealthChecks = true;
     _fireControlEvent();
-  }
-
-  @visibleForTesting
-  Future<void> dispose() async {
-    _disposed = true;
-    _userInteractionTimer?.cancel();
-    _deviceHealthRefreshTimer?.cancel();
-    await _deviceHealthSubscription?.cancel();
   }
 
   bool requestCompute({
@@ -158,6 +141,8 @@ class ComputeController {
     return _currentRunState;
   }
 
+  bool get isMLWaiting => _waitingToRunML;
+
   bool _requestML() {
     if (_currentRunState == ComputeRunState.idle) {
       _currentRunState = ComputeRunState.runningML;
@@ -200,9 +185,8 @@ class ComputeController {
     } else if (stream) {
       if (_currentRunState == ComputeRunState.generatingStream) {
         _currentRunState = ComputeRunState.idle;
-        final shouldNotifyML = _waitingToRunML;
-        _waitingToRunML = false;
-        if (shouldNotifyML && isContinuousMLEnabled && shouldRunCompute) {
+        if (_waitingToRunML && flagService.continuousML && shouldRunCompute) {
+          _waitingToRunML = false;
           _canRunCompute = true;
           _logger.info(
             "Firing event: true (resuming waiting ML after stream release)",
@@ -267,7 +251,6 @@ class ComputeController {
 
   void _startInteractionTimer(Duration timeout) {
     _userInteractionTimer = Timer(timeout, () {
-      if (_disposed) return;
       final wasInteracting = _isUserInteracting;
       _isUserInteracting = false;
       _fireControlEvent();
@@ -278,29 +261,27 @@ class ComputeController {
   }
 
   void _resetTimer() {
-    _userInteractionTimer?.cancel();
+    _userInteractionTimer.cancel();
     _startInteractionTimer(kDefaultInteractionTimeout);
   }
 
   Future<void> _refreshDeviceHealth() async {
-    if (_disposed) return;
     final generation = _deviceHealthGeneration;
     try {
       final snapshot = await _deviceHealthSource.getSnapshot().timeout(
         _healthRequestTimeout,
       );
-      if (!_disposed && generation == _deviceHealthGeneration) {
+      if (generation == _deviceHealthGeneration) {
         _onDeviceHealthUpdate(snapshot);
       }
     } catch (error, stackTrace) {
-      if (!_disposed && generation == _deviceHealthGeneration) {
+      if (generation == _deviceHealthGeneration) {
         _onDeviceHealthError(error, stackTrace);
       }
     }
   }
 
   void _onDeviceHealthUpdate(DeviceHealthSnapshot snapshot) {
-    if (_disposed) return;
     _deviceHealthGeneration++;
     final evaluation = _deviceHealthPolicy.evaluate(
       snapshot,
@@ -316,7 +297,6 @@ class ComputeController {
   }
 
   void _onDeviceHealthError(Object error, [StackTrace? stackTrace]) {
-    if (_disposed) return;
     _deviceHealthGeneration++;
     _logger.warning('Failed to observe device health', error, stackTrace);
     _setDeviceHealth(false);

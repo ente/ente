@@ -99,12 +99,12 @@ class MLService {
 
   Future<void> init() async {
     if (_isInitialized) {
+      _schedulePredownloadLocalModels();
+      scheduleStartupOwnedRemoteHydration();
       if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
         _mlControllerStatus = computeController.shouldRunCompute;
         triggerML();
       }
-      _schedulePredownloadLocalModels();
-      scheduleStartupOwnedRemoteHydration();
       return;
     }
     _logger.info("init called");
@@ -162,11 +162,11 @@ class MLService {
     _syncMlControllerStatus();
 
     _isInitialized = true;
+    _schedulePredownloadLocalModels();
+    scheduleStartupOwnedRemoteHydration();
     if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
       triggerML();
     }
-    _schedulePredownloadLocalModels();
-    scheduleStartupOwnedRemoteHydration();
     _logger.info('init done');
   }
 
@@ -253,25 +253,12 @@ class MLService {
       return;
     }
     try {
-      await fileDataService.syncFDStatus();
-    } catch (e, s) {
-      _logger.warning(
-        "Skipping startup-owned remote ML hydration because FD status refresh failed",
-        e,
-        s,
-      );
-      return;
-    }
-    try {
-      final attempt = await hydrateRemoteEmbeddingsForOwnedFiles(
+      await hydrateRemoteEmbeddingsForOwnedFiles(
         reason: "startup",
+        refreshFileDataStatus: true,
         skipHydrationIfCandidateFileCountAtMost:
             _kStartupOwnedRemoteHydrationMissingFileThreshold,
       );
-      if (attempt == MlLockAttempt.deniedFunnelBusy ||
-          attempt == MlLockAttempt.deniedByOtherEngine) {
-        _hasScheduledStartupOwnedRemoteHydration = false;
-      }
     } catch (e, s) {
       _logger.warning(
         "Skipping startup-owned remote ML hydration because owned hydration failed",
@@ -279,25 +266,26 @@ class MLService {
         s,
       );
     }
+    _runDeniedRunRetryNow();
   }
 
-  Future<MlLockAttempt> hydrateRemoteEmbeddingsForOwnedFiles({
+  Future<void> hydrateRemoteEmbeddingsForOwnedFiles({
     required String reason,
+    bool refreshFileDataStatus = false,
     int? skipHydrationIfCandidateFileCountAtMost,
   }) async {
     if (isProcessBg ||
         isLocalGalleryMode ||
         !hasGrantedMLConsent ||
         !localSettings.remoteFetchEnabled) {
-      return MlLockAttempt.ran;
+      return;
     }
     final existing = _ownedRemoteHydrationFuture;
     if (existing != null) {
       _logger.info(
         "Owned remote ML hydration already running, joining existing run ($reason)",
       );
-      await existing;
-      return MlLockAttempt.ran;
+      return existing;
     }
     final control = MlRunControl();
     final attempt = await _runExclusiveWithControl(
@@ -307,6 +295,7 @@ class MLService {
         final future = _runOwnedRemoteHydrationSafely(
           reason: reason,
           control: control,
+          refreshFileDataStatus: refreshFileDataStatus,
           skipHydrationIfCandidateFileCountAtMost:
               skipHydrationIfCandidateFileCountAtMost,
         );
@@ -326,18 +315,30 @@ class MLService {
         "denied (${attempt.name})",
       );
     }
-    return attempt;
   }
 
   Future<void> _runOwnedRemoteHydrationSafely({
     required String reason,
     required MlRunControl control,
+    required bool refreshFileDataStatus,
     int? skipHydrationIfCandidateFileCountAtMost,
   }) async {
     assert(MlProcessLock.instance.isBusy, "ml funnel must be held");
     if (control.stopRequested) {
       _logRunStopped(control, "before owned remote hydration started");
       return;
+    }
+    if (refreshFileDataStatus) {
+      try {
+        await fileDataService.syncFDStatus();
+      } catch (e, s) {
+        _logger.warning(
+          "Skipping owned remote ML hydration ($reason) because FD status refresh failed",
+          e,
+          s,
+        );
+        return;
+      }
     }
     try {
       final summary = await hydrateOwnedRemoteMLData(
@@ -503,8 +504,6 @@ class MLService {
           _canRunMLFunction(function: "AllML")) {
         _rerunRequested = false;
         unawaited(runAllML());
-      } else if (canConsumeRerun) {
-        scheduleStartupOwnedRemoteHydration();
       }
     }
     return disposition;
@@ -526,6 +525,14 @@ class MLService {
       }
       triggerML();
     });
+  }
+
+  void _runDeniedRunRetryNow() {
+    final retryTimer = _deniedRunRetryTimer;
+    if (retryTimer == null) return;
+    retryTimer.cancel();
+    _deniedRunRetryTimer = null;
+    triggerML();
   }
 
   Future<MlRunDisposition> _runAllMLProtected({

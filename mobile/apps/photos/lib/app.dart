@@ -284,7 +284,7 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
       }
       SyncService.instance.sync();
       unawaited(BackgroundTasks.configure().catchError((Object _) {}));
-      if (Platform.isIOS || flagService.continuousML) {
+      if (Platform.isIOS) {
         MLService.instance.triggerML();
       }
     } else {

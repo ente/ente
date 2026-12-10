@@ -725,8 +725,10 @@ class VideoPreviewService {
           _removeFromLocks(enteFile).ignore();
         }
         final bool shouldStopProcessing = _isNetworkError(error);
+        final bool shouldYieldToML =
+            flagService.continuousML && _compute.isMLWaiting;
 
-        if (fileQueue.isNotEmpty && !shouldStopProcessing) {
+        if (fileQueue.isNotEmpty && !shouldStopProcessing && !shouldYieldToML) {
           if (error != null) {
             _logger.info(
               "[chunk] Error occurred, waiting before processing next item. Queue size: ${fileQueue.length}",
@@ -747,8 +749,10 @@ class VideoPreviewService {
               await chunkAndUploadVideo(null, file, continuation: true);
             }
           }
-        } else {
+        } else if (shouldStopProcessing || fileQueue.isEmpty) {
           stop(shouldStopProcessing ? "network error" : "nothing to process");
+        } else {
+          stop("ML is waiting");
         }
       }
     }
