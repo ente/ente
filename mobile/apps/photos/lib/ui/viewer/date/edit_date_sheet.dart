@@ -3,6 +3,7 @@ import "package:ente_ui/components/date_time_picker.dart";
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import "package:photos/models/file/file.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/components/models/button_type.dart";
@@ -56,16 +57,14 @@ class _EditDateSheetState extends State<EditDateSheet> {
     } else if (widget.enteFiles.length > 1) {
       showSingleOrShiftChoice = true;
     }
-    final firstFileTime = DateTime.fromMicrosecondsSinceEpoch(
-      widget.enteFiles.first.creationTime!,
-    );
+    final firstFileTime = widget.enteFiles.first.captureDateTime;
     startDate = firstFileTime;
     endDate = firstFileTime;
     for (final file in widget.enteFiles) {
       if (file.creationTime == null) {
         continue;
       }
-      final fileTime = DateTime.fromMicrosecondsSinceEpoch(file.creationTime!);
+      final fileTime = file.captureDateTime;
       if (fileTime.isBefore(startDate)) {
         startDate = fileTime;
       }
@@ -76,6 +75,32 @@ class _EditDateSheetState extends State<EditDateSheet> {
     selectedDate = startDate;
   }
 
+  DateTime get _maxDate {
+    final now = wallClockNow();
+    final latestDate = endDate.isAfter(now) ? endDate : now;
+    return selectSingleDate
+        ? latestDate
+        : startDate.add(latestDate.difference(endDate));
+  }
+
+  DateTime _wallClockFromPicker(DateTime picked) {
+    final shown = localFieldsOf(selectedDate);
+    final keepsTime =
+        picked.hour == shown.hour && picked.minute == shown.minute;
+    if (!keepsTime) return wallClockOfLocalFields(picked);
+    final kept = DateTime.utc(
+      picked.year,
+      picked.month,
+      picked.day,
+      selectedDate.hour,
+      selectedDate.minute,
+      selectedDate.second,
+      selectedDate.millisecond,
+      selectedDate.microsecond,
+    );
+    return kept.isAfter(_maxDate) ? wallClockOfLocalFields(picked) : kept;
+  }
+
   @override
   Widget build(BuildContext context) {
     final photoCount = widget.enteFiles.length;
@@ -84,11 +109,6 @@ class _EditDateSheetState extends State<EditDateSheet> {
     }
 
     final colorScheme = getEnteColorScheme(context);
-    DateTime maxDate = DateTime.now();
-    if (!selectSingleDate) {
-      final maxForward = DateTime.now().difference(endDate);
-      maxDate = startDate.add(maxForward);
-    }
 
     return Container(
       decoration: BoxDecoration(
@@ -144,9 +164,9 @@ class _EditDateSheetState extends State<EditDateSheet> {
               ),
             if (selectingDate || selectingTime)
               DateTimePicker(
-                initialDateTime: selectedDate,
+                initialDateTime: localFieldsOf(selectedDate),
                 onDateTimeSelected: (dateTime) {
-                  selectedDate = dateTime;
+                  selectedDate = _wallClockFromPicker(dateTime);
                   selectingDate = false;
                   selectingTime = false;
                   setState(() {});
@@ -156,7 +176,7 @@ class _EditDateSheetState extends State<EditDateSheet> {
                   selectingTime = false;
                   setState(() {});
                 },
-                maxDateTime: maxDate,
+                maxDateTime: localFieldsOf(_maxDate),
                 startWithTime: selectingTime,
               ),
             if (!showSingleOrShiftChoice &&
@@ -208,27 +228,25 @@ Future<DateTime> _editDates(
 ) async {
   if (firstDateForShift != null) {
     final firstDateDiff = newDate.difference(firstDateForShift);
-    final filesToNewDates = <EnteFile, int>{};
+    final filesToNewDates = <EnteFile, DateTime>{};
     for (final file in enteFiles) {
       if (file.creationTime == null) {
         continue;
       }
-      final fileTime = DateTime.fromMicrosecondsSinceEpoch(file.creationTime!);
-      final newTime = fileTime.add(firstDateDiff);
-      filesToNewDates[file] = newTime.microsecondsSinceEpoch;
+      filesToNewDates[file] = file.captureDateTime.add(firstDateDiff);
     }
     await editTime(context, filesToNewDates);
   } else {
-    final filesToNewDates = <EnteFile, int>{};
+    final filesToNewDates = <EnteFile, DateTime>{};
     for (final file in enteFiles) {
       if (file.creationTime == null) {
         continue;
       }
-      filesToNewDates[file] = newDate.microsecondsSinceEpoch;
+      filesToNewDates[file] = newDate;
     }
     await editTime(context, filesToNewDates);
   }
-  return newDate;
+  return localFieldsOf(newDate);
 }
 
 class DateAndTimeWidget extends StatelessWidget {
