@@ -1,3 +1,5 @@
+import javax.inject.Inject
+
 plugins {
     id "com.google.gms.google-services" version "4.4.4" apply false
     id "com.android.application"
@@ -154,6 +156,59 @@ android {
     }
 }
 
+abstract class ExtractLiteRtNativeLibsTask extends DefaultTask {
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    abstract ConfigurableFileCollection getAarFiles()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @Inject
+    abstract FileSystemOperations getFs()
+
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @TaskAction
+    void extract() {
+        fs.sync { spec ->
+            spec.into(outputDir)
+            spec.includeEmptyDirs = false
+            aarFiles.files.each { aar ->
+                spec.from(archives.zipTree(aar)) { copy ->
+                    copy.include('jni/**/*.so')
+                    copy.eachFile { details ->
+                        details.path = details.path.replaceFirst('^jni/', '')
+                    }
+                }
+            }
+        }
+    }
+}
+
+configurations {
+    litertNativeLibs {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
+}
+
+def extractLiteRtNativeLibs = tasks.register('extractLiteRtNativeLibs', ExtractLiteRtNativeLibsTask) { task ->
+    task.aarFiles.from(configurations.litertNativeLibs)
+    task.outputDir.set(layout.buildDirectory.dir('generated/litertJniLibs'))
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.jniLibs.addGeneratedSourceDirectory(
+            extractLiteRtNativeLibs,
+            { it.outputDir }
+        )
+    }
+}
+
 rootProject.allprojects {
     subprojects {
         project.configurations.all {
@@ -179,6 +234,8 @@ dependencies {
     // Custom WebGPU/XNNPACK build required by Rust ML, which dynamically
     // loads libonnxruntime.so.
     implementation 'io.ente.onnxruntime:onnxruntime-webgpu-android:1.31.0-r1@aar'
+    litertNativeLibs 'com.google.ai.edge.litert:litert:2.4.1@aar'
+    litertNativeLibs 'com.google.ai.edge.litert:litert-gpu:2.4.1@aar'
     testImplementation 'junit:junit:4.12'
     androidTestImplementation 'androidx.test:runner:1.1.1'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.1.1'

@@ -4,7 +4,7 @@ use std::{
     ffi::{CStr, CString, c_char, c_int, c_void},
     fmt,
     marker::PhantomData,
-    mem::{offset_of, size_of},
+    mem::{ManuallyDrop, offset_of, size_of},
     path::{Path, PathBuf},
     ptr,
     sync::{Arc, OnceLock},
@@ -573,7 +573,7 @@ impl Symbols {
 
 pub(super) struct LiteRtLibrary {
     symbols: Symbols,
-    _library: Library,
+    _library: ManuallyDrop<Library>,
 }
 
 impl fmt::Debug for LiteRtLibrary {
@@ -629,12 +629,13 @@ impl LiteRtLibrary {
         reason = "Loading a dynamic library via libloading executes shared library initializers"
     )]
     pub(super) fn load_from_path(path: &Path) -> Result<Self, LiteRtError> {
-        let library = unsafe { Library::new(path) }.map_err(|error| {
+        let raw_library = unsafe { Library::new(path) }.map_err(|error| {
             LiteRtError::LibraryLoad(format!(
                 "failed to load LiteRT library from '{}': {error}",
                 path.display()
             ))
         })?;
+        let library = ManuallyDrop::new(raw_library);
         let symbols = Symbols::load(&library)?;
         Ok(Self {
             symbols,
@@ -1722,22 +1723,26 @@ mod tests {
     #[test]
     #[ignore = "requires LITERT_DYLIB_PATH and ENTE_LITERT_MODEL"]
     fn smoke_test_real_litert_runtime() {
+        static ENV: std::sync::OnceLock<std::sync::Arc<Environment>> = std::sync::OnceLock::new();
+
         let dylib = std::env::var("LITERT_DYLIB_PATH").unwrap();
         let model_path = std::env::var("ENTE_LITERT_MODEL").unwrap();
-        let lib = std::sync::Arc::new(
-            LiteRtLibrary::load_from_path(std::path::Path::new(&dylib)).unwrap(),
-        );
-        let env =
-            std::sync::Arc::new(Environment::create(std::sync::Arc::clone(&lib), &[]).unwrap());
+        let env = ENV.get_or_init(|| {
+            let lib = std::sync::Arc::new(
+                LiteRtLibrary::load_from_path(std::path::Path::new(&dylib)).unwrap(),
+            );
+            std::sync::Arc::new(Environment::create(lib, &[]).unwrap())
+        });
         let version = env.runtime_abi_version().unwrap();
         assert!(!version.is_empty());
         let _fp16 = env.supports_fp16().unwrap();
-        let model = super::Model::from_file(env, &model_path).unwrap();
+        let model = super::Model::from_file(std::sync::Arc::clone(env), &model_path).unwrap();
         let (inputs, outputs) = model.io_specs().unwrap();
         assert!(!inputs.is_empty());
         assert!(!outputs.is_empty());
 
-        let mut options = super::CompilationOptions::create(lib).unwrap();
+        let mut options =
+            super::CompilationOptions::create(std::sync::Arc::clone(&env.library)).unwrap();
         options
             .set_hardware_accelerators(HardwareAccelerators::CPU)
             .unwrap();
