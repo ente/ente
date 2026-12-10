@@ -80,6 +80,7 @@ class CollectionsService {
   StreamSubscription<CollectionUpdatedEvent>? _collectionUpdatedSubscription;
 
   final _localPathToCollectionID = <String, int>{};
+  bool _hasDeferredFolderPaths = false;
   final _collectionIDToCollections = <int, Collection>{};
   final _cachedKeys = <int, Uint8List>{};
   final _cachedUserIdToUser = <int, User>{};
@@ -108,14 +109,7 @@ class CollectionsService {
 
   Future<void> init(SharedPreferences preferences) async {
     _prefs = preferences;
-    final collections = await _db.getAllCollections();
-
-    for (final collection in collections) {
-      // using deprecated method because the path is stored in encrypted
-      // format in the DB
-      // ignore: deprecated_member_use_from_same_package
-      _cacheCollectionAttributes(collection);
-    }
+    _cacheSavedCollections(await _db.getAllCollections());
     if (_collectionUpdatedSubscription != null) {
       await _collectionUpdatedSubscription!.cancel();
     }
@@ -130,6 +124,21 @@ class CollectionsService {
             _countCache.remove(event.collectionID);
           }
         });
+  }
+
+  void _cacheSavedCollections(Iterable<Collection> collections) {
+    final missingRecoveryKey = _config.isMissingRecoveryKey;
+
+    for (final collection in collections) {
+      // using deprecated method because the path is stored in encrypted
+      // format in the DB
+      // ignore: deprecated_member_use_from_same_package
+      _cacheCollectionAttributes(
+        collection,
+        missingRecoveryKey: missingRecoveryKey,
+      );
+    }
+    _hasDeferredFolderPaths = missingRecoveryKey;
   }
 
   Configuration get config => _config;
@@ -269,6 +278,7 @@ class CollectionsService {
 
   void clearCache() {
     _localPathToCollectionID.clear();
+    _hasDeferredFolderPaths = false;
     _collectionIDToCollections.clear();
     cachedDefaultHiddenCollection = null;
     _cachedPublicAlbumToken.clear();
@@ -2063,6 +2073,9 @@ class CollectionsService {
   }
 
   Future<Collection> getOrCreateForPath(String path) async {
+    if (_hasDeferredFolderPaths && !_config.isMissingRecoveryKey) {
+      _cacheSavedCollections(_collectionIDToCollections.values.toList());
+    }
     if (_localPathToCollectionID.containsKey(path)) {
       final Collection? cachedCollection =
           _collectionIDToCollections[_localPathToCollectionID[path]];
@@ -2733,10 +2746,14 @@ class CollectionsService {
   }
 
   @Deprecated("Use _cacheLocalPathAndCollection instead")
-  Collection _cacheCollectionAttributes(Collection collection) {
+  Collection _cacheCollectionAttributes(
+    Collection collection, {
+    required bool missingRecoveryKey,
+  }) {
     final String decryptedName = _getDecryptedCollectionName(collection);
     collection.setName(decryptedName);
-    if (collection.canLinkToDevicePath(_config.getUserID()!)) {
+    if (collection.canLinkToDevicePath(_config.getUserID()!) &&
+        (collection.attributes.version! < 1 || !missingRecoveryKey)) {
       _localPathToCollectionID[_decryptCollectionPath(collection)] =
           collection.id;
     }
