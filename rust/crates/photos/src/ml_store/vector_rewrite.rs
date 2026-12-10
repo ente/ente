@@ -1,11 +1,14 @@
 use std::num::NonZeroUsize;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{MlStore, Result};
-use crate::ml_db::{VectorPrecision, VectorTable};
+use crate::ml_db::{self, VectorPrecision, VectorTable};
 
 const PROGRESS_KEY: &str = "vectors.rewrite";
 const REWRITTEN_KEY: &str = "vectors.rewritten";
 const COMPACTED_KEY: &str = "vectors.compacted";
+const COMPACTION_FAILED_KEY: &str = "vectors.compaction_failed";
+const COMPACTION_RETRY_SECS: u64 = 7 * 24 * 60 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VectorRewrite {
@@ -63,13 +66,36 @@ impl MlStore {
     }
 
     pub fn compact_rewritten_vectors(&self) -> Result<bool> {
+        self.compact_rewritten_vectors_at(SystemTime::now(), || self.db.vacuum())
+    }
+
+    fn compact_rewritten_vectors_at(
+        &self,
+        now: SystemTime,
+        vacuum: impl FnOnce() -> ml_db::Result<()>,
+    ) -> Result<bool> {
         let precision = precision_name(self.db.vector_precision());
         if self.db.get_meta(REWRITTEN_KEY)?.as_deref() != Some(precision)
             || self.db.get_meta(COMPACTED_KEY)?.as_deref() == Some(precision)
         {
             return Ok(false);
         }
-        self.db.vacuum()?;
+        let now = now
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        let failed_at = self
+            .db
+            .get_meta(COMPACTION_FAILED_KEY)?
+            .and_then(|value| value.parse::<u64>().ok());
+        if failed_at.is_some_and(|failed_at| now < failed_at.saturating_add(COMPACTION_RETRY_SECS))
+        {
+            return Ok(false);
+        }
+        if let Err(error) = vacuum() {
+            self.db.set_meta(COMPACTION_FAILED_KEY, &now.to_string())?;
+            return Err(error.into());
+        }
+        self.db.delete_meta(COMPACTION_FAILED_KEY)?;
         self.db.set_meta(COMPACTED_KEY, precision)?;
         Ok(true)
     }
@@ -114,13 +140,15 @@ fn precision_name(precision: VectorPrecision) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::collections::HashSet;
     use std::num::NonZeroUsize;
     use std::path::Path;
+    use std::time::{Duration, UNIX_EPOCH};
 
     use tempfile::TempDir;
 
-    use super::VectorRewrite;
+    use super::{COMPACTION_FAILED_KEY, VectorRewrite};
     use crate::db::Connection;
     use crate::ml_db::vector_encoding::{decode_clip_vector, decode_vector, encode_evector};
     use crate::ml_db::{
@@ -364,6 +392,43 @@ mod tests {
             .unwrap();
         assert_eq!(auto_vacuum, 2);
         assert_eq!(face_blobs(&path).len(), 6);
+    }
+
+    #[test]
+    fn a_failed_compaction_waits_a_week_before_trying_again() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(DB_FILE);
+        drop(store(&directory, VectorPrecision::Int8));
+        seed_legacy_rows(&path);
+        let store = store(&directory, VectorPrecision::Int8);
+        rewrite_until_done(&store, 100);
+        let failed_at = UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let day = Duration::from_secs(24 * 60 * 60);
+
+        let failure = store.compact_rewritten_vectors_at(failed_at, || {
+            Err(crate::ml_db::Error::Invalid(
+                "database or disk is full".into(),
+            ))
+        });
+        assert!(failure.is_err());
+
+        let attempted = Cell::new(false);
+        let waited = store
+            .compact_rewritten_vectors_at(failed_at + 6 * day, || {
+                attempted.set(true);
+                Ok(())
+            })
+            .unwrap();
+        assert!(!waited);
+        assert!(!attempted.get());
+
+        assert!(
+            store
+                .compact_rewritten_vectors_at(failed_at + 7 * day, || store.db().vacuum())
+                .unwrap()
+        );
+        assert_eq!(store.db().get_meta(COMPACTION_FAILED_KEY).unwrap(), None);
+        assert!(!store.compact_rewritten_vectors().unwrap());
     }
 
     #[test]
