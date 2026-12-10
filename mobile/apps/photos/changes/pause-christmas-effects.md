@@ -1,1 +1,0 @@
-- Paused the in-app Christmas effects.

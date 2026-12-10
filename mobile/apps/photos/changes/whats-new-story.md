@@ -1,1 +1,0 @@
-- Redesigned What's new as a full-screen story with short demos of the main changes.

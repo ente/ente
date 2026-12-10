@@ -1,1 +1,0 @@
-- Fixed the settings menu opening on its own after you log out and sign in again.

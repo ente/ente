@@ -1,1 +1,0 @@
-- (i) Memories videos that end with a photo now finish with an animated end card using photos from the memory.
