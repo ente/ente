@@ -2,6 +2,7 @@ mod clip_scan;
 mod cluster_averages;
 mod clustering;
 mod face_distances;
+mod face_graph;
 mod fill;
 mod index;
 mod lock;
@@ -25,6 +26,7 @@ pub use clustering::{
 };
 pub use ente_vecdb::{KeyMatches, Match, SearchParams, Stats, VecDbError, quantize_i8};
 pub use face_distances::{FaceDistance, MedianQuery, MedianSuggestion, PersonFaces};
+pub use face_graph::{FaceGraph, NO_NEIGHBOUR};
 pub use fill::{FillOutcome, FillReport};
 pub use index::{CLUSTER_CENTROID_DIMENSIONS, Index};
 pub use state::FillState;
@@ -96,6 +98,10 @@ impl MlStore {
             outcome = outcome.and(slot.release());
         }
         outcome
+    }
+
+    pub fn release_index(&self, index: Index) -> Result<()> {
+        self.indexes[index.position()].release()
     }
 
     pub fn build_pending_graphs(&self, max_vectors: usize) -> Result<usize> {
@@ -488,6 +494,22 @@ mod tests {
         assert_eq!(reopened.fill_state(Index::Clip).unwrap(), FillState::Filled);
         assert!(reopened.contains(Index::Clip, "2").unwrap());
         assert_eq!(live_count(&reopened, Index::Clip), 2);
+    }
+
+    #[test]
+    fn release_index_flushes_one_index_and_keeps_the_others_open() {
+        let (_directory, store) = open();
+        store.fill_clip_index(false).unwrap();
+        store.fill_face_index(false).unwrap();
+        store.put_clip(&clips([1])).unwrap();
+        store.bulk_insert_faces(&[face(1, 0.0)]).unwrap();
+
+        store.release_index(Index::Face).unwrap();
+
+        assert!(!store.indexes[Index::Face.position()].is_open());
+        assert!(store.indexes[Index::Clip.position()].is_open());
+        assert!(store.contains(Index::Face, "1_0").unwrap());
+        assert!(store.indexes[Index::Face.position()].is_open());
     }
 
     #[test]
