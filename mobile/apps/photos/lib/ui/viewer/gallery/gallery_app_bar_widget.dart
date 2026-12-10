@@ -89,6 +89,7 @@ class GalleryAppBarWidget extends StatefulWidget {
     MagicSortType magicSortType = MagicSortType.mostRelevant,
     PreferredSizeWidget? bottom,
     bool showOverflowMenu = true,
+    bool showPlaceMap = false,
   }) {
     assert(
       cover == null ||
@@ -117,6 +118,7 @@ class GalleryAppBarWidget extends StatefulWidget {
         magicSortType: magicSortType,
         bottom: bottom,
         showOverflowMenu: showOverflowMenu,
+        showPlaceMap: showPlaceMap,
       ),
       geometryBuilder: (context) => _resolveSliverGeometry(
         context,
@@ -200,6 +202,7 @@ class GalleryAppBarWidget extends StatefulWidget {
   final MagicSortType magicSortType;
   final PreferredSizeWidget? bottom;
   final bool showOverflowMenu;
+  final bool showPlaceMap;
 
   const GalleryAppBarWidget._(
     this.type,
@@ -219,6 +222,7 @@ class GalleryAppBarWidget extends StatefulWidget {
     required this.magicSortType,
     this.bottom,
     required this.showOverflowMenu,
+    required this.showPlaceMap,
   });
 
   @override
@@ -411,7 +415,7 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
             tooltip: strings.slideshow,
             onTap: _startAlbumSlideshow,
           ),
-          if (galleryType.showMap())
+          if (galleryType.showMap() || widget.showPlaceMap)
             AlbumCoverActionButton(
               icon: HugeIcons.strokeRoundedMapsLocation02,
               tooltip: strings.map,
@@ -1385,6 +1389,7 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
         MaterialPageRoute(
           builder: (context) => MapScreen(
             isLocalOnlyContext: widget.deviceCollection != null,
+            flyToFiles: widget.showPlaceMap,
             filesFutureFn: () async {
               if (widget.deviceCollection != null) {
                 return await _loadAllGalleryFiles() ?? [];

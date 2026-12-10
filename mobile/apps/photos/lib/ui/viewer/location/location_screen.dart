@@ -96,6 +96,7 @@ class LocationGalleryWidget extends StatefulWidget {
 class _LocationGalleryWidgetState extends State<LocationGalleryWidget> {
   late final Future<FileLoadResult> fileLoadResult;
   late final List<EnteFile> allFilesWithLocation;
+  List<EnteFile>? _filesInLocation;
 
   final _selectedFiles = SelectedFiles();
   final _coverAppBarKey = GlobalKey();
@@ -128,6 +129,7 @@ class _LocationGalleryWidgetState extends State<LocationGalleryWidget> {
                   event.type == EventType.hide) {
                 for (var updatedFile in event.updatedFiles) {
                   allFilesWithLocation.remove(updatedFile);
+                  _filesInLocation?.remove(updatedFile);
                 }
                 if (mounted) {
                   setState(() {});
@@ -166,6 +168,7 @@ class _LocationGalleryWidgetState extends State<LocationGalleryWidget> {
         centerPoint,
         selectedRadius,
       );
+      _filesInLocation = filesInLocation;
       dev.log(
         "Time taken to get all files in a location tag: ${stopWatch.elapsedMilliseconds} ms",
       );
@@ -190,6 +193,7 @@ class _LocationGalleryWidgetState extends State<LocationGalleryWidget> {
               : files.firstOrNull,
           coverHeroTag: widget.coverHeroTag,
           files: files ?? widget.initialFiles,
+          showPlaceMap: files != null,
         );
         if (snapshot.hasData) {
           return SelectionState(
@@ -229,7 +233,10 @@ class _LocationGalleryWidgetState extends State<LocationGalleryWidget> {
                                       limit,
                                       asc,
                                     }) async {
-                                      return snapshot.data!;
+                                      return FileLoadResult(
+                                        List.of(snapshot.data!.files),
+                                        false,
+                                      );
                                     },
                                 reloadEvent: Bus.instance
                                     .on<LocalPhotosUpdatedEvent>(),
