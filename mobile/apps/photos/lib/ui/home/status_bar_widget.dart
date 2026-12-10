@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import "package:collection/collection.dart";
 import "package:dio/dio.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
@@ -11,10 +12,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 import "package:photos/core/configuration.dart";
 import "package:photos/core/errors.dart";
 import 'package:photos/core/event_bus.dart';
+import "package:photos/events/backup_preview_event.dart";
 import 'package:photos/events/backup_updated_event.dart';
 import 'package:photos/events/christmas_banner_event.dart';
 import "package:photos/events/collection_updated_event.dart";
-import "package:photos/events/file_uploaded_event.dart";
 import "package:photos/events/files_updated_event.dart";
 import 'package:photos/events/notification_event.dart';
 import 'package:photos/events/sync_status_update_event.dart';
@@ -54,23 +55,24 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
     WeakReference<BackupItem> retry,
     SyncStatusUpdate source,
     SyncStatusUpdate event,
-    double progress,
+    int completed,
+    double? progress,
   })?
   _pausedHeader;
 
   late StreamSubscription<SyncStatusUpdate> _subscription;
   late StreamSubscription<NotificationEvent> _notificationSubscription;
   late StreamSubscription<ChristmasBannerEvent> _christmasBannerSubscription;
-  late final StreamSubscription<FileUploadedEvent> _uploadSubscription;
+  late final StreamSubscription<BackupPreviewEvent> _previewSubscription;
   late final StreamSubscription<FilesUpdatedEvent> _filesSubscription;
   Timer? _dismissStatus;
   SyncStatusUpdate? _event;
   SyncStatusUpdate? _latestStatus;
   double? _progress;
-  double _progressAtResume = 0;
+  int _completed = 0;
+  int _completedBeforeResume = 0;
   StreamSubscription<BackupUpdatedEvent>? _uploadStartSubscription;
-  FileUploadedEvent? _preview;
-  Key? _indicatorKey;
+  BackupPreviewEvent? _preview;
 
   bool get _showErrorBanner => _event?.status == SyncStatus.error;
   bool _showMlBanner =
@@ -87,18 +89,25 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
     final paused = _pausedHeader;
     if (paused != null &&
         (last == null || identical(last, paused.source)) &&
-        FileUploader.instance.allBackups.values.any(
-          (item) => identical(item, paused.retry.target),
-        )) {
+        (last?.status == SyncStatus.preparingForUpload ||
+            FileUploader.instance.allBackups.values.any(
+              (item) => identical(item, paused.retry.target),
+            ))) {
       _progress = paused.progress;
-      _updateStatus(paused.event);
+      _completed = paused.completed;
+      _event = paused.event;
+      if (last != null && last.status == SyncStatus.preparingForUpload) {
+        _updateStatus(last, uploadStarted: FileUploader.instance.isUploading);
+      }
     } else if (last != null &&
         last.status != SyncStatus.completedBackup &&
         last.status != SyncStatus.completedFirstGalleryImport) {
       _updateStatus(last);
     }
     _subscription = Bus.instance.on<SyncStatusUpdate>().listen(_onStatus);
-    _uploadSubscription = Bus.instance.on<FileUploadedEvent>().listen((event) {
+    _previewSubscription = Bus.instance.on<BackupPreviewEvent>().listen((
+      event,
+    ) {
       if (_event?.status != SyncStatus.preparingForUpload &&
           _event?.status != SyncStatus.inProgress) {
         return;
@@ -109,7 +118,7 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
       } else if (current != null &&
           current.file.uploadedFileID == event.file.uploadedFileID &&
           current.file.collectionID == event.file.collectionID) {
-        setState(_clearPreview);
+        setState(() => _preview = null);
       }
     });
     _filesSubscription = Bus.instance.on<FilesUpdatedEvent>().listen((event) {
@@ -132,13 +141,7 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
                 file.uploadedFileID == preview.file.uploadedFileID &&
                 (removed || file.magicMetadata.visibility != visibleVisibility),
           )) {
-        setState(_clearPreview);
-      } else if (removed ||
-          event.type == EventType.deletedFromRemote ||
-          event.updatedFiles.any(
-            (file) => file.magicMetadata.visibility != visibleVisibility,
-          )) {
-        setState(() => _indicatorKey = UniqueKey());
+        setState(() => _preview = null);
       }
     });
     _notificationSubscription = Bus.instance.on<NotificationEvent>().listen((
@@ -159,7 +162,7 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
         });
   }
 
-  bool _canShowPreview(FileUploadedEvent event) {
+  bool _canShowPreview(BackupPreviewEvent event) {
     final file = event.file;
     final collectionID = file.collectionID;
     if (event.thumbnail == null || collectionID == null) return false;
@@ -181,23 +184,21 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
     if ((_progress ?? 1) >= 1 || _event?.status == SyncStatus.completedBackup) {
       return null;
     }
-    return FileUploader.instance.allBackups.values
-        .where(
-          (item) => switch (item.error) {
-            WiFiUnavailableError() ||
-            SocketException() ||
-            DioException(error: SocketException()) ||
-            DioException(
-              type: DioExceptionType.connectionError ||
-                  DioExceptionType.connectionTimeout ||
-                  DioExceptionType.sendTimeout ||
-                  DioExceptionType.receiveTimeout ||
-                  DioExceptionType.unknown,
-            ) => true,
-            _ => false,
-          },
-        )
-        .firstOrNull;
+    return FileUploader.instance.allBackups.values.firstWhereOrNull(
+      (item) => switch (item.error) {
+        WiFiUnavailableError() ||
+        SocketException() ||
+        DioException(error: SocketException()) ||
+        DioException(
+          type: DioExceptionType.connectionError ||
+              DioExceptionType.connectionTimeout ||
+              DioExceptionType.sendTimeout ||
+              DioExceptionType.receiveTimeout ||
+              DioExceptionType.unknown,
+        ) => true,
+        _ => false,
+      },
+    );
   }
 
   Future<void> _onStatus(SyncStatusUpdate event) async {
@@ -237,11 +238,12 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
             retry: WeakReference(pausedRetry),
             source: event,
             event: _event!,
-            progress: _progress!,
+            completed: _completed,
+            progress: _progress,
           );
   }
 
-  void _updateStatus(SyncStatusUpdate event) {
+  void _updateStatus(SyncStatusUpdate event, {bool uploadStarted = false}) {
     if (_event?.status == SyncStatus.paused &&
         event.status == SyncStatus.applyingRemoteDiff) {
       return;
@@ -251,17 +253,22 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
     _dismissStatus?.cancel();
     switch (event.status) {
       case SyncStatus.preparingForUpload:
+        final backupProgress = event.backupProgress;
         final resuming =
             (_event?.status == SyncStatus.paused && _progress != null) ||
-            _interruptedUpload != null;
-        if (resuming) {
-          _progressAtResume = _progress ?? 0;
-        } else {
-          _clearPreview();
-          _progressAtResume = 0;
-          _progress = 0;
+            (backupProgress == null && _interruptedUpload != null);
+        if (backupProgress != null && !resuming) {
+          _updateProgress(backupProgress.completed, backupProgress.total);
+          break;
         }
-        if (resuming || !FileUploader.instance.isUploading) {
+        _completedBeforeResume = resuming ? _completed : 0;
+        if (!resuming) {
+          _preview = null;
+          _progress = 0;
+          _completed = 0;
+        }
+        if (!uploadStarted &&
+            (resuming || !FileUploader.instance.isUploading)) {
           _uploadStartSubscription = Bus.instance
               .on<BackupUpdatedEvent>()
               .listen((update) {
@@ -276,20 +283,20 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
           if (resuming) return;
         }
       case SyncStatus.inProgress:
-        final total = event.total ?? 0;
-        if (total > 0) {
-          final fraction = ((event.completed ?? 0) / total).clamp(0, 1);
-          _progress = _progressAtResume + (1 - _progressAtResume) * fraction;
-        }
+        final backupProgress = event.backupProgress;
+        _updateProgress(
+          backupProgress?.completed ?? event.completed ?? 0,
+          backupProgress?.total ?? event.total ?? 0,
+        );
       case SyncStatus.paused:
       case SyncStatus.applyingRemoteDiff:
         if (_event?.status == SyncStatus.completedBackup) {
           _progress = null;
-          _clearPreview();
+          _preview = null;
         }
       case SyncStatus.error:
       case SyncStatus.startedFirstGalleryImport:
-        _clearPreview();
+        _preview = null;
         _progress = null;
       case SyncStatus.completedBackup:
       case SyncStatus.completedFirstGalleryImport:
@@ -307,24 +314,24 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
     _event = event;
   }
 
-  void _clearPreview() {
-    if (_preview == null) return;
-    _preview = null;
-    _indicatorKey = UniqueKey();
+  void _updateProgress(int completed, int total) {
+    if (total <= 0) return;
+    _completed = _completedBeforeResume + completed;
+    _progress = (_completed / (_completedBeforeResume + total)).clamp(0, 1);
   }
 
   void _clearStatus() {
     _event = null;
-    _progressAtResume = 0;
+    _completed = _completedBeforeResume = 0;
     _progress = null;
-    _clearPreview();
+    _preview = null;
   }
 
   @override
   void dispose() {
     _uploadStartSubscription?.cancel();
     _dismissStatus?.cancel();
-    _uploadSubscription.cancel();
+    _previewSubscription.cancel();
     _filesSubscription.cancel();
     _subscription.cancel();
     _notificationSubscription.cancel();
@@ -352,7 +359,6 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
                   },
                   behavior: HitTestBehavior.opaque,
                   child: BackupStatusIndicator(
-                    key: _indicatorKey,
                     event: event,
                     progress: _progress,
                     waitingForUpload: _uploadStartSubscription != null,

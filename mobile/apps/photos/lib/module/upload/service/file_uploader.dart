@@ -15,6 +15,7 @@ import 'package:photos/core/event_bus.dart';
 import "package:photos/core/network/network.dart";
 import 'package:photos/db/files_db.dart';
 import 'package:photos/db/upload_locks_db.dart';
+import "package:photos/events/backup_preview_event.dart";
 import "package:photos/events/backup_updated_event.dart";
 import "package:photos/events/file_uploaded_event.dart";
 import 'package:photos/events/files_updated_event.dart';
@@ -529,6 +530,10 @@ class FileUploader {
             );
             // Treat as completed so _onUploadDone clears the source export.
             uploadCompleted = true;
+            final thumbnail = mediaUploadData.thumbnail;
+            if (thumbnail != null && !mediaUploadData.isDeleted) {
+              await _emitMappedBackupPreview(mappedFile, thumbnail);
+            }
             return mappedFile;
           }
         }
@@ -829,8 +834,9 @@ class FileUploader {
         );
         _logger.info("File upload complete for " + remoteFile.toString());
         uploadCompleted = true;
+        Bus.instance.fire(FileUploadedEvent(remoteFile));
         Bus.instance.fire(
-          FileUploadedEvent(
+          BackupPreviewEvent(
             remoteFile,
             thumbnail: isUpdatedFile || mediaUploadData.isDeleted
                 ? null
@@ -887,6 +893,25 @@ class FileUploader {
       } catch (e, s) {
         _logger.warning("Failed to release upload lock for ${file.tag}", e, s);
       }
+    }
+  }
+
+  Future<void> _emitMappedBackupPreview(
+    EnteFile mappedFile,
+    Uint8List thumbnail,
+  ) async {
+    try {
+      final currentFile = await FilesDB.instance.getUploadedFile(
+        mappedFile.uploadedFileID!,
+        mappedFile.collectionID!,
+      );
+      if (currentFile != null) {
+        Bus.instance.fire(
+          BackupPreviewEvent(currentFile, thumbnail: thumbnail),
+        );
+      }
+    } catch (e, s) {
+      _logger.warning("Could not read mapped file for backup preview", e, s);
     }
   }
 

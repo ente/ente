@@ -8,6 +8,7 @@ class SyncStatusUpdate extends Event {
   final int? completed;
   final int? total;
   final bool wasStopped;
+  final ({int completed, int total})? backupProgress;
   @override
   final String reason;
   final Error? error;
@@ -18,6 +19,7 @@ class SyncStatusUpdate extends Event {
     this.completed,
     this.total,
     this.wasStopped = false,
+    this.backupProgress,
     this.reason = "",
     this.error,
   }) {
