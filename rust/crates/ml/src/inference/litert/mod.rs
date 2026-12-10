@@ -988,4 +988,99 @@ mod tests {
         );
         assert_eq!(detect_nchw_to_nhwc(&[1, 77], &[1, 77]), None);
     }
+
+    #[test]
+    #[ignore = "requires LITERT_DYLIB_PATH and ENTE_LITERT_MODEL"]
+    fn smoke_test_inference_session_end_to_end() {
+        struct GpuFlagReset;
+        impl Drop for GpuFlagReset {
+            fn drop(&mut self) {
+                set_gpu_enabled(cfg!(target_os = "android"));
+            }
+        }
+
+        let _reset = GpuFlagReset;
+        set_gpu_enabled(true);
+
+        let model_path = std::env::var("ENTE_LITERT_MODEL").unwrap();
+        let cpu_session = crate::inference::build_cpu_session(&model_path).unwrap();
+        let raw_shape =
+            crate::inference::BackendSession::static_input_shape(&cpu_session, "smoke_test")
+                .unwrap();
+        drop(cpu_session);
+
+        let input_shape: Vec<i64> = raw_shape
+            .into_iter()
+            .map(|dim| if dim <= 0 { 1 } else { dim })
+            .collect();
+        let elem_count: usize = input_shape
+            .iter()
+            .map(|dim| usize::try_from(*dim).unwrap())
+            .product();
+
+        let mut session = crate::inference::InferenceSession::new(
+            &model_path,
+            "litert_smoke_test",
+            ExecutionMode::GpuPreferred,
+        )
+        .with_unvalidated_acceleration();
+
+        if let [n, h, w, c] = input_shape.as_slice()
+            && *c == 3
+            && *h > 3
+            && *w > 3
+        {
+            let (n_u, h_u, w_u, c_u) = (
+                usize::try_from(*n).unwrap(),
+                usize::try_from(*h).unwrap(),
+                usize::try_from(*w).unwrap(),
+                usize::try_from(*c).unwrap(),
+            );
+            let mut nhwc = vec![0.0_f32; elem_count];
+            let mut nchw = vec![0.0_f32; elem_count];
+            for ni in 0..n_u {
+                for yi in 0..h_u {
+                    for xi in 0..w_u {
+                        for ci in 0..c_u {
+                            let val = ((ni * 7 + yi * 13 + xi * 17 + ci * 3) % 97) as f32 / 97.0;
+                            nhwc[((ni * h_u + yi) * w_u + xi) * c_u + ci] = val;
+                            nchw[((ni * c_u + ci) * h_u + yi) * w_u + xi] = val;
+                        }
+                    }
+                }
+            }
+            let prepared_nhwc = crate::inference::PreparedF32Input::new(nhwc);
+            let ((nhwc_out_shape, nhwc_out), _) = session
+                .run(|active| {
+                    crate::inference::BackendSession::run_f32(active, &prepared_nhwc, &input_shape)
+                })
+                .unwrap();
+            assert!(!nhwc_out_shape.is_empty());
+            assert!(!nhwc_out.is_empty());
+            assert!(nhwc_out.iter().copied().all(f32::is_finite));
+
+            let nchw_shape = [*n, *c, *h, *w];
+            let prepared_nchw = crate::inference::PreparedF32Input::new(nchw);
+            let ((nchw_out_shape, nchw_out), _) = session
+                .run(|active| {
+                    crate::inference::BackendSession::run_f32(active, &prepared_nchw, &nchw_shape)
+                })
+                .unwrap();
+            assert_eq!(nchw_out_shape, nhwc_out_shape);
+            assert_eq!(nchw_out.len(), nhwc_out.len());
+            for (lhs, rhs) in nhwc_out.iter().zip(&nchw_out) {
+                assert!((lhs - rhs).abs() < 1e-4);
+            }
+        } else {
+            let prepared = crate::inference::PreparedF32Input::new(vec![0.25_f32; elem_count]);
+            let ((out_shape, out), _) = session
+                .run(|active| {
+                    crate::inference::BackendSession::run_f32(active, &prepared, &input_shape)
+                })
+                .unwrap();
+            assert!(!out_shape.is_empty());
+            assert!(!out.is_empty());
+            assert!(out.iter().copied().all(f32::is_finite));
+        }
+    }
 }

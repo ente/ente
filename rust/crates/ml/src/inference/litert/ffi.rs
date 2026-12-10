@@ -1424,7 +1424,21 @@ impl Drop for TensorBuffer {
 
 struct LockGuard<'a> {
     buffer: &'a TensorBuffer,
+    unlocked: bool,
     _not_send: PhantomData<Cell<()>>,
+}
+
+impl LockGuard<'_> {
+    #[expect(
+        unsafe_code,
+        reason = "Unlocks a host-mapped LiteRtTensorBuffer and returns its status to the caller"
+    )]
+    fn unlock(mut self) -> Result<(), LiteRtError> {
+        self.unlocked = true;
+        let status =
+            unsafe { (self.buffer.env.library.symbols.unlock_tensor_buffer)(self.buffer.raw) };
+        check_status("LiteRtUnlockTensorBuffer", status)
+    }
 }
 
 impl Drop for LockGuard<'_> {
@@ -1433,8 +1447,10 @@ impl Drop for LockGuard<'_> {
         reason = "Ensures LiteRtUnlockTensorBuffer runs on scope exit or panic"
     )]
     fn drop(&mut self) {
-        unsafe {
-            let _ = (self.buffer.env.library.symbols.unlock_tensor_buffer)(self.buffer.raw);
+        if !self.unlocked {
+            unsafe {
+                let _ = (self.buffer.env.library.symbols.unlock_tensor_buffer)(self.buffer.raw);
+            }
         }
     }
 }
@@ -1495,12 +1511,12 @@ impl TensorBuffer {
         }
         let guard = LockGuard {
             buffer: self,
+            unlocked: false,
             _not_send: PhantomData,
         };
         let dst = unsafe { std::slice::from_raw_parts_mut(host_addr.cast::<u8>(), packed_size) };
         dst.copy_from_slice(bytes);
-        drop(guard);
-        Ok(())
+        guard.unlock()
     }
 
     #[expect(
@@ -1532,11 +1548,12 @@ impl TensorBuffer {
         }
         let guard = LockGuard {
             buffer: self,
+            unlocked: false,
             _not_send: PhantomData,
         };
         let src = unsafe { std::slice::from_raw_parts(host_addr.cast::<u8>(), packed_size) };
         let result = consume(src);
-        drop(guard);
+        guard.unlock()?;
         Ok(result)
     }
 
@@ -1710,7 +1727,8 @@ mod tests {
         let lib = std::sync::Arc::new(
             LiteRtLibrary::load_from_path(std::path::Path::new(&dylib)).unwrap(),
         );
-        let env = std::sync::Arc::new(Environment::create(lib, &[]).unwrap());
+        let env =
+            std::sync::Arc::new(Environment::create(std::sync::Arc::clone(&lib), &[]).unwrap());
         let version = env.runtime_abi_version().unwrap();
         assert!(!version.is_empty());
         let _fp16 = env.supports_fp16().unwrap();
@@ -1718,5 +1736,47 @@ mod tests {
         let (inputs, outputs) = model.io_specs().unwrap();
         assert!(!inputs.is_empty());
         assert!(!outputs.is_empty());
+
+        let mut options = super::CompilationOptions::create(lib).unwrap();
+        options
+            .set_hardware_accelerators(HardwareAccelerators::CPU)
+            .unwrap();
+        let mut compiled = super::CompiledModel::create(model, Some(&options)).unwrap();
+
+        let mut input_buffers = Vec::with_capacity(inputs.len());
+        for (i, spec) in inputs.iter().enumerate() {
+            let layout = compiled.input_tensor_layout(0, i).unwrap();
+            let tensor_type = LiteRtRankedTensorType {
+                element_type: spec.element_type.to_raw(),
+                layout,
+            };
+            let mut buffer = compiled.create_input_buffer(0, i, &tensor_type).unwrap();
+            let packed_size = buffer.packed_size().unwrap();
+            buffer.write_bytes(&vec![0_u8; packed_size]).unwrap();
+            input_buffers.push(buffer);
+        }
+
+        let output_layouts = compiled
+            .output_tensor_layouts(0, outputs.len(), true)
+            .unwrap();
+        assert_eq!(output_layouts.len(), outputs.len());
+        let mut output_buffers = Vec::with_capacity(outputs.len());
+        for (i, (spec, layout)) in outputs.iter().zip(output_layouts).enumerate() {
+            let tensor_type = LiteRtRankedTensorType {
+                element_type: spec.element_type.to_raw(),
+                layout,
+            };
+            output_buffers.push(compiled.create_output_buffer(0, i, &tensor_type).unwrap());
+        }
+
+        compiled
+            .run(0, &input_buffers, &mut output_buffers)
+            .unwrap();
+        for buffer in &output_buffers {
+            let expected_size = buffer.packed_size().unwrap();
+            let bytes = buffer.read_bytes().unwrap();
+            assert!(!bytes.is_empty());
+            assert_eq!(bytes.len(), expected_size);
+        }
     }
 }
