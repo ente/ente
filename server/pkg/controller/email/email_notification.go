@@ -100,7 +100,7 @@ func welcomeMail(clientPackage string) (id string, useWebCopy bool) {
 	web := strings.HasSuffix(clientPackage, ".web")
 	desktop := strings.HasSuffix(clientPackage, ".desktop")
 	switch {
-	case clientPackage == "io.ente.frame", strings.HasPrefix(pkg, "io.ente.photos."):
+	case strings.HasPrefix(pkg, "io.ente.frame."), strings.HasPrefix(pkg, "io.ente.photos."):
 		return "welcome_photos", web || desktop
 	case strings.HasPrefix(pkg, "io.ente.auth."):
 		return "welcome_auth", web
