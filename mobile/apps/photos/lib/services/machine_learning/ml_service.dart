@@ -64,6 +64,7 @@ class MLService {
   bool _mlControllerStatus = false;
   bool _rerunRequested = false;
   bool _pendingForcedRun = false;
+  bool _lastRunLeftWork = false;
   final Set<MlRunControl> _runControls = {};
   MlRunControl? _activeRunControl;
   Timer? _deniedRunRetryTimer;
@@ -76,6 +77,16 @@ class MLService {
   static const _kNewFilesTriggerDebounce = Duration(seconds: 3);
   static const _kNewFilesTriggerMaxWait = Duration(seconds: 15);
   static const _kVectorGraphBuildBatch = 2000;
+  static const _fileEventSourcesWithoutMLWork = {
+    "favoriteAdd",
+    "favoriteRemove",
+    "addTo",
+    "moveTo",
+    "pendingFilesAdd",
+    "hiddenCleanup",
+    "deleteLocal",
+    "download",
+  };
 
   bool get isRunningML =>
       MlProcessLock.instance.activeOperation == MlOperation.fullRun;
@@ -149,7 +160,8 @@ class MLService {
           !flagService.continuousML ||
           !hasGrantedMLConsent ||
           event.type != EventType.addedOrUpdated ||
-          event.updatedFiles.isEmpty) {
+          event.updatedFiles.isEmpty ||
+          _fileEventSourcesWithoutMLWork.contains(event.source)) {
         return;
       }
       _scheduleWorkDrivenMLTrigger();
@@ -166,6 +178,7 @@ class MLService {
       if (!isProcessBg &&
           flagService.continuousML &&
           hasGrantedMLConsent &&
+          _lastRunLeftWork &&
           !isRunningML) {
         triggerML();
       }
@@ -476,6 +489,7 @@ class MLService {
         () async {
           _rerunRequested = false;
           _pendingForcedRun = false;
+          _lastRunLeftWork = false;
           _cancelWorkDrivenMLTimers();
           disposition = await _runAllMLProtected(
             mode: mode,
@@ -499,6 +513,7 @@ class MLService {
     } catch (e, s) {
       _logger.severe("runAllML failed", e, s);
       disposition = MlRunDisposition.failed;
+      _lastRunLeftWork = true;
     } finally {
       computeController.releaseCompute(ml: true);
     }
@@ -829,6 +844,7 @@ class MLService {
           _logger.info(
             'stopping indexing because user is not connected to wifi and in online mode',
           );
+          _lastRunLeftWork = true;
           if (maxFilesToIndex != null) {
             allowImageIndexing = false;
             continue;
