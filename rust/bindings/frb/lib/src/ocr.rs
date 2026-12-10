@@ -5,6 +5,15 @@ use ente_ml::error::MlError;
 use ente_ml::ocr;
 use flutter_rust_bridge::frb;
 
+#[frb(non_opaque)]
+#[derive(Clone, Debug)]
+pub enum RustOcrError {
+    ImageNotFound { message: String },
+    InvalidImage { message: String },
+    CorruptModel { message: String },
+    Other { message: String },
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct RustOcrPoint {
     pub x: f64,
@@ -44,15 +53,6 @@ pub struct RustTextRegionDetectionResult {
     pub regions: Vec<RustTextRegion>,
     pub image_width: u32,
     pub image_height: u32,
-}
-
-#[frb(non_opaque)]
-#[derive(Clone, Debug)]
-pub enum RustOcrError {
-    ImageNotFound { message: String },
-    InvalidImage { message: String },
-    CorruptModel { message: String },
-    Other { message: String },
 }
 
 #[frb(opaque)]
