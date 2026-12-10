@@ -606,6 +606,14 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     return isLoggedIn() && _key != null;
   }
 
+  bool get isMissingRecoveryKey {
+    if (!hasConfiguredAccount()) return false;
+    final attributes = getKeyAttributes();
+    return attributes != null &&
+        ((attributes.recoveryKeyEncryptedWithMasterKey ?? '').isEmpty ||
+            (attributes.recoveryKeyDecryptionNonce ?? '').isEmpty);
+  }
+
   void setVolatilePassword(String volatilePassword) {
     _volatilePassword = volatilePassword;
   }

@@ -162,21 +162,7 @@ class _HomeWidgetState extends State<HomeWidget> {
   }
 
   void _handleMissingRecoveryKey() {
-    final config = Configuration.instance;
-    if (!config.hasConfiguredAccount()) {
-      return;
-    }
-    final keyAttributes = config.getKeyAttributes();
-    if (keyAttributes == null) {
-      return;
-    }
-    final encryptedRecoveryKey =
-        keyAttributes.recoveryKeyEncryptedWithMasterKey;
-    final recoveryKeyNonce = keyAttributes.recoveryKeyDecryptionNonce;
-    if (encryptedRecoveryKey == null ||
-        encryptedRecoveryKey.isEmpty ||
-        recoveryKeyNonce == null ||
-        recoveryKeyNonce.isEmpty) {
+    if (Configuration.instance.isMissingRecoveryKey) {
       Bus.instance.fire(TriggerLogoutEvent());
     }
   }
