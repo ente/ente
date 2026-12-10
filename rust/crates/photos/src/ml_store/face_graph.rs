@@ -8,6 +8,7 @@ pub const NO_NEIGHBOUR: i32 = -1;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FaceGraph {
+    pub epoch: u64,
     pub face_ids: Vec<String>,
     pub width: usize,
     pub neighbours: Vec<i32>,
@@ -33,6 +34,7 @@ impl MlStore {
         if self.fill_state(Index::Face)? != FillState::Filled {
             return Err(Error::NotFilled(Index::Face));
         }
+        let epoch = self.current_cluster_mutation_epoch();
         let face_ids = self
             .db
             .get_face_ids_scoring_at_least(FACE_INDEX_MINIMUM_SCORE)?;
@@ -54,6 +56,7 @@ impl MlStore {
         })?;
         let (neighbours, distances) = rows.into_inner();
         Ok(FaceGraph {
+            epoch,
             face_ids,
             width,
             neighbours,
@@ -170,6 +173,19 @@ mod tests {
         assert_eq!(graph.face_ids, ["1_0", "3_0", "4_0"]);
         assert_eq!(neighbour_ids(&graph, "1_0"), ["3_0"]);
         assert_eq!(neighbour_ids(&graph, "3_0"), ["1_0"]);
+    }
+
+    #[test]
+    fn records_the_cluster_mutation_epoch_it_was_built_from() {
+        let (_directory, store) = filled(&faces(&[(1, 0.0), (2, 10.0)]));
+
+        let graph = store.face_graph(1).unwrap();
+
+        assert_eq!(graph.epoch, store.current_cluster_mutation_epoch());
+        store.bulk_insert_faces(&faces(&[(3, 20.0)])).unwrap();
+        assert_ne!(graph.epoch, store.current_cluster_mutation_epoch());
+        store.delete_face_index_for_files(&[3]).unwrap();
+        assert_ne!(graph.epoch, store.current_cluster_mutation_epoch());
     }
 
     #[test]

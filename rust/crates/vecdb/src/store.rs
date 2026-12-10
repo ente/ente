@@ -815,7 +815,7 @@ impl VecDb {
         exact: bool,
         restrict_to_input: bool,
     ) -> Result<Vec<KeyMatches>, VecDbError> {
-        let mut results = Vec::with_capacity(keys.len());
+        let mut results = Vec::new();
         self.for_each_stored_search(
             keys,
             count,
