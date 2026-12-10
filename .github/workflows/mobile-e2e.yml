@@ -1,0 +1,44 @@
+name: "Test (Mobile E2E)"
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        runs-on: macos-latest
+        timeout-minutes: 60
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+
+            - uses: $/.github/actions/setup-flutter
+
+            - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+              with:
+                  go-version-file: server/go.mod
+                  cache: false
+
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+              with:
+                  distribution: temurin
+                  java-version: "17"
+
+            - name: Install Maestro
+              working-directory: ${{ runner.temp }}
+              run: |
+                  curl --fail --location --retry 3 -o maestro.zip https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip
+                  echo "ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  maestro.zip" | shasum -a 256 -c -
+                  unzip -q maestro.zip
+                  echo "$PWD/maestro/bin" >> "$GITHUB_PATH"
+
+            - name: Run Locker iOS flows
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+                  MAESTRO_CLI_NO_ANALYTICS: 1
+              run: |
+                  device=$(xcrun simctl create Locker-CI 'iPhone 17')
+                  mobile/mobile-tests/locker/run-ios "$device"

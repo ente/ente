@@ -11,10 +11,7 @@ appId: io.ente.locker
     element: "(?s).*Re-enter password.*"
 - tapOn: "(?s).*Re-enter password.*"
 - inputText: FirstLockerTest739
-- tapOn:
-    width: 56
-    height: 56
-    label: Submit the signup form
+- tapOn: Create account
 - assertVisible: "(?s).*We have sent a code to.*"
 - inputText: ${ENTE_TEST_EMAIL_CODE}
 - extendedWaitUntil:

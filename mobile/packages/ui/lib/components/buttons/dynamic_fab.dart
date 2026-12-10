@@ -50,7 +50,11 @@ class DynamicFAB extends StatelessWidget {
                     },
               child: Transform.rotate(
                 angle: isFormValid! ? 0 : math.pi / 2,
-                child: const Icon(Icons.chevron_right, size: 36),
+                child: Icon(
+                  Icons.chevron_right,
+                  size: 36,
+                  semanticLabel: isFormValid! ? buttonText : null,
+                ),
               ),
             ),
           ],

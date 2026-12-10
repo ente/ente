@@ -38,6 +38,7 @@ test("shared Android build inputs select Ensu", (t) => {
 
 test("shared build inputs select their consumers", (t) => {
     assert.deepEqual(select(t, [".github/actions/setup-flutter/action.yml"]), [
+        "mobile-e2e",
         "mobile-lint",
         "mobile-podfile-lock",
         "repo-lint",
@@ -47,6 +48,7 @@ test("shared build inputs select their consumers", (t) => {
         "apple-lint",
         "auth-watch-rust",
         "desktop-lint",
+        "mobile-e2e",
         "mobile-lint",
         "repo-lint",
         "rust-cli-test",
