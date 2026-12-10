@@ -46,7 +46,7 @@ void main() {
     expect(animation.frame(35).hearts, hasLength(3));
     expect(animation.frame(36).markShinePosition, isNotNull);
     const frameCount = MemoryVideoEndCardAnimation.frameCount;
-    final holdFrames = (1.4 * MemoryVideoEndCardAnimation.frameRate).ceil();
+    final holdFrames = (1.5 * MemoryVideoEndCardAnimation.frameRate).ceil();
     for (var index = frameCount - holdFrames; index < frameCount; index++) {
       expect(animation.frame(index).wordmarkOpacity, 1, reason: "frame $index");
     }
