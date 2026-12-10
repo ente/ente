@@ -31,13 +31,17 @@ class MLDataDB {
   static const localGalleryDatabaseName = "ente.ml.offline.db";
 
   final String _databaseName;
+  final rust.VectorPrecision _precision;
 
-  MLDataDB._privateConstructor({String databaseName = "ente.ml.db"})
-    : _databaseName = databaseName;
+  MLDataDB._privateConstructor(this._databaseName, this._precision);
 
-  static final MLDataDB instance = MLDataDB._privateConstructor();
+  static final MLDataDB instance = MLDataDB._privateConstructor(
+    "ente.ml.db",
+    rust.VectorPrecision.int8,
+  );
   static final MLDataDB localGalleryInstance = MLDataDB._privateConstructor(
-    databaseName: localGalleryDatabaseName,
+    localGalleryDatabaseName,
+    rust.VectorPrecision.float32,
   );
 
   static Future<bool> hasLocalGalleryDatabase() async {
@@ -71,7 +75,7 @@ class MLDataDB {
     final String path = join(documentsDirectory.path, _databaseName);
     _logger.info("Opening rust ML DB access: DB path $path");
     try {
-      return await rust.MlStore.open(path: path);
+      return await rust.MlStore.open(path: path, precision: _precision);
     } on rust.MlDbError_Downgrade catch (e) {
       throw DatabaseDowngradeError(e.message);
     }
@@ -82,6 +86,25 @@ class MLDataDB {
 
   Future<int> buildPendingVectorGraphs({required int maxVectors}) async =>
       (await store).buildPendingGraphs(maxVectors: maxVectors);
+
+  Future<bool> rewriteVectors({required int maxRows}) async {
+    final rewrite = await (await store).rewriteVectors(maxRows: maxRows);
+    if (rewrite.rewritten > 0) {
+      _logger.info(
+        "Rewrote ${rewrite.rewritten} vectors in $_databaseName as ${_precision.name}",
+      );
+    }
+    return rewrite.done;
+  }
+
+  Future<void> compactRewrittenVectors() async {
+    final stopwatch = Stopwatch()..start();
+    if (await (await store).compactRewrittenVectors()) {
+      _logger.info(
+        "Compacted $_databaseName in ${stopwatch.elapsedMilliseconds} ms",
+      );
+    }
+  }
 
   Future<void> _releaseVectorIndexes() async {
     if (_dbFuture == null) return;

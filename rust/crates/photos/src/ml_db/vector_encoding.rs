@@ -1,9 +1,106 @@
+use ente_vecdb::quantize_i8;
+
 use super::{Error, Result};
 
 const EVECTOR_VALUES_PACKED_KEY: u32 = 0x0A;
 const EVECTOR_VALUES_FIXED64_KEY: u32 = 0x09;
 const MAX_GROUP_DEPTH: usize = 100;
+const VECTOR_MARKER: u8 = 0x00;
+const FLOAT32_VECTOR: u8 = 0x01;
+const INT8_VECTOR: u8 = 0x02;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VectorPrecision {
+    Int8,
+    Float32,
+}
+
+pub(crate) fn encode_vector(values: &[f32], precision: VectorPrecision) -> Vec<u8> {
+    if values.is_empty() {
+        return Vec::new();
+    }
+    match precision {
+        VectorPrecision::Float32 => {
+            let mut bytes = Vec::with_capacity(2 + values.len() * 4);
+            bytes.extend([VECTOR_MARKER, FLOAT32_VECTOR]);
+            bytes.extend(values.iter().flat_map(|value| value.to_le_bytes()));
+            bytes
+        }
+        VectorPrecision::Int8 => {
+            let (scale, codes) = quantize_i8(values);
+            let mut bytes = Vec::with_capacity(6 + codes.len());
+            bytes.extend([VECTOR_MARKER, INT8_VECTOR]);
+            bytes.extend(scale.to_le_bytes());
+            bytes.extend(codes.into_iter().map(|code| code.to_le_bytes()[0]));
+            bytes
+        }
+    }
+}
+
+pub(crate) fn decode_vector(bytes: &[u8]) -> Result<Vec<f32>> {
+    match bytes {
+        [] => Ok(Vec::new()),
+        [VECTOR_MARKER, FLOAT32_VECTOR, values @ ..] if values.len().is_multiple_of(4) => {
+            Ok(decode_f32(values))
+        }
+        [VECTOR_MARKER, INT8_VECTOR, s0, s1, s2, s3, codes @ ..] => {
+            let scale = f32::from_le_bytes([*s0, *s1, *s2, *s3]);
+            Ok(codes
+                .iter()
+                .map(|&code| f32::from(i8::from_le_bytes([code])) * scale)
+                .collect())
+        }
+        [VECTOR_MARKER, ..] => Err(malformed_vector()),
+        _ => Ok(decode_evector(bytes)?
+            .into_iter()
+            .map(|value| value as f32)
+            .collect()),
+    }
+}
+
+pub(crate) fn has_precision(bytes: &[u8], precision: VectorPrecision) -> bool {
+    match bytes {
+        [] => true,
+        [VECTOR_MARKER, format, ..] => *format == format_of(precision),
+        _ => false,
+    }
+}
+
+pub(crate) fn encode_clip_vector(values: &[f32], precision: VectorPrecision) -> Vec<u8> {
+    match precision {
+        VectorPrecision::Float32 => encode_f32(values.iter().copied()),
+        VectorPrecision::Int8 => encode_vector(values, precision),
+    }
+}
+
+pub(crate) fn decode_clip_vector(bytes: &[u8]) -> Result<Vec<f32>> {
+    if is_raw_float32(bytes) {
+        Ok(decode_f32(bytes))
+    } else {
+        decode_vector(bytes)
+    }
+}
+
+pub(crate) fn clip_has_precision(bytes: &[u8], precision: VectorPrecision) -> bool {
+    if is_raw_float32(bytes) {
+        bytes.is_empty() || precision == VectorPrecision::Float32
+    } else {
+        has_precision(bytes, precision)
+    }
+}
+
+fn is_raw_float32(bytes: &[u8]) -> bool {
+    bytes.len().is_multiple_of(4)
+}
+
+fn format_of(precision: VectorPrecision) -> u8 {
+    match precision {
+        VectorPrecision::Float32 => FLOAT32_VECTOR,
+        VectorPrecision::Int8 => INT8_VECTOR,
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn encode_evector(values: &[f64]) -> Vec<u8> {
     if values.is_empty() {
         return Vec::new();
@@ -67,6 +164,7 @@ fn f64_from_le(chunk: &[u8]) -> f64 {
     f64::from_le_bytes(buffer)
 }
 
+#[cfg(test)]
 fn push_varint(bytes: &mut Vec<u8>, mut value: u64) {
     while value >= 0x80 {
         bytes.push((value as u8) | 0x80);
@@ -152,9 +250,14 @@ fn malformed() -> Error {
     Error::Invalid("malformed EVector bytes".to_string())
 }
 
+fn malformed_vector() -> Error {
+    Error::Invalid("malformed vector bytes".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ml_db::CLIP_EMBEDDING_DIMENSIONS;
 
     #[test]
     fn evector_matches_protobuf_packed_encoding() {
@@ -328,6 +431,85 @@ mod tests {
         assert!(decode_evector(&nested(100, false)).unwrap().is_empty());
         assert!(decode_evector(&nested(100, true)).is_err());
         assert!(decode_evector(&nested(101, false)).is_err());
+    }
+
+    #[test]
+    fn float32_vectors_round_trip_exactly() {
+        let values = [0.5f32, -2.25, 1e-7, 3.0];
+        let bytes = encode_vector(&values, VectorPrecision::Float32);
+        assert_eq!(bytes[..2], [0x00, 0x01]);
+        assert_eq!(bytes.len(), 2 + 4 * values.len());
+        assert_eq!(decode_vector(&bytes).unwrap(), values);
+        assert!(has_precision(&bytes, VectorPrecision::Float32));
+        assert!(!has_precision(&bytes, VectorPrecision::Int8));
+    }
+
+    #[test]
+    fn int8_vectors_decode_to_the_vecdb_quantization() {
+        let values: Vec<f32> = (0..192).map(|i| (i as f32 * 0.37).sin()).collect();
+        let bytes = encode_vector(&values, VectorPrecision::Int8);
+        assert_eq!(bytes[..2], [0x00, 0x02]);
+        assert_eq!(bytes.len(), 6 + values.len());
+        let (scale, codes) = quantize_i8(&values);
+        let expected: Vec<f32> = codes.iter().map(|code| f32::from(*code) * scale).collect();
+        let decoded = decode_vector(&bytes).unwrap();
+        assert_eq!(decoded, expected);
+        assert_eq!(quantize_i8(&decoded), (scale, codes));
+        assert!(has_precision(&bytes, VectorPrecision::Int8));
+        assert!(!has_precision(&bytes, VectorPrecision::Float32));
+    }
+
+    #[test]
+    fn empty_vectors_stay_empty_in_every_precision() {
+        for precision in [VectorPrecision::Int8, VectorPrecision::Float32] {
+            assert!(encode_vector(&[], precision).is_empty());
+            assert!(encode_clip_vector(&[], precision).is_empty());
+            assert!(has_precision(&[], precision));
+            assert!(clip_has_precision(&[], precision));
+        }
+        assert!(decode_vector(&[]).unwrap().is_empty());
+        assert!(decode_clip_vector(&[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn legacy_float64_vectors_still_decode_and_need_a_rewrite() {
+        let bytes = encode_evector(&[1.0, -0.5]);
+        assert_eq!(decode_vector(&bytes).unwrap(), [1.0, -0.5]);
+        assert!(!has_precision(&bytes, VectorPrecision::Float32));
+        assert!(!has_precision(&bytes, VectorPrecision::Int8));
+    }
+
+    #[test]
+    fn marked_vectors_with_unknown_or_truncated_bodies_are_rejected() {
+        for bytes in [
+            &[0x00][..],
+            &[0x00, 0x03, 1, 2, 3, 4],
+            &[0x00, 0x01, 1, 2, 3],
+            &[0x00, 0x02, 1, 2, 3],
+        ] {
+            assert!(decode_vector(bytes).is_err(), "{bytes:?}");
+        }
+    }
+
+    #[test]
+    fn clip_vectors_keep_the_raw_float32_layout_and_accept_int8() {
+        let values: Vec<f32> = (0..CLIP_EMBEDDING_DIMENSIONS)
+            .map(|i| (i as f32 * 0.11).cos())
+            .collect();
+        let raw = encode_clip_vector(&values, VectorPrecision::Float32);
+        assert_eq!(raw, encode_f32(values.iter().copied()));
+        assert_eq!(decode_clip_vector(&raw).unwrap(), values);
+        assert!(clip_has_precision(&raw, VectorPrecision::Float32));
+        assert!(!clip_has_precision(&raw, VectorPrecision::Int8));
+
+        let quantized = encode_clip_vector(&values, VectorPrecision::Int8);
+        assert_eq!(quantized.len(), 6 + CLIP_EMBEDDING_DIMENSIONS);
+        assert_eq!(
+            decode_clip_vector(&quantized).unwrap(),
+            decode_vector(&quantized).unwrap()
+        );
+        assert!(clip_has_precision(&quantized, VectorPrecision::Int8));
+        assert!(!clip_has_precision(&quantized, VectorPrecision::Float32));
     }
 
     #[test]

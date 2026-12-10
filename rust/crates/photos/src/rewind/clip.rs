@@ -7,7 +7,7 @@ use super::queries::TextEmbedding;
 use super::report::RewindColour;
 use crate::face_clustering::dot;
 use crate::ml_db::CLIP_EMBEDDING_DIMENSIONS;
-use crate::ml_db::vector_encoding::decode_f32;
+use crate::ml_db::vector_encoding::decode_clip_vector;
 use crate::ml_store::MlStore;
 
 const SCAN_PAGE: NonZeroUsize = NonZeroUsize::new(1000).unwrap();
@@ -127,7 +127,7 @@ impl Clip {
                 {
                     continue;
                 }
-                let embedding = decode_f32(&row.embedding);
+                let embedding = decode_clip_vector(&row.embedding).unwrap_or_default();
                 if embedding.len() != CLIP_EMBEDDING_DIMENSIONS
                     || !embedding.iter().all(|value| value.is_finite())
                 {

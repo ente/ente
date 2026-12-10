@@ -197,7 +197,7 @@ mod tests {
     use crate::db::{Database, OpenOptions};
 
     use super::{MAX_SQL_BIND_PARAMS_PER_QUERY, bind_placeholders};
-    use crate::ml_db::MlDb;
+    use crate::ml_db::{MlDb, VectorPrecision};
 
     fn open() -> (tempfile::TempDir, MlDb) {
         let directory = tempfile::tempdir().unwrap();
@@ -207,7 +207,13 @@ mod tests {
             |connection| connection.execute_batch("CREATE TABLE items (id INTEGER PRIMARY KEY)"),
         )
         .unwrap();
-        (directory, MlDb { db })
+        (
+            directory,
+            MlDb {
+                db,
+                precision: VectorPrecision::Float32,
+            },
+        )
     }
 
     #[test]
