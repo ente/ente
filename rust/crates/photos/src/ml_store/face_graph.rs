@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use super::index::FACE_INDEX_MINIMUM_SCORE;
@@ -36,16 +37,22 @@ impl MlStore {
             .db
             .get_face_ids_scoring_at_least(FACE_INDEX_MINIMUM_SCORE)?;
         let positions = positions_of(&face_ids)?;
-        let found = self.bulk_search_stored(Index::Face, &face_ids, width, None, false, true)?;
-        let mut neighbours = vec![NO_NEIGHBOUR; face_ids.len() * width];
-        let mut distances = vec![f32::INFINITY; face_ids.len() * width];
-        for entry in found {
-            let start = positions[entry.key.as_str()] as usize * width;
-            for (slot, matched) in entry.matches.iter().enumerate() {
-                neighbours[start + slot] = positions[matched.key.as_str()];
-                distances[start + slot] = matched.distance;
-            }
-        }
+        let rows = RefCell::new((
+            vec![NO_NEIGHBOUR; face_ids.len() * width],
+            vec![f32::INFINITY; face_ids.len() * width],
+        ));
+        self.read_index(Index::Face, |vecdb| {
+            let mut rows = rows.borrow_mut();
+            let (neighbours, distances) = &mut *rows;
+            vecdb.for_each_stored_search(&face_ids, width, None, false, true, |key, matches| {
+                let start = positions[key] as usize * width;
+                for (slot, matched) in matches.iter().enumerate() {
+                    neighbours[start + slot] = positions[matched.key.as_str()];
+                    distances[start + slot] = matched.distance;
+                }
+            })
+        })?;
+        let (neighbours, distances) = rows.into_inner();
         Ok(FaceGraph {
             face_ids,
             width,
