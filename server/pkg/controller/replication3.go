@@ -36,6 +36,21 @@ const (
 
 var replicationErrorDrainTimeout = 2 * time.Second
 
+type scalewayOnlyError struct {
+	err error
+}
+
+func (e *scalewayOnlyError) Error() string { return e.err.Error() }
+func (e *scalewayOnlyError) Unwrap() error { return e.err }
+
+func shouldSleepAfterReplicationError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var scwOnlyErr *scalewayOnlyError
+	return !errors.As(err, &scwOnlyErr)
+}
+
 type ReplicationController3 struct {
 	S3Config          *s3config.S3Config
 	ObjectRepo        *repo.ObjectRepository
@@ -184,7 +199,7 @@ func (c *ReplicationController3) createDestinations() {
 func (c *ReplicationController3) replicate(i int) {
 	for {
 		err := c.tryReplicate()
-		if err != nil {
+		if shouldSleepAfterReplicationError(err) {
 			time.Sleep(time.Duration(i+1) * time.Minute)
 		}
 	}
@@ -275,26 +290,29 @@ func (c *ReplicationController3) tryReplicate() error {
 		Logger:       logger,
 	}
 
-	err = nil
+	var hotErr, scwErr error
 
 	if copies.WantB2 && copies.B2 == nil {
-		err = c.replicateFile(in, c.b2Dest, func() error {
+		hotErr = c.replicateFile(in, c.b2Dest, func() error {
 			return c.ObjectCopiesRepo.MarkObjectReplicatedB2(objectKey)
 		})
 	}
 
 	if copies.WantWasabi && copies.Wasabi == nil {
-		err = errors.Join(err, c.replicateFile(in, c.wasabiDest, func() error {
+		hotErr = errors.Join(hotErr, c.replicateFile(in, c.wasabiDest, func() error {
 			return c.ObjectCopiesRepo.MarkObjectReplicatedWasabi(objectKey)
 		}))
 	}
 
 	if c.scwDest != nil && copies.WantSCW && copies.SCW == nil {
-		err = errors.Join(err, c.replicateFile(in, c.scwDest, func() error {
+		scwErr = c.replicateFile(in, c.scwDest, func() error {
 			return c.ObjectCopiesRepo.MarkObjectReplicatedScaleway(objectKey)
-		}))
+		})
 	}
-	return done(err)
+	if hotErr == nil && scwErr != nil {
+		return done(&scalewayOnlyError{err: scwErr})
+	}
+	return done(errors.Join(hotErr, scwErr))
 }
 
 func (c *ReplicationController3) downloadObject(copies *ente.ObjectCopies, file *os.File, expectedSize int64, logger *log.Entry) (int64, error) {
