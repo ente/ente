@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:io" show File, Platform;
 
+import "package:connectivity_plus/connectivity_plus.dart";
 import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:flutter/foundation.dart" show kDebugMode;
 import "package:flutter/widgets.dart" show AppLifecycleState, WidgetsBinding;
@@ -15,7 +16,6 @@ import "package:photos/events/app_mode_changed_event.dart";
 import "package:photos/events/compute_control_event.dart";
 import "package:photos/events/files_updated_event.dart";
 import "package:photos/events/local_photos_updated_event.dart";
-import "package:photos/events/user_idle_event.dart";
 import "package:photos/main.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
@@ -64,18 +64,14 @@ class MLService {
   bool _mlControllerStatus = false;
   bool _rerunRequested = false;
   bool _pendingForcedRun = false;
-  bool _hasPendingMLWork = false;
+  bool _indexingWaitingForWifi = false;
   final Set<MlRunControl> _runControls = {};
   MlRunControl? _activeRunControl;
   Timer? _deniedRunRetryTimer;
-  Timer? _newFilesDebounceTimer;
-  Timer? _newFilesMaxWaitTimer;
   Timer? _predownloadLocalModelsTimer;
 
   static const _kPredownloadLocalModelsDelay = Duration(seconds: 10);
   static const _kDeniedRunRetryDelay = Duration(seconds: 15);
-  static const _kNewFilesTriggerDebounce = Duration(seconds: 3);
-  static const _kNewFilesTriggerMaxWait = Duration(seconds: 15);
   static const _kVectorGraphBuildBatch = 2000;
   static const _fileEventSourcesWithoutMLWork = {
     "favoriteAdd",
@@ -116,7 +112,6 @@ class MLService {
       scheduleStartupOwnedRemoteHydration();
       if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
         _mlControllerStatus = computeController.shouldRunCompute;
-        _hasPendingMLWork = true;
         triggerML();
       }
       return;
@@ -132,7 +127,6 @@ class MLService {
     _logger.info("client: $client");
 
     Bus.instance.on<ComputeControlEvent>().listen((event) {
-      _mlControllerStatus = event.shouldRun;
       if (!hasGrantedMLConsent) {
         if (!isProcessBg && event.shouldRun) {
           VideoPreviewService.instance.queueFiles(duration: Duration.zero);
@@ -140,6 +134,7 @@ class MLService {
         return;
       }
 
+      _mlControllerStatus = event.shouldRun;
       if (_mlControllerStatus) {
         _logger.info(
           "MLController allowed running ML, faces indexing starting",
@@ -165,24 +160,24 @@ class MLService {
           _fileEventSourcesWithoutMLWork.contains(event.source)) {
         return;
       }
-      _scheduleWorkDrivenMLTrigger();
+      _runOrQueueML();
     });
     // Every setAppMode call site fires this event, so a latched stop fully
     // replaces polled mode checks inside the pipeline.
     Bus.instance.on<AppModeChangedEvent>().listen((_) {
       stopActiveRun(MlStopReason.modeChanged);
       if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
-        _scheduleWorkDrivenMLTrigger();
+        _runOrQueueML();
       }
     });
-    Bus.instance.on<UserIdleEvent>().listen((_) {
-      if (!isProcessBg &&
-          flagService.continuousML &&
-          hasGrantedMLConsent &&
-          _hasPendingMLWork &&
-          !isRunningML) {
-        triggerML();
+    Connectivity().onConnectivityChanged.listen((_) async {
+      if (isProcessBg ||
+          !flagService.continuousML ||
+          !_indexingWaitingForWifi ||
+          !await canUseHighBandwidth()) {
+        return;
       }
+      _runOrQueueML();
     });
     _syncMlControllerStatus();
 
@@ -190,7 +185,6 @@ class MLService {
     _schedulePredownloadLocalModels();
     scheduleStartupOwnedRemoteHydration();
     if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
-      _hasPendingMLWork = true;
       triggerML();
     }
     _logger.info('init done');
@@ -207,33 +201,12 @@ class MLService {
     _logger.info("Init synced MLController status to $_mlControllerStatus");
   }
 
-  void _cancelWorkDrivenMLTimers() {
-    _newFilesDebounceTimer?.cancel();
-    _newFilesDebounceTimer = null;
-    _newFilesMaxWaitTimer?.cancel();
-    _newFilesMaxWaitTimer = null;
-  }
-
-  void _scheduleWorkDrivenMLTrigger() {
-    _hasPendingMLWork = true;
+  void _runOrQueueML() {
     if (isRunningML) {
       _rerunRequested = true;
-      _cancelWorkDrivenMLTimers();
-      return;
+    } else {
+      triggerML();
     }
-    _newFilesDebounceTimer?.cancel();
-    _newFilesDebounceTimer = Timer(_kNewFilesTriggerDebounce, () {
-      _cancelWorkDrivenMLTimers();
-      if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
-        triggerML();
-      }
-    });
-    _newFilesMaxWaitTimer ??= Timer(_kNewFilesTriggerMaxWait, () {
-      _cancelWorkDrivenMLTimers();
-      if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
-        triggerML();
-      }
-    });
   }
 
   Future<void> _maybePredownloadLocalModels() async {
@@ -492,7 +465,7 @@ class MLService {
         () async {
           _rerunRequested = false;
           _pendingForcedRun = false;
-          _cancelWorkDrivenMLTimers();
+          _indexingWaitingForWifi = false;
           disposition = await _runAllMLProtected(
             mode: mode,
             force: forced,
@@ -515,7 +488,6 @@ class MLService {
     } catch (e, s) {
       _logger.severe("runAllML failed", e, s);
       disposition = MlRunDisposition.failed;
-      if (!runControl.stopRequested) _hasPendingMLWork = true;
     } finally {
       computeController.releaseCompute(ml: true);
     }
@@ -525,27 +497,13 @@ class MLService {
         justClustered: _facesClusteredByLastRun,
       );
     }
-    if (!isProcessBg && flagService.continuousML) {
-      final canConsumeRerun =
-          disposition == MlRunDisposition.completed ||
-          (disposition == MlRunDisposition.stopped &&
-              runControl.stopReason != MlStopReason.logout &&
-              runControl.stopReason != MlStopReason.corruptModel);
-      final isForegroundResumed =
-          !Platform.isIOS ||
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-      if (_rerunRequested &&
-          hasGrantedMLConsent &&
-          _mlControllerStatus &&
-          isForegroundResumed &&
-          canConsumeRerun &&
-          _canRunMLFunction(function: "AllML")) {
-        _rerunRequested = false;
-        unawaited(runAllML());
-      } else if (disposition == MlRunDisposition.failed && _rerunRequested) {
-        _rerunRequested = false;
-        _scheduleDeniedRunRetry();
-      }
+    if (!isProcessBg &&
+        flagService.continuousML &&
+        _rerunRequested &&
+        disposition != MlRunDisposition.denied &&
+        runControl.stopReason != MlStopReason.corruptModel) {
+      _rerunRequested = false;
+      triggerML();
     }
     return disposition;
   }
@@ -759,8 +717,7 @@ class MLService {
         reason == MlStopReason.corruptModel) {
       _rerunRequested = false;
       _pendingForcedRun = false;
-      _hasPendingMLWork = false;
-      _cancelWorkDrivenMLTimers();
+      _indexingWaitingForWifi = false;
       _deniedRunRetryTimer?.cancel();
       _deniedRunRetryTimer = null;
     }
@@ -835,7 +792,6 @@ class MLService {
       final Stopwatch stopwatch = Stopwatch()..start();
 
       bool stopRun = false;
-      bool indexingCutShort = false;
       await for (final chunk in instructionStream) {
         if (control.stopRequested) {
           _logRunStopped(control, "between indexing chunks");
@@ -849,7 +805,7 @@ class MLService {
           _logger.info(
             'stopping indexing because user is not connected to wifi and in online mode',
           );
-          indexingCutShort = true;
+          if (!control.stopRequested) _indexingWaitingForWifi = true;
           if (maxFilesToIndex != null) {
             allowImageIndexing = false;
             continue;
@@ -897,9 +853,6 @@ class MLService {
         }
         await checkRewind();
       }
-      if (!control.stopRequested) {
-        _hasPendingMLWork = indexingCutShort;
-      }
       if (fileAnalyzedCount > 0) {
         magicCacheService.queueUpdate('fileIndexed');
       }
@@ -917,7 +870,6 @@ class MLService {
       );
     } catch (e, s) {
       _logger.severe("indexAllImages failed", e, s);
-      if (!control.stopRequested) _hasPendingMLWork = true;
     } finally {
       await MLIndexingRuntime.instance.releaseRustRuntime();
     }
