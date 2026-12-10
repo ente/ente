@@ -6,9 +6,10 @@ import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/compute_control_event.dart";
 import "package:photos/events/device_health_changed_event.dart";
+import "package:photos/events/user_idle_event.dart";
 import "package:photos/main.dart";
+import "package:photos/service_locator.dart";
 import "package:photos/services/machine_learning/device_health_policy.dart";
-import "package:photos/settings/local_settings.dart";
 
 enum ComputeRunState { idle, runningML, generatingStream }
 
@@ -17,7 +18,6 @@ class ComputeController {
 
   static const _healthRequestTimeout = Duration(seconds: 5);
   final kDefaultInteractionTimeout = Duration(seconds: Platform.isIOS ? 5 : 15);
-  final LocalSettings _localSettings;
   final DeviceHealthSource _deviceHealthSource;
   final DeviceHealthPolicy _deviceHealthPolicy;
   // Process-lifetime subscription owned by this singleton.
@@ -31,11 +31,10 @@ class ComputeController {
   bool _canRunCompute = false;
   bool _hasCompletedInitialHealthChecks = false;
   bool _temporaryInteractionOverride = false;
-  bool _debugInteractionOverride = false;
   Future<void>? _initFuture;
 
   bool get interactionOverride =>
-      _temporaryInteractionOverride || _debugInteractionOverride;
+      flagService.continuousML || _temporaryInteractionOverride;
 
   bool get computeBlocked => _computeBlocks.isNotEmpty;
   final Set<String> _computeBlocks = {};
@@ -59,8 +58,7 @@ class ComputeController {
     Bus.instance.fire(DeviceHealthChangedEvent(healthy));
   }
 
-  ComputeController(
-    this._localSettings, {
+  ComputeController({
     DeviceHealthSource? deviceHealthSource,
     DeviceHealthPolicy deviceHealthPolicy = const DeviceHealthPolicy(),
   }) : _deviceHealthSource = deviceHealthSource ?? DeviceHealthClient.instance,
@@ -78,11 +76,6 @@ class ComputeController {
     if (!isProcessBg) {
       // Initialize interaction tracking before any await to avoid first-tap races.
       _startInteractionTimer(kDefaultInteractionTimeout);
-
-      await setMLInteractionOverride(
-        turnOn: _localSettings.runMLDuringInteractionOverride,
-        persist: false,
-      );
     } else {
       // In background there is no user interaction signal, keep this false.
       _isUserInteracting = false;
@@ -148,6 +141,8 @@ class ComputeController {
     return _currentRunState;
   }
 
+  bool get isMLWaiting => _waitingToRunML;
+
   bool _requestML() {
     if (_currentRunState == ComputeRunState.idle) {
       _currentRunState = ComputeRunState.runningML;
@@ -190,6 +185,14 @@ class ComputeController {
     } else if (stream) {
       if (_currentRunState == ComputeRunState.generatingStream) {
         _currentRunState = ComputeRunState.idle;
+        if (_waitingToRunML && flagService.continuousML && shouldRunCompute) {
+          _waitingToRunML = false;
+          _canRunCompute = true;
+          _logger.info(
+            "Firing event: true (resuming waiting ML after stream release)",
+          );
+          Bus.instance.fire(ComputeControlEvent(true));
+        }
       }
     }
   }
@@ -214,18 +217,6 @@ class ComputeController {
   void forceOverrideML({required bool turnOn}) {
     _logger.info("Forcing to turn on ML: $turnOn");
     _temporaryInteractionOverride = turnOn;
-    _fireControlEvent();
-  }
-
-  Future<void> setMLInteractionOverride({
-    required bool turnOn,
-    bool persist = true,
-  }) async {
-    if (persist) {
-      await _localSettings.setRunMLDuringInteractionOverride(turnOn);
-    }
-    _debugInteractionOverride = turnOn;
-    _logger.info("ML debug interaction override set to: $turnOn");
     _fireControlEvent();
   }
 
@@ -260,8 +251,12 @@ class ComputeController {
 
   void _startInteractionTimer(Duration timeout) {
     _userInteractionTimer = Timer(timeout, () {
+      final wasInteracting = _isUserInteracting;
       _isUserInteracting = false;
       _fireControlEvent();
+      if (wasInteracting && !isProcessBg) {
+        Bus.instance.fire(UserIdleEvent());
+      }
     });
   }
 

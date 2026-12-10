@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:io" show File, Platform;
 
+import "package:connectivity_plus/connectivity_plus.dart";
 import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:flutter/foundation.dart" show kDebugMode;
 import "package:flutter/widgets.dart" show AppLifecycleState, WidgetsBinding;
@@ -59,6 +60,9 @@ class MLService {
   bool _clusteringIsHappening = false;
   bool _facesClusteredByLastRun = false;
   bool _mlControllerStatus = false;
+  bool _rerunRequested = false;
+  bool _pendingForcedRun = false;
+  bool _indexingWaitingForWifi = false;
   final Set<MlRunControl> _runControls = {};
   MlRunControl? _activeRunControl;
   Timer? _deniedRunRetryTimer;
@@ -67,6 +71,16 @@ class MLService {
   static const _kPredownloadLocalModelsDelay = Duration(seconds: 10);
   static const _kDeniedRunRetryDelay = Duration(seconds: 15);
   static const _kVectorGraphBuildBatch = 2000;
+  static const _fileEventSourcesWithoutMLWork = {
+    "favoriteAdd",
+    "favoriteRemove",
+    "addTo",
+    "moveTo",
+    "pendingFilesAdd",
+    "hiddenCleanup",
+    "deleteLocal",
+    "download",
+  };
 
   bool get isRunningML =>
       MlProcessLock.instance.activeOperation == MlOperation.fullRun;
@@ -94,6 +108,10 @@ class MLService {
     if (_isInitialized) {
       _schedulePredownloadLocalModels();
       scheduleStartupOwnedRemoteHydration();
+      if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+        _mlControllerStatus = computeController.shouldRunCompute;
+        triggerML();
+      }
       return;
     }
     _logger.info("init called");
@@ -131,27 +149,62 @@ class MLService {
         stopActiveRun(MlStopReason.controller);
       }
     });
+    Bus.instance.on<FilesUpdatedEvent>().listen((event) {
+      if (isProcessBg ||
+          !flagService.continuousML ||
+          !hasGrantedMLConsent ||
+          event.type != EventType.addedOrUpdated ||
+          event.updatedFiles.isEmpty ||
+          _fileEventSourcesWithoutMLWork.contains(event.source)) {
+        return;
+      }
+      _runOrQueueML();
+    });
     // Every setAppMode call site fires this event, so a latched stop fully
     // replaces polled mode checks inside the pipeline.
     Bus.instance.on<AppModeChangedEvent>().listen((_) {
       stopActiveRun(MlStopReason.modeChanged);
+      if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+        _runOrQueueML();
+      }
     });
-    _syncMlControllerStatusForBg();
+    Connectivity().onConnectivityChanged.listen((_) async {
+      if (isProcessBg ||
+          !flagService.continuousML ||
+          !_indexingWaitingForWifi ||
+          !await canUseHighBandwidth()) {
+        return;
+      }
+      _runOrQueueML();
+    });
+    _syncMlControllerStatus();
 
     _isInitialized = true;
     _schedulePredownloadLocalModels();
     scheduleStartupOwnedRemoteHydration();
+    if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+      triggerML();
+    }
     _logger.info('init done');
   }
 
-  void _syncMlControllerStatusForBg() {
-    if (!isProcessBg || !hasGrantedMLConsent) {
+  void _syncMlControllerStatus() {
+    if (!hasGrantedMLConsent) {
+      return;
+    }
+    if (!isProcessBg && !flagService.continuousML) {
       return;
     }
     _mlControllerStatus = computeController.shouldRunCompute;
-    _logger.info(
-      "Background init synced MLController status to $_mlControllerStatus",
-    );
+    _logger.info("Init synced MLController status to $_mlControllerStatus");
+  }
+
+  void _runOrQueueML() {
+    if (isRunningML) {
+      _rerunRequested = true;
+    } else {
+      triggerML();
+    }
   }
 
   Future<void> _maybePredownloadLocalModels() async {
@@ -198,18 +251,9 @@ class MLService {
       return;
     }
     try {
-      await fileDataService.syncFDStatus();
-    } catch (e, s) {
-      _logger.warning(
-        "Skipping startup-owned remote ML hydration because FD status refresh failed",
-        e,
-        s,
-      );
-      return;
-    }
-    try {
       await hydrateRemoteEmbeddingsForOwnedFiles(
         reason: "startup",
+        refreshFileDataStatus: true,
         skipHydrationIfCandidateFileCountAtMost:
             _kStartupOwnedRemoteHydrationMissingFileThreshold,
       );
@@ -220,10 +264,12 @@ class MLService {
         s,
       );
     }
+    _runDeniedRunRetryNow();
   }
 
   Future<void> hydrateRemoteEmbeddingsForOwnedFiles({
     required String reason,
+    bool refreshFileDataStatus = false,
     int? skipHydrationIfCandidateFileCountAtMost,
   }) async {
     if (isProcessBg ||
@@ -247,6 +293,7 @@ class MLService {
         final future = _runOwnedRemoteHydrationSafely(
           reason: reason,
           control: control,
+          refreshFileDataStatus: refreshFileDataStatus,
           skipHydrationIfCandidateFileCountAtMost:
               skipHydrationIfCandidateFileCountAtMost,
         );
@@ -271,12 +318,29 @@ class MLService {
   Future<void> _runOwnedRemoteHydrationSafely({
     required String reason,
     required MlRunControl control,
+    required bool refreshFileDataStatus,
     int? skipHydrationIfCandidateFileCountAtMost,
   }) async {
     assert(MlProcessLock.instance.isBusy, "ml funnel must be held");
     if (control.stopRequested) {
       _logRunStopped(control, "before owned remote hydration started");
       return;
+    }
+    if (refreshFileDataStatus) {
+      try {
+        await fileDataService.syncFDStatus();
+      } catch (e, s) {
+        _logger.warning(
+          "Skipping owned remote ML hydration ($reason) because FD status refresh failed",
+          e,
+          s,
+        );
+        return;
+      }
+      if (control.stopRequested) {
+        _logRunStopped(control, "after FD status refresh");
+        return;
+      }
     }
     try {
       final summary = await hydrateOwnedRemoteMLData(
@@ -347,6 +411,7 @@ class MLService {
     Duration? lockWait,
   }) async {
     final runControl = control ?? MlRunControl();
+    final forced = force || _pendingForcedRun;
     // A latched stop always wins, force included.
     if (runControl.stopRequested) {
       _logger.info(
@@ -357,7 +422,12 @@ class MLService {
     }
     if (isRunningML) {
       _logger.info("runAllML called while already running, skipping");
-      _scheduleDeniedRunRetry();
+      if (forced) _pendingForcedRun = true;
+      if (!isProcessBg && flagService.continuousML && hasGrantedMLConsent) {
+        _rerunRequested = true;
+      } else {
+        _scheduleDeniedRunRetry();
+      }
       return MlRunDisposition.denied;
     }
     if (!hasGrantedMLConsent) {
@@ -366,7 +436,7 @@ class MLService {
     }
     // On iOS the main engine may be woken without being resumed; the resume
     // hook re-triggers ML, so no retry is scheduled here.
-    if (!force &&
+    if (!forced &&
         !isProcessBg &&
         Platform.isIOS &&
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
@@ -376,13 +446,13 @@ class MLService {
     final MLMode mode = isLocalGalleryMode
         ? MLMode.localGallery
         : MLMode.enteGallery;
-    if (force) {
+    if (forced) {
       _mlControllerStatus = true;
     }
-    if (!_canRunMLFunction(function: "AllML") && !force) {
+    if (!_canRunMLFunction(function: "AllML") && !forced) {
       return MlRunDisposition.denied;
     }
-    if (!force && !computeController.requestCompute(ml: true)) {
+    if (!forced && !computeController.requestCompute(ml: true)) {
       return MlRunDisposition.denied;
     }
     var disposition = MlRunDisposition.completed;
@@ -391,9 +461,12 @@ class MLService {
         MlOperation.fullRun,
         runControl,
         () async {
+          _rerunRequested = false;
+          _pendingForcedRun = false;
+          _indexingWaitingForWifi = false;
           disposition = await _runAllMLProtected(
             mode: mode,
-            force: force,
+            force: forced,
             remoteSyncOnly: remoteSyncOnly,
             allowImageIndexing: allowImageIndexing,
             maxFilesToIndex: maxFilesToIndex,
@@ -405,7 +478,10 @@ class MLService {
       if (attempt != MlLockAttempt.ran) {
         _logger.info("runAllML denied the ml process lock (${attempt.name})");
         disposition = MlRunDisposition.denied;
-        _scheduleDeniedRunRetry();
+        if (!runControl.stopRequested) {
+          if (forced) _pendingForcedRun = true;
+          _scheduleDeniedRunRetry();
+        }
       }
     } catch (e, s) {
       _logger.severe("runAllML failed", e, s);
@@ -418,6 +494,14 @@ class MLService {
         afterMlRun: true,
         justClustered: _facesClusteredByLastRun,
       );
+    }
+    if (!isProcessBg &&
+        flagService.continuousML &&
+        _rerunRequested &&
+        disposition != MlRunDisposition.denied &&
+        runControl.stopReason != MlStopReason.corruptModel) {
+      _rerunRequested = false;
+      triggerML();
     }
     return disposition;
   }
@@ -438,6 +522,14 @@ class MLService {
       }
       triggerML();
     });
+  }
+
+  void _runDeniedRunRetryNow() {
+    final retryTimer = _deniedRunRetryTimer;
+    if (retryTimer == null) return;
+    retryTimer.cancel();
+    _deniedRunRetryTimer = null;
+    triggerML();
   }
 
   Future<MlRunDisposition> _runAllMLProtected({
@@ -611,12 +703,22 @@ class MLService {
   }
 
   void triggerML() {
-    if (_mlControllerStatus) {
+    if (_mlControllerStatus || _pendingForcedRun) {
       unawaited(runAllML());
     }
   }
 
   void stopActiveRun(MlStopReason reason) {
+    if (reason == MlStopReason.manual ||
+        reason == MlStopReason.modeChanged ||
+        reason == MlStopReason.logout ||
+        reason == MlStopReason.corruptModel) {
+      _rerunRequested = false;
+      _pendingForcedRun = false;
+      _indexingWaitingForWifi = false;
+      _deniedRunRetryTimer?.cancel();
+      _deniedRunRetryTimer = null;
+    }
     for (final control in _runControls.toList(growable: false)) {
       control.requestStop(reason);
     }
@@ -701,6 +803,7 @@ class MLService {
           _logger.info(
             'stopping indexing because user is not connected to wifi and in online mode',
           );
+          if (!control.stopRequested) _indexingWaitingForWifi = true;
           if (maxFilesToIndex != null) {
             allowImageIndexing = false;
             continue;

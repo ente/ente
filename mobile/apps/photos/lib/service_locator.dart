@@ -259,7 +259,7 @@ BillingService get billingService {
 
 ComputeController? _computeController;
 ComputeController get computeController {
-  _computeController ??= ComputeController(localSettings);
+  _computeController ??= ComputeController();
   return _computeController!;
 }
 
