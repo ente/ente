@@ -2183,9 +2183,9 @@
 @media (min-width: 901px) {
     .landing :global(:is(.pricing .offer .vis)) {
         width: min(100%, 36vw, 480px);
-        translate: clamp(0px, calc(10vw - 110px), 32px) -48px;
+        translate: clamp(0px, calc(25vw - 312px), 48px) -48px;
         rotate: -12deg;
-        scale: 1.1;
+        scale: 1.15;
     }
 }
 .landing :global(:is(.pricing-cover)) {
