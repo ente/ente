@@ -1493,7 +1493,7 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 		embeddingCtrl.CleanupDeletedEmbeddings()
 	})
 
-	schedule(c, "@every 17m", func() {
+	schedule(c, "@every 127s", func() {
 		trashController.DropFileMetadataCron()
 	})
 
