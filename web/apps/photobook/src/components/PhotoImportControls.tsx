@@ -1,6 +1,7 @@
 import { usePhotoImport } from "@/hooks/usePhotoImport";
 import { imageFileAccept } from "@/lib/imageFormats";
 import { TextField } from "@mui/material";
+import { useState } from "react";
 import EntePasswordDialog from "./EntePasswordDialog";
 import OriginalDownloadErrorDialog from "./OriginalDownloadErrorDialog";
 import PhotoChoiceDialog from "./PhotoChoiceDialog";
@@ -26,6 +27,8 @@ export default function PhotoImportControls() {
         importActive,
         processingPhotos,
     } = usePhotoImport();
+    const [skippedPhotosClosing, setSkippedPhotosClosing] = useState(false);
+    const closeSkippedPhotos = () => setSkippedPhotosClosing(true);
     return (
         <>
             <OriginalDownloadErrorDialog />
@@ -43,13 +46,20 @@ export default function PhotoImportControls() {
             />
             <PhotoChoiceDialog
                 open={
-                    skippedPhotoCount > 0 && !importActive && !processingPhotos
+                    skippedPhotoCount > 0 &&
+                    !importActive &&
+                    !processingPhotos &&
+                    !skippedPhotosClosing
                 }
                 icon="warning"
                 title={`${skippedPhotoCount} photo${skippedPhotoCount === 1 ? "" : "s"} skipped`}
                 description="Photos in unsupported formats were skipped and weren't added to your book."
-                primary={{ label: "Got it", onClick: clearSkippedPhotos }}
-                onClose={clearSkippedPhotos}
+                primary={{ label: "Got it", onClick: closeSkippedPhotos }}
+                onClose={closeSkippedPhotos}
+                onExited={() => {
+                    clearSkippedPhotos();
+                    setSkippedPhotosClosing(false);
+                }}
             />
             <PhotoChoiceDialog
                 open={enteStage === "url"}

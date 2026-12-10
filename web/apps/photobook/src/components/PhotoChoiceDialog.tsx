@@ -26,6 +26,7 @@ export default function PhotoChoiceDialog({
     primary,
     secondary,
     onClose,
+    onExited,
     children,
     icon = "photos",
 }: {
@@ -35,6 +36,7 @@ export default function PhotoChoiceDialog({
     primary: { label: string; onClick: () => void; disabled?: boolean };
     secondary?: { label: string; onClick: () => void };
     onClose?: () => void;
+    onExited?: () => void;
     children?: ReactNode;
     icon?: "photos" | "warning" | "lock" | "book";
 }) {
@@ -55,6 +57,7 @@ export default function PhotoChoiceDialog({
             slotProps={{
                 paper: { sx: dialogPaperSx },
                 backdrop: { sx: { bgcolor: "rgba(0,0,0,0.5)" } },
+                transition: { onExited },
             }}
         >
             <Box
