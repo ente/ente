@@ -148,10 +148,16 @@ export const sendOTT = async (
 };
 
 export const emailCodeResendSeconds = (email: string) => {
-    const deadline = Number(sessionStorage.getItem(resendDeadlineKey(email)));
-    return Number.isFinite(deadline)
-        ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
-        : 0;
+    try {
+        const deadline = Number(
+            sessionStorage.getItem(resendDeadlineKey(email)),
+        );
+        return Number.isFinite(deadline)
+            ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+            : 0;
+    } catch {
+        return 0;
+    }
 };
 
 const resendDeadlineKey = (email: string) =>
