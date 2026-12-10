@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import "package:connectivity_plus/connectivity_plus.dart";
 import "package:dio/dio.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
@@ -14,11 +13,13 @@ import "package:photos/core/errors.dart";
 import 'package:photos/core/event_bus.dart';
 import 'package:photos/events/backup_updated_event.dart';
 import 'package:photos/events/christmas_banner_event.dart';
+import "package:photos/events/collection_updated_event.dart";
 import "package:photos/events/file_uploaded_event.dart";
 import "package:photos/events/files_updated_event.dart";
 import 'package:photos/events/notification_event.dart';
 import 'package:photos/events/sync_status_update_event.dart';
 import 'package:photos/events/tab_changed_event.dart';
+import 'package:photos/models/backup/backup_item.dart';
 import 'package:photos/models/backup/backup_item_status.dart';
 import 'package:photos/models/home_tab.dart';
 import "package:photos/models/metadata/common_keys.dart";
@@ -49,6 +50,14 @@ class StatusBarWidget extends StatefulWidget {
 }
 
 class _StatusBarWidgetState extends State<StatusBarWidget> {
+  static ({
+    WeakReference<BackupItem> retry,
+    SyncStatusUpdate source,
+    SyncStatusUpdate event,
+    double progress,
+  })?
+  _pausedHeader;
+
   late StreamSubscription<SyncStatusUpdate> _subscription;
   late StreamSubscription<NotificationEvent> _notificationSubscription;
   late StreamSubscription<ChristmasBannerEvent> _christmasBannerSubscription;
@@ -75,7 +84,15 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
   void initState() {
     super.initState();
     final last = SyncService.instance.getLastSyncStatusEvent();
-    if (last != null &&
+    final paused = _pausedHeader;
+    if (paused != null &&
+        (last == null || identical(last, paused.source)) &&
+        FileUploader.instance.allBackups.values.any(
+          (item) => identical(item, paused.retry.target),
+        )) {
+      _progress = paused.progress;
+      _updateStatus(paused.event);
+    } else if (last != null &&
         last.status != SyncStatus.completedBackup &&
         last.status != SyncStatus.completedFirstGalleryImport) {
       _updateStatus(last);
@@ -86,31 +103,38 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
           _event?.status != SyncStatus.inProgress) {
         return;
       }
+      final current = _preview;
       if (_canShowPreview(event)) {
         setState(() => _preview = event);
-      } else if (_preview != null) {
+      } else if (current != null &&
+          current.file.uploadedFileID == event.file.uploadedFileID &&
+          current.file.collectionID == event.file.collectionID) {
         setState(_clearPreview);
       }
     });
     _filesSubscription = Bus.instance.on<FilesUpdatedEvent>().listen((event) {
       final preview = _preview;
       if (preview == null) return;
-      final removed =
-          event.type == EventType.hide ||
-          event.type == EventType.archived ||
-          event.type == EventType.deletedFromEverywhere ||
-          event.type == EventType.deletedFromRemote ||
-          event.type == EventType.deletedFromDevice;
+      final removed = switch (event.type) {
+        EventType.hide ||
+        EventType.archived ||
+        EventType.deletedFromEverywhere => true,
+        EventType.deletedFromRemote =>
+          event.source == "deleteFromRemoteOnly" ||
+              event.source == "mlStaleFileCleanup" ||
+              (event is CollectionUpdatedEvent &&
+                  event.collectionID == preview.file.collectionID),
+        _ => false,
+      };
       if (!_canShowPreview(preview) ||
           event.updatedFiles.any(
             (file) =>
                 file.uploadedFileID == preview.file.uploadedFileID &&
-                (removed ||
-                    file.collectionID != preview.file.collectionID ||
-                    file.magicMetadata.visibility != visibleVisibility),
+                (removed || file.magicMetadata.visibility != visibleVisibility),
           )) {
         setState(_clearPreview);
       } else if (removed ||
+          event.type == EventType.deletedFromRemote ||
           event.updatedFiles.any(
             (file) => file.magicMetadata.visibility != visibleVisibility,
           )) {
@@ -153,62 +177,68 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
         );
   }
 
-  bool get _hasInterruptedUpload =>
-      (_progress ?? 1) < 1 &&
-      _event?.status != SyncStatus.completedBackup &&
-      FileUploader.instance.allBackups.values.any(
-        (item) => switch (item.error) {
-          WiFiUnavailableError() ||
-          SocketException() ||
-          DioException(error: SocketException()) ||
-          DioException(
-            type: DioExceptionType.connectionError ||
-                DioExceptionType.connectionTimeout ||
-                DioExceptionType.sendTimeout ||
-                DioExceptionType.receiveTimeout,
-          ) => true,
-          _ => false,
-        },
-      );
+  BackupItem? get _interruptedUpload {
+    if ((_progress ?? 1) >= 1 || _event?.status == SyncStatus.completedBackup) {
+      return null;
+    }
+    return FileUploader.instance.allBackups.values
+        .where(
+          (item) => switch (item.error) {
+            WiFiUnavailableError() ||
+            SocketException() ||
+            DioException(error: SocketException()) ||
+            DioException(
+              type: DioExceptionType.connectionError ||
+                  DioExceptionType.connectionTimeout ||
+                  DioExceptionType.sendTimeout ||
+                  DioExceptionType.receiveTimeout ||
+                  DioExceptionType.unknown,
+            ) => true,
+            _ => false,
+          },
+        )
+        .firstOrNull;
+  }
 
   Future<void> _onStatus(SyncStatusUpdate event) async {
     _latestStatus = event;
-    final emptyCompletion =
+    var status = event;
+    final retryStopped =
         event.status == SyncStatus.completedBackup &&
         event.completed == null &&
-        !event.wasStopped;
-    if ((emptyCompletion || event.status == SyncStatus.paused) &&
-        _hasInterruptedUpload) {
-      final waitingForWifi =
-          (!emptyCompletion ||
-              _event?.status != SyncStatus.paused ||
-              _uploadStartSubscription != null) &&
-          !await canUseHighBandwidth().onError((_, _) => true);
-      final offline =
-          emptyCompletion &&
-          !waitingForWifi &&
-          await Connectivity()
-              .checkConnectivity()
-              .then(
-                (connections) => connections.contains(ConnectivityResult.none),
-              )
-              .onError((_, _) => false);
+        !event.wasStopped &&
+        (_event?.status != SyncStatus.paused ||
+            _uploadStartSubscription != null ||
+            FileUploader.instance.hasPendingUploads);
+    final retry = retryStopped || event.status == SyncStatus.paused
+        ? _interruptedUpload
+        : null;
+    if (retry != null) {
+      final waitingForWifi = !await canUseHighBandwidth().onError(
+        (_, _) => true,
+      );
       if (!mounted || !identical(_latestStatus, event)) return;
-      if (waitingForWifi || offline) {
-        setState(
-          () => _updateStatus(
-            SyncStatusUpdate(
-              SyncStatus.paused,
-              reason: offline
-                  ? context.strings.noInternetConnection
-                  : context.strings.waitingForWifi,
-            ),
-          ),
+      if (waitingForWifi || retryStopped) {
+        status = SyncStatusUpdate(
+          SyncStatus.paused,
+          reason: waitingForWifi
+              ? context.strings.waitingForWifi
+              : context.strings.noInternetConnection,
         );
-        return;
       }
     }
-    setState(() => _updateStatus(event));
+    setState(() => _updateStatus(status));
+    final pausedRetry = _event?.status == SyncStatus.paused
+        ? retry ?? _interruptedUpload
+        : null;
+    _pausedHeader = pausedRetry == null
+        ? null
+        : (
+            retry: WeakReference(pausedRetry),
+            source: event,
+            event: _event!,
+            progress: _progress!,
+          );
   }
 
   void _updateStatus(SyncStatusUpdate event) {
@@ -223,7 +253,7 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
       case SyncStatus.preparingForUpload:
         final resuming =
             (_event?.status == SyncStatus.paused && _progress != null) ||
-            _hasInterruptedUpload;
+            _interruptedUpload != null;
         if (resuming) {
           _progressAtResume = _progress ?? 0;
         } else {

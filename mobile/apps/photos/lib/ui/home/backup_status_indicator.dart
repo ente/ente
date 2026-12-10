@@ -83,7 +83,11 @@ class BackupStatusIndicator extends StatelessWidget {
         ),
       );
     }
-    final locale = Localizations.localeOf(context).toString();
+    final locale = Intl.verifiedLocale(
+      Localizations.localeOf(context).toString(),
+      NumberFormat.localeExists,
+      onFailure: (_) => "en",
+    );
     final indeterminate =
         !reducedMotion &&
         (progress ?? 0) == 0 &&

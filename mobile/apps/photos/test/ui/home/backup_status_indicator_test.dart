@@ -14,8 +14,10 @@ import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/events/backup_updated_event.dart";
+import "package:photos/events/collection_updated_event.dart";
 import "package:photos/events/file_uploaded_event.dart";
 import "package:photos/events/files_updated_event.dart";
+import "package:photos/events/local_photos_updated_event.dart";
 import "package:photos/events/sync_status_update_event.dart";
 import "package:photos/models/backup/backup_item.dart";
 import "package:photos/models/backup/backup_item_status.dart";
@@ -43,7 +45,11 @@ void main() {
     await Configuration.instance.setUserID(1);
   });
 
-  Future<void> showHeader(WidgetTester tester, {bool largeText = false}) async {
+  Future<void> showHeader(
+    WidgetTester tester, {
+    bool largeText = false,
+    Locale? locale,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: largeText ? darkThemeData : lightThemeData,
@@ -54,7 +60,11 @@ void main() {
             disableAnimations: largeText,
             textScaler: TextScaler.linear(largeText ? 3 : 1),
           ),
-          child: child!,
+          child: Localizations.override(
+            context: context,
+            locale: locale,
+            child: child,
+          ),
         ),
         home: const Scaffold(
           body: SizedBox(width: 320, child: StatusBarWidget()),
@@ -113,7 +123,8 @@ void main() {
     tester,
   ) async {
     final uploader = FileUploader.instance;
-    FileUploader.instance = _InterruptedUpload();
+    final interrupted = _InterruptedUpload();
+    FileUploader.instance = interrupted;
     addTearDown(() => FileUploader.instance = uploader);
     const channel = MethodChannel("dev.fluttercommunity.plus/connectivity");
     final messenger =
@@ -141,6 +152,12 @@ void main() {
       SyncStatusUpdate(SyncStatus.inProgress, completed: 1, total: 2),
     );
     await send(tester, SyncStatusUpdate(SyncStatus.completedBackup));
+    expect(
+      tester.getSemantics(find.bySemanticsLabel("No internet connection")),
+      isSemantics(value: "50%"),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await showHeader(tester);
     expect(
       tester.getSemantics(find.bySemanticsLabel("No internet connection")),
       isSemantics(value: "50%"),
@@ -188,25 +205,51 @@ void main() {
       SyncStatus.completedBackup,
     );
     await tester.pump(const Duration(seconds: 3));
+    reconnecting = false;
+    for (final connection in ["wifi", "none", "mobile"]) {
+      network = connection;
+      interrupted.hasPendingUploads = true;
+      await send(
+        tester,
+        SyncStatusUpdate(SyncStatus.inProgress, completed: 1, total: 2),
+      );
+      await send(tester, SyncStatusUpdate(SyncStatus.completedBackup));
+      final reason = connection == "mobile"
+          ? "Waiting for WiFi..."
+          : "No internet connection";
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(reason)),
+        isSemantics(value: "50%"),
+      );
+      await send(tester, SyncStatusUpdate(SyncStatus.completedBackup));
+      expect(progress(), 0.5);
+      interrupted.hasPendingUploads = false;
+      await send(tester, SyncStatusUpdate(SyncStatus.applyingRemoteDiff));
+      await send(tester, SyncStatusUpdate(SyncStatus.completedBackup));
+      await send(
+        tester,
+        SyncStatusUpdate(SyncStatus.preparingForUpload, total: 4),
+      );
+      await send(
+        tester,
+        SyncStatusUpdate(SyncStatus.inProgress, completed: 1, total: 4),
+      );
+      expect(progress(), 0.25);
+    }
+  });
+
+  testWidgets("progress is announced for a locale without number symbols", (
+    tester,
+  ) async {
+    await showHeader(tester, locale: const Locale("ckb"));
     await send(
       tester,
       SyncStatusUpdate(SyncStatus.inProgress, completed: 1, total: 2),
     );
-    await send(
-      tester,
-      SyncStatusUpdate(SyncStatus.paused, reason: "Waiting for WiFi..."),
+    expect(
+      tester.getSemantics(find.byType(BackupStatusIndicator)),
+      isSemantics(value: "50%"),
     );
-    await send(tester, SyncStatusUpdate(SyncStatus.applyingRemoteDiff));
-    await send(tester, SyncStatusUpdate(SyncStatus.completedBackup));
-    await send(
-      tester,
-      SyncStatusUpdate(SyncStatus.preparingForUpload, total: 4),
-    );
-    await send(
-      tester,
-      SyncStatusUpdate(SyncStatus.inProgress, completed: 1, total: 4),
-    );
-    expect(progress(), 0.25);
   });
 
   testWidgets("large backup captions fit inside the tappable header", (
@@ -280,6 +323,39 @@ void main() {
         FileUploadedEvent(file..collectionID = 1, thumbnail: bytes),
       );
       expect(image, findsOneWidget);
+      const remoteDelete = EventType.deletedFromRemote;
+      final other = EnteFile()
+        ..uploadedFileID = file.uploadedFileID
+        ..collectionID = 2;
+      for (final event in [
+        FileUploadedEvent(other, thumbnail: bytes),
+        FilesUpdatedEvent([file], type: EventType.deletedFromDevice),
+        CollectionUpdatedEvent(2, [other], "addTo"),
+        CollectionUpdatedEvent(2, [file], "removeFrom", type: remoteDelete),
+        LocalPhotosUpdatedEvent(
+          [file],
+          source: "removeFrom",
+          type: remoteDelete,
+        ),
+      ]) {
+        await send(tester, event);
+        expect(image, findsOneWidget);
+      }
+      for (final event in [
+        FileUploadedEvent(file),
+        CollectionUpdatedEvent(1, [other], "moveFrom", type: remoteDelete),
+        CollectionUpdatedEvent(
+          2,
+          [other],
+          "deleteFromRemoteOnly",
+          type: remoteDelete,
+        ),
+      ]) {
+        await send(tester, event);
+        expect(image, findsNothing);
+        await send(tester, FileUploadedEvent(file, thumbnail: bytes));
+        expect(image, findsOneWidget);
+      }
       await send(tester, FilesUpdatedEvent([file], type: EventType.hide));
       expect(image, findsNothing);
       await send(
@@ -294,6 +370,9 @@ void main() {
 
 class _InterruptedUpload extends Fake implements FileUploader {
   @override
+  bool hasPendingUploads = false;
+
+  @override
   bool get isUploading => false;
 
   @override
@@ -304,7 +383,7 @@ class _InterruptedUpload extends Fake implements FileUploader {
       collectionID: 1,
       error: DioException(
         requestOptions: RequestOptions(),
-        error: const SocketException("Connection aborted"),
+        error: const HandshakeException("Connection terminated"),
       ),
     ),
   };
