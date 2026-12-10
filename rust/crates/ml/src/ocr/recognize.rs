@@ -6,7 +6,7 @@ use super::tensor::{BgrNormalization, prepare_crops, write_bgr_planes};
 use crate::cv;
 use crate::cv::image::ImageU8;
 use crate::error::{MlError, MlResult};
-use crate::onnx::SessionRunError;
+use crate::inference::SessionRunError;
 
 use super::session::{OcrModel, OcrSession};
 const REC_VOCABULARY_SIZE: usize = 18385;
@@ -462,7 +462,7 @@ fn choose_packed_width(pending: &[usize], lines: &[super::context::Line]) -> usi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::onnx::FloatTensorData;
+    use crate::inference::FloatTensorData;
     #[derive(Debug)]
     struct SequenceOutput<'a, T> {
         steps: usize,

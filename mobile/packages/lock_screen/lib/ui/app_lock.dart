@@ -236,8 +236,6 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     }
   }
 
-  // System prompts can background the app, so pauses during an in-app
-  // authentication are timed and enforced once it ends.
   bool suspendForAuthentication() {
     if (_authenticating || _phase != _LockPhase.unlocked) return false;
     setState(() {
@@ -387,7 +385,6 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
 
   Future<void> didLogOut(ModalRoute<void> lockRoute) async {
     final navigator = lockRoute.navigator!;
-    // Dispose the account navigator before mounting the signed-out app.
     while (!lockRoute.isFirst) {
       navigator.removeRouteBelow(lockRoute);
     }

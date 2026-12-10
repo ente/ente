@@ -1,0 +1,1 @@
+- Fixed an app launch failure on iOS 27 when built with iOS 27 SDK.

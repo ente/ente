@@ -127,6 +127,10 @@ class SocialNotificationCoordinator {
     if (userID == null) {
       return;
     }
+    if (Platform.isIOS &&
+        !await NotificationService.instance.hasGrantedPermissions()) {
+      return;
+    }
 
     final cutoffTime = _getCutoffTime(prefs);
 

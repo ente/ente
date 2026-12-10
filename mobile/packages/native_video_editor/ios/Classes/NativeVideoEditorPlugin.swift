@@ -63,6 +63,8 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
             processVideo(call, result: result)
         case "exportSlideshow":
             exportSlideshow(call, result: result)
+        case "renderSlideshowPhotoEnd":
+            renderSlideshowPhotoEnd(call, result: result)
         case "cancelProcessing":
             cancelProcessing(result: result)
         case "openFrameStream":
@@ -317,6 +319,52 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
         exportTask = task
     }
 
+    private func renderSlideshowPhotoEnd(
+        _ call: FlutterMethodCall,
+        result: @escaping FlutterResult
+    ) {
+        guard exportTask == nil else {
+            result(flutterError("CONCURRENT_EXPORT", message: "A video export is already active"))
+            return
+        }
+        guard let args = call.arguments as? [String: Any],
+            let photoValue = args["photo"] as? [String: Any],
+            let outputPath = args["outputPath"] as? String, !outputPath.isEmpty,
+            let width = int(args["width"]),
+            let height = int(args["height"]),
+            let frameRate = int(args["frameRate"])
+        else {
+            result(flutterError("INVALID_ARGS", message: "Invalid slideshow photo ending arguments"))
+            return
+        }
+        let photo: SlideshowItem
+        do {
+            photo = try makeSlideshowItem(photoValue)
+        } catch {
+            result(flutterError(error, defaultCode: "INVALID_ARGS"))
+            return
+        }
+        exportTask = Task { [weak self] in
+            guard let self else { return }
+            let value: Any?
+            do {
+                try await slideshowExporter.renderPhotoEnd(
+                    photo,
+                    outputURL: URL(fileURLWithPath: outputPath),
+                    width: width,
+                    height: height,
+                    frameRate: frameRate
+                )
+                value = nil
+            } catch is CancellationError {
+                value = flutterError("PROCESS_CANCELLED", message: "Export cancelled")
+            } catch {
+                value = flutterError(error, defaultCode: "PROCESS_ERROR")
+            }
+            finishExport(result: result, value: value)
+        }
+    }
+
     private func cancelProcessing(result: @escaping FlutterResult) {
         guard let exportTask else {
             result(nil)
@@ -408,7 +456,7 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
         }
     }
 
-    private func finishExport(result: @escaping FlutterResult, value: Any) {
+    private func finishExport(result: @escaping FlutterResult, value: Any?) {
         guard exportTask != nil else { return }
         exportTask = nil
         let cancellationResult = exportCancellationResult
@@ -501,45 +549,7 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
         else {
             throw VideoEditorError.invalidRequest("Invalid slideshow arguments")
         }
-        let items = try itemValues.map { value -> SlideshowItem in
-            guard let path = value["path"] as? String, !path.isEmpty,
-                let type = value["type"] as? String
-            else {
-                throw VideoEditorError.invalidRequest("Invalid slideshow item")
-            }
-            let url = URL(fileURLWithPath: path)
-            switch type {
-            case "photo":
-                guard let durationMs = int64(value["durationMs"]),
-                    let startScale = double(value["startScale"]),
-                    let endScale = double(value["endScale"]),
-                    let startX = double(value["startX"]),
-                    let startY = double(value["startY"]),
-                    let endX = double(value["endX"]),
-                    let endY = double(value["endY"])
-                else {
-                    throw VideoEditorError.invalidRequest("Invalid slideshow photo")
-                }
-                return .photo(
-                    url: url,
-                    durationMs: durationMs,
-                    motion: try SlideshowMotion(
-                        startScale: startScale,
-                        endScale: endScale,
-                        startOffset: CGPoint(x: startX, y: startY),
-                        endOffset: CGPoint(x: endX, y: endY)
-                    )
-                )
-            case "video":
-                return .video(
-                    url: url,
-                    isMuted: (value["isMuted"] as? Bool) ?? false,
-                    maxDurationMs: int64(value["maxDurationMs"])
-                )
-            default:
-                throw VideoEditorError.invalidRequest("Invalid slideshow item type")
-            }
-        }
+        let items = try itemValues.map(makeSlideshowItem)
         var music: SlideshowMusic?
         if let musicValue = args["music"] as? [String: Any] {
             guard let path = musicValue["path"] as? String, !path.isEmpty,
@@ -575,6 +585,15 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
         } else {
             opening = nil
         }
+        let endingURL: URL?
+        if let endingPath = args["endingPath"], !(endingPath is NSNull) {
+            guard let path = endingPath as? String, !path.isEmpty else {
+                throw VideoEditorError.invalidRequest("Invalid slideshow ending")
+            }
+            endingURL = URL(fileURLWithPath: path)
+        } else {
+            endingURL = nil
+        }
         return try SlideshowExportRequest(
             outputURL: URL(fileURLWithPath: outputPath),
             width: width,
@@ -584,8 +603,49 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
             videoBitrate: videoBitrate,
             items: items,
             music: music,
-            opening: opening
+            opening: opening,
+            endingURL: endingURL
         )
+    }
+
+    private func makeSlideshowItem(_ value: [String: Any]) throws -> SlideshowItem {
+        guard let path = value["path"] as? String, !path.isEmpty,
+            let type = value["type"] as? String
+        else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow item")
+        }
+        let url = URL(fileURLWithPath: path)
+        switch type {
+        case "photo":
+            guard let durationMs = int64(value["durationMs"]),
+                let startScale = double(value["startScale"]),
+                let endScale = double(value["endScale"]),
+                let startX = double(value["startX"]),
+                let startY = double(value["startY"]),
+                let endX = double(value["endX"]),
+                let endY = double(value["endY"])
+            else {
+                throw VideoEditorError.invalidRequest("Invalid slideshow photo")
+            }
+            return .photo(
+                url: url,
+                durationMs: durationMs,
+                motion: try SlideshowMotion(
+                    startScale: startScale,
+                    endScale: endScale,
+                    startOffset: CGPoint(x: startX, y: startY),
+                    endOffset: CGPoint(x: endX, y: endY)
+                )
+            )
+        case "video":
+            return .video(
+                url: url,
+                isMuted: (value["isMuted"] as? Bool) ?? false,
+                maxDurationMs: int64(value["maxDurationMs"])
+            )
+        default:
+            throw VideoEditorError.invalidRequest("Invalid slideshow item type")
+        }
     }
 
     private func int(_ value: Any?) -> Int? {

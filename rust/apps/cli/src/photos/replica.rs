@@ -62,6 +62,10 @@ impl<R: Serialize> Record<R> {
                 [
                     "encryptedKey",
                     "keyDecryptionNonce",
+                    "kekEncryptedKey",
+                    "kekKeyDecryptionNonce",
+                    "pqEncryptedKey",
+                    "pqWrappedEncryptedKey",
                     "name",
                     "encryptedName",
                     "nameDecryptionNonce",
@@ -155,7 +159,10 @@ impl RecordError for ente_collections::Error {
     fn is_record_failure(&self) -> bool {
         use ente_collections::Error::*;
         match self {
-            Decode(_) | MissingKeyDecryptionNonce | InvalidCollection { .. } => true,
+            Decode(_)
+            | MissingEncryptedKey
+            | MissingKeyDecryptionNonce
+            | InvalidCollection { .. } => true,
             Crypto(error) => decryption_failure(error),
             _ => false,
         }
@@ -200,6 +207,7 @@ pub struct AlbumEntry {
 
 pub struct Entry {
     pub id: i64,
+    pub owner_id: i64,
     pub name: Option<String>,
     pub file: Result<File>,
     pub album_ids: Vec<i64>,
@@ -495,6 +503,7 @@ impl<'a> Replica<'a> {
                 let record: FileRecord = read_json(row, 0)?;
                 Ok(Entry {
                     id: record.remote.id,
+                    owner_id: record.remote.owner_id,
                     name: row.get(2)?,
                     file: record.file(self.user_id),
                     album_ids: read_json(row, 1)?,

@@ -33,10 +33,11 @@ Search looks through:
 
 - **Item titles**: The name you gave each item
 - **Collection names**: Names of your collections
+- Note text, usernames, locations, and contact details
 
 > [!NOTE]
 >
-> Search currently matches item titles and names, not the full content within items. Use descriptive titles to make items easier to find.
+> Search skips password fields and the contents of uploaded files.
 
 ## Search tips
 

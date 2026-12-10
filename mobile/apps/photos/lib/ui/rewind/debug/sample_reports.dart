@@ -19,11 +19,11 @@ Int64List _ids(int first, int count) => Int64List.fromList([
   for (var index = 0; index < count; index++) first + index,
 ]);
 
-rust.RewindCity _city(String name, int photoCount, int firstFileId) =>
+rust.RewindCity _city(String name, int fileCount, int firstFileId) =>
     rust.RewindCity(
       name: name,
       country: "",
-      photoCount: photoCount,
+      fileCount: fileCount,
       fileIds: _ids(firstFileId, 9),
     );
 
@@ -33,7 +33,7 @@ rust.TourStop _stop(String city, String country, int month, int day, int n) =>
       countryCode: country,
       month: month,
       day: day,
-      photoCount: n,
+      fileCount: n,
     );
 
 const _continents = [
@@ -59,7 +59,7 @@ rust.GlobePlace _place(
   countryCode: country,
   latitudeMicrodegrees: (latitude * 1e6).round(),
   longitudeMicrodegrees: (longitude * 1e6).round(),
-  photoCount: photos,
+  fileCount: photos,
   fileIds: _ids(firstFileId, 3),
 );
 
@@ -133,48 +133,48 @@ final _busyYear = rust.RewindReport(
       rust.RewindCity(
         name: "Goa",
         country: "India",
-        photoCount: 212,
+        fileCount: 212,
         fileIds: _ids(100200, 9),
       ),
       rust.RewindCity(
         name: "Oslo",
         country: "Norway",
-        photoCount: 118,
+        fileCount: 118,
         fileIds: _ids(100210, 9),
       ),
       rust.RewindCity(
         name: "Mumbai",
         country: "India",
-        photoCount: 96,
+        fileCount: 96,
         fileIds: _ids(100220, 9),
       ),
       rust.RewindCity(
         name: "Tromsø",
         country: "Norway",
-        photoCount: 64,
+        fileCount: 64,
         fileIds: _ids(100230, 9),
       ),
       rust.RewindCity(
         name: "Kochi",
         country: "India",
-        photoCount: 54,
+        fileCount: 54,
         fileIds: _ids(100240, 9),
       ),
       rust.RewindCity(
         name: "Delhi",
         country: "India",
-        photoCount: 47,
+        fileCount: 47,
         fileIds: _ids(100250, 9),
       ),
     ],
     distanceKm: 9120,
   ),
-  spots: rust.Spots(spotCount: 3, photoCount: 1555, fileIds: _ids(100300, 18)),
+  spots: rust.Spots(spotCount: 3, fileCount: 1555, fileIds: _ids(100300, 18)),
   peopleRace: rust.PeopleRace(
     people: [
       rust.RacePerson(
         personId: "person_maya",
-        photoCount: 1204,
+        fileCount: 1204,
         monthlyCounts: Uint32List.fromList([
           40,
           90,
@@ -194,7 +194,7 @@ final _busyYear = rust.RewindReport(
       ),
       rust.RacePerson(
         personId: "person_leo",
-        photoCount: 806,
+        fileCount: 806,
         monthlyCounts: Uint32List.fromList([
           70,
           140,
@@ -214,7 +214,7 @@ final _busyYear = rust.RewindReport(
       ),
       rust.RacePerson(
         personId: "person_sam",
-        photoCount: 512,
+        fileCount: 512,
         monthlyCounts: Uint32List.fromList([
           50,
           110,
@@ -237,7 +237,7 @@ final _busyYear = rust.RewindReport(
   busiestDay: rust.BusiestDay(
     month: 8,
     day: 14,
-    photoCount: 342,
+    fileCount: 342,
     fileIds: _ids(100500, 16),
   ),
   newFaces: rust.NewFaces(
@@ -275,7 +275,7 @@ final _busyYear = rust.RewindReport(
       ),
     ],
   ),
-  favourites: rust.Favourites(photoCount: 128, fileIds: _ids(100700, 12)),
+  favourites: rust.Favourites(fileCount: 128, fileIds: _ids(100700, 12)),
   weeklyHabit: rust.WeeklyHabit(
     weekday: 7,
     hour: 18,
@@ -342,10 +342,10 @@ final _sparseYear = rust.RewindReport(
   busiestDay: rust.BusiestDay(
     month: 3,
     day: 2,
-    photoCount: 24,
+    fileCount: 24,
     fileIds: _ids(200100, 6),
   ),
-  favourites: rust.Favourites(photoCount: 4, fileIds: _ids(200200, 4)),
+  favourites: rust.Favourites(fileCount: 4, fileIds: _ids(200200, 4)),
   weeklyHabit: rust.WeeklyHabit(
     weekday: 6,
     hour: 11,
@@ -374,7 +374,7 @@ final _topTenYear = rust.RewindReport(
     ],
     distanceKm: 8212,
   ),
-  spots: rust.Spots(spotCount: 3, photoCount: 412, fileIds: _ids(300300, 6)),
+  spots: rust.Spots(spotCount: 3, fileCount: 412, fileIds: _ids(300300, 6)),
   badge: const rust.Badge(id: rust.RewindBadge.weekendStar, value: 64),
   scrapbook: rust.Scrapbook(fileIds: _ids(300900, 12)),
   finale: rust.Finale(fileIds: _ids(300950, 2)),
@@ -405,6 +405,6 @@ final _threePlacesYear = rust.RewindReport(
     ],
     distanceKm: 0,
   ),
-  spots: rust.Spots(spotCount: 3, photoCount: 96, fileIds: _ids(400300, 4)),
+  spots: rust.Spots(spotCount: 3, fileCount: 96, fileIds: _ids(400300, 4)),
   badge: const rust.Badge(id: rust.RewindBadge.mixedBag),
 );

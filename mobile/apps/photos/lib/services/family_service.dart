@@ -1,10 +1,10 @@
-import 'package:dio/dio.dart';
 import 'package:logging/logging.dart';
 import 'package:photos/core/event_bus.dart';
 import 'package:photos/events/user_details_changed_event.dart';
 import 'package:photos/models/user_details.dart';
-import 'package:photos/service_locator.dart';
 import 'package:photos/services/account/user_service.dart';
+import 'package:photos/services/authenticated_session.dart';
+import 'package:photos/src/rust/third_party/ente_frb_lib/family.dart' as family;
 
 class FamilyInviteFailure {
   const FamilyInviteFailure({required this.email, required this.error});
@@ -41,13 +41,13 @@ class FamilyService {
     required List<String> emails,
   }) async {
     if (userDetails.familyData == null) {
-      await usersGateway.createFamily();
+      await family.create(session: authenticatedSession());
     }
 
     final failures = <FamilyInviteFailure>[];
     for (final email in emails) {
       try {
-        await usersGateway.inviteFamilyMember(email: email);
+        await family.invite(session: authenticatedSession(), email: email);
       } catch (error, stackTrace) {
         _logger.warning("Failed to invite $email", error, stackTrace);
         failures.add(FamilyInviteFailure(email: email, error: error));
@@ -58,30 +58,31 @@ class FamilyService {
   }
 
   Future<void> resendInvite(FamilyMember member) async {
-    await usersGateway.inviteFamilyMember(email: member.email);
+    await family.invite(session: authenticatedSession(), email: member.email);
   }
 
   Future<void> revokeInvite(FamilyMember member) async {
-    await usersGateway.revokeFamilyInvite(member.id);
+    await family.revokeInvite(session: authenticatedSession(), id: member.id);
   }
 
   Future<void> removeMember(FamilyMember member) async {
-    await usersGateway.removeFamilyMember(member.id);
+    await family.removeMember(session: authenticatedSession(), id: member.id);
   }
 
   Future<UserDetails> updateMemberStorageLimit({
     required FamilyMember member,
     int? storageLimit,
   }) async {
-    await usersGateway.updateFamilyMemberStorage(
+    await family.setStorageLimit(
+      session: authenticatedSession(),
       id: member.id,
-      storageLimit: storageLimit,
+      limit: storageLimit,
     );
     return refreshUserDetails();
   }
 
   Future<UserDetails> leaveFamily() async {
-    await UserService.instance.leaveFamilyPlan();
+    await family.leave(session: authenticatedSession());
     return refreshUserDetails();
   }
 
@@ -101,9 +102,5 @@ class FamilyService {
         await removeMember(member);
       }
     }
-  }
-
-  static bool isNotFoundError(Object error) {
-    return error is DioException && error.response?.statusCode == 404;
   }
 }

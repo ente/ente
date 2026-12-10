@@ -3,11 +3,8 @@ import "dart:async";
 import "package:logging/logging.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/gateways/files/file_data_gateway.dart";
-import "package:photos/models/file/file.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/filedata/model/file_data.dart";
-import "package:photos/utils/file_key.dart";
-import "package:photos/utils/gzip.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 class FileDataService {
@@ -26,26 +23,6 @@ class FileDataService {
   void appendPreview(int id, String objectId, int objectSize) {
     if (previewIds.containsKey(id)) return;
     previewIds[id] = PreviewInfo(objectId: objectId, objectSize: objectSize);
-  }
-
-  Future<void> putFileData(EnteFile file, FileDataEntity data) async {
-    data.validate();
-    final ChaChaEncryptionResult encryptionResult = await gzipAndEncryptJson(
-      data.remoteRawData,
-      getFileKey(file),
-    );
-
-    try {
-      await _gateway.putFileData(
-        fileID: file.uploadedFileID!,
-        type: data.type.toJson(),
-        encryptedData: encryptionResult.encData,
-        decryptionHeader: encryptionResult.header,
-      );
-    } catch (e, s) {
-      _logger.severe("putDerivedMetaData failed", e, s);
-      rethrow;
-    }
   }
 
   Future<void> syncFDStatus() {

@@ -130,8 +130,6 @@ func (f *passkeyEnrollmentTest) login(a *passkeyTestAccount) ente.EmailAuthoriza
 	f.t.Helper()
 	hash, err := crypto.GetHash(a.email, testutil.HashingKey())
 	require.NoError(f.t, err)
-	// Deliver a test-owned code directly; the HTTP handler performs real primary
-	// verification, consumes the code, and chooses the next authentication step.
 	require.NoError(f.t, f.handler.UserController.UserAuthRepo.AddOTT(hash, ente.Photos, "123456", time.Now().Add(time.Minute).UnixMicro()))
 	var result ente.EmailAuthorizationResponse
 	passkeyTestDecode(f.t, f.send("POST", "/users/verify-email", "", ente.EmailVerificationRequest{Email: a.email, OTT: "123456"}), &result)
@@ -265,8 +263,6 @@ func TestPasskeyEnrollmentPersistence(t *testing.T) {
 func TestPasskeyEnrollmentExistingOrphans(t *testing.T) {
 	f := newPasskeyEnrollmentTest(t)
 	a := f.account("orphans@example.com")
-	// Even enough old incomplete records to reach the enrollment limit must not
-	// select a factor or prevent a new, usable enrollment.
 	for i := 0; i < ente.MaxPasskeys; i++ {
 		_, err := f.db.Exec(`INSERT INTO passkeys(id,user_id,friendly_name) VALUES($1,$2,'old incomplete enrollment')`, uuid.New(), a.id)
 		require.NoError(t, err)

@@ -4,15 +4,15 @@ import 'dart:math' as math;
 import "package:ente_components/ente_components.dart";
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:ente_strings/ente_strings.dart";
-import 'package:ente_ui/components/faq/faq_widgets.dart';
 import 'package:ente_ui/components/subscription/billing_period_toggle.dart';
-import 'package:ente_ui/components/subscription/family_card.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import "package:intl/intl.dart";
 import 'package:photos/gateways/billing/models/subscription.dart';
 import "package:photos/gateways/storage_bonus/models/bonus.dart";
 import "package:photos/theme/ente_theme.dart";
 import 'package:photos/ui/payment/billing_questions_widget.dart';
+import 'package:photos/ui/payment/subscription_help_page.dart';
 
 class ValidityWidget extends StatelessWidget {
   final Subscription? currentSubscription;
@@ -140,15 +140,18 @@ class SubscriptionContinueButton extends StatelessWidget {
   }
 }
 
-class SubFaqWidget extends StatelessWidget {
-  const SubFaqWidget({super.key});
+class SubscriptionHelpCard extends StatelessWidget {
+  const SubscriptionHelpCard({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return FaqCard(
-      title: context.strings.faqs,
-      subtitle: context.strings.subscriptionFaqDescription,
-      onTap: () => showPlanFaqSheet(context),
+    return NavigationCardComponent(
+      title: context.strings.subscriptionHelp,
+      subtitle: context.strings.subscriptionHelpEntryDescription,
+      leading: SvgPicture.asset('assets/subscription/help.svg'),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SubscriptionHelpPage()),
+      ),
     );
   }
 }
@@ -165,9 +168,25 @@ class SubscriptionFamilyWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FamilyCard(
+    return NavigationCardComponent(
       title: title,
       subtitle: context.strings.subscriptionFamilyDescription,
+      leading: SvgPicture.asset('assets/subscription/family.svg'),
+      onTap: onTap,
+    );
+  }
+}
+
+class SubscriptionPaymentMethodCard extends StatelessWidget {
+  const SubscriptionPaymentMethodCard({super.key, required this.onTap});
+
+  final FutureOr<void> Function() onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return NavigationCardComponent(
+      title: context.strings.managePaymentMethod,
+      leading: SvgPicture.asset('assets/subscription/payment_method.svg'),
       onTap: onTap,
     );
   }

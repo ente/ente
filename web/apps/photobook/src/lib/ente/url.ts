@@ -1,9 +1,12 @@
 import bs58 from "bs58";
 
 export function parseEnteAlbumUrl(input: string) {
+    const link = input.trim();
     let url: URL;
     try {
-        url = new URL(input.trim());
+        url = new URL(
+            /^[a-z][a-z\d+.-]*:/i.test(link) ? link : `https://${link}`,
+        );
     } catch {
         throw new Error("That doesn't look like a valid URL.");
     }

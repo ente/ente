@@ -148,6 +148,7 @@ fn checkpoints_resume_signup_against_museum() -> ente_test_support::TestResult {
         let account = restore(&prepared).finish(&client).await?;
         let resumed = restore(&prepared).finish(&client).await?;
         assert_eq!(account.secrets.master_key, keys.master_key);
+        assert!(account.key_attributes == keys.attributes);
         assert_eq!(resumed.secrets.master_key, account.secrets.master_key);
         assert_eq!(resumed.recovery_key, account.recovery_key);
         assert!(matches!(
@@ -198,7 +199,7 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
         .await;
 
     let verify_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({
             "email": email,
             "ott": "123456",
@@ -215,18 +216,19 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
         .create_async()
         .await;
 
+    let state = Arc::clone(&signup_state);
     let session_validity = server
         .mock("GET", "/users/session-validity/v2")
         .match_header("x-auth-token", signup_token.as_str())
         .match_header("x-client-package", "io.ente.photos")
         .with_status(200)
-        .with_body(
-            serde_json::json!({
-                "hasSetKeys": false,
-            })
-            .to_string(),
-        )
-        .expect(2)
+        .with_body_from_request(move |_| {
+            let stored = state.lock().unwrap().uploaded_key_attributes.clone();
+            serde_json::json!({"hasSetKeys": stored.is_some(), "keyAttributes": stored})
+                .to_string()
+                .into_bytes()
+        })
+        .expect(3)
         .create_async()
         .await;
 
@@ -254,7 +256,11 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
                     .is_some()
             );
 
-            state.lock().unwrap().uploaded_key_attributes = Some(key_attributes);
+            assert!(key_attributes.pq_key_attributes.is_some());
+            state.lock().unwrap().uploaded_key_attributes = Some(KeyAttributes {
+                pq_key_attributes: None,
+                ..key_attributes
+            });
             Vec::new()
         })
         .create_async()
@@ -360,6 +366,7 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
     assert_eq!(created.user_id, 99);
     assert_eq!(created.secrets.token, signup_token_bytes);
     assert!(!created.recovery_key.is_empty());
+    assert!(created.key_attributes.pq_key_attributes.is_none());
 
     send_otp.assert_async().await;
     verify_email.assert_async().await;

@@ -17,6 +17,7 @@ pub struct FaceClusteringRequest {
     pub file_creation_times: HashMap<i64, i64>,
     pub rejected_cluster_ids: HashMap<String, HashSet<String>>,
     pub distance_threshold: f64,
+    pub expected_epoch: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,8 @@ pub struct FaceClusteringRun {
     cluster_means: HashMap<String, ClusterMean>,
     distance_threshold: f64,
     plan: FaceClusteringPlan,
+    epoch: u64,
+    stale: bool,
     next_offset: Option<usize>,
     bucket_size: usize,
     bucket_step: usize,
@@ -87,6 +90,16 @@ impl MlStore {
         mut request: FaceClusteringRequest,
     ) -> Result<FaceClusteringRun> {
         check_distance_threshold(request.distance_threshold)?;
+        let epoch = {
+            let _mutations = self.lock_mutations();
+            let current = self.cluster_mutation_epoch();
+            if let Some(expected) = request.expected_epoch
+                && current != expected
+            {
+                return Err(Error::StaleClusteringRun);
+            }
+            self.bump_cluster_mutation_epoch()
+        };
         let mut faces = Vec::new();
         let mut missing_files = HashSet::new();
         let mut invalid_faces = 0;
@@ -116,8 +129,7 @@ impl MlStore {
             });
         }
         let missing_files: Vec<i64> = missing_files.into_iter().collect();
-        self.db
-            .delete_unclustered_face_index_for_files(&missing_files)?;
+        self.delete_unclustered_faces_if_epoch_matches(epoch, &missing_files)?;
         faces.sort_by_key(|face| Reverse(face.face.creation_time));
 
         let unclustered_faces = faces
@@ -136,6 +148,8 @@ impl MlStore {
                 missing_files: missing_files.len(),
                 invalid_faces,
             },
+            epoch,
+            stale: false,
             next_offset: (unclustered_faces > 0).then_some(0),
             faces,
             cluster_means,
@@ -149,26 +163,44 @@ impl MlStore {
         &self,
         run: &mut FaceClusteringRun,
     ) -> Result<Option<ClusteredBucket>> {
+        if run.stale {
+            return Err(Error::StaleClusteringRun);
+        }
         let Some(bucket) = run.next_bucket() else {
             return Ok(None);
         };
+        if self.cluster_mutation_epoch() != run.epoch {
+            run.stale = true;
+            return Err(Error::StaleClusteringRun);
+        }
         let clustering = cluster_incrementally(
             run.faces[bucket.clone()].to_vec(),
             run.distance_threshold,
             &run.cluster_means,
         );
-        let written =
-            self.assign_face_clusters(&clustering.assignments, &summaries(&clustering.means));
-        if let Ok(()) | Err(Error::Index(_)) = written {
-            run.record(bucket.clone(), &clustering.assignments);
-            run.cluster_means.extend(clustering.means);
+        let written = self.assign_face_clusters_if_epoch_matches(
+            &mut run.epoch,
+            &clustering.assignments,
+            &summaries(&clustering.means),
+        );
+        match written {
+            Ok(()) | Err(Error::Index(_)) => {
+                let processed_faces = bucket.end;
+                let clustered_faces = clustering.assignments.len();
+                run.record(bucket, &clustering.assignments);
+                run.cluster_means.extend(clustering.means);
+                written?;
+                Ok(Some(ClusteredBucket {
+                    clustered_faces,
+                    processed_faces,
+                }))
+            }
+            Err(Error::StaleClusteringRun) => {
+                run.stale = true;
+                Err(Error::StaleClusteringRun)
+            }
+            Err(error) => Err(error),
         }
-        written.map(|()| {
-            Some(ClusteredBucket {
-                clustered_faces: clustering.assignments.len(),
-                processed_faces: bucket.end,
-            })
-        })
     }
 
     pub fn recluster_faces(
@@ -280,6 +312,7 @@ mod tests {
                 .collect(),
             rejected_cluster_ids: HashMap::new(),
             distance_threshold: THRESHOLD,
+            expected_epoch: None,
         }
     }
 
@@ -626,6 +659,313 @@ mod tests {
         assert!(matches!(
             store.recluster_faces(&[], &HashMap::new(), f64::INFINITY),
             Err(Error::InvalidArgument(_))
+        ));
+    }
+
+    #[test]
+    fn concurrent_cluster_mutations_invalidate_in_flight_clustering_without_overwriting() {
+        let (_directory, store) = open();
+        seed(
+            &store,
+            &(1..=7).map(|file_id| (file_id, 0.0)).collect::<Vec<_>>(),
+        );
+        let mut run = store.start_face_clustering(request(1..=7)).unwrap();
+        run.bucket_size = 4;
+        run.bucket_step = 3;
+
+        let first = store.cluster_next_bucket(&mut run).unwrap();
+        assert!(first.is_some());
+
+        store
+            .force_update_cluster_ids(&HashMap::from([("1_0".to_string(), "manual".to_string())]))
+            .unwrap();
+
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run),
+            Err(Error::StaleClusteringRun)
+        ));
+        assert_eq!(cluster_of(&store, 1).as_deref(), Some("manual"));
+        assert_eq!(cluster_of(&store, 2), None);
+    }
+
+    #[test]
+    fn put_clip_does_not_invalidate_in_flight_clustering() {
+        use crate::ml_db::{CLIP_EMBEDDING_DIMENSIONS, ClipEmbedding};
+
+        let (_directory, store) = open();
+        seed(
+            &store,
+            &(1..=7).map(|file_id| (file_id, 0.0)).collect::<Vec<_>>(),
+        );
+        let mut run = store.start_face_clustering(request(1..=7)).unwrap();
+        run.bucket_size = 4;
+        run.bucket_step = 3;
+
+        assert!(store.cluster_next_bucket(&mut run).unwrap().is_some());
+
+        store
+            .put_clip(&[ClipEmbedding {
+                file_id: 1,
+                embedding: vec![0.25; CLIP_EMBEDDING_DIMENSIONS],
+                version: 1,
+            }])
+            .unwrap();
+
+        assert!(store.cluster_next_bucket(&mut run).unwrap().is_some());
+    }
+
+    #[test]
+    fn start_face_clustering_waits_for_in_progress_cluster_mutation() {
+        use std::sync::mpsc;
+        use std::thread;
+
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 0.0), (3, 0.0)]);
+
+        let guard = store.lock_mutations();
+        let (started_tx, started_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel();
+
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                started_tx.send(()).unwrap();
+                let mut run = store.start_face_clustering(request(1..=3)).unwrap();
+                while store.cluster_next_bucket(&mut run).unwrap().is_some() {}
+                done_tx.send(()).unwrap();
+            });
+
+            started_rx.recv().unwrap();
+            store.bump_cluster_mutation_epoch();
+            store
+                .db
+                .force_update_cluster_ids(&HashMap::from([(
+                    "1_0".to_string(),
+                    "manual".to_string(),
+                )]))
+                .unwrap();
+            drop(guard);
+
+            done_rx.recv().unwrap();
+        });
+
+        assert_eq!(cluster_of(&store, 1).as_deref(), Some("manual"));
+    }
+
+    #[test]
+    fn stale_preparation_pruning_aborts_without_deleting_unclustered_faces() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 0.0)]);
+        let initial_epoch = store.cluster_mutation_epoch();
+
+        store
+            .force_update_cluster_ids(&HashMap::from([("1_0".to_string(), "manual".to_string())]))
+            .unwrap();
+
+        assert!(matches!(
+            store.delete_unclustered_faces_if_epoch_matches(initial_epoch, &[2]),
+            Err(Error::StaleClusteringRun)
+        ));
+        assert!(
+            store
+                .db
+                .get_faces_for_clustering()
+                .unwrap()
+                .into_iter()
+                .any(|face| face.file_id == 2)
+        );
+
+        let fresh = store.start_face_clustering(request([1])).unwrap();
+        assert_eq!(fresh.plan().missing_files, 1);
+        assert!(
+            !store
+                .db
+                .get_faces_for_clustering()
+                .unwrap()
+                .into_iter()
+                .any(|face| face.file_id == 2)
+        );
+    }
+
+    #[test]
+    fn recluster_and_feedback_mutations_invalidate_in_flight_clustering() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 0.0), (3, 0.0)]);
+
+        let mut run_after_recluster = store.start_face_clustering(request(1..=3)).unwrap();
+        store
+            .recluster_faces(&face_id_list([1]), &times([1]), THRESHOLD)
+            .unwrap();
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run_after_recluster),
+            Err(Error::StaleClusteringRun)
+        ));
+
+        let mut run_after_update = store.start_face_clustering(request(1..=3)).unwrap();
+        store
+            .update_face_id_to_cluster_id(&HashMap::from([(
+                "2_0".to_string(),
+                "custom".to_string(),
+            )]))
+            .unwrap();
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run_after_update),
+            Err(Error::StaleClusteringRun)
+        ));
+
+        let mut run_after_remove = store.start_face_clustering(request(1..=3)).unwrap();
+        store
+            .remove_face_id_to_cluster_id(&HashMap::from([(
+                "2_0".to_string(),
+                "custom".to_string(),
+            )]))
+            .unwrap();
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run_after_remove),
+            Err(Error::StaleClusteringRun)
+        ));
+
+        let mut run_after_feedback = store.start_face_clustering(request(1..=3)).unwrap();
+        store
+            .capture_not_person_feedback("person-1", "custom")
+            .unwrap();
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run_after_feedback),
+            Err(Error::StaleClusteringRun)
+        ));
+    }
+
+    #[test]
+    fn start_face_clustering_rejects_stale_expected_epoch() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 0.0)]);
+        let captured_epoch = store.current_cluster_mutation_epoch();
+
+        store
+            .force_update_cluster_ids(&HashMap::from([("1_0".to_string(), "manual".to_string())]))
+            .unwrap();
+
+        let mut req = request(1..=2);
+        req.expected_epoch = Some(captured_epoch);
+        assert!(matches!(
+            store.start_face_clustering(req),
+            Err(Error::StaleClusteringRun)
+        ));
+    }
+
+    #[test]
+    fn additional_person_and_feedback_mutators_advance_epoch() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 0.0)]);
+
+        let e0 = store.current_cluster_mutation_epoch();
+        store.remove_person("person-1").unwrap();
+        let e1 = store.current_cluster_mutation_epoch();
+        assert!(e1 > e0);
+
+        store.remove_cluster_to_person("person-1", "c0").unwrap();
+        let e2 = store.current_cluster_mutation_epoch();
+        assert!(e2 > e1);
+
+        store.remove_not_person_feedback("person-1", "c0").unwrap();
+        let e3 = store.current_cluster_mutation_epoch();
+        assert!(e3 > e2);
+
+        store.drop_faces_feedback_tables().unwrap();
+        let e4 = store.current_cluster_mutation_epoch();
+        assert!(e4 > e3);
+    }
+
+    #[test]
+    fn start_face_clustering_invalidates_older_in_flight_run() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 0.0)]);
+
+        let mut run_a = store.start_face_clustering(request(1..=2)).unwrap();
+        let mut run_b = store.start_face_clustering(request(1..=2)).unwrap();
+
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run_a),
+            Err(Error::StaleClusteringRun)
+        ));
+        assert!(store.cluster_next_bucket(&mut run_b).unwrap().is_some());
+        assert_eq!(groups(&store), [face_ids(1..=2)]);
+    }
+
+    #[test]
+    fn cluster_next_bucket_after_index_error_still_aborts_on_concurrent_refresh() {
+        let (directory, store) = open();
+        fs::create_dir(index_path(&directory, Index::ClusterCentroid)).unwrap();
+        store
+            .db()
+            .set_meta("cluster_centroid.fill", "filled")
+            .unwrap();
+        seed(
+            &store,
+            &(1..=7).map(|file_id| (file_id, 0.0)).collect::<Vec<_>>(),
+        );
+        assign(&store, &[(7, "c1")]);
+        store
+            .db()
+            .upsert_cluster_summary_rows(&HashMap::from([(
+                "c1".to_owned(),
+                ClusterSummary {
+                    avg: encode_evector(&embedding(0.0)),
+                    count: 2,
+                },
+            )]))
+            .unwrap();
+        let mut run = store.start_face_clustering(request(1..=7)).unwrap();
+        run.bucket_size = 4;
+        run.bucket_step = 3;
+
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run),
+            Err(Error::Index(_))
+        ));
+        assert_eq!(run.epoch, store.current_cluster_mutation_epoch());
+
+        let refreshed = store
+            .refresh_cluster_averages(&HashMap::from([("c1".to_owned(), 4)]), &HashSet::new(), 1)
+            .unwrap();
+        assert_eq!(refreshed, HashSet::from(["c1".to_owned()]));
+
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run),
+            Err(Error::StaleClusteringRun)
+        ));
+        assert_eq!(summary_of(&store, "c1").1, 4);
+    }
+
+    #[test]
+    fn cluster_next_bucket_returns_none_when_finished_even_after_later_mutation() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 0.0)]);
+        let mut run = store.start_face_clustering(request(1..=2)).unwrap();
+
+        assert!(store.cluster_next_bucket(&mut run).unwrap().is_some());
+        store
+            .force_update_cluster_ids(&HashMap::from([("1_0".to_owned(), "manual".to_owned())]))
+            .unwrap();
+
+        assert_eq!(store.cluster_next_bucket(&mut run).unwrap(), None);
+    }
+
+    #[test]
+    fn cluster_next_bucket_stays_stale_after_stale_error_on_final_bucket() {
+        let (_directory, store) = open();
+        seed(&store, &[(1, 0.0), (2, 0.0)]);
+        let mut run = store.start_face_clustering(request(1..=2)).unwrap();
+        store
+            .force_update_cluster_ids(&HashMap::from([("1_0".to_owned(), "manual".to_owned())]))
+            .unwrap();
+
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run),
+            Err(Error::StaleClusteringRun)
+        ));
+        assert!(matches!(
+            store.cluster_next_bucket(&mut run),
+            Err(Error::StaleClusteringRun)
         ));
     }
 }

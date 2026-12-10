@@ -897,7 +897,6 @@ class _BodyState extends State<_Body> {
       _fileAt(index - _swipeDirection),
     ];
     if (currentFile != null && isViewerJpeg(current)) {
-      // A resize can leave the selected photo's old preview in the cache.
       await warm(currentFile);
     }
     for (final neighbor in neighbors) {

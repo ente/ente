@@ -1,1 +1,0 @@
-- Refresh changed folders with “Update now” in Your Notes.

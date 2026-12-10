@@ -25,6 +25,7 @@ import {
     canShareLockerFileLink,
     getItemTitle,
     isLockerItemOwner,
+    matchesItemSearch,
     restoreTargetLockerCollections,
     sortLockerCollections,
 } from "@/types";
@@ -243,19 +244,9 @@ export const ItemList: React.FC<ItemListProps> = ({
             return searchBaseItems;
         }
 
-        return searchBaseItems.filter((item) => {
-            if (getItemTitle(item).toLowerCase().includes(searchQuery)) {
-                return true;
-            }
-
-            return Object.values(
-                item.data as unknown as Record<string, unknown>,
-            ).some(
-                (value) =>
-                    typeof value === "string" &&
-                    value.toLowerCase().includes(searchQuery),
-            );
-        });
+        return searchBaseItems.filter((item) =>
+            matchesItemSearch(item, searchQuery),
+        );
     }, [searchActive, searchBaseItems, searchQuery]);
 
     const filteredCollections = useMemo(() => {

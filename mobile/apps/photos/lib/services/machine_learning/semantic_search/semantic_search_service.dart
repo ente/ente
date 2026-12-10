@@ -1,8 +1,9 @@
-import "dart:async" show unawaited;
+import "dart:async" show Timer, unawaited;
 
 import "package:flutter/foundation.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/cache/lru_map.dart";
+import "package:photos/core/errors.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/clip_vector_db.dart";
@@ -12,12 +13,17 @@ import "package:photos/db/offline_files_db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
-import "package:photos/services/machine_learning/ml_computer.dart";
+import "package:photos/services/machine_learning/ml_exceptions.dart";
+import "package:photos/services/machine_learning/ml_model_download_service.dart";
 import "package:photos/services/machine_learning/semantic_search/clip_similarity_scan.dart";
 import "package:photos/services/machine_learning/semantic_search/query_result.dart";
+import "package:photos/services/machine_learning/webgpu_execution_policy.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust;
+import "package:photos/src/rust/api/ml_indexing_api.dart" as rust_ml;
+import "package:photos/utils/network_util.dart";
 import "package:shared_preferences/shared_preferences.dart";
+import "package:synchronized/synchronized.dart";
 
 class SemanticSearchService {
   static final _logger = Logger("SemanticSearchService");
@@ -35,6 +41,12 @@ class SemanticSearchService {
       : ClipVectorDB.instance;
 
   bool _textModelIsLoaded = false;
+  Future<void>? _textModelLoad;
+  Future<void>? _textModelRelease;
+  Timer? _textModelUnloadTimer;
+  int _pendingTextEncodes = 0;
+  final _textEncodeLock = Lock();
+  static const _textModelIdleTimeout = Duration(minutes: 2);
 
   static const Duration _vectorDbMigrationDelay = Duration(seconds: 10);
   Future<void>? _prepareVectorDbFuture;
@@ -45,13 +57,14 @@ class SemanticSearchService {
   Future<void> init() async {
     if (!hasGrantedMLConsent) return;
 
-    unawaited(_scheduleWarmup(delayTextModelLoad: true));
+    unawaited(_prepareVectorDbForSearch());
   }
 
   Future<void> prepareForInteractiveSearch() async {
     if (!hasGrantedMLConsent) return;
 
-    await _scheduleWarmup(delayTextModelLoad: false);
+    unawaited(_prepareVectorDbForSearch());
+    await _loadTextModel();
   }
 
   bool isMagicSearchEnabledAndReady() {
@@ -61,16 +74,6 @@ class SemanticSearchService {
   Future<void> _prepareVectorDbForSearch() {
     _prepareVectorDbFuture ??= _prepareVectorDbForSearchInternal();
     return _prepareVectorDbFuture!;
-  }
-
-  Future<void> _scheduleWarmup({required bool delayTextModelLoad}) async {
-    unawaited(_prepareVectorDbForSearch());
-
-    if (_textModelIsLoaded) {
-      return;
-    }
-
-    await _loadTextModel(delay: delayTextModelLoad);
   }
 
   Future<void> _prepareVectorDbForSearchInternal() async {
@@ -94,6 +97,7 @@ class SemanticSearchService {
   // Use only for interactive search. Concurrent calls all resolve with the
   // latest query's results.
   Future<(String, List<EnteFile>)> searchScreenQuery(String query) async {
+    if (hasGrantedMLConsent) await _loadTextModel();
     if (!isMagicSearchEnabledAndReady()) {
       if (flagService.internalUser) {
         _logger.info(
@@ -269,16 +273,53 @@ class SemanticSearchService {
     };
   }
 
-  Future<void> _loadTextModel({bool delay = false}) async {
+  Future<void> _loadTextModel() {
+    if (_textModelIsLoaded) {
+      _scheduleTextModelUnload();
+      return Future.value();
+    }
+    _textModelUnloadTimer?.cancel();
+    return _textModelLoad ??= _loadTextModelOnce().whenComplete(
+      () => _textModelLoad = null,
+    );
+  }
+
+  Future<void> _loadTextModelOnce() async {
     _logger.info("Initializing ClipText");
     try {
-      if (delay) await Future.delayed(const Duration(seconds: 5));
-      await MLComputer.instance.warmUpClipTextEncoder();
+      await _textModelRelease;
+      await _encodeText("warm up text encoder");
       _textModelIsLoaded = true;
+      _scheduleTextModelUnload();
+      _logger.info("Clip text model loaded");
     } catch (e, s) {
       _logger.severe("Clip text loading failed", e, s);
     }
-    _logger.info("Clip text model loaded");
+  }
+
+  void _scheduleTextModelUnload() {
+    _textModelUnloadTimer?.cancel();
+    _textModelUnloadTimer = _pendingTextEncodes == 0
+        ? Timer(_textModelIdleTimeout, _unloadTextModel)
+        : null;
+  }
+
+  void _unloadTextModel() {
+    _textModelUnloadTimer = null;
+    if (!_textModelIsLoaded) return;
+    _textModelIsLoaded = false;
+    _textModelRelease = _releaseTextModel().whenComplete(
+      () => _textModelRelease = null,
+    );
+  }
+
+  Future<void> _releaseTextModel() async {
+    try {
+      await rust_ml.releaseClipTextModel();
+      _logger.info("Released clip text model");
+    } catch (e, s) {
+      _logger.warning("Could not release clip text model", e, s);
+    }
   }
 
   Future<List<double>> _getTextEmbedding(String query) async {
@@ -287,9 +328,69 @@ class SemanticSearchService {
     if (cachedResult != null) {
       return cachedResult;
     }
-    final textEmbedding = await MLComputer.instance.runClipText(query);
-    _queryEmbeddingCache.put(query, textEmbedding);
-    return textEmbedding;
+    _pendingTextEncodes++;
+    _textModelUnloadTimer?.cancel();
+    try {
+      final textEmbedding = await _encodeText(query);
+      _textModelIsLoaded = true;
+      _queryEmbeddingCache.put(query, textEmbedding);
+      return textEmbedding;
+    } finally {
+      _pendingTextEncodes--;
+      if (_textModelIsLoaded) _scheduleTextModelUnload();
+    }
+  }
+
+  Future<List<double>> _encodeText(String text) async {
+    try {
+      final assetsDir = await MLModelDownloadService.instance
+          .getAssetsDirectory();
+      final hasModel = await rust_ml.isClipTextDownloaded(
+        assetsDir: assetsDir,
+        includeVocab: false,
+      );
+      if (!hasModel && !(isLocalGalleryMode || await canUseHighBandwidth())) {
+        throw WiFiUnavailableError(
+          "Could not download clip text model because high bandwidth "
+          "connectivity is unavailable",
+        );
+      }
+      final enableWebGpu = await webGpuExecutionPolicy.isEligible();
+      return await _textEncodeLock.synchronized(
+        () => _runClipText(text, assetsDir, enableWebGpu),
+      );
+    } on WiFiUnavailableError catch (e, s) {
+      _logger.warning(
+        "Could not run clip text because model is unavailable",
+        e,
+        s,
+      );
+      rethrow;
+    } on RustCorruptModelException catch (e) {
+      _logger.severe("Rust ML reported a corrupt model at ${e.modelPath}");
+      rethrow;
+    } catch (e, s) {
+      _logger.severe("Could not run clip text", e, s);
+      rethrow;
+    }
+  }
+
+  Future<List<double>> _runClipText(
+    String text,
+    String assetsDir,
+    bool enableWebGpu,
+  ) async {
+    await rust_ml.setMlExecutionConfig(enableWebgpu: enableWebGpu);
+    try {
+      final result = await rust_ml.runClipTextRust(
+        req: rust_ml.RunClipTextRequest(text: text, assetsDir: assetsDir),
+      );
+      return List<double>.from(result.embedding, growable: false);
+    } on rust_ml.RustMlError_CorruptModel catch (e) {
+      throw RustCorruptModelException(e.message);
+    } on rust_ml.RustMlError_ModelDownloadNetwork catch (e) {
+      throw ModelDownloadNetworkException(e.message);
+    }
   }
 
   Future<Map<String, List<QueryResult>>> _getSimilarities(

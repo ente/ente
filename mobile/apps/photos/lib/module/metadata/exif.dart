@@ -1,7 +1,6 @@
 import "dart:async";
 import "dart:io";
 
-import "package:computer/computer.dart";
 import 'package:exif_reader/exif_reader.dart';
 import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
@@ -12,6 +11,7 @@ import "package:photos/models/metadata/file_magic.dart";
 import 'package:photos/module/download/file.dart';
 import "package:photos/services/location_service.dart";
 import 'package:random_access_source/random_access_source.dart';
+import "package:worker_pool/worker_pool.dart";
 
 const kDateTimeOriginal = "EXIF DateTimeOriginal";
 const _imageDateTime = "Image DateTime";
@@ -51,8 +51,8 @@ Future<Map<String, IfdTag>> getExif(EnteFile file) async {
       await originFile.delete();
     }
     return exif;
-  } catch (e) {
-    _logger.severe("failed to getExif", e);
+  } catch (e, s) {
+    _logger.severe("failed to getExif", e, s);
     rethrow;
   }
 }
@@ -322,11 +322,9 @@ Future<Map<String, IfdTag>> _readExifArgs(Map<String, dynamic> args) async {
 }
 
 Future<Map<String, IfdTag>> readExifAsync(File file) {
-  return Computer.shared().compute(
-    _readExifArgs,
-    param: {"file": file},
-    taskName: "readExifAsync",
-  );
+  return WorkerPool.shared.run(_readExifArgs, {
+    "file": file,
+  }, name: "readExifAsync");
 }
 
 Map<String, IfdTag> _normalizeExifResult(dynamic result) {

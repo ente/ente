@@ -1,6 +1,7 @@
 import AuthCore
 import SwiftUI
 import WatchKit
+import ente_auth_watch_uniffi
 
 @main
 struct AuthWatchApp: App {
@@ -23,7 +24,7 @@ private struct WatchHome: View {
   @ObservedObject var companion: WatchCompanion
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.isLuminanceReduced) private var dimmed
-  @AppStorage(WatchCompanion.selectedTagKey) private var selectedTag: String?
+  @AppStorage("selectedTag") private var selectedTag: String?
 
   private var visible: Bool { scenePhase == .active && !dimmed }
 
@@ -31,9 +32,13 @@ private struct WatchHome: View {
     Array(Set(companion.entries.flatMap(\.tags))).sorted()
   }
 
+  private var currentTag: String? {
+    selectedTag.flatMap { availableTags.contains($0) ? $0 : nil }
+  }
+
   private var filteredEntries: [Entry] {
-    guard let selectedTag else { return companion.entries }
-    return companion.entries.filter { $0.tags.contains(selectedTag) }
+    guard let currentTag else { return companion.entries }
+    return companion.entries.filter { $0.tags.contains(currentTag) }
   }
 
   var body: some View {
@@ -45,21 +50,18 @@ private struct WatchHome: View {
           if let issue = companion.issue {
             Text(message(for: issue)).foregroundStyle(.secondary)
           }
-          if companion.status.enrollment == nil {
+          if !companion.enrolled && !companion.canEnroll {
+            Text("Open Ente Auth on your iPhone to set up this watch.")
+          } else if !companion.enrolled {
             Text("Use your codes offline on this watch. Needs a watch passcode.")
-            Button("Set up watch", action: companion.enroll)
-              .tint(WatchStyle.accent)
-              .disabled(!companion.canEnroll)
-            if !companion.canEnroll {
-              Text("Open Ente Auth on your iPhone first.").foregroundStyle(.secondary)
-            }
-          } else if !companion.status.active {
+            Button("Set up watch", action: companion.enroll).tint(WatchStyle.accent)
+          } else if !companion.active {
             Text("On your iPhone, open Ente Auth → Settings → General → Watch and tap Share codes.")
           } else if companion.entries.isEmpty {
             Text("No accounts yet. Add one in Ente Auth on your iPhone.")
           }
-          ForEach(filteredEntries) { EntryRow(entry: $0) }
-          if companion.status.enrollment != nil || companion.issue == .syncFailed {
+          ForEach(filteredEntries, id: \.id) { EntryRow(companion: companion, entry: $0) }
+          if companion.enrolled || companion.issue == .syncFailed {
             NavigationLink {
               if visible { WatchManagement(companion: companion) } else { hiddenCodes }
             } label: {
@@ -68,7 +70,7 @@ private struct WatchHome: View {
           }
         }
       }
-      .navigationTitle(visible ? selectedTag ?? "Ente Auth" : "Ente Auth")
+      .navigationTitle(visible ? currentTag ?? "Ente Auth" : "Ente Auth")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         if !companion.entries.isEmpty {
@@ -83,21 +85,21 @@ private struct WatchHome: View {
             NavigationLink(value: Route.tags) {
               Label("Tags", systemImage: "tag")
             }
-            .tint(selectedTag == nil ? nil : WatchStyle.accent)
+            .tint(currentTag == nil ? nil : WatchStyle.accent)
           }
         }
       }
       .navigationDestination(for: Route.self) { route in
         switch route {
         case .search:
-          if visible { EntrySearch(entries: companion.entries) } else { hiddenCodes }
+          if visible { EntrySearch(companion: companion) } else { hiddenCodes }
         case .tags:
           TagPicker(tags: availableTags, selectedTag: $selectedTag)
         }
       }
       .navigationDestination(for: String.self) { id in
         if visible, let entry = companion.entries.first(where: { $0.id == id }) {
-          CodeDetail(entry: entry)
+          CodeDetail(companion: companion, entry: entry)
         } else {
           hiddenCodes
         }
@@ -127,13 +129,13 @@ private struct WatchHome: View {
 }
 
 private struct EntrySearch: View {
-  let entries: [Entry]
+  @ObservedObject var companion: WatchCompanion
   @State private var query = ""
 
   private var results: [Entry] {
     let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !query.isEmpty else { return [] }
-    return entries.filter { entry in
+    return companion.entries.filter { entry in
       entry.issuer.localizedCaseInsensitiveContains(query)
         || entry.account.localizedCaseInsensitiveContains(query)
         || entry.tags.contains { $0.localizedCaseInsensitiveContains(query) }
@@ -143,7 +145,7 @@ private struct EntrySearch: View {
   var body: some View {
     List {
       TextField("Search", text: $query)
-      ForEach(results) { EntryRow(entry: $0) }
+      ForEach(results, id: \.id) { EntryRow(companion: companion, entry: $0) }
     }
     .navigationTitle("Search")
   }
@@ -180,6 +182,7 @@ private struct TagPicker: View {
 }
 
 private struct EntryRow: View {
+  let companion: WatchCompanion
   let entry: Entry
   @AppStorage("hideCodes") private var hideCodes = false
 
@@ -190,10 +193,11 @@ private struct EntryRow: View {
       TimelineView(
         .periodic(from: Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970)), by: 1)
       ) { timeline in
-        let seconds = Int(floor(timeline.date.timeIntervalSince1970))
-        let remaining = entry.period - seconds % entry.period
-        let code = try? entry.code(at: timeline.date)
-        EntryRowLink(entry: entry, code: code, remaining: remaining)
+        let seconds = Int64(floor(timeline.date.timeIntervalSince1970))
+        let period = Int64(entry.period)
+        EntryRowLink(
+          entry: entry, code: companion.code(entry, at: seconds),
+          remaining: Int(period - seconds % period))
       }
     }
   }
@@ -222,7 +226,7 @@ private struct EntryRowLink: View {
         }
         if let code, let remaining {
           let isWarning = remaining <= 5
-          Text(formatCode(code))
+          Text(formatCode(code: code))
             .font(.system(.title3, design: .monospaced).bold())
             .foregroundStyle(isWarning ? WatchStyle.warning : .primary)
             .environment(\.layoutDirection, .leftToRight)
@@ -270,13 +274,14 @@ private struct WatchManagement: View {
 }
 
 private struct CodeDetail: View {
+  let companion: WatchCompanion
   let entry: Entry
 
   var body: some View {
     TimelineView(
       .periodic(from: Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970)), by: 1)
     ) { timeline in
-      CodeDetailContent(entry: entry, date: timeline.date)
+      CodeDetailContent(companion: companion, entry: entry, date: timeline.date)
     }
     .navigationTitle(entry.issuer.isEmpty ? "Code" : entry.issuer)
     .privacySensitive()
@@ -284,15 +289,17 @@ private struct CodeDetail: View {
 }
 
 private struct CodeDetailContent: View {
+  let companion: WatchCompanion
   let entry: Entry
   let date: Date
   var body: some View {
-    let seconds = Int(floor(date.timeIntervalSince1970))
-    let bucket = seconds / entry.period
-    let remaining = entry.period - seconds % entry.period
+    let seconds = Int64(floor(date.timeIntervalSince1970))
+    let period = Int64(entry.period)
+    let bucket = seconds / period
+    let remaining = period - seconds % period
     let isWarning = remaining <= 5
-    let code = (try? entry.code(at: date)) ?? "—"
-    let nextCode = (try? entry.code(at: date.addingTimeInterval(TimeInterval(entry.period)))) ?? "—"
+    let code = companion.code(entry, at: seconds) ?? "—"
+    let nextCode = companion.code(entry, at: seconds + period) ?? "—"
 
     GeometryReader { proxy in
       ScrollView {
@@ -301,7 +308,7 @@ private struct CodeDetailContent: View {
             Text(entry.account).font(.caption).foregroundStyle(.secondary)
               .lineLimit(1).truncationMode(.middle)
           }
-          Text(formatCode(code))
+          Text(formatCode(code: code))
             .font(.system(.title, design: .monospaced).bold())
             .foregroundStyle(isWarning ? WatchStyle.warning : .primary)
             .minimumScaleFactor(0.5).lineLimit(1)
@@ -311,7 +318,7 @@ private struct CodeDetailContent: View {
             .accessibilityValue(
               "\(code.map(String.init).joined(separator: " ")), \(remaining == 1 ? "1 second" : "\(remaining) seconds")"
             )
-          Text("Next: \(formatCode(nextCode))")
+          Text("Next: \(formatCode(code: nextCode))")
             .font(.caption.monospacedDigit())
             .foregroundStyle(isWarning ? .primary : .secondary)
             .environment(\.layoutDirection, .leftToRight)
@@ -324,7 +331,7 @@ private struct CodeDetailContent: View {
     }
     .containerBackground(for: .navigation) {
       Countdown(
-        shape: ScreenEdge(), progress: Double(remaining) / Double(entry.period),
+        shape: ScreenEdge(), progress: Double(remaining) / Double(period),
         tint: isWarning ? WatchStyle.warning : WatchStyle.accent)
     }
     .onChange(of: bucket) { _, _ in

@@ -1,14 +1,12 @@
 import 'dart:async';
 
 import 'package:ente_auth/events/codes_updated_event.dart';
-import 'package:ente_auth/models/all_icon_data.dart';
 import 'package:ente_auth/models/code.dart';
 import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/store/code_display_store.dart';
 import 'package:ente_auth/ui/components/custom_icon_widget.dart';
 import 'package:ente_auth/ui/custom_icon_page.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dart';
-import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_auth/utils/toast_util.dart';
 import 'package:ente_auth/utils/totp_util.dart';
@@ -60,7 +58,7 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
   StreamSubscription<CodesUpdatedEvent>? _streamSubscription;
   bool isCustomIcon = false;
   String _customIconID = "";
-  late IconType _iconSrc;
+  late IconSource _iconSrc;
   late Algorithm _algorithm;
   late Type _type;
   final ValueNotifier<bool> showAdvancedOptions = ValueNotifier<bool>(false);
@@ -125,9 +123,7 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
         _customIconID = widget.code!.issuer;
       }
     }
-    _iconSrc = widget.code?.display.iconSrc == "simpleIcon"
-        ? IconType.simpleIcon
-        : IconType.customIcon;
+    _iconSrc = IconSource.fromValue(widget.code?.display.iconSrc);
 
     _algorithm = widget.code == null ? Algorithm.sha1 : widget.code!.algorithm;
     _type = widget.code == null ? Type.totp : widget.code!.type;
@@ -191,7 +187,10 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
                           onTap: navigateToCustomIconPage,
                           child: Padding(
                             padding: const EdgeInsets.all(Spacing.sm),
-                            child: CustomIconWidget(iconData: _customIconID),
+                            child: CustomIconWidget(
+                              iconData: _customIconID,
+                              iconSrc: _iconSrc.value,
+                            ),
                           ),
                         ),
                       ),
@@ -577,14 +576,13 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       if (widget.code != null) {
         if (widget.code!.display.iconID != _customIconID.toLowerCase()) {
           display.iconID = _customIconID.toLowerCase();
-        } else if (widget.code!.issuer != issuer) {
+        } else if (_iconSrc != IconSource.website &&
+            widget.code!.issuer != issuer) {
           display.iconID = issuer.toLowerCase();
         }
       }
 
-      display.iconSrc = _iconSrc == IconType.simpleIcon
-          ? 'simpleIcon'
-          : 'customIcon';
+      display.iconSrc = _iconSrc.value;
 
       final Code newCode = widget.code == null
           ? Code.fromAccountAndSecret(
@@ -648,24 +646,23 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
   }
 
   Future<void> navigateToCustomIconPage() async {
-    final allIcons = IconUtils.instance.getAllIcons();
     String currentIcon;
     if (widget.code!.display.isCustomIcon) {
       currentIcon = widget.code!.display.iconID;
     } else {
       currentIcon = widget.code!.issuer;
     }
-    final AllIconData? newCustomIcon = await Navigator.of(context).push(
-      MaterialPageRoute<AllIconData>(
+    final SelectedIcon? newCustomIcon = await Navigator.of(context).push(
+      MaterialPageRoute<SelectedIcon>(
         builder: (context) {
-          return CustomIconPage(currentIcon: currentIcon, allIcons: allIcons);
+          return CustomIconPage(currentIcon: currentIcon);
         },
       ),
     );
     if (newCustomIcon == null || !mounted) return;
     setState(() {
       _customIconID = newCustomIcon.title;
-      _iconSrc = newCustomIcon.type;
+      _iconSrc = newCustomIcon.source;
     });
   }
 }

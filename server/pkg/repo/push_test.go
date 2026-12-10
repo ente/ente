@@ -195,7 +195,7 @@ func TestEncryptedPushTokenEligibility(t *testing.T) {
 		{internalAndroidID, "eligible", "android", "true", "active", ente.Photos},
 		{4, "ios", "ios", "true", "active", ente.Photos},
 		{3, "android false flag", "android", "false", "active", ente.Photos},
-		{81, "android missing flag", "android", "", "active", ente.Photos}, // Last bucket of the percentage rollout.
+		{81, "android missing flag", "android", "", "active", ente.Photos},
 		{5, "legacy", "android", "true", "missing", ente.Photos},
 		{1, "revoked", "android", "true", "revoked", ente.Photos},
 		{7, "wrong owner", "android", "true", "wrong owner", ente.Photos},

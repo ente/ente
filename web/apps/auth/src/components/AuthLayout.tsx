@@ -147,6 +147,7 @@ const SearchField: React.FC<SearchFieldProps> = ({ value, onChange }) => {
             </Box>
             <InputBase
                 inputRef={inputRef}
+                autoFocus
                 fullWidth
                 placeholder={t("auth_search_codes")}
                 value={value}

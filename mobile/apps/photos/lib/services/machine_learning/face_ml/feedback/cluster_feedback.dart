@@ -335,16 +335,6 @@ class ClusterFeedbackService<T> {
     }
   }
 
-  Future<void> addFacesToCluster(List<String> faceIDs, String clusterID) async {
-    final faceIDToClusterID = <String, String>{};
-    for (final faceID in faceIDs) {
-      faceIDToClusterID[faceID] = clusterID;
-    }
-    await mlDataDB.forceUpdateClusterIds(faceIDToClusterID);
-    Bus.instance.fire(PeopleChangedEvent());
-    return;
-  }
-
   Future<List<ClusterSuggestion>> getAllLargePersonSuggestions() async {
     final personsMap = await PersonService.instance.getPersonsMap();
     if (personsMap.isEmpty) return [];

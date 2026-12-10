@@ -35,10 +35,27 @@ impl MlDb {
         file_ids: &[i64],
         ml_version: i64,
     ) -> Result<Vec<ClipEmbedding>> {
+        self.clip_embeddings_for_file_ids(file_ids, "=", ml_version)
+    }
+
+    pub fn get_clip_embeddings_for_file_ids_from_version(
+        &self,
+        file_ids: &[i64],
+        minimum_ml_version: i64,
+    ) -> Result<Vec<ClipEmbedding>> {
+        self.clip_embeddings_for_file_ids(file_ids, ">=", minimum_ml_version)
+    }
+
+    fn clip_embeddings_for_file_ids(
+        &self,
+        file_ids: &[i64],
+        version_comparison: &str,
+        ml_version: i64,
+    ) -> Result<Vec<ClipEmbedding>> {
         let mut embeddings = Vec::new();
         for chunk in file_ids.chunks(MAX_SQL_BIND_PARAMS_PER_QUERY - 1) {
             let sql = format!(
-                "SELECT file_id, embedding, ml_version FROM clip WHERE file_id IN ({}) AND ml_version = ?",
+                "SELECT file_id, embedding, ml_version FROM clip WHERE file_id IN ({}) AND ml_version {version_comparison} ?",
                 bind_placeholders(chunk.len())
             );
             let rows: Vec<ClipEmbedding> = self.read_all(
@@ -266,6 +283,28 @@ pub(in crate::ml_db) mod tests {
             db.get_clip_embeddings_for_file_ids(&[], 1)
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn clip_embeddings_for_file_ids_from_a_minimum_version() {
+        let (_directory, db) = seeded();
+        let mut embeddings = db
+            .get_clip_embeddings_for_file_ids_from_version(&[1, 2, 3, 99], 1)
+            .unwrap();
+        embeddings.sort_by_key(|embedding| embedding.file_id);
+        let version_two = ClipEmbedding {
+            version: 2,
+            ..full_clip(2)
+        };
+        assert_eq!(
+            embeddings,
+            vec![full_clip(1), version_two.clone(), clip(3, vec![1.0, 2.0])]
+        );
+        assert_eq!(
+            db.get_clip_embeddings_for_file_ids_from_version(&[1, 2], 2)
+                .unwrap(),
+            vec![version_two]
         );
     }
 

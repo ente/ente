@@ -8,6 +8,7 @@ mod output;
 mod people;
 mod photo;
 mod places;
+mod request;
 mod rng;
 mod selector;
 mod signals;
@@ -17,6 +18,7 @@ mod text_embeddings;
 mod time;
 mod trips;
 mod vectors;
+mod video_end_card;
 mod video_opening;
 
 use std::collections::HashSet;
@@ -33,7 +35,9 @@ pub use output::{
     PeopleActivity, PeopleMemory, PeopleMemoryType, SmartMemories, Special, SpecialFormat,
     ThenAndNow, TimeMemory, TripMemory, TripName,
 };
+pub use request::{MemoryAlbums, MemoryPeople, is_screenshot_name, memory_people};
 pub use store::compute_smart_memories_from_store;
+pub use video_end_card::select_memory_video_end_card_photos;
 pub use video_opening::{MemoryVideoOpeningPlan, plan_memory_video_opening};
 
 use clip::ClipHistory;
@@ -48,6 +52,8 @@ use trips::TripHistory;
 
 use crate::ml_store::Result;
 
+pub(crate) use request::{SCREENSHOT_ALBUM_NAME, is_junk_album_name, normalized_email};
+
 const UPDATE_FREQUENCY_DAYS: i64 = 3;
 const SPECIALS_SEED: u64 = 0x5EC1_A15E_ED5E_EDED;
 const MAX_MEMORY_ITEMS: usize = 100;
@@ -59,7 +65,14 @@ pub fn compute_smart_memories(
     ml: Option<&MlInputs>,
     cities: Option<&dyn CityLookup>,
 ) -> Result<SmartMemories> {
-    let photos = photo::prepare(&request.files);
+    let signals = ml.map(Signals::load).transpose()?;
+    let screenshots = signals
+        .as_ref()
+        .map(Signals::screenshots)
+        .transpose()?
+        .unwrap_or_default();
+    let mut photos = photo::prepare(&request.files);
+    photos.retain(|photo| !screenshots.contains(&photo.id));
     let excluded_collection_ids: HashSet<i64> =
         request.excluded_collection_ids.iter().copied().collect();
     let located = geo::located(&photos);
@@ -69,7 +82,6 @@ pub fn compute_smart_memories(
         .map(|&period| trips::v3::analyze(&photos, &located, period, &places, cities));
     let mut trip_history = TripHistory::new(&request.shown_trips, &request.cached_trips);
     let mut clip_history = ClipHistory::new(&request.shown_clip_memories);
-    let signals = ml.map(Signals::load).transpose()?;
     let people = ml
         .zip(signals.as_ref())
         .map(|(ml, signals)| People::new(&photos, request, &ml.people, signals))
@@ -231,13 +243,17 @@ fn unused_photos<'p>(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{HashMap, HashSet};
+
     use ente_exif::DateTime;
     use ente_location::Coordinate;
 
+    use super::text_embeddings::SCREENSHOT;
     use super::{
-        MemoriesRequest, Memory, MemoryFile, MemoryKind, Period, TimeMemory,
-        compute_simple_memories, compute_smart_memories,
+        ClipVectors, MemoriesRequest, Memory, MemoryFile, MemoryKind, MlInputs, PeopleInputs,
+        Period, TimeMemory, compute_simple_memories, compute_smart_memories,
     };
+    use crate::ml_store::Result;
 
     pub(super) fn micros(date_time: &str) -> i64 {
         DateTime::parse(&format!("{date_time}Z"))
@@ -248,12 +264,14 @@ mod tests {
     pub(super) fn file(id: i64, date_time: &str) -> MemoryFile {
         MemoryFile {
             id,
+            name: None,
             creation_time: micros(date_time),
             local_date_time: None,
             utc_offset_seconds: 0,
             collection_id: None,
             location: None,
             shared: false,
+            is_video: false,
         }
     }
 
@@ -382,6 +400,49 @@ mod tests {
     }
 
     #[test]
+    fn files_named_like_screenshots_stay_out_of_every_memory() {
+        let mut request = request();
+        for (id, name) in [
+            (1, "Screenshot_20231030-101500.png"),
+            (12, "Screen Shot 2021-10-30 at 10.15.00.png"),
+            (30, "screenshot.jpg"),
+            (31, "IMG_0031.jpg"),
+        ] {
+            request
+                .files
+                .iter_mut()
+                .find(|file| file.id == id)
+                .unwrap()
+                .name = Some(name.to_owned());
+        }
+        let shown = |memories: Vec<Memory>| -> HashSet<i64> {
+            memories
+                .into_iter()
+                .flat_map(|memory| memory.file_ids)
+                .collect()
+        };
+
+        let smart = shown(
+            compute_smart_memories(&request, &[period("2026-10-30T09:00:00")], None, None)
+                .unwrap()
+                .periods
+                .remove(0),
+        );
+        let simple = shown(compute_simple_memories(
+            &request,
+            period("2026-10-30T09:00:00"),
+        ));
+
+        assert!([2, 3, 10, 11, 31].iter().all(|id| smart.contains(id)));
+        assert!([2, 3, 10, 11].iter().all(|id| simple.contains(id)));
+        assert!(
+            [1, 12, 30]
+                .iter()
+                .all(|id| !smart.contains(id) && !simple.contains(id))
+        );
+    }
+
+    #[test]
     fn memories_hold_at_most_one_hundred_photos() {
         let request = MemoriesRequest {
             files: (0..150)
@@ -399,5 +460,66 @@ mod tests {
 
         assert_eq!(kinds(&memories), [MemoryKind::Filler { years_ago: 6 }]);
         assert_eq!(memories[0].file_ids, (0..100).collect::<Vec<_>>());
+    }
+
+    struct Screenshots(Vec<(i64, f32)>);
+
+    impl ClipVectors for Screenshots {
+        fn matches(&self, query: &[f32], min_similarity: f32) -> Result<Vec<(i64, f32)>> {
+            let asks_for_screenshots = SCREENSHOT
+                .iter()
+                .copied()
+                .map(f32::from)
+                .eq(query.iter().copied());
+            Ok(self
+                .0
+                .iter()
+                .copied()
+                .filter(|&(_, similarity)| asks_for_screenshots && similarity >= min_similarity)
+                .collect())
+        }
+
+        fn vector(&self, _: i64) -> Result<Option<Vec<f32>>> {
+            Ok(None)
+        }
+    }
+
+    #[test]
+    fn photos_that_look_like_screenshots_stay_out_of_every_memory() {
+        let shown_file_ids = |clip: &Screenshots| -> HashSet<i64> {
+            let ml = MlInputs {
+                clip,
+                face_weights: HashMap::new(),
+                people: PeopleInputs::default(),
+            };
+            compute_smart_memories(
+                &request(),
+                &[period("2026-10-30T09:00:00")],
+                Some(&ml),
+                None,
+            )
+            .unwrap()
+            .periods
+            .remove(0)
+            .into_iter()
+            .flat_map(|memory| memory.file_ids)
+            .collect()
+        };
+
+        let without_screenshots = shown_file_ids(&Screenshots(Vec::new()));
+        let with_screenshots = shown_file_ids(&Screenshots(vec![
+            (1, 0.3),
+            (12, 0.1),
+            (30, 0.3),
+            (31, 0.09),
+        ]));
+
+        assert!(
+            [1, 12, 30, 31]
+                .iter()
+                .all(|id| without_screenshots.contains(id))
+        );
+        assert!([1, 12, 30].iter().all(|id| !with_screenshots.contains(id)));
+        assert!(with_screenshots.contains(&31));
     }
 }

@@ -43,7 +43,12 @@ class _VideoResultPopupState extends State<VideoResultPopup> {
         onResult: (d) => setState(() => _fileDimension = d),
       );
     } else {
-      _controller = VideoPlayerController.file(widget.video);
+      _controller = VideoPlayerController.file(
+        widget.video,
+        videoPlayerOptions: Platform.isAndroid
+            ? VideoPlayerOptions(mixWithOthers: false)
+            : null,
+      );
       _controller?.initialize().then((_) {
         _fileDimension = _controller?.value.size ?? Size.zero;
         setState(() {});

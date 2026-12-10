@@ -40,12 +40,14 @@ import {
     useMediaQuery,
     useTheme,
 } from "@mui/material";
+import { ensureLocalUser } from "ente-accounts/services/user";
 import { SpacedRow } from "ente-base/components/containers";
 import { ContextMenu, ContextMenuItem } from "ente-base/components/ContextMenu";
 import { ActivityIndicator } from "ente-base/components/mui/ActivityIndicator";
 import { useIsSmallWidth } from "ente-base/components/utils/hooks";
 import { useModalVisibility } from "ente-base/components/utils/modal";
 import { useBaseContext } from "ente-base/context";
+import { isDevBuild } from "ente-base/env";
 import type { AddSaveGroup } from "ente-gallery/components/utils/save-groups";
 import { uniqueFilesByID } from "ente-gallery/utils/file";
 import {
@@ -62,6 +64,7 @@ import {
     GalleryItemsSummary,
 } from "ente-new/photos/components/gallery/ListHeader";
 import { ItemCard } from "ente-new/photos/components/Tiles";
+import { useSettingsSnapshot } from "ente-new/photos/components/utils/use-snapshot";
 import {
     cleanUncategorized,
     defaultHiddenCollectionUserFacingName,
@@ -89,6 +92,7 @@ import { usePhotosAppContext } from "ente-new/photos/types/context";
 import { t } from "i18next";
 import React, { useCallback, useRef, useState } from "react";
 import { Trans } from "react-i18next";
+import { ReviewUploads, ReviewUploadsQuickOption } from "./ReviewUploads";
 
 export interface CollectionHeaderProps {
     collectionSummary: CollectionSummary;
@@ -257,6 +261,9 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
 
     const { show: showSortOrderMenu, props: sortOrderMenuVisibilityProps } =
         useModalVisibility();
+    const { show: showReviewUploads, props: reviewUploadsVisibilityProps } =
+        useModalVisibility();
+    const { isInternalUser } = useSettingsSnapshot();
 
     const { type: collectionSummaryType, fileCount } = collectionSummary;
     const isQuickLinkAlbum =
@@ -775,6 +782,10 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
                     : 0,
             }}
         >
+            {(isInternalUser || isDevBuild) &&
+                canReviewUploads(activeCollection) && (
+                    <ReviewUploadsQuickOption onClick={showReviewUploads} />
+                )}
             <QuickOptions
                 collectionSummary={collectionSummary}
                 isQuickLinkAlbum={isQuickLinkAlbum}
@@ -832,6 +843,13 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
                     </ContextMenu>
                 </>
             )}
+            {activeCollection && (
+                <ReviewUploads
+                    {...reviewUploadsVisibilityProps}
+                    collection={activeCollection}
+                    onReviewed={() => void onRemotePull({ silent: true })}
+                />
+            )}
             <CollectionSortOrderMenu
                 {...sortOrderMenuVisibilityProps}
                 overflowMenuIconRef={overflowMenuIconRef}
@@ -845,6 +863,17 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
                 onSort={changeSortOrder}
             />
         </Box>
+    );
+};
+
+const canReviewUploads = (collection: Collection | undefined) => {
+    if (!collection?.publicURLs.some((url) => url.requireApproval)) {
+        return false;
+    }
+    const userID = ensureLocalUser().id;
+    return (
+        collection.owner.id == userID ||
+        collection.sharees.some((s) => s.id == userID && s.role == "ADMIN")
     );
 };
 

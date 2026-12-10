@@ -5,6 +5,8 @@ import {
     handleSelectCreator,
     handleSelectCreatorMulti,
 } from "@/public-album/utils/photo-frame";
+import { Shield01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import AlbumOutlinedIcon from "@mui/icons-material/AlbumOutlined";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import PlayCircleOutlineOutlinedIcon from "@mui/icons-material/PlayCircleOutlineOutlined";
@@ -98,6 +100,7 @@ export interface FileListProps {
     height: number;
     width: number;
     annotatedFiles: FileListAnnotatedFile[];
+    pendingFileIDs?: Set<number>;
     layout?: "grid" | "masonry";
     disableGrouping?: boolean;
     header?: FileListHeaderOrFooter;
@@ -120,6 +123,7 @@ export const FileList: React.FC<FileListProps> = ({
     header,
     footer,
     annotatedFiles,
+    pendingFileIDs,
     enableSelect,
     selected,
     setSelected,
@@ -280,7 +284,7 @@ export const FileList: React.FC<FileListProps> = ({
 
     useEffect(() => {
         const notSelectedFiles = annotatedFiles.filter(
-            (af) => !selected[af.file.id],
+            (af) => !pendingFileIDs?.has(af.file.id) && !selected[af.file.id],
         );
 
         const unselectedDates = new Set(
@@ -288,7 +292,9 @@ export const FileList: React.FC<FileListProps> = ({
         );
 
         const localSelectedFiles = annotatedFiles.filter(
-            (af) => !unselectedDates.has(af.timelineDateString),
+            (af) =>
+                !pendingFileIDs?.has(af.file.id) &&
+                !unselectedDates.has(af.timelineDateString),
         );
 
         const localSelectedDates = new Set(
@@ -301,7 +307,7 @@ export const FileList: React.FC<FileListProps> = ({
             localSelectedDates.forEach((date) => checked.add(date));
             return checked;
         });
-    }, [annotatedFiles, selected]);
+    }, [annotatedFiles, selected, pendingFileIDs]);
 
     const handleSelectMulti = useMemo(
         () => handleSelectCreatorMulti(setSelected),
@@ -325,15 +331,27 @@ export const FileList: React.FC<FileListProps> = ({
                 (af) => af.timelineDateString === date,
             );
 
-            handleSelectMulti(filesOnADay.map((af) => af.file))(isDateSelected);
+            handleSelectMulti(
+                filesOnADay
+                    .filter((af) => !pendingFileIDs?.has(af.file.id))
+                    .map((af) => af.file),
+            )(isDateSelected);
         },
-        [annotatedFiles, checkedTimelineDateStrings, handleSelectMulti],
+        [
+            annotatedFiles,
+            checkedTimelineDateStrings,
+            handleSelectMulti,
+            pendingFileIDs,
+        ],
     );
 
-    const handleSelect = useMemo(
-        () => handleSelectCreator(setSelected, setRangeStartIndex),
-        [setSelected],
-    );
+    const handleSelect = useMemo(() => {
+        const select = handleSelectCreator(setSelected, setRangeStartIndex);
+        return (file: EnteFile, index?: number) =>
+            pendingFileIDs?.has(file.id)
+                ? () => undefined
+                : select(file, index);
+    }, [setSelected, pendingFileIDs]);
 
     const isFileSelected = useCallback(
         (file: EnteFile) => !!selected[file.id],
@@ -354,7 +372,10 @@ export const FileList: React.FC<FileListProps> = ({
                 (index - i) * direction >= 0;
                 i += direction
             ) {
-                checked = checked && !!selected[annotatedFiles[i]!.file.id];
+                const fileID = annotatedFiles[i]!.file.id;
+                checked =
+                    checked &&
+                    (!!pendingFileIDs?.has(fileID) || !!selected[fileID]);
             }
             for (
                 let i = rangeStartIndex;
@@ -365,7 +386,13 @@ export const FileList: React.FC<FileListProps> = ({
             }
             handleSelect(annotatedFiles[index]!.file, index)(!checked);
         },
-        [annotatedFiles, selected, rangeStartIndex, handleSelect],
+        [
+            annotatedFiles,
+            selected,
+            rangeStartIndex,
+            handleSelect,
+            pendingFileIDs,
+        ],
     );
 
     useEffect(() => {
@@ -411,20 +438,25 @@ export const FileList: React.FC<FileListProps> = ({
                         item.groups,
                         ({ date, dateSpan }) => [
                             <DateListItem key={date} span={dateSpan}>
-                                {haveSelection && (
-                                    <Checkbox
-                                        key={date}
-                                        name={date}
-                                        checked={checkedTimelineDateStrings.has(
-                                            date,
-                                        )}
-                                        onChange={() =>
-                                            onChangeSelectAllCheckBox(date)
-                                        }
-                                        size="small"
-                                        sx={{ pl: 0 }}
-                                    />
-                                )}
+                                {haveSelection &&
+                                    annotatedFiles.some(
+                                        (af) =>
+                                            af.timelineDateString === date &&
+                                            !pendingFileIDs?.has(af.file.id),
+                                    ) && (
+                                        <Checkbox
+                                            key={date}
+                                            name={date}
+                                            checked={checkedTimelineDateStrings.has(
+                                                date,
+                                            )}
+                                            onChange={() =>
+                                                onChangeSelectAllCheckBox(date)
+                                            }
+                                            size="small"
+                                            sx={{ pl: 0 }}
+                                        />
+                                    )}
                                 {date}
                             </DateListItem>,
                         ],
@@ -440,10 +472,17 @@ export const FileList: React.FC<FileListProps> = ({
                                 return (
                                     <FileThumbnail
                                         key={`tile-${file.id}-selected-${selected[file.id] ?? false}`}
-                                        enableSelect={!!enableSelect}
+                                        enableSelect={
+                                            !!enableSelect &&
+                                            !pendingFileIDs?.has(file.id)
+                                        }
                                         file={file}
+                                        pending={pendingFileIDs?.has(file.id)}
                                         selected={isFileSelected(file)}
-                                        selectOnClick={haveSelection}
+                                        selectOnClick={
+                                            haveSelection &&
+                                            !pendingFileIDs?.has(file.id)
+                                        }
                                         isRangeSelectActive={
                                             isShiftKeyPressed && haveSelection
                                         }
@@ -474,6 +513,7 @@ export const FileList: React.FC<FileListProps> = ({
             }
         },
         [
+            annotatedFiles,
             checkedTimelineDateStrings,
             handleRangeSelect,
             handleSelect,
@@ -482,6 +522,7 @@ export const FileList: React.FC<FileListProps> = ({
             isFileSelected,
             onChangeSelectAllCheckBox,
             onItemClick,
+            pendingFileIDs,
             rangeStartIndex,
             enableSelect,
             selected,
@@ -729,10 +770,15 @@ export const FileList: React.FC<FileListProps> = ({
                 >
                     <FileThumbnail
                         key={`tile-${file.id}-selected-${selected[file.id] ?? false}`}
-                        enableSelect={!!enableSelect}
+                        enableSelect={
+                            !!enableSelect && !pendingFileIDs?.has(file.id)
+                        }
                         file={file}
+                        pending={pendingFileIDs?.has(file.id)}
                         selected={isFileSelected(file)}
-                        selectOnClick={haveSelection}
+                        selectOnClick={
+                            haveSelection && !pendingFileIDs?.has(file.id)
+                        }
                         isRangeSelectActive={isShiftKeyPressed && haveSelection}
                         isInSelectRange={
                             rangeStartIndex !== undefined &&
@@ -765,6 +811,7 @@ export const FileList: React.FC<FileListProps> = ({
             masonryViewportBottom,
             masonryViewportTop,
             onItemClick,
+            pendingFileIDs,
             rangeStartIndex,
             selected,
         ],
@@ -1114,6 +1161,7 @@ const FileListRow = memo(
 
 type FileThumbnailProps = {
     file: EnteFile;
+    pending?: boolean;
     selected: boolean;
     isRangeSelectActive: boolean;
     selectOnClick: boolean;
@@ -1129,6 +1177,7 @@ type FileThumbnailProps = {
 
 const FileThumbnail: React.FC<FileThumbnailProps> = ({
     file,
+    pending,
     enableSelect,
     selected,
     selectOnClick,
@@ -1243,6 +1292,22 @@ const FileThumbnail: React.FC<FileThumbnailProps> = ({
                     <VideoDurationOverlay duration={fileDurationString(file)} />
                 )
             )}
+            {pending && (
+                <PendingOverlay>
+                    <HugeiconsIcon
+                        icon={Shield01Icon}
+                        size={22}
+                        strokeWidth={1.8}
+                    />
+                    <Typography
+                        variant="mini"
+                        className="pending-label"
+                        sx={{ color: "inherit" }}
+                    >
+                        {t("awaiting_approval")}
+                    </Typography>
+                </PendingOverlay>
+            )}
             {selected && <SelectedOverlay />}
 
             <HoverOverlay
@@ -1284,6 +1349,10 @@ const FileThumbnail_ = styled("div")<{
             }
 
             .preview-card-hover-overlay {
+                opacity: 1;
+            }
+
+            .pending-label {
                 opacity: 1;
             }
         }
@@ -1394,6 +1463,34 @@ const FileTypeIndicatorOverlay = styled(Overlay)`
         rgba(0 0 0 / 0.05) 30%,
         transparent 50%
     );
+`;
+
+const PendingOverlay = styled(Overlay)`
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    background: rgba(0 0 0 / 0.5);
+    pointer-events: none;
+    container-type: size;
+
+    .pending-label {
+        display: none;
+        position: absolute;
+        top: calc(50% + 17px);
+        left: 0;
+        right: 0;
+        text-align: center;
+        white-space: nowrap;
+        opacity: 0;
+        transition: opacity 150ms ease-in-out;
+    }
+
+    @container (min-width: 132px) and (min-height: 96px) {
+        .pending-label {
+            display: block;
+        }
+    }
 `;
 
 const InSelectRangeOverlay = styled(Overlay)(

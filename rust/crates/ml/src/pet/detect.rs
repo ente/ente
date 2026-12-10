@@ -1,7 +1,7 @@
 use crate::{
     error::{MlError, MlResult},
+    inference::{BackendSession, BorrowedFloatTensor, FloatTensorData},
     models::Model,
-    onnx,
     postprocess::{NmsDetection, YoloOutputRow, greedy_non_max_suppression},
     preprocess::{YOLO_INPUT_SIZE, YoloInput},
     runtime::MlRuntimeView,
@@ -50,10 +50,9 @@ pub(crate) fn run_pet_face_detection(
     input: &YoloInput,
 ) -> MlResult<Vec<PetFaceDetection>> {
     runtime.run(Model::PetFaceDetection, |session| {
-        onnx::with_prepared_float_output(
-            session,
+        session.with_prepared_float_output(
             &input.tensor,
-            [1, 3, YOLO_INPUT_SIZE as i64, YOLO_INPUT_SIZE as i64],
+            &[1, 3, YOLO_INPUT_SIZE as i64, YOLO_INPUT_SIZE as i64],
             |output_shape, output_data| {
                 postprocess_pet_face_detections(output_shape, output_data, input)
             },
@@ -63,20 +62,16 @@ pub(crate) fn run_pet_face_detection(
 
 fn postprocess_pet_face_detections(
     output_shape: &[i64],
-    output_data: onnx::BorrowedFloatTensor<'_>,
+    output_data: BorrowedFloatTensor<'_>,
     input: &YoloInput,
 ) -> MlResult<Vec<PetFaceDetection>> {
     match output_data {
-        onnx::BorrowedFloatTensor::F32(data) => {
-            postprocess_pet_face_tensor(output_shape, data, input)
-        }
-        onnx::BorrowedFloatTensor::F16(data) => {
-            postprocess_pet_face_tensor(output_shape, data, input)
-        }
+        BorrowedFloatTensor::F32(data) => postprocess_pet_face_tensor(output_shape, data, input),
+        BorrowedFloatTensor::F16(data) => postprocess_pet_face_tensor(output_shape, data, input),
     }
 }
 
-fn postprocess_pet_face_tensor<T: onnx::FloatTensorData>(
+fn postprocess_pet_face_tensor<T: FloatTensorData>(
     output_shape: &[i64],
     output_data: T,
     input: &YoloInput,
@@ -157,26 +152,25 @@ pub(crate) fn run_pet_body_detection(
     input: &YoloInput,
 ) -> MlResult<Vec<PetBodyDetection>> {
     runtime.run(Model::PetBodyDetection, |session| {
-        onnx::with_prepared_float_output(
-            session,
+        session.with_prepared_float_output(
             &input.tensor,
-            [1, 3, YOLO_INPUT_SIZE as i64, YOLO_INPUT_SIZE as i64],
+            &[1, 3, YOLO_INPUT_SIZE as i64, YOLO_INPUT_SIZE as i64],
             |_output_shape, output_data| postprocess_pet_body_detections(output_data, input),
         )
     })
 }
 
 fn postprocess_pet_body_detections(
-    output_data: onnx::BorrowedFloatTensor<'_>,
+    output_data: BorrowedFloatTensor<'_>,
     input: &YoloInput,
 ) -> MlResult<Vec<PetBodyDetection>> {
     match output_data {
-        onnx::BorrowedFloatTensor::F32(data) => postprocess_pet_body_tensor(data, input),
-        onnx::BorrowedFloatTensor::F16(data) => postprocess_pet_body_tensor(data, input),
+        BorrowedFloatTensor::F32(data) => postprocess_pet_body_tensor(data, input),
+        BorrowedFloatTensor::F16(data) => postprocess_pet_body_tensor(data, input),
     }
 }
 
-fn postprocess_pet_body_tensor<T: onnx::FloatTensorData>(
+fn postprocess_pet_body_tensor<T: FloatTensorData>(
     output_data: T,
     input: &YoloInput,
 ) -> MlResult<Vec<PetBodyDetection>> {
@@ -210,7 +204,7 @@ fn postprocess_pet_body_tensor<T: onnx::FloatTensorData>(
     Ok(greedy_non_max_suppression(detections, BODY_IOU_THRESHOLD))
 }
 
-fn winning_pet_body_class<T: onnx::FloatTensorData>(row: YoloOutputRow<T>) -> Option<(u8, f32)> {
+fn winning_pet_body_class<T: FloatTensorData>(row: YoloOutputRow<T>) -> Option<(u8, f32)> {
     let obj_conf = row.confidence();
 
     let cat_logit = row.value(5 + COCO_CAT as usize);

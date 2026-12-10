@@ -101,7 +101,6 @@ testWithPhotos(
             '[aria-hidden="false"] img.pswp__img:not(.pswp__img--placeholder)',
         );
         await expect(counter).toHaveText("1 / 4");
-        // Wait for the original image to replace the thumbnail before zooming.
         await expect(activeImage).toHaveJSProperty("naturalWidth", 1600);
         const displayedWidth = () =>
             activeImage.evaluate((image) =>
@@ -172,7 +171,6 @@ testWithPhotos(
         const activeImage = viewer.locator(
             '[aria-hidden="false"] img.pswp__img:not(.pswp__img--placeholder)',
         );
-        // Zoom precedes Favorite when the current photo can be zoomed.
         const firstControl = viewer
             .getByRole("button", { name: /^(Zoom|Favorite)$/ })
             .first();
@@ -256,11 +254,9 @@ testWithPhotos(
             .poll(() => page.evaluate(() => !!document.fullscreenElement))
             .toBe(true);
 
-        // Confirm the controls normally hide after the fullscreen timeout.
         await page.clock.fastForward(3_100);
         await expect(viewer).not.toHaveClass(/pswp--ui-visible/);
 
-        // Mouse movement reveals the controls and starts a fresh hide timer.
         await page.mouse.move(80, 200);
         await expect(viewer).toHaveClass(/pswp--ui-visible/);
         await page.keyboard.press("Tab");

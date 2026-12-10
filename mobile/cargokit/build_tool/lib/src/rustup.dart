@@ -9,10 +9,10 @@ import 'package:path/path.dart' as path;
 import 'util.dart';
 
 class _Toolchain {
-  _Toolchain(this.name, this.targets);
+  _Toolchain(this.name);
 
   final String name;
-  final List<String> targets;
+  late final List<String> targets = Rustup._getInstalledTargets(name);
 }
 
 class Rustup {
@@ -24,9 +24,7 @@ class Rustup {
   void installToolchain(String toolchain) {
     log.info("Installing Rust toolchain: $toolchain");
     runCommand("rustup", ['toolchain', 'install', toolchain]);
-    _installedToolchains.add(
-      _Toolchain(toolchain, _getInstalledTargets(toolchain)),
-    );
+    _installedToolchains.add(_Toolchain(toolchain));
   }
 
   void installTarget(String target, {required String toolchain}) {
@@ -79,15 +77,12 @@ class Rustup {
     // To list all non-custom toolchains, we need to filter out lines that
     // don't start with "stable", "beta", or "nightly".
     Pattern nonCustom = RegExp(r"^(stable|beta|nightly)");
-    final lines = res.stdout
+    return res.stdout
         .toString()
         .split('\n')
         .where((e) => e.isNotEmpty && e.startsWith(nonCustom))
         .map(extractToolchainName)
-        .toList(growable: true);
-
-    return lines
-        .map((name) => _Toolchain(name, _getInstalledTargets(name)))
+        .map(_Toolchain.new)
         .toList(growable: true);
   }
 

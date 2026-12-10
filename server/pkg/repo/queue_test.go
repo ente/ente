@@ -180,11 +180,9 @@ func TestDeleteItemIgnoresStaleQueueIDAfterReinsert(t *testing.T) {
 	}
 	secondID := items[0].Id
 
-	// Repeating the stale worker acknowledgement for row 1 must not delete row 2.
 	if err := repository.DeleteItem(TrashEmptyQueue, firstID); err != nil {
 		t.Fatalf("stale DeleteItem(firstID) error = %v", err)
 	}
-	// Mismatched queue_name must also leave the replacement row untouched.
 	if err := repository.DeleteItem(TrashEmptyLockerQueue, secondID); err != nil {
 		t.Fatalf("mismatched queue DeleteItem(secondID) error = %v", err)
 	}

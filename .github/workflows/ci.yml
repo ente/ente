@@ -34,6 +34,11 @@ jobs:
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'apple-lint') }}
         uses: ./.github/workflows/apple-lint.yml
 
+    auth-watch-rust:
+        needs: select
+        if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'auth-watch-rust') }}
+        uses: ./.github/workflows/auth-watch-rust.yml
+
     dependency-review:
         needs: select
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'dependency-review') }}
@@ -116,6 +121,7 @@ jobs:
             - select
             - android-lint
             - apple-lint
+            - auth-watch-rust
             - dependency-review
             - desktop-lint
             - docs-verify-build

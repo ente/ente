@@ -14,8 +14,6 @@ final class _Timespec extends Struct {
 const _darwinClockMonotonicRaw = 4;
 const _linuxClockBoottime = 7;
 
-// Milliseconds since boot, including time asleep. Changing the date does not
-// move it, and it restarts from zero after a reboot.
 final int Function() bootClockMillis = _bootClock();
 
 int Function() _bootClock() {

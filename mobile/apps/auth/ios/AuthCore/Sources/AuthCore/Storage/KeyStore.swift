@@ -5,7 +5,6 @@ struct KeychainError: Error {
   let status: OSStatus
 }
 
-@available(iOS 17, macOS 14, watchOS 10, *)
 struct PasscodeKeychain {
   private var query: [String: Any] {
     [
@@ -16,7 +15,7 @@ struct PasscodeKeychain {
     ]
   }
 
-  func read() throws -> PrivateKey? {
+  func read() throws -> Data? {
     var request = query
     request[kSecReturnData as String] = true
     request[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -26,13 +25,13 @@ struct PasscodeKeychain {
     guard status == errSecSuccess, let data = result as? Data else {
       throw KeychainError(status: status)
     }
-    return try JSONDecoder().decode(PrivateKey.self, from: data)
+    return data
   }
 
-  func write(_ key: PrivateKey) throws {
+  func write(_ secret: Data) throws {
     var request = query
     request[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-    request[kSecValueData as String] = try JSONEncoder().encode(key)
+    request[kSecValueData as String] = secret
     let status = SecItemAdd(request as CFDictionary, nil)
     guard status == errSecSuccess else { throw KeychainError(status: status) }
   }

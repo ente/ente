@@ -71,6 +71,11 @@ export interface KeyAttributes {
     masterKeyDecryptionNonce?: string;
     recoveryKeyEncryptedWithMasterKey?: string;
     recoveryKeyDecryptionNonce?: string;
+    pqKeyAttributes?: {
+        publicKey: string;
+        encryptedSecretKey: string;
+        secretKeyDecryptionNonce: string;
+    };
 }
 
 export const RemoteKeyAttributes = z.object({
@@ -92,18 +97,30 @@ export const RemoteKeyAttributes = z.object({
         .nullish()
         .transform(nullToUndefined),
     recoveryKeyDecryptionNonce: z.string().nullish().transform(nullToUndefined),
+    pqKeyAttributes: z
+        .object({
+            publicKey: z.string(),
+            encryptedSecretKey: z.string(),
+            secretKeyDecryptionNonce: z.string(),
+        })
+        .nullish()
+        .transform(nullToUndefined),
 });
 
 export const ensureSavedKeyAttributes = (): KeyAttributes =>
     ensureExpectedLoggedInValue(savedKeyAttributes());
 
-export const getPublicKey = async (email: string) => {
+export const getPublicKeys = async (email: string) => {
     const res = await fetch(await apiURL("/users/public-key", { email }), {
         headers: await authenticatedRequestHeaders(),
     });
     ensureOk(res);
-    return z.object({ publicKey: z.string() }).parse(await res.json())
-        .publicKey;
+    return z
+        .object({
+            publicKey: z.string(),
+            pqPublicKey: z.string().nullish().transform(nullToUndefined),
+        })
+        .parse(await res.json());
 };
 
 export const getTwoFactorStatus = async () => {
@@ -138,6 +155,7 @@ export interface EmailOrSRPVerificationResponse {
     id: number;
     keyAttributes?: KeyAttributes;
     encryptedToken?: string;
+    pqEncryptedToken?: string;
     token?: string;
     twoFactorSessionID?: string;
     passkeySessionID?: string;
@@ -149,6 +167,7 @@ const RemoteEmailOrSRPVerificationResponseBase = z.object({
     id: z.number(),
     keyAttributes: RemoteKeyAttributes.nullish().transform(nullToUndefined),
     encryptedToken: z.string().nullish().transform(nullToUndefined),
+    pqEncryptedToken: z.string().nullish().transform(nullToUndefined),
     token: z.string().nullish().transform(nullToUndefined),
     twoFactorSessionID: z.string().nullish().transform(nullToUndefined),
     passkeySessionID: z.string().nullish().transform(nullToUndefined),
@@ -233,19 +252,21 @@ const postChangeEmail = async (email: string, ott: string) =>
         }),
     );
 
-export const resetSavedLocalUserTokens = async (
-    userID: number,
-    encryptedToken: string,
-) => {
+export const resetSavedLocalUserTokens = async ({
+    id,
+    encryptedToken,
+    pqEncryptedToken,
+}: TwoFactorAuthorizationResponse) => {
     const user = savedPartialLocalUser();
-    if (user?.id && user.id != userID) {
-        throw new Error(`User ID mismatch (${user.id}, ${userID})`);
+    if (user?.id && user.id != id) {
+        throw new Error(`User ID mismatch (${user.id}, ${id})`);
     }
     replaceSavedLocalUser({
         ...user,
-        id: userID,
+        id,
         token: undefined,
         encryptedToken,
+        pqEncryptedToken,
     });
     return removeAuthToken();
 };
@@ -283,12 +304,16 @@ export const decryptAndStoreTokenIfNeeded = async (
     masterKey: string,
 ) => {
     const user = savedPartialLocalUser();
-    if (!user?.encryptedToken) return;
+    if (!user?.encryptedToken && !user?.pqEncryptedToken) return;
     const { token } = await unlockAccountWithKey(
         { ...user, id: user.id!, keyAttributes },
         masterKey,
     );
-    updateSavedLocalUser({ token, encryptedToken: undefined });
+    updateSavedLocalUser({
+        token,
+        encryptedToken: undefined,
+        pqEncryptedToken: undefined,
+    });
     return saveAuthToken(token);
 };
 
@@ -332,7 +357,8 @@ export const disableTwoFactor = async () => {
 export const TwoFactorAuthorizationResponse = z.object({
     id: z.number(),
     keyAttributes: RemoteKeyAttributes,
-    encryptedToken: z.string(),
+    encryptedToken: z.string().nullish().transform(nullToUndefined),
+    pqEncryptedToken: z.string().nullish().transform(nullToUndefined),
 });
 
 export type TwoFactorAuthorizationResponse = z.infer<
@@ -382,25 +408,24 @@ export const recoverTwoFactorFinish = async (
     if (client !== (await getAccountsClient())) {
         throw namedError("session_expired", "Server endpoint changed");
     }
-    const { id, keyAttributes, encryptedToken } =
-        TwoFactorAuthorizationResponse.parse(
-            await recoverTwoFactor(
-                client,
-                twoFactorType,
-                sessionID,
-                response,
-                recoveryKeyMnemonic,
-            ),
-        );
+    const authorization = TwoFactorAuthorizationResponse.parse(
+        await recoverTwoFactor(
+            client,
+            twoFactorType,
+            sessionID,
+            response,
+            recoveryKeyMnemonic,
+        ),
+    );
     if (client !== (await getAccountsClient())) {
         throw namedError("session_expired", "Server endpoint changed");
     }
-    await resetSavedLocalUserTokens(id, encryptedToken);
+    await resetSavedLocalUserTokens(authorization);
     updateSavedLocalUser({
         isTwoFactorEnabled: undefined,
         twoFactorSessionID: undefined,
         passkeySessionID: undefined,
     });
     if (twoFactorType == "passkey") clearInflightPasskeySessionID();
-    saveKeyAttributes(keyAttributes);
+    saveKeyAttributes(authorization.keyAttributes);
 };

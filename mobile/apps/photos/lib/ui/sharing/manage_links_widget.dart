@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_components/hugeicons.dart';
@@ -13,7 +12,10 @@ import 'package:photos/core/constants.dart';
 import "package:photos/core/errors.dart";
 import "package:photos/gateways/collections/models/public_url.dart";
 import 'package:photos/models/collection/collection.dart';
+import "package:photos/service_locator.dart";
+import "package:photos/services/account/user_service.dart";
 import 'package:photos/services/collections_service.dart';
+import 'package:photos/src/rust/third_party/ente_frb_lib/crypto.dart';
 import 'package:photos/ui/actions/collection/collection_sharing_actions.dart';
 import 'package:photos/ui/components/buttons/button_widget.dart';
 import 'package:photos/ui/components/dialog_widget.dart';
@@ -319,6 +321,7 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
         actions: [
           ButtonComponent(
             label: context.strings.turnOffApproval,
+            variant: ButtonComponentVariant.critical,
             onTap: () => Navigator.of(sheetContext).pop(true),
           ),
         ],
@@ -460,6 +463,8 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
     PublicURL url,
   ) async {
     final l10n = context.strings;
+    final plan = l10n.linkDeviceLimitUpgradePlan;
+    final upgradeParts = l10n.linkDeviceLimitUpgrade(plan: plan).split(plan);
     final currentDeviceLimit = url.deviceLimit;
     final deviceLimits = [
       if (!publicLinkDeviceLimits.contains(currentDeviceLimit))
@@ -467,48 +472,117 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
       ...publicLinkDeviceLimits,
     ];
 
-    await showBottomSheetComponent<void>(
+    final userDetails = UserService.instance.getCachedUserDetails();
+    final isFree =
+        endpointConfig.isProduction &&
+        userDetails != null &&
+        userDetails.subscription.isFreePlan() &&
+        !userDetails.isPartOfFamily() &&
+        !userDetails.hasPaidAddon();
+    final showPlans = await showBottomSheetComponent<bool>(
       context: context,
-      builder: (sheetContext) => BottomSheetComponent(
-        title: l10n.linkDeviceLimit,
-        content: MenuGroupComponent(
-          items: [
-            for (final deviceLimit in deviceLimits)
-              MenuComponent(
-                key: ValueKey(deviceLimit),
-                title: deviceLimit == 0 ? l10n.noLimit : "$deviceLimit",
-                trailing: currentDeviceLimit == deviceLimit
-                    ? shareCheck(sheetContext)
-                    : null,
-                showOnlyLoadingState: true,
-                onTap: () async {
-                  await _updateUrlSettings(
-                    context,
-                    {'deviceLimit': deviceLimit},
-                    showProgressDialog: false,
-                    showToast: false,
+      builder: (sheetContext) {
+        final colors = sheetContext.componentColors;
+        return BottomSheetComponent(
+          title: l10n.linkDeviceLimit,
+          isScrollable: true,
+          shrinkWrap: true,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isFree) ...[
+                Text(
+                  l10n.linkDeviceLimitFreePlan,
+                  style: TextStyles.body.copyWith(color: colors.textLight),
+                ),
+                const SizedBox(height: Spacing.lg),
+              ],
+              MenuGroupComponent(
+                items: deviceLimits.map((deviceLimit) {
+                  final locked =
+                      isFree && (deviceLimit == 0 || deviceLimit > 10);
+                  return MenuComponent(
+                    key: ValueKey(deviceLimit),
+                    title: deviceLimit == 0 ? l10n.noLimit : "$deviceLimit",
+                    titleColor: locked ? colors.textLight : null,
+                    leading: locked
+                        ? HugeIcon(
+                            icon: HugeIcons.strokeRoundedSquareLock01,
+                            color: colors.textLight,
+                            size: IconSizes.small,
+                          )
+                        : null,
+                    trailing: currentDeviceLimit == deviceLimit
+                        ? shareCheck(sheetContext)
+                        : null,
+                    showOnlyLoadingState: !locked,
+                    onTap: () async {
+                      if (locked) {
+                        showShortToast(
+                          sheetContext,
+                          l10n.linkDeviceLimitPaidPlanRequired,
+                        );
+                        return;
+                      }
+                      await _updateUrlSettings(
+                        context,
+                        {'deviceLimit': deviceLimit},
+                        showProgressDialog: false,
+                        showToast: false,
+                      );
+                      if (sheetContext.mounted) {
+                        Navigator.of(sheetContext).pop();
+                      }
+                    },
                   );
-                  if (sheetContext.mounted) {
-                    Navigator.of(sheetContext).pop();
-                  }
-                },
+                }).toList(),
               ),
-          ],
-        ),
-      ),
+              if (isFree)
+                TextButton.icon(
+                  iconAlignment: IconAlignment.end,
+                  onPressed: () => Navigator.of(sheetContext).pop(true),
+                  icon: HugeIcon(
+                    icon: HugeIcons.strokeRoundedArrowUpRight01,
+                    color: colors.primary,
+                    size: IconSizes.small,
+                  ),
+                  label: Text.rich(
+                    TextSpan(
+                      text: upgradeParts.first,
+                      children: [
+                        for (final part in upgradeParts.skip(1)) ...[
+                          TextSpan(
+                            text: plan,
+                            style: TextStyle(
+                              color: colors.primary,
+                              decoration: TextDecoration.underline,
+                              decorationColor: colors.primary,
+                            ),
+                          ),
+                          TextSpan(text: part),
+                        ],
+                      ],
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyles.mini.copyWith(color: colors.textBase),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
+    if (showPlans == true && context.mounted) {
+      await routeToPage(context, getSubscriptionPage());
+    }
   }
 
   Future<Map<String, dynamic>> _getEncryptedPassword(String pass) async {
-    final kekSalt = CryptoUtil.getSaltToDeriveKey();
-    final result = await CryptoUtil.deriveInteractiveKey(
-      utf8.encode(pass),
-      kekSalt,
-    );
+    final result = await deriveInteractiveKey(password: pass);
     return {
       'passHash': CryptoUtil.bin2base64(result.key),
-      'nonce': CryptoUtil.bin2base64(kekSalt),
-      'memLimit': result.memLimit,
+      'nonce': CryptoUtil.bin2base64(result.salt),
+      'memLimit': result.memLimit.toInt(),
       'opsLimit': result.opsLimit,
     };
   }
@@ -532,9 +606,21 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
       }
     } catch (e) {
       await dialog?.hide();
-      if (e is LinkEditNotAllowedError) {
+      if (e is SharingNotPermittedForFreeAccountsError &&
+          prop.containsKey('deviceLimit')) {
         if (context.mounted) {
-          await _showLinkEditNotAllowedDialog(context);
+          await _showDeviceLimitRenewalSheet(context);
+        }
+      } else if (e is LinkEditNotAllowedError) {
+        if (context.mounted) {
+          if (prop.containsKey('deviceLimit')) {
+            showShortToast(
+              context,
+              context.strings.linkDeviceLimitPaidPlanRequired,
+            );
+          } else {
+            await _showLinkEditNotAllowedDialog(context);
+          }
         }
       } else {
         if (context.mounted) {
@@ -542,6 +628,26 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
         }
       }
       rethrow;
+    }
+  }
+
+  Future<void> _showDeviceLimitRenewalSheet(BuildContext context) async {
+    final l10n = context.strings;
+    final renew = await showBottomSheetComponent<bool>(
+      context: context,
+      builder: (sheetContext) => BottomSheetComponent(
+        illustration: Image.asset("assets/warning-grey.png"),
+        message: l10n.linkDeviceLimitRenewPlan,
+        actions: [
+          ButtonComponent(
+            label: l10n.renewSubscription,
+            onTap: () => Navigator.of(sheetContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (renew == true && context.mounted) {
+      await routeToPage(context, getSubscriptionPage());
     }
   }
 

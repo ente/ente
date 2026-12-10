@@ -1384,6 +1384,7 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (context) => MapScreen(
+            isLocalOnlyContext: widget.deviceCollection != null,
             filesFutureFn: () async {
               if (widget.deviceCollection != null) {
                 return await _loadAllGalleryFiles() ?? [];
@@ -1513,7 +1514,8 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
         final res = await showChoiceDialog(
           context,
-          title: context.strings.openAlbumInBrowserTitle,
+          title: context.strings.addPhotos,
+          body: context.strings.openAlbumInBrowserTitle,
           firstButtonLabel: context.strings.openAlbumInBrowser,
           secondButtonLabel: context.strings.cancel,
           firstButtonType: ButtonType.primary,

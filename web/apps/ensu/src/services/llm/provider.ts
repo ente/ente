@@ -15,6 +15,7 @@ import type {
     GenerateSummary,
     ModelInfo,
     ModelSettings,
+    Sampling,
 } from "./types";
 
 // These fallback values must stay in sync with rust/crates/ensu/src/config.rs.
@@ -435,6 +436,36 @@ export class LlmProvider {
             }
             return this.backend.generateChatStream(request, onEvent);
         });
+    }
+
+    public async generateTurn(
+        preparationToken: string,
+        sampling: Sampling,
+        onText: (text: string) => void,
+    ): Promise<GenerateSummary> {
+        const epoch = this.generationEpoch;
+        return this.withExclusiveModelOperation(async () => {
+            if (epoch !== this.generationEpoch) {
+                throw namedError("cancelled", "Generation cancelled");
+            }
+            if (!this.backend.generateTurn) {
+                throw new Error(
+                    "Prepared conversations require desktop inference",
+                );
+            }
+            return this.backend.generateTurn(
+                preparationToken,
+                sampling,
+                onText,
+            );
+        });
+    }
+
+    public async stopTurn(preparationToken: string): Promise<void> {
+        if (!this.backend.stopTurn) {
+            throw new Error("Prepared conversations require desktop inference");
+        }
+        await this.backend.stopTurn(preparationToken);
     }
 
     public async prewarmImageInferenceIfAvailable(settings: ModelSettings) {

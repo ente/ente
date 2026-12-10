@@ -17,9 +17,11 @@ import 'package:photos/core/error-reporting/tunneled_transport.dart';
 import "package:photos/core/exceptions.dart";
 import 'package:photos/models/typedefs.dart';
 import "package:photos/utils/device_info.dart";
+import "package:photos/utils/device_storage_error.dart";
 import "package:photos/utils/ram_check_util.dart";
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:worker_pool/worker_pool.dart';
 
 extension SuperString on String {
   Iterable<String> chunked(int chunkSize) sync* {
@@ -39,9 +41,8 @@ extension SuperString on String {
 }
 
 extension SuperLogRecord on LogRecord {
-  String toPrettyString([String? extraLines, bool inIsolate = false]) {
-    final header =
-        "[$loggerName${inIsolate ? " (in isolate)" : ""}] [$level] [$time]";
+  String toPrettyString([String? extraLines]) {
+    final header = "[$loggerName] [$level] [$time]";
 
     var msg = "$header $message";
 
@@ -295,6 +296,8 @@ class SuperLogging {
     }
     final bool result =
         error is LocallyHandledError ||
+        error is WorkerCancelledException ||
+        isDeviceStorageFullError(error) ||
         error is TaskQueueTimeoutException ||
         error is TaskQueueOverflowException ||
         error is TaskQueueCancelledException;
@@ -329,6 +332,7 @@ class SuperLogging {
             scope.setTag('logger', rec.loggerName);
             scope.setTag('level', rec.level.name);
             scope.setTag('execution_context', executionContext);
+            _setWorkerExceptionTags(scope, error);
           },
         );
       } else {
@@ -337,12 +341,25 @@ class SuperLogging {
           stackTrace: stack,
           withScope: (scope) {
             scope.setTag('execution_context', executionContext);
+            _setWorkerExceptionTags(scope, error);
           },
         );
       }
     } catch (e) {
       $.info('Sending report to sentry failed: $e');
       $.info('Original error: $error');
+    }
+  }
+
+  static void _setWorkerExceptionTags(Scope scope, Object error) {
+    if (error is! WorkerException) {
+      return;
+    }
+    if (error.taskName != null) {
+      scope.setTag('worker_task', error.taskName!);
+    }
+    if (error.errorType != null) {
+      scope.setTag('worker_error_type', error.errorType!);
     }
   }
 
@@ -418,41 +435,57 @@ class SuperLogging {
     saveLogString(str, rec.error, rec: rec);
   }
 
-  static void saveLogString(
-    String str,
-    Object? error, {
-    LogRecord? rec,
-    StackTrace? stackTrace,
-  }) {
+  static void saveLogString(String str, Object? error, {LogRecord? rec}) {
     if (fileIsEnabled) {
-      fileQueueEntries.add(str + '\n');
-      if (fileQueueEntries.length == 1) {
-        flushQueue();
-      }
+      fileQueueEntries.add('$str\n');
+      _scheduleFlush();
     }
 
     if (sentryIsEnabled && error != null) {
-      _sendErrorToSentry(
-        error,
-        rec?.stackTrace ?? stackTrace,
-        rec: rec,
-      ).ignore();
+      _sendErrorToSentry(error, rec?.stackTrace, rec: rec).ignore();
     }
   }
 
   static final Queue<String> fileQueueEntries = Queue();
   static bool isFlushing = false;
+  static bool _flushScheduled = false;
+
+  static void _scheduleFlush() {
+    if (isFlushing || _flushScheduled || logFile == null) {
+      return;
+    }
+    _flushScheduled = true;
+    scheduleMicrotask(flushQueue);
+  }
 
   static void flushQueue() async {
-    if (isFlushing || logFile == null) {
+    _flushScheduled = false;
+    if (isFlushing || logFile == null || fileQueueEntries.isEmpty) {
       return;
     }
     isFlushing = true;
-    final entry = fileQueueEntries.removeFirst();
-    await logFile!.writeAsString(entry, mode: FileMode.append, flush: true);
-    isFlushing = false;
-    if (fileQueueEntries.isNotEmpty) {
-      flushQueue();
+    try {
+      while (fileQueueEntries.isNotEmpty) {
+        final file = logFile;
+        if (file == null) {
+          break;
+        }
+        final buffer = StringBuffer();
+        while (fileQueueEntries.isNotEmpty) {
+          buffer.write(fileQueueEntries.removeFirst());
+        }
+        await file.writeAsString(
+          buffer.toString(),
+          mode: FileMode.append,
+          flush: true,
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('SuperLogging: failed to write log file: $e');
+      }
+    } finally {
+      isFlushing = false;
     }
   }
 

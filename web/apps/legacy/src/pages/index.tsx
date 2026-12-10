@@ -864,7 +864,6 @@ const UploadArea: React.FC<UploadAreaProps> = ({ onFile, slot }) => (
                 accept="application/pdf,image/*,.txt,text/plain"
                 disabled={slot.isReading}
                 sx={{
-                    clip: "rect(0 0 0 0)",
                     clipPath: "inset(50%)",
                     height: 1,
                     overflow: "hidden",

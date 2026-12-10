@@ -66,7 +66,7 @@ pub(super) fn encrypted_clip(key: &Key, embedding: &[f32]) -> Value {
     )
 }
 
-fn encrypted_ml_data(key: &Key, data: &Value) -> Value {
+pub(super) fn encrypted_ml_data(key: &Key, data: &Value) -> Value {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(data.to_string().as_bytes()).unwrap();
     let encrypted = blob::encrypt(&encoder.finish().unwrap(), key).unwrap();
@@ -191,7 +191,7 @@ fn removals(updated_at: RangeInclusive<i64>) -> Vec<Value> {
     updated_at.map(|n| status(n, n, true)).collect()
 }
 
-fn ml_directory(home: &TestHome) -> PathBuf {
+pub(super) fn ml_directory(home: &TestHome) -> PathBuf {
     fs::read_dir(home.dir.path().join("accounts"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -585,7 +585,7 @@ fn revoked_consent_removes_people_and_discover_data() {
     assert!(!ml_directory(&home).exists());
     assert!(failure(&home.run(&["--offline", "photos", "discover", "list"])).contains(not_synced));
     assert!(
-        failure(&home.run(&["--offline", "photos", "person", "list"]))
+        failure(&home.run(&["--offline", "photos", "people", "list"]))
             .contains("no local people data; run the command online first")
     );
     revoked.assert();
@@ -596,7 +596,7 @@ fn revoked_consent_removes_people_and_discover_data() {
     granted.assert();
     granted.remove();
     let revoked = consent(&mut server, false, 1);
-    let error = failure(&home.run(&["photos", "person", "list"]));
+    let error = failure(&home.run(&["photos", "people", "list"]));
     assert!(error.contains("to see people"), "{error}");
     assert!(!ml_directory(&home).exists());
     revoked.assert();

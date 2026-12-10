@@ -1,8 +1,8 @@
 use crate::{
     clip::tokenizer,
     error::{MlError, MlResult},
+    inference::BackendSession,
     models::Model,
-    onnx,
     runtime::MlRuntimeView,
     types::ClipResult,
 };
@@ -18,7 +18,7 @@ fn run_clip_text(runtime: &MlRuntimeView<'_>, token_ids: &[i32]) -> MlResult<Cli
     }
 
     let (shape, output) = runtime.run(Model::ClipText, |session| {
-        onnx::run_i32_f32(session, token_ids, [1, CLIP_TEXT_TOKEN_COUNT as i64])
+        session.run_i32_f32(token_ids, &[1, CLIP_TEXT_TOKEN_COUNT as i64])
     })?;
 
     finish_embedding("CLIP text", shape, output)

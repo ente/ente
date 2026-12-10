@@ -1,6 +1,7 @@
 use ente_core::{
     b64,
-    crypto::{Key, Nonce, SecretKey, SecretVec, sealed, secretbox},
+    crypto::{Key, Nonce, SecretKey, SecretVec, secretbox},
+    pq,
 };
 
 use crate::{
@@ -274,12 +275,25 @@ fn finish_unlock(
             "Second factor verification is required".into(),
         ));
     }
-    let token = if let Some(encrypted_token) = &auth_response.encrypted_token {
+    let pq_secret_key = key_attributes
+        .pq_key_attributes
+        .as_ref()
+        .map(|attributes| attributes.unlock(&master_key))
+        .transpose()
+        .map_err(|_| Error::InvalidKeyAttributes)?;
+    let sealed_token = pq::SealedCopy {
+        classical: auth_response.encrypted_token.as_deref(),
+        pq: auth_response.pq_encrypted_token.as_deref(),
+        pq_wrapped: None,
+    };
+    let token = if sealed_token.classical.is_some() || sealed_token.pq.is_some() {
         let token = SecretVec::new(
-            sealed::open(
-                &b64::decode(encrypted_token)?,
-                &secret_key.public_key(),
+            pq::open(
+                sealed_token,
                 &secret_key,
+                pq_secret_key.as_ref(),
+                pq::SESSION_TOKEN,
+                &pq::aad(auth_response.id),
             )
             .map_err(|_| Error::InvalidKeyAttributes)?,
         );

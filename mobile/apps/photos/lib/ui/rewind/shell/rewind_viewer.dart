@@ -79,6 +79,7 @@ class _RewindViewerState extends State<RewindViewer>
   final _sinceTurn = Stopwatch();
   var _lastTurn = 0;
   final _videoSaved = ValueNotifier(false);
+  final _savedVideoAudio = <RewindVideoAudio>{};
   var _busy = false;
   var _inFront = true;
   RewindVideoJob? _videoJob;
@@ -95,6 +96,7 @@ class _RewindViewerState extends State<RewindViewer>
               widget.initialStop.clamp(0, widget.pages[index].stops - 1);
     _settle(_initialStep);
     WidgetsBinding.instance.addObserver(this);
+    _music.addListener(_updateVideoSaved);
     unawaited(_music.start());
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(_pregenerateVideo()),
@@ -150,13 +152,22 @@ class _RewindViewerState extends State<RewindViewer>
   }
 
   Future<void> _pregenerateVideo() async {
+    final audio = _exportAudio;
     _videoJob = await pregenerateRewindVideo(
       context,
       pages: widget.pages,
+      audio: audio,
       loadMedia: widget.loadVideoMedia,
       track: _music.track,
-      wanted: () => mounted && _inFront && !_busy,
+      wanted: () => mounted && _inFront && !_busy && _exportAudio == audio,
     );
+  }
+
+  RewindVideoAudio get _exportAudio =>
+      _music.muted ? RewindVideoAudio.silent : RewindVideoAudio.music;
+
+  void _updateVideoSaved() {
+    _videoSaved.value = _savedVideoAudio.contains(_exportAudio);
   }
 
   @override
@@ -392,6 +403,7 @@ class _RewindViewerState extends State<RewindViewer>
       await shareRewindVideo(
         context,
         pages: widget.pages,
+        audio: _exportAudio,
         loadMedia: widget.loadVideoMedia,
         track: _music.track,
         job: _videoJob,
@@ -417,11 +429,15 @@ class _RewindViewerState extends State<RewindViewer>
       final saved = await saveRewindVideo(
         context,
         pages: widget.pages,
+        audio: _exportAudio,
         loadMedia: widget.loadVideoMedia,
         track: _music.track,
         job: _videoJob,
       );
-      if (saved && mounted) _videoSaved.value = true;
+      if (saved != null && mounted) {
+        _savedVideoAudio.add(saved);
+        _updateVideoSaved();
+      }
     } catch (error, stackTrace) {
       _logger.warning("Failed to save the Rewind video", error, stackTrace);
       if (mounted) {
@@ -439,6 +455,7 @@ class _RewindViewerState extends State<RewindViewer>
       await shareRewindClip(
         context,
         page: page,
+        audio: _exportAudio,
         loadMedia: widget.loadVideoMedia,
         track: _music.track,
         origin: origin,

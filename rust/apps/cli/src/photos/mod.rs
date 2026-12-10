@@ -1,15 +1,19 @@
 mod discover;
 mod duplicates;
 mod export;
+mod memories;
 pub mod ml;
+mod ml_export;
+mod pending;
 pub mod people;
 mod places;
 pub mod replica;
+mod rewind;
 mod similar;
 
 use std::{cmp::Ordering, io::Seek, path::Path};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Local, Offset, TimeZone};
 use ente_core::Session;
 use ente_location::Coordinate;
@@ -23,8 +27,9 @@ use serde_json::json;
 use crate::{
     api,
     args::{
-        AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType, Options,
-        PersonCommand, PhotosCommand, PlaceCommand, SimilarCommand,
+        AlbumCommand, App, DiscoverCommand, FileCommand, FileQuery, FileSort, FileType,
+        MemoriesCommand, MlCommand, Options, PeopleCommand, PhotosCommand, PlaceCommand,
+        SimilarCommand,
     },
     core_db::SqliteResult,
     db, home,
@@ -38,7 +43,10 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Api(args) => return api::run(App::Photos, args, selected, options).await,
         PhotosCommand::Export(args) => return export::run(args, selected, options).await,
         PhotosCommand::Usage => return usage::photos(selected, options).await,
-        PhotosCommand::Duplicate { ref command } => duplicates::validate(command, options)?,
+        PhotosCommand::Duplicates { ref command } => duplicates::validate(command, options)?,
+        PhotosCommand::Album {
+            command: AlbumCommand::Pending { ref command },
+        } => pending::validate(command, options)?,
         _ => {}
     }
     ensure!(
@@ -53,26 +61,55 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         "original files are not stored locally; download requires network access"
     );
     let (account, home) = home::open_account(selected, !options.offline)?;
-    let session = api::session(&account, App::Photos)?;
-    let people_needed = needs_people(&command);
-    let ml_needed = needs_ml(&command);
-    if !options.offline && (people_needed || ml_needed) && !ml_consent::granted(&session).await? {
+    let session = api::session(&account, App::Photos, !options.offline).await?;
+    let ml_optional = matches!(
+        command,
+        PhotosCommand::Rewind(_) | PhotosCommand::Memories { .. }
+    );
+    let mut ml_used = !options.offline || !ml_optional || ml::exists(&home.path);
+    if !ml_used {
+        eprintln!(
+            "no local machine learning data; {}",
+            left_out_without_ml(&command)
+        );
+    }
+    if !options.offline
+        && (needs_people(&command) || needs_ml(&command))
+        && !ml_consent::granted(&session).await?
+    {
         let removed = ml::remove(&home.path);
         let forgotten =
             db::open(&home.path, &account.db_key, true).and_then(|mut db| people::forget(&mut db));
-        for cleaned in [removed, forgotten] {
-            if let Err(error) = cleaned {
-                eprintln!("{error:#}");
-            }
+        let failures: Vec<_> = [removed, forgotten]
+            .into_iter()
+            .filter_map(Result::err)
+            .collect();
+        for error in &failures {
+            eprintln!("{error:#}");
         }
-        bail!(
+        ensure!(
+            ml_optional,
             "machine learning is off for this account; turn it on in the Ente Photos app under Settings > Machine learning to {}",
             consent_purpose(&command)
         );
+        ensure!(
+            failures.is_empty(),
+            "machine learning is off for this account, but the people and machine learning data on this device could not be removed"
+        );
+        ml_used = false;
     }
+    let people_needed = ml_used && needs_people(&command);
+    let ml_needed = ml_used && needs_ml(&command);
     let mut db = db::open(&home.path, &account.db_key, !options.offline)?;
+    let mut people_refresh_failed = false;
     if people_needed {
-        people::sync(&mut db, &session, options).await?;
+        match people::sync(&mut db, &session, options).await {
+            Err(error) if ml_optional && !options.offline => {
+                eprintln!("cannot refresh people: {error:#}");
+                people_refresh_failed = true;
+            }
+            synced => synced?,
+        }
     }
     let mut cache = if ml_needed {
         Some(ml::sync(&home.path, &account.db_key, &session, options).await?)
@@ -91,8 +128,8 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
     }
     match command {
         PhotosCommand::Api(_) | PhotosCommand::Export(_) | PhotosCommand::Usage => unreachable!(),
-        PhotosCommand::Album { command } => album(command, &replica, options),
-        PhotosCommand::Duplicate { command } => {
+        PhotosCommand::Album { command } => album(command, &session, &replica, options).await,
+        PhotosCommand::Duplicates { command } => {
             duplicates::run(command, &session, &mut replica, options).await
         }
         PhotosCommand::File { album, command } => {
@@ -106,7 +143,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
             )
             .await
         }
-        PhotosCommand::Person { album, command } => {
+        PhotosCommand::People { album, command } => {
             person(command, album.as_deref(), &session, &mut replica, options).await
         }
         PhotosCommand::Place { album, command } => {
@@ -140,12 +177,60 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
             )
             .await
         }
+        PhotosCommand::Ml { album, command } => {
+            let Some(cache) = cache.as_mut() else {
+                unreachable!()
+            };
+            export_ml(
+                command,
+                album.as_deref(),
+                cache,
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
+        }
+        PhotosCommand::Memories {
+            command: MemoriesCommand::List(args),
+        } => {
+            memories::list(
+                &args,
+                &account.email,
+                people_refresh_failed,
+                cache.as_mut(),
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
+        }
+        PhotosCommand::Rewind(args) => {
+            rewind::report(
+                &args,
+                &account.email,
+                people_refresh_failed,
+                cache.as_mut(),
+                &session,
+                &mut replica,
+                options,
+            )
+            .await
+        }
+    }
+}
+
+fn left_out_without_ml(command: &PhotosCommand) -> &'static str {
+    match command {
+        PhotosCommand::Memories { .. } => "memories of people and themes are left out",
+        _ => "Rewind leaves out the chapters that need it",
     }
 }
 
 fn consent_purpose(command: &PhotosCommand) -> &'static str {
     match command {
         PhotosCommand::Similar { .. } => "find similar photos",
+        PhotosCommand::Ml { .. } => "export machine learning data",
         _ if needs_ml(command) => "use Discover",
         _ => "see people",
     }
@@ -153,7 +238,11 @@ fn consent_purpose(command: &PhotosCommand) -> &'static str {
 
 fn needs_ml(command: &PhotosCommand) -> bool {
     match command {
-        PhotosCommand::Discover { .. } | PhotosCommand::Similar { .. } => true,
+        PhotosCommand::Discover { .. }
+        | PhotosCommand::Similar { .. }
+        | PhotosCommand::Ml { .. }
+        | PhotosCommand::Memories { .. }
+        | PhotosCommand::Rewind(_) => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },
             ..
@@ -164,7 +253,11 @@ fn needs_ml(command: &PhotosCommand) -> bool {
 
 fn needs_people(command: &PhotosCommand) -> bool {
     match command {
-        PhotosCommand::Person { .. } | PhotosCommand::Similar { .. } => true,
+        PhotosCommand::People { .. }
+        | PhotosCommand::Similar { .. }
+        | PhotosCommand::Ml { .. }
+        | PhotosCommand::Memories { .. }
+        | PhotosCommand::Rewind(_) => true,
         PhotosCommand::File {
             command: FileCommand::List { query, .. },
             ..
@@ -173,8 +266,14 @@ fn needs_people(command: &PhotosCommand) -> bool {
     }
 }
 
-fn album(command: AlbumCommand, replica: &Replica<'_>, options: &Options) -> Result<()> {
+async fn album(
+    command: AlbumCommand,
+    session: &Session,
+    replica: &Replica<'_>,
+    options: &Options,
+) -> Result<()> {
     match command {
+        AlbumCommand::Pending { command } => pending::run(command, session, replica, options).await,
         AlbumCommand::List(args) => replica.collections(None, None, |rows| {
             let mut incomplete = false;
             let albums = rows.filter_map(|row| {
@@ -446,14 +545,14 @@ async fn file(
 }
 
 async fn person(
-    command: PersonCommand,
+    command: PeopleCommand,
     album: Option<&str>,
     session: &Session,
     replica: &mut Replica<'_>,
     options: &Options,
 ) -> Result<()> {
     let (album_id, incomplete) = sync_files(album, session, replica, options).await?;
-    let PersonCommand::List(list) = command;
+    let PeopleCommand::List(list) = command;
     people::list(replica, album_id, incomplete, &list, options.json)
 }
 
@@ -485,6 +584,22 @@ async fn similar(
     let (album_id, incomplete) = sync_files(album, session, replica, options).await?;
     let SimilarCommand::List(args) = command;
     similar::list(
+        &args, album_id, incomplete, cache, session, replica, options,
+    )
+    .await
+}
+
+async fn export_ml(
+    command: MlCommand,
+    album: Option<&str>,
+    cache: &mut ml::Cache,
+    session: &Session,
+    replica: &mut Replica<'_>,
+    options: &Options,
+) -> Result<()> {
+    let (album_id, incomplete) = sync_files(album, session, replica, options).await?;
+    let MlCommand::Export(args) = command;
+    ml_export::run(
         &args, album_id, incomplete, cache, session, replica, options,
     )
     .await
@@ -538,14 +653,20 @@ struct SortKey {
 }
 
 fn photo_time(file: &File) -> i64 {
-    let created = file.created_at_micros;
-    let offset = DateTime::from_timestamp_micros(created).map_or(0, |created| {
+    photo_local_time(
+        file.created_at_micros,
+        file.date_time.as_deref(),
+        local_offset_seconds(file.created_at_micros),
+    )
+}
+
+fn local_offset_seconds(micros: i64) -> i32 {
+    DateTime::from_timestamp_micros(micros).map_or(0, |time| {
         Local
-            .offset_from_utc_datetime(&created.naive_utc())
+            .offset_from_utc_datetime(&time.naive_utc())
             .fix()
             .local_minus_utc()
-    });
-    photo_local_time(created, file.date_time.as_deref(), offset)
+    })
 }
 
 fn matches(query: &FileQuery, file: &File, photo_time: i64) -> bool {

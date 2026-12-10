@@ -152,7 +152,6 @@ fn find<'a>(family: &'a Value, email: &str) -> &'a Value {
         .unwrap()
 }
 
-// Museum only emails the invite token, so plant a known one and accept it as the invite link would.
 async fn accept(museum: &Museum, origin: &str, id: &str) -> TestResult {
     let token = Uuid::new_v4().simple().to_string();
     museum.execute_sql(&format!(

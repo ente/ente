@@ -1,7 +1,7 @@
 import "dart:async";
 
 import "package:ente_lock_screen/ui/app_lock.dart";
-import "package:ente_pip/ente_pip.dart";
+import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:flutter/widgets.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";

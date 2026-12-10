@@ -304,6 +304,7 @@ Jump to a category:
 - [How do I enable face recognition?](/photos/faq/search-and-discovery#enable-face-recognition)
 - [Does face recognition or Magic search include photos from albums shared with me?](/photos/faq/search-and-discovery#ml-shared-albums)
 - [Can I merge or de-merge persons recognized by the app?](/photos/faq/search-and-discovery#merge-persons)
+- [How do I merge two face groups that already have names?](/photos/faq/search-and-discovery#merge-named-people)
 - [Why is the same person split into several groups?](/photos/faq/search-and-discovery#same-person-several-groups)
 - [How can I remove an incorrectly grouped face from a person?](/photos/faq/search-and-discovery#remove-incorrect-face)
 - [How do I change the cover for a recognized person?](/photos/faq/search-and-discovery#change-person-cover)
@@ -316,6 +317,7 @@ Jump to a category:
 - [Why does Machine Learning stay just below 100%?](/photos/faq/search-and-discovery#ml-stuck-below-100)
 - [Why does Machine Learning say processing is paused?](/photos/faq/search-and-discovery#ml-indexing-paused)
 - [Will I lose my faces and search results if I turn machine learning off?](/photos/faq/search-and-discovery#ml-turn-back-on)
+- [How do I remove the machine learning banner, or turn off AI features?](/photos/faq/search-and-discovery#ml-banner-dismiss)
 - [Why does my desktop app show different unnamed people than my phone?](/photos/faq/search-and-discovery#unnamed-people-differ)
 
 ### Magic Search
@@ -458,6 +460,7 @@ Jump to a category:
 - [Can I switch between monthly and yearly plans?](/photos/faq/storage-and-plans#switch-billing-cycle)
 - [Can I choose the day my subscription renews?](/photos/faq/storage-and-plans#choose-renewal-date)
 - [How can I update my payment method?](/photos/faq/storage-and-plans#update-payment)
+- [Switching from Apple to direct billing](/photos/faq/storage-and-plans#apple-direct-billing)
 - [Why did I get an "Ente account on hold" email?](/photos/faq/storage-and-plans#account-on-hold)
 - [How can I cancel my subscription?](/photos/faq/storage-and-plans#cancel-subscription)
 - [I cancelled my plan or it expired. How do I go back to the free plan?](/photos/faq/storage-and-plans#return-to-free-plan)
@@ -490,8 +493,11 @@ Jump to a category:
 - [Why is ML stuck on Windows (or models never download)?](/photos/faq/troubleshooting#windows-ml-stuck)
 - [Why aren't my watch folders syncing?](/photos/faq/troubleshooting#watch-folders-troubleshooting)
 - [Can I upload from a network drive (NAS)?](/photos/faq/troubleshooting#nas)
+- [Why can't the Windows desktop app see the folders on my phone?](/photos/faq/troubleshooting#upload-from-phone-usb)
 - [Can I safely close the desktop app while it's uploading?](/photos/faq/troubleshooting#close-during-upload)
+- [Does the desktop app stop if I close its window?](/photos/faq/troubleshooting#desktop-keeps-running)
 - [How do I stop an upload that's in progress on desktop or web?](/photos/faq/troubleshooting#stop-upload)
+- [Why are files I add during an upload skipped on desktop or web?](/photos/faq/troubleshooting#add-files-during-upload)
 
 ### Platform-Specific Issues
 

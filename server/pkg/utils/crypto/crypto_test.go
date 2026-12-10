@@ -1,6 +1,7 @@
 package crypto
 
 import (
+	"encoding/base64"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -56,4 +57,26 @@ func generateTestKey() []byte {
 		key[i] = byte(i)
 	}
 	return key
+}
+
+func TestHasherMatchesGetHashAndAllocatesZero(t *testing.T) {
+	key := make([]byte, 64)
+	for i := range key {
+		key[i] = byte(i + 1)
+	}
+
+	hasher, err := NewHasher(key)
+	require.NoError(t, err)
+
+	for _, email := range []string{"alice@example.com", "bob@example.com", ""} {
+		expected, err := GetHash(email, key)
+		require.NoError(t, err)
+		got := hasher.SumBytes(email)
+		require.Equal(t, expected, base64.StdEncoding.EncodeToString(got[:]))
+	}
+
+	allocs := testing.AllocsPerRun(100, func() {
+		_ = hasher.SumBytes("alice@example.com")
+	})
+	require.Zero(t, allocs)
 }

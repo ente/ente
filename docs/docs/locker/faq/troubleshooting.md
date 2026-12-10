@@ -43,7 +43,7 @@ On GrapheneOS, Locker may fail to open unless exploit protection compatibility m
 
 Items may not appear in search because:
 
-- **Search scope**: Search matches item titles and names, not the full content within items
+- **Search scope**: Search skips password fields and the contents of uploaded files
 - **Recently created**: Wait a moment for indexing
 - **In Trash**: Search doesn't include trashed items
 - **Spelling**: Check your search query for typos

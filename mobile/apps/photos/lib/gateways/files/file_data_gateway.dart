@@ -5,23 +5,6 @@ class FileDataGateway {
 
   FileDataGateway(this._enteDio);
 
-  Future<void> putFileData({
-    required int fileID,
-    required String type,
-    required String encryptedData,
-    required String decryptionHeader,
-  }) async {
-    await _enteDio.put(
-      "/files/data",
-      data: {
-        "fileID": fileID,
-        "type": type,
-        "encryptedData": encryptedData,
-        "decryptionHeader": decryptionHeader,
-      },
-    );
-  }
-
   Future<Map<String, dynamic>> getStatusDiff({
     required int lastUpdatedAt,
   }) async {

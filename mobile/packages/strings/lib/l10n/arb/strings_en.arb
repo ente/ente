@@ -16,10 +16,6 @@
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
   },
-  "dragToCompare": "Drag to compare",
-  "@dragToCompare": {
-    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
-  },
   "localGalleryPermissionDesc": "Grant permission to access and organise your photos with face recognition, processed entirely on your device.",
   "@localGalleryPermissionDesc": {
     "description": "Photo permission explanation shown during Local Gallery onboarding"
@@ -48,25 +44,11 @@
       }
     }
   },
-  "replay": "Replay",
-  "@replay": {
-    "description": "Button that plays a memory again from the start"
-  },
-  "thatWasYear": "That was {year}",
-  "@thatWasYear": {
-    "description": "Closing line of a memory that flips quickly through the photos of one year",
-    "placeholders": {
-      "year": {
-        "type": "int",
-        "example": "2023"
-      }
-    }
-  },
-  "thenAndNow": "Then and now",
+  "thenAndNow": "Then & now",
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
-  "thenAndNowInPlace": "{place}, then and now",
+  "thenAndNowInPlace": "{place}, then & now",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
     "placeholders": {
@@ -874,6 +856,7 @@
   "@couldNotLoadSelectedPhoto": {
     "description": "Toast when the selected contact photo cannot be loaded"
   },
+  "couldNotLoadUploads": "Could not load guest uploads",
   "couldNotOpenFile": "Could not open item: {error}",
   "@couldNotOpenFile": {
     "description": "Error message when item cannot be opened",
@@ -991,22 +974,28 @@
   "newUploadsAppearHere": "New uploads will appear here.",
   "backToAlbum": "Back to album",
   "reviewChoices": "Review choices",
+  "reviewRejections": "Review rejections",
+  "reviewQueuedRejections": "{count, plural, one{{count} photo queued for rejection. Review your choice before deleting it.} other{{count} photos queued for rejection. Review your choices before deleting them.}}",
+  "approvingPhotos": "Approving {count, plural, one{{count} photo} other{{count} photos}}…",
   "photosApproved": "Photos approved",
   "photosRejected": "Photos rejected",
   "photosReviewed": "Photos reviewed",
   "continueReview": "Continue review",
-  "approvePhotosQuestion": "Approve {count, plural, one{1 photo} other{{count} photos}}?",
-  "approvePhotos": "Approve {count, plural, one{1 photo} other{{count} photos}}",
-  "rejectPhotosQuestion": "Reject {count, plural, one{1 photo} other{{count} photos}}?",
-  "rejectPhotos": "Reject {count, plural, one{1 photo} other{{count} photos}}",
+  "approvePhotosQuestion": "Approve {count, plural, one{{count} photo} other{{count} photos}}?",
+  "approvePhotos": "Approve {count, plural, one{{count} photo} other{{count} photos}}",
+  "rejectPhotosQuestion": "Reject {count, plural, one{{count} photo} other{{count} photos}}?",
+  "rejectPhotos": "Reject {count, plural, one{{count} photo} other{{count} photos}}",
   "finishThisReview": "Finish this review?",
   "reviewChoiceCounts": "{approveCount} to approve, {rejectCount} to reject",
   "@reviewChoiceCounts": {"placeholders": {"approveCount": {"type": "int"}, "rejectCount": {"type": "int"}}},
   "reviewCompletedCounts": "{approveCount} approved, {rejectCount} rejected",
   "@reviewCompletedCounts": {"placeholders": {"approveCount": {"type": "int"}, "rejectCount": {"type": "int"}}},
+  "reviewOwnerRejectionRecovery": "{count, plural, one{You can restore this photo from Trash.} other{You can restore these photos from Trash.}}",
+  "reviewAdminRejectionRecovery": "{count, plural, one{The album owner can restore this photo from Trash.} other{The album owner can restore these photos from Trash.}}",
+  "reviewApprovedPhotosPublishNotice": "{count, plural, one{{count} approved photo will also be published.} other{{count} approved photos will also be published.}}",
   "reviewOwnerTrashRecovery": "You can restore them from Trash in the app.",
   "reviewAdminTrashRecovery": "The owner can restore them from Trash in the app.",
-  "reviewApprovalVisibility": "{count, plural, one{1 photo} other{{count} photos}} will be visible to everyone with access to {albumName}.",
+  "reviewApprovalVisibility": "{count, plural, one{This photo} other{These {count} photos}} will be visible to everyone with access to {albumName}.",
   "@reviewApprovalVisibility": {"placeholders": {"count": {"type": "int"}, "albumName": {"type": "String"}}},
   "deleteAlbumsDialogBody": "This will delete all empty albums. This is useful when you want to reduce the clutter in your album list.",
   "deleteAll": "Delete all",
@@ -1180,7 +1169,6 @@
   "devicePickerLimitedAccess": "Showing the photos you allowed",
   "devicePickerPermissionHint": "To add photos and videos to this album, allow access in settings.",
   "devicePickerSelectionChanged": "Some selected items couldn't be found. Check your selection and try again.",
-  "didYouKnow": "Did you know?",
   "digits": "Digits",
   "disableBackup": "Disable backup",
   "disableDownloadWarningBody": "Viewers can still take screenshots or save a copy of your photos using external tools",
@@ -1973,6 +1961,7 @@
   "gettingReady": "Getting ready",
   "gettingStarted": "Getting started",
   "gettingStartedDesc": "Install Locker, create an account, and save your first item",
+  "gettingYourPhotosReady": "Getting your photos ready",
   "giveUsAStarOnGithub": "Give us a star on GitHub",
   "goldenHourPortraits": "Golden hour faces",
   "googlePlayId": "Google Play ID",
@@ -2007,6 +1996,10 @@
   "hearUsWhereOptionalTitle": "How did you hear about Ente? (optional)",
   "@hearUsWhereOptionalTitle": {
     "description": "Title asking how user heard about Ente"
+  },
+  "hearUsWhereOtherHint": "Tell us where",
+  "@hearUsWhereOtherHint": {
+    "description": "Placeholder of the text field for typing where the user heard about Ente"
   },
   "hearUsWhereTitle": "How did you hear about Ente?",
   "help": "Help",
@@ -2519,6 +2512,16 @@
   "linkCopiedToClipboard": "Link copied to clipboard",
   "linkDeletedSuccessfully": "Link deleted successfully",
   "linkDeviceLimit": "Device limit",
+  "linkDeviceLimitFreePlan": "Your free plan supports up to 10 devices per link.",
+  "linkDeviceLimitPaidPlanRequired": "Needs a paid Ente Photos plan",
+  "linkDeviceLimitRenewPlan": "Renew your Ente Photos plan to change this device limit.",
+  "linkDeviceLimitUpgrade": "Allow more devices with a paid {plan}.",
+  "@linkDeviceLimitUpgrade": {
+    "placeholders": {
+      "plan": {}
+    }
+  },
+  "linkDeviceLimitUpgradePlan": "Ente Photos plan",
   "linkEnabled": "Enabled",
   "linkExpired": "Expired",
   "linkExpiresOn": "Link will expire on {expiryTime}",
@@ -2540,31 +2543,6 @@
   "loadingGallery": "Loading gallery...",
   "loadingModel": "Downloading models...",
   "loadingYourPhotos": "Loading your photos...",
-  "loadMessage1": "You can share your subscription with your family",
-  "loadMessage2": "We have preserved over {memoriesCountInMillions} million memories so far",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "We keep 2 copies of your data, in 2 different countries",
-  "loadMessage4": "All our apps are open source",
-  "loadMessage5": "Our source code and cryptography have been externally audited",
-  "loadMessage6": "You can share links to your albums with your loved ones",
-  "loadMessage7": "Our mobile apps run in the background to encrypt and backup any new photos you click",
-  "loadMessage8": "{webUrl} has a slick uploader",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "We use Xchacha20Poly1305 to safely encrypt your data",
   "localBackupDailyManualCopy": "Creates one local backup per day when you open the app. Use \"Backup now\" to run a manual backup. Backups are retained up to 5 files.",
   "localBackupSidebarTitle": "Local backup",
   "localGallery": "Local gallery",
@@ -2719,6 +2697,10 @@
   },
   "memoryLink": "Memory link",
   "memoryShareLinkDescription": "This link will automatically expire in 7 days.",
+  "memoryVideoEndCardHeadline": "Memories worth keeping",
+  "@memoryVideoEndCardHeadline": {
+    "description": "Ente tagline on the closing card of an exported Memories video."
+  },
   "merchandise": "Merchandise",
   "merge": "Merge",
   "mergedPhotos": "Merged photos",
@@ -3710,6 +3692,14 @@
   },
   "reportAnIssue": "Report an issue",
   "requestAFeature": "Request a feature",
+  "resendCodeInSeconds": "Resend in {seconds}s",
+  "@resendCodeInSeconds": {
+    "placeholders": {
+      "seconds": {"type": "int"}
+    }
+  },
+  "tooManyCodeRequests": "Too many requests. Please try again later.",
+  "codeResent": "Code resent!",
   "resendCode": "Resend code",
   "resendInvite": "Resend invite",
   "reset": "Reset",
@@ -4603,6 +4593,20 @@
   "subscriptionLearnMore": "Learn more",
   "subscriptionCurrentPlan": "Current plan",
   "subscriptionFaqDescription": "Your questions, answered",
+  "subscriptionHelp": "Subscription help",
+  "subscriptionHelpEntryDescription": "Plans, billing, discounts",
+  "subscriptionHelpDescription": "Help with plans and billing",
+  "subscriptionHelpChangePlan": "Change or cancel plan",
+  "subscriptionHelpChangePlanDescription": "Upgrades, downgrades, renewals",
+  "subscriptionHelpSwitchFromAppStore": "Switch from App Store",
+  "subscriptionHelpSwitchFromAppStoreDescription": "Move billing to Ente",
+  "subscriptionHelpPaymentsAndRefunds": "Payments and refunds",
+  "subscriptionHelpPaymentsAndRefundsDescription": "Failed charges and refunds",
+  "subscriptionHelpPlanExpiry": "Plan expiry",
+  "subscriptionHelpPlanExpiryDescription": "Photo access, backups",
+  "subscriptionHelpStudentDiscount": "Student discount",
+  "subscriptionHelpStudentDiscountDescription": "Who qualifies, how to apply",
+  "subscriptionHelpContactTitle": "Still need help?",
   "subscriptionFamilyDescription": "Share your plan with your family",
   "subscriptionPaidPlansLockerNote": "All paid plans include {count} items on {appName}.",
   "@subscriptionPaidPlansLockerNote": {
@@ -5212,16 +5216,6 @@
   "@year": {
     "description": "Billing period suffix on the pricing page (/year)"
   },
-  "yearsApart": "{count, plural, one{{count} year apart} other{{count} years apart}}",
-  "@yearsApart": {
-    "description": "How far apart in time two photos of the same scene were taken",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "6"
-      }
-    }
-  },
   "yearShort": "yr",
   "@yearShort": {
     "description": "Appears in pricing page (/yr)"
@@ -5275,6 +5269,10 @@
     }
   },
   "yourMap": "Your map",
+  "yourPhotosAreReady": "Your photos are ready",
+  "@yourPhotosAreReady": {
+    "description": "Title on the first-import screen once the device library has been processed"
+  },
   "yourPhotosLookUnique": "Your photos look unique",
   "yourPlanSupportsFamily": "Your plan already supports a family",
   "yourPlanWasSuccessfullyDowngraded": "Your plan was successfully downgraded",
@@ -5291,6 +5289,28 @@
   "youveNoDuplicateCodesThatCanBeCleared": "You don't have any duplicate codes that can be cleared",
   "youveNoDuplicateFilesThatCanBeCleared": "You don't have any duplicate files that can be cleared",
   "youveNoFilesInThisAlbumThatCanBeDeleted": "You've no files in this album that can be deleted",
+  "go": "Go",
+  "placesCount": "{count, plural, one{{count} place} other{{count} places}}",
+  "@placesCount": {
+    "placeholders": {"count": {"type": "int", "example": "5"}}
+  },
+  "countriesCount": "{count, plural, one{{count} country} other{{count} countries}}",
+  "@countriesCount": {
+    "placeholders": {"count": {"type": "int", "example": "3"}}
+  },
+  "nearestMapPlace": "Nearest is {place} · {distance}",
+  "@nearestMapPlace": {
+    "placeholders": {
+      "place": {"type": "String", "example": "Kochi"},
+      "distance": {"type": "String", "example": "52 km"}
+    }
+  },
+  "nearestPhotosAway": "Nearest photos are {distance} away",
+  "@nearestPhotosAway": {
+    "placeholders": {"distance": {"type": "String", "example": "52 km"}}
+  },
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
   "zoomOutToSeePhotos": "Zoom out to see photos",
   "backupPausedFreeUpDeviceStorage": "Backup is paused. Free up storage on this device to resume.",
   "cameraPermissionRequired": "Camera access is required to take photos.",

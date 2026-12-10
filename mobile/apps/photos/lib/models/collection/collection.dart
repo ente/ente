@@ -11,8 +11,12 @@ import "package:photos/models/metadata/common_keys.dart";
 class Collection {
   final int id;
   final User owner;
-  final String encryptedKey;
+  final String? encryptedKey;
   final String? keyDecryptionNonce;
+  final String? kekEncryptedKey;
+  final String? kekKeyDecryptionNonce;
+  final String? pqEncryptedKey;
+  final String? pqWrappedEncryptedKey;
 
   // Deprecated but required for old accounts. Use collectionName.
   String? name;
@@ -33,9 +37,33 @@ class Collection {
 
   // Links a user-owned remote collection to its on-device album.
   String? decryptedPath;
-  String? mMdEncodedJson;
-  String? mMdPubEncodedJson;
-  String? sharedMmdJson;
+  String? _mMdEncodedJson;
+  String? get mMdEncodedJson => _mMdEncodedJson;
+
+  set mMdEncodedJson(String? value) {
+    if (_mMdEncodedJson == value) return;
+    _mMdEncodedJson = value;
+    _mmd = null;
+  }
+
+  String? _mMdPubEncodedJson;
+  String? get mMdPubEncodedJson => _mMdPubEncodedJson;
+
+  set mMdPubEncodedJson(String? value) {
+    if (_mMdPubEncodedJson == value) return;
+    _mMdPubEncodedJson = value;
+    _pubMmd = null;
+  }
+
+  String? _sharedMmdJson;
+  String? get sharedMmdJson => _sharedMmdJson;
+
+  set sharedMmdJson(String? value) {
+    if (_sharedMmdJson == value) return;
+    _sharedMmdJson = value;
+    _sharedMmd = null;
+  }
+
   int mMdVersion = 0;
   int mMbPubVersion = 0;
   int sharedMmdVersion = 0;
@@ -44,14 +72,13 @@ class Collection {
   ShareeMagicMetadata? _sharedMmd;
 
   CollectionMagicMetadata get magicMetadata =>
-      _mmd ?? CollectionMagicMetadata.fromEncodedJson(mMdEncodedJson ?? '{}');
+      _mmd ??= CollectionMagicMetadata.fromEncodedJson(mMdEncodedJson ?? '{}');
 
-  CollectionPubMagicMetadata get pubMagicMetadata =>
-      _pubMmd ??
+  CollectionPubMagicMetadata get pubMagicMetadata => _pubMmd ??=
       CollectionPubMagicMetadata.fromEncodedJson(mMdPubEncodedJson ?? '{}');
 
   ShareeMagicMetadata get sharedMagicMetadata =>
-      _sharedMmd ?? ShareeMagicMetadata.fromEncodedJson(sharedMmdJson ?? '{}');
+      _sharedMmd ??= ShareeMagicMetadata.fromEncodedJson(sharedMmdJson ?? '{}');
 
   set magicMetadata(CollectionMagicMetadata? val) => _mmd = val;
 
@@ -89,6 +116,10 @@ class Collection {
     this.sharees,
     this.publicURLs,
     this.updationTime, {
+    this.kekEncryptedKey,
+    this.kekKeyDecryptionNonce,
+    this.pqEncryptedKey,
+    this.pqWrappedEncryptedKey,
     this.sharedAt,
     this.isDeleted = false,
   });
@@ -266,6 +297,10 @@ class Collection {
       sharees ?? this.sharees,
       publicURLs ?? this.publicURLs,
       updationTime ?? this.updationTime,
+      kekEncryptedKey: kekEncryptedKey,
+      kekKeyDecryptionNonce: kekKeyDecryptionNonce,
+      pqEncryptedKey: pqEncryptedKey,
+      pqWrappedEncryptedKey: pqWrappedEncryptedKey,
       sharedAt: sharedAt ?? this.sharedAt,
       isDeleted: isDeleted ?? this.isDeleted,
     );
@@ -303,6 +338,10 @@ class Collection {
       sharees,
       publicURLs,
       map['updationTime'],
+      kekEncryptedKey: map['kekEncryptedKey'],
+      kekKeyDecryptionNonce: map['kekKeyDecryptionNonce'],
+      pqEncryptedKey: map['pqEncryptedKey'],
+      pqWrappedEncryptedKey: map['pqWrappedEncryptedKey'],
       sharedAt: _parseNullableInt(map['sharedAt']),
       isDeleted: map['isDeleted'] ?? false,
     );

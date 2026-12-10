@@ -20,7 +20,7 @@ pub fn uri_line(
     interpret(&plaintext)
 }
 
-fn interpret(plaintext: &[u8]) -> Result<Zeroizing<String>> {
+pub(crate) fn interpret(plaintext: &[u8]) -> Result<Zeroizing<String>> {
     #[derive(Deserialize)]
     struct Legacy<'a> {
         #[serde(rename = "rawData")]

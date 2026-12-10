@@ -79,6 +79,7 @@ class RewindService {
   var _hasRefreshed = false;
   var _videoGeneration = 0;
   Timer? _localMetadataTimer;
+  Timer? _assetsRetryTimer;
   final assets = RewindAssetStore();
   late final music = MemoryMusicService.remote(
     manifestURL: "https://rewind-assets.ente.com/rewind-2026-music.json",
@@ -87,6 +88,7 @@ class RewindService {
 
   static const _startupDelay = Duration(seconds: 5);
   static const _startupRetryDelay = Duration(seconds: 30);
+  static const _assetsRetryDelay = Duration(seconds: 10);
   static const _refreshInterval = Duration(days: 1);
   static const _toleratedShare = 0.1;
   static const _mostChangesBeforeRecompute = 50;
@@ -429,9 +431,7 @@ class RewindService {
   }
 
   Future<int?> _shownOwner(DateTime now) async {
-    final reason =
-        _unavailableReason(now) ??
-        (await assets.prepare() ? null : "assets are unavailable");
+    final reason = _unavailableReason(now) ?? await _assetsUnavailableReason();
     final changed = reason != _hiddenReason;
     if (reason == null) {
       _hiddenReason = null;
@@ -450,6 +450,24 @@ class RewindService {
     if (_owner == null) return "no owner";
     if (!_hasSyncedLibrary) return "library has not synced yet";
     return null;
+  }
+
+  Future<String?> _assetsUnavailableReason() async {
+    switch (await assets.prepare()) {
+      case RewindAssetsStatus.ready:
+        return null;
+      case RewindAssetsStatus.unpackingElsewhere:
+        _retryAfterOtherEngineUnpacks();
+        return "another engine is unpacking the assets";
+      case RewindAssetsStatus.unavailable:
+        return "assets are unavailable";
+    }
+  }
+
+  void _retryAfterOtherEngineUnpacks() {
+    if (isProcessBg) return;
+    _assetsRetryTimer?.cancel();
+    _assetsRetryTimer = Timer(_assetsRetryDelay, () => unawaited(refresh()));
   }
 
   Future<void> _publishCached(int owner, rust.RewindState? stored) {

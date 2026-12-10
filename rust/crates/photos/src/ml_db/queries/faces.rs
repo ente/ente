@@ -1,4 +1,7 @@
 use std::collections::{HashMap, HashSet};
+use std::num::NonZeroUsize;
+
+use serde::{Deserialize, Serialize};
 
 use super::helpers::{MAX_SQL_BIND_PARAMS_PER_QUERY, bind_placeholders, pair};
 use crate::db::{self, Params, Row, ToSql, params_from_iter};
@@ -10,6 +13,7 @@ use crate::ml_db::vector_encoding::{decode_evector, encode_evector};
 use crate::ml_db::{Error, MlDb, Result};
 
 pub const FACE_ML_VERSION: i64 = 1;
+pub const FACE_EMBEDDING_DIMENSIONS: usize = 192;
 
 const LAPLACIAN_HARD_THRESHOLD: f64 = 10.0;
 const LAPLACIAN_SOFT_THRESHOLD: f64 = 50.0;
@@ -29,6 +33,37 @@ pub struct FaceRow {
     pub image_height: i64,
     pub image_width: i64,
     pub ml_version: i64,
+}
+
+impl FaceRow {
+    pub fn is_detected(&self) -> bool {
+        self.score > 0.0
+    }
+
+    pub fn detection(&self) -> serde_json::Result<FaceDetection> {
+        serde_json::from_str(&self.detection_json)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaceDetection {
+    #[serde(rename = "box")]
+    pub bounds: FaceBox,
+    pub landmarks: Vec<Landmark>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaceBox {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Landmark {
+    pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -259,9 +294,43 @@ impl MlDb {
         Ok(faces)
     }
 
-    pub(crate) fn for_each_face_id(&self, mut visit: impl FnMut(i64, String)) -> Result<()> {
-        self.read_each("SELECT file_id, face_id FROM faces", (), |row| {
-            visit(row.get(0)?, row.get(1)?);
+    pub(crate) fn get_face_ids_for_file_ids(&self, file_ids: &[i64]) -> Result<Vec<String>> {
+        let mut face_ids = Vec::new();
+        for chunk in file_ids.chunks(MAX_SQL_BIND_PARAMS_PER_QUERY) {
+            let sql = format!(
+                "SELECT face_id FROM faces WHERE file_id IN ({})",
+                bind_placeholders(chunk.len())
+            );
+            let chunk_face_ids: Vec<String> = self.read_column(&sql, params_from_iter(chunk))?;
+            face_ids.extend(chunk_face_ids);
+        }
+        Ok(face_ids)
+    }
+
+    pub fn get_file_ids_with_usable_faces(
+        &self,
+        file_ids: &[i64],
+        ml_version: i64,
+    ) -> Result<HashSet<i64>> {
+        let mut usable = HashSet::new();
+        for chunk in file_ids.chunks(MAX_SQL_BIND_PARAMS_PER_QUERY - 1) {
+            let sql = format!(
+                "SELECT DISTINCT file_id FROM faces WHERE file_id IN ({}) AND ml_version = ? AND score >= 0",
+                bind_placeholders(chunk.len())
+            );
+            let matches: Vec<i64> =
+                self.read_column(&sql, params_from_iter(chunk.iter().chain([&ml_version])))?;
+            usable.extend(matches);
+        }
+        Ok(usable)
+    }
+
+    pub(crate) fn for_each_face_id_and_score(
+        &self,
+        mut visit: impl FnMut(i64, String, f64),
+    ) -> Result<()> {
+        self.read_each("SELECT file_id, face_id, score FROM faces", (), |row| {
+            visit(row.get(0)?, row.get(1)?, row.get(2)?);
             Ok(())
         })
     }
@@ -313,6 +382,39 @@ impl MlDb {
                 })
             },
         )
+    }
+
+    pub fn get_face_embeddings_before(
+        &self,
+        before_face_id: Option<&str>,
+        minimum_score: f64,
+        limit: NonZeroUsize,
+    ) -> Result<Vec<(String, Vec<u8>)>> {
+        let limit = limit.get() as i64;
+        match before_face_id {
+            None => self.read_all(
+                r#"
+                SELECT face_id, embedding
+                FROM faces
+                WHERE score >= ?
+                ORDER BY face_id DESC
+                LIMIT ?
+                "#,
+                (minimum_score, limit),
+                pair,
+            ),
+            Some(before_face_id) => self.read_all(
+                r#"
+                SELECT face_id, embedding
+                FROM faces
+                WHERE face_id < ? AND score >= ?
+                ORDER BY face_id DESC
+                LIMIT ?
+                "#,
+                (before_face_id, minimum_score, limit),
+                pair,
+            ),
+        }
     }
 
     pub fn get_face_embedding_rows_for_faces(

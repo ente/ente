@@ -53,6 +53,7 @@ type AdminHandler struct {
 	FamilyController       *family.Controller
 	RemoteStoreController  *remotestore.Controller
 	MailingListsController *controller.MailingListsController
+	DynamicListsController DynamicListSyncer
 	DiscordController      *discord.DiscordController
 	HashingKey             []byte
 	PasskeyController      *controller.PasskeyController

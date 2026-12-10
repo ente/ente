@@ -42,6 +42,7 @@ class ButtonComponent extends StatefulWidget {
     this.progressStatus,
     this.leading,
     this.labelStyle,
+    this.wrapLabel = false,
     this.dismissModalOnSuccess = false,
   });
 
@@ -58,6 +59,7 @@ class ButtonComponent extends StatefulWidget {
   final ValueListenable<String>? progressStatus;
   final Widget? leading;
   final TextStyle? labelStyle;
+  final bool wrapLabel;
 
   // Only popup routes such as dialogs and sheets are dismissed.
   final bool dismissModalOnSuccess;
@@ -257,11 +259,12 @@ class _ButtonComponentState extends State<ButtonComponent>
         (widget.density == ButtonComponentDensity.compact
             ? TextStyles.body
             : TextStyles.bodyBold);
+    final wrapLabel = widget.isBusy || widget.wrapLabel;
     final label = ExcludeSemantics(
       child: Text(
         widget.label,
-        overflow: widget.isBusy ? TextOverflow.clip : TextOverflow.ellipsis,
-        maxLines: widget.isBusy ? null : 2,
+        overflow: wrapLabel ? TextOverflow.clip : TextOverflow.ellipsis,
+        maxLines: wrapLabel ? null : 2,
         style: labelStyle.copyWith(
           color: foreground,
           decoration: underlined ? TextDecoration.underline : null,

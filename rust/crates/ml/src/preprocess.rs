@@ -6,7 +6,7 @@ use fast_image_resize::{
 use crate::{
     clip::CLIP_IMAGE_INPUT_SIZE,
     error::{MlError, MlResult},
-    onnx::PreparedF32Input,
+    inference::PreparedF32Input,
     types::DecodedImage,
 };
 
@@ -205,7 +205,7 @@ mod tests {
     use crate::{
         clip::CLIP_IMAGE_INPUT_SIZE,
         error::{MlError, MlResult},
-        onnx::PreparedF32Input,
+        inference::PreparedF32Input,
         types::{DecodedImage, Dimensions},
     };
 

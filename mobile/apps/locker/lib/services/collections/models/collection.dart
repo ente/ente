@@ -9,8 +9,12 @@ import 'package:locker/services/files/sync/models/common_keys.dart';
 class Collection {
   final int id;
   final User owner;
-  final String encryptedKey;
+  final String? encryptedKey;
   final String? keyDecryptionNonce;
+  final String? kekEncryptedKey;
+  final String? kekKeyDecryptionNonce;
+  final String? pqEncryptedKey;
+  final String? pqWrappedEncryptedKey;
   String? name;
 
   final String? encryptedName;
@@ -67,6 +71,10 @@ class Collection {
     this.publicURLs,
     this.updationTime, {
     this.isDeleted = false,
+    this.kekEncryptedKey,
+    this.kekKeyDecryptionNonce,
+    this.pqEncryptedKey,
+    this.pqWrappedEncryptedKey,
   });
 
   bool isArchived() {
@@ -180,6 +188,8 @@ class Collection {
     int? mMdVersion,
     String? decryptedName,
     String? decryptedPath,
+    String? pqEncryptedKey,
+    String? pqWrappedEncryptedKey,
   }) {
     final Collection result = Collection(
       id ?? this.id,
@@ -196,6 +206,11 @@ class Collection {
       publicURLs ?? this.publicURLs,
       updationTime ?? this.updationTime,
       isDeleted: isDeleted ?? this.isDeleted,
+      kekEncryptedKey: kekEncryptedKey,
+      kekKeyDecryptionNonce: kekKeyDecryptionNonce,
+      pqEncryptedKey: pqEncryptedKey ?? this.pqEncryptedKey,
+      pqWrappedEncryptedKey:
+          pqWrappedEncryptedKey ?? this.pqWrappedEncryptedKey,
     );
     result.mMdVersion = mMdVersion ?? this.mMdVersion;
     result.mMdEncodedJson = mMdEncodedJson ?? this.mMdEncodedJson;
@@ -231,6 +246,10 @@ class Collection {
       publicURLs,
       map['updationTime'],
       isDeleted: map['isDeleted'] ?? false,
+      kekEncryptedKey: map['kekEncryptedKey'],
+      kekKeyDecryptionNonce: map['kekKeyDecryptionNonce'],
+      pqEncryptedKey: map['pqEncryptedKey'],
+      pqWrappedEncryptedKey: map['pqWrappedEncryptedKey'],
     );
   }
 

@@ -205,6 +205,7 @@ fn similar_list_groups_photos_against_museum() -> TestResult {
                 "id": favorite_copy.to_string(),
                 "name": "Favorite copy.jpg",
                 "createdAt": "2023-11-15T03:13:20.000000Z",
+                "dateTime": null,
                 "sizeBytes": listed[1]["files"][0]["sizeBytes"],
                 "favorite": true,
             })
@@ -212,7 +213,7 @@ fn similar_list_groups_photos_against_museum() -> TestResult {
         assert_eq!(listed[1]["files"][1]["favorite"], false);
         assert_eq!(members(&groups(&["--exact"])), by_size);
         assert_eq!(
-            members(&groups(&["--sort", "recent"])),
+            members(&groups(&["--sort", "date"])),
             [backs.clone(), copies.clone(), ada.clone()]
         );
         assert_eq!(

@@ -216,7 +216,6 @@ class _InfoMapState extends State<InfoMap> {
                           minZoom: _enabledMapZoom,
                           maxZoom: _enabledMapZoom,
                           initialZoom: _enabledMapZoom,
-                          bottomSheetDraggableAreaHeight: 0,
                           showControls: false,
                           interactiveFlags: InteractiveFlag.none,
                           mapAttributionOptions: MapAttributionOptions(
@@ -255,7 +254,6 @@ class _InfoMapState extends State<InfoMap> {
                                     minZoom: _disabledMapZoom,
                                     maxZoom: _disabledMapZoom,
                                     initialZoom: _disabledMapZoom,
-                                    bottomSheetDraggableAreaHeight: 0,
                                     showControls: false,
                                     interactiveFlags: InteractiveFlag.none,
                                     mapAttributionOptions:

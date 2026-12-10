@@ -1,4 +1,4 @@
-use ente_photos::dedup;
+use ente_photos::{dedup, files};
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen as swb;
 use tsify::Tsify;
@@ -20,6 +20,8 @@ pub enum Error {
     Decode(#[from] b64::DecodeError),
     #[error(transparent)]
     Crypto(#[from] crypto::Error),
+    #[error(transparent)]
+    Files(#[from] files::Error),
 }
 
 impl From<Error> for JsValue {
@@ -210,4 +212,52 @@ pub async fn execute_duplicate_removal(
     DuplicateRemovalResult { trash_ids }
         .into_js()
         .map_err(Into::into)
+}
+
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+struct PendingFile {
+    #[tsify(type = "unknown")]
+    file: files::RemoteFile,
+    key: String,
+    #[tsify(type = "unknown")]
+    metadata: serde_json::Value,
+    #[tsify(type = "unknown")]
+    magic_metadata: Option<serde_json::Value>,
+    #[tsify(type = "unknown")]
+    pub_magic_metadata: Option<serde_json::Value>,
+}
+
+#[derive(Serialize, Tsify)]
+#[tsify(missing_as_null, hashmap_as_object)]
+pub struct PendingFiles {
+    files: Vec<PendingFile>,
+    #[serde(rename = "unreadableFileIDs")]
+    unreadable_file_ids: Vec<i64>,
+}
+
+#[wasm_bindgen(js_name = photosPendingFiles)]
+pub async fn pending_files(
+    session: &Session,
+    collection_id: i64,
+    collection_key: &str,
+) -> Result<<PendingFiles as Tsify>::JsType, Error> {
+    let collection_key = Key::try_from_slice(&b64::decode(collection_key)?)?;
+    let pending = files::pending(session.inner(), collection_id, &collection_key).await?;
+    PendingFiles {
+        files: pending
+            .files
+            .into_iter()
+            .map(|file| PendingFile {
+                file: file.remote,
+                key: b64::encode(file.key.as_bytes()),
+                metadata: file.metadata,
+                magic_metadata: file.private_metadata,
+                pub_magic_metadata: file.public_metadata,
+            })
+            .collect(),
+        unreadable_file_ids: pending.unreadable,
+    }
+    .into_js()
+    .map_err(Into::into)
 }

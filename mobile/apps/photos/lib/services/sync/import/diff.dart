@@ -1,9 +1,9 @@
-import "package:computer/computer.dart";
 import "package:logging/logging.dart";
 import "package:photo_manager/photo_manager.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/module/metadata/local_file.dart";
 import "package:photos/services/sync/import/model.dart";
+import "package:worker_pool/worker_pool.dart";
 
 class LocalDiffResult {
   final List<LocalPathAsset>? localPathAssets;
@@ -31,10 +31,10 @@ Future<LocalDiffResult> getDiffFromExistingImport(
   args['assets'] = assets;
   args['existingIDs'] = existingIDs;
   args['pathToLocalIDs'] = pathToLocalIDs;
-  final LocalDiffResult diffResult = await Computer.shared().compute(
+  final LocalDiffResult diffResult = await WorkerPool.shared.run(
     _getLocalAssetsDiff,
-    param: args,
-    taskName: "getLocalAssetsDiff",
+    args,
+    name: "getLocalAssetsDiff",
   );
   if (diffResult.localPathAssets != null) {
     diffResult.uniqueLocalFiles = await _convertLocalAssetsToUniqueFiles(

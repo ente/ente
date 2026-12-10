@@ -93,7 +93,7 @@ const Page: React.FC = () => {
                 await completePendingSignup(userEmail, await ensureAuthToken());
                 await generateAndSaveInteractiveKeyAttributes(
                     password,
-                    keyAttributes,
+                    savedOriginalKeyAttributes()!,
                     masterKey,
                 );
                 await saveMasterKeyInSessionAndSafeStore(masterKey);

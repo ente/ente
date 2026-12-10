@@ -13,6 +13,7 @@ import "package:photos/models/selected_files.dart";
 import "package:photos/module/metadata/local_file.dart";
 import "package:photos/ui/components/bottom_action_bar/action_bar_widget.dart";
 import "package:photos/ui/components/collection_share_badge.dart";
+import "package:photos/ui/components/progress_button.dart";
 import "package:photos/ui/components/selection_preview_button.dart";
 import "package:photos/ui/components/thumbnail_list_item.dart";
 import "package:photos/ui/device_picker/device_media_library.dart";
@@ -616,32 +617,13 @@ class PickerAddButton extends StatelessWidget {
           Spacing.xl,
           Spacing.sm,
         ),
-        child: Stack(
-          children: [
-            ButtonComponent(
-              label: progressLabel ?? label ?? context.strings.addSelected,
-              variant: progressLabel == null
-                  ? ButtonComponentVariant.primary
-                  : ButtonComponentVariant.neutral,
-              isDisabled: isDisabled && progressLabel == null,
-              isBusy: progressLabel != null,
-              onTap: onTap,
-              shouldSurfaceExecutionStates: progressLabel == null,
-              shouldShowSuccessState: false,
-            ),
-            if (progressLabel != null)
-              Positioned(
-                left: Radii.button,
-                right: Radii.button,
-                bottom: 0,
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: Spacing.xs,
-                  color: context.componentColors.primaryDark,
-                  backgroundColor: Colors.transparent,
-                ),
-              ),
-          ],
+        child: ProgressButton(
+          label: label ?? context.strings.addSelected,
+          isDisabled: isDisabled,
+          onTap: onTap,
+          shouldShowSuccessState: false,
+          progressLabel: progressLabel,
+          progress: progress,
         ),
       ),
     ),

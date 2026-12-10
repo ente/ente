@@ -120,7 +120,7 @@ export const LockerSidebarCardButton: React.FC<
                             mt: 0.5,
                             display: "-webkit-box",
                             WebkitLineClamp: 2,
-                            WebkitBoxOrient: "vertical",
+                            "-webkit-box-orient": "vertical",
                             overflow: "hidden",
                         },
                     ]}

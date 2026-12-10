@@ -23,7 +23,6 @@ import "package:photos/models/ml/face/face.dart";
 import "package:photos/models/ml/ml_versions.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/service_locator.dart";
-import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
@@ -35,6 +34,7 @@ import "package:photos/services/machine_learning/ml_result.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/services/video_preview_service.dart";
+import "package:photos/utils/file_key.dart";
 import "package:photos/utils/ml_util.dart";
 import "package:photos/utils/network_util.dart";
 import "package:photos/utils/ram_check_util.dart";
@@ -769,7 +769,6 @@ class MLService {
       _logger.severe("indexAllImages failed", e, s);
     } finally {
       await MLIndexingRuntime.instance.releaseRustRuntime();
-      MLModelDownloadService.instance.invalidateModelDownloadCache();
     }
   }
 
@@ -829,37 +828,54 @@ class MLService {
     _clusteringIsHappening = true;
     final clusterAllImagesTime = DateTime.now();
 
-    final faceIdNotToCluster = <String, List<String>>{};
-    if (!isLocalGalleryMode) {
-      _logger.info('Pulling remote feedback before actually clustering');
-      await PersonService.instance.sync();
-      final persons = await PersonService.instance.getPersons();
-      for (final person in persons) {
-        if (person.data.rejectedFaceIDs.isNotEmpty) {
-          final personClusters = person.data.assigned.map((e) => e.id).toList();
-          for (final faceID in person.data.rejectedFaceIDs) {
-            (faceIdNotToCluster[faceID] ??= []).addAll(personClusters);
-          }
-        }
-      }
-    } else {
-      _logger.info("Skipping person metadata in local gallery mode");
-    }
-
     try {
-      final fileIDToCreationTime = isLocalGalleryMode
-          ? await _getLocalGalleryFileIdToCreationTime()
-          : await FilesDB.instance.getFileIDToCreationTime();
-      await faceClustering.clusterAllFaces(
-        fileIDToCreationTime: fileIDToCreationTime,
-        rejectedClusterIDsByFaceID: faceIdNotToCluster,
+      final completed = await runFaceClusteringWithStaleRetry(
         control: control,
+        syncFeedback: () async {
+          if (!isLocalGalleryMode) {
+            _logger.info('Pulling remote feedback before actually clustering');
+            await PersonService.instance.sync();
+          } else {
+            _logger.info("Skipping person metadata in local gallery mode");
+          }
+        },
+        getClusterMutationEpoch: faceClustering.getClusterMutationEpoch,
+        loadRejectedClusters: () async {
+          final faceIdNotToCluster = <String, List<String>>{};
+          if (!isLocalGalleryMode) {
+            final persons = await PersonService.instance.getPersons();
+            for (final person in persons) {
+              if (person.data.rejectedFaceIDs.isNotEmpty) {
+                final personClusters = person.data.assigned
+                    .map((e) => e.id)
+                    .toList();
+                for (final faceID in person.data.rejectedFaceIDs) {
+                  (faceIdNotToCluster[faceID] ??= []).addAll(personClusters);
+                }
+              }
+            }
+          }
+          return faceIdNotToCluster;
+        },
+        loadFileCreationTimes: () => isLocalGalleryMode
+            ? _getLocalGalleryFileIdToCreationTime()
+            : FilesDB.instance.getFileIDToCreationTime(),
+        clusterAllFaces: faceClustering.clusterAllFaces,
+        logger: _logger,
       );
-      _logger.info(
-        'clusterAllImages() finished, in '
-        '${DateTime.now().difference(clusterAllImagesTime).inSeconds} seconds',
-      );
-      return !control.stopRequested;
+      if (completed) {
+        _logger.info(
+          'clusterAllImages() finished, in '
+          '${DateTime.now().difference(clusterAllImagesTime).inSeconds} seconds',
+        );
+      } else if (control.stopRequested) {
+        _logRunStopped(control, "during clustering");
+      } else {
+        _logger.warning(
+          "`clusterAllImages` did not complete after retrying stale clustering runs",
+        );
+      }
+      return completed && !control.stopRequested;
     } catch (e, s) {
       _logger.severe("`clusterAllImages` failed", e, s);
       return false;
@@ -873,6 +889,7 @@ class MLService {
 
     final mlDataDB = _dbForMode(instruction.mode);
     String? pathToDeleteAfterMLProcessing;
+    MLResult? result;
     // True once result or skip-marker rows are stored, meaning the file
     // won't be retried and its cached download/export can be dropped.
     bool indexedOrSkipped = false;
@@ -882,7 +899,7 @@ class MLService {
         pathToDeleteAfterMLProcessing = filePath;
       }
 
-      final MLResult? result = await MLIndexingRuntime.instance.analyzeImage(
+      result = await MLIndexingRuntime.instance.analyzeImage(
         instruction,
         filePath,
       );
@@ -897,67 +914,18 @@ class MLService {
       }
       actuallyRanML = result.ranML;
       if (!actuallyRanML) return actuallyRanML;
-      final bool isLocalGallery = instruction.isLocalGallery;
-      final FileDataEntity? dataEntity = isLocalGallery
-          ? null
-          : (instruction.existingRemoteFileML ??
-                FileDataEntity.empty(
-                  instruction.file.uploadedFileID!,
-                  DataType.mlData,
-                ));
-      final List<Face> faces = [];
-      if (result.facesRan) {
-        if (result.faces!.isEmpty) {
-          faces.add(Face.empty(result.fileId));
-        }
-        if (result.faces!.isNotEmpty) {
-          for (int i = 0; i < result.faces!.length; ++i) {
-            faces.add(
-              Face.fromFaceResult(
-                result.faces![i],
-                result.fileId,
-                result.decodedImageSize,
-              ),
-            );
-          }
-        }
-        if (!isLocalGallery) {
-          dataEntity!.putFace(
-            RemoteFaceEmbedding(
-              faces,
-              faceMlVersion,
-              client: client,
-              height: result.decodedImageSize.height,
-              width: result.decodedImageSize.width,
-              flags: result.remoteFlags,
-            ),
+      if (result.facesRan || result.clipRan) {
+        if (instruction.isLocalGallery) {
+          await mlDataDB.storeAnalysis(result.analysis);
+        } else {
+          await mlDataDB.commitAnalysis(
+            result.analysis,
+            fileKey: getFileKey(instruction.file),
+            remoteJson: instruction.existingRemoteMLJson,
+            client: client,
+            flags: result.remoteFlags,
           );
         }
-      }
-      if (result.clipRan) {
-        if (!isLocalGallery) {
-          dataEntity!.putClip(
-            RemoteClipEmbedding(
-              result.clip!.embedding,
-              version: clipMlVersion,
-              client: client,
-              flags: result.remoteFlags,
-            ),
-          );
-        }
-      }
-      if (!isLocalGallery && (result.facesRan || result.clipRan)) {
-        await fileDataService.putFileData(instruction.file, dataEntity!);
-      }
-      if (result.facesRan) await mlDataDB.bulkInsertFaces(faces);
-      if (result.clipRan) {
-        await mlDataDB.putClip([
-          ClipEmbedding(
-            fileID: result.fileId,
-            embedding: result.clip!.embedding,
-            version: clipMlVersion,
-          ),
-        ]);
       }
 
       _logger.info("ML result for fileID ${result.fileId} stored remote+local");
@@ -1012,6 +980,7 @@ class MLService {
       );
       return false;
     } finally {
+      result?.analysis.dispose();
       if (indexedOrSkipped) {
         if (pathToDeleteAfterMLProcessing != null) {
           try {

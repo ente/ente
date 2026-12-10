@@ -8,6 +8,7 @@
         "rust/Cargo.toml",
         "rust/bindings/uniffi/**",
         "rust/crates/assets/**",
+        "rust/crates/auth/**",
         "rust/crates/cast/**",
         "rust/crates/core/**",
         "rust/crates/ensu/**",
@@ -25,6 +26,7 @@
         "rust/Cargo.toml",
         "rust/bindings/uniffi/**",
         "rust/crates/assets/**",
+        "rust/crates/auth/**",
         "rust/crates/cast/**",
         "rust/crates/core/**",
         "rust/crates/ensu/**",
@@ -32,6 +34,19 @@
         "rust/crates/image/**",
         "rust/crates/live-photo/**",
         "rust/tools/codegen/**"
+    ],
+    "auth-watch-rust": [
+        ".github/workflows/auth-watch-rust.yml",
+        "mobile/apps/auth/ios/AuthWatchRust/**",
+        "mobile/apps/auth/ios/Watch/Watch.xcconfig",
+        "mobile/apps/auth/wear/app/build.gradle",
+        "mobile/apps/auth/wear/scripts/**",
+        "rust/.cargo/config.toml",
+        "rust/Cargo.lock",
+        "rust/Cargo.toml",
+        "rust/bindings/uniffi/auth-watch/**",
+        "rust/crates/auth/**",
+        "rust/crates/core/**"
     ],
     "dependency-review": [
         "**/Cargo.lock",
@@ -84,6 +99,7 @@
         "rust/Cargo.lock",
         "rust/Cargo.toml",
         "rust/bindings/frb/**",
+        "rust/bindings/uniffi/auth-watch/**",
         "rust/crates/accounts/**",
         "rust/crates/assets/**",
         "rust/crates/auth/**",

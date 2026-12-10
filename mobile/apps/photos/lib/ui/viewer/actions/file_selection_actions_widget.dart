@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:ente_components/hugeicons.dart";
+import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import 'package:flutter/material.dart';
@@ -8,7 +9,6 @@ import 'package:flutter/services.dart';
 import "package:local_auth/local_auth.dart";
 import "package:logging/logging.dart";
 import "package:modal_bottom_sheet/modal_bottom_sheet.dart";
-import "package:photo_manager/photo_manager.dart";
 import 'package:photos/core/configuration.dart';
 import "package:photos/core/constants.dart";
 import "package:photos/core/event_bus.dart";
@@ -1336,16 +1336,16 @@ class _FileSelectionActionsWidgetState
   }
 
   Future<int> _restoreFilesFromDeviceTrash(SelectedFiles selectedFiles) async {
-    final files = selectedFiles.files
-        .map((f) => f.asDeviceTrashFile!.toAssetEntity())
+    final localIDs = selectedFiles.files
+        .map((f) => f.localID)
+        .nonNulls
         .toList();
     final restoredIDs = <String>{};
     try {
-      for (final batch in files.chunks(batchSize)) {
-        final result = await PhotoManager.editor.android.restoreFromTrash(
-          batch,
-        );
-        restoredIDs.addAll(result);
+      for (final batch in localIDs.chunks(batchSize)) {
+        final result = await LocalMediaClient.instance.restoreFromTrash(batch);
+        restoredIDs.addAll(result.affectedIDs);
+        if (result.isCancelled) break;
       }
       return restoredIDs.length;
     } catch (e, s) {

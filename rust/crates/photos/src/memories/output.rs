@@ -319,7 +319,7 @@ impl Memory {
         }
     }
 
-    pub(super) fn is_shown_at(&self, period: Period) -> bool {
+    pub fn is_shown_at(&self, period: Period) -> bool {
         self.first_date_to_show.compare_to(period).is_le()
             && self.last_date_to_show.compare_to(period).is_ge()
     }

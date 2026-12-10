@@ -70,8 +70,6 @@ extension FilePropsExtn on EnteFile {
     return model ?? make;
   }
 
-  bool get skipIndex => !isUploaded || fileType == FileType.other;
-
   bool canReUpload(int userID) =>
       localID != null &&
       localID!.isNotEmpty &&

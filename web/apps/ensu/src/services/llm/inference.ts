@@ -12,11 +12,13 @@ import {
 import wllamaPackage from "@wllama/wllama/package.json";
 import { namedError } from "ente-base/error";
 import log from "ente-base/log";
+import { generateDesktopTurn, stopDesktopTurn } from "./conversation";
 import type {
     GenerateChatRequest,
     GenerateEvent,
     GenerateSummary,
     LlmMessage,
+    Sampling,
 } from "./types";
 
 const CDN_BASE = `https://cdn.jsdelivr.net/npm/@wllama/wllama@${wllamaPackage.version}/src`;
@@ -70,6 +72,12 @@ export interface InferenceBackend {
         request: GenerateChatRequest,
         onEvent?: (event: GenerateEvent) => void,
     ): Promise<GenerateSummary>;
+    generateTurn?(
+        preparationToken: string,
+        sampling: Sampling,
+        onText: (text: string) => void,
+    ): Promise<GenerateSummary>;
+    stopTurn?(preparationToken: string): Promise<void>;
     prewarmMultimodalContext?(
         mmprojPath: string,
         mediaMarker?: string,
@@ -141,7 +149,7 @@ class WasmInference implements InferenceBackend {
             throw new Error("WASM backend: model must be loaded first.");
         }
         return this.wllama.formatChat(
-            toWllamaMessages(messages),
+            messages,
             true,
             templateOverride ?? undefined,
         );
@@ -167,7 +175,7 @@ class WasmInference implements InferenceBackend {
         try {
             const addAssistant = request.addAssistant ?? true;
             const prompt = await this.wllama.formatChat(
-                toWllamaMessages(request.messages),
+                request.messages,
                 addAssistant,
                 request.templateOverride ?? undefined,
             );
@@ -571,10 +579,9 @@ class TauriInference implements InferenceBackend {
     }
 
     async createContext(
-        model: { modelPath: string },
+        _model: { modelPath: string },
         params: ContextParams = {},
     ) {
-        void model;
         log.info("LLM tauri create context", {
             contextSize: params.contextSize ?? null,
             nThreads: params.nThreads ?? null,
@@ -654,10 +661,7 @@ class TauriInference implements InferenceBackend {
             });
             const summary = await invoke<GenerateSummary>(
                 "llm_generate_chat_stream",
-                {
-                    request: buildGenerateChatRequest(request),
-                    preparationToken: request.preparationToken,
-                },
+                { request: buildGenerateChatRequest(request) },
             );
             await done;
             return summary;
@@ -668,6 +672,28 @@ class TauriInference implements InferenceBackend {
         } finally {
             unlisten();
         }
+    }
+
+    async generateTurn(
+        preparationToken: string,
+        sampling: Sampling,
+        onText: (text: string) => void,
+    ): Promise<GenerateSummary> {
+        try {
+            return await generateDesktopTurn(
+                preparationToken,
+                sampling,
+                onText,
+            );
+        } catch (error) {
+            const err = normalizeInvokeError(error, "Generation failed");
+            log.error("LLM tauri turn failed", err);
+            throw err;
+        }
+    }
+
+    stopTurn(preparationToken: string): Promise<void> {
+        return stopDesktopTurn(preparationToken);
     }
 
     async cancel(jobId: number) {
@@ -727,12 +753,6 @@ const normalizeWllamaError = (error: unknown, fallback: string) => {
     if (error instanceof Error) return error;
     return new Error(typeof error === "string" ? error : fallback);
 };
-
-const toWllamaMessages = (messages: LlmMessage[]) =>
-    messages.map(({ role, content }) => ({
-        role: role === "tool" ? ("assistant" as const) : role,
-        content,
-    }));
 
 const buildGenerateChatRequest = (request: GenerateChatRequest) => ({
     messages: request.messages,

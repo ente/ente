@@ -698,10 +698,10 @@ fn ensure_post_objects_supported(objects: &[PostObjectPayload], post_key: &[u8])
                 || metadata.media_type.as_deref() != Some("video/mp4")
                 || !metadata
                     .duration_ms
-                    .is_some_and(|duration| (1..=10_000).contains(&duration))
+                    .is_some_and(|duration| (1..=20_000).contains(&duration))
             {
                 return Err(Error::InvalidInput(
-                    "Videos must be MP4 and at most 10 seconds".into(),
+                    "Videos must be MP4 and at most 20 seconds".into(),
                 ));
             }
         }

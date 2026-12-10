@@ -159,6 +159,9 @@
       ]
     },
     {
+      "title": "AppQR"
+    },
+    {
       "title": "AR24",
       "altNames": [
         "Docaposte AR24"
@@ -434,6 +437,14 @@
     },
     {
       "title": "Buenbit"
+    },
+    {
+      "title": "Bugcrowd",
+      "slug": "bugcrowd",
+      "altNames": [
+        "bugcrowd.com",
+        "login.hackers.bugcrowd.com"
+      ]
     },
     {
       "title": "Bugzilla"
@@ -1309,6 +1320,16 @@
       "slug": "id_me"
     },
     {
+      "title": "IDCiber",
+      "slug": "idciber",
+      "altNames": [
+        "IDCiber Membros",
+        "idciber.org",
+        "Instituto de Defesa Cibernetica",
+        "Instituto de Defesa Cibernética"
+      ]
+    },
+    {
       "title": "IDrive",
       "slug": "idrive"
     },
@@ -1925,6 +1946,10 @@
       "hex": "858585"
     },
     {
+      "title": "NI Direct",
+      "hex": "003e7e"
+    },
+    {
       "title": "Ninety One",
       "slug": "ninety_one"
     },
@@ -2005,6 +2030,9 @@
         "my.ny.gov",
         "login.ny.gov"
       ]
+    },
+    {
+      "title": "NZBGeek"
     },
     {
       "title": "OCENSA",
@@ -2288,6 +2316,15 @@
       "hex": "000000"
     },
     {
+      "title": "PUC Minas",
+      "slug": "pucminas",
+      "altNames": [
+        "PUC Minas Canvas",
+        "pucminas.br",
+        "pucminas.edu.br"
+      ]
+    },
+    {
       "title": "Pufferfish Host",
       "slug": "pufferfish_host"
     },
@@ -2516,6 +2553,9 @@
     {
       "title": "Sherweb",
       "slug": "sherweb"
+    },
+    {
+      "title": "SignWell"
     },
     {
       "title": "SimpleLogin"
@@ -2921,6 +2961,10 @@
       "title": "UltiMaker"
     },
     {
+      "title": "Union Ground",
+      "slug": "unionground"
+    },
+    {
       "title": "unitedhealthgroup",
       "altNames": [
         "Unitedhealth Group",
@@ -2996,6 +3040,13 @@
       "slug": "venice_ai",
       "altNames": [
         "Venice.ai"
+      ]
+    },
+    {
+      "title": "Verifact",
+      "slug": "verifact",
+      "altNames": [
+        "verifact.com.br"
       ]
     },
     {

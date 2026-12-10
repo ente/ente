@@ -58,7 +58,7 @@ pub(in crate::rewind) fn spots(library: &Library<'_>, ranking: &Ranking<'_>) -> 
         .collect();
     (file_ids.len() >= SPOTS_MINIMUM_CANDIDATES).then(|| Spots {
         spot_count: count(spots.len()),
-        photo_count: count(spots.iter().map(|spot| spot.files.len()).sum()),
+        file_count: count(spots.iter().map(|spot| spot.files.len()).sum()),
         file_ids,
     })
 }
@@ -153,7 +153,7 @@ mod tests {
             };
             let spots = report.spots.expect("three regular spots should be shown");
             assert_eq!(spots.spot_count, 3);
-            assert_eq!(spots.photo_count, 18);
+            assert_eq!(spots.file_count, 18);
             assert_eq!(spots.file_ids.len(), 18);
 
             let library = Library::of_year(&request).unwrap();
@@ -202,7 +202,7 @@ mod tests {
         let spots = spots(&library, &Ranking::new(None, None)).unwrap();
 
         assert_eq!(spots.spot_count, 3);
-        assert_eq!(spots.photo_count, 8 + 7 + 6);
+        assert_eq!(spots.file_count, 8 + 7 + 6);
         assert_eq!(&spots.file_ids[..6], [1, 301, 101, 2, 302, 102]);
         assert_eq!(spots.file_ids.len(), 18);
     }
@@ -230,7 +230,7 @@ mod tests {
         let spots = spots(&library, &Ranking::new(None, None)).unwrap();
 
         assert_eq!(spots.spot_count, 3);
-        assert_eq!(spots.photo_count, 6 + 5 + 5);
+        assert_eq!(spots.file_count, 6 + 5 + 5);
         assert!(spots.file_ids.iter().all(|&id| id < 301));
     }
 
@@ -245,6 +245,6 @@ mod tests {
         let spots = spots(&library, &Ranking::new(None, None)).unwrap();
 
         assert_eq!(spots.spot_count, 3);
-        assert_eq!(spots.photo_count, 6 + 5 + 31);
+        assert_eq!(spots.file_count, 6 + 5 + 31);
     }
 }

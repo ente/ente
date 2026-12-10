@@ -21,18 +21,33 @@ class StoreFaceClustering implements FaceClustering {
   );
 
   @override
-  Future<void> clusterAllFaces({
+  Future<BigInt?> getClusterMutationEpoch() async {
+    return (await _mlDataDB.store).clusterMutationEpoch();
+  }
+
+  @override
+  Future<FaceClusteringResult> clusterAllFaces({
     required Map<int, int> fileIDToCreationTime,
     required Map<String, List<String>> rejectedClusterIDsByFaceID,
     required MlRunControl control,
+    BigInt? expectedEpoch,
   }) async {
     final store = await _mlDataDB.store;
     final stopwatch = Stopwatch()..start();
-    final run = await store.startFaceClustering(
-      fileCreationTimes: fileIDToCreationTime,
-      rejectedClusterIds: rejectedClusterIDsByFaceID,
-      distanceThreshold: FaceClusteringService.defaultDistanceThreshold,
-    );
+    final rust.FaceClusteringRun run;
+    try {
+      run = await store.startFaceClustering(
+        fileCreationTimes: fileIDToCreationTime,
+        rejectedClusterIds: rejectedClusterIDsByFaceID,
+        distanceThreshold: FaceClusteringService.defaultDistanceThreshold,
+        expectedEpoch: expectedEpoch,
+      );
+    } on rust.MlDbError_StaleClusteringRun {
+      _logger.info(
+        "Clustering preparation aborted as stale before clustering began",
+      );
+      return FaceClusteringResult.stale;
+    }
     try {
       final plan = run.plan();
       _logger.info(
@@ -43,12 +58,17 @@ class StoreFaceClustering implements FaceClustering {
       while (true) {
         if (control.stopRequested) {
           _logger.info("Clustering stopped (${control.stopReason?.name})");
-          return;
+          return FaceClusteringResult.stopped;
         }
         stopwatch.reset();
         final rust.ClusteredBucket? bucket;
         try {
           bucket = await store.clusterNextBucket(run: run);
+        } on rust.MlDbError_StaleClusteringRun {
+          _logger.info(
+            "Clustering run aborted as stale after concurrent ML store mutation",
+          );
+          return FaceClusteringResult.stale;
         } on rust.MlDbError_Index catch (e, s) {
           _logger.severe(
             "ClusterCentroidVectorDB write failed while clustering. The index is marked stale and refills on the next fill check.",
@@ -60,7 +80,7 @@ class StoreFaceClustering implements FaceClustering {
         }
         if (bucket == null) {
           _logger.info("All faces clustered");
-          return;
+          return FaceClusteringResult.completed;
         }
         Bus.instance.fire(PeopleChangedEvent());
         _logger.info(

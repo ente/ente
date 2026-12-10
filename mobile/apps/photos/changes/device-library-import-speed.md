@@ -1,1 +1,0 @@
-- Faster first import of large photo libraries, and faster handling of big changes to device albums. (@Wraient)

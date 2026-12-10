@@ -1,8 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:ente_crypto_api/ente_crypto_api.dart';
 import 'package:ente_network/network.dart';
 import 'package:ente_sharing/errors.dart';
 import 'package:ente_sharing/models/user.dart';
@@ -20,15 +18,15 @@ class CollectionSharingService {
   Future<List<User>> share(
     int collectionID,
     String email,
-    String publicKey,
-    String role,
-    Uint8List collectionKey,
-    Uint8List encryptedKey,
-  ) async {
+    String role, {
+    String? encryptedKey,
+    String? pqEncryptedKey,
+  }) async {
     final params = {
       'collectionID': collectionID,
       'email': email,
-      'encryptedKey': CryptoUtil.bin2base64(encryptedKey),
+      'encryptedKey': ?encryptedKey,
+      'pqEncryptedKey': ?pqEncryptedKey,
       'role': role,
     };
 

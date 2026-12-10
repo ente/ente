@@ -51,7 +51,7 @@ fn code_reads_refresh_select_and_render_without_a_backup() {
     seed(&home, &server.url());
     let key = Key::generate();
     let key_request = key_response(&mut server, &key);
-    let uri = |name: &str| json!(format!("otpauth://totp/{name}?secret=MY"));
+    let uri = |name: &str| json!(format!("otpauth://totp/{name}?secret=A"));
     let initial = page(
         &mut server,
         0,
@@ -694,7 +694,7 @@ fn slow_stdout_releases_account_storage_before_publication() {
     let mut first = [0];
     stdout.read_exact(&mut first).unwrap();
     success(home.run(&[
-        "accounts",
+        "account",
         "logout",
         "--account",
         "fixture",

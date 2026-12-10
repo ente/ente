@@ -233,13 +233,24 @@ void main() {
     );
   });
 
-  test('slideshow export sends items, music, and opening', () async {
+  test('slideshow export sends items, music, opening, and ending', () async {
     final photo = await File('${directory.path}/photo.jpg').writeAsBytes([0]);
     final music = await File('${directory.path}/music.mp3').writeAsBytes([0]);
     final opening = await File(
       '${directory.path}/opening.png',
     ).writeAsBytes([0]);
+    final ending = await File('${directory.path}/ending.mp4').writeAsBytes([0]);
     final output = '${directory.path}/slideshow.mp4';
+    final photoItem = SlideshowItem.photo(
+      path: photo.path,
+      duration: const Duration(seconds: 5),
+      motion: const SlideshowMotion(
+        startScale: 1.05,
+        endScale: 1.15,
+        startOffset: Offset(0.01, -0.01),
+        endOffset: Offset.zero,
+      ),
+    );
 
     final result = await NativeVideoEditor.exportSlideshow(
       SlideshowExportRequest(
@@ -249,23 +260,16 @@ void main() {
         frameRate: 30,
         crossfade: const Duration(milliseconds: 600),
         videoBitrate: 4500000,
+        endingPath: ending.path,
         opening: SlideshowOpening(
           path: opening.path,
           hold: const Duration(seconds: 2),
           fade: const Duration(milliseconds: 600),
         ),
         items: [
-          SlideshowItem.photo(
-            path: photo.path,
-            duration: const Duration(seconds: 5),
-            motion: const SlideshowMotion(
-              startScale: 1.05,
-              endScale: 1.15,
-              startOffset: Offset(0.01, -0.01),
-              endOffset: Offset.zero,
-            ),
-          ),
+          photoItem,
           SlideshowItem.video(path: input.path, isMuted: true),
+          photoItem,
         ],
         music: SlideshowMusic(
           path: music.path,
@@ -294,6 +298,7 @@ void main() {
       'holdMs': 2000,
       'fadeMs': 600,
     });
+    expect(arguments, containsPair('endingPath', ending.path));
   });
 
   test('slideshow photos must outlast the crossfade', () async {

@@ -1,5 +1,5 @@
 use std::sync::{
-    Arc, Mutex,
+    Arc, Mutex, OnceLock,
     atomic::{AtomicBool, AtomicI64, Ordering},
 };
 
@@ -7,8 +7,11 @@ use ente_ensu::{conversation as core, db, llm, retrieval};
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::db::{DbAttachmentMeta, EnsuDb, to_message};
-use crate::llm::{LlmChatMessage, LlmContext, LlmToolRequest};
+use crate::db::{EnsuDb, to_message};
+use crate::llm::{
+    CallbackSink, LlmContext, LlmError, LlmGenerationEventCallback, LlmGenerationSummary,
+    LlmSampling,
+};
 use crate::retrieval::GroundedExcerpt;
 use crate::todos::FinishedReply;
 
@@ -64,9 +67,7 @@ pub struct ConversationRequest {
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ConversationResult {
-    pub messages: Vec<LlmChatMessage>,
     pub max_tokens: u32,
-    pub tools: Option<Arc<LlmToolRequest>>,
 }
 
 #[uniffi::export(foreign)]
@@ -77,13 +78,7 @@ pub trait ConversationProgressCallback: Send + Sync {
 
 enum Work {
     Pending(Box<ConversationRequest>),
-    Ready(Box<PreparedWork>),
-}
-
-struct PreparedWork {
-    snapshot: db::chat::ConversationSnapshot,
-    turn: Arc<core::Turn>,
-    tools: Option<Arc<LlmToolRequest>>,
+    Ready(Box<db::chat::ConversationSnapshot>),
 }
 
 #[derive(uniffi::Object)]
@@ -92,6 +87,7 @@ pub struct ConversationPreparation {
     context: llm::ContextRef,
     grounding: Arc<core::GroundingCache>,
     work: Mutex<Work>,
+    turn: OnceLock<core::Turn>,
     cancelled: AtomicBool,
     summary_job: AtomicI64,
 }
@@ -111,6 +107,7 @@ impl EnsuDb {
             context: context.handle.clone(),
             grounding: context.grounding.clone(),
             work: Mutex::new(Work::Pending(Box::new(input))),
+            turn: OnceLock::new(),
             cancelled: AtomicBool::new(false),
             summary_job: AtomicI64::new(0),
         }))
@@ -127,11 +124,11 @@ impl ConversationPreparation {
 
     fn check(&self, work: &Work) -> Result<(), ConversationError> {
         self.check_cancelled()?;
-        if let Work::Ready(work) = work
-            && (work.turn.is_saved()
+        if let Work::Ready(snapshot) = work
+            && (self.turn.get().is_none_or(core::Turn::is_saved)
                 || !self
                     .db
-                    .conversation_snapshot_matches(&work.snapshot)
+                    .conversation_snapshot_matches(snapshot)
                     .map_err(error)?)
         {
             return Err(ConversationError::Stale);
@@ -143,7 +140,7 @@ impl ConversationPreparation {
         &self,
         mut input: ConversationRequest,
         callback: &dyn ConversationProgressCallback,
-    ) -> Result<PreparedWork, ConversationError> {
+    ) -> Result<(db::chat::ConversationSnapshot, core::Turn), ConversationError> {
         self.check_cancelled()?;
         let session = Uuid::parse_str(&input.session_uuid).map_err(error)?;
         let path = input
@@ -183,34 +180,25 @@ impl ConversationPreparation {
             input.searched.into_iter().map(Into::into).collect(),
             core::MAX_GROUNDING_BYTES,
         )?;
-        let draft = core::Turn::begin(
-            &self.db,
-            &snapshot,
-            core::TurnRequest {
-                session,
-                expected_user_text: input.expected_user_text,
-                system: input.system,
-                current: input.current,
-                history_query: input.history_query,
-                context: self.context.context_size() as usize,
-                output: input.max_tokens.map(|value| value as usize),
-                candidates,
-            },
-            &core::LocalTimeZone,
-        )
-        .map_err(error)?;
-        let mut effects = NativeEffects {
+        let request = core::TurnRequest {
+            session,
+            expected_user_text: input.expected_user_text,
+            system: input.system,
+            current: input.current,
+            history_query: input.history_query,
+            context: self.context.context_size() as usize,
+            output: input.max_tokens.map(|value| value as usize),
+            candidates,
+        };
+        let draft =
+            core::Turn::begin(&self.db, &snapshot, request, &core::LocalTimeZone).map_err(error)?;
+        let host = MobileHost {
             owner: self,
-            snapshot: &mut snapshot,
             callback,
         };
-        let turn = Arc::new(draft.prepare(Some(self.grounding.clone()), &mut effects)?);
-        let tools = turn.tools().map(|_| Arc::new(LlmToolRequest(turn.clone())));
-        Ok(PreparedWork {
-            snapshot,
-            turn,
-            tools,
-        })
+        let mut effects = core::ContextEffects::new(&self.context, &self.db, &mut snapshot, host);
+        let turn = draft.prepare(Some(self.grounding.clone()), &mut effects)?;
+        Ok((snapshot, turn))
     }
 }
 
@@ -222,6 +210,13 @@ impl ConversationPreparation {
         if job > 0 {
             llm::cancel(job);
         }
+        self.stop();
+    }
+
+    pub fn stop(&self) {
+        if let Some(turn) = self.turn.get() {
+            turn.stop();
+        }
     }
 
     pub fn run(
@@ -231,20 +226,50 @@ impl ConversationPreparation {
         let mut work = self.work.lock().map_err(error)?;
         self.check(&work)?;
         if let Work::Pending(input) = &*work {
-            let prepared = self.start(input.as_ref().clone(), callback.as_ref())?;
-            *work = Work::Ready(Box::new(prepared));
+            let (snapshot, turn) = self.start(input.as_ref().clone(), callback.as_ref())?;
+            self.turn.set(turn).map_err(|_| ConversationError::Stale)?;
+            *work = Work::Ready(Box::new(snapshot));
         }
-        let Work::Ready(work) = &*work else {
-            return Err(ConversationError::Stale);
-        };
+        let turn = self.prepared_turn()?;
         Ok(ConversationResult {
-            messages: work.turn.messages().into_iter().map(Into::into).collect(),
-            max_tokens: work.turn.max_tokens() as u32,
-            tools: work.tools.clone(),
+            max_tokens: turn.max_tokens() as u32,
         })
     }
 
-    pub fn validate(&self) -> Result<(), ConversationError> {
+    pub fn generate(
+        &self,
+        sampling: LlmSampling,
+        callback: Arc<dyn LlmGenerationEventCallback>,
+    ) -> Result<LlmGenerationSummary, LlmError> {
+        self.validate().map_err(generation_error)?;
+        let turn = self.prepared_turn().map_err(generation_error)?;
+        let mut sink = CallbackSink { callback };
+        let mut runner = core::ContextRunner::begin(&self.context, &mut sink);
+        turn.generate(
+            &mut runner,
+            sampling.into(),
+            &mut sink,
+            &core::LocalTimeZone,
+        )
+        .map(Into::into)
+        .map_err(LlmError::from)
+    }
+
+    pub fn finish(&self, stopped: bool) -> Result<Option<FinishedReply>, ConversationError> {
+        let work = self.work.lock().map_err(error)?;
+        self.check(&work)?;
+        let Work::Ready(snapshot) = &*work else {
+            return Err(error("Conversation preparation is not complete"));
+        };
+        self.prepared_turn()?
+            .finish(&self.db, snapshot, stopped, &core::LocalTimeZone)
+            .map(|finished| finished.map(finished_reply))
+            .map_err(finish_error)
+    }
+}
+
+impl ConversationPreparation {
+    fn validate(&self) -> Result<(), ConversationError> {
         let work = self.work.lock().map_err(error)?;
         self.check(&work)?;
         let Work::Ready(_) = &*work else {
@@ -253,150 +278,87 @@ impl ConversationPreparation {
         Ok(())
     }
 
-    pub fn finish(
-        &self,
-        text: String,
-        attachments: Vec<DbAttachmentMeta>,
-    ) -> Result<FinishedReply, ConversationError> {
-        let mut work = self.work.lock().map_err(error)?;
-        self.check(&work)?;
-        let Work::Ready(work) = &mut *work else {
-            return Err(error("Conversation preparation is not complete"));
-        };
-        let finished = work
-            .turn
-            .finish(
-                &self.db,
-                &work.snapshot,
-                &text,
-                attachments.into_iter().map(Into::into).collect(),
-                &core::LocalTimeZone,
-            )
-            .map_err(|cause| match cause {
-                db::Error::Refused(refusal) => ConversationError::Refused {
-                    reason: refusal.into(),
-                    detail: refusal.to_string(),
-                },
-                db::Error::ConversationChanged => ConversationError::Stale,
-                cause => error(cause),
-            })?;
-        for warning in &finished.warnings {
-            ente_uniffi_log::warn!(target: "Conversation", "{warning}");
-        }
-        Ok(FinishedReply {
-            message: to_message(finished.reply.message),
-            tool_turn: finished.reply.tool_turn.map(Into::into),
-        })
+    fn prepared_turn(&self) -> Result<&core::Turn, ConversationError> {
+        self.turn
+            .get()
+            .ok_or_else(|| error("Conversation preparation is not complete"))
     }
 }
 
-struct NativeEffects<'a> {
+fn generation_error(cause: ConversationError) -> LlmError {
+    match cause {
+        ConversationError::Cancelled => LlmError::Cancelled,
+        cause => LlmError::Other {
+            detail: cause.to_string(),
+        },
+    }
+}
+
+fn finish_error(cause: db::Error) -> ConversationError {
+    match cause {
+        db::Error::Refused(refusal) => ConversationError::Refused {
+            reason: refusal.into(),
+            detail: refusal.to_string(),
+        },
+        db::Error::ConversationChanged => ConversationError::Stale,
+        cause => error(cause),
+    }
+}
+
+fn finished_reply(finished: core::FinishedTurn) -> FinishedReply {
+    for warning in &finished.warnings {
+        ente_uniffi_log::warn!(target: "Conversation", "{warning}");
+    }
+    FinishedReply {
+        message: to_message(finished.reply.message),
+        tool_turn: finished.reply.tool_turn.map(Into::into),
+    }
+}
+
+struct MobileHost<'a> {
     owner: &'a ConversationPreparation,
-    snapshot: &'a mut db::chat::ConversationSnapshot,
     callback: &'a dyn ConversationProgressCallback,
 }
 
-impl core::Effects for NativeEffects<'_> {
-    fn supports_partial_prompt_reuse(&self) -> bool {
-        self.owner.context.supports_partial_prompt_reuse()
+impl core::TurnHost for MobileHost<'_> {
+    fn cancelled(&self) -> bool {
+        self.owner.cancelled.load(Ordering::Acquire)
     }
 
-    fn supports_tools(&self) -> bool {
-        self.owner.context.supports_tools()
+    fn progress(&self, _: core::SummaryProgress) {
+        self.callback.on_progress();
     }
 
     fn prefer_large_summary_chunks(&self) -> bool {
         self.callback.prefer_large_summary_chunks()
     }
 
-    fn check_current(&mut self) -> Result<(), core::PrepareError> {
-        self.check_cancelled()?;
-        if !self
-            .owner
-            .db
-            .conversation_snapshot_matches(self.snapshot)
-            .map_err(|cause| core::PrepareError::Backend(cause.to_string()))?
-        {
-            return Err(core::PrepareError::Stale);
-        }
-        Ok(())
+    fn summary_job(&self, job_id: llm::JobId) {
+        self.owner.summary_job.store(job_id, Ordering::Release);
     }
 
-    fn check_cancelled(&mut self) -> Result<(), core::PrepareError> {
-        if self.owner.cancelled.load(Ordering::Acquire) {
-            return Err(core::PrepareError::Cancelled);
-        }
-        Ok(())
+    fn check_current_before_summary_error(&self) -> bool {
+        true
     }
+}
 
-    fn measure(
-        &mut self,
-        messages: &[llm::ChatMessage],
-        tools: Option<&llm::ToolRequest>,
-    ) -> Result<usize, core::PrepareError> {
-        self.owner
-            .context
-            .measure_text_chat_prompt(&llm::ChatRequest {
-                messages: messages.to_vec(),
-                tools: tools.cloned(),
-                ..Default::default()
-            })
-            .map_err(|cause| core::PrepareError::Backend(cause.to_string()))
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    fn summarize(
-        &mut self,
-        messages: Vec<llm::ChatMessage>,
-        output: usize,
-    ) -> Result<(String, llm::FinishReason), core::PrepareError> {
-        self.check_current()?;
-        self.callback.on_progress();
-        self.check_cancelled()?;
-        let prompt_tokens = self.measure(&messages, None)?;
-        let generation = core::summary_request(messages, output, prompt_tokens)?;
-        let mut text = String::new();
-        let result = self
-            .owner
-            .context
-            .generate_chat_stream(generation, &mut |event| {
-                if let llm::GenerationEvent::PromptProgress { job_id, .. }
-                | llm::GenerationEvent::Text { job_id, .. } = &event
-                {
-                    self.owner.summary_job.store(*job_id, Ordering::Release);
-                    if self.owner.cancelled.load(Ordering::Acquire) {
-                        llm::cancel(*job_id);
-                    }
-                }
-                if matches!(&event, llm::GenerationEvent::PromptProgress { .. })
-                    || matches!(&event, llm::GenerationEvent::Text { text, .. } if !text.is_empty())
-                {
-                    self.callback.on_progress();
-                }
-                if let llm::GenerationEvent::Text { text: delta, .. } = event
-                    && !self.owner.cancelled.load(Ordering::Acquire)
-                {
-                    text.push_str(&delta);
-                }
-            });
-        self.owner.summary_job.store(0, Ordering::Release);
-        self.check_current()?;
-        let summary = result.map_err(|cause| match cause {
-            llm::Error::Cancelled => core::PrepareError::Cancelled,
-            cause => core::PrepareError::Backend(cause.to_string()),
-        })?;
-        Ok((text, summary.finish_reason))
-    }
-
-    fn checkpoint(&mut self, state: &core::ConversationState) -> Result<(), core::PrepareError> {
-        self.check_current()?;
-        if !self
-            .owner
-            .db
-            .replace_conversation_state(self.snapshot, Some(state.clone()))
-            .map_err(|cause| core::PrepareError::Backend(cause.to_string()))?
-        {
-            return Err(core::PrepareError::Stale);
-        }
-        Ok(())
+    #[test]
+    fn generation_errors_preserve_staleness_and_cancellation() {
+        assert!(matches!(
+            generation_error(ConversationError::Stale),
+            LlmError::Other { detail } if detail == "Conversation changed; retry the reply"
+        ));
+        assert!(matches!(
+            generation_error(ConversationError::Cancelled),
+            LlmError::Cancelled
+        ));
+        assert!(matches!(
+            LlmError::from(llm::Error::Cancelled),
+            LlmError::Cancelled
+        ));
     }
 }

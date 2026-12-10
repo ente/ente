@@ -11,7 +11,6 @@ import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/file/file.dart';
 import 'package:photos/services/pending_uploads_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
-import 'package:photos/theme/ente_theme.dart';
 import 'package:photos/ui/components/bottom_action_bar/action_bar_widget.dart';
 import 'package:photos/ui/components/bottom_action_bar/selection_action_sheet.dart';
 import 'package:photos/ui/tools/photo_review/widgets/review_swipe_stack.dart';
@@ -35,7 +34,6 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
   static const _undoButtonSize = 46.0;
   static const _actionButtonSpacing = 40.0;
   static const _bottomActionInset = 25.0;
-  static const _queueTileExtent = 120.0;
 
   final _logger = Logger('ReviewUploadsPage');
   final _service = PendingUploadsService.instance;
@@ -45,7 +43,9 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
   List<PendingUpload> _files = [];
   _View _view = _View.grid;
   (int, int) _result = (0, 0);
-  bool _loading = true;
+  bool _loading = false;
+  bool _hasLoaded = false;
+  bool _submitting = false;
   String? _error;
   int? _cardStartID;
 
@@ -56,8 +56,9 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
   }
 
   Future<void> _refresh() async {
+    if (_loading || _submitting) return;
     setState(() {
-      _loading = _files.isEmpty;
+      _loading = true;
       _error = null;
     });
     try {
@@ -67,33 +68,42 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       setState(() {
         _files = files;
         _selected.clear();
+        _hasLoaded = true;
         _loading = false;
       });
     } catch (error, stack) {
       _logger.warning('Failed to load pending uploads', error, stack);
       if (!mounted) return;
       setState(() {
-        _error = context.strings.somethingWentWrong;
+        _error = context.strings.couldNotLoadUploads;
         _loading = false;
       });
     }
   }
 
   void _choose(int id, ReviewChoice choice) {
-    _queue.choose(id, choice);
-    setState(() {
-      if (_undecided.isEmpty) _view = _View.choices;
-    });
+    if (_submitting) return;
+    setState(() => _queue.choose(id, choice));
+    if (_queue.choices.length != _files.length) return;
+    if (_queue.rejectCount > 0) {
+      setState(() => _view = _View.choices);
+    } else {
+      unawaited(_approveQueued());
+    }
   }
 
   void _openSwipeView(int id) {
+    if (_loading || _submitting) return;
     setState(() {
       _cardStartID = id;
       _view = _undecided.isNotEmpty ? _View.cards : _View.choices;
     });
   }
 
-  void _undo() => setState(_queue.undo);
+  void _undo() {
+    if (_submitting || _stack.isSwipingOut) return;
+    setState(_queue.undo);
+  }
 
   List<int> _queued(ReviewChoice choice) => _queue.choices.entries
       .where((entry) => entry.value == choice)
@@ -101,86 +111,140 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       .toList();
 
   void _backFromCards() {
+    if (_submitting || _stack.isSwipingOut || _stack.isDragging) {
+      return;
+    }
     if (_queue.choices.isEmpty) {
-      setState(() => _view = _View.grid);
+      setState(() {
+        _result = (0, 0);
+        _view = _View.grid;
+      });
     } else {
       unawaited(_finish());
     }
   }
 
-  void _backFromChoices() =>
-      setState(() => _view = _undecided.isEmpty ? _View.grid : _View.cards);
+  void _backFromChoices() {
+    if (_submitting) return;
+    if (_undecided.isNotEmpty) {
+      setState(() => _view = _View.cards);
+    } else {
+      _backFromCards();
+    }
+  }
 
   Future<void> _finish() async {
     final l10n = context.strings;
-    await showBottomSheetComponent<void>(
+    final hasRejections = _queue.rejectCount > 0;
+    final review = await showBottomSheetComponent<bool>(
       context: context,
       builder: (sheetContext) => BottomSheetComponent(
         title: l10n.finishThisReview,
         closeTooltip: l10n.close,
         content: Text(
-          l10n.reviewChoiceCounts(
-            approveCount: _queue.approveCount,
-            rejectCount: _queue.rejectCount,
-          ),
+          hasRejections
+              ? l10n.reviewQueuedRejections(count: _queue.rejectCount)
+              : l10n.reviewChoiceCounts(
+                  approveCount: _queue.approveCount,
+                  rejectCount: 0,
+                ),
           textAlign: TextAlign.center,
           style: TextStyles.body.copyWith(
             color: sheetContext.componentColors.textLight,
           ),
         ),
         actions: [
-          ButtonComponent(
-            label: l10n.reviewChoices,
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              setState(() => _view = _View.choices);
-            },
-          ),
+          if (_view != _View.choices)
+            ButtonComponent(
+              label: hasRejections
+                  ? l10n.reviewRejections
+                  : l10n.approvePhotos(count: _queue.approveCount),
+              onTap: () => Navigator.of(sheetContext).pop(true),
+            ),
           ButtonComponent(
             label: l10n.discardChanges,
             variant: ButtonComponentVariant.secondary,
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              setState(() {
-                _queue.retain(const []);
-                _view = _View.grid;
-              });
-            },
+            onTap: () => Navigator.of(sheetContext).pop(false),
           ),
         ],
       ),
     );
+    if (!mounted || review == null) return;
+    if (!review) {
+      setState(() {
+        _queue.retain(const []);
+        _result = (0, 0);
+        _view = _View.grid;
+      });
+    } else if (hasRejections) {
+      setState(() => _view = _View.choices);
+    } else {
+      await _confirmChoices();
+    }
   }
 
-  Future<void> _send(Map<ReviewChoice, List<int>> choices) async {
-    final dialog = createProgressDialog(context, context.strings.pleaseWait);
-    await dialog.show();
+  Future<void> _approveQueued() => _send({
+    ReviewChoice.approve: _queued(ReviewChoice.approve),
+  }, automatic: true);
+
+  Future<void> _send(
+    Map<ReviewChoice, List<int>> choices, {
+    bool automatic = false,
+  }) async {
+    if (_submitting || choices.values.every((ids) => ids.isEmpty)) return;
+    final showSummary = !automatic && _view != _View.grid;
+    setState(() => _submitting = true);
+    final previousResult = _result;
+    final dialog = automatic
+        ? null
+        : createProgressDialog(context, context.strings.pleaseWait);
+    Object? failure;
     try {
+      await dialog?.show();
       for (final MapEntry(key: choice, value: ids) in choices.entries) {
-        await _service.submit(widget.collection.id, choice.name, ids);
+        if (ids.isEmpty) continue;
+        await for (final batch in _service.submit(
+          widget.collection.id,
+          choice.name,
+          ids,
+        )) {
+          final sent = batch.toSet();
+          _queue.remove(sent);
+          _selected.removeAll(sent);
+          _files.removeWhere(
+            (upload) => sent.contains(upload.file.uploadedFileID),
+          );
+          _result = (
+            _result.$1 + (choice == ReviewChoice.approve ? sent.length : 0),
+            _result.$2 + (choice == ReviewChoice.reject ? sent.length : 0),
+          );
+        }
       }
-      await RemoteSyncService.instance.syncCollection(widget.collection.id);
-      await dialog.hide();
     } catch (error, stack) {
       _logger.warning('Failed to submit review', error, stack);
-      await dialog.hide();
-      if (mounted) await showGenericErrorDialog(context: context, error: error);
-      return;
+      failure = error;
     }
-    if (!mounted) return;
-    final sent = choices.values.expand((ids) => ids).toSet();
-    _queue.remove(sent);
-    setState(() {
-      _files.removeWhere((upload) => sent.contains(upload.file.uploadedFileID));
-      _result = (
-        choices[ReviewChoice.approve]?.length ?? 0,
-        choices[ReviewChoice.reject]?.length ?? 0,
-      );
-      _view = _View.done;
-    });
+    await dialog?.hide();
+    if (mounted) {
+      setState(() {
+        _submitting = false;
+        if (failure == null) _view = showSummary ? _View.done : _View.grid;
+      });
+      if (failure != null && !automatic) {
+        unawaited(showGenericErrorDialog(context: context, error: failure));
+      }
+    }
+    if (_result == previousResult) return;
+    if (failure == null && !showSummary) _result = (0, 0);
+    try {
+      await RemoteSyncService.instance.syncCollection(widget.collection.id);
+    } catch (error, stack) {
+      _logger.warning('Failed to sync collection after review', error, stack);
+    }
   }
 
   Future<void> _confirmSelected(ReviewChoice choice) async {
+    if (_loading || _submitting || _selected.isEmpty) return;
     final ids = _selected.toList();
     final approve = choice == ReviewChoice.approve;
     final ok = await _confirm(
@@ -188,18 +252,18 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       rejectCount: approve ? 0 : ids.length,
     );
     if (ok != true || !mounted) return;
-    setState(_selected.clear);
     await _send({choice: ids});
   }
 
   Future<void> _confirmChoices() async {
+    if (_submitting || _queue.choices.isEmpty) return;
     final approved = _queued(ReviewChoice.approve);
     final rejected = _queued(ReviewChoice.reject);
     final ok = await _confirm(
       approveCount: approved.length,
       rejectCount: rejected.length,
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
     await _send({
       ReviewChoice.approve: approved,
       ReviewChoice.reject: rejected,
@@ -211,34 +275,32 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
     required int rejectCount,
   }) {
     final l10n = context.strings;
-    final owner = widget.collection.isOwner(
-      Configuration.instance.getUserID()!,
-    );
-    final rejectOnly = approveCount == 0;
-    final approveOnly = rejectCount == 0;
-    final message = [
-      if (approveCount > 0)
-        l10n.reviewApprovalVisibility(
-          count: approveCount,
-          albumName: widget.collection.displayName,
-        ),
-      if (rejectCount > 0)
-        owner ? l10n.reviewOwnerTrashRecovery : l10n.reviewAdminTrashRecovery,
-    ].join('\n');
+    final hasRejections = rejectCount > 0;
+    final message = hasRejections
+        ? [
+            if (widget.collection.isOwner(Configuration.instance.getUserID()!))
+              l10n.reviewOwnerRejectionRecovery(count: rejectCount)
+            else
+              l10n.reviewAdminRejectionRecovery(count: rejectCount),
+            if (approveCount > 0)
+              l10n.reviewApprovedPhotosPublishNotice(count: approveCount),
+          ].join('\n\n')
+        : l10n.reviewApprovalVisibility(
+            count: approveCount,
+            albumName: widget.collection.displayName,
+          );
     return showBottomSheetComponent<bool>(
       context: context,
       builder: (sheetContext) => BottomSheetComponent(
-        title: approveOnly
-            ? l10n.approvePhotosQuestion(count: approveCount)
-            : rejectOnly
-            ? l10n.rejectPhotosQuestion(count: rejectCount)
-            : l10n.reviewChoices,
-        illustration: rejectOnly ? Image.asset('assets/warning-red.png') : null,
+        title: hasRejections
+            ? l10n.rejectPhotos(count: rejectCount)
+            : l10n.approvePhotosQuestion(count: approveCount),
+        illustration: hasRejections
+            ? Image.asset('assets/warning-red.png')
+            : null,
         closeTooltip: l10n.close,
         content: Text(
-          approveOnly || rejectOnly
-              ? message
-              : '${l10n.reviewChoiceCounts(approveCount: approveCount, rejectCount: rejectCount)}\n$message',
+          message,
           textAlign: TextAlign.center,
           style: TextStyles.body.copyWith(
             color: sheetContext.componentColors.textLight,
@@ -246,20 +308,15 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
         ),
         actions: [
           ButtonComponent(
-            label: approveOnly
-                ? l10n.approvePhotos(count: approveCount)
-                : rejectOnly
-                ? l10n.rejectPhotos(count: rejectCount)
-                : l10n.confirm,
-            variant: rejectOnly
+            label: hasRejections
+                ? approveCount > 0
+                      ? l10n.confirm
+                      : l10n.reject
+                : l10n.approvePhotos(count: approveCount),
+            variant: hasRejections
                 ? ButtonComponentVariant.critical
                 : ButtonComponentVariant.primary,
             onTap: () => Navigator.of(sheetContext).pop(true),
-          ),
-          ButtonComponent(
-            label: l10n.cancel,
-            variant: ButtonComponentVariant.secondary,
-            onTap: () => Navigator.of(sheetContext).pop(false),
           ),
         ],
       ),
@@ -285,6 +342,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
     final colors = context.componentColors;
     return PopScope(
       canPop:
+          !_submitting &&
           _queue.choices.isEmpty &&
           (_view == _View.done || _view == _View.grid),
       onPopInvokedWithResult: (didPop, _) {
@@ -297,14 +355,12 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       },
       child: Scaffold(
         backgroundColor: colors.backgroundBase,
-        body: _loading
-            ? const Center(child: LoadingComponent())
-            : switch (_view) {
-                _View.grid => _buildGridView(context),
-                _View.cards => _buildSwipeView(context),
-                _View.choices => _buildChoicesView(context),
-                _View.done => _buildDoneView(context),
-              },
+        body: switch (_view) {
+          _View.grid => _buildGridView(context),
+          _View.cards => _buildSwipeView(context),
+          _View.choices => _buildChoicesView(context),
+          _View.done => _buildDoneView(context),
+        },
       ),
     );
   }
@@ -333,22 +389,25 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
       children: [
         AppBarComponent(
           title: l10n.reviewUploads,
-          subtitle:
-              '${widget.collection.displayName} · ${l10n.photosCount(count: _files.length)}',
+          subtitle: _hasLoaded
+              ? '${widget.collection.displayName} · ${l10n.photosCount(count: _files.length)}'
+              : widget.collection.displayName,
           actions: [
             IconButtonComponent(
               variant: IconButtonComponentVariant.primary,
               shouldSurfaceExecutionStates: false,
               tooltip: l10n.refreshUploads,
               icon: const HugeIcon(icon: HugeIcons.strokeRoundedRefresh),
-              onTap: _refresh,
+              onTap: _loading ? null : _refresh,
             ),
           ],
           slivers: [
             if (_files.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: _error != null
+                child: _loading
+                    ? const Center(child: LoadingComponent())
+                    : _error != null
                     ? _buildMessage(
                         context,
                         message: _error!,
@@ -363,10 +422,36 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
                         onTap: () => Navigator.of(context).pop(),
                       ),
               )
-            else
+            else ...[
+              if (_error != null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(Spacing.lg),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _error!,
+                            style: TextStyles.body.copyWith(
+                              color: colors.textLight,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: Spacing.sm),
+                        ButtonComponent(
+                          label: l10n.retry,
+                          size: ButtonComponentSize.small,
+                          variant: ButtonComponentVariant.secondary,
+                          shouldSurfaceExecutionStates: false,
+                          onTap: _refresh,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               for (final session in _sessions) ...[
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
                   sliver: SliverToBoxAdapter(
                     child: _SessionHeader(
                       label: DateFormat.MMMd(locale).add_jm().format(
@@ -412,6 +497,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
                   }, childCount: session.length),
                 ),
               ],
+            ],
             SliverToBoxAdapter(
               child: SizedBox(
                 height: selectionMode
@@ -508,13 +594,13 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
     final l10n = context.strings;
     final undecided = _undecided;
     final padding = MediaQuery.paddingOf(context);
-    final queuedCount = _queue.choices.length;
+    final rejectedCount = _queue.rejectCount;
     final actions = [
       _RoundActionButton(
         size: _actionButtonSize,
         background: colors.warning,
         tooltip: l10n.reject,
-        enabled: undecided.isNotEmpty,
+        enabled: !_submitting && undecided.isNotEmpty,
         icon: HugeIcon(
           icon: HugeIcons.strokeRoundedDelete01,
           size: 28,
@@ -527,7 +613,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
         size: _undoButtonSize,
         background: colors.fillLight,
         tooltip: l10n.undo,
-        enabled: _queue.choices.isNotEmpty,
+        enabled: !_submitting && _queue.choices.isNotEmpty,
         icon: HugeIcon(
           icon: HugeIcons.strokeRoundedUndo03,
           size: 20,
@@ -539,7 +625,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
         size: _actionButtonSize,
         background: colors.primary,
         tooltip: l10n.approve,
-        enabled: undecided.isNotEmpty,
+        enabled: !_submitting && undecided.isNotEmpty,
         icon: HugeIcon(
           icon: HugeIcons.strokeRoundedTick02,
           size: 28,
@@ -559,18 +645,21 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
           children: [
             IconButtonComponent(
               variant: IconButtonComponentVariant.primary,
-              tooltip: l10n.reviewChoices,
+              tooltip: l10n.reviewRejections,
               shouldSurfaceExecutionStates: false,
-              icon: const HugeIcon(icon: HugeIcons.strokeRoundedView),
-              onTap: queuedCount == 0
+              icon: const HugeIcon(icon: HugeIcons.strokeRoundedDelete01),
+              onTap: rejectedCount == 0 || _submitting
                   ? null
-                  : () => setState(() => _view = _View.choices),
+                  : () {
+                      if (_stack.isSwipingOut || _stack.isDragging) return;
+                      setState(() => _view = _View.choices);
+                    },
             ),
-            if (queuedCount > 0)
+            if (rejectedCount > 0)
               Positioned(
                 top: -5,
                 right: -5,
-                child: _QueueBadge(count: queuedCount),
+                child: _QueueBadge(count: rejectedCount),
               ),
           ],
         ),
@@ -582,12 +671,28 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
               const SizedBox(height: Spacing.sm),
               Expanded(
                 child: undecided.isEmpty
-                    ? _buildMessage(
-                        context,
-                        title: l10n.noPhotosToReview,
-                        button: l10n.reviewChoices,
-                        onTap: () => setState(() => _view = _View.choices),
-                      )
+                    ? !_submitting
+                          ? _buildMessage(
+                              context,
+                              message: l10n.somethingWentWrongPleaseTryAgain,
+                              button: l10n.retry,
+                              onTap: () => unawaited(_approveQueued()),
+                            )
+                          : Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const LoadingComponent(),
+                                const SizedBox(height: Spacing.lg),
+                                Text(
+                                  l10n.approvingPhotos(
+                                    count: _queue.approveCount,
+                                  ),
+                                  style: TextStyles.body.copyWith(
+                                    color: colors.textLight,
+                                  ),
+                                ),
+                              ],
+                            )
                     : ReviewSwipeStack(
                         files: undecided,
                         controller: _stack,
@@ -623,50 +728,49 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
   Widget _buildChoicesView(BuildContext context) {
     final colors = context.componentColors;
     final l10n = context.strings;
-    final chosen = _files
+    final rejected = _files
         .map((upload) => upload.file)
-        .where((file) => _queue.choices.containsKey(file.uploadedFileID))
+        .where(
+          (file) => _queue.choices[file.uploadedFileID] == ReviewChoice.reject,
+        )
         .toList();
     return Column(
       children: [
         Expanded(
           child: AppBarComponent(
-            title: l10n.reviewChoices,
-            subtitle: l10n.reviewChoiceCounts(
-              approveCount: _queue.approveCount,
-              rejectCount: _queue.rejectCount,
-            ),
+            title: l10n.reviewRejections,
+            subtitle: l10n.photosCount(count: rejected.length),
             onBack: _backFromChoices,
             slivers: [
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(
-                  Spacing.lg,
                   Spacing.xl,
-                  Spacing.lg,
+                  0,
+                  Spacing.xl,
                   Spacing.xl,
                 ),
                 sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: _queueTileExtent,
-                    mainAxisSpacing: Spacing.lg,
-                    crossAxisSpacing: 10,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    mainAxisSpacing: Spacing.sm,
+                    crossAxisSpacing: Spacing.lg,
                   ),
                   delegate: SliverChildBuilderDelegate((context, index) {
-                    final file = chosen[index];
+                    final file = rejected[index];
                     final id = file.uploadedFileID!;
                     return _QueuedTile(
                       file: file,
-                      approved: _queue.choices[id] == ReviewChoice.approve,
                       onRemove: () {
+                        if (_submitting) return;
                         _queue.remove([id]);
-                        if (_queue.choices.isEmpty) {
+                        if (_queue.rejectCount == 0) {
                           _backFromChoices();
                         } else {
                           setState(() {});
                         }
                       },
                     );
-                  }, childCount: chosen.length),
+                  }, childCount: rejected.length),
                 ),
               ),
             ],
@@ -686,7 +790,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
               child: ButtonComponent(
                 label: l10n.confirm,
                 shouldSurfaceExecutionStates: false,
-                isDisabled: chosen.isEmpty,
+                isDisabled: _submitting || rejected.isEmpty,
                 onTap: _confirmChoices,
               ),
             ),
@@ -727,7 +831,10 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
             ].join('. '),
             button: remaining ? l10n.continueReview : l10n.backToAlbum,
             onTap: remaining
-                ? () => setState(() => _view = _View.grid)
+                ? () => setState(() {
+                    _result = (0, 0);
+                    _view = _View.grid;
+                  })
                 : () => Navigator.of(context).pop(),
           ),
         ),
@@ -801,9 +908,7 @@ class _SessionHeader extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyles.body.copyWith(
-              color: getEnteColorScheme(context).textMuted,
-            ),
+            style: TextStyles.mini.copyWith(color: colors.textLight),
           ),
         ),
         Semantics(
@@ -975,14 +1080,9 @@ class _RoundActionButtonState extends State<_RoundActionButton> {
 }
 
 class _QueuedTile extends StatelessWidget {
-  const _QueuedTile({
-    required this.file,
-    required this.approved,
-    required this.onRemove,
-  });
+  const _QueuedTile({required this.file, required this.onRemove});
 
   final EnteFile file;
-  final bool approved;
   final VoidCallback onRemove;
 
   @override
@@ -1023,7 +1123,7 @@ class _QueuedTile extends StatelessWidget {
                     height: 22,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: approved ? colors.primary : colors.warning,
+                      color: colors.warning,
                       shape: BoxShape.circle,
                       border: Border.all(color: colors.specialWhite, width: 2),
                     ),

@@ -185,5 +185,22 @@ export const getItemTitle = (item: LockerItem): string => {
     }
 };
 
+export const matchesItemSearch = (
+    item: LockerItem,
+    normalizedQuery: string,
+): boolean => {
+    const matches = (text?: string) =>
+        text?.toLowerCase().includes(normalizedQuery) ?? false;
+    const data = item.data;
+    return (
+        matches(getItemTitle(item)) ||
+        ("username" in data && matches(data.username)) ||
+        ("content" in data && matches(data.content)) ||
+        ("notes" in data && matches(data.notes)) ||
+        ("location" in data && matches(data.location)) ||
+        ("contactDetails" in data && matches(data.contactDetails))
+    );
+};
+
 export const hasDownloadableObject = (item: LockerItem) =>
     item.type === "file" && (item.data as GenericFileData).hasObject !== false;

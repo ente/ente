@@ -31,6 +31,8 @@ import 'package:photos/utils/dialog_util.dart';
 import "package:photos/utils/share_util.dart";
 import "package:receive_sharing_intent/receive_sharing_intent.dart";
 
+typedef CollectionUploadProgress = ({int completed, int total});
+
 extension CollectionFileActions on CollectionActions {
   Future<void> showRemoveFromCollectionSheetV2(
     BuildContext context,
@@ -210,6 +212,7 @@ extension CollectionFileActions on CollectionActions {
     List<EnteFile>? selectedFiles,
     List<SharedMediaFile>? sharedFiles,
     List<AssetEntity>? picketAssets,
+    ValueChanged<CollectionUploadProgress?>? onUploadProgress,
   }) async {
     ProgressDialog? dialog = showProgressDialog
         ? createProgressDialog(
@@ -260,8 +263,8 @@ extension CollectionFileActions on CollectionActions {
           collectionID,
         );
         if (c != null && c.owner.id != currentUserID) {
-          if (!showProgressDialog) {
-            if (!context.mounted) return false;
+          if (!showProgressDialog && !context.mounted) return false;
+          if (!showProgressDialog && onUploadProgress == null) {
             dialog = createProgressDialog(
               context,
               context.strings.uploadingFilesToAlbum,
@@ -269,6 +272,9 @@ extension CollectionFileActions on CollectionActions {
             );
             await dialog.show();
           }
+          var completed = 0;
+          final total = filesPendingUpload.length;
+          onUploadProgress?.call((completed: completed, total: total));
           final Collection uncat = await CollectionsService.instance
               .getUncategorizedCollection();
           for (EnteFile unuploadedFile in filesPendingUpload) {
@@ -277,7 +283,12 @@ extension CollectionFileActions on CollectionActions {
               uncat.id,
             );
             files.add(uploadedFile);
+            if (onUploadProgress != null && uploadedFile.isUploaded) {
+              completed++;
+              onUploadProgress((completed: completed, total: total));
+            }
           }
+          onUploadProgress?.call(null);
         } else {
           for (final file in filesPendingUpload) {
             file.collectionID = collectionID;
@@ -312,7 +323,9 @@ extension CollectionFileActions on CollectionActions {
     } catch (e, s) {
       logger.severe("Failed to add to album", e, s);
       await dialog?.hide();
-      if (context.mounted) {
+      if (context.mounted &&
+          (onUploadProgress == null ||
+              ModalRoute.isCurrentOf(context) == true)) {
         if (_isStorageLimitError(e)) {
           await showStorageFullSheet(context);
         } else {

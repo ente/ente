@@ -313,12 +313,12 @@ class _World {
     var visits = _itinerary(route, places, _local);
     if (visits.length < 2) visits = _itinerary(route, places, 0);
     int landing(_Visit visit) => visit.stops.reduce(
-      (a, b) => globe.places[b].photoCount > globe.places[a].photoCount ? b : a,
+      (a, b) => globe.places[b].fileCount > globe.places[a].fileCount ? b : a,
     );
     var plan = _schedule(visits, places);
     while (visits.length > 2 &&
         plan.clock - introMs > _longestJourneyMs / _tightestPace) {
-      _skipSmallest(visits, (visit) => globe.places[landing(visit)].photoCount);
+      _skipSmallest(visits, (visit) => globe.places[landing(visit)].fileCount);
       plan = _schedule(visits, places);
     }
     final pace = min(1.0, _longestJourneyMs / max(1.0, plan.clock - introMs));
@@ -711,7 +711,7 @@ class _GlobeViewState extends State<_GlobeView>
             if (home.project(world.places[place], 1).depth > 0.2) place,
         ]..sort(
           (a, b) =>
-              globe.places[b].photoCount.compareTo(globe.places[a].photoCount),
+              globe.places[b].fileCount.compareTo(globe.places[a].fileCount),
         );
     return _spaced(world, photos, seen, _callouts, _nearby).toList();
   }

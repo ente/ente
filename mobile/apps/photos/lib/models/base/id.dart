@@ -11,7 +11,3 @@ String newClusterID() {
 String newID(String prefix) {
   return "${prefix}_${customAlphabet(enteWhiteListedAlphabet, randomIDLength)}";
 }
-
-String newIsolateTaskID(String task) {
-  return "${task}_${customAlphabet(enteWhiteListedAlphabet, randomIDLength)}";
-}

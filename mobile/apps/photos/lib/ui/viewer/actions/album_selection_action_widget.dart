@@ -94,8 +94,14 @@ class _AlbumSelectionActionWidgetState
         isHomeSection && receivesAllSelectedAlbums;
     final showMixedEnteActions =
         isHomeSection && !ownsAllSelectedAlbums && !receivesAllSelectedAlbums;
+    final canShareSelectedAlbums =
+        widget.sectionType != UISectionType.archivedCollections &&
+        widget.sectionType != UISectionType.hiddenCollections &&
+        widget.selectedAlbums.albums.every(
+          (album) => album.isOwner(userID) || album.isAdmin(userID),
+        );
 
-    if (showOwnerActions) {
+    if (canShareSelectedAlbums) {
       items.add(
         SelectionSheetAction(
           labelText: context.strings.share,

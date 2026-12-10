@@ -1,3 +1,5 @@
+import "dart:typed_data" show Uint8List;
+
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import "package:logging/logging.dart";
 import "package:path/path.dart" show join;
@@ -18,12 +20,14 @@ import "package:photos/services/authenticated_session.dart";
 import "package:photos/services/filedata/model/file_data.dart";
 import "package:photos/services/machine_learning/ml_process_lock.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust;
+import "package:photos/src/rust/api/ml_indexing_api.dart" show MlAnalysis;
 
 class RustMLDataDB implements IMLDataDB<int> {
   static final Logger _logger = Logger("MLDataDB");
   static const _clipFillBlocker = "clip_vector_db_migration_in_progress";
   static const _clusterCentroidFillBlocker =
       "cluster_centroid_vector_db_migration_in_progress";
+  static const _faceFillBlocker = "face_vector_db_migration_in_progress";
 
   final String _databaseName;
 
@@ -100,6 +104,16 @@ class RustMLDataDB implements IMLDataDB<int> {
         operation: MlOperation.clusterCentroidVectorMigration,
         blocker: _clusterCentroidFillBlocker,
         fill: (db) => db.fillClusterCentroidIndex(force: force),
+      );
+
+  @override
+  Future<void> checkMigrateFillFaceVectorDB({bool force = false}) =>
+      _checkMigrateFillIndex(
+        rust.Index.face,
+        force: force,
+        operation: MlOperation.faceVectorMigration,
+        blocker: _faceFillBlocker,
+        fill: (db) => db.fillFaceIndex(force: force),
       );
 
   Future<void> _checkMigrateFillIndex(
@@ -208,18 +222,6 @@ class RustMLDataDB implements IMLDataDB<int> {
     return rows.isEmpty
         ? null
         : rows.map(mappers.toFaceWithoutEmbedding).toList();
-  }
-
-  @override
-  Future<List<Face>> getFacesForFileIDs(
-    List<int> fileIDs, {
-    int mlVersion = faceMlVersion,
-  }) async {
-    final rows = await (await store).getFacesForFileIds(
-      fileIds: Int64List.fromList(fileIDs),
-      mlVersion: mlVersion,
-    );
-    return rows.map(mappers.toFace).toList();
   }
 
   @override
@@ -463,18 +465,6 @@ class RustMLDataDB implements IMLDataDB<int> {
   Future<Map<int, int>> clipIndexedFileWithVersion() async =>
       (await store).clipIndexedFileWithVersion();
 
-  @override
-  Future<List<ClipEmbedding>> getClipEmbeddingsForFileIDs(
-    List<int> fileIDs, {
-    int mlVersion = clipMlVersion,
-  }) async {
-    final rows = await (await store).getClipEmbeddingsForFileIds(
-      fileIds: Int64List.fromList(fileIDs),
-      mlVersion: mlVersion,
-    );
-    return rows.map(mappers.toClipEmbedding).toList();
-  }
-
   Future<int> getClipIndexedFileCount({
     int minimumMlVersion = clipMlVersion,
   }) async =>
@@ -500,6 +490,55 @@ class RustMLDataDB implements IMLDataDB<int> {
       embeddings: embeddings.map(mappers.toClipEmbeddingRow).toList(),
     );
     Bus.instance.fire(EmbeddingUpdatedEvent());
+  }
+
+  @override
+  Future<void> commitAnalysis(
+    MlAnalysis analysis, {
+    required Uint8List fileKey,
+    required Uint8List? remoteJson,
+    required String client,
+    required int flags,
+  }) async {
+    final stored = await (await store).commitAnalysis(
+      session: authenticatedSession(),
+      analysis: analysis,
+      key: fileKey,
+      remoteJson: remoteJson,
+      client: client,
+      flags: flags,
+    );
+    if (stored.clip) Bus.instance.fire(EmbeddingUpdatedEvent());
+  }
+
+  @override
+  Future<void> storeAnalysis(MlAnalysis analysis) async {
+    final stored = await (await store).storeAnalysis(analysis: analysis);
+    if (stored.clip) Bus.instance.fire(EmbeddingUpdatedEvent());
+  }
+
+  @override
+  Future<List<rust.LocalGalleryCoverage>> localGalleryCoverage(
+    List<int> localIDs,
+  ) async => (await store).localGalleryCoverage(
+    localIds: Int64List.fromList(localIDs),
+  );
+
+  @override
+  Future<rust.CarriedOver> carryOverLocalGallery(
+    rust.CarryOverRequest file, {
+    required String client,
+  }) async {
+    final carried = await (await store).carryOverLocalGallery(
+      session: authenticatedSession(),
+      localGallery: await RustMLDataDB.localGalleryInstance.store,
+      file: file,
+      client: client,
+    );
+    if (carried case rust.CarriedOver_Stored(clip: true)) {
+      Bus.instance.fire(EmbeddingUpdatedEvent());
+    }
+    return carried;
   }
 
   @override

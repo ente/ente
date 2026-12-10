@@ -102,11 +102,36 @@ mixin SearchMixin<T extends StatefulWidget> on State<T> {
 
   bool _searchInFile(EnteFile file, String query) {
     try {
-      return _containsQuery(file.displayName, query) ||
-          _containsQuery(file.title ?? '', query) ||
-          _containsQuery(file.caption ?? '', query) ||
-          _containsQuery(file.pubMagicMetadata.editedName ?? '', query) ||
-          _containsQuery(file.pubMagicMetadata.uploaderName ?? '', query);
+      if (_containsQuery(file.title ?? '', query)) {
+        return true;
+      }
+
+      final metadata = file.pubMagicMetadata;
+      if (_containsQuery(metadata.editedName ?? '', query) ||
+          _containsQuery(metadata.caption ?? '', query) ||
+          _containsQuery(metadata.uploaderName ?? '', query)) {
+        return true;
+      }
+
+      final data = metadata.info?['data'];
+      if (data is! Map<String, dynamic>) {
+        return false;
+      }
+      for (final key in const [
+        'name',
+        'title',
+        'username',
+        'content',
+        'notes',
+        'location',
+        'contactDetails',
+      ]) {
+        final value = data[key];
+        if (value is String && _containsQuery(value, query)) {
+          return true;
+        }
+      }
+      return false;
     } catch (_) {
       return false;
     }

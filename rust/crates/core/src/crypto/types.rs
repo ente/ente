@@ -1,7 +1,7 @@
 use subtle::ConstantTimeEq;
 use zeroize::ZeroizeOnDrop;
 
-use crate::crypto::{Error, Result, SecretVec};
+use crate::crypto::{Error, Result, SecretVec, fill_random};
 
 #[derive(ZeroizeOnDrop)]
 pub struct Key([u8; Self::BYTES]);
@@ -217,14 +217,6 @@ pub fn random_bytes(len: usize) -> Vec<u8> {
     let mut buf = vec![0u8; len];
     fill_random(&mut buf);
     buf
-}
-
-pub(crate) fn fill_random(buf: &mut [u8]) {
-    #[expect(
-        clippy::expect_used,
-        reason = "Stop if the OS cannot supply cryptographic randomness"
-    )]
-    getrandom::fill(buf).expect("failed to generate random bytes");
 }
 
 #[cfg(test)]

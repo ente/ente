@@ -253,8 +253,16 @@ class _MemoriesStripWidgetState extends State<MemoriesStripWidget> {
         (onTap) => MemoryCardWrapper(
           id: memory.id,
           widget: () => switch (memory) {
-            SpecialMemory() => SpecialMemoryCard(
+            ThenAndNowMemory() => SpecialMemoryCard(
               memory: memory,
+              cover: ThenAndNowCover(memory),
+              width: _cardWidth,
+              height: cardHeight,
+              onTap: onTap,
+            ),
+            YearInAFlashMemory() => SpecialMemoryCard(
+              memory: memory,
+              cover: YearInAFlashCover(memory),
               width: _cardWidth,
               height: cardHeight,
               onTap: onTap,

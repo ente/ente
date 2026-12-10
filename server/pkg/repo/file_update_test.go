@@ -96,7 +96,9 @@ func TestUpdateFileReplicaLocations(t *testing.T) {
 				require.Equal(t, object.size, stored.FileSize)
 				require.Equal(t, object.locations, locations, "%s replica locations", object.kind)
 				var wasabi sql.NullInt64
-				require.NoError(t, db.QueryRow(`SELECT wasabi FROM object_copies WHERE object_key = $1`, object.key).Scan(&wasabi))
+				var wantSCW bool
+				require.NoError(t, db.QueryRow(`SELECT wasabi, want_scw FROM object_copies WHERE object_key = $1`, object.key).Scan(&wasabi, &wantSCW))
+				require.Equal(t, !tc.replaceObjects && object.kind == ente.FILE, wantSCW)
 				if tc.replaceObjects {
 					require.False(t, wasabi.Valid, "replacement must be queued for replication")
 				} else {
@@ -110,6 +112,77 @@ func TestUpdateFileReplicaLocations(t *testing.T) {
 			var updatedAt int64
 			require.NoError(t, db.QueryRow(`SELECT updation_time FROM collection_files WHERE collection_id = $1 AND file_id = $2`, collectionID, fileID).Scan(&updatedAt))
 			require.Equal(t, file.UpdationTime, updatedAt)
+		})
+	}
+}
+
+func TestFileReplicationWantScaleway(t *testing.T) {
+	for _, scalewayConfigured := range []bool{false, true} {
+		name := "omitted"
+		if scalewayConfigured {
+			name = "configured"
+		}
+		t.Run(name, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			viper.Set("s3.hot_storage.primary", "b2-eu-cen")
+			viper.Set("s3.hot_storage.secondary", "wasabi-eu-central-2-v3")
+			if scalewayConfigured {
+				viper.Set("s3.scw-eu-fr-v3.bucket", "scw-eu-fr-v3")
+			}
+			s3Config := s3config.NewS3Config()
+
+			db := setupFileUsageTest(t)
+			ownerID := testutil.InsertUser(t, db, testutil.UserFixture{
+				UserID: 1, Email: "want-scw@example.com", CreationTime: 1,
+			})
+			testutil.InsertUsage(t, db, ownerID, 0)
+			collectionID := insertObjectTestCollection(t, db, ownerID)
+
+			repository := &FileRepository{
+				DB:                db,
+				S3Config:          s3Config,
+				QueueRepo:         &QueueRepository{DB: db},
+				ObjectRepo:        &ObjectRepository{DB: db},
+				ObjectCleanupRepo: &ObjectCleanupRepository{DB: db},
+				ObjectCopiesRepo:  &ObjectCopiesRepository{DB: db},
+			}
+
+			fileKey := "1/create-file"
+			thumbKey := "1/create-thumb"
+			_, err := db.Exec(`INSERT INTO temp_objects (object_key, expiration_time, bucket_id, user_id, app, purpose)
+				VALUES ($1, 1, 'b2-eu-cen', $3, 'photos', 'file_upload'),
+				       ($2, 1, 'wasabi-eu-central-2-v3', $3, 'photos', 'file_upload')`,
+				fileKey, thumbKey, ownerID)
+			require.NoError(t, err)
+
+			created, _, err := repository.Create(ente.File{
+				OwnerID:            ownerID,
+				CollectionID:       collectionID,
+				EncryptedKey:       "enc-key",
+				KeyDecryptionNonce: "key-nonce",
+				File:               ente.FileAttributes{ObjectKey: fileKey, DecryptionHeader: "file-hdr"},
+				Thumbnail:          ente.FileAttributes{ObjectKey: thumbKey, DecryptionHeader: "thumb-hdr"},
+				Metadata:           ente.FileAttributes{EncryptedData: "meta", DecryptionHeader: "meta-hdr"},
+			}, 100, 10, 110, ownerID, ente.Photos, FileObjectBuckets{
+				File:      "b2-eu-cen",
+				Thumbnail: "wasabi-eu-central-2-v3",
+			})
+			require.NoError(t, err)
+			require.Positive(t, created.ID)
+
+			var fileWantSCW, thumbWantSCW bool
+			require.NoError(t, db.QueryRow(`SELECT want_scw FROM object_copies WHERE object_key = $1`, fileKey).Scan(&fileWantSCW))
+			require.NoError(t, db.QueryRow(`SELECT want_scw FROM object_copies WHERE object_key = $1`, thumbKey).Scan(&thumbWantSCW))
+			require.Equal(t, scalewayConfigured, fileWantSCW)
+			require.False(t, thumbWantSCW)
+
+			require.NoError(t, repository.ResetObjectReplication(fileKey, "b2-eu-cen", ente.FILE))
+			require.NoError(t, repository.ResetObjectReplication(thumbKey, "wasabi-eu-central-2-v3", ente.THUMBNAIL))
+			require.NoError(t, db.QueryRow(`SELECT want_scw FROM object_copies WHERE object_key = $1`, fileKey).Scan(&fileWantSCW))
+			require.NoError(t, db.QueryRow(`SELECT want_scw FROM object_copies WHERE object_key = $1`, thumbKey).Scan(&thumbWantSCW))
+			require.Equal(t, scalewayConfigured, fileWantSCW)
+			require.False(t, thumbWantSCW)
 		})
 	}
 }

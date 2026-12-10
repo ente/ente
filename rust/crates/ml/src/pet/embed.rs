@@ -1,7 +1,7 @@
 use crate::{
     error::{MlError, MlResult},
+    inference::{BackendSession, PreparedF32Input},
     models::Model,
-    onnx,
     postprocess::l2_normalize,
     runtime::MlRuntimeView,
     types::{DecodedImage, PetBodyResult, PetFaceResult},
@@ -46,7 +46,7 @@ pub(crate) fn run_pet_face_embedding(
             )));
         }
 
-        let input = onnx::PreparedF32Input::new(batch.input);
+        let input = PreparedF32Input::new(batch.input);
         let input_shape = [
             batch.indices.len() as i64,
             PET_EMBEDDING_CHANNELS as i64,
@@ -59,7 +59,7 @@ pub(crate) fn run_pet_face_embedding(
             Model::PetFaceEmbeddingCat
         };
         let (shape, output) =
-            runtime.run(model, |session| onnx::run_f32(session, &input, input_shape))?;
+            runtime.run(model, |session| session.run_f32(&input, &input_shape))?;
 
         let embedding_size =
             validate_embedding_batch_output("face", &shape, output.len(), batch.indices.len())?;
@@ -126,7 +126,7 @@ pub(crate) fn run_pet_body_embedding(
             continue;
         }
 
-        let input = onnx::PreparedF32Input::new(batch.input);
+        let input = PreparedF32Input::new(batch.input);
         let input_shape = [
             batch.indices.len() as i64,
             PET_EMBEDDING_CHANNELS as i64,
@@ -139,7 +139,7 @@ pub(crate) fn run_pet_body_embedding(
             Model::PetBodyEmbeddingDog
         };
         let (shape, output) =
-            runtime.run(model, |session| onnx::run_f32(session, &input, input_shape))?;
+            runtime.run(model, |session| session.run_f32(&input, &input_shape))?;
 
         let embedding_size =
             validate_embedding_batch_output("body", &shape, output.len(), batch.indices.len())?;

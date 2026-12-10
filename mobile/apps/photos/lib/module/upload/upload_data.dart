@@ -175,6 +175,9 @@ Future<AssetEntity> _getAsset(EnteFile file) async {
   if (asset == null) {
     throw InvalidFileError("", InvalidReason.assetDeleted);
   }
+  if (asset.isTrashed) {
+    throw InvalidFileError("id: ${file.localID}", InvalidReason.assetTrashed);
+  }
   _assertFileType(asset, file);
   return asset;
 }

@@ -16,7 +16,7 @@ export interface SpaceVideoInfo {
     startTime: number;
 }
 
-export const maxSpaceVideoDuration = 10;
+export const maxSpaceVideoDuration = 20;
 
 export const isSpaceVideoFile = (file: File) =>
     file.type.startsWith("video/") || /\.(mp4|mov|m4v|webm)$/i.test(file.name);
@@ -101,7 +101,9 @@ const exportSpaceVideo = async (
         duration <= 0 ||
         duration > maxSpaceVideoDuration + 0.000001
     )
-        throw new Error("Choose a video segment of up to 10 seconds.");
+        throw new Error(
+            `Choose a video segment of up to ${maxSpaceVideoDuration} seconds.`,
+        );
     const key = JSON.stringify([edit.start, edit.end, edit.muted]);
     let exported = exports.get(file);
     if (exported?.key != key) {
@@ -117,13 +119,18 @@ const exportSpaceVideo = async (
         if (
             !Number.isFinite(outputDuration) ||
             outputDuration <= 0 ||
-            outputDuration > 10.000001
+            outputDuration > maxSpaceVideoDuration + 0.000001
         )
-            throw new Error("Couldn't export a video within 10 seconds.");
+            throw new Error(
+                `Couldn't export a video within ${maxSpaceVideoDuration} seconds.`,
+            );
         exported = {
             key,
             file: output,
-            durationMs: Math.min(10_000, Math.ceil(outputDuration * 1000)),
+            durationMs: Math.min(
+                maxSpaceVideoDuration * 1000,
+                Math.ceil(outputDuration * 1000),
+            ),
         };
         exports.set(file, exported);
     }

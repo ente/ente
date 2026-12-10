@@ -26,7 +26,7 @@ pub struct ClusterCentroidRow {
     pub avg: Vec<u8>,
 }
 
-const UPSERT_FACE_CLUSTER: &str = r#"
+pub(super) const UPSERT_FACE_CLUSTER: &str = r#"
     INSERT INTO face_clusters (face_id, cluster_id)
     VALUES (?, ?)
     ON CONFLICT (face_id) DO UPDATE SET

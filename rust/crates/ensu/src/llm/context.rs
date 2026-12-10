@@ -2,7 +2,6 @@ use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::context::params::{LlamaContextParams, LlamaPoolingType};
 use llama_cpp_2::model::LlamaModel;
 use llama_cpp_2::mtmd::{MtmdContext, MtmdContextParams, mtmd_default_marker};
-use llama_cpp_2::token::LlamaToken;
 use self_cell::self_cell;
 use serde::{Deserialize, Serialize};
 use std::ffi::CString;
@@ -15,6 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use super::ExecutionControl;
+use super::cache::{Mark, PromptCache};
 use super::execution::ExecutionContext;
 use super::generate::{JobGuard, Tail, generate_pass, register_job};
 use super::model::ModelRef;
@@ -27,33 +27,38 @@ use super::{
 pub struct Context {
     worker: Worker<LocalContext>,
     context_size: u32,
-    supports_partial_prompt_reuse: bool,
+    rewindable: bool,
     supports_tools: bool,
 }
 
 pub type ContextRef = Arc<Context>;
+
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct PromptCacheStats {
+    pub tokens: usize,
+    pub rewindable: bool,
+    pub checkpoints: usize,
+    pub checkpoint_bytes: usize,
+    pub turn_start: Option<usize>,
+    pub divergence: Option<usize>,
+}
 
 impl Context {
     fn spawn(
         initialize: impl FnOnce() -> Result<LocalContext, Error> + Send + 'static,
     ) -> Result<ContextRef, Error> {
         let worker = Worker::spawn(initialize)?;
-        let (context_size, supports_partial_prompt_reuse, supports_tools) =
-            worker.call(|context| {
-                let supports_partial_prompt_reuse =
-                    context.with_model(|model| Ok(!model.is_recurrent() && !model.is_hybrid()))?;
-                let supports_tools =
-                    context.with_model(|model| Ok(super::template::supports_tools(model)))?;
-                Ok((
-                    context.context_size(),
-                    supports_partial_prompt_reuse,
-                    supports_tools,
-                ))
-            })?;
+        let (context_size, rewindable, supports_tools) = worker.call(|context| {
+            let rewindable =
+                context.with_model(|model| Ok(!model.is_recurrent() && !model.is_hybrid()))?;
+            let supports_tools =
+                context.with_model(|model| Ok(super::template::supports_tools(model)))?;
+            Ok((context.context_size(), rewindable, supports_tools))
+        })?;
         Ok(Arc::new(Self {
             worker,
             context_size,
-            supports_partial_prompt_reuse,
+            rewindable,
             supports_tools,
         }))
     }
@@ -111,18 +116,33 @@ impl Context {
     }
 
     pub fn supports_partial_prompt_reuse(&self) -> bool {
-        self.supports_partial_prompt_reuse
+        self.rewindable || self.supports_tools
     }
 
     pub fn supports_tools(&self) -> bool {
         self.supports_tools
     }
 
+    pub fn prompt_cache_stats(&self) -> Result<PromptCacheStats, Error> {
+        let rewindable = self.rewindable;
+        self.worker.call(move |context| {
+            let state = lock(&context.state);
+            Ok(PromptCacheStats {
+                tokens: state.prompt_cache.tokens().len(),
+                rewindable,
+                checkpoints: state.prompt_cache.checkpoint_count(),
+                checkpoint_bytes: state.prompt_cache.checkpoint_bytes(),
+                turn_start: state.prompt_cache.checkpoint_position(Mark::TurnStart),
+                divergence: state.prompt_cache.checkpoint_position(Mark::Divergence),
+            })
+        })
+    }
+
     pub fn can_preserve_execution_state(&self) -> bool {
         self.worker
             .call(|context| {
                 let state = lock(&context.state);
-                Ok(!state.cached_tokens.is_empty()
+                Ok(!state.prompt_cache.tokens().is_empty()
                     && state.cell.borrow_dependent().can_preserve_state())
             })
             .unwrap_or(false)
@@ -205,7 +225,7 @@ pub struct Generation<'a> {
     job_id: super::JobId,
     cancel_flag: Arc<AtomicBool>,
     start: Instant,
-    tail: Option<Tail>,
+    tail: Option<Arc<Tail>>,
     _guard: JobGuard,
 }
 
@@ -216,6 +236,14 @@ impl Generation<'_> {
 
     pub fn cancelled(&self) -> bool {
         self.cancel_flag.load(Ordering::Acquire)
+    }
+
+    pub fn measure(&self, request: &ChatRequest) -> Result<usize, Error> {
+        let request = request.clone();
+        let tail = self.tail.clone();
+        self.context
+            .worker
+            .call(move |context| context.measure_with_tail(&request, tail.as_deref()))
     }
 
     pub fn pass(
@@ -243,7 +271,7 @@ impl Generation<'_> {
             let result = generate_pass(
                 context,
                 request,
-                tail,
+                tail.as_deref(),
                 &mut emit,
                 job_id,
                 cancel_flag.clone(),
@@ -251,12 +279,8 @@ impl Generation<'_> {
             );
             if callback_failed {
                 context.invalidate_cache();
-                Err(Error::Panicked)
-            } else if cancel_flag.load(Ordering::Acquire) {
-                Err(Error::Cancelled)
-            } else {
-                result
             }
+            settle(result, callback_failed, cancel_flag.load(Ordering::Acquire))
         })?;
 
         let mut callback_failed = false;
@@ -267,7 +291,7 @@ impl Generation<'_> {
             let _ = acknowledge.send(!callback_failed);
         }
         let (summary, tail) = completed.recv().map_err(|_| Error::Panicked)??;
-        self.tail = tail;
+        self.tail = tail.map(Arc::new);
         Ok(summary)
     }
 
@@ -276,6 +300,16 @@ impl Generation<'_> {
             summary: summary.clone(),
         });
         summary
+    }
+}
+
+fn settle<T>(result: Result<T, Error>, callback_failed: bool, cancelled: bool) -> Result<T, Error> {
+    if callback_failed {
+        return Err(Error::Panicked);
+    }
+    match result {
+        Ok(_) if cancelled => Err(Error::Cancelled),
+        result => result,
     }
 }
 
@@ -324,7 +358,7 @@ struct CachedMtmdContext {
 
 struct ContextState {
     cell: ContextCell,
-    cached_tokens: Vec<LlamaToken>,
+    prompt_cache: PromptCache,
 }
 
 pub(super) struct LocalContext {
@@ -359,7 +393,7 @@ impl LocalContext {
             specials: OnceLock::new(),
             state: Mutex::new(ContextState {
                 cell,
-                cached_tokens: Vec::new(),
+                prompt_cache: PromptCache::default(),
             }),
             mtmd_context: Mutex::new(None),
             embedding_params,
@@ -377,19 +411,18 @@ impl LocalContext {
         &self,
         func: impl for<'a, 'b> FnOnce(
             &'b mut ExecutionContext<'a>,
-            &'b mut Vec<LlamaToken>,
+            &'b mut PromptCache,
         ) -> Result<R, Error>,
     ) -> Result<R, Error> {
         let mut state = lock(&self.state);
-        let ContextState {
-            cell,
-            cached_tokens,
-        } = &mut *state;
+        let ContextState { cell, prompt_cache } = &mut *state;
         cell.with_dependent_mut(|_owner, context| {
-            if context.ensure_context()? {
-                cached_tokens.clear();
+            if context.get().is_err() {
+                prompt_cache.clear();
             }
-            func(context, cached_tokens)
+            context.ensure_context()?;
+            prompt_cache.sync(context.epoch());
+            func(context, prompt_cache)
         })
     }
 
@@ -440,7 +473,7 @@ impl LocalContext {
     }
 
     pub(super) fn invalidate_cache(&self) {
-        lock(&self.state).cached_tokens.clear();
+        lock(&self.state).prompt_cache.clear();
     }
 }
 
@@ -627,6 +660,37 @@ impl LocalContext {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pass_error_survives_cancellation() {
+        const TOO_LONG: Error = Error::PromptTooLong {
+            tokens: 257,
+            context_size: 256,
+        };
+        for (result, callback_failed, cancelled, expected) in [
+            (Err(TOO_LONG), false, true, Err(TOO_LONG)),
+            (Ok(7), false, true, Err(Error::Cancelled)),
+            (Err(TOO_LONG), true, true, Err(Error::Panicked)),
+            (Ok(7), false, false, Ok(7)),
+        ] {
+            let settled = settle(result, callback_failed, cancelled);
+            assert!(
+                matches!(
+                    (&settled, &expected),
+                    (
+                        Err(Error::PromptTooLong {
+                            tokens: 257,
+                            context_size: 256
+                        }),
+                        Err(Error::PromptTooLong { .. })
+                    ) | (Err(Error::Cancelled), Err(Error::Cancelled))
+                        | (Err(Error::Panicked), Err(Error::Panicked))
+                        | (Ok(7), Ok(7))
+                ),
+                "expected {expected:?}, got {settled:?}"
+            );
+        }
+    }
 
     #[test]
     fn generation_override_preserves_prompt_threads_and_existing_callers() {

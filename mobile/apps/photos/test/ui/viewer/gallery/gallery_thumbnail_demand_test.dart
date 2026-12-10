@@ -23,6 +23,7 @@ import "package:photos/models/selected_files.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/favorites_service.dart";
 import "package:photos/settings/local_settings.dart";
+import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/home/home_gallery_widget.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 import "package:photos/ui/viewer/gallery/component/group/type.dart";
@@ -42,6 +43,7 @@ void main() {
   const userAgentChannel = MethodChannel("ua_client_hints");
 
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _PhotosRustApi());
     directory = await Directory.systemTemp.createTemp("gallery_thumbnails_");
     previousPathProvider = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _TestPaths(directory.path);
@@ -348,6 +350,15 @@ class _HeldThumbnailDownloads implements HttpClientAdapter {
       _cancel(response);
     }
   }
+}
+
+class _PhotosRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime;
 }
 
 class _TestPaths extends PathProviderPlatform {

@@ -64,6 +64,8 @@ minio-provision:
         '
 ```
 
+Creating `scw-eu-fr-v3` is optional and only needed if you configure `s3.scw-eu-fr-v3` for cold storage replication.
+
 ## start_interval
 
 Similar to the `post_start` case above, if you are seeing an error like

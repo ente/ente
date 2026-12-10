@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:computer/computer.dart';
 import 'package:logging/logging.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:photos/core/event_bus.dart';
@@ -10,6 +9,7 @@ import "package:photos/module/metadata/asset_date_times.dart";
 import "package:photos/module/metadata/local_file.dart";
 import "package:photos/services/sync/import/model.dart";
 import 'package:tuple/tuple.dart';
+import 'package:worker_pool/worker_pool.dart';
 
 final _logger = Logger("FileSyncUtil");
 const ignoreSizeConstraint = SizeConstraint(ignoreSize: true);
@@ -35,19 +35,15 @@ Future<Tuple2<List<LocalPathAsset>, List<EnteFile>>> getLocalPathAssetsAndFiles(
       result = const Tuple2({}, []);
     } else {
       try {
-        result = await Computer.shared().compute(
-          _getLocalIDsAndFilesFromAssets,
-          param: <String, dynamic>{
-            "pathEntity": pathEntity,
-            "fromTime": fromTime,
-            "alreadySeenLocalIDs": alreadySeenLocalIDs,
-            "assetList": assetsInPath,
-          },
-          taskName:
-              "getLocalPathAssetsAndFiles-${pathEntity.name}-count-${assetsInPath.length}",
-        );
-      } catch (e) {
-        _logger.severe("_getLocalIDsAndFilesFromAssets failed", e);
+        result = await WorkerPool.shared
+            .run(_getLocalIDsAndFilesFromAssets, <String, dynamic>{
+              "pathEntity": pathEntity,
+              "fromTime": fromTime,
+              "alreadySeenLocalIDs": alreadySeenLocalIDs,
+              "assetList": assetsInPath,
+            }, name: "getLocalPathAssetsAndFiles");
+      } catch (e, s) {
+        _logger.severe("_getLocalIDsAndFilesFromAssets failed", e, s);
         _logger.info("Failed for pathEntity: ${pathEntity.name}");
         rethrow;
       }

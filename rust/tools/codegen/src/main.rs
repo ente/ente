@@ -232,6 +232,18 @@ fn generate_frb(target: FrbTarget) -> Result<(), DynError> {
             shared_types.insert(name, types);
         }
     }
+    if apps.contains(&"auth") {
+        let watch = UniffiCrate {
+            crate_name: "ente_auth_watch",
+            crate_dir: rust_root.join("bindings/uniffi/auth-watch"),
+        };
+        generate_swift(&watch, "mobile/apps/auth/ios/AuthWatchRust/Generated")?;
+        generate_kotlin(
+            &watch,
+            "mobile/apps/auth/wear/app/src/main/kotlin",
+            "io/ente/auth/watch/bindings/ente_auth_watch.kt",
+        )?;
+    }
     if apps.contains(&"photos") {
         let notifications = UniffiCrate {
             crate_name: "ente_notification_uniffi",

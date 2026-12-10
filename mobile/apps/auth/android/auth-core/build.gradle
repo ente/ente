@@ -11,7 +11,6 @@ android {
 }
 
 dependencies {
-    implementation 'com.google.crypto.tink:tink-android:1.23.0'
-    implementation 'com.google.code.gson:gson:2.13.2'
     implementation 'com.google.android.gms:play-services-wearable:20.0.1'
+    implementation 'androidx.wear:wear-remote-interactions:1.2.0'
 }

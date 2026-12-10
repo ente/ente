@@ -1,3 +1,4 @@
+import log from "ente-base/log";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
     getLockerCacheSnapshot,
@@ -32,6 +33,7 @@ const { ensureAuthenticatedSession, openCollectionKey, decryptMetadataJSON } =
     }));
 vi.mock("../src/services/authenticated-session", () => ({
     ensureAuthenticatedSession,
+    ensureAuthenticatedSessionWithPqKey: ensureAuthenticatedSession,
 }));
 vi.mock("ente-locker-wasm", () => ({
     openCollectionKey,
@@ -105,7 +107,7 @@ beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock);
     replaceLockerCache({ collections: new Map(), files: new Map() });
     vi.mocked(db.loadLockerSnapshotFromDB).mockResolvedValue(snapshot());
-    ensureAuthenticatedSession.mockResolvedValue("session");
+    ensureAuthenticatedSession.mockResolvedValue({ acceptsPq: false });
     openCollectionKey.mockResolvedValue("collection-key");
     decryptMetadataJSON.mockImplementation(
         (value: { encryptedData: string }) =>
@@ -254,10 +256,12 @@ test("empty mobile fields are normalized and unknown fields are excluded", async
 });
 
 test("partial decryption failure excludes only the failed collection and its cache records", async () => {
-    openCollectionKey.mockImplementation((_session, _owner, key) => {
-        if (key === "key-2") throw new Error("Bad key");
-        return "collection-key";
-    });
+    openCollectionKey.mockImplementation(
+        (_session, stored: { encryptedKey: string }) => {
+            if (stored.encryptedKey === "key-2") throw new Error("Bad key");
+            return "collection-key";
+        },
+    );
     const result = await loadPersistedLockerState();
     expect(result.collections.map((entry) => entry.id)).toEqual([1]);
     expect([...getLockerCacheSnapshot().collections.keys()]).toEqual([1]);
@@ -373,4 +377,56 @@ test("failed file pagination does not persist a partial diff or advance its curs
     expect(db.saveCollectionSinceTime).not.toHaveBeenCalled();
     expect(db.saveTrashSinceTime).not.toHaveBeenCalled();
     expect(getLockerCacheSnapshot()).toEqual(existing);
+});
+
+test("deleted collection tombstones skip key opening and local payload encryption", async () => {
+    vi.mocked(db.loadLockerSnapshotFromDB).mockResolvedValue({
+        collections: new Map(),
+        files: [],
+        trashFiles: [],
+        collectionsSinceTime: 0,
+        collectionSinceTimeByID: new Map(),
+        trashSinceTime: 0,
+        hasPersistedState: false,
+    });
+    openCollectionKey.mockRejectedValue(new Error("Missing share key"));
+    fetchMock
+        .mockResolvedValueOnce(
+            response({
+                collections: [
+                    {
+                        id: 9,
+                        owner: { id: 2, email: "owner@example.com" },
+                        encryptedKey: "",
+                        type: "folder",
+                        updationTime: 25,
+                        isDeleted: true,
+                    },
+                ],
+            }),
+        )
+        .mockResolvedValueOnce(response({ diff: [], hasMore: false }));
+
+    await syncLockerState();
+
+    expect(openCollectionKey).not.toHaveBeenCalled();
+    expect(log.error).not.toHaveBeenCalled();
+    expect(db.saveCollectionRecords).toHaveBeenCalledExactlyOnceWith([
+        {
+            id: 9,
+            ownerID: 2,
+            encryptedKey: "",
+            keyDecryptionNonce: undefined,
+            encryptedName: undefined,
+            nameDecryptionNonce: undefined,
+            type: "folder",
+            isDeleted: true,
+            updationTime: 25,
+        },
+    ]);
+    expect(db.deleteFileRecordsForCollection).toHaveBeenCalledExactlyOnceWith(
+        9,
+    );
+    expect(db.deleteCollectionSinceTime).toHaveBeenCalledExactlyOnceWith(9);
+    expect(db.saveCollectionsSinceTime).toHaveBeenCalledExactlyOnceWith(25);
 });

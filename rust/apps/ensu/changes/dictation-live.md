@@ -1,1 +1,0 @@
-- Use live dictation on desktop and supported mobile devices.

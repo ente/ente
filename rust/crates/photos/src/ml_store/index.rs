@@ -8,23 +8,26 @@ use ente_core::crypto::Key;
 use ente_vecdb::{VecDb, VecDbError, validate_key};
 
 use super::{Error, IndexResult, Result, state};
-use crate::ml_db::{CLIP_EMBEDDING_DIMENSIONS, MlDb};
+use crate::ml_db::{CLIP_EMBEDDING_DIMENSIONS, FACE_EMBEDDING_DIMENSIONS, MlDb};
 
-pub const CLUSTER_CENTROID_DIMENSIONS: usize = 192;
+pub const CLUSTER_CENTROID_DIMENSIONS: usize = FACE_EMBEDDING_DIMENSIONS;
+pub(super) const FACE_INDEX_MINIMUM_SCORE: f64 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Index {
     Clip,
     ClusterCentroid,
+    Face,
 }
 
 impl Index {
-    pub const ALL: [Self; 2] = [Self::Clip, Self::ClusterCentroid];
+    pub const ALL: [Self; 3] = [Self::Clip, Self::ClusterCentroid, Self::Face];
 
     pub fn dims(self) -> usize {
         match self {
             Self::Clip => CLIP_EMBEDDING_DIMENSIONS,
             Self::ClusterCentroid => CLUSTER_CENTROID_DIMENSIONS,
+            Self::Face => FACE_EMBEDDING_DIMENSIONS,
         }
     }
 
@@ -32,6 +35,7 @@ impl Index {
         match self {
             Self::Clip => "clip",
             Self::ClusterCentroid => "cluster_centroid",
+            Self::Face => "face",
         }
     }
 
@@ -39,6 +43,7 @@ impl Index {
         match self {
             Self::Clip => 0,
             Self::ClusterCentroid => 1,
+            Self::Face => 2,
         }
     }
 

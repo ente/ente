@@ -1,4 +1,4 @@
-import "package:collection/collection.dart";
+import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import "package:logging/logging.dart";
 import "package:photos/db/ml/clip_vector_db.dart";
 import "package:photos/db/ml/rust_db.dart";
@@ -7,7 +7,6 @@ import "package:photos/src/rust/api/ml_db_api.dart" as rust;
 
 class StoreClipVectorDB implements ClipVectorDB {
   static final Logger _logger = Logger("StoreClipVectorDB");
-  static const int _bulkSearchBatchSize = 500;
 
   final RustMLDataDB _mlDataDB;
 
@@ -67,50 +66,32 @@ class StoreClipVectorDB implements ClipVectorDB {
   }
 
   @override
-  Future<Map<int, List<(int, double)>>> bulkSearchNearestForFiles(
-    List<int> fileIDs, {
-    required int count,
+  Future<List<rust.Group>> similarGroups(
+    List<rust.Candidate> candidates, {
     required double maxDistance,
     required bool exact,
   }) async {
-    if (fileIDs.isEmpty) return {};
-    final store = await _mlDataDB.store;
-    final nearest = <int, List<(int, double)>>{};
-    for (final batch in fileIDs.slices(_bulkSearchBatchSize)) {
-      nearest.addAll(
-        await _bulkSearchStoredBatch(
-          store,
-          batch,
-          count: count,
-          maxDistance: maxDistance,
-          exact: exact,
-        ),
-      );
-    }
-    return nearest;
-  }
-
-  Future<Map<int, List<(int, double)>>> _bulkSearchStoredBatch(
-    rust.MlStore store,
-    List<int> fileIDs, {
-    required int count,
-    required double maxDistance,
-    required bool exact,
-  }) async {
-    final results = await store.bulkSearchStored(
-      index: rust.Index.clip,
-      keys: [for (final fileID in fileIDs) fileID.toString()],
-      count: count,
+    return (await _mlDataDB.store).similarGroups(
+      candidates: candidates,
       maxDistance: maxDistance,
       exact: exact,
-      restrictToInput: false,
     );
-    return {
-      for (final result in results)
-        int.parse(result.key): [
-          for (final match in result.matches)
-            (int.parse(match.key), match.distance),
-        ],
-    };
+  }
+
+  @override
+  Future<rust.Extended> extendSimilarGroups(
+    List<rust.Candidate> candidates, {
+    required List<rust.Group> groups,
+    required Set<int> checkedFileIDs,
+    required double maxDistance,
+    required bool exact,
+  }) async {
+    return (await _mlDataDB.store).extendSimilarGroups(
+      candidates: candidates,
+      groups: groups,
+      checkedFileIds: Int64List.fromList(checkedFileIDs.toList()),
+      maxDistance: maxDistance,
+      exact: exact,
+    );
   }
 }

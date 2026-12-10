@@ -157,7 +157,6 @@ const App: React.FC<PhotosAppProps> = ({ Component, pageProps }) => {
                 logout,
                 showMiniDialog,
                 getErrorDialogAttributes: (error) => {
-                    // Museum uses HTTP 426 for storage quota failures.
                     if (
                         error instanceof HTTPError &&
                         error.res.status === 426 &&

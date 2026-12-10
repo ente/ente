@@ -46,7 +46,6 @@ class ZoomableImage extends StatefulWidget {
   final bool isGuestView;
   final bool isFromMemories;
   final bool enableVerticalSwipeActions;
-  // Null for views that don't use screen-sized JPEGs.
   final bool? isSelectedViewerPage;
   final double jpegPreviewScale;
   final Function({required int memoryDuration})? onFinalFileLoad;
@@ -233,6 +232,7 @@ class _ZoomableImageState extends State<ZoomableImage> {
 
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     if (_ignoreDrag || _imageZoomController.isZoomed) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     if (details.delta.dy > dragSensitivity) {
       unawaited(Navigator.maybePop(context));
     } else if (details.delta.dy < -dragSensitivity) {

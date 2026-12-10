@@ -1,6 +1,6 @@
 {
     "name": "ensu-desktop",
-    "version": "0.1.23-beta",
+    "version": "0.1.24-beta",
     "private": true,
     "scripts": {
         "build": "node scripts/tauri.mjs build",

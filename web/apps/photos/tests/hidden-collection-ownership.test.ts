@@ -1,25 +1,40 @@
-import { decryptBox, generateKey } from "ente-base/crypto";
+import { decryptBox, encryptBox, generateKey } from "ente-base/crypto";
 import { CollectionSubType, type Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { ItemVisibility } from "ente-media/file-metadata";
 import {
-    bindCollectionKeyOpener,
+    bindCollectionSession,
     hideFiles,
     movePendingRemovalActionsToUncategorized,
-    unbindCollectionKeyOpener,
+    unbindCollectionSession,
 } from "ente-new/photos/services/collection";
 import {
     savedCollectionFiles,
     savedCollections,
 } from "ente-new/photos/services/photos-fdb";
+import type { Session, StoredCollectionKey } from "ente-photos-wasm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 vi.mock("ente-base/crypto", () => import("ente-base/crypto/libsodium"));
 vi.mock("ente-accounts/services/user", () => ({
     ensureLocalUser: () => ({ id: 1 }),
 }));
-vi.mock("ente-new/photos/services/account-keys", () => ({
-    ensureMasterKeyFromSession: () => Promise.resolve(masterKey),
+vi.mock("ente-photos-wasm", () => ({
+    lockCollectionKey: async (_: Session, collectionKey: string) => {
+        const box = await encryptBox(collectionKey, masterKey);
+        return {
+            encryptedKey: box.encryptedData,
+            keyDecryptionNonce: box.nonce,
+        };
+    },
+    openCollectionKey: (_: Session, stored: StoredCollectionKey) =>
+        decryptBox(
+            {
+                encryptedData: stored.encryptedKey!,
+                nonce: stored.keyDecryptionNonce!,
+            },
+            masterKey,
+        ),
 }));
 vi.mock("ente-new/photos/services/photos-fdb", () => ({
     savedCollections: vi.fn(),
@@ -37,12 +52,7 @@ const fetchMock = vi.fn();
 let masterKey: string;
 beforeEach(async () => {
     masterKey = await generateKey();
-    bindCollectionKeyOpener(({ encryptedKey, keyDecryptionNonce }) =>
-        decryptBox(
-            { encryptedData: encryptedKey, nonce: keyDecryptionNonce! },
-            masterKey,
-        ),
-    );
+    bindCollectionSession({ acceptsPq: false } as Session);
     vi.stubGlobal("window", {});
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockImplementation((url: string, request: RequestInit) => {
@@ -70,7 +80,7 @@ beforeEach(async () => {
     });
 });
 afterEach(() => {
-    unbindCollectionKeyOpener();
+    unbindCollectionSession();
     vi.unstubAllGlobals();
     vi.resetAllMocks();
 });

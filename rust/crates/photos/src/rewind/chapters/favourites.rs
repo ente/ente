@@ -23,7 +23,7 @@ pub(in crate::rewind) fn favourites(
         FAVOURITES_CANDIDATES,
     );
     (file_ids.len() >= FAVOURITES_MINIMUM).then(|| Favourites {
-        photo_count: count(favourites.len()),
+        file_count: count(favourites.len()),
         file_ids,
     })
 }
@@ -54,7 +54,7 @@ mod tests {
         assert_eq!(
             favourites(&library, &Ranking::new(None, None)),
             Some(Favourites {
-                photo_count: 5,
+                file_count: 5,
                 file_ids: vec![4, 5, 6],
             })
         );

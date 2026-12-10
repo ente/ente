@@ -9,7 +9,6 @@ use crate::{Error, Result};
 #[serde(rename_all = "camelCase")]
 pub struct Family {
     pub members: Vec<Member>,
-    // The admin's plan, excluding bonuses; account details zero it once the plan expires.
     pub storage: i64,
     pub expiry_time: i64,
     pub admin_bonus: i64,

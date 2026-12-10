@@ -30,12 +30,10 @@ const (
 	DeviceLimitWarningThreshold = 2000
 
 	FreeUserDeviceLimit = 10
-
-	legacyFreeUserDeviceLimit = 5
 )
 
 func IsAllowedFreeUserDeviceLimit(deviceLimit int) bool {
-	return deviceLimit == FreeUserDeviceLimit || deviceLimit == legacyFreeUserDeviceLimit
+	return deviceLimit >= 1 && deviceLimit <= FreeUserDeviceLimit
 }
 
 type CollectionLinkController struct {

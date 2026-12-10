@@ -15,6 +15,7 @@ type UserDetailsResponse struct {
 	// Deprecated field. Client doesn't consume this field. We can completely remove it after Aug 2023
 	SharedCollectionsCount *int64                           `json:"sharedCollectionsCount,omitempty"`
 	StorageBonus           int64                            `json:"storageBonus"`
+	ReferralStorageCap     int64                            `json:"referralStorageCap"`
 	ProfileData            *ente.ProfileData                `json:"profileData"`
 	BonusData              *storagebonus.ActiveStorageBonus `json:"bonusData"`
 }

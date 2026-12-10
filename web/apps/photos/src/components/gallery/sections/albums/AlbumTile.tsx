@@ -197,8 +197,6 @@ const CornerBadge = styled("span")({
     alignItems: "center",
 });
 
-// Sharing badges sit on a light pill and status badges on a dark one, so
-// both stay readable on any cover.
 const SharePill = styled(CornerBadge)({
     padding: 1,
     borderRadius: 40,

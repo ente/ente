@@ -1,7 +1,7 @@
 use crate::{
     error::{MlError, MlResult},
+    inference::{BackendSession, BorrowedFloatTensor, FloatTensorData},
     models::Model,
-    onnx,
     postprocess::{NmsDetection, YoloOutputRow, greedy_non_max_suppression},
     preprocess::{YOLO_INPUT_SIZE, YoloInput},
     runtime::MlRuntimeView,
@@ -26,26 +26,25 @@ pub(crate) fn run_face_detection(
     input: &YoloInput,
 ) -> MlResult<Vec<FaceDetection>> {
     runtime.run(Model::FaceDetection, |session| {
-        onnx::with_prepared_float_output(
-            session,
+        session.with_prepared_float_output(
             &input.tensor,
-            [1, 3, YOLO_INPUT_SIZE as i64, YOLO_INPUT_SIZE as i64],
+            &[1, 3, YOLO_INPUT_SIZE as i64, YOLO_INPUT_SIZE as i64],
             |_output_shape, output_data| postprocess_face_detections(output_data, input),
         )
     })
 }
 
 fn postprocess_face_detections(
-    output_data: onnx::BorrowedFloatTensor<'_>,
+    output_data: BorrowedFloatTensor<'_>,
     input: &YoloInput,
 ) -> MlResult<Vec<FaceDetection>> {
     match output_data {
-        onnx::BorrowedFloatTensor::F32(data) => postprocess_face_tensor(data, input),
-        onnx::BorrowedFloatTensor::F16(data) => postprocess_face_tensor(data, input),
+        BorrowedFloatTensor::F32(data) => postprocess_face_tensor(data, input),
+        BorrowedFloatTensor::F16(data) => postprocess_face_tensor(data, input),
     }
 }
 
-fn postprocess_face_tensor<T: onnx::FloatTensorData>(
+fn postprocess_face_tensor<T: FloatTensorData>(
     output_data: T,
     input: &YoloInput,
 ) -> MlResult<Vec<FaceDetection>> {
