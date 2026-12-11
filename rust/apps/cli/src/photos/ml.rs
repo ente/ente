@@ -404,7 +404,11 @@ impl Cache {
             .checked(self.store.rewrite_vectors(VECTOR_REWRITE_BATCH))?
             .done
         {}
-        self.checked(self.store.compact_rewritten_vectors())?;
+        if let Err(error) = self.checked(self.store.compact_rewritten_vectors()) {
+            eprintln!(
+                "cannot compact the local machine learning data ({error:#}); it will be tried again later"
+            );
+        }
         Ok(())
     }
 

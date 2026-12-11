@@ -91,7 +91,16 @@ class MLDataDB {
   Future<rust.VectorStorage> vectorStorage() async =>
       (await store).vectorStorage();
 
-  Future<int> databaseSize() async => File(await _databasePath()).length();
+  Future<int> databaseSize() async {
+    final path = await _databasePath();
+    var size = 0;
+    for (final file in [File(path), File("$path-wal")]) {
+      if (await file.exists()) {
+        size += await file.length();
+      }
+    }
+    return size;
+  }
 
   Future<int> buildPendingVectorGraphs({required int maxVectors}) async =>
       (await store).buildPendingGraphs(maxVectors: maxVectors);
