@@ -11,12 +11,8 @@ void main() {
   late int iconChanges;
   late LocalSettings settings;
 
-  Future<void> openApp(DateTime now, {bool internalUser = true}) =>
-      applyChristmasAppIcon(
-        now,
-        internalUser: internalUser,
-        settings: settings,
-      );
+  Future<void> openApp(DateTime now) =>
+      applyChristmasAppIcon(now, settings: settings);
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -36,7 +32,7 @@ void main() {
         });
   });
 
-  test("windows are Dec 9-11 and Dec 24-26 for internal users only", () {
+  test("windows are Dec 9-11 and Dec 24-26", () {
     for (final (day, window) in [
       (8, null),
       (9, "preview"),
@@ -48,13 +44,9 @@ void main() {
       (27, null),
     ]) {
       final date = DateTime(2026, 12, day, 23, 59);
-      expect(christmasIconWindow(date, internalUser: true), window);
-      expect(christmasIconWindow(date, internalUser: false), isNull);
+      expect(christmasIconWindow(date), window);
     }
-    expect(
-      christmasIconWindow(DateTime(2027, 12, 25), internalUser: true),
-      null,
-    );
+    expect(christmasIconWindow(DateTime(2027, 12, 25)), null);
   });
 
   test("switches once per window and restores the previous icon", () async {
@@ -74,11 +66,5 @@ void main() {
     await openApp(DateTime(2026, 12, 27));
     expect(launcherIcon, "IconDark");
     expect(iconChanges, 4);
-  });
-
-  test("leaves non-internal users alone", () async {
-    await openApp(DateTime(2026, 12, 25), internalUser: false);
-    expect(launcherIcon, "IconDark");
-    expect(iconChanges, 0);
   });
 }
