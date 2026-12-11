@@ -32,6 +32,7 @@ pub(super) struct People<'a> {
     unnamed_people: Vec<UnnamedPerson<'a>>,
     uses_unnamed_fallback: bool,
     surface_all: bool,
+    item_limit: usize,
     show_timeout_days: i64,
     shown: &'a [ShownPerson],
     face_counts: &'a HashMap<i64, u32>,
@@ -105,6 +106,7 @@ impl<'a> People<'a> {
             unnamed_people,
             uses_unnamed_fallback: uses_unnamed_fallback(request),
             surface_all: request.surface_all,
+            item_limit: request.item_limit().unwrap_or(MAX_MEMORY_ITEMS),
             shown: &request.shown_people,
             face_counts: &inputs.face_counts,
             signals,
@@ -306,7 +308,7 @@ impl<'a> People<'a> {
             return first_distinct_and_spaced(
                 candidate.photos,
                 MINIMUM_LAST_SEEN_PHOTOS,
-                MAX_MEMORY_ITEMS,
+                self.item_limit,
                 self.signals,
             );
         }
@@ -749,6 +751,25 @@ mod tests {
             face_count,
             file_ids: file_ids.into_iter().collect(),
         }
+    }
+
+    #[test]
+    fn home_last_seen_stops_at_twenty_selected_items() {
+        let mut library = Library::new(&["alice"]);
+        library.add_photos(&["alice"], 1, "2024-10-30", 40, 2);
+        let last_seen_ids = |library: &Library| {
+            library
+                .people_memories()
+                .into_iter()
+                .find(|(people, _)| people.memory_type == PeopleMemoryType::LastTimeYouSawThem)
+                .unwrap()
+                .1
+                .file_ids
+        };
+        assert_eq!(last_seen_ids(&library), (1..=40).collect::<Vec<_>>());
+
+        library.request.limit_to_home_gallery_size = true;
+        assert_eq!(last_seen_ids(&library), (1..=20).collect::<Vec<_>>());
     }
 
     #[test]

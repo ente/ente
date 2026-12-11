@@ -804,7 +804,7 @@ class MemoriesCacheService {
   Future<List<SmartMemory>> _hydrateHomeMemories(MemoriesCache cache) async {
     final memories = await fromCacheToMemories(cache);
     for (final memory in memories) {
-      capHomeMemoryItems(memory);
+      capCachedHomeMemoryItems(memory);
     }
     return memories;
   }
@@ -1074,15 +1074,11 @@ class MemoriesCacheService {
           return;
         }
         w?.log("calculated new memories");
-        final generatedMemories = [
-          ...nowResult.memories,
-          ...nextResult.memories,
-        ];
-        for (final memory in generatedMemories) {
-          capHomeMemoryItems(memory);
-        }
         final localIdToIntId = isLocalGalleryMode
-            ? await _buildLocalIntIdMapForMemories(generatedMemories)
+            ? await _buildLocalIntIdMapForMemories([
+                ...nowResult.memories,
+                ...nextResult.memories,
+              ])
             : <String, int>{};
         final nowEntries = nowResult.memories
             .map((memory) => _toCacheMemory(memory, now, localIdToIntId))
@@ -1124,7 +1120,10 @@ class MemoriesCacheService {
         newCache.baseLocations.addAll(nowResult.baseLocations);
         w?.log("added memories to cache");
         _cachedMemories = await _hydrateHomeMemories(newCache);
-        await _scheduleMemoryNotifications(generatedMemories);
+        await _scheduleMemoryNotifications([
+          ...nowResult.memories,
+          ...nextResult.memories,
+        ]);
         locationService.baseLocations = newCache.baseLocations;
         await writeToJsonFile<MemoriesCache>(
           await _getCachePath(),

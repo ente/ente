@@ -13,7 +13,7 @@ List<T> sampleHomeMemoryItems<T>(List<T> items) {
   ];
 }
 
-void capHomeMemoryItems(SmartMemory memory) {
+void capCachedHomeMemoryItems(SmartMemory memory) {
   final items = memory.memories;
   if (items.length <= _maxHomeMemoryItems) return;
 

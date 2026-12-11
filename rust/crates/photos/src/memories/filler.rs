@@ -9,7 +9,7 @@ use super::photo::Photo;
 const MAXIMUM_YEARS_AGO: i32 = 30;
 const MINIMUM_AGE_DAYS: i64 = 364 - UPDATE_FREQUENCY_DAYS;
 
-pub(super) fn memories(photos: &[&Photo], period: Period) -> Vec<Memory> {
+pub(super) fn memories(photos: &[&Photo], period: Period, item_limit: usize) -> Vec<Memory> {
     let today = period.today();
     let cutoff = period.now - MINIMUM_AGE_DAYS * MICROS_PER_DAY;
     let mut photos_by_years_ago: BTreeMap<i32, Vec<&Photo>> = BTreeMap::new();
@@ -19,10 +19,12 @@ pub(super) fn memories(photos: &[&Photo], period: Period) -> Vec<Memory> {
                 upcoming_anniversary(photo.date, today, UPDATE_FREQUENCY_DAYS)
             && (1..=MAXIMUM_YEARS_AGO).contains(&anniversary.years_ago)
         {
-            photos_by_years_ago
+            let photos = photos_by_years_ago
                 .entry(anniversary.years_ago)
-                .or_default()
-                .push(photo);
+                .or_default();
+            if photos.len() < item_limit {
+                photos.push(photo);
+            }
         }
     }
     photos_by_years_ago
@@ -41,6 +43,7 @@ pub(super) fn memories(photos: &[&Photo], period: Period) -> Vec<Memory> {
 #[cfg(test)]
 mod tests {
     use super::memories;
+    use crate::memories::MAX_MEMORY_ITEMS;
     use crate::memories::output::MemoryKind;
     use crate::memories::photo::prepare;
     use crate::memories::tests::{file, files_on, micros, period};
@@ -60,7 +63,7 @@ mod tests {
         let photos = prepare(&files);
         let photos: Vec<_> = photos.iter().collect();
 
-        let memories = memories(&photos, period("2026-10-29T18:00:00"));
+        let memories = memories(&photos, period("2026-10-29T18:00:00"), MAX_MEMORY_ITEMS);
 
         let groups: Vec<(MemoryKind, Vec<i64>)> = memories
             .iter()

@@ -95,14 +95,16 @@ fn frames<'p>(
         let day = new_year.days_until(photo.date);
         stretches[(day * FRAMES as i64 / days_in_year) as usize].push(photo);
     }
-    let mut frames: Vec<&Photo> = Vec::with_capacity(FRAMES);
-    for stretch in stretches {
-        if stretch.is_empty() {
-            continue;
-        }
+    stretches.retain(|stretch| !stretch.is_empty());
+    let count = selector.limit(stretches.len());
+    let steps = count.saturating_sub(1).max(1);
+    let mut frames: Vec<&Photo> = Vec::with_capacity(count);
+    for position in 0..count {
+        let index = (position * (stretches.len() - 1) + steps / 2) / steps;
+        let stretch = &stretches[index];
         let frame = match signals {
             Some(signals) => first_new_scene(
-                &best_first(&stretch, signals),
+                &best_first(stretch, signals),
                 frames.last().copied(),
                 signals,
             )?,
@@ -205,6 +207,25 @@ mod tests {
                 .all(|pair| (2..=8).contains(&(pair[1] - pair[0])))
         );
         assert!(days[0] < 5 && days[89] > 353);
+    }
+
+    #[test]
+    fn home_flash_keeps_twenty_frames_from_the_start_to_the_end_of_the_year() {
+        let request = MemoriesRequest {
+            limit_to_home_gallery_size: true,
+            ..request(every_other_day(2023, 1, 3))
+        };
+
+        let (year, memory) = flashes(&request, None).remove(0);
+
+        assert_eq!(year, 2023);
+        assert_eq!(memory.file_ids.len(), 20);
+        let days: Vec<i64> = memory.file_ids.iter().map(|id| (id - 1) / 3 * 2).collect();
+        assert!(days[0] < 5 && days[19] > 353);
+        assert!(
+            days.windows(2)
+                .all(|pair| (12..=28).contains(&(pair[1] - pair[0])))
+        );
     }
 
     #[test]

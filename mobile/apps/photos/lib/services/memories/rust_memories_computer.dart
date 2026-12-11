@@ -242,6 +242,7 @@ class RustMemoriesComputer implements MemoriesComputer {
       showsSpecials: flagService.newMemories,
       surfaceAll: surfaceAll,
       localGalleryMode: isLocalGalleryMode,
+      limitToHomeGallerySize: !surfaceAll,
       seed: _seed(),
     );
     return _Inputs(

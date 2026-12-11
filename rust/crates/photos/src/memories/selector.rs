@@ -20,6 +20,7 @@ const FACE_WEIGHT_SCORE: f64 = 1000.0;
 pub(super) struct Selector<'s> {
     signals: Option<&'s dyn PhotoSignals>,
     rng: Rng,
+    item_limit: Option<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -46,7 +47,17 @@ impl<'s> Selector<'s> {
         Self {
             signals,
             rng: Rng::new(seed),
+            item_limit: None,
         }
+    }
+
+    pub(super) fn with_item_limit(mut self, item_limit: Option<usize>) -> Self {
+        self.item_limit = item_limit;
+        self
+    }
+
+    pub(super) fn limit(&self, size: usize) -> usize {
+        self.item_limit.map_or(size, |limit| size.min(limit))
     }
 
     pub(super) fn best<'p>(
@@ -109,6 +120,7 @@ impl<'s> Selector<'s> {
         mut photos: Vec<&'p Photo>,
         size: usize,
     ) -> Vec<&'p Photo> {
+        let size = self.limit(size);
         sort_chronologically(&mut photos);
         if photos.len() <= size {
             return photos;
@@ -134,7 +146,7 @@ impl<'s> Selector<'s> {
         over_time: bool,
     ) -> Result<Vec<&'p Photo>> {
         sort_chronologically(&mut photos);
-        let mut size = preferred_size.unwrap_or(DEFAULT_SELECTION_SIZE);
+        let mut size = self.limit(preferred_size.unwrap_or(DEFAULT_SELECTION_SIZE));
         if photos.len() <= size {
             return Ok(photos);
         }
@@ -149,7 +161,7 @@ impl<'s> Selector<'s> {
             Spread::None
         } else {
             if preferred_size.is_none() && year_count * 2 > DEFAULT_SELECTION_SIZE {
-                size = year_count * 3;
+                size = self.limit(year_count * 3);
                 if photos.len() < size {
                     return Ok(photos);
                 }
