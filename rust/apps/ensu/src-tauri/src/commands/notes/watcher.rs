@@ -544,6 +544,7 @@ pub(super) fn classify_watch_event(source_root: &Path, event: &Event) -> Option<
     if event.need_rescan() {
         return Some(WatchChange {
             force_full_hash: true,
+            reattach_root: true,
             refresh_watches: true,
             ..WatchChange::default()
         });
@@ -798,6 +799,7 @@ mod tests {
 
         let change = classify_watch_event(&root, &event).unwrap();
         assert!(change.force_full_hash);
+        assert!(change.reattach_root);
         assert!(change.refresh_watches);
     }
 
