@@ -16,6 +16,14 @@ pub struct VectorRewrite {
     pub done: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VectorStorage {
+    Rewriting,
+    AwaitingCompaction,
+    CompactionFailed { failed_at: u64 },
+    Compacted,
+}
+
 struct Progress {
     table: usize,
     after_row: i64,
@@ -69,24 +77,37 @@ impl MlStore {
         self.compact_rewritten_vectors_at(SystemTime::now(), || self.db.vacuum())
     }
 
+    pub fn vector_storage(&self) -> Result<VectorStorage> {
+        let precision = precision_name(self.db.vector_precision());
+        if self.db.get_meta(REWRITTEN_KEY)?.as_deref() != Some(precision) {
+            return Ok(VectorStorage::Rewriting);
+        }
+        if self.db.get_meta(COMPACTED_KEY)?.as_deref() == Some(precision) {
+            return Ok(VectorStorage::Compacted);
+        }
+        let failed_at = self
+            .db
+            .get_meta(COMPACTION_FAILED_KEY)?
+            .and_then(|value| value.parse::<u64>().ok());
+        Ok(match failed_at {
+            Some(failed_at) => VectorStorage::CompactionFailed { failed_at },
+            None => VectorStorage::AwaitingCompaction,
+        })
+    }
+
     fn compact_rewritten_vectors_at(
         &self,
         now: SystemTime,
         vacuum: impl FnOnce() -> ml_db::Result<()>,
     ) -> Result<bool> {
-        let precision = precision_name(self.db.vector_precision());
-        if self.db.get_meta(REWRITTEN_KEY)?.as_deref() != Some(precision)
-            || self.db.get_meta(COMPACTED_KEY)?.as_deref() == Some(precision)
-        {
-            return Ok(false);
-        }
+        let failed_at = match self.vector_storage()? {
+            VectorStorage::Rewriting | VectorStorage::Compacted => return Ok(false),
+            VectorStorage::AwaitingCompaction => None,
+            VectorStorage::CompactionFailed { failed_at } => Some(failed_at),
+        };
         let now = now
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs());
-        let failed_at = self
-            .db
-            .get_meta(COMPACTION_FAILED_KEY)?
-            .and_then(|value| value.parse::<u64>().ok());
         if failed_at.is_some_and(|failed_at| now < failed_at.saturating_add(COMPACTION_RETRY_SECS))
         {
             return Ok(false);
@@ -96,7 +117,8 @@ impl MlStore {
             return Err(error.into());
         }
         self.db.delete_meta(COMPACTION_FAILED_KEY)?;
-        self.db.set_meta(COMPACTED_KEY, precision)?;
+        self.db
+            .set_meta(COMPACTED_KEY, precision_name(self.db.vector_precision()))?;
         Ok(true)
     }
 
@@ -148,7 +170,7 @@ mod tests {
 
     use tempfile::TempDir;
 
-    use super::{COMPACTION_FAILED_KEY, VectorRewrite};
+    use super::{COMPACTION_FAILED_KEY, VectorRewrite, VectorStorage};
     use crate::db::Connection;
     use crate::ml_db::vector_encoding::{decode_clip_vector, decode_vector, encode_evector};
     use crate::ml_db::{
@@ -382,8 +404,14 @@ mod tests {
         let store = store(&directory, VectorPrecision::Int8);
 
         assert!(!store.compact_rewritten_vectors().unwrap());
+        assert_eq!(store.vector_storage().unwrap(), VectorStorage::Rewriting);
         rewrite_until_done(&store, 100);
+        assert_eq!(
+            store.vector_storage().unwrap(),
+            VectorStorage::AwaitingCompaction
+        );
         assert!(store.compact_rewritten_vectors().unwrap());
+        assert_eq!(store.vector_storage().unwrap(), VectorStorage::Compacted);
         assert!(!store.compact_rewritten_vectors().unwrap());
 
         let auto_vacuum: i64 = Connection::open(&path)
@@ -411,6 +439,12 @@ mod tests {
             ))
         });
         assert!(failure.is_err());
+        assert_eq!(
+            store.vector_storage().unwrap(),
+            VectorStorage::CompactionFailed {
+                failed_at: 1_000_000
+            }
+        );
 
         let attempted = Cell::new(false);
         let waited = store
@@ -428,6 +462,7 @@ mod tests {
                 .unwrap()
         );
         assert_eq!(store.db().get_meta(COMPACTION_FAILED_KEY).unwrap(), None);
+        assert_eq!(store.vector_storage().unwrap(), VectorStorage::Compacted);
         assert!(!store.compact_rewritten_vectors().unwrap());
     }
 

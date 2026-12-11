@@ -70,9 +70,13 @@ class MLDataDB {
     }
   }
 
-  Future<rust.MlStore> _openDatabase() async {
+  Future<String> _databasePath() async {
     final documentsDirectory = await getApplicationDocumentsDirectory();
-    final String path = join(documentsDirectory.path, _databaseName);
+    return join(documentsDirectory.path, _databaseName);
+  }
+
+  Future<rust.MlStore> _openDatabase() async {
+    final path = await _databasePath();
     _logger.info("Opening rust ML DB access: DB path $path");
     try {
       return await rust.MlStore.open(path: path, precision: _precision);
@@ -83,6 +87,11 @@ class MLDataDB {
 
   Future<rust.FillState> fillState(rust.Index index) async =>
       (await store).fillState(index: index);
+
+  Future<rust.VectorStorage> vectorStorage() async =>
+      (await store).vectorStorage();
+
+  Future<int> databaseSize() async => File(await _databasePath()).length();
 
   Future<int> buildPendingVectorGraphs({required int maxVectors}) async =>
       (await store).buildPendingGraphs(maxVectors: maxVectors);

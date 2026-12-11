@@ -15,7 +15,7 @@ pub use ente_photos::ml_db::{
 use ente_photos::ml_store;
 pub use ente_photos::ml_store::{
     ClipQuery, ClipSimilarity, FaceDistance, FillOutcome, FillState, Index, MeanSuggestion,
-    MedianQuery, MedianSuggestion, PersonFaces,
+    MedianQuery, MedianSuggestion, PersonFaces, VectorStorage,
 };
 use ente_photos::similar_images;
 pub use ente_photos::similar_images::{Candidate, Extended, Group};
@@ -324,6 +324,14 @@ pub enum _FillState {
     Stale,
 }
 
+#[frb(mirror(VectorStorage))]
+pub enum _VectorStorage {
+    Rewriting,
+    AwaitingCompaction,
+    CompactionFailed { failed_at: u64 },
+    Compacted,
+}
+
 #[frb(mirror(FillOutcome))]
 pub enum _FillOutcome {
     Completed,
@@ -442,6 +450,10 @@ impl MlStore {
 
     pub fn compact_rewritten_vectors(&self) -> Result<bool, MlDbError> {
         Ok(self.inner.compact_rewritten_vectors()?)
+    }
+
+    pub fn vector_storage(&self) -> Result<VectorStorage, MlDbError> {
+        Ok(self.inner.vector_storage()?)
     }
 
     pub fn release(&self) -> Result<(), MlDbError> {

@@ -31,7 +31,7 @@ pub use face_graph::{FaceGraph, NO_NEIGHBOUR};
 pub use fill::{FillOutcome, FillReport};
 pub use index::{CLUSTER_CENTROID_DIMENSIONS, Index};
 pub use state::FillState;
-pub use vector_rewrite::VectorRewrite;
+pub use vector_rewrite::{VectorRewrite, VectorStorage};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
