@@ -15,6 +15,7 @@ func TestTakeDueOnboardingEmails(t *testing.T) {
 	queue := EmailQueueRepository{DB: db}
 	const now int64 = 1000
 	admin := int64(1)
+	const suspendedUserID int64 = 10
 	for _, tc := range []struct {
 		id             int64
 		email, product string
@@ -30,11 +31,14 @@ func TestTakeDueOnboardingEmails(t *testing.T) {
 		{7, "family_nudge", "paid", &admin, now, now + 1},
 		{8, "customer_hello", "paid", nil, now, now},
 		{9, "family_nudge", "free", nil, now, now + 1},
+		{suspendedUserID, "check_in_auth", "free", nil, now, now + 1},
 	} {
 		testutil.InsertUser(t, db, testutil.UserFixture{UserID: tc.id, Email: fmt.Sprintf("user%d@example.test", tc.id), CreationTime: 1, FamilyAdminID: tc.family})
 		testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: tc.id, ProductID: tc.product, Storage: 1, ExpiryTime: tc.expiry})
 		require.NoError(t, queue.Add(tc.id, tc.email, tc.due))
 	}
+	_, err := (&UserAuthRepository{DB: db}).SetUserSuspended(t.Context(), suspendedUserID, true)
+	require.NoError(t, err)
 	require.NoError(t, queue.Add(1, "check_in_photos", now+1))
 	require.NoError(t, queue.Add(1, "unknown", now))
 	got, err := queue.TakeDue(now)

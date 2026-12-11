@@ -28,7 +28,7 @@ func (r *EmailQueueRepository) TakeDue(now int64) (map[string][]int64, error) {
 		FROM due
 		JOIN users u USING (user_id)
 		JOIN subscriptions s USING (user_id)
-		WHERE u.encrypted_email IS NOT NULL
+		WHERE u.encrypted_email IS NOT NULL AND NOT u.is_suspended
 			AND (due.email = 'customer_hello' OR u.family_admin_id IS NULL)
 			AND CASE WHEN due.email IN ('customer_hello', 'family_nudge')
 				THEN s.product_id <> $2 AND s.expiry_time > $1
