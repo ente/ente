@@ -33,18 +33,43 @@ pub fn read_photo_metadata(path: impl AsRef<Path>) -> Result<PhotoMetadata, Erro
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CaptureTime {
+    WallClock(i64),
+    Instant(i64),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl CaptureTime {
+    pub(crate) fn of(creation_time: i64, local_date_time: Option<&str>) -> Self {
+        local_date_time
+            .and_then(wall_clock_micros)
+            .map_or(Self::Instant(creation_time), Self::WallClock)
+    }
+
+    pub(crate) fn local_micros(self, utc_offset_seconds: i32) -> Option<i64> {
+        match self {
+            Self::WallClock(wall_clock) => Some(wall_clock),
+            Self::Instant(instant) => {
+                instant.checked_add(i64::from(utc_offset_seconds) * 1_000_000)
+            }
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn photo_local_time(
     creation_time: i64,
     local_date_time: Option<&str>,
     utc_offset_seconds: i32,
 ) -> i64 {
-    local_date_time
-        .and_then(wall_clock_micros)
-        .unwrap_or(creation_time + i64::from(utc_offset_seconds) * 1_000_000)
+    CaptureTime::of(creation_time, local_date_time)
+        .local_micros(utc_offset_seconds)
+        .unwrap_or(creation_time)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn wall_clock_micros(date_time: &str) -> Option<i64> {
+fn wall_clock_micros(date_time: &str) -> Option<i64> {
     use ente_exif::DateTime;
 
     DateTime {

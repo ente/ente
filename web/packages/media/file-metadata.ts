@@ -129,12 +129,68 @@ export const fileFileName = (file: EnteFile) =>
 export const fileCreationTime = (file: EnteFile) =>
     file.pubMagicMetadata?.data.editedTime ?? file.metadata.creationTime;
 
-export const fileCreationPhotoDate = (file: EnteFile) =>
-    createPhotoDate(
-        file.pubMagicMetadata?.data.dateTime ??
-            file.pubMagicMetadata?.data.editedTime ??
-            file.metadata.creationTime,
+export const fileCreationPhotoDate = (file: EnteFile) => {
+    const wallClock = photoWallClock(file.pubMagicMetadata?.data.dateTime);
+    if (!wallClock) return new Date(fileCreationTime(file) / 1000);
+    const { year, month, day, hour, minute, second, microsecond } = wallClock;
+    const millisecond = Math.floor(microsecond / 1000);
+    return new Date(
+        `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}T${pad(hour, 2)}:${pad(minute, 2)}:${pad(second, 2)}.${pad(millisecond, 3)}`,
     );
+};
+
+const pad = (value: number, length: number) =>
+    String(value).padStart(length, "0");
+
+const wallClockPattern =
+    /^\p{White_Space}*(\d{4})([:-])(\d{2})\2(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:[.:](\d+))?(?:[Zz]|[+-](\d{2}):?(\d{2}))?\p{White_Space}*$/u;
+
+export const photoWallClock = (dateTime: string | undefined) => {
+    const match = wallClockPattern.exec(dateTime ?? "");
+    if (!match) return undefined;
+    const [
+        ,
+        year,
+        ,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        fraction = "",
+        offsetHours = "0",
+        offsetMinutes = "0",
+    ] = match;
+    const wallClock = {
+        year: Number(year),
+        month: Number(month),
+        day: Number(day),
+        hour: Number(hour),
+        minute: Number(minute),
+        second: Number(second),
+        microsecond: Number(fraction.slice(0, 6).padEnd(6, "0")),
+    };
+    const valid =
+        wallClock.year >= 1 &&
+        wallClock.month >= 1 &&
+        wallClock.month <= 12 &&
+        wallClock.day >= 1 &&
+        wallClock.day <= daysInMonth(wallClock.year, wallClock.month) &&
+        wallClock.hour < 24 &&
+        wallClock.minute < 60 &&
+        wallClock.second < 60 &&
+        Number(offsetHours) < 24 &&
+        Number(offsetMinutes) < 60;
+    return valid ? wallClock : undefined;
+};
+
+const daysInMonth = (year: number, month: number) => {
+    if (month == 2) {
+        const leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        return leap ? 29 : 28;
+    }
+    return month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31;
+};
 
 // The result is a comparable photo-local value in milliseconds, not an
 // absolute UTC timestamp.
@@ -241,15 +297,3 @@ export const parseMetadataDate = (
 };
 
 const dropLast = (s: string) => (s ? s.substring(0, s.length - 1) : s);
-
-const createPhotoDate = (dateLike: ParsedMetadataDate | string | number) => {
-    switch (typeof dateLike) {
-        case "object":
-            return new Date(dateLike.dateTime);
-        case "string":
-            return new Date(dateLike);
-        case "number":
-            // Epoch microseconds to milliseconds.
-            return new Date(dateLike / 1000);
-    }
-};

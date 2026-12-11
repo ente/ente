@@ -1,17 +1,7 @@
 import "package:ente_strings/ente_strings.dart";
 import "package:intl/intl.dart";
-import "package:photos/models/file/file.dart";
 import "package:photos/models/memories/memory.dart";
 import "package:photos/models/memories/smart_memory.dart";
-
-DateTime wallClockOf(EnteFile file) {
-  final captured = file.pubMagicMetadata?.dateTime;
-  final wallClock = captured != null && captured.length >= 19
-      ? DateTime.tryParse(captured.substring(0, 19))
-      : null;
-  return wallClock ??
-      DateTime.fromMicrosecondsSinceEpoch(file.creationTime ?? 0);
-}
 
 int calendarDaysBetween(DateTime from, DateTime to) {
   return DateTime.utc(

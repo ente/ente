@@ -1,9 +1,9 @@
 use ente_location::Coordinate;
 
-use super::calendar::{LocalDate, MICROS_PER_SECOND};
+use super::calendar::LocalDate;
 use super::input::MemoryFile;
 use super::request::is_screenshot_name;
-use crate::metadata::wall_clock_micros;
+use crate::metadata::CaptureTime;
 
 #[derive(Debug)]
 pub(super) struct Photo {
@@ -34,14 +34,15 @@ pub(super) fn sort_chronologically(photos: &mut [&Photo]) {
 
 impl Photo {
     fn new(file: &MemoryFile) -> Self {
-        let capture_clock = file.local_date_time.as_deref().and_then(wall_clock_micros);
-        let local_time = capture_clock
-            .unwrap_or(file.creation_time + i64::from(file.utc_offset_seconds) * MICROS_PER_SECOND);
+        let capture_time = CaptureTime::of(file.creation_time, file.local_date_time.as_deref());
+        let local_time = capture_time
+            .local_micros(file.utc_offset_seconds)
+            .unwrap_or(file.creation_time);
         Self {
             id: file.id,
             creation_time: file.creation_time,
             local_time,
-            has_capture_clock: capture_clock.is_some(),
+            has_capture_clock: matches!(capture_time, CaptureTime::WallClock(_)),
             date: LocalDate::of_local_time(local_time),
             collection_id: file.collection_id,
             location: file

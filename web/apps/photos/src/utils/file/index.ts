@@ -52,10 +52,8 @@ export function getSelectedFiles(
 export const fileTimelineDateString = (file: EnteFile) => {
     const date = fileCreationPhotoDate(file);
     if (!Number.isFinite(date.getTime())) {
-        const value =
-            file.pubMagicMetadata?.data.dateTime ?? fileCreationTime(file);
         log.error(
-            `Invalid file creation date for file ${file.id}: ${JSON.stringify(String(value))}`,
+            `Invalid file creation date for file ${file.id}: ${JSON.stringify(String(fileCreationTime(file)))}`,
         );
     }
     return isSameDay(date, new Date())

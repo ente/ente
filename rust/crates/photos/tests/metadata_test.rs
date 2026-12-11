@@ -1,9 +1,45 @@
 use std::io::Write;
 
 use ente_exif::{DateTimeSource, Dimensions, Location, namespace};
-use ente_photos::metadata::{PhotoMetadata, read_photo_metadata};
+use ente_photos::metadata::{PhotoMetadata, photo_local_time, read_photo_metadata};
+use serde::Deserialize;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CaptureTimeCase {
+    name: String,
+    date_time: Option<String>,
+    creation_time: i64,
+    utc_offset_seconds: i32,
+    local_time: i64,
+}
+
+#[test]
+fn photo_local_time_matches_the_cases_shared_with_web() -> TestResult {
+    let cases: Vec<CaptureTimeCase> =
+        serde_json::from_str(include_str!("capture_time_cases.json"))?;
+    for case in cases {
+        assert_eq!(
+            photo_local_time(
+                case.creation_time,
+                case.date_time.as_deref(),
+                case.utc_offset_seconds
+            ),
+            case.local_time,
+            "{}",
+            case.name
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn photo_local_time_keeps_the_instant_when_the_offset_does_not_fit() {
+    assert_eq!(photo_local_time(i64::MAX, None, 1), i64::MAX);
+    assert_eq!(photo_local_time(i64::MIN, Some("not a date"), -1), i64::MIN);
+}
 
 #[test]
 fn reads_display_dimensions_capture_time_and_xmp_location() -> TestResult {

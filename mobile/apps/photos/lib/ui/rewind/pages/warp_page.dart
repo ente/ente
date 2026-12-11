@@ -59,14 +59,6 @@ class WarpPage extends RewindPage {
     ], bytes);
   }, (closeUps) => closeUps.dispose());
 
-  static final _wallClock = RegExp(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}");
-
-  static DateTime taken(EnteFile file) =>
-      DateTime.tryParse(
-        _wallClock.stringMatch(file.pubMagicMetadata?.dateTime ?? "") ?? "",
-      ) ??
-      _instant(file);
-
   static DateTime _instant(EnteFile file) =>
       DateTime.fromMicrosecondsSinceEpoch(file.creationTime ?? 0);
 
@@ -379,7 +371,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
       max(0, _course.rings - 1),
       max(0, ((_travelled - _Course.lead) / _Course.depth).floor()),
     );
-    return WarpPage.taken(walls.files[ring * _Course.sides]);
+    return walls.files[ring * _Course.sides].metadataDateTime;
   }
 
   void _takeOver() {
@@ -677,7 +669,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
                                       key: _landingPhoto,
                                     ),
                                     caption: _dated(
-                                      WarpPage.taken(widget.first),
+                                      widget.first.metadataDateTime,
                                     ),
                                   ),
                                 ),
@@ -716,7 +708,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
                                         key: _pickedPhoto,
                                       ),
                                       caption: _dated(
-                                        WarpPage.taken(walls.files[picked]),
+                                        walls.files[picked].metadataDateTime,
                                       ),
                                     ),
                                   ),
@@ -889,7 +881,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
   }
 
   Widget _caption(EnteFile file) {
-    final day = WarpPage.taken(file);
+    final day = file.metadataDateTime;
     return _Caption(
       key: ValueKey(file),
       eyebrow: _copy.tunnelMomentEyebrow(day),

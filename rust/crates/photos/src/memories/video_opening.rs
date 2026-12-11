@@ -1,4 +1,4 @@
-use crate::metadata::wall_clock_micros;
+use crate::metadata::CaptureTime;
 
 const HOLD_MS: u32 = 2_000;
 const FADE_MS: u32 = 600;
@@ -21,10 +21,11 @@ pub fn plan_memory_video_opening(
         return None;
     }
 
-    let local_time = date_time.and_then(wall_clock_micros).or_else(|| {
-        let creation_time = creation_time.filter(|&timestamp| timestamp != 0)?;
-        creation_time.checked_add(i64::from(utc_offset_seconds?) * 1_000_000)
-    });
+    let capture_time = CaptureTime::of(creation_time.unwrap_or_default(), date_time);
+    let local_time = match (capture_time, utc_offset_seconds) {
+        (CaptureTime::Instant(0), _) | (CaptureTime::Instant(_), None) => None,
+        (capture_time, offset) => capture_time.local_micros(offset.unwrap_or_default()),
+    };
     Some(MemoryVideoOpeningPlan {
         hold_ms: HOLD_MS,
         fade_ms: FADE_MS,

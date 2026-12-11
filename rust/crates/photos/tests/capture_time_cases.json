@@ -1,0 +1,289 @@
+[
+    {
+        "name": "uses dateTime as the wall clock",
+        "dateTime": "2024-01-05T19:46:12",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972000000
+    },
+    {
+        "name": "reads the editor's milliseconds",
+        "dateTime": "2024-01-05T19:46:12.250",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972250000
+    },
+    {
+        "name": "reads microseconds",
+        "dateTime": "2024-01-05T19:46:12.123456",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972123456
+    },
+    {
+        "name": "truncates nanoseconds to microseconds",
+        "dateTime": "2024-01-05T19:46:12.123456789",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972123456
+    },
+    {
+        "name": "ignores fraction digits past nanoseconds",
+        "dateTime": "2024-01-05T19:46:12.1234567891",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972123456
+    },
+    {
+        "name": "reads a colon before the fraction",
+        "dateTime": "2024-01-05T19:46:12:250",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972250000
+    },
+    {
+        "name": "ignores a UTC offset suffix",
+        "dateTime": "2024-01-05T19:46:12+05:30",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972000000
+    },
+    {
+        "name": "ignores a compact UTC offset suffix",
+        "dateTime": "2024-01-05T19:46:12-0800",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972000000
+    },
+    {
+        "name": "ignores an offset after a fraction",
+        "dateTime": "2024-01-05T19:46:12.250+05:30",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972250000
+    },
+    {
+        "name": "ignores a Z suffix",
+        "dateTime": "2024-01-05T19:46:12Z",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972000000
+    },
+    {
+        "name": "ignores a lowercase z suffix",
+        "dateTime": "2024-01-05T19:46:12z",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972000000
+    },
+    {
+        "name": "reads a lowercase t separator",
+        "dateTime": "2024-01-05t19:46:12",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972000000
+    },
+    {
+        "name": "reads EXIF colons and a space separator",
+        "dateTime": "2024:01:05 19:46:12",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972000000
+    },
+    {
+        "name": "trims surrounding whitespace",
+        "dateTime": " 2024-01-05T19:46:12 ",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972000000
+    },
+    {
+        "name": "trims next-line characters like Rust",
+        "dateTime": "\u00852024-01-05T19:46:12\u0085",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1704483972000000
+    },
+    {
+        "name": "accepts a leap day",
+        "dateTime": "2024-02-29T10:00:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1709200800000000
+    },
+    {
+        "name": "accepts a leap day in a 400th year",
+        "dateTime": "2000-02-29T10:00:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 951818400000000
+    },
+    {
+        "name": "reads dates before 1970",
+        "dateTime": "1969-07-20T20:17:40",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": -14182940000000
+    },
+    {
+        "name": "reads years before 100",
+        "dateTime": "0099-01-05T19:46:12",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": -59042578428000000
+    },
+    {
+        "name": "falls back without dateTime",
+        "dateTime": null,
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back with a negative offset",
+        "dateTime": null,
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": -18000,
+        "localTime": 1686781200000000
+    },
+    {
+        "name": "falls back on an empty dateTime",
+        "dateTime": "",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on text",
+        "dateTime": "not a date",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on a date without a time",
+        "dateTime": "2024-01-05",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on minutes without seconds",
+        "dateTime": "2024-01-05T19:46",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on mixed date separators",
+        "dateTime": "2024-01:05T19:46:12",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on a byte order mark like Rust",
+        "dateTime": "\ufeff2024-01-05T19:46:12\ufeff",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on a missing day",
+        "dateTime": "2023-02-29T10:00:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on a century without a leap day",
+        "dateTime": "1900-02-29T10:00:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on day 31 of a 30-day month",
+        "dateTime": "2024-04-31T10:00:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on month 0",
+        "dateTime": "2024-00-05T10:00:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on day 0",
+        "dateTime": "2024-01-00T10:00:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on month 13",
+        "dateTime": "2024-13-05T10:00:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on year 0",
+        "dateTime": "0000-01-05T10:00:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on hour 24",
+        "dateTime": "2024-01-05T24:00:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on minute 60",
+        "dateTime": "2024-01-05T19:60:12",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on second 60",
+        "dateTime": "2024-01-05T19:46:60",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on an empty fraction",
+        "dateTime": "2024-01-05T19:46:12.",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on an out of range offset hour",
+        "dateTime": "2024-01-05T19:46:12+24:00",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on an out of range offset minute",
+        "dateTime": "2024-01-05T19:46:12+05:60",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    },
+    {
+        "name": "falls back on trailing text",
+        "dateTime": "2024-01-05T19:46:12 GMT",
+        "creationTime": 1686799200000000,
+        "utcOffsetSeconds": 3600,
+        "localTime": 1686802800000000
+    }
+]
