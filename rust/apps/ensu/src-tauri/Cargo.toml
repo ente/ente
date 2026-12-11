@@ -13,7 +13,7 @@ ente-ensu = { workspace = true, features = ["transcription"] }
 ente-ensu-crypto.workspace = true
 keyring = { workspace = true, features = ["apple-native", "windows-native", "linux-native-sync-persistent", "crypto-rust"] }
 log.workspace = true
-notify = "8.2.0"
+notify = "9.0.0"
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.12.1", features = [] }
@@ -29,7 +29,7 @@ libc.workspace = true
 rustix = { version = "1.1.5", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_SystemInformation"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_SystemInformation"] }
 
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "2.4.5"
