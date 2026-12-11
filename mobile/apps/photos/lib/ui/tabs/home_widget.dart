@@ -949,10 +949,12 @@ class _HomeWidgetState extends State<HomeWidget> {
           },
           body: Stack(
             children: [
-              Builder(
-                builder: (context) {
-                  return _getBody(context);
-                },
+              _TickerModeWhileRouteIsCurrent(
+                child: Builder(
+                  builder: (context) {
+                    return _getBody(context);
+                  },
+                ),
               ),
               if (isChristmasPeriod())
                 ValueListenableBuilder<double>(
@@ -1122,8 +1124,8 @@ class _HomeWidgetState extends State<HomeWidget> {
                           ? const NeverScrollableScrollPhysics()
                           : const NoLeftBounceScrollPhysics(),
                       children: [
-                        _buildTabHeroMode(0, selectedTabIndex, child!),
-                        _buildTabHeroMode(
+                        _buildTab(0, selectedTabIndex, child!),
+                        _buildTab(
                           1,
                           selectedTabIndex,
                           AlbumsTab(
@@ -1136,8 +1138,8 @@ class _HomeWidgetState extends State<HomeWidget> {
                           ),
                         ),
                         if (!localGalleryMode)
-                          _buildTabHeroMode(2, selectedTabIndex, _feedTab),
-                        _buildTabHeroMode(
+                          _buildTab(2, selectedTabIndex, _feedTab),
+                        _buildTab(
                           3,
                           selectedTabIndex,
                           SearchTab(
@@ -1227,9 +1229,13 @@ class _HomeWidgetState extends State<HomeWidget> {
     );
   }
 
-  Widget _buildTabHeroMode(int tabIndex, int selectedTabIndex, Widget child) {
+  Widget _buildTab(int tabIndex, int selectedTabIndex, Widget child) {
+    final isSelected = tabIndex == selectedTabIndex;
     return ClipRect(
-      child: HeroMode(enabled: tabIndex == selectedTabIndex, child: child),
+      child: HeroMode(
+        enabled: isSelected,
+        child: TickerMode(enabled: isSelected, child: child),
+      ),
     );
   }
 
@@ -1475,5 +1481,19 @@ class _HomeWidgetState extends State<HomeWidget> {
         setState(() {});
       }
     });
+  }
+}
+
+class _TickerModeWhileRouteIsCurrent extends StatelessWidget {
+  const _TickerModeWhileRouteIsCurrent({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TickerMode(
+      enabled: ModalRoute.isCurrentOf(context) ?? true,
+      child: child,
+    );
   }
 }

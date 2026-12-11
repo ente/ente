@@ -37,7 +37,7 @@ class _HortsState extends State<Horts> with SingleTickerProviderStateMixin {
         TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 1),
       ]),
     );
-    _controller.repeat();
+    _controller.forward();
   }
 
   @override
