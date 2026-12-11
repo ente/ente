@@ -79,6 +79,7 @@ func TestSendOnboardingMails(t *testing.T) {
 	require.Len(t, transport.messages, 1)
 
 	job.SendOnboardingMails(due)
+	require.NoError(t, job.EmailQueue.Add(id, "check_in_auth", due))
 	job.SendOnboardingMails(due)
 	require.Len(t, transport.messages, 2)
 	require.Equal(t, "free@example.test", transport.messages[1].To)

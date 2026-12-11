@@ -41,6 +41,8 @@ func TestTakeDueOnboardingEmails(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, queue.Add(1, "check_in_photos", now+1))
 	require.NoError(t, queue.Add(1, "unknown", now))
+	testutil.InsertNotificationHistory(t, db, testutil.NotificationHistoryFixture{UserID: 6, TemplateID: "customer_hello", SentTime: now - 1})
+	require.NoError(t, queue.Add(6, "customer_hello", now))
 	got, err := queue.TakeDue(now)
 	require.NoError(t, err)
 	require.Equal(t, map[string][]int64{"check_in_photos": {1}, "customer_hello": {5}, "family_nudge": {6}}, got)
