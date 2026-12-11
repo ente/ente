@@ -400,15 +400,22 @@ impl Cache {
     }
 
     fn convert_vectors(&self) -> Result<()> {
-        while !self
-            .checked(self.store.rewrite_vectors(VECTOR_REWRITE_BATCH))?
-            .done
-        {}
-        if let Err(error) = self.checked(self.store.compact_rewritten_vectors()) {
-            eprintln!(
-                "cannot compact the local machine learning data ({error:#}); it will be tried again later"
-            );
+        let Err(error) = self.rewrite_and_compact_vectors() else {
+            return Ok(());
+        };
+        let error = anyhow::Error::from(error);
+        if is_damaged(&error, self.clip_index()) {
+            return Err(self.damaged(error));
         }
+        eprintln!(
+            "cannot update the stored machine learning vectors ({error:#}); it will be tried again later"
+        );
+        Ok(())
+    }
+
+    fn rewrite_and_compact_vectors(&self) -> ml_store::Result<()> {
+        while !self.store.rewrite_vectors(VECTOR_REWRITE_BATCH)?.done {}
+        self.store.compact_rewritten_vectors()?;
         Ok(())
     }
 
