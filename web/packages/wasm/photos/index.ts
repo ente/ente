@@ -63,7 +63,8 @@ export const createLocationIndex = async (
 export const createCountryIndex = async (
     countries: Uint8Array,
     disputes: Uint8Array,
-): Promise<CountryIndex> => new (await wasm()).CountryIndex(countries, disputes);
+): Promise<CountryIndex> =>
+    new (await wasm()).CountryIndex(countries, disputes);
 
 export const openSession = async (input: OpenSessionInput): Promise<Session> =>
     (await wasm()).openSession(input);
