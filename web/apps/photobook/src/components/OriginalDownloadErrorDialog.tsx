@@ -8,7 +8,7 @@ export default function OriginalDownloadErrorDialog() {
         "photos",
         "waitForEnteOriginals",
     );
-    const { importActive } = usePhotoImport();
+    const { importActive, skippedPhotoCount } = usePhotoImport();
     const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
     const failed = photos.filter(
         (photo) =>
@@ -16,7 +16,10 @@ export default function OriginalDownloadErrorDialog() {
     );
     const ids = failed.map((photo) => photo.id);
     const close = () =>
-        setDismissed((previous) => new Set([...previous, ...ids]));
+        setDismissed(
+            (previous) =>
+                new Set([...previous, ...photos.map((photo) => photo.id)]),
+        );
     const retry = async () => {
         close();
         if (!(await waitForEnteOriginals(ids))) {
@@ -28,10 +31,10 @@ export default function OriginalDownloadErrorDialog() {
     };
     return (
         <PhotoChoiceDialog
-            open={!importActive && failed.length > 0}
+            open={!importActive && skippedPhotoCount === 0 && failed.length > 0}
             icon="warning"
-            title="Some photos couldn't download"
-            description="We couldn't download some full-resolution photos from this album. You can keep editing, but these photos are needed to download or print your book."
+            title="Some photos couldn't be loaded"
+            description="You can keep editing with previews. Photos used in your book must load at full resolution before you can download or print it."
             primary={{
                 label: "Try again",
                 onClick: () => {

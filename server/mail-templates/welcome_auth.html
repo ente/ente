@@ -1,0 +1,22 @@
+{{define "content"}}
+<p>Hi,</p>
+{{if .UseWebCopy}}
+<p>Welcome to Ente Auth. There’s one more step: <a href="https://ente.com/auth/" target="_blank" rel="noopener">get the app</a> and add your codes there. They’ll show up on the website too, encrypted so only you can see them.</p>
+<p>In the app, you can:</p>
+<ul>
+  <li>Scan a QR code, or <a href="https://ente.com/help/auth/migration/" target="_blank" rel="noopener">import</a> from Google Authenticator and other apps</li>
+  <li>Pin the ones you use most</li>
+  <li>Keep your codes in sync on your phone and computer</li>
+</ul>
+{{else}}
+<p>Welcome to Ente Auth. Your codes are encrypted and backed up, so they’ll be there when you get a new phone.</p>
+<p>Here’s what you can do:</p>
+<ul>
+  <li><a href="https://ente.com/help/auth/migration/" target="_blank" rel="noopener">Import your codes</a> from Google Authenticator and other apps</li>
+  <li>Pin the ones you use most</li>
+  <li>See them on your computer at <a href="https://auth.ente.com/" target="_blank" rel="noopener">auth.ente.com</a></li>
+</ul>
+{{end}}
+<p>Auth is free, thanks to the people who pay for <a href="https://ente.com/" target="_blank" rel="noopener">Ente Photos</a>. Your account works there too, and your first 10 GB is free.</p>
+<p>Glad you’re here,<br />The Ente team</p>
+{{end}}

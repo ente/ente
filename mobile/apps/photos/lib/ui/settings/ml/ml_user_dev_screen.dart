@@ -134,40 +134,6 @@ class _MLUserDeveloperOptionsState extends State<MLUserDeveloperOptions> {
             ? const SizedBox(height: 24)
             : const SizedBox.shrink(),
         widget.mlIsEnabled
-            ? MenuComponent(
-                title: "Run ML on interactions",
-                trailing: ToggleSwitchComponent.async(
-                  value: () => localSettings.runMLDuringInteractionOverride,
-                  onChanged: () async {
-                    try {
-                      final enabled =
-                          !localSettings.runMLDuringInteractionOverride;
-                      await computeController.setMLInteractionOverride(
-                        turnOn: enabled,
-                      );
-                      _logger.info(
-                        'run ML during interaction is turned ${enabled ? 'on' : 'off'}',
-                      );
-                      if (mounted) {
-                        setState(() {});
-                      }
-                    } catch (e, s) {
-                      _logger.warning(
-                        'run ML during interaction toggle failed ',
-                        e,
-                        s,
-                      );
-                      if (!context.mounted) return;
-                      await showGenericErrorDialog(context: context, error: e);
-                    }
-                  },
-                ),
-              )
-            : const SizedBox.shrink(),
-        widget.mlIsEnabled
-            ? const SizedBox(height: 24)
-            : const SizedBox.shrink(),
-        widget.mlIsEnabled
             ? _buildThresholdsCard(context)
             : const SizedBox.shrink(),
         const SizedBox(height: 12),

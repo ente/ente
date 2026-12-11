@@ -485,19 +485,19 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                             position: "absolute",
                             top: 0,
                             bottom: 0,
-                            width: 6,
+                            width: 2,
                             zIndex: 1,
                             pointerEvents: "none",
                         },
                         '&[data-spine-edge="left"]::after': {
                             left: 0,
                             background:
-                                "linear-gradient(to right, rgba(0, 0, 0, 0.09), transparent)",
+                                "linear-gradient(to right, rgba(0, 0, 0, 0.03), transparent)",
                         },
                         '&[data-spine-edge="right"]::after': {
                             right: 0,
                             background:
-                                "linear-gradient(to left, rgba(0, 0, 0, 0.09), transparent)",
+                                "linear-gradient(to left, rgba(0, 0, 0, 0.03), transparent)",
                         },
                     },
                 }}

@@ -1,0 +1,22 @@
+{{define "content"}}
+<p>Hi,</p>
+{{if .UseWebCopy}}
+<p>Welcome to Ente, a private home for your photos. They’re encrypted on your computer, so only you and the people you share with can see them.</p>
+<p>A good place to start:</p>
+<ul>
+  <li><a href="https://ente.com/help/photos/migration/" target="_blank" rel="noopener">Move your photos</a> from Google Photos, Apple Photos or a hard drive</li>
+  <li>Share a link so friends can add their photos from a trip</li>
+  <li>Get the <a href="https://ente.com/download/" target="_blank" rel="noopener">phone app</a> to back up your camera roll</li>
+</ul>
+{{else}}
+<p>Welcome to Ente, a private home for your photos. They’re encrypted on your phone, so only you and the people you share with can see them.</p>
+<p>Here’s what you can do:</p>
+<ul>
+  <li>Back up your photos automatically, in full quality</li>
+  <li>Find a photo by describing it, like “dog on the beach” (turn on <a href="https://ente.com/help/photos/features/search-and-discovery/machine-learning" target="_blank" rel="noopener">machine learning</a> in Settings)</li>
+  <li>Share an album with a link, even with people who don’t use Ente</li>
+</ul>
+{{end}}
+<p>You have 10 GB free, and you can <a href="https://ente.com/#pricing" target="_blank" rel="noopener">get more</a> whenever you need it. Your account also works in <a href="https://ente.com/auth/" target="_blank" rel="noopener">Ente Auth</a> and <a href="https://ente.com/locker/" target="_blank" rel="noopener">Ente Locker</a>.</p>
+<p>Glad you’re here,<br />The Ente team</p>
+{{end}}

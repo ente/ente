@@ -284,9 +284,7 @@ class RitualsService {
       if (collectionId == null || collectionId <= 0) continue;
       if (!ritualAlbumIds.contains(collectionId)) continue;
 
-      final date = DateTime.fromMicrosecondsSinceEpoch(
-        file.creationTime!,
-      ).toLocal();
+      final date = file.captureDateTime;
       final bucket = DateTime(date.year, date.month, date.day);
       if (bucket.isAfter(todayMidnight)) continue;
       final dayKey = bucket.millisecondsSinceEpoch;
@@ -307,7 +305,7 @@ class RitualsService {
         byDay[dayKey] = file;
         continue;
       }
-      if ((existing.creationTime ?? -1) < (file.creationTime ?? -1)) {
+      if (existing.captureWallClock < file.captureWallClock) {
         byDay[dayKey] = file;
       }
     }
@@ -590,20 +588,26 @@ class RitualsService {
     if (userId == null) return false;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final tomorrow = today.add(const Duration(days: 1));
-    final start = today.microsecondsSinceEpoch;
-    final end = tomorrow.microsecondsSinceEpoch;
+    final start = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).microsecondsSinceEpoch;
+    final end = DateTime.utc(
+      now.year,
+      now.month,
+      now.day + 1,
+    ).microsecondsSinceEpoch;
     try {
-      final lowerBound = max(start - 1, 0);
+      final lowerBound = max(today.microsecondsSinceEpoch - 1, 0);
       final files = await FilesDB.instance.getNewFilesInCollection(
         albumId,
         lowerBound,
       );
       for (final file in files) {
-        final createdTime = file.creationTime;
-        if (createdTime == null || createdTime < start || createdTime >= end) {
-          continue;
-        }
+        if (file.creationTime == null) continue;
+        final captureTime = file.captureWallClock;
+        if (captureTime < start || captureTime >= end) continue;
         final ownerMatches = file.ownerID == null
             ? true
             : file.ownerID == userId;

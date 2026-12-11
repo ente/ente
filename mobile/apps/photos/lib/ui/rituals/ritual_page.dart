@@ -1288,19 +1288,7 @@ Future<void> _openRitualAlbumAndFile(
   if (sortOrder.isFilename) {
     sortFilesByName(files, sortOrder);
   } else {
-    final asc = sortOrder.ascending;
-    files.sort((a, b) {
-      final creationCompare = (a.creationTime ?? 0).compareTo(
-        b.creationTime ?? 0,
-      );
-      if (creationCompare != 0) {
-        return asc ? creationCompare : -creationCompare;
-      }
-      final modificationCompare = (a.modificationTime ?? 0).compareTo(
-        b.modificationTime ?? 0,
-      );
-      return asc ? modificationCompare : -modificationCompare;
-    });
+    sortFilesByGalleryTime(files, ascending: sortOrder.ascending);
   }
   final selectedIndex = files.indexOf(file);
   if (selectedIndex < 0) return;

@@ -4,6 +4,8 @@ import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/events/force_reload_home_gallery_event.dart";
+import "package:photos/services/collections_service.dart";
+import "package:photos/services/search_service.dart";
 
 class LocalDateTimeBackfill {
   static const _delay = Duration(seconds: 20);
@@ -35,6 +37,8 @@ class LocalDateTimeBackfill {
       _logger.info(
         "Backfilled local datetimes in ${stopwatch.elapsedMilliseconds}ms",
       );
+      SearchService.instance.invalidateFileCaches();
+      CollectionsService.instance.invalidateNewestFileTimes();
       Bus.instance.fire(ForceReloadHomeGalleryEvent("localDateTimeOrder"));
     } catch (e, s) {
       _logger.severe("Local datetime backfill failed", e, s);

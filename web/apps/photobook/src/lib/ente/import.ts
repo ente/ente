@@ -1,3 +1,4 @@
+import { imageMimeType, isSupportedImage } from "@/lib/imageFormats";
 import { decryptBlobBytes, decryptStreamBytes } from "ente-base/crypto";
 import { isHTTP401Error } from "ente-base/http";
 import { getKVS, setKV } from "ente-base/kv";
@@ -92,6 +93,7 @@ export async function prepareEnteAlbum(
         if (!hasMore || !diff.length) break;
     }
     const files: EnteFileDescriptor[] = [];
+    let skippedPhotos = 0;
     const pending = remote.values();
     await Promise.all(
         Array.from({ length: Math.min(6, remote.size) }, async () => {
@@ -104,6 +106,14 @@ export async function prepareEnteAlbum(
                     const kind = decrypted.metadata.fileType;
                     if (kind !== FileType.image && kind !== FileType.livePhoto)
                         continue;
+                    const fileName = fileFileName(decrypted);
+                    if (
+                        kind === FileType.image &&
+                        !isSupportedImage(fileName)
+                    ) {
+                        skippedPhotos++;
+                        continue;
+                    }
                     files.push({
                         enteFileId: decrypted.id,
                         fileKey: decrypted.key,
@@ -112,7 +122,7 @@ export async function prepareEnteAlbum(
                         thumbnailDecryptionHeader:
                             decrypted.thumbnail.decryptionHeader,
                         fileDecryptionHeader: decrypted.file.decryptionHeader,
-                        fileName: fileFileName(decrypted),
+                        fileName,
                         dateTaken: Math.round(
                             fileCreationTime(decrypted) / 1000,
                         ),
@@ -127,7 +137,7 @@ export async function prepareEnteAlbum(
         }),
     );
     files.sort((a, b) => a.dateTaken - b.dateTaken);
-    return { credentials, files };
+    return { credentials, files, skippedPhotos };
 }
 
 export async function fetchAndDecryptThumbnail(
@@ -161,7 +171,7 @@ export async function fetchAndDecryptOriginal(
         { encryptedData, decryptionHeader: file.fileDecryptionHeader },
         file.fileKey,
     );
-    return new Blob([bytes], { type: guessMimeFromName(file.fileName) });
+    return new Blob([bytes], { type: imageMimeType(file.fileName) });
 }
 
 export async function extractRenderableImage(
@@ -175,28 +185,7 @@ export async function extractRenderableImage(
         originalBlob,
     );
     return {
-        blob: new Blob([imageData], { type: guessMimeFromName(imageFileName) }),
+        blob: new Blob([imageData], { type: imageMimeType(imageFileName) }),
         fileName: imageFileName,
     };
-}
-
-function guessMimeFromName(name: string): string {
-    const ext = name.toLowerCase().split(".").pop() ?? "";
-    switch (ext) {
-        case "jpg":
-        case "jpeg":
-            return "image/jpeg";
-        case "png":
-            return "image/png";
-        case "webp":
-            return "image/webp";
-        case "heic":
-            return "image/heic";
-        case "heif":
-            return "image/heif";
-        case "gif":
-            return "image/gif";
-        default:
-            return "image/jpeg";
-    }
 }

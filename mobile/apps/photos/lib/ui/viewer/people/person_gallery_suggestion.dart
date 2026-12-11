@@ -17,6 +17,7 @@ import "package:photos/ui/viewer/people/file_face_widget.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
 import "package:photos/ui/viewer/people/save_or_edit_person.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
+import "package:photos/utils/file_sort_util.dart";
 
 final _logger = Logger("PersonGallerySuggestion");
 
@@ -236,7 +237,7 @@ class _PersonGallerySuggestionState extends State<PersonGallerySuggestion>
     final List<EnteFile> sortedFiles = List<EnteFile>.from(
       currentSuggestion.filesInCluster,
     );
-    sortedFiles.sort((a, b) => b.creationTime!.compareTo(a.creationTime!));
+    sortFilesByGalleryTime(sortedFiles);
     final result = await Navigator.of(context).push<ClusterPageResult>(
       MaterialPageRoute(
         builder: (context) => ClusterPage(

@@ -1209,8 +1209,8 @@ class _MemoryTopOverlay extends StatelessWidget {
                                     Flexible(
                                       child: Text(
                                         SmartMemoriesService.getDateFormatted(
-                                          creationTime:
-                                              currentFile.creationTime!,
+                                          localDateTime:
+                                              currentFile.captureWallClock,
                                           context: context,
                                         ),
                                         maxLines: 1,

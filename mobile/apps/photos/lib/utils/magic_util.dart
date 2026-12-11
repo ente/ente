@@ -19,6 +19,7 @@ import "package:photos/models/metadata/file_magic.dart";
 import 'package:photos/service_locator.dart' show librarySharingService;
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/file_magic_service.dart';
+import 'package:photos/services/search_service.dart';
 import 'package:photos/ui/common/progress_dialog.dart';
 import 'package:photos/ui/components/buttons/button_widget.dart';
 import 'package:photos/ui/components/models/button_type.dart';
@@ -355,6 +356,7 @@ Future<bool> editTime(
       await dialog.hide();
       rethrow;
     } finally {
+      SearchService.instance.invalidateFileCaches();
       if (_shouldReloadGallery(editTimeKey)) {
         Bus.instance.fire(
           ForceReloadHomeGalleryEvent("FileMetadataChange-$editTimeKey"),

@@ -369,7 +369,7 @@ extension DeviceFiles on FilesDB {
          ''' +
         (limit != null ? ' limit $limit;' : ';');
     final results = await db.getAll(rawQuery);
-    final files = convertToFiles(results, withLocalDateTime: byLocalDateTime);
+    final files = convertToFiles(results);
     final dedupe = deduplicateByLocalID(files);
     return FileLoadResult(dedupe, files.length == limit);
   }

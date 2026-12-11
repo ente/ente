@@ -21,7 +21,6 @@ workspace:
   - apps/photos/plugins/ente_crypto
   - apps/photos/plugins/ente_panorama_viewer
   - apps/photos/plugins/ente_photos_platform
-  - apps/photos/plugins/ente_vision
   - apps/photos/plugins/ffmpeg
   - apps/photos/plugins/media_extension
   - packages/accounts
@@ -41,6 +40,7 @@ workspace:
   - packages/ente_qr
   - packages/ente_qr_scanner
   - packages/ente_screen_brightness
+  - packages/ente_vision
   - packages/events
   - packages/feature_flag
   - packages/frb
