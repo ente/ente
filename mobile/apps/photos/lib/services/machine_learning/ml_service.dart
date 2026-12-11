@@ -82,6 +82,10 @@ class MLService {
     "deleteLocal",
     "download",
   };
+  static const _collectionEventSourcesAlsoSentAsFileEvent = {
+    "syncUpdateFromRemote",
+    "restore",
+  };
 
   bool get isRunningML =>
       MlProcessLock.instance.activeOperation == MlOperation.fullRun;
@@ -158,7 +162,9 @@ class MLService {
           event.updatedFiles.isEmpty ||
           _fileEventSourcesWithoutMLWork.contains(event.source) ||
           (event is CollectionUpdatedEvent &&
-              event.source == "syncUpdateFromRemote")) {
+              _collectionEventSourcesAlsoSentAsFileEvent.contains(
+                event.source,
+              ))) {
         return;
       }
       _runOrQueueML();
