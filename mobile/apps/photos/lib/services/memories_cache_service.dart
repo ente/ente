@@ -20,7 +20,6 @@ import "package:photos/events/sync_status_update_event.dart";
 import "package:photos/locale.dart";
 import "package:photos/main.dart" show isIOSBackgroundRefresh;
 import "package:photos/models/file/file.dart";
-import "package:photos/models/memories/home_memory_items.dart";
 import "package:photos/models/memories/memories_cache.dart";
 import "package:photos/models/memories/memory.dart";
 import "package:photos/models/memories/memory_spec.dart";
@@ -798,15 +797,8 @@ class MemoriesCacheService {
     if (cache == null) {
       return null;
     }
-    return _hydrateHomeMemories(cache);
-  }
-
-  Future<List<SmartMemory>> _hydrateHomeMemories(MemoriesCache cache) async {
-    final memories = await fromCacheToMemories(cache);
-    for (final memory in memories) {
-      capCachedHomeMemoryItems(memory);
-    }
-    return memories;
+    final result = await fromCacheToMemories(cache);
+    return result;
   }
 
   Future<MemoriesCache?> _readCacheFromDisk() async {
@@ -1119,7 +1111,7 @@ class MemoriesCacheService {
           ..addAll(dedupedMemories);
         newCache.baseLocations.addAll(nowResult.baseLocations);
         w?.log("added memories to cache");
-        _cachedMemories = await _hydrateHomeMemories(newCache);
+        _cachedMemories = await fromCacheToMemories(newCache);
         await _scheduleMemoryNotifications([
           ...nowResult.memories,
           ...nextResult.memories,
