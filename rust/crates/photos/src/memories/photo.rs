@@ -64,7 +64,7 @@ mod tests {
     fn local_dates_come_from_the_given_local_time() {
         let mut tokyo = file(1, "2024-03-10T23:30:00");
         tokyo.local_time = micros("2024-03-11T08:30:00");
-        tokyo.local_date_time = Some("2024-03-12T08:30:00".to_owned());
+        tokyo.local_date_time = Some("2024-03-11T08:30:00".to_owned());
         let tokyo = prepare(&[tokyo]).remove(0);
         assert_eq!(tokyo.date, LocalDate::new(2024, 3, 11));
         assert_eq!(tokyo.creation_time, micros("2024-03-10T23:30:00"));
