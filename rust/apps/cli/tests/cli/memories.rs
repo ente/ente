@@ -103,6 +103,7 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
     let four_years_ago = taken_on(years_before(today, 4));
     let eight_years_ago = taken_on(years_before(today, 8));
     let recorded = format!("{}T09:30:00", years_before(today, 4));
+    let created_the_utc_day_before = four_years_ago - 13 * 3_600_000_000;
     page(
         &mut server,
         1,
@@ -112,7 +113,7 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
                 1,
                 "1.jpg",
                 &trips_key,
-                four_years_ago,
+                created_the_utc_day_before,
                 false,
                 &json!({"dateTime": recorded})
             ),
