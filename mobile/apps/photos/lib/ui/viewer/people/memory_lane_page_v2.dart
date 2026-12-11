@@ -14,6 +14,7 @@ import "package:logging/logging.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/memories/home_memory_items.dart";
 import "package:photos/models/memory_lane/memory_lane_models.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
 import "package:photos/models/ml/face/person.dart";
@@ -191,12 +192,16 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
         timeline.entries.map((entry) => entry.fileId).toSet(),
       );
       if (!mounted) return;
-      for (final entry in timeline.entries) {
-        final file = files[entry.fileId];
-        if (file != null) {
-          _files.add(file);
-          _entries.add(entry);
-        }
+      final availableEntries = [
+        for (final entry in timeline.entries)
+          if (files[entry.fileId] case final file?) (entry, file),
+      ];
+      final playbackEntries = widget.isFromMemoriesStrip
+          ? sampleHomeMemoryItems(availableEntries)
+          : availableEntries;
+      for (final (entry, file) in playbackEntries) {
+        _files.add(file);
+        _entries.add(entry);
       }
       const chunkSize = 5;
       _chunkinator = _Chunkinator(

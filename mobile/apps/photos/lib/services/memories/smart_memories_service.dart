@@ -6,6 +6,7 @@ import "package:logging/logging.dart";
 import "package:photos/locale.dart";
 import "package:photos/models/base_location.dart";
 import "package:photos/models/file/local_date_time.dart";
+import "package:photos/models/memories/home_memory_items.dart";
 import "package:photos/models/memories/memories_cache.dart";
 import "package:photos/models/memories/smart_memory.dart";
 import "package:photos/service_locator.dart";
@@ -141,6 +142,7 @@ class SmartMemoriesService {
     final s = await LanguageService.locals;
     _logger.info('get locale and S');
     for (final memory in memories) {
+      capHomeMemoryItems(memory);
       memory.title = memory.createTitle(s, languageCode);
     }
     return memories;
