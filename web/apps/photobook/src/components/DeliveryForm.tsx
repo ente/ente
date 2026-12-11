@@ -1,8 +1,5 @@
 import { checkDelivery, type DeliveryDestination } from "@/lib/checkout";
-import {
-    countriesRequiringPostcode,
-    deliveryCountries,
-} from "@/lib/deliveryCountries";
+import { deliveryCountries } from "@/lib/deliveryCountries";
 import type { PrintBinding } from "@/lib/printProducts";
 import {
     dialogActionSx,
@@ -63,8 +60,7 @@ export default function DeliveryForm({
     const [check, setCheck] = useState<DeliveryCheck>({ status: "idle" });
     const checking = check.status === "checking";
     const available = check.status === "available";
-    const requiresPostcode =
-        country && countriesRequiringPostcode.has(country.code);
+    const requiresPostcode = country && country.code !== "HK";
     const canCheck =
         countryText === country?.name &&
         (!requiresPostcode || postalCode.trim());
