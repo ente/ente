@@ -64,7 +64,6 @@ String? christmasIconWindow(DateTime now) {
     return null;
   }
   return switch (now.day) {
-    9 || 10 || 11 => "preview",
     24 || 25 || 26 => "holiday",
     _ => null,
   };
