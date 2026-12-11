@@ -115,28 +115,10 @@ func GetEncryptedToken(token string, publicKey string) (string, error) {
 	var recipientPublicKey [boxPublicKeyBytes]byte
 	copy(recipientPublicKey[:], publicKeyBytes)
 
-	ephemeralPublicKey, ephemeralPrivateKey, err := box.GenerateKey(rand.Reader)
+	encrypted, err := box.SealAnonymous(nil, tokenBytes, &recipientPublicKey, rand.Reader)
 	if err != nil {
-		return "", stacktrace.Propagate(err, "failed to generate ephemeral keypair")
+		return "", stacktrace.Propagate(err, "failed to seal token")
 	}
-
-	// crypto_box_seal derives the nonce from both public keys.
-	nonceInput := make([]byte, boxPublicKeyBytes*2)
-	copy(nonceInput[:boxPublicKeyBytes], ephemeralPublicKey[:])
-	copy(nonceInput[boxPublicKeyBytes:], recipientPublicKey[:])
-
-	hash, err := blake2b.New(boxNonceBytes, nil)
-	if err != nil {
-		return "", stacktrace.Propagate(err, "failed to create blake2b hasher")
-	}
-	hash.Write(nonceInput)
-	var nonce [boxNonceBytes]byte
-	copy(nonce[:], hash.Sum(nil))
-
-	// crypto_box_seal prefixes the ciphertext with the ephemeral public key.
-	out := make([]byte, boxPublicKeyBytes)
-	copy(out, ephemeralPublicKey[:])
-	encrypted := box.Seal(out, tokenBytes, &nonce, &recipientPublicKey, ephemeralPrivateKey)
 	return base64.StdEncoding.EncodeToString(encrypted), nil
 }
 

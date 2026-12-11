@@ -3,6 +3,7 @@ package crypto
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"testing"
 
@@ -57,4 +58,32 @@ func openSealedBox(sealed []byte, publicKey, privateKey *[boxPublicKeyBytes]byte
 		return nil, errors.New("failed to open sealed box")
 	}
 	return decrypted, nil
+}
+
+func TestGetEncryptedTokenRejectsLowOrderPublicKeys(t *testing.T) {
+	lowOrderHexKeys := []string{
+		"0000000000000000000000000000000000000000000000000000000000000000",
+		"0000000000000000000000000000000000000000000000000000000000000080",
+		"0100000000000000000000000000000000000000000000000000000000000000",
+		"e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+		"5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157",
+		"ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+		"edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+		"eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+	}
+
+	token := base64.URLEncoding.EncodeToString([]byte("test-token-12345"))
+	for _, rawHex := range lowOrderHexKeys {
+		rawKey, err := hex.DecodeString(rawHex)
+		require.NoError(t, err)
+		encodedKey := base64.StdEncoding.EncodeToString(rawKey)
+
+		require.Error(t, ValidateSealedBoxPublicKey(encodedKey))
+
+		var sealErr error
+		require.NotPanics(t, func() {
+			_, sealErr = GetEncryptedToken(token, encodedKey)
+		})
+		require.Error(t, sealErr)
+	}
 }
