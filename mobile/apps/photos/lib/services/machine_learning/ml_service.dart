@@ -11,6 +11,7 @@ import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/db/offline_files_db.dart";
 import "package:photos/events/app_mode_changed_event.dart";
+import "package:photos/events/collection_updated_event.dart";
 import "package:photos/events/compute_control_event.dart";
 import "package:photos/events/files_updated_event.dart";
 import "package:photos/events/local_photos_updated_event.dart";
@@ -155,7 +156,9 @@ class MLService {
           !hasGrantedMLConsent ||
           event.type != EventType.addedOrUpdated ||
           event.updatedFiles.isEmpty ||
-          _fileEventSourcesWithoutMLWork.contains(event.source)) {
+          _fileEventSourcesWithoutMLWork.contains(event.source) ||
+          (event is CollectionUpdatedEvent &&
+              event.source == "syncUpdateFromRemote")) {
         return;
       }
       _runOrQueueML();
@@ -168,10 +171,11 @@ class MLService {
         _runOrQueueML();
       }
     });
-    Connectivity().onConnectivityChanged.listen((_) async {
+    Connectivity().onConnectivityChanged.listen((connections) async {
       if (isProcessBg ||
           !flagService.continuousML ||
           !_indexingWaitingForWifi ||
+          connections.contains(ConnectivityResult.none) ||
           !await canUseHighBandwidth()) {
         return;
       }
