@@ -1,0 +1,84 @@
+package email
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/ente/museum/ente"
+	"github.com/ente/museum/internal/testutil"
+	"github.com/ente/museum/pkg/external/postmark"
+	"github.com/ente/museum/pkg/repo"
+	emailutil "github.com/ente/museum/pkg/utils/email"
+	"github.com/spf13/viper"
+	"github.com/stretchr/testify/require"
+)
+
+type onboardingTransport struct {
+	messages []postmark.Message
+}
+
+func (tr *onboardingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	var batch []postmark.Message
+	if err := json.NewDecoder(req.Body).Decode(&batch); err != nil {
+		return nil, err
+	}
+	tr.messages = append(tr.messages, batch...)
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`[{"ErrorCode":0}]`))}, nil
+}
+
+func TestSendOnboardingMails(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+	oldTransport := http.DefaultTransport
+	transport := &onboardingTransport{}
+	http.DefaultTransport = transport
+	t.Cleanup(func() { http.DefaultTransport = oldTransport })
+	oldSilent := viper.GetBool("internal.silent")
+	t.Cleanup(func() { viper.Set("internal.silent", oldSilent) })
+
+	links, err := emailutil.NewUnsubscribeLinks("https://museum.example.test", []string{strings.Repeat("a", 32)})
+	require.NoError(t, err)
+
+	history := &repo.NotificationHistoryRepository{DB: db}
+	sender := &SubscriptionSender{
+		Subscriptions:       &repo.EmailSubscriptionRepository{DB: db},
+		Users:               &repo.UserRepository{DB: db, SecretEncryptionKey: testutil.SecretEncryptionKey()},
+		NotificationHistory: history,
+		Links:               links,
+		Postmark:            postmark.Client{ServerToken: "test-token"},
+		From:                "team@example.test",
+		Streams:             map[ente.EmailType]string{ente.ProductMailsEmailType: "product-mails"},
+	}
+	job := &EmailNotificationController{
+		EmailQueue:         &repo.EmailQueueRepository{DB: db},
+		SubscriptionSender: sender,
+	}
+	viper.Set("internal.silent", false)
+	const now int64 = 20 * onboardingDay
+	id := testutil.InsertUser(t, db, testutil.UserFixture{Email: "free@example.test", CreationTime: 1})
+	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: id, ProductID: "free", Storage: 1})
+	_, err = db.Exec(`INSERT INTO email_subscriptions(user_id,email_type,subscribed) VALUES ($1,$2,true)`, id, ente.ProductMailsEmailType)
+	require.NoError(t, err)
+	job.EnqueueSignupMails(id, "io.ente.auth.web", now)
+	require.Len(t, transport.messages, 1)
+	require.Equal(t, welcomeSubject, transport.messages[0].Subject)
+
+	due := now + 4*onboardingDay
+	job.SendOnboardingMails(due - 1)
+	require.Len(t, transport.messages, 1)
+
+	job.SendOnboardingMails(due)
+	job.SendOnboardingMails(due)
+	require.Len(t, transport.messages, 2)
+	require.Equal(t, "free@example.test", transport.messages[1].To)
+	require.Equal(t, checkInSubject, transport.messages[1].Subject)
+	require.Contains(t, transport.messages[1].HTMLBody, "Ente Auth")
+	attempt, err := history.GetLastNotificationTime(id, "check_in_auth")
+	require.NoError(t, err)
+	require.Positive(t, attempt)
+}
