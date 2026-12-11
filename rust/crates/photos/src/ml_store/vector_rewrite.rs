@@ -413,12 +413,6 @@ mod tests {
         assert!(store.compact_rewritten_vectors().unwrap());
         assert_eq!(store.vector_storage().unwrap(), VectorStorage::Compacted);
         assert!(!store.compact_rewritten_vectors().unwrap());
-
-        let auto_vacuum: i64 = Connection::open(&path)
-            .unwrap()
-            .pragma_query_value("auto_vacuum", |row| Ok(row.get(0)?))
-            .unwrap();
-        assert_eq!(auto_vacuum, 2);
         assert_eq!(face_blobs(&path).len(), 6);
     }
 

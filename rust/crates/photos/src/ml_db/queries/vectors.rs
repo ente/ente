@@ -104,7 +104,7 @@ impl MlDb {
 
     pub(crate) fn vacuum(&self) -> Result<()> {
         let checkpoint_blocked = self.db.write(|connection| {
-            connection.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; VACUUM;")?;
+            connection.execute_batch("VACUUM")?;
             connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
                 Ok(row.get::<_, i64>(0)? != 0)
             })
