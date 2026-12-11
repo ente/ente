@@ -1,5 +1,8 @@
+import ExpandLessRoundedIcon from "@mui/icons-material/ExpandLessRounded";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import {
     Box,
+    IconButton,
     List,
     ListItem,
     ListItemButton,
@@ -10,16 +13,12 @@ import {
 import { ActivityIndicator } from "ente-base/components/mui/ActivityIndicator";
 import log from "ente-base/log";
 import type { EnteFile } from "ente-media/file";
+import { fileLocation } from "ente-media/file-metadata";
 import { ItemCard, PreviewItemTile } from "ente-new/photos/components/Tiles";
-import { t } from "i18next";
-import { useEffect, useRef, useState } from "react";
-import { listPlaces } from "../../../../services/places";
+import { listPlaces, type Place } from "ente-new/photos/services/places";
+import i18n, { t } from "i18next";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { NavigationEmptyState } from "../../navigation/NavigationPrimitives";
-
-export interface PlaceSelection {
-    latitude: number;
-    longitude: number;
-}
 
 export const PlacesList = ({
     files,
@@ -29,20 +28,27 @@ export const PlacesList = ({
 }: {
     files: EnteFile[];
     searchQuery: string;
-    selectedPlace?: PlaceSelection;
-    onSelectPlace: (place: PlaceSelection | undefined) => void;
+    selectedPlace?: Place;
+    onSelectPlace: (place: Place | undefined) => void;
 }) => {
     const listRef = useRef<HTMLUListElement>(null);
     const [result, setResult] = useState<{
         files: EnteFile[];
-        groups?: Awaited<ReturnType<typeof listPlaces>>;
+        countries?: Place[];
     }>();
+    const [expanded, setExpanded] = useState(
+        () => new Set(selectedPlace ? [selectedPlace.key.split("/")[0]] : []),
+    );
+    const locatedCount = useMemo(
+        () => files.filter(fileLocation).length,
+        [files],
+    );
 
     useEffect(() => {
         let cancelled = false;
-        void listPlaces(files)
-            .then((groups) => {
-                if (!cancelled) setResult({ files, groups });
+        void listPlaces(files, i18n.language)
+            .then((countries) => {
+                if (!cancelled) setResult({ files, countries });
             })
             .catch((error: unknown) => {
                 log.error("Failed to list places", error);
@@ -59,8 +65,19 @@ export const PlacesList = ({
 
     const currentResult = result?.files === files ? result : undefined;
     const query = searchQuery.trim().toLowerCase();
-    const matchingGroups = currentResult?.groups?.filter(({ city }) =>
-        `${city.name}, ${city.country}`.toLowerCase().includes(query),
+    const rows = query
+        ? currentResult?.countries
+              ?.flatMap((country) => [country, ...country.places])
+              .filter(({ name }) => name.toLowerCase().includes(query))
+              .sort((a, b) => b.files.length - a.files.length)
+        : currentResult?.countries?.flatMap((country) => [
+              country,
+              ...(expanded.has(country.key) ? country.places : []),
+          ]);
+    const count = (n: number) => (
+        <Typography variant="mini" sx={{ color: "text.muted" }}>
+            {n.toLocaleString(i18n.language)}
+        </Typography>
     );
 
     return (
@@ -90,14 +107,15 @@ export const PlacesList = ({
                     }}
                 />
                 <Typography sx={placeNameSx}>{t("your_map")}</Typography>
+                {count(locatedCount)}
             </ListItemButton>
             {!currentResult ? (
                 <Stack role="status" aria-label={t("loading")} sx={{ p: 2 }}>
                     <ActivityIndicator />
                 </Stack>
-            ) : !currentResult.groups ? (
+            ) : !rows ? (
                 <Typography role="alert">{t("generic_error_retry")}</Typography>
-            ) : matchingGroups?.length ? (
+            ) : rows.length ? (
                 <List
                     ref={listRef}
                     disablePadding
@@ -111,44 +129,80 @@ export const PlacesList = ({
                         gap: "8px",
                     }}
                 >
-                    {matchingGroups.map(({ city, coverFile }) => (
-                        <ListItem
-                            key={`${city.name}-${city.country}-${city.latitude}-${city.longitude}`}
-                            disableGutters
-                            title={`${city.name}, ${city.country}`}
-                            disablePadding
-                        >
-                            <ListItemButton
-                                selected={
-                                    selectedPlace?.latitude === city.latitude &&
-                                    selectedPlace.longitude === city.longitude
+                    {rows.map((place) => {
+                        const selected = selectedPlace?.key === place.key;
+                        const open = expanded.has(place.key);
+                        return (
+                            <ListItem
+                                key={place.key}
+                                disableGutters
+                                title={
+                                    place.country
+                                        ? `${place.name}, ${place.country}`
+                                        : place.name
                                 }
-                                aria-current={
-                                    selectedPlace?.latitude === city.latitude &&
-                                    selectedPlace.longitude === city.longitude
-                                        ? "true"
-                                        : undefined
-                                }
-                                onClick={() =>
-                                    onSelectPlace({
-                                        latitude: city.latitude,
-                                        longitude: city.longitude,
-                                    })
-                                }
-                                sx={placeRowSx}
+                                disablePadding
+                                sx={{ pl: !query && place.country ? 2 : 0 }}
                             >
-                                <Box aria-hidden sx={{ flexShrink: 0 }}>
-                                    <ItemCard
-                                        coverFile={coverFile}
-                                        TileComponent={PlaceCover}
-                                    />
-                                </Box>
-                                <Typography noWrap sx={placeNameSx}>
-                                    {city.name}
-                                </Typography>
-                            </ListItemButton>
-                        </ListItem>
-                    ))}
+                                <ListItemButton
+                                    selected={selected}
+                                    aria-current={selected ? "true" : undefined}
+                                    onClick={() => onSelectPlace(place)}
+                                    sx={placeRowSx}
+                                >
+                                    <Box aria-hidden sx={{ flexShrink: 0 }}>
+                                        <ItemCard
+                                            coverFile={place.files[0]}
+                                            TileComponent={PlaceCover}
+                                        />
+                                    </Box>
+                                    <Stack sx={{ flex: 1, minWidth: 0 }}>
+                                        <Typography
+                                            noWrap
+                                            sx={{
+                                                ...placeNameSx,
+                                                fontWeight: place.country
+                                                    ? 500
+                                                    : 600,
+                                            }}
+                                        >
+                                            {place.name}
+                                        </Typography>
+                                        {query && place.country && (
+                                            <Typography
+                                                noWrap
+                                                variant="mini"
+                                                sx={{ color: "text.muted" }}
+                                            >
+                                                {place.country}
+                                            </Typography>
+                                        )}
+                                    </Stack>
+                                    {count(place.files.length)}
+                                </ListItemButton>
+                                {!query && !!place.places.length && (
+                                    <IconButton
+                                        aria-label={place.name}
+                                        aria-expanded={open}
+                                        onClick={() =>
+                                            setExpanded((keys) => {
+                                                const next = new Set(keys);
+                                                if (!next.delete(place.key))
+                                                    next.add(place.key);
+                                                return next;
+                                            })
+                                        }
+                                    >
+                                        {open ? (
+                                            <ExpandLessRoundedIcon />
+                                        ) : (
+                                            <ExpandMoreRoundedIcon />
+                                        )}
+                                    </IconButton>
+                                )}
+                            </ListItem>
+                        );
+                    })}
                 </List>
             ) : query ? (
                 <NavigationEmptyState />

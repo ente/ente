@@ -1,6 +1,5 @@
 import type { RemotePullOpts } from "@/components/gallery";
 import { AlbumEmptyState } from "@/components/gallery/sections/albums/AlbumEmptyState";
-import type { PlaceSelection } from "@/components/gallery/sections/places/PlacesList";
 import type { SelectedState } from "@/utils/file";
 import AddIcon from "@mui/icons-material/Add";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
@@ -33,6 +32,7 @@ import {
 } from "ente-new/photos/services/collection";
 import type { CollectionSummary } from "ente-new/photos/services/collection-summary";
 import { updateFilesVisibility } from "ente-new/photos/services/file";
+import { placeBounds, type Place } from "ente-new/photos/services/places";
 import { t } from "i18next";
 import "leaflet/dist/leaflet.css";
 import React, {
@@ -72,7 +72,7 @@ interface CollectionMapProps extends Pick<
     | "collectionNameByID"
     | "emailByUserID"
 > {
-    selectedPlace?: PlaceSelection;
+    selectedPlace?: Place;
     placeSelectionRevision: number;
     collectionSummary: CollectionSummary;
     files: EnteFile[];
@@ -1341,7 +1341,7 @@ function CollectionSidebar({
 }
 
 interface MapCanvasProps {
-    selectedPlace?: PlaceSelection;
+    selectedPlace?: Place;
     placeSelectionRevision: number;
     mapComponents: MapComponents;
     mapCenter: [number, number];
@@ -1415,17 +1415,15 @@ const PlaceFocus = ({
     mapCenter,
 }: {
     useMap: MapComponents["useMap"];
-    selectedPlace?: PlaceSelection;
+    selectedPlace?: Place;
     placeSelectionRevision: number;
     mapCenter: [number, number];
 }) => {
     const map = useMap();
     // Read the latest default center without refocusing on background pulls.
-    const focusPlace = useEffectEvent((place: PlaceSelection | undefined) => {
-        map.setView(
-            place ? [place.latitude, place.longitude] : mapCenter,
-            DEFAULT_MAP_ZOOM,
-        );
+    const focusPlace = useEffectEvent((place: Place | undefined) => {
+        if (place) map.fitBounds(placeBounds(place), { maxZoom: 14 });
+        else map.setView(mapCenter, DEFAULT_MAP_ZOOM);
     });
     useEffect(() => {
         focusPlace(selectedPlace);

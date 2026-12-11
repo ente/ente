@@ -18,6 +18,7 @@ const categoriesByType = {
     person: "people",
     location: "places",
     city: "places",
+    country: "places",
     sidebarAction: "settings",
     fileType: "photos",
     fileName: "photos",

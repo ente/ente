@@ -24,6 +24,7 @@ export const searchCategoryForSuggestion = (
             return "people";
         case "location":
         case "city":
+        case "country":
             return "places";
         case "sidebarAction":
             switch (suggestion.actionID) {

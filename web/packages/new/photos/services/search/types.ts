@@ -1,4 +1,3 @@
-import type { Location } from "ente-base/types";
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { FileType } from "ente-media/file-type";
@@ -56,7 +55,7 @@ export type SearchSuggestion = { label: string } & (
     | { type: "date"; dateComponents: SearchDateComponents }
     | { type: "noLocation" }
     | { type: "location"; locationTag: LocationTag }
-    | { type: "city"; city: City }
+    | { type: "city" | "country"; fileIDs: Set<number> }
     | { type: "clip"; clipScoreForFileID: Map<number, number> }
     | { type: "person"; person: Person }
     | { type: "sidebarAction"; actionID: SidebarActionID; path: string[] }
@@ -106,5 +105,3 @@ export interface SearchDateComponents {
     // 0-23.
     hour?: number;
 }
-
-export type City = Location & { name: string };

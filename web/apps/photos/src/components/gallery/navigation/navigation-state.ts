@@ -1,8 +1,8 @@
 import type { AlbumFilter } from "@/utils/album-filters";
 import { PseudoCollectionID } from "ente-new/photos/services/collection-summary";
+import type { Place } from "ente-new/photos/services/places";
 import type { SearchSuggestion } from "ente-new/photos/services/search/types";
 import type { GalleryState } from "../reducer";
-import type { PlaceSelection } from "../sections/places/PlacesList";
 import type { GallerySectionID } from "../sections/registry";
 
 export interface GalleryDestination {
@@ -22,7 +22,7 @@ export interface GalleryNavigationState {
         suggestion?: SearchSuggestion;
         searchRevision?: number;
     };
-    selectedPlace?: PlaceSelection;
+    selectedPlace?: Place;
     placeSelectionRevision: number;
 }
 
@@ -63,11 +63,7 @@ export type NavigationAction =
     | { type: "exitSearch"; shouldExitSearchMode?: boolean }
     | { type: "showMap" }
     | { type: "closeMap" }
-    | {
-          type: "selectPlace";
-          place: PlaceSelection | undefined;
-          revise?: boolean;
-      };
+    | { type: "selectPlace"; place: Place | undefined; revise?: boolean };
 
 export const navigationReducer = (
     state: GalleryNavigationState,

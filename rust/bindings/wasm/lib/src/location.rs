@@ -29,9 +29,6 @@ pub struct LocationCoordinate {
 #[derive(Deserialize, Tsify)]
 pub struct LocationQuery {
     coordinates: Vec<LocationCoordinate>,
-    #[serde(default)]
-    #[tsify(optional)]
-    query: String,
 }
 
 #[derive(Deserialize, Tsify)]
@@ -118,11 +115,7 @@ impl LocationIndex {
         let input = LocationQuery::from_js(input)?;
         let groups = self
             .urban_centers
-            .match_coordinates_with_cities(
-                &self.cities,
-                &core_coordinates(input.coordinates),
-                &input.query,
-            )
+            .match_coordinates_with_cities(&self.cities, &core_coordinates(input.coordinates), "")
             .into_iter()
             .map(|group| LocationCityGroup {
                 city: LocationCity {
