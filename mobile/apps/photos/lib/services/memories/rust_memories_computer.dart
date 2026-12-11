@@ -263,9 +263,7 @@ class RustMemoriesComputer implements MemoriesComputer {
       name: file.displayName,
       creationTime: creationTime,
       localDateTime: file.pubMagicMetadata?.dateTime,
-      utcOffsetSeconds: DateTime.fromMicrosecondsSinceEpoch(
-        creationTime,
-      ).timeZoneOffset.inSeconds,
+      localTime: file.captureWallClock,
       collectionId: file.collectionID,
       location: file.hasLocation ? _coordinate(file.location!) : null,
       shared:

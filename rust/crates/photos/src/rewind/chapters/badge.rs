@@ -7,7 +7,7 @@ use super::{count, percent};
 use crate::rewind::clip::{Clip, SUBJECTS, Similarities, Subject};
 use crate::rewind::geo::distance_km;
 use crate::rewind::input::{RewindFileType, RewindRequest};
-use crate::rewind::library::{Library, YearFile, local_time};
+use crate::rewind::library::{Library, YearFile};
 use crate::rewind::people::People;
 use crate::rewind::report::{Badge, RewindBadge};
 
@@ -438,7 +438,7 @@ fn generic(request: &RewindRequest, library: &Library<'_>, taken: &[&YearFile<'_
     let id = if request
         .files
         .iter()
-        .map(local_time)
+        .map(|file| file.local_time)
         .min()
         .is_some_and(|first| first >= library.start())
     {
@@ -764,7 +764,7 @@ mod tests {
             .zip(first_id..)
             .map(|((date, shot), id)| {
                 let mut file = photo(id, "2026-03-02T12:00:00");
-                file.creation_time = monday + (date / 5 * 7 + date % 5) * DAY + shot * 60_000_000;
+                file.set_time(monday + (date / 5 * 7 + date % 5) * DAY + shot * 60_000_000);
                 file
             })
             .collect()
@@ -870,8 +870,7 @@ mod tests {
         let mut files: Vec<RewindFile> = (0..400)
             .map(|position| {
                 let mut file = photo(1 + position, "2026-03-07T12:00:00");
-                file.creation_time =
-                    saturday + position / 80 * 7 * DAY + position % 80 * 60_000_000;
+                file.set_time(saturday + position / 80 * 7 * DAY + position % 80 * 60_000_000);
                 file
             })
             .collect();
@@ -886,7 +885,7 @@ mod tests {
     fn a_standout_badge_beats_one_that_only_just_qualifies_and_ties_go_to_the_rarer_badge() {
         let mut files = weekday_shots(1, 100, 2);
         for (position, file) in files.iter_mut().enumerate() {
-            file.creation_time += 11 * HOUR;
+            file.shift_time(11 * HOUR);
             file.shared_album_ids = vec![position as i64 / 5];
         }
         assert_eq!(
@@ -895,7 +894,7 @@ mod tests {
         );
 
         for file in files.iter_mut().skip(30) {
-            file.creation_time -= 11 * HOUR;
+            file.shift_time(-(11 * HOUR));
         }
         assert_eq!(
             badge_of(with_history(files)),
@@ -911,7 +910,7 @@ mod tests {
         let at_dawn = |dawn_photos: usize| {
             let mut files = weekday_shots(1, 100, 1);
             for file in files.iter_mut().take(dawn_photos) {
-                file.creation_time -= 6 * HOUR;
+                file.shift_time(-(6 * HOUR));
             }
             badge_of(with_history(files))
         };
@@ -924,10 +923,10 @@ mod tests {
         let against_night_owl = |dawn_photos: usize| {
             let mut files = weekday_shots(1, 100, 1);
             for file in files.iter_mut().take(dawn_photos) {
-                file.creation_time -= 6 * HOUR;
+                file.shift_time(-(6 * HOUR));
             }
             for file in files.iter_mut().skip(dawn_photos).take(27) {
-                file.creation_time += 11 * HOUR;
+                file.shift_time(11 * HOUR);
             }
             badge_of(with_history(files))
         };
@@ -1037,7 +1036,7 @@ mod tests {
         let saturday = micros("2026-03-07T12:00:00");
         for (position, file) in weekday_shots(100, 60, 1).into_iter().enumerate() {
             let mut file = file;
-            file.creation_time = saturday + (position as i64 / 2 * 7 + position as i64 % 2) * DAY;
+            file.set_time(saturday + (position as i64 / 2 * 7 + position as i64 % 2) * DAY);
             files.push(file);
         }
         assert_eq!(
@@ -1059,8 +1058,7 @@ mod tests {
                     for shot in 0..3 {
                         let id = 1000 + trip * 10 + day * 3 + shot;
                         let mut file = located(photo(id, "2026-06-06T12:00:00"), 48.85, 2.35);
-                        file.creation_time =
-                            first_trip + (trip * 14 + day) * DAY + shot * 60_000_000;
+                        file.set_time(first_trip + (trip * 14 + day) * DAY + shot * 60_000_000);
                         files.push(file);
                     }
                 }

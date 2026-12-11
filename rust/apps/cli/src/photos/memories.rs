@@ -19,7 +19,7 @@ use crate::{
 };
 
 use super::{
-    local_offset_seconds, ml,
+    ml,
     people::{self, Record},
     photo_time, places,
     replica::Replica,
@@ -166,11 +166,9 @@ fn files(
         for row in rows {
             let entry = row?;
             match entry.file {
-                Ok(file) => files.extend(albums.memory_file(
-                    &file,
-                    &entry.album_ids,
-                    local_offset_seconds(file.created_at_micros),
-                )),
+                Ok(file) => {
+                    files.extend(albums.memory_file(&file, &entry.album_ids, photo_time(&file)))
+                }
                 Err(error) => {
                     eprintln!("file {}: {error:#}", entry.id);
                     *incomplete = true;

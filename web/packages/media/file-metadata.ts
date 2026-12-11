@@ -145,7 +145,7 @@ const pad = (value: number, length: number) =>
 const wallClockPattern =
     /^\p{White_Space}*(\d{4})([:-])(\d{2})\2(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:[.:](\d+))?(?:[Zz]|[+-](\d{2}):?(\d{2}))?\p{White_Space}*$/u;
 
-export const photoWallClock = (dateTime: string | undefined) => {
+const photoWallClock = (dateTime: string | undefined) => {
     const match = wallClockPattern.exec(dateTime ?? "");
     if (!match) return undefined;
     const [

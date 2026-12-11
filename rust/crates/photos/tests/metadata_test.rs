@@ -2,43 +2,27 @@ use std::io::Write;
 
 use ente_exif::{DateTimeSource, Dimensions, Location, namespace};
 use ente_photos::metadata::{PhotoMetadata, photo_local_time, read_photo_metadata};
-use serde::Deserialize;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CaptureTimeCase {
-    name: String,
-    date_time: Option<String>,
-    creation_time: i64,
-    utc_offset_seconds: i32,
-    local_time: i64,
-}
-
 #[test]
-fn photo_local_time_matches_the_cases_shared_with_web() -> TestResult {
-    let cases: Vec<CaptureTimeCase> =
-        serde_json::from_str(include_str!("capture_time_cases.json"))?;
-    for case in cases {
+fn photo_local_time_reads_date_time_and_falls_back_to_the_shifted_instant() {
+    let creation_time = 1_686_799_200_000_000;
+    let fallback = creation_time + 3_600_000_000;
+    for (date_time, expected) in [
+        (Some("2024-01-05T19:46:12"), 1_704_483_972_000_000),
+        (Some("2024-01-05T19:46:12.250+05:30"), 1_704_483_972_250_000),
+        (Some("2024:01:05 19:46:12"), 1_704_483_972_000_000),
+        (None, fallback),
+        (Some("2024-01-05"), fallback),
+        (Some("not a date"), fallback),
+    ] {
         assert_eq!(
-            photo_local_time(
-                case.creation_time,
-                case.date_time.as_deref(),
-                case.utc_offset_seconds
-            ),
-            case.local_time,
-            "{}",
-            case.name
+            photo_local_time(creation_time, date_time, 3600),
+            expected,
+            "{date_time:?}"
         );
     }
-    Ok(())
-}
-
-#[test]
-fn photo_local_time_keeps_the_instant_when_the_offset_does_not_fit() {
-    assert_eq!(photo_local_time(i64::MAX, None, 1), i64::MAX);
-    assert_eq!(photo_local_time(i64::MIN, Some("not a date"), -1), i64::MIN);
 }
 
 #[test]

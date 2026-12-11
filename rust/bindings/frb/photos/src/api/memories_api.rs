@@ -42,7 +42,7 @@ pub struct _MemoryFile {
     pub name: Option<String>,
     pub creation_time: i64,
     pub local_date_time: Option<String>,
-    pub utc_offset_seconds: i32,
+    pub local_time: i64,
     pub collection_id: Option<i64>,
     pub location: Option<Coordinate>,
     pub shared: bool,

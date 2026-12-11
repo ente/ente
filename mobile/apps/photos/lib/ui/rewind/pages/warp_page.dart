@@ -7,6 +7,7 @@ import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter/services.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/ui/rewind/copy/rewind_copy.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";
 import "package:photos/ui/rewind/shell/rewind_page_scope.dart";
@@ -58,9 +59,6 @@ class WarpPage extends RewindPage {
       for (final panel in _Course.of(walls).closest) walls.files[panel],
     ], bytes);
   }, (closeUps) => closeUps.dispose());
-
-  static DateTime _instant(EnteFile file) =>
-      DateTime.fromMicrosecondsSinceEpoch(file.creationTime ?? 0);
 
   @override
   String get key => pageKey;
@@ -371,7 +369,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
       max(0, _course.rings - 1),
       max(0, ((_travelled - _Course.lead) / _Course.depth).floor()),
     );
-    return walls.files[ring * _Course.sides].metadataDateTime;
+    return walls.files[ring * _Course.sides].captureDateTime;
   }
 
   void _takeOver() {
@@ -669,7 +667,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
                                       key: _landingPhoto,
                                     ),
                                     caption: _dated(
-                                      widget.first.metadataDateTime,
+                                      widget.first.captureDateTime,
                                     ),
                                   ),
                                 ),
@@ -708,7 +706,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
                                         key: _pickedPhoto,
                                       ),
                                       caption: _dated(
-                                        walls.files[picked].metadataDateTime,
+                                        walls.files[picked].captureDateTime,
                                       ),
                                     ),
                                   ),
@@ -881,7 +879,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
   }
 
   Widget _caption(EnteFile file) {
-    final day = file.metadataDateTime;
+    final day = file.captureDateTime;
     return _Caption(
       key: ValueKey(file),
       eyebrow: _copy.tunnelMomentEyebrow(day),
@@ -890,12 +888,9 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
     );
   }
 
-  String get _ago {
-    final days = DateTime.now()
-        .difference(WarpPage._instant(widget.first))
-        .inDays;
-    return _copy.tunnelAgo(days);
-  }
+  String get _ago => _copy.tunnelAgo(
+    wallClockNow().difference(widget.first.captureDateTime).inDays,
+  );
 }
 
 class _Caption extends StatelessWidget {

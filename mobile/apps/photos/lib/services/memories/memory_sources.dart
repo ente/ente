@@ -26,7 +26,7 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
   final sourceFiles = uploadRows == null
       ? await SearchService.instance.getAllFilesForSearch()
       : await applyDBFilters(
-          uploadRows.sorted(_newestFirst),
+          uploadRows.sorted(_galleryOrder),
           DBFilterOptions(dedupeUploadID: true),
         );
   final skippedCollectionIDs = {
@@ -110,14 +110,15 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
   return allFileIdsToFile;
 }
 
-int _newestFirst(EnteFile a, EnteFile b) {
-  final aTime = a.creationTime;
-  final bTime = b.creationTime;
-  if (aTime != bTime) {
-    if (aTime == null) return 1;
-    if (bTime == null) return -1;
-    return bTime.compareTo(aTime);
-  }
+int _galleryOrder(EnteFile a, EnteFile b) {
+  final byTime = (b.localDateTime ?? b.creationTime ?? 0).compareTo(
+    a.localDateTime ?? a.creationTime ?? 0,
+  );
+  if (byTime != 0) return byTime;
+  final byModification = (b.modificationTime ?? 0).compareTo(
+    a.modificationTime ?? 0,
+  );
+  if (byModification != 0) return byModification;
   return (b.generatedID ?? 0).compareTo(a.generatedID ?? 0);
 }
 

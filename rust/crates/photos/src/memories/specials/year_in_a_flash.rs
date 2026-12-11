@@ -139,7 +139,7 @@ mod tests {
 
     use crate::memories::calendar::MICROS_PER_DAY;
     use crate::memories::specials::tests::{Clip, NOW};
-    use crate::memories::tests::{file, micros, period};
+    use crate::memories::tests::{file, file_at, micros, period};
     use crate::memories::{
         MemoriesRequest, Memory, MemoryFile, MemoryKind, MlInputs, ShownSpecial, SpecialFormat,
         compute_smart_memories,
@@ -149,13 +149,10 @@ mod tests {
         let new_year = micros(&format!("{year}-01-01T00:00:00"));
         (0..183)
             .flat_map(|index| {
-                (0..photos_per_day).map(move |photo| MemoryFile {
-                    creation_time: new_year
-                        + index * 2 * MICROS_PER_DAY
-                        + (10 + photo) * 3_600_000_000,
-                    ..file(
+                (0..photos_per_day).map(move |photo| {
+                    file_at(
                         first_id + index * photos_per_day + photo,
-                        "1970-01-01T00:00:00",
+                        new_year + index * 2 * MICROS_PER_DAY + (10 + photo) * 3_600_000_000,
                     )
                 })
             })

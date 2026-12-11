@@ -142,8 +142,6 @@ class EnteFile {
     pubMagicMetadata?.dateTime,
   );
 
-  DateTime get metadataDateTime => wallClockDateTime(metadataWallClock);
-
   DateTime get captureDateTime => wallClockDateTime(captureWallClock);
 
   Future<AssetEntity?> get getAsset {

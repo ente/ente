@@ -9,7 +9,6 @@ use super::input::{
 };
 use super::{Error, Result};
 use crate::memories::LocalDate;
-use crate::metadata::photo_local_time;
 use crate::ml_store::MlStore;
 
 const MICROS_PER_SECOND: i64 = 1_000_000;
@@ -47,7 +46,7 @@ impl<'r> Library<'r> {
             request.files.iter(),
             year,
             |file| file.id,
-            |file| local_time(file),
+            |file| file.local_time,
         )
         .map(|(file, time)| YearFile::new(file, time))
         .collect();
@@ -132,7 +131,7 @@ impl<'r> Library<'r> {
             request
                 .files
                 .iter()
-                .filter(|file| local_time(file) < self.start)
+                .filter(|file| file.local_time < self.start)
                 .map(|file| (file.id, file.file_type)),
         )
     }
@@ -147,13 +146,7 @@ pub(super) fn ml_coverage_for_year(
         files.iter(),
         year_range(year)?,
         |file| file.id,
-        |file| {
-            photo_local_time(
-                file.creation_time,
-                file.local_date_time.as_deref(),
-                file.utc_offset_seconds,
-            )
-        },
+        |file| file.local_time,
     );
     coverage(store, files.map(|(file, _)| (file.id, file.file_type)))
 }
@@ -178,7 +171,7 @@ fn file_ids_before(request: &RewindRequest, time: i64) -> HashSet<i64> {
     request
         .files
         .iter()
-        .filter(|file| local_time(file) < time)
+        .filter(|file| file.local_time < time)
         .map(|file| file.id)
         .collect()
 }
@@ -237,14 +230,6 @@ impl<'r> YearFile<'r> {
             .map(|location| Coordinate::new(location.latitude, location.longitude))
             .filter(|coordinate| coordinate.is_valid())
     }
-}
-
-pub(super) fn local_time(file: &RewindFile) -> i64 {
-    photo_local_time(
-        file.creation_time,
-        file.local_date_time.as_deref(),
-        file.utc_offset_seconds,
-    )
 }
 
 fn year_range(year: i32) -> Result<Range<i64>> {

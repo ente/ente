@@ -34,16 +34,9 @@ pub struct _MemoryVideoOpeningPlan {
 #[flutter_rust_bridge::frb(sync)]
 pub fn plan_memory_video_opening(
     first_photo_duration_ms: Option<u32>,
-    date_time: Option<String>,
-    creation_time: Option<i64>,
-    utc_offset_seconds: Option<i32>,
+    local_time: i64,
 ) -> Option<MemoryVideoOpeningPlan> {
-    ente_photos::memories::plan_memory_video_opening(
-        first_photo_duration_ms,
-        date_time.as_deref(),
-        creation_time,
-        utc_offset_seconds,
-    )
+    ente_photos::memories::plan_memory_video_opening(first_photo_duration_ms, local_time)
 }
 
 #[flutter_rust_bridge::frb(sync)]

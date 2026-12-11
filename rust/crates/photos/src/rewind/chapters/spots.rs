@@ -192,7 +192,7 @@ mod tests {
         for id in 402..=420 {
             let mut file = same_day[0].clone();
             file.id = id;
-            file.creation_time += id * 60_000_000;
+            file.shift_time(id * 60_000_000);
             same_day.push(file);
         }
         files.extend(same_day);
