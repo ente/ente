@@ -606,6 +606,15 @@ export const sidebar = [
         ],
     },
     {
+        text: "Photobook",
+        collapsed: true,
+        items: [
+            { text: "Introduction", link: "/photobook/" },
+            { text: "How it works", link: "/photobook/how-it-works" },
+            { text: "FAQ", link: "/photobook/faq/" },
+        ],
+    },
+    {
         text: "CLI",
         collapsed: true,
         items: [
