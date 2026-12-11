@@ -14,16 +14,10 @@ class ChristmasAppIconService {
 
   Future<void> update() => _update ??= applyChristmasAppIcon(
     DateTime.now(),
-    internalUser: flagService.internalUser,
     settings: localSettings,
   ).whenComplete(() => _update = null);
 
-  bool get isChristmasWindow =>
-      christmasIconWindow(
-        DateTime.now(),
-        internalUser: flagService.internalUser,
-      ) !=
-      null;
+  bool get isChristmasWindow => christmasIconWindow(DateTime.now()) != null;
 
   Future<void> rememberIconBeforeChristmas(String icon) =>
       localSettings.setIconBeforeChristmas(icon);
@@ -32,11 +26,10 @@ class ChristmasAppIconService {
 @visibleForTesting
 Future<void> applyChristmasAppIcon(
   DateTime now, {
-  required bool internalUser,
   required LocalSettings settings,
 }) async {
   final christmas = AppIcon.iconChristmas.id;
-  final window = christmasIconWindow(now, internalUser: internalUser);
+  final window = christmasIconWindow(now);
   try {
     final switcher = LauncherIconSwitcher();
     await switcher.initialize(
@@ -66,12 +59,11 @@ Future<void> applyChristmasAppIcon(
 }
 
 @visibleForTesting
-String? christmasIconWindow(DateTime now, {required bool internalUser}) {
-  if (!internalUser || now.year != 2026 || now.month != 12) {
+String? christmasIconWindow(DateTime now) {
+  if (now.year != 2026 || now.month != 12) {
     return null;
   }
   return switch (now.day) {
-    9 || 10 || 11 => "preview",
     24 || 25 || 26 => "holiday",
     _ => null,
   };
