@@ -122,6 +122,18 @@ func (c *EmailNotificationController) onboardingMailsEnabled() bool {
 	return !viper.GetBool("internal.silent") && c.SubscriptionSender.Configured(ente.ProductMailsEmailType)
 }
 
+func (c *EmailNotificationController) EnqueueFirstPaymentMails(userID, now int64) {
+	if !c.onboardingMailsEnabled() {
+		return
+	}
+	if err := c.EmailQueue.Add(userID, CustomerHelloTemplateID, now+7*onboardingDay); err != nil {
+		log.WithError(err).WithField("user_id", userID).Error("Could not queue Hello email")
+	}
+	if err := c.EmailQueue.Add(userID, FamilyNudgeTemplateID, now+15*onboardingDay); err != nil {
+		log.WithError(err).WithField("user_id", userID).Error("Could not queue Family email")
+	}
+}
+
 func (c *EmailNotificationController) SendOnboardingMails(now int64) {
 	if !c.onboardingMailsEnabled() {
 		return
@@ -132,7 +144,16 @@ func (c *EmailNotificationController) SendOnboardingMails(now int64) {
 		return
 	}
 	for id, users := range recipients {
-		c.SubscriptionSender.Send(context.Background(), users, ente.ProductMailsEmailType, id, checkInSubject, id+".html", nil)
+		sender := *c.SubscriptionSender
+		subject := checkInSubject
+		switch id {
+		case CustomerHelloTemplateID:
+			sender.From = "vishnu@ente.com"
+			subject = CustomerHelloSubject
+		case FamilyNudgeTemplateID:
+			subject = FamilyNudgeSubject
+		}
+		sender.Send(context.Background(), users, ente.ProductMailsEmailType, id, subject, id+".html", nil)
 	}
 }
 

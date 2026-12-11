@@ -21,14 +21,18 @@ func (r *EmailQueueRepository) TakeDue(now int64) (map[string][]int64, error) {
 	rows, err := r.DB.Query(`
 		WITH due AS (
 			DELETE FROM email_queue
-			WHERE available_at <= $1 AND email IN ('check_in_photos', 'check_in_auth', 'check_in_locker')
+			WHERE available_at <= $1 AND email IN ('check_in_photos', 'check_in_auth', 'check_in_locker', 'customer_hello', 'family_nudge')
 			RETURNING user_id, email
 		)
 		SELECT due.user_id, due.email
 		FROM due
 		JOIN users u USING (user_id)
 		JOIN subscriptions s USING (user_id)
-		WHERE u.encrypted_email IS NOT NULL AND u.family_admin_id IS NULL AND s.product_id = $2`, now, ente.FreePlanProductID)
+		WHERE u.encrypted_email IS NOT NULL
+			AND (due.email = 'customer_hello' OR u.family_admin_id IS NULL)
+			AND CASE WHEN due.email IN ('customer_hello', 'family_nudge')
+				THEN s.product_id <> $2 AND s.expiry_time > $1
+				ELSE s.product_id = $2 END`, now, ente.FreePlanProductID)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "take onboarding emails")
 	}

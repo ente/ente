@@ -68,6 +68,12 @@ func TestSendOnboardingMails(t *testing.T) {
 	require.Len(t, transport.messages, 1)
 	require.Equal(t, welcomeSubject, transport.messages[0].Subject)
 
+	paidID := testutil.InsertUser(t, db, testutil.UserFixture{Email: "paid@example.test", CreationTime: 1})
+	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{
+		UserID: paidID, ProductID: "paid", Storage: 1, ExpiryTime: now + 30*onboardingDay, Attributes: `{"isCancelled":true}`,
+	})
+	job.EnqueueFirstPaymentMails(paidID, now)
+
 	due := now + 4*onboardingDay
 	job.SendOnboardingMails(due - 1)
 	require.Len(t, transport.messages, 1)
@@ -81,4 +87,20 @@ func TestSendOnboardingMails(t *testing.T) {
 	attempt, err := history.GetLastNotificationTime(id, "check_in_auth")
 	require.NoError(t, err)
 	require.Positive(t, attempt)
+
+	for _, tc := range []struct {
+		day int64
+		id  string
+	}{
+		{7, CustomerHelloTemplateID},
+		{15, FamilyNudgeTemplateID},
+	} {
+		at := now + tc.day*onboardingDay
+		early, err := job.EmailQueue.TakeDue(at - 1)
+		require.NoError(t, err)
+		require.Empty(t, early)
+		due, err := job.EmailQueue.TakeDue(at)
+		require.NoError(t, err)
+		require.Equal(t, map[string][]int64{tc.id: {paidID}}, due)
+	}
 }

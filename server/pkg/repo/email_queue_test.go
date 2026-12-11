@@ -19,24 +19,28 @@ func TestTakeDueOnboardingEmails(t *testing.T) {
 		id             int64
 		email, product string
 		family         *int64
-		due            int64
+		due, expiry    int64
 	}{
-		{1, "check_in_photos", "free", nil, now},
-		{2, "check_in_auth", "paid", nil, now},
-		{3, "check_in_auth", "free", &admin, now},
-		{4, "check_in_locker", "free", nil, now + 1},
-		{5, "customer_hello", "paid", nil, now},
-		{6, "family_nudge", "paid", nil, now},
+		{1, "check_in_photos", "free", nil, now, now + 1},
+		{2, "check_in_auth", "paid", nil, now, now + 1},
+		{3, "check_in_auth", "free", &admin, now, now + 1},
+		{4, "check_in_locker", "free", nil, now + 1, now + 1},
+		{5, "customer_hello", "paid", &admin, now, now + 1},
+		{6, "family_nudge", "paid", nil, now, now + 1},
+		{7, "family_nudge", "paid", &admin, now, now + 1},
+		{8, "customer_hello", "paid", nil, now, now},
+		{9, "family_nudge", "free", nil, now, now + 1},
 	} {
 		testutil.InsertUser(t, db, testutil.UserFixture{UserID: tc.id, Email: fmt.Sprintf("user%d@example.test", tc.id), CreationTime: 1, FamilyAdminID: tc.family})
-		testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: tc.id, ProductID: tc.product, Storage: 1, ExpiryTime: now + 1})
+		testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: tc.id, ProductID: tc.product, Storage: 1, ExpiryTime: tc.expiry})
 		require.NoError(t, queue.Add(tc.id, tc.email, tc.due))
 	}
 	require.NoError(t, queue.Add(1, "check_in_photos", now+1))
+	require.NoError(t, queue.Add(1, "unknown", now))
 	got, err := queue.TakeDue(now)
 	require.NoError(t, err)
-	require.Equal(t, map[string][]int64{"check_in_photos": {1}}, got)
+	require.Equal(t, map[string][]int64{"check_in_photos": {1}, "customer_hello": {5}, "family_nudge": {6}}, got)
 	var remaining string
 	require.NoError(t, db.QueryRow(`SELECT string_agg(email, ',' ORDER BY email) FROM email_queue`).Scan(&remaining))
-	require.Equal(t, "check_in_locker,customer_hello,family_nudge", remaining)
+	require.Equal(t, "check_in_locker,unknown", remaining)
 }
