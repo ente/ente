@@ -1,4 +1,5 @@
 import type {
+    CountryIndex,
     EncryptedBox,
     ExecuteDuplicateRemovalInput,
     FindDuplicatesInput,
@@ -12,6 +13,7 @@ import type {
 export type {
     AccountDeletionSummary,
     LocationCityGroup,
+    LocationCountryGroup,
     OpenSessionInput,
     SealedCollectionKey,
     Session,
@@ -57,6 +59,11 @@ export const createLocationIndex = async (
     urbanCenters: Uint8Array,
 ): Promise<LocationIndex> =>
     new (await wasm()).LocationIndex(cities, urbanCenters);
+
+export const createCountryIndex = async (
+    countries: Uint8Array,
+    disputes: Uint8Array,
+): Promise<CountryIndex> => new (await wasm()).CountryIndex(countries, disputes);
 
 export const openSession = async (input: OpenSessionInput): Promise<Session> =>
     (await wasm()).openSession(input);
