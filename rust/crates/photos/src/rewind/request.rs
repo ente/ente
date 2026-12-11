@@ -69,14 +69,13 @@ impl RewindAlbums {
         &self,
         file: &File,
         album_ids: &[i64],
-        utc_offset_seconds: i32,
+        local_time: i64,
     ) -> Option<RewindFile> {
         let in_any = |albums: &HashSet<i64>| album_ids.iter().any(|id| albums.contains(id));
         (file.owner_id == self.user_id).then(|| RewindFile {
             id: file.id,
             creation_time: file.created_at_micros,
-            local_date_time: file.date_time.clone(),
-            utc_offset_seconds,
+            local_time,
             file_type: match file.kind {
                 FileKind::Image => RewindFileType::Image,
                 FileKind::Video => RewindFileType::Video,
@@ -318,12 +317,11 @@ mod tests {
             longitude: 4.89,
         });
         assert_eq!(
-            albums.rewind_file(&video, &[], 3600),
+            albums.rewind_file(&video, &[], 30),
             Some(RewindFile {
                 id: 2,
                 creation_time: 20,
-                local_date_time: Some("2026-05-03T10:00:00".to_owned()),
-                utc_offset_seconds: 3600,
+                local_time: 30,
                 file_type: RewindFileType::Video,
                 location: Some(RewindLocation {
                     latitude: 52.37,

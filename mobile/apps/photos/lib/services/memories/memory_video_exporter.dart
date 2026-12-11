@@ -244,13 +244,9 @@ class MemoryVideoExporter {
     if (opening != null) {
       _throwIfCancelled();
       try {
-        final firstFile = files.first;
-        final timestamp = firstFile.creationTime;
         final plan = planMemoryVideoOpening(
           firstPhotoDurationMs: items.first.duration?.inMilliseconds,
-          dateTime: firstFile.pubMagicMetadata?.dateTime,
-          creationTime: timestamp,
-          utcOffsetSeconds: _utcOffsetSeconds(timestamp),
+          localTime: files.first.captureWallClock,
         );
         if (plan != null) {
           final frame = File("${File(outputPath).parent.path}/opening.png");
@@ -401,17 +397,6 @@ class MemoryVideoExporter {
     scratchFiles.add(raster);
     await raster.writeAsBytes(thumbnail, flush: true);
     return raster;
-  }
-
-  static int? _utcOffsetSeconds(int? timestamp) {
-    if (timestamp == null) return null;
-    try {
-      return DateTime.fromMicrosecondsSinceEpoch(
-        timestamp,
-      ).timeZoneOffset.inSeconds;
-    } on ArgumentError {
-      return null;
-    }
   }
 
   SlideshowMotion _motionFor(int index) {

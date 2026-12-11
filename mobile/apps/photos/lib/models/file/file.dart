@@ -137,14 +137,10 @@ class EnteFile {
 
   int get captureWallClock => localDateTime ?? metadataWallClock;
 
-  int get metadataWallClock {
-    final metadata = pubMagicMetadata;
-    final editedTime = metadata?.editedTime ?? 0;
-    return localDateTimeOf(
-      editedTime != 0 ? editedTime : creationTime ?? 0,
-      metadata?.dateTime,
-    );
-  }
+  int get metadataWallClock => localDateTimeOf(
+    pubMagicMetadata?.editedTime ?? creationTime ?? 0,
+    pubMagicMetadata?.dateTime,
+  );
 
   DateTime get captureDateTime => wallClockDateTime(captureWallClock);
 

@@ -267,11 +267,19 @@ mod tests {
             name: None,
             creation_time: micros(date_time),
             local_date_time: None,
-            utc_offset_seconds: 0,
+            local_time: micros(date_time),
             collection_id: None,
             location: None,
             shared: false,
             is_video: false,
+        }
+    }
+
+    pub(super) fn file_at(id: i64, time: i64) -> MemoryFile {
+        MemoryFile {
+            creation_time: time,
+            local_time: time,
+            ..file(id, "1970-01-01T00:00:00")
         }
     }
 
@@ -281,9 +289,8 @@ mod tests {
         (latitude, longitude): (f64, f64),
     ) -> MemoryFile {
         MemoryFile {
-            creation_time,
             location: Some(Coordinate::new(latitude, longitude)),
-            ..file(id, "1970-01-01T00:00:00")
+            ..file_at(id, creation_time)
         }
     }
 
@@ -313,10 +320,7 @@ mod tests {
     fn library() -> Vec<MemoryFile> {
         let background_start = micros("2019-03-01T00:00:00");
         let mut files: Vec<MemoryFile> = (0..1500)
-            .map(|index| MemoryFile {
-                creation_time: background_start + index * 20 * 60_000_000,
-                ..file(1000 + index, "2019-03-01T00:00:00")
-            })
+            .map(|index| file_at(1000 + index, background_start + index * 20 * 60_000_000))
             .collect();
         files.extend(files_on(1, "2023-10-30", 3));
         files.extend(files_on(10, "2021-10-30", 3));

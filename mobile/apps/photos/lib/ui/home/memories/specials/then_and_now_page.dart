@@ -209,7 +209,7 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
     final safePadding = MediaQuery.paddingOf(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
     String dateOf(EnteFile file) =>
-        DateFormat.yMMMd(locale).format(wallClockOf(file));
+        DateFormat.yMMMd(locale).format(file.captureDateTime);
     return SpecialMemoryGestures(
       onHold: _hold,
       onPreviousMemory: widget.onPreviousMemory,

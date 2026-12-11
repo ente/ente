@@ -70,7 +70,7 @@ mod tests {
     use crate::memories::output::{Memory, MemoryKind};
     use crate::memories::photo::prepare;
     use crate::memories::selector::Selector;
-    use crate::memories::tests::{files_on, period};
+    use crate::memories::tests::{files_on, micros, period};
     use crate::memories::{LocalDate, MemoryBoundary};
 
     fn on_this_day(files: &[MemoryFile], now: &str, excluded: &[i64]) -> Vec<Memory> {
@@ -113,6 +113,7 @@ mod tests {
         for (index, file) in files.iter_mut().enumerate() {
             let year = if index < 3 { 2021 } else { 2023 };
             file.local_date_time = Some(format!("{year}-10-29T08:00:00"));
+            file.local_time = micros(&format!("{year}-10-29T08:00:00"));
         }
 
         assert!(on_this_day(&files, "2026-10-29T08:00:00", &[]).is_empty());

@@ -1877,7 +1877,7 @@ class FilesDB with SqlDbBase {
     final inParam = ids.map((id) => "'$id'").join(',');
     final db = await instance.sqliteAsyncDB;
     final results = await db.getAll(
-      'SELECT * FROM $filesTable WHERE $columnUploadedFileID IN ($inParam) ORDER BY ${order.timeColumn} ${order.direction}',
+      'SELECT * FROM $filesTable WHERE $columnUploadedFileID IN ($inParam) ORDER BY ${order.orderByClause}',
     );
     final files = convertToFiles(results);
     final result = await applyDBFilters(
@@ -2201,26 +2201,37 @@ class FilesDB with SqlDbBase {
   Future<List<OwnedFileDate>> getOwnedFileDates(int userID) async {
     final files = <OwnedFileDate>[];
     final seen = <int>{};
+    final order = await _galleryOrder(
+      false,
+      galleryLoadStartTime,
+      galleryLoadEndTime,
+    );
     await _readFilePages(
       columns:
           '$columnGeneratedID, $columnUploadedFileID, $columnCreationTime, '
-          '$columnFileType, $columnPubMMdEncodedJson',
+          '$columnLocalDateTime, $columnModificationTime, $columnFileType, '
+          '$columnPubMMdEncodedJson',
       whereClause:
           '$columnOwnerID = ? AND $columnUploadedFileID IS NOT NULL '
           'AND $columnUploadedFileID != -1 AND $columnCreationTime IS NOT NULL',
       whereArguments: [userID],
-      order: _MaterializedFileOrder.creationThenIdDescending,
+      order: order,
       onPage: (rows) {
         for (final row in rows) {
           final id = row[columnUploadedFileID] as int;
           if (!seen.add(id)) continue;
-          final metadata = PubMagicMetadata.fromEncodedJson(
-            row[columnPubMMdEncodedJson] as String? ?? '{}',
-          );
           files.add((
             id: id,
-            creationTime: row[columnCreationTime] as int,
-            localDateTime: metadata.dateTime,
+            localTime:
+                (order.usesLocalDateTime
+                    ? row[columnLocalDateTime] as int?
+                    : null) ??
+                localDateTimeOf(
+                  row[columnCreationTime] as int,
+                  PubMagicMetadata.fromEncodedJson(
+                    row[columnPubMMdEncodedJson] as String? ?? '{}',
+                  ).dateTime,
+                ),
             fileType: getFileType(row[columnFileType] as int),
           ));
         }
@@ -2718,12 +2729,7 @@ class FilesDB with SqlDbBase {
   }
 }
 
-typedef OwnedFileDate = ({
-  int id,
-  int creationTime,
-  String? localDateTime,
-  FileType fileType,
-});
+typedef OwnedFileDate = ({int id, int localTime, FileType fileType});
 
 typedef UploadedFileRow = ({
   int generatedID,

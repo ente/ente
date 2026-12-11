@@ -56,6 +56,7 @@ mod tests {
         files.push(file(60, "2023-10-30T07:00:00"));
         let mut recently_created = file(70, "2026-10-20T08:00:00");
         recently_created.local_date_time = Some("2024-10-30T08:00:00".to_owned());
+        recently_created.local_time = micros("2024-10-30T08:00:00");
         files.push(recently_created);
         let photos = prepare(&files);
         let photos: Vec<_> = photos.iter().collect();

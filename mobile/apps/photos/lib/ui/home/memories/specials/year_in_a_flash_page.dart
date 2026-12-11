@@ -60,7 +60,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
 
   late final List<Memory> _frames = List.of(widget.memory.memories);
   late final List<int> _months = [
-    for (final frame in _frames) wallClockOf(frame.file).month,
+    for (final frame in _frames) frame.file.captureDateTime.month,
   ];
   final Set<Memory> _preloaded = {};
 
@@ -357,7 +357,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
     final memory = widget.memory;
     final safePadding = MediaQuery.paddingOf(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final taken = _shown < 0 ? null : wallClockOf(_frames[_shown].file);
+    final taken = _shown < 0 ? null : _frames[_shown].file.captureDateTime;
     return SpecialMemoryGestures(
       onHold: _hold,
       onPreviousMemory: widget.onPreviousMemory,

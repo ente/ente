@@ -1,9 +1,29 @@
 use std::io::Write;
 
 use ente_exif::{DateTimeSource, Dimensions, Location, namespace};
-use ente_photos::metadata::{PhotoMetadata, read_photo_metadata};
+use ente_photos::metadata::{PhotoMetadata, photo_local_time, read_photo_metadata};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+#[test]
+fn photo_local_time_reads_date_time_and_falls_back_to_the_shifted_instant() {
+    let creation_time = 1_686_799_200_000_000;
+    let fallback = creation_time + 3_600_000_000;
+    for (date_time, expected) in [
+        (Some("2024-01-05T19:46:12"), 1_704_483_972_000_000),
+        (Some("2024-01-05T19:46:12.250+05:30"), 1_704_483_972_250_000),
+        (Some("2024:01:05 19:46:12"), 1_704_483_972_000_000),
+        (None, fallback),
+        (Some("2024-01-05"), fallback),
+        (Some("not a date"), fallback),
+    ] {
+        assert_eq!(
+            photo_local_time(creation_time, date_time, 3600),
+            expected,
+            "{date_time:?}"
+        );
+    }
+}
 
 #[test]
 fn reads_display_dimensions_capture_time_and_xmp_location() -> TestResult {

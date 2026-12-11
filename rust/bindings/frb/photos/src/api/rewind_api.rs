@@ -42,8 +42,7 @@ pub struct _RewindRequest {
 pub struct _RewindFile {
     pub id: i64,
     pub creation_time: i64,
-    pub local_date_time: Option<String>,
-    pub utc_offset_seconds: i32,
+    pub local_time: i64,
     pub file_type: RewindFileType,
     pub location: Option<RewindLocation>,
     pub visibility: RewindVisibility,
@@ -65,9 +64,7 @@ pub enum _RewindFileType {
 #[frb(mirror(RewindCoverageFile))]
 pub struct _RewindCoverageFile {
     pub id: i64,
-    pub creation_time: i64,
-    pub local_date_time: Option<String>,
-    pub utc_offset_seconds: i32,
+    pub local_time: i64,
     pub file_type: RewindFileType,
 }
 

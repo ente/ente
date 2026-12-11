@@ -1,6 +1,6 @@
 use ente_location::Coordinate;
 
-use super::calendar::{LocalDate, MICROS_PER_SECOND};
+use super::calendar::LocalDate;
 use super::input::MemoryFile;
 use super::request::is_screenshot_name;
 use crate::metadata::wall_clock_micros;
@@ -34,15 +34,16 @@ pub(super) fn sort_chronologically(photos: &mut [&Photo]) {
 
 impl Photo {
     fn new(file: &MemoryFile) -> Self {
-        let capture_clock = file.local_date_time.as_deref().and_then(wall_clock_micros);
-        let local_time = capture_clock
-            .unwrap_or(file.creation_time + i64::from(file.utc_offset_seconds) * MICROS_PER_SECOND);
         Self {
             id: file.id,
             creation_time: file.creation_time,
-            local_time,
-            has_capture_clock: capture_clock.is_some(),
-            date: LocalDate::of_local_time(local_time),
+            local_time: file.local_time,
+            has_capture_clock: file
+                .local_date_time
+                .as_deref()
+                .and_then(wall_clock_micros)
+                .is_some(),
+            date: LocalDate::of_local_time(file.local_time),
             collection_id: file.collection_id,
             location: file
                 .location
@@ -60,34 +61,26 @@ mod tests {
     use crate::memories::tests::{file, micros};
 
     #[test]
-    fn local_dates_prefer_the_capture_wall_clock_and_fall_back_to_the_device_offset() {
-        let creation_time = micros("2024-03-10T23:30:00");
-        let with_wall_clock = |local_date_time: &str| {
-            let mut photo = file(1, "2024-03-10T23:30:00");
-            photo.local_date_time = Some(local_date_time.to_owned());
-            photo.utc_offset_seconds = 3600;
-            prepare(&[photo]).remove(0)
-        };
-
-        let tokyo = with_wall_clock("2024-03-11T08:30:00.000");
+    fn local_dates_come_from_the_given_local_time() {
+        let mut tokyo = file(1, "2024-03-10T23:30:00");
+        tokyo.local_time = micros("2024-03-11T08:30:00");
+        tokyo.local_date_time = Some("2024-03-11T08:30:00".to_owned());
+        let tokyo = prepare(&[tokyo]).remove(0);
         assert_eq!(tokyo.date, LocalDate::new(2024, 3, 11));
-        assert_eq!(tokyo.creation_time, creation_time);
+        assert_eq!(tokyo.creation_time, micros("2024-03-10T23:30:00"));
+        assert!(tokyo.has_capture_clock);
 
-        assert_eq!(
-            with_wall_clock("2024-03-10T18:30:00-05:00").date,
-            LocalDate::new(2024, 3, 10)
-        );
-        assert_eq!(
-            with_wall_clock("not a date").date,
-            LocalDate::new(2024, 3, 11)
-        );
+        let mut without_date_time = file(2, "2024-03-10T23:30:00");
+        without_date_time.local_time = micros("2024-03-11T08:30:00");
+        let without_date_time = prepare(&[without_date_time]).remove(0);
+        assert_eq!(without_date_time.date, LocalDate::new(2024, 3, 11));
+        assert!(!without_date_time.has_capture_clock);
 
-        let mut without_wall_clock = file(2, "2024-03-10T23:30:00");
-        without_wall_clock.utc_offset_seconds = -3600;
-        assert_eq!(
-            prepare(&[without_wall_clock])[0].date,
-            LocalDate::new(2024, 3, 10)
-        );
+        let mut unreadable = file(3, "2024-03-10T23:30:00");
+        unreadable.local_date_time = Some("not a date".to_owned());
+        let unreadable = prepare(&[unreadable]).remove(0);
+        assert_eq!(unreadable.date, LocalDate::new(2024, 3, 10));
+        assert!(!unreadable.has_capture_clock);
     }
 
     #[test]

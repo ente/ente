@@ -61,7 +61,7 @@ impl MemoryAlbums {
         &self,
         file: &File,
         album_ids: &[i64],
-        utc_offset_seconds: i32,
+        local_time: i64,
     ) -> Option<MemoryFile> {
         let left_out = !matches!(file.visibility, None | Some(Visibility::Visible))
             || is_screenshot_name(&file.name)
@@ -71,7 +71,7 @@ impl MemoryAlbums {
             name: Some(file.name.clone()),
             creation_time: file.created_at_micros,
             local_date_time: file.date_time.clone(),
-            utc_offset_seconds,
+            local_time,
             collection_id: album_ids
                 .iter()
                 .find(|id| self.junk.contains(id))
@@ -325,13 +325,13 @@ mod tests {
             ..file(3, USER)
         };
         assert_eq!(
-            albums.memory_file(&own, &[1], 3600),
+            albums.memory_file(&own, &[1], 40),
             Some(MemoryFile {
                 id: 3,
                 name: Some("3.jpg".to_owned()),
                 creation_time: 30,
                 local_date_time: Some("2024-05-01T10:00:00".to_owned()),
-                utc_offset_seconds: 3600,
+                local_time: 40,
                 collection_id: Some(1),
                 location: Some(Coordinate::new(52.37, 4.89)),
                 shared: false,
