@@ -86,8 +86,6 @@ class VideoPreviewService {
     Bus.instance.on<DeviceHealthChangedEvent>().listen((event) {
       if (!event.isHealthy) {
         stopSafely("device unhealthy").ignore();
-      } else if (!isProcessBg && flagService.continuousML) {
-        queueFiles(duration: Duration.zero);
       }
     });
 
