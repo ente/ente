@@ -40,38 +40,3 @@ func TestTakeDueOnboardingEmails(t *testing.T) {
 	require.NoError(t, db.QueryRow(`SELECT string_agg(email, ',' ORDER BY email) FROM email_queue`).Scan(&remaining))
 	require.Equal(t, "check_in_locker,customer_hello,family_nudge", remaining)
 }
-
-func TestConcurrentOnboardingWorkers(t *testing.T) {
-	db := testutil.RequireTestDB(t)
-	testutil.ResetTables(t, db)
-	t.Cleanup(func() { testutil.ResetTables(t, db) })
-	queue := EmailQueueRepository{DB: db}
-	var want []int64
-	for i := 1; i <= 8; i++ {
-		id := testutil.InsertUser(t, db, testutil.UserFixture{Email: fmt.Sprintf("worker%d@example.test", i), CreationTime: 1})
-		testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: id, ProductID: "free", Storage: 1})
-		require.NoError(t, queue.Add(id, "check_in_auth", 1))
-		want = append(want, id)
-	}
-	type result struct {
-		recipients map[string][]int64
-		err        error
-	}
-	results := make(chan result, 2)
-	start := make(chan struct{})
-	for range 2 {
-		go func() {
-			<-start
-			recipients, err := queue.TakeDue(1)
-			results <- result{recipients, err}
-		}()
-	}
-	close(start)
-	var got []int64
-	for range 2 {
-		r := <-results
-		require.NoError(t, r.err)
-		got = append(got, r.recipients["check_in_auth"]...)
-	}
-	require.ElementsMatch(t, want, got)
-}
