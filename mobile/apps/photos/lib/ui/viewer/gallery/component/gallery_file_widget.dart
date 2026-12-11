@@ -175,13 +175,9 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
           : AvatarType.xs,
       shouldShowVideoDuration: true,
     );
-    final thumbnail = ClipRRect(
-      borderRadius: borderRadius,
-      child: thumbnailWidget,
-    );
     final heroChild = isPhoto
-        ? KeyedSubtree(key: _heroThumbnailKey, child: thumbnail)
-        : thumbnail;
+        ? KeyedSubtree(key: _heroThumbnailKey, child: thumbnailWidget)
+        : thumbnailWidget;
     return GestureDetector(
       onTap: disableSelection
           ? null

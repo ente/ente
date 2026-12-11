@@ -2292,6 +2292,9 @@ class FilesDB with SqlDbBase {
     int? limit,
   }) async {
     final normalizedLimit = limit != null && limit >= 0 ? limit : null;
+    final filter = filterOptions == null
+        ? null
+        : await DBFilter.resolve(filterOptions);
     final database = await sqliteAsyncDB;
     final loaded = await database.readTransaction(
       (transaction) => transaction.computeWithDatabase(
@@ -2301,12 +2304,12 @@ class FilesDB with SqlDbBase {
           order: order,
           withLocalDateTime: _ordersByLocalDateTime,
           limit: normalizedLimit,
+          filter: filter,
         ),
       ),
     );
-    final filteredFiles = await applyDBFilters(loaded.files, filterOptions);
     return FileLoadResult(
-      filteredFiles,
+      loaded.files,
       normalizedLimit != null && loaded.rawRowCount == normalizedLimit,
     );
   }
@@ -2806,6 +2809,7 @@ _readMaterializedFilesInDatabase({
   required _MaterializedFileOrder order,
   required bool withLocalDateTime,
   int? limit,
+  DBFilter? filter,
 }) {
   return (CommonDatabase database) async {
     final files = <EnteFile>[];
@@ -2859,6 +2863,6 @@ _readMaterializedFilesInDatabase({
       }
     }
 
-    return (files: files, rawRowCount: rawRowCount);
+    return (files: filter?.apply(files) ?? files, rawRowCount: rawRowCount);
   };
 }
