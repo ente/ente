@@ -8,6 +8,8 @@ import "package:flutter/scheduler.dart";
 import "package:flutter/services.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/local_date_time.dart";
+import "package:photos/models/memories/special_memory.dart"
+    show calendarDaysBetween;
 import "package:photos/ui/rewind/copy/rewind_copy.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";
 import "package:photos/ui/rewind/shell/rewind_page_scope.dart";
@@ -889,7 +891,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
   }
 
   String get _ago => _copy.tunnelAgo(
-    wallClockNow().difference(widget.first.captureDateTime).inDays,
+    calendarDaysBetween(widget.first.captureDateTime, wallClockNow()),
   );
 }
 
