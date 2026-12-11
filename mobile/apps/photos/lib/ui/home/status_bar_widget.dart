@@ -51,6 +51,7 @@ class StatusBarWidget extends StatefulWidget {
 }
 
 class _StatusBarWidgetState extends State<StatusBarWidget> {
+  static final _resumeCounts = Expando<int>();
   static ({
     WeakReference<BackupItem> retry,
     SyncStatusUpdate source,
@@ -283,23 +284,22 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
           if (resuming) return;
         }
       case SyncStatus.inProgress:
+        _completedBeforeResume = _resumeCounts[event] ?? _completedBeforeResume;
+        _resumeCounts[event] = _completedBeforeResume;
         final backupProgress = event.backupProgress;
         _updateProgress(
           backupProgress?.completed ?? event.completed ?? 0,
           backupProgress?.total ?? event.total ?? 0,
         );
-      case SyncStatus.paused:
-      case SyncStatus.applyingRemoteDiff:
+      case SyncStatus.paused || SyncStatus.applyingRemoteDiff:
         if (_event?.status == SyncStatus.completedBackup) {
           _progress = null;
           _preview = null;
         }
-      case SyncStatus.error:
-      case SyncStatus.startedFirstGalleryImport:
+      case SyncStatus.error || SyncStatus.startedFirstGalleryImport:
         _preview = null;
         _progress = null;
-      case SyncStatus.completedBackup:
-      case SyncStatus.completedFirstGalleryImport:
+      case SyncStatus.completedBackup || SyncStatus.completedFirstGalleryImport:
         if (event.status == SyncStatus.completedBackup &&
             !event.wasStopped &&
             (event.completed ?? 0) == 0) {
