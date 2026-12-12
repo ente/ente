@@ -684,6 +684,7 @@ pub enum AlbumCommand {
 
 const FILE_HELP: &str = "Refreshes file metadata first; --offline reads previously synced data.
 Use --album to limit the albums read. A file must match every filter you pass to list.
+In text output, view shows megapixels when both dimensions are available.
 With --json, list returns an array and view returns one object.
 Fields: id, name, type, ownerId (strings); albumIds (string array);
 createdAt, updatedAt (RFC3339 timestamp strings).

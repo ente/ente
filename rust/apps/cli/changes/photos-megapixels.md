@@ -1,0 +1,1 @@
+- `photos file view` now shows megapixels when both dimensions are available.
