@@ -1,4 +1,9 @@
 {
+  "allCleanedUp": "എല്ലാം വൃത്തിയാക്കി ",
+  "bringMemoriesTogether": "ഓർമകൾ ഒരുമിച്ചു കൊണ്ടുവരൂ",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "account": "അക്കൗണ്ട്",
   "blog": "ബ്ലോഗ്",
   "calculating": "കണക്കുകൂട്ടുന്നു...",

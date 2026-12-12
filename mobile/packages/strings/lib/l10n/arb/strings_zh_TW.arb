@@ -1516,7 +1516,6 @@
       }
     }
   },
-  "loadMessage3": "我們保存 3 份您的資料副本，其中一份位於地下避難所",
   "loadMessage4": "我們所有的應用程式都是開放原始碼",
   "loadMessage5": "我們的原始碼與加密技術已通過外部稽核",
   "loadMessage6": "您可以與親友分享相簿連結",
@@ -1842,7 +1841,6 @@
   "offlineFacesBannerSubtitle": "註冊即可標記人物，稍後輕鬆找到他們。",
   "offlineFacesBannerTitle": "想保存這些臉孔嗎？",
   "offlineHomeSignupBannerAction": "立即備份",
-  "offlineHomeSignupBannerDescription": "透過 3 個地點的加密備份，確保您的回憶安全。",
   "offlineHomeSignupBannerTitle": "永遠保護您的回憶",
   "offlineModeWarning": "您已選擇不進行備份。請手動備份，以確保驗證碼安全。",
   "offlineNameFaceBannerSubtitle": "註冊即可標記他們，稍後輕鬆找到他們的照片。",

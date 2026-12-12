@@ -2513,7 +2513,6 @@
       }
     }
   },
-  "loadMessage3": "我们保存您的 3 个数据副本，其中一个存放在地下安全屋中",
   "loadMessage4": "我们所有的应用程序都是开源的",
   "loadMessage5": "我们的源代码和加密技术已通过外部审计",
   "loadMessage6": "您可以与亲友共享您的相册链接",
@@ -2989,7 +2988,6 @@
   "offlineFacesBannerSubtitle": "注册后即可标记人物，方便日后查找。",
   "offlineFacesBannerTitle": "想保存这些面孔吗？",
   "offlineHomeSignupBannerAction": "立即备份",
-  "offlineHomeSignupBannerDescription": "在 3 个地点进行加密备份，守护您的回忆安全。",
   "offlineHomeSignupBannerTitle": "永久守护您的回忆",
   "offlineKeyUnavailableMessage": "Ente Auth 无法访问您离线验证码的密钥。",
   "offlineModeWarning": "您已选择在不进行备份的情况下继续操作。请手动备份以确保您的代码安全。",

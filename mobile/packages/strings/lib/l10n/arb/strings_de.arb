@@ -474,6 +474,7 @@
   "autoUploadFromThisDeviceFolder": "Automatisches Hochladen aus diesem Geräteordner",
   "autumnColors": "Herbstpracht",
   "babySmiles": "Lächelnde Babys",
+  "backedUp": "Gesichert",
   "backedUpAutomatically": "Automatisch gesichert",
   "backedUpFolders": "Gesicherte Ordner",
   "background": "Hintergrund",
@@ -875,6 +876,7 @@
       }
     }
   },
+  "couldNotStartPictureInPicture": "Bild-im-Bild konnte nicht gestartet werden",
   "couldNotUpdateSubscription": "Abo konnte nicht aktualisiert werden",
   "count": "Anzahl",
   "cozyCafes": "Gemütliche Kaffee-Ecken",
@@ -969,7 +971,7 @@
   "deleteAlbumDialog": "Auch die Fotos (und Videos) in diesem Album aus <bold>allen</bold> anderen Alben löschen, die sie enthalten?",
   "deleteAlbumQuestion": "Dieses Album löschen?",
   "requireApproval": "Freigabe erfordern",
-  "requireApprovalDescription": "Der Besitzer des Albums und Administratoren prüfen Uploads über öffentliche Links, bevor sie im Album erscheinen.",
+  "requireApprovalDescription": "Der Besitzer des Albums und Admins prüfen Uploads über öffentliche Links",
   "turnOffApprovalQuestion": "Freigabe deaktivieren?",
   "turnOffApprovalWarning": "Neue Uploads werden sofort angezeigt. Uploads, die noch auf eine Prüfung warten, bleiben verborgen, bis du die Freigabe wieder aktivierst.",
   "turnOffApproval": "Freigabe deaktivieren",
@@ -1662,6 +1664,7 @@
     "description": "Fallback message when the Memory Lane cannot be displayed yet"
   },
   "faceThumbnailGenerationFailed": "Vorschaubilder konnten nicht erstellt werden",
+  "failed": "Fehlgeschlagen",
   "failedToApplyCode": "Der Code konnte nicht aktiviert werden",
   "failedToCancel": "Kündigung fehlgeschlagen",
   "failedToDecrypt2FASExport": "Fehler beim Entschlüsseln von 2FAS Export",
@@ -2565,7 +2568,7 @@
       }
     }
   },
-  "loadMessage3": "Wir behalten 3 Kopien Ihrer Daten, eine in einem unterirdischen Schutzbunker",
+  "loadMessage3": "Wir behalten 2 Kopien deiner Daten in 2 verschiedenen Ländern",
   "loadMessage4": "Alle unsere Apps sind Open-Source",
   "loadMessage5": "Unser Quellcode und unsere Kryptografie wurden extern geprüft",
   "loadMessage6": "Du kannst Links zu deinen Alben mit deinen Geliebten teilen",
@@ -3041,7 +3044,7 @@
   "offlineFacesBannerSubtitle": "Melde dich an, um Leute zu markieren und sie später leicht zu finden.",
   "offlineFacesBannerTitle": "Möchtest du diese Gesichter speichern?",
   "offlineHomeSignupBannerAction": "Jetzt sichern",
-  "offlineHomeSignupBannerDescription": "Verschlüsselte Sicherungen an drei Orten, um deine Erinnerungen sicher zu halten.",
+  "offlineHomeSignupBannerDescription": "Verschlüsselte Sicherungen an zwei Orten, um deine Erinnerungen sicher zu halten.",
   "offlineHomeSignupBannerTitle": "Schütze deine Erinnerungen für immer",
   "offlineKeyUnavailableMessage": "Ente Auth hat keinen Zugriff auf den Schlüssel für deine Offline-Codes.",
   "offlineModeWarning": "Sie haben sich dafür entschieden, ohne Sicherungen fortzufahren. Bitte führen Sie manuelle Sicherungen durch, um sicherzustellen, dass Ihre Codes sicher sind.",
@@ -3281,6 +3284,7 @@
   "physicalRecordsDescription": "Speichere Standorte von realen Gegenständen.",
   "pickCenterPoint": "Mittelpunkt auswählen",
   "picnicDays": "Picknick-Erinnerungen",
+  "pictureInPicture": "Bild-im-Bild",
   "pin": "Anheften",
   "pinLock": "PIN-Sperre",
   "@pinLock": {
@@ -4840,6 +4844,14 @@
       "year": {}
     }
   },
+  "tripLocationPair": "{firstLocation} & {secondLocation}",
+  "@tripLocationPair": {
+    "description": "Two place names joined for a trip memory title, used as the location in 'Trip to {location}'",
+    "placeholders": {
+      "firstLocation": {},
+      "secondLocation": {}
+    }
+  },
   "tripToLocation": "Ausflug nach {location}",
   "@tripToLocation": {
     "placeholders": {
@@ -5302,6 +5314,49 @@
   "youveNoDuplicateCodesThatCanBeCleared": "Du hast keine doppelten Codes, die bereinigt werden können",
   "youveNoDuplicateFilesThatCanBeCleared": "Du hast keine Duplikate, die gelöscht werden können",
   "youveNoFilesInThisAlbumThatCanBeDeleted": "Du hast keine Dateien in diesem Album, die gelöscht werden können",
+  "go": "Los",
+  "placesCount": "{count, plural, one{Ein Ort} other{{count} Orte}}",
+  "@placesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "countriesCount": "{count, plural, one{Ein Land} other{{count} Länder}}",
+  "@countriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "nearestMapPlace": "Am nächsten gelegen ist {place} · {distance}",
+  "@nearestMapPlace": {
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Kochi"
+      },
+      "distance": {
+        "type": "String",
+        "example": "52 km"
+      }
+    }
+  },
+  "nearestPhotosAway": "Die nächstgelegenen Fotos sind {distance} weit weg",
+  "@nearestPhotosAway": {
+    "placeholders": {
+      "distance": {
+        "type": "String",
+        "example": "52 km"
+      }
+    }
+  },
+  "zoomIn": "Heranzoomen",
+  "zoomOut": "Herauszoomen",
   "zoomOutToSeePhotos": "Verkleinern, um Fotos zu sehen",
   "backupPausedFreeUpDeviceStorage": "Die Sicherung ist pausiert. Gib Speicherplatz auf diesem Gerät frei, um fortzufahren.",
   "cameraPermissionRequired": "Kamerazugriff ist erforderlich, um Fotos aufzunehmen.",

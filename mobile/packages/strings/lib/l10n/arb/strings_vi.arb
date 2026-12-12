@@ -482,6 +482,7 @@
   "autoUploadFromThisDeviceFolder": "Tự động tải lên từ thư mục thiết bị này",
   "autumnColors": "Thu quyến rũ",
   "babySmiles": "Em bé cười",
+  "backedUp": "Đã sao lưu",
   "backedUpAutomatically": "Đã sao lưu tự động",
   "backedUpFolders": "Thư mục đã sao lưu",
   "background": "Nền",
@@ -883,6 +884,7 @@
       }
     }
   },
+  "couldNotStartPictureInPicture": "Không thể bắt đầu hình trong hình",
   "couldNotUpdateSubscription": "Không thể cập nhật gói",
   "count": "Số lượng",
   "cozyCafes": "Góc cà phê",
@@ -977,7 +979,7 @@
   "deleteAlbumDialog": "Xóa luôn ảnh (và video) có trong album này khỏi <bold>mọi album khác</bold> có chứa chúng?",
   "deleteAlbumQuestion": "Xóa album này?",
   "requireApproval": "Cần duyệt",
-  "requireApprovalDescription": "Chủ sở hữu album và quản trị viên sẽ xem xét nội dung được tải lên qua liên kết công khai trước khi nội dung đó xuất hiện trong album.",
+  "requireApprovalDescription": "Chủ sở hữu album và quản trị viên sẽ xem xét các nội dung được tải lên liên kết công khai",
   "turnOffApprovalQuestion": "Tắt kiểm duyệt?",
   "turnOffApprovalWarning": "Các nội dung tải lên mới sẽ hiển thị ngay lập tức. Các nội dung đang chờ duyệt sẽ vẫn ẩn cho đến khi bạn bật lại chức năng kiểm duyệt.",
   "turnOffApproval": "Tắt kiểm duyệt",
@@ -991,7 +993,7 @@
   "reviewChoices": "Xem lại các lựa chọn",
   "photosApproved": "Ảnh đã được duyệt",
   "photosRejected": "Ảnh bị từ chối",
-  "photosReviewed": "Ảnh đã được xem xét",
+  "photosReviewed": "Ảnh đã được review",
   "continueReview": "Tiếp tục xem xét",
   "approvePhotosQuestion": "Phê duyệt {count, plural, other{{count} ảnh}}?",
   "approvePhotos": "Phê duyệt {count, plural, other{{count} ảnh}}",
@@ -1491,6 +1493,7 @@
   },
   "enterAlbumName": "Nhập tên album",
   "enterAnEmailAddress": "Nhập địa chỉ email",
+  "enterAnIssuerOrAccount": "Nhập một dịch vụ hoặc tài khoản",
   "enterAppLockPassword": "Nhập mật khẩu khóa ứng dụng",
   "@enterAppLockPassword": {
     "description": "Enter App lock password prompt for lock screen"
@@ -1499,6 +1502,7 @@
   "@enterAppLockPin": {
     "description": "Enter App lock PIN prompt for lock screen"
   },
+  "enterASecretKey": "Nhập một mã bí mật",
   "enterAValidEmailAddress": "Nhập địa chỉ email hợp lệ",
   "enterCode": "Nhập mã",
   "enterCodeDescription": "Nhập mã do bạn bè cung cấp để nhận thêm dung lượng miễn phí cho cả hai",
@@ -1668,6 +1672,7 @@
     "description": "Fallback message when the Memory Lane cannot be displayed yet"
   },
   "faceThumbnailGenerationFailed": "Không thể tạo ảnh thu nhỏ khuôn mặt",
+  "failed": "Thất bại",
   "failedToApplyCode": "Không thể áp dụng mã",
   "failedToCancel": "Hủy bỏ không thành công",
   "failedToDecrypt2FASExport": "Không thể giải mã tệp xuất 2FAS",
@@ -2231,6 +2236,7 @@
   "invalidQRCode": "Mã QR không hợp lệ",
   "invalidRecoveryKey": "Mã khôi phục không hợp lệ. Vui lòng đảm bảo nó chứa 24 từ, và đúng chính tả từng từ.\n\nNếu bạn nhập loại mã khôi phục cũ, hãy đảm bảo nó dài 64 ký tự, và kiểm tra từng ký tự.",
   "invalidReferralCode": "Mã không hợp lệ",
+  "invalidSecretKey": "Mã bí mật không hợp lệ",
   "invite": "Mời",
   "inviteLimitReached": "Bạn đã thêm 5 lời mời. Xóa bớt một",
   "inviteMembers": "Mời thành viên",
@@ -2570,7 +2576,7 @@
       }
     }
   },
-  "loadMessage3": "Chúng tôi giữ 3 bản sao dữ liệu của bạn, một cái lưu ở hầm trú ẩn hạt nhân",
+  "loadMessage3": "Chúng tôi lưu 2 bản sao dữ liệu của bạn ở 2 quốc gia khác nhau",
   "loadMessage4": "Tất cả các ứng dụng của chúng tôi đều là mã nguồn mở",
   "loadMessage5": "Mã nguồn và mã hóa của chúng tôi đã được kiểm nghiệm ngoại bộ",
   "loadMessage6": "Bạn có thể chia sẻ liên kết đến album của mình với người thân",
@@ -3046,7 +3052,7 @@
   "offlineFacesBannerSubtitle": "Đăng ký để gắn thẻ mọi người và dễ dàng tìm họ sau.",
   "offlineFacesBannerTitle": "Muốn lưu những khuôn mặt này?",
   "offlineHomeSignupBannerAction": "Sao lưu ngay",
-  "offlineHomeSignupBannerDescription": "Sao lưu mã hóa ở 3 nơi để giữ kỷ niệm của bạn luôn an toàn.",
+  "offlineHomeSignupBannerDescription": "Sao lưu mã hóa ở 2 nơi để giữ kỷ niệm của bạn luôn an toàn.",
   "offlineHomeSignupBannerTitle": "Bảo vệ vĩnh viễn kỷ niệm của bạn",
   "offlineKeyUnavailableMessage": "Ente Auth không thể truy cập khóa cho mã ngoại tuyến của bạn.",
   "offlineModeWarning": "Bạn đã chọn tiếp tục mà không sao lưu. Vui lòng sao lưu thủ công để đảm bảo mã của bạn được an toàn.",
@@ -3286,6 +3292,7 @@
   "physicalRecordsDescription": "Luu vi tri cac do vat thuc te.",
   "pickCenterPoint": "Chọn tâm điểm",
   "picnicDays": "Kỷ niệm dã ngoại",
+  "pictureInPicture": "Hình trong hình",
   "pin": "Ghim",
   "pinLock": "Khóa PIN",
   "@pinLock": {
@@ -4004,7 +4011,7 @@
   "searchAlbums": "Tìm album",
   "searchAlbumsEmptySection": "Album",
   "searchAllPeople": "Tìm kiếm tất cả mọi người",
-  "searchAndDiscovery": "Tìm kiếm và Khám phá",
+  "searchAndDiscovery": "Tìm kiếm và khám phá",
   "searchAndDiscoveryDesc": "Gương mặt, địa điểm, miêu tả và nhiều hơn nữa",
   "searchByAlbumNameHint": "Tên album",
   "searchDiscoverEmptySection": "Ảnh sẽ được hiển thị ở đây sau khi xử lý và đồng bộ hoàn tất",
@@ -4845,6 +4852,14 @@
       "year": {}
     }
   },
+  "tripLocationPair": "{firstLocation} & {secondLocation}",
+  "@tripLocationPair": {
+    "description": "Two place names joined for a trip memory title, used as the location in 'Trip to {location}'",
+    "placeholders": {
+      "firstLocation": {},
+      "secondLocation": {}
+    }
+  },
   "tripToLocation": "Phượt ở {location}",
   "@tripToLocation": {
     "placeholders": {
@@ -5307,6 +5322,49 @@
   "youveNoDuplicateCodesThatCanBeCleared": "Bạn không có mã nào bị trùng để xóa",
   "youveNoDuplicateFilesThatCanBeCleared": "Bạn không có tệp nào bị trùng để xóa",
   "youveNoFilesInThisAlbumThatCanBeDeleted": "Bạn không có tệp nào có thể xóa trong album này",
+  "go": "Đi",
+  "placesCount": "{count, plural, other{{count} nơi}}",
+  "@placesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "countriesCount": "{count, plural, other{{count} quốc gia}}",
+  "@countriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "nearestMapPlace": "Gần đây nhất là {place} · {distance}",
+  "@nearestMapPlace": {
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Kochi"
+      },
+      "distance": {
+        "type": "String",
+        "example": "52 km"
+      }
+    }
+  },
+  "nearestPhotosAway": "Ảnh gần đây nhất cách xa {distance}",
+  "@nearestPhotosAway": {
+    "placeholders": {
+      "distance": {
+        "type": "String",
+        "example": "52 km"
+      }
+    }
+  },
+  "zoomIn": "Phóng to",
+  "zoomOut": "Thu nhỏ",
   "zoomOutToSeePhotos": "Phóng to để xem ảnh",
   "backupPausedFreeUpDeviceStorage": "Quá trình sao lưu đã tạm dừng. Hãy giải phóng dung lượng lưu trữ trên thiết bị này để tiếp tục.",
   "cameraPermissionRequired": "Cần truy cập camera để chụp ảnh.",

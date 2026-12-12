@@ -433,7 +433,7 @@
   "backingUpLastSevenDaysPhotos": "Mencadangkan foto 7 hari terakhir",
   "backup": "Pencadangan",
   "backupAndSync": "Cadangan dan sinkronisasi",
-  "backupAndSyncDesc": "Pencadangan otomatis, status sinkronisasi, dan unggahan",
+  "backupAndSyncDesc": "Dicadangkan secara otomatis",
   "backupCreated": "Cadangan dibuat!",
   "backupFailed": "Pencadangan gagal",
   "backupFile": "File cadangan",
@@ -2444,7 +2444,6 @@
       }
     }
   },
-  "loadMessage3": "Kami menyimpan 3 salinan dari data kamu, salah satunya di tempat pengungsian bawah tanah",
   "loadMessage4": "Semua aplikasi kami bersifat sumber terbuka",
   "loadMessage5": "Kode sumber dan kriptografi kami telah diaudit oleh pihak eksternal",
   "loadMessage6": "Anda dapat membagikan tautan album kepada orang-orang terdekat",
@@ -2920,7 +2919,6 @@
   "offlineFacesBannerSubtitle": "Daftar untuk menandai orang dan menemukannya dengan mudah nanti.",
   "offlineFacesBannerTitle": "Ingin menyimpan wajah-wajah ini?",
   "offlineHomeSignupBannerAction": "Cadangkan sekarang",
-  "offlineHomeSignupBannerDescription": "Cadangan terenkripsi di 3 lokasi untuk menjaga keamanan kenangan Anda.",
   "offlineHomeSignupBannerTitle": "Jaga kenangan Anda selamanya",
   "offlineKeyUnavailableMessage": "Ente Auth tidak dapat mengakses kunci untuk kode offline Anda.",
   "offlineModeWarning": "Anda telah memilih pilihan 'Gunakan tanpa pencadangan'. Mohon lakukan pencadangan secara manual demi memastikan bahwa kode-kode Anda aman.",

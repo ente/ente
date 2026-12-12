@@ -2143,7 +2143,7 @@
       }
     }
   },
-  "legacy": "레거시",
+  "legacy": "기존",
   "legacyAccounts": "레거시 계정",
   "legacyCongratulationsMessage": "레거시 설정을 완료했습니다.\n중요한 정보를 저장해 보세요.",
   "legacyDesc": "신뢰할 수 있는 연락처, 레거시 키트, 계정 복구 계획",
@@ -2379,7 +2379,6 @@
       }
     }
   },
-  "loadMessage3": "데이터 사본 3개를 보관하며, 그중 하나는 지하 낙진 대피소에 있습니다",
   "loadMessage4": "저희의 모든 앱은 오픈 소스입니다",
   "loadMessage5": "저희의 소스 코드와 암호화 방식은 외부 감사를 받았습니다",
   "loadMessage6": "소중한 사람들과 앨범 링크를 공유할 수 있습니다",
@@ -2845,7 +2844,6 @@
   "offlineFacesBannerSubtitle": "가입하면 인물을 태그하고 나중에 쉽게 찾을 수 있습니다.",
   "offlineFacesBannerTitle": "이 얼굴들을 저장하시겠습니까?",
   "offlineHomeSignupBannerAction": "지금 백업",
-  "offlineHomeSignupBannerDescription": "3곳에 암호화된 백업을 보관하여 추억을 안전하게 지킵니다.",
   "offlineHomeSignupBannerTitle": "추억을 영원히 지키세요",
   "offlineKeyUnavailableMessage": "Ente Auth가 오프라인 코드의 키에 접근할 수 없습니다.",
   "offlineModeWarning": "백업 없이 진행하는 것을 선택하셨습니다. 코드의 안전성을 위해 별도의 백업 대책을 마련해주세요.",
