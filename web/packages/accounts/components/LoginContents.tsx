@@ -89,6 +89,8 @@ export const LoginContents: React.FC<LoginContentsProps> = ({
                     setEmailFieldError(
                         t("account_setup_incomplete_create_account"),
                     );
+                } else if (isNamedError(e, "email_code_rate_limited")) {
+                    setEmailFieldError(t("email_code_rate_limited"));
                 } else {
                     log.error("Failed to login", e);
                     setEmailFieldError(t("generic_error"));
