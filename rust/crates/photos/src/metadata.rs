@@ -13,6 +13,16 @@ pub struct PhotoMetadata {
     pub is_panorama: bool,
 }
 
+pub fn megapixels(width: Option<i64>, height: Option<i64>) -> Option<f64> {
+    let (width, height) = (width?, height?);
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let megapixels = width as f64 * height as f64 / 1_000_000.0;
+    let tenths = (megapixels * 10.0).round() as i64;
+    Some(tenths as f64 / 10.0)
+}
+
 pub fn read_photo_metadata(path: impl AsRef<Path>) -> Result<PhotoMetadata, Error> {
     let metadata = ente_exif::read(&mut File::open(path)?, Mode::Summary, Limits::default())?;
     Ok(PhotoMetadata {

@@ -1,9 +1,19 @@
 use std::io::Write;
 
 use ente_exif::{DateTimeSource, Dimensions, Location, namespace};
-use ente_photos::metadata::{PhotoMetadata, photo_local_time, read_photo_metadata};
+use ente_photos::metadata::{PhotoMetadata, megapixels, photo_local_time, read_photo_metadata};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+#[test]
+fn megapixels_rounds_to_tenths_for_known_dimensions() {
+    assert_eq!(megapixels(Some(1000), Some(1049)), Some(1.0));
+    assert_eq!(megapixels(Some(1000), Some(1050)), Some(1.1));
+    assert_eq!(megapixels(Some(64), Some(48)), Some(0.0));
+    assert_eq!(megapixels(Some(80_000), Some(60_000)), Some(4800.0));
+    assert_eq!(megapixels(None, Some(3000)), None);
+    assert_eq!(megapixels(Some(4000), Some(0)), None);
+}
 
 #[test]
 fn photo_local_time_reads_date_time_and_falls_back_to_the_shifted_instant() {

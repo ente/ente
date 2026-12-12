@@ -388,7 +388,7 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
             beach,
             &beach_key,
             1,
-            json!({"caption": "Sunset at the beach"}),
+            json!({"caption": "Sunset at the beach", "w": 4032, "h": 3024}),
         )
         .await;
         let (clip, _) = upload_fixture(
@@ -470,6 +470,23 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
         for file in listed.as_array().unwrap() {
             assert!(file["sizeBytes"].as_u64().is_some_and(|size| size > 0));
         }
+
+        let view = ["photos", "file", "view", "Beach.jpg"];
+        let text = success(home.run(&view)).stdout;
+        assert!(
+            String::from_utf8_lossy(&text)
+                .lines()
+                .any(|line| line.split_whitespace().eq(["Megapixels", "12.2"]))
+        );
+        let offline = success(home.run(&["--offline", "photos", "file", "view", "Beach.jpg"]));
+        assert_eq!(offline.stdout, text);
+        let video = success(home.run(&["--offline", "photos", "file", "view", "Clip.mp4"]));
+        assert!(!String::from_utf8_lossy(&video.stdout).contains("Megapixels"));
+        let json = home.json(&view);
+        assert_eq!(json["width"], 4032);
+        assert_eq!(json["height"], 3024);
+        assert!(json.get("megapixels").is_none());
+
         for (args, expected) in [
             (vec!["--type", "image"], by_id(vec![beach, holiday])),
             (

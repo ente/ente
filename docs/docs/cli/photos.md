@@ -90,6 +90,8 @@ ente photos file view IMG_0001.jpg
 ente photos file download 1580559962386999 --output ./IMG_0001.jpg
 ```
 
+When the file has a width and height, `file view` also shows megapixels rounded to one decimal place. With `--json`, use the `width` and `height` fields.
+
 A file selector is a file ID or an exact name; when several files share a name, the CLI lists the candidates and you pick an ID. Download prints `Downloaded "IMG_0001.jpg" to ./IMG_0001.jpg.` and refuses to overwrite an existing file. A Live Photo downloads as a ZIP archive. Lists show 100 results and then print `Showing first 100 results; use --limit N or --all to see more.` on the terminal.
 
 ## Filter and sort files
