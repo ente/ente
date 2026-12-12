@@ -7,7 +7,8 @@ use super::{CLUSTER_CENTROID_DIMENSIONS, Error, MlStore, Result};
 use crate::face_clustering::{
     ClusterMean, Face, IncrementalFace, cluster_incrementally, new_cluster_id, recluster,
 };
-use crate::ml_db::vector_encoding::{decode_evector, encode_evector};
+use crate::ml_db::VectorPrecision;
+use crate::ml_db::vector_encoding::{decode_vector, encode_vector};
 use crate::ml_db::{ClusterSummary, try_file_id_from_face_id};
 
 const BUCKET_SIZE: usize = 10_000;
@@ -269,19 +270,17 @@ pub(super) fn is_clusterable(embedding: &[f32]) -> bool {
 }
 
 pub(super) fn clusterable_embedding(embedding: &[u8]) -> Option<Vec<f32>> {
-    decode_evector(embedding)
+    decode_vector(embedding)
         .ok()
-        .map(|values| values.into_iter().map(|value| value as f32).collect())
-        .filter(|embedding: &Vec<f32>| is_clusterable(embedding))
+        .filter(|embedding| is_clusterable(embedding))
 }
 
 pub(super) fn summaries(means: &HashMap<String, ClusterMean>) -> HashMap<String, ClusterSummary> {
     means
         .iter()
         .map(|(cluster_id, mean)| {
-            let values: Vec<f64> = mean.mean.iter().copied().map(f64::from).collect();
             let summary = ClusterSummary {
-                avg: encode_evector(&values),
+                avg: encode_vector(&mean.mean, VectorPrecision::Float32),
                 count: mean.count as i64,
             };
             (cluster_id.clone(), summary)

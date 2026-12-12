@@ -72,6 +72,7 @@ class MLService {
   static const _kPredownloadLocalModelsDelay = Duration(seconds: 10);
   static const _kDeniedRunRetryDelay = Duration(seconds: 15);
   static const _kVectorGraphBuildBatch = 2000;
+  static const _kVectorRewriteBatch = 5000;
   static const _fileEventSourcesWithoutMLWork = {
     "favoriteAdd",
     "favoriteRemove",
@@ -419,6 +420,7 @@ class MLService {
     int? maxFilesToIndex,
     MlRunControl? control,
     Duration? lockWait,
+    bool compactVectors = false,
   }) async {
     final runControl = control ?? MlRunControl();
     final forced = force || _pendingForcedRun;
@@ -481,6 +483,7 @@ class MLService {
             allowImageIndexing: allowImageIndexing,
             maxFilesToIndex: maxFilesToIndex,
             control: runControl,
+            compactVectors: compactVectors,
           );
         },
         lockWait: lockWait,
@@ -549,6 +552,7 @@ class MLService {
     required bool allowImageIndexing,
     required int? maxFilesToIndex,
     required MlRunControl control,
+    required bool compactVectors,
   }) async {
     assert(MlProcessLock.instance.isBusy, "ml funnel must be held");
     _facesClusteredByLastRun = false;
@@ -639,6 +643,14 @@ class MLService {
           return MlRunDisposition.stopped;
         }
       }
+      await _rewriteVectors(mlDataDB, control);
+      if (control.stopRequested) {
+        _logRunStopped(control, "after rewriting vectors");
+        return MlRunDisposition.stopped;
+      }
+      if (compactVectors) {
+        await _compactVectors(mlDataDB);
+      }
       return MlRunDisposition.completed;
     } finally {
       _logger.info("ML finished running");
@@ -661,6 +673,26 @@ class MLService {
       }
     } catch (e, s) {
       _logger.warning("Failed to build pending vector graphs", e, s);
+    }
+  }
+
+  Future<void> _rewriteVectors(MLDataDB mlDataDB, MlRunControl control) async {
+    try {
+      while (!control.stopRequested) {
+        if (await mlDataDB.rewriteVectors(maxRows: _kVectorRewriteBatch)) {
+          break;
+        }
+      }
+    } catch (e, s) {
+      _logger.warning("Failed to rewrite stored vectors", e, s);
+    }
+  }
+
+  Future<void> _compactVectors(MLDataDB mlDataDB) async {
+    try {
+      await mlDataDB.compactRewrittenVectors();
+    } catch (e, s) {
+      _logger.warning("Failed to compact the ML database", e, s);
     }
   }
 

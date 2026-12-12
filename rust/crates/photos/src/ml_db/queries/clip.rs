@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 use super::helpers::{MAX_SQL_BIND_PARAMS_PER_QUERY, bind_placeholders, pair};
 use crate::db::{self, Row, params_from_iter};
 use crate::ml_db::schema;
-use crate::ml_db::vector_encoding::{decode_f32, encode_f32};
+use crate::ml_db::vector_encoding::{VectorPrecision, decode_clip_vector, encode_clip_vector};
 use crate::ml_db::{MlDb, Result};
 
 pub const CLIP_ML_VERSION: i64 = 1;
@@ -79,13 +79,15 @@ impl MlDb {
         if let [embedding] = embeddings {
             self.execute(
                 "INSERT OR REPLACE INTO clip (file_id, embedding, ml_version) VALUES (?, ?, ?)",
-                clip_row(embedding),
+                clip_row(embedding, self.precision),
             )?;
             return Ok(());
         }
         self.write_batch_atomic(
             "INSERT OR REPLACE INTO clip (file_id, embedding, ml_version) values(?, ?, ?)",
-            embeddings.iter().map(clip_row),
+            embeddings
+                .iter()
+                .map(|embedding| clip_row(embedding, self.precision)),
         )
     }
 
@@ -158,7 +160,11 @@ fn read_clip_embedding(row: &Row<'_>) -> db::Result<ClipEmbedding> {
     let embedding: Vec<u8> = row.get(1)?;
     Ok(ClipEmbedding {
         file_id: row.get(0)?,
-        embedding: decode_f32(&embedding).into_iter().map(f64::from).collect(),
+        embedding: decode_clip_vector(&embedding)
+            .unwrap_or_default()
+            .into_iter()
+            .map(f64::from)
+            .collect(),
         version: row.get(2)?,
     })
 }
@@ -170,10 +176,15 @@ fn read_clip_row(row: &Row<'_>) -> db::Result<ClipRow> {
     })
 }
 
-fn clip_row(embedding: &ClipEmbedding) -> (i64, Vec<u8>, i64) {
+fn clip_row(embedding: &ClipEmbedding, precision: VectorPrecision) -> (i64, Vec<u8>, i64) {
+    let values: Vec<f32> = embedding
+        .embedding
+        .iter()
+        .map(|value| *value as f32)
+        .collect();
     (
         embedding.file_id,
-        encode_f32(embedding.embedding.iter().map(|value| *value as f32)),
+        encode_clip_vector(&values, precision),
         embedding.version,
     )
 }
