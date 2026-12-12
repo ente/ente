@@ -78,7 +78,21 @@ func TestSendOnboardingMails(t *testing.T) {
 	job.SendOnboardingMails(due - 1)
 	require.Len(t, transport.messages, 1)
 
+	_, err = db.Exec(`
+		WITH ineligible AS (
+			INSERT INTO users (creation_time) SELECT 1 FROM generate_series(1, 1000) RETURNING user_id
+		)
+		INSERT INTO email_queue (user_id, email, available_at)
+		SELECT user_id, 'check_in_auth', $1 FROM ineligible`, due-1)
+	require.NoError(t, err)
 	job.SendOnboardingMails(due)
+	require.Len(t, transport.messages, 1)
+	var remaining int
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM email_queue WHERE available_at <= $1`, due).Scan(&remaining))
+	require.Equal(t, 1, remaining)
+
+	job.SendOnboardingMails(due)
+	require.Len(t, transport.messages, 2)
 	require.NoError(t, job.EmailQueue.Add(id, "check_in_auth", due))
 	job.SendOnboardingMails(due)
 	require.Len(t, transport.messages, 2)

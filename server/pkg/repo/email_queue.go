@@ -19,10 +19,15 @@ func (r *EmailQueueRepository) Add(userID int64, email string, availableAt int64
 
 func (r *EmailQueueRepository) TakeDue(now int64) (map[string][]int64, error) {
 	rows, err := r.DB.Query(`
-		WITH due AS (
-			DELETE FROM email_queue
+		WITH batch AS (
+			SELECT user_id, email FROM email_queue
 			WHERE available_at <= $1 AND email IN ('check_in_photos', 'check_in_auth', 'check_in_locker', 'customer_hello', 'family_nudge')
-			RETURNING user_id, email
+			ORDER BY available_at, user_id, email
+			LIMIT 1000 FOR UPDATE SKIP LOCKED
+		), due AS (
+			DELETE FROM email_queue q USING batch
+			WHERE q.user_id = batch.user_id AND q.email = batch.email
+			RETURNING q.user_id, q.email
 		)
 		SELECT due.user_id, due.email
 		FROM due
