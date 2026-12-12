@@ -1,0 +1,1 @@
+- Added Catalan language support.
