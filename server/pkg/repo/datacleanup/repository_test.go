@@ -3,6 +3,7 @@ package datacleanup
 import (
 	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
@@ -70,6 +71,11 @@ func TestDeleteTableDataDeletesContactsAndAttachmentsForUser(t *testing.T) {
 		targetUserID, otherUserID, ente.ProductMailsEmailType,
 	)
 
+	mustExecCleanupTest(t, db,
+		`INSERT INTO email_queue (user_id, email, available_at) VALUES ($1, 'customer_hello', $3), ($2, 'customer_hello', $3)`,
+		targetUserID, otherUserID, time.Now().Add(7*24*time.Hour).UnixMicro(),
+	)
+
 	repo := &Repository{DB: db}
 	if err := repo.DeleteTableData(t.Context(), targetUserID); err != nil {
 		t.Fatalf("DeleteTableData() error = %v", err)
@@ -81,6 +87,9 @@ func TestDeleteTableDataDeletesContactsAndAttachmentsForUser(t *testing.T) {
 	assertCleanupRowCount(t, db, `SELECT COUNT(*) FROM user_attachments WHERE user_id = $1`, otherUserID, 1)
 	assertCleanupRowCount(t, db, `SELECT COUNT(*) FROM email_subscriptions WHERE user_id = $1`, targetUserID, 0)
 	assertCleanupRowCount(t, db, `SELECT COUNT(*) FROM email_subscriptions WHERE user_id = $1`, otherUserID, 1)
+
+	assertCleanupRowCount(t, db, `SELECT COUNT(*) FROM email_queue WHERE user_id = $1`, targetUserID, 0)
+	assertCleanupRowCount(t, db, `SELECT COUNT(*) FROM email_queue WHERE user_id = $1`, otherUserID, 1)
 
 	var isDeleted, pendingSync bool
 	if err := db.QueryRow(
