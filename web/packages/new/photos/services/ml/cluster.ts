@@ -46,23 +46,37 @@ export type ClusterFacesReason =
     | "set-cgroup-pinned"
     | "set-cgroup-hidden";
 
-export type ClusterFace = Omit<Face, "embedding"> & {
-    embedding: Float32Array;
+export interface ClusterFaceMeta {
+    faceID: string;
     isBadFace: boolean;
+}
+
+export interface ClusterFace extends ClusterFaceMeta {
+    embedding: Float32Array;
+}
+
+export const collectClusterFaceMetas = (
+    faceIndex: FaceIndex,
+    out: ClusterFaceMeta[],
+) => {
+    for (const face of faceIndex.faces) {
+        if (face.blur > 10 && face.score > 0.8) {
+            out.push({ faceID: face.faceID, isBadFace: isBadFace(face) });
+        }
+    }
 };
 
 export const _clusterFaces = async (
-    faceIndexes: FaceIndex[],
+    faceMetas: ClusterFaceMeta[],
     localFiles: EnteFile[],
+    loadFaceIndexesForFileIDs: (fileIDs: Set<number>) => Promise<FaceIndex[]>,
     onProgress: (progress: ClusteringProgress) => void,
     reason: ClusterFacesReason,
 ) => {
     const startTime = Date.now();
 
-    const filteredFaces = [...enumerateFaces(faceIndexes)];
-
     // Newest faces first improves the clustering heuristic.
-    const faces = sortFacesNewestOnesFirst(filteredFaces, localFiles);
+    const faces = sortFacesNewestOnesFirst(faceMetas, localFiles);
 
     let clusters: FaceCluster[] = [];
 
@@ -122,8 +136,51 @@ export const _clusterFaces = async (
     const offsetIncrement = 7500;
 
     for (let offset = 0; offset < total; offset += offsetIncrement) {
+        const window = faces.slice(offset, offset + batchSize);
+        const hasUnclustered = window.some(
+            (face) => !state.faceIDToClusterID.has(face.faceID),
+        );
+        if (!hasUnclustered) {
+            onProgress({ completed: offset + window.length, total });
+            continue;
+        }
+
+        const windowFaceIDs = new Set(window.map((face) => face.faceID));
+        const fileIDs = new Set<number>();
+        for (const face of window) {
+            const fileID = fileIDFromFaceID(face.faceID);
+            if (fileID !== undefined) {
+                fileIDs.add(fileID);
+            }
+        }
+
+        const windowFaceIndexes = await loadFaceIndexesForFileIDs(fileIDs);
+        const embeddingByFaceID = new Map<string, Float32Array>();
+        for (const fi of windowFaceIndexes) {
+            for (const face of fi.faces) {
+                if (windowFaceIDs.has(face.faceID)) {
+                    embeddingByFaceID.set(
+                        face.faceID,
+                        // Convert once; dot products are the hot path.
+                        new Float32Array(face.embedding),
+                    );
+                }
+            }
+        }
+
+        const batch: ClusterFace[] = [];
+        for (const face of window) {
+            const embedding = embeddingByFaceID.get(face.faceID);
+            if (!embedding) continue;
+            batch.push({
+                faceID: face.faceID,
+                isBadFace: face.isBadFace,
+                embedding,
+            });
+        }
+
         await clusterBatchLinear(
-            faces.slice(offset, offset + batchSize),
+            batch,
             state,
             rejectedClusterIDsForFaceID,
             ({ completed }) =>
@@ -139,25 +196,10 @@ export const _clusterFaces = async (
     return { clusters, modifiedClusterIDs };
 };
 
-function* enumerateFaces(faceIndices: FaceIndex[]) {
-    for (const fi of faceIndices) {
-        for (const face of fi.faces) {
-            if (face.blur > 10 && face.score > 0.8) {
-                yield {
-                    ...face,
-                    // Convert once; dot products are the hot path.
-                    embedding: new Float32Array(face.embedding),
-                    isBadFace: isBadFace(face),
-                };
-            }
-        }
-    }
-}
-
-const sortFacesNewestOnesFirst = (
-    faces: ClusterFace[],
+const sortFacesNewestOnesFirst = <T extends { faceID: string }>(
+    faces: T[],
     localFiles: EnteFile[],
-) => {
+): T[] => {
     const localFileByID = new Map(localFiles.map((f) => [f.id, f]));
     const sortTimeByFaceID = new Map<string, number>();
     for (const { faceID } of faces) {

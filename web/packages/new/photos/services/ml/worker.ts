@@ -33,15 +33,18 @@ import {
 } from "./clip";
 import {
     _clusterFaces,
+    collectClusterFaceMetas,
     reconcileClusters,
+    type ClusterFaceMeta,
     type ClusterFacesReason,
     type ClusteringProgress,
 } from "./cluster";
 import { saveFaceCropBlobs } from "./crop";
 import {
+    forEachFaceIndex,
     markIndexingFailed,
     readNextIndexableFileIDs,
-    savedFaceIndexes,
+    savedFaceIndexesForFileIDs,
     saveIndexes,
     updateAssumingLocalFiles,
 } from "./db";
@@ -238,9 +241,14 @@ export class MLWorker {
 
     async clusterFaces(masterKey: string, reason: ClusterFacesReason) {
         // Face indexing must be complete and cgroups current before this runs.
+        const faceMetas: ClusterFaceMeta[] = [];
+        await forEachFaceIndex((faceIndex) => {
+            collectClusterFaceMetas(faceIndex, faceMetas);
+        });
         const { clusters, modifiedClusterIDs } = await _clusterFaces(
-            await savedFaceIndexes(),
+            faceMetas,
             await savedCollectionFiles(),
+            savedFaceIndexesForFileIDs,
             (progress) => this.updateClusteringProgress(progress),
             reason,
         );

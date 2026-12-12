@@ -112,9 +112,29 @@ export const savedFaceIndex = async (fileID: number) => {
     return db.get("face-index", fileID);
 };
 
-export const savedFaceIndexes = async () => {
+export const forEachFaceIndex = async (
+    fn: (faceIndex: LocalFaceIndex) => void,
+): Promise<void> => {
     const db = await mlDB();
-    return await db.getAll("face-index");
+    const tx = db.transaction("face-index", "readonly");
+    let cursor = await tx.store.openCursor();
+    while (cursor) {
+        fn(cursor.value);
+        cursor = await cursor.continue();
+    }
+    await tx.done;
+};
+
+export const savedFaceIndexesForFileIDs = async (
+    fileIDs: Iterable<number>,
+): Promise<LocalFaceIndex[]> => {
+    const db = await mlDB();
+    const tx = db.transaction("face-index", "readonly");
+    const results = await Promise.all(
+        Array.from(fileIDs, (fileID) => tx.store.get(fileID)),
+    );
+    await tx.done;
+    return results.filter((r): r is LocalFaceIndex => r !== undefined);
 };
 
 export const savedCLIPIndexes = async () => {
