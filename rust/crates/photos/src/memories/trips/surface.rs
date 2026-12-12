@@ -4,7 +4,6 @@ use std::collections::HashSet;
 use ente_location::Coordinate;
 
 use super::{Base, Trip, TripAnalysis};
-use crate::memories::UPDATE_FREQUENCY_DAYS;
 use crate::memories::calendar::{LocalDate, MICROS_PER_DAY};
 use crate::memories::input::{CachedTrip, MemoriesRequest, Period, ShownTrip};
 use crate::memories::output::{
@@ -13,6 +12,7 @@ use crate::memories::output::{
 use crate::memories::photo::{Photo, sort_chronologically};
 use crate::memories::places::Places;
 use crate::memories::selector::Selector;
+use crate::memories::{MAX_MEMORY_ITEMS, UPDATE_FREQUENCY_DAYS};
 use crate::ml_store::Result;
 
 const TRIP_SURFACE_SLOTS: usize = 2;
@@ -196,7 +196,12 @@ fn surface_all(
 ) -> Result<Vec<Memory>> {
     let last_date_to_show = period.now + UPDATE_FREQUENCY_DAYS * MICROS_PER_DAY;
     let bases = analysis.bases.iter().map(|base| {
-        let photos: Vec<&Photo> = base.members.iter().map(|member| member.photo).collect();
+        let photos: Vec<&Photo> = base
+            .members
+            .iter()
+            .take(selector.limit(MAX_MEMORY_ITEMS))
+            .map(|member| member.photo)
+            .collect();
         Memory::new(
             base_kind(base, places),
             &photos,

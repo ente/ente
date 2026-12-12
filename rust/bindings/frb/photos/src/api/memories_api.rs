@@ -65,6 +65,7 @@ pub struct _MemoriesRequest {
     pub shows_specials: bool,
     pub surface_all: bool,
     pub local_gallery_mode: bool,
+    pub limit_to_home_gallery_size: bool,
     pub seed: u64,
 }
 
