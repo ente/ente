@@ -998,19 +998,23 @@ const tryDetermineVideoDuration = async (uploadItem: UploadItem) => {
     }
 };
 
-const computeHash = async (uploadItem: UploadItem, worker: CryptoWorker) => {
-    const { stream, chunkCount } = await readUploadItem(uploadItem);
+export const computeHash = async (
+    uploadItem: UploadItem,
+    worker: Pick<
+        CryptoWorker,
+        "chunkHashInit" | "chunkHashUpdate" | "chunkHashFinal"
+    >,
+) => {
+    const { stream } = await readUploadItem(uploadItem);
     const hashState = await worker.chunkHashInit();
 
     const streamReader = stream.getReader();
-    for (let i = 0; i < chunkCount; i++) {
+    while (true) {
         const { done, value: chunk } = await streamReader.read();
-        if (done) throw new Error("Less chunks than expected");
+        if (done) break;
         await worker.chunkHashUpdate(hashState, Uint8Array.from(chunk));
     }
 
-    const { done } = await streamReader.read();
-    if (!done) throw new Error("More chunks than expected");
     return await worker.chunkHashFinal(hashState);
 };
 
