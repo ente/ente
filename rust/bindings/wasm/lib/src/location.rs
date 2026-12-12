@@ -1,4 +1,4 @@
-use ente_location::{CityIndex, Coordinate, UrbanCenterIndex};
+use ente_location::{CityIndex, Coordinate, CountryView, UrbanCenterIndex};
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen as swb;
 use tsify::Tsify;
@@ -8,6 +8,8 @@ use wasm_bindgen::prelude::*;
 pub enum Error {
     #[error(transparent)]
     Location(#[from] ente_location::Error),
+    #[error(transparent)]
+    CountryCode(#[from] ente_location::InvalidCountryCode),
     #[error(transparent)]
     Serde(#[from] swb::Error),
 }
@@ -29,6 +31,13 @@ pub struct LocationQuery {
     coordinates: Vec<LocationCoordinate>,
 }
 
+#[derive(Deserialize, Tsify)]
+pub struct LocationCountryQuery {
+    coordinates: Vec<LocationCoordinate>,
+    #[tsify(optional)]
+    region: Option<String>,
+}
+
 #[derive(Serialize, Tsify)]
 pub struct LocationCity {
     name: String,
@@ -47,6 +56,25 @@ pub struct LocationCityGroup {
 #[derive(Serialize, Tsify)]
 pub struct LocationCityGroups {
     groups: Vec<LocationCityGroup>,
+}
+
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct LocationCountryGroup {
+    code: String,
+    coordinate_indices: Vec<u32>,
+}
+
+#[derive(Serialize, Tsify)]
+pub struct LocationCountryGroups {
+    groups: Vec<LocationCountryGroup>,
+}
+
+fn core_coordinates(coordinates: Vec<LocationCoordinate>) -> Vec<Coordinate> {
+    coordinates
+        .into_iter()
+        .map(|coordinate| Coordinate::new(coordinate.latitude, coordinate.longitude))
+        .collect()
 }
 
 #[wasm_bindgen(js_name = locationIsWithinRadiusKm)]
@@ -85,14 +113,9 @@ impl LocationIndex {
         input: <LocationQuery as Tsify>::JsType,
     ) -> Result<<LocationCityGroups as Tsify>::JsType, Error> {
         let input = LocationQuery::from_js(input)?;
-        let coordinates: Vec<_> = input
-            .coordinates
-            .into_iter()
-            .map(|coordinate| Coordinate::new(coordinate.latitude, coordinate.longitude))
-            .collect();
         let groups = self
             .urban_centers
-            .match_coordinates_with_cities(&self.cities, &coordinates, "")
+            .match_coordinates_with_cities(&self.cities, &core_coordinates(input.coordinates), "")
             .into_iter()
             .map(|group| LocationCityGroup {
                 city: LocationCity {
@@ -105,5 +128,43 @@ impl LocationIndex {
             })
             .collect();
         LocationCityGroups { groups }.into_js().map_err(Into::into)
+    }
+}
+
+#[wasm_bindgen]
+pub struct CountryIndex(ente_location::CountryIndex);
+
+#[wasm_bindgen]
+impl CountryIndex {
+    #[wasm_bindgen(constructor)]
+    pub fn new(countries: &[u8], disputes: &[u8]) -> Result<CountryIndex, Error> {
+        Ok(Self(ente_location::CountryIndex::from_bytes(
+            countries, disputes,
+        )?))
+    }
+
+    #[wasm_bindgen(js_name = groupCountries)]
+    pub fn group_countries(
+        &self,
+        input: <LocationCountryQuery as Tsify>::JsType,
+    ) -> Result<<LocationCountryGroups as Tsify>::JsType, Error> {
+        let input = LocationCountryQuery::from_js(input)?;
+        let view = match input.region {
+            Some(region) => CountryView::Region(region.parse()?),
+            None => CountryView::SourceDefault,
+        };
+        let groups = self
+            .0
+            .group(&core_coordinates(input.coordinates), view)?
+            .countries
+            .into_iter()
+            .map(|group| LocationCountryGroup {
+                code: group.country.to_string(),
+                coordinate_indices: group.coordinate_indices,
+            })
+            .collect();
+        LocationCountryGroups { groups }
+            .into_js()
+            .map_err(Into::into)
     }
 }

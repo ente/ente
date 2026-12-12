@@ -1,8 +1,8 @@
 import type { AlbumFilter } from "@/utils/album-filters";
+import type { Place } from "ente-new/photos/services/places";
 import type { SearchOption } from "ente-new/photos/services/search/types";
 import { createContext, useContext } from "react";
 import type { GalleryBarMode } from "../reducer";
-import type { PlaceSelection } from "../sections/places/PlacesList";
 import type { GallerySectionID } from "../sections/registry";
 
 export interface PhotosNavigationActions {
@@ -11,7 +11,7 @@ export interface PhotosNavigationActions {
     changeMode: (mode: GalleryBarMode) => boolean;
     showLibraryMap: () => void;
     showCollectionMap: () => void;
-    selectPlace: (place: PlaceSelection | undefined) => void;
+    selectPlace: (place: Place | undefined) => void;
     showCollectionSummary: (
         id: number | undefined,
         isHidden?: boolean,

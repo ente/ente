@@ -1,7 +1,7 @@
 import type { Component } from "chrono-node";
 import * as chrono from "chrono-node";
 import { expose } from "comlink";
-import { HTTPError } from "ente-base/http";
+import log from "ente-base/log";
 import { logUnhandledErrorsAndRejectionsInWorker } from "ente-base/log-web";
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
@@ -14,15 +14,14 @@ import {
 } from "ente-media/file-metadata";
 import { isWithinRadiusKm, type IsWithinRadiusKm } from "ente-photos-wasm";
 import { nullToUndefined } from "ente-utils/transform";
-import { z } from "zod";
 import type { NamedPerson } from "../ml/people";
+import { listPlaces } from "../places";
 import {
     pullUserEntities,
     savedLocationTags,
     type LocationTag,
 } from "../user-entity";
 import type {
-    City,
     LabelledFileType,
     LabelledSearchDateComponents,
     LocalizedSearchData,
@@ -33,7 +32,8 @@ import type {
 
 export class SearchWorker {
     private locationTags: LocationTag[] = [];
-    private cities: City[] = [];
+    private places: SearchSuggestion[] = [];
+    private placesFiles: EnteFile[] | undefined;
     private collectionsAndFiles: SearchCollectionsAndFiles = {
         currentUserID: 0,
         collections: [],
@@ -43,10 +43,6 @@ export class SearchWorker {
     private people: NamedPerson[] = [];
 
     async sync(masterKey: string) {
-        if (this.cities.length == 0) {
-            void fetchCities().then((cs) => (this.cities = cs));
-        }
-
         return pullUserEntities("location", masterKey)
             .then(() => savedLocationTags())
             .then((ts) => (this.locationTags = ts));
@@ -65,6 +61,22 @@ export class SearchWorker {
         searchString: string,
         localizedSearchData: LocalizedSearchData,
     ) {
+        const { files } = this.collectionsAndFiles;
+        if (this.placesFiles != files) {
+            this.placesFiles = files;
+            void listPlaces(files, localizedSearchData.locale)
+                .then((countries) => {
+                    if (this.placesFiles != files) return;
+                    this.places = countries
+                        .flatMap((country) => [country, ...country.places])
+                        .map((place) => ({
+                            type: place.country ? "city" : "country",
+                            label: place.name,
+                            fileIDs: new Set(place.files.map((f) => f.id)),
+                        }));
+                })
+                .catch((e: unknown) => log.error("Failed to list places", e));
+        }
         // \b does not handle Unicode word boundaries.
         return suggestionsForString(
             s,
@@ -74,7 +86,7 @@ export class SearchWorker {
             this.people,
             localizedSearchData,
             this.locationTags,
-            this.cities,
+            this.places,
         );
     }
 
@@ -119,14 +131,14 @@ const suggestionsForString = (
         noLocationLabel,
     }: LocalizedSearchData,
     locationTags: LocationTag[],
-    cities: City[],
+    places: SearchSuggestion[],
 ): [SearchSuggestion[], SearchSuggestion[]] => [
     [peopleSuggestions(re, people)].flat(),
     [
         fileTypeSuggestions(re, labelledFileTypes),
         dateSuggestions(s, re, locale, holidays),
         noLocationSuggestion(s, noLocationLabel),
-        locationSuggestions(re, locationTags, cities),
+        locationSuggestions(re, locationTags, places),
         collectionSuggestions(re, collections),
         fileNameSuggestion(s, re, searchString, files),
         fileCaptionSuggestion(re, searchString, files),
@@ -357,24 +369,10 @@ const parseYearComponents = (s: string): LabelledSearchDateComponents[] => {
     return [];
 };
 
-const RemoteWorldCities = z.object({
-    data: z.array(
-        z.object({ city: z.string(), lat: z.number(), lng: z.number() }),
-    ),
-});
-
-const fetchCities = async () => {
-    const res = await fetch("https://assets.ente.com/world_cities.json");
-    if (!res.ok) throw new HTTPError(res);
-    return RemoteWorldCities.parse(await res.json()).data.map(
-        ({ city, lat, lng }) => ({ name: city, latitude: lat, longitude: lng }),
-    );
-};
-
 const locationSuggestions = (
     re: RegExp,
     locationTags: LocationTag[],
-    cities: City[],
+    places: SearchSuggestion[],
 ): SearchSuggestion[] => {
     const matchingLocationTags = locationTags.filter((t) => re.test(t.name));
 
@@ -382,21 +380,17 @@ const locationSuggestions = (
         matchingLocationTags.map((t) => t.name.toLowerCase()),
     );
 
-    const matchingCities = cities
-        .filter((c) => re.test(c.name))
-        .filter((c) => !matchingLocationTagLNames.has(c.name.toLowerCase()));
-
     return [
         matchingLocationTags.map((locationTag): SearchSuggestion => ({
             type: "location",
             locationTag,
             label: locationTag.name,
         })),
-        matchingCities.map((city): SearchSuggestion => ({
-            type: "city",
-            city,
-            label: city.name,
-        })),
+        places.filter(
+            ({ label }) =>
+                re.test(label) &&
+                !matchingLocationTagLNames.has(label.toLowerCase()),
+        ),
     ].flat();
 };
 
@@ -406,7 +400,7 @@ const noLocationSuggestion = (s: string, label: string): SearchSuggestion[] =>
         : [];
 
 const radiusCheckIfNeeded = (suggestions: SearchSuggestion[]) =>
-    suggestions.some(({ type }) => type == "location" || type == "city")
+    suggestions.some(({ type }) => type == "location")
         ? isWithinRadiusKm()
         : undefined;
 
@@ -466,16 +460,9 @@ const isMatchingFile = (
             );
         }
 
-        case "city": {
-            const location = fileLocation(file);
-            if (!location) return false;
-
-            return isWithinRadius!(
-                location,
-                suggestion.city,
-                defaultCityRadius,
-            );
-        }
+        case "city":
+        case "country":
+            return suggestion.fileIDs.has(file.id);
 
         case "clip":
             return suggestion.clipScoreForFileID.has(file.id);
@@ -502,8 +489,6 @@ const isDateComponentsMatch = (
 
     return match;
 };
-
-const defaultCityRadius = 10;
 
 const sortMatchesIfNeeded = (
     files: EnteFile[],

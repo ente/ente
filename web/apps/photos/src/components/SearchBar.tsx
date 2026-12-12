@@ -671,6 +671,7 @@ const iconForOption = (option: SearchOption | undefined) => {
             );
         case "location":
         case "city":
+        case "country":
             return <LocationIcon />;
         case "noLocation":
             return <NoLocationIcon />;
@@ -907,6 +908,7 @@ const labelForOption = (option: SearchOption) => {
             return t("location");
 
         case "city":
+        case "country":
             return t("location");
 
         case "clip":
