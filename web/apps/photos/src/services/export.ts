@@ -11,7 +11,7 @@ import {
     suppressMainWindowBlurForTrustedPrompt,
 } from "ente-base/electron";
 import { isNamedError, namedError } from "ente-base/error";
-import { joinPath } from "ente-base/file-name";
+import { basename, joinPath } from "ente-base/file-name";
 import log from "ente-base/log";
 import {
     exportMetadataDirectoryName,
@@ -1136,6 +1136,16 @@ export const selectAndPrepareExportDirectory = async (): Promise<
     suppressMainWindowBlurForTrustedPrompt();
     const rootDir = await electron.selectDirectory();
     if (!rootDir) return undefined;
+
+    // If the user picked an existing export folder (it already has an export
+    // record, or is itself named "Ente Photos"), use it as is instead of
+    // nesting another "Ente Photos" folder inside it.
+    if (
+        basename(rootDir) == exportDirectoryName ||
+        (await electron.fs.exists(joinPath(rootDir, exportRecordFileName)))
+    ) {
+        return rootDir;
+    }
 
     const exportDir = joinPath(rootDir, exportDirectoryName);
     await electron.fs.mkdirIfNeeded(exportDir);
