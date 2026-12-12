@@ -19,6 +19,11 @@ pub fn select_memory_video_end_card_photos(photo_slots: Vec<bool>) -> Option<Vec
 }
 
 #[frb(sync)]
+pub fn is_junk_album_name(name: String) -> bool {
+    memories::is_junk_album_name(&name)
+}
+
+#[frb(sync)]
 pub fn is_screenshot_name(name: String) -> bool {
     memories::is_screenshot_name(&name)
 }
