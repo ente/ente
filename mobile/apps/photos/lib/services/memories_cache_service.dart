@@ -1,5 +1,5 @@
 import "dart:async";
-import "dart:io" show File;
+import "dart:io" show File, Platform;
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/cupertino.dart";
@@ -1666,8 +1666,23 @@ class MemoriesCacheService {
   Future<void> _scheduleMemoryNotifications(
     List<SmartMemory> allMemories,
   ) async {
-    await _scheduleOnThisDayNotifications(allMemories);
-    await _scheduleBirthdayNotifications(allMemories);
+    if (!localSettings.isOnThisDayNotificationsEnabled &&
+        !localSettings.birthdayNotificationsEnabled) {
+      return;
+    }
+    var memoriesToSchedule = allMemories;
+    if (Platform.isIOS) {
+      try {
+        if (!await NotificationService.instance.hasGrantedPermissions()) {
+          memoriesToSchedule = const [];
+        }
+      } catch (e, s) {
+        _logger.severe("Failed to check memory notification permission", e, s);
+        return;
+      }
+    }
+    await _scheduleOnThisDayNotifications(memoriesToSchedule);
+    await _scheduleBirthdayNotifications(memoriesToSchedule);
   }
 
   Future<void> _scheduleOnThisDayNotifications(

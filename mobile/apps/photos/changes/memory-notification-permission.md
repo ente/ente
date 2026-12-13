@@ -1,0 +1,1 @@
+- Fixed an error when Photos scheduled memory reminders with iOS notifications turned off.
