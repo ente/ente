@@ -93,7 +93,7 @@ export async function prepareEnteAlbum(
         if (!hasMore || !diff.length) break;
     }
     const files: EnteFileDescriptor[] = [];
-    let skippedPhotos = 0;
+    const skippedPhotos: string[] = [];
     const pending = remote.values();
     await Promise.all(
         Array.from({ length: Math.min(6, remote.size) }, async () => {
@@ -111,7 +111,7 @@ export async function prepareEnteAlbum(
                         kind === FileType.image &&
                         !isSupportedImage(fileName)
                     ) {
-                        skippedPhotos++;
+                        skippedPhotos.push(fileName);
                         continue;
                     }
                     files.push({

@@ -13,6 +13,7 @@ export default function ImportProgress() {
         processingProgress,
         enteError,
         importError,
+        skippedPhotoNames,
         enteStage,
         retryImport,
         dismissImport,
@@ -100,6 +101,7 @@ export default function ImportProgress() {
                             open={enteStage !== "url"}
                             icon="warning"
                             title="Couldn't import your photos"
+                            fileNames={skippedPhotoNames}
                             description={
                                 enteError?.message ||
                                 importError ||

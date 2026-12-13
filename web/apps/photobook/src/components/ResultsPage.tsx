@@ -87,14 +87,14 @@ function ResultsPage({
     const { dismissDeliveryCheck } = usePhotoImport();
     const {
         book,
-        photos,
+        blockedEntePhotos,
         setBook,
         waitForEnteOriginals,
         deliveryDestination,
         setDeliveryDestination,
     } = useBook(
         "book",
-        "photos",
+        "blockedEntePhotos",
         "setBook",
         "waitForEnteOriginals",
         "deliveryDestination",
@@ -134,24 +134,9 @@ function ResultsPage({
     const exportPages = useMemo(() => normalizeBookPages(pages), [pages]);
     const totalPages = pages.length;
     const spreads = useSpreads(totalPages);
-    const photosRef = useRef(photos);
-    photosRef.current = photos;
-
     const pageLabel = getSpreadLabel(spreads[spreadIndex], totalPages);
     const isAtStart = spreadIndex === 0;
     const isAtEnd = spreadIndex >= spreads.length - 1;
-
-    const usedPhotoIds = useMemo(() => {
-        const ids = new Set<string>();
-        for (const page of pages) {
-            for (const slot of page.slots) {
-                if (slot.photoId) {
-                    ids.add(slot.photoId);
-                }
-            }
-        }
-        return ids;
-    }, [pages]);
 
     const handleSpreadChange = useCallback((idx: number) => {
         setSpreadIndex(idx);
@@ -167,15 +152,6 @@ function ResultsPage({
         window.addEventListener("pageshow", onPageShow);
         return () => window.removeEventListener("pageshow", onPageShow);
     }, [checkoutProgress?.stage]);
-
-    const getBlockedEntePhotos = useCallback(() => {
-        return photosRef.current.filter(
-            (photo) =>
-                usedPhotoIds.has(photo.id) &&
-                photo.source === "ente" &&
-                photo.originalStatus !== "ready",
-        );
-    }, [usedPhotoIds]);
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -242,7 +218,7 @@ function ResultsPage({
             total: number;
         }) => void,
     ) => {
-        const pendingIds = getBlockedEntePhotos().map((photo) => photo.id);
+        const pendingIds = blockedEntePhotos.map((photo) => photo.id);
 
         const downloadShare = Math.min(
             75,
@@ -307,10 +283,11 @@ function ResultsPage({
                                 percent,
                             }),
                     );
-                    if (!pdf)
-                        throw new Error(
-                            "Some photos couldn’t download. Please try again.",
-                        );
+                    if (!pdf) {
+                        setCheckoutProgress(undefined);
+                        setDeliveryBook(undefined);
+                        return;
+                    }
                     attempt.pdf = pdf;
                 }
                 setCheckoutProgress({ stage: "uploading", percent: 0 });
@@ -352,10 +329,7 @@ function ResultsPage({
                 setExportProgress,
                 setOriginalsProgress,
             );
-            if (!pdf) {
-                setExportError("Couldn't load photos. Try again.");
-                return;
-            }
+            if (!pdf) return;
             saveAsFileAndRevokeObjectURL(
                 URL.createObjectURL(pdf),
                 `photobook-${selection.sizeMm}mm.pdf`,

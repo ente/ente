@@ -46,6 +46,47 @@ const savedBook = (page: Page) =>
             ),
     );
 
+test("local imports list skipped files and show photos in date order", async ({
+    page,
+}) => {
+    await page.goto("/");
+    const upload = page
+        .getByRole("button", { name: "or upload photos from your device" })
+        .first();
+    await expect(upload).toBeEnabled();
+    const dataTransfer = await page.evaluateHandle((base64) => {
+        const png = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+        const transfer = new DataTransfer();
+        transfer.items.add(
+            new File([png], "later.png", { lastModified: 2000 }),
+        );
+        transfer.items.add(
+            new File([png], "earlier.png", { lastModified: 1000 }),
+        );
+        transfer.items.add(new File(["raw"], "unsupported.NEF"));
+        transfer.items.add(new File(["broken"], "unreadable.jpg"));
+        return transfer;
+    }, png);
+    await upload.dispatchEvent("drop", { dataTransfer });
+    await dataTransfer.dispose();
+    const dialog = page.getByRole("dialog", { name: "2 photos skipped" });
+    await expect(dialog.getByRole("listitem")).toHaveText([
+        "unsupported.NEF",
+        "unreadable.jpg",
+    ]);
+    await dialog.getByRole("button", { name: "Got it" }).click();
+    await page.getByRole("tab", { name: "Photos" }).click();
+    const photos = page.locator("[data-gallery-photo]");
+    await expect(photos.first()).toHaveAttribute(
+        "aria-label",
+        "earlier.png · Cover",
+    );
+    await expect(photos.last()).toHaveAttribute(
+        "aria-label",
+        "later.png · Page 1",
+    );
+});
+
 test("landing drops import photos and gallery imports retain all 600 additions at the page limit", async ({
     page,
 }) => {
@@ -118,6 +159,10 @@ test("landing drops import photos and gallery imports retain all 600 additions a
         )
         .toEqual(names);
     const saved = await savedBook(page);
+    await expect(gallery.nth(1)).toBeInViewport();
+    await expect(page.locator("[data-gallery-photo]").nth(1)).toHaveText(
+        "Unused",
+    );
     expect(saved.book?.pages).toEqual(original.book?.pages);
     expect(saved.photos?.[0]).toEqual(original.photos?.[0]);
     expect(new Set(saved.photos?.map((photo) => photo.id)).size).toBe(601);

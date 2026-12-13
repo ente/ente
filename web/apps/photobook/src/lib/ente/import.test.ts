@@ -103,15 +103,15 @@ describe("album image formats", () => {
             "photo.avif",
             "live.zip",
         ]);
-        expect(skippedPhotos).toBe(2);
+        expect(skippedPhotos.sort()).toEqual(["photo.DNG", "photo.NEF"]);
         expect(downloadPublicCollectionFile).not.toHaveBeenCalled();
     });
 
-    test("returns the skipped count when every photo uses an unsupported format", async () => {
+    test("returns the filenames when every photo uses an unsupported format", async () => {
         mockAlbumFiles([{ name: "photo.dng" }, { name: "photo.nef" }]);
         const result = await prepareEnteAlbum(albumUrl, vi.fn());
         expect(result.files).toEqual([]);
-        expect(result.skippedPhotos).toBe(2);
+        expect(result.skippedPhotos.sort()).toEqual(["photo.dng", "photo.nef"]);
         expect(downloadPublicCollectionFile).not.toHaveBeenCalled();
     });
 });

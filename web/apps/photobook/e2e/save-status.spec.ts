@@ -251,16 +251,13 @@ test("save status waits for the latest draft and never confirms a failed write",
     await expect(interior.getByText("Edited caption")).toBeVisible();
 });
 
-test("background photo download updates do not show saving", async ({
-    page,
-}) => {
-    await importTestPhotos(page);
-    const label = page.locator(
-        'header [role="status"] > span[aria-hidden="false"] > span:last-child',
-    );
-    await expect(label).toHaveText("Saved in this browser");
+async function setSavedEnteCover(
+    page: Page,
+    fileName: string,
+    originalStatus: "pending" | "failed",
+) {
     await page.evaluate(
-        () =>
+        ({ fileName, originalStatus }) =>
             new Promise<void>((resolve) => {
                 const request = indexedDB.open("photobook", 1);
                 request.onsuccess = () => {
@@ -273,7 +270,8 @@ test("background photo download updates do not show saving", async ({
                         photos[0] = {
                             ...photos[0]!,
                             source: "ente",
-                            originalStatus: "pending",
+                            fileName,
+                            originalStatus,
                             enteOriginal: {
                                 downloadOrigin:
                                     "https://photobook-download.test",
@@ -292,7 +290,54 @@ test("background photo download updates do not show saving", async ({
                     };
                 };
             }),
+        { fileName, originalStatus },
     );
+}
+
+test("continuing a book skips an unsupported Ente photo once", async ({
+    page,
+}) => {
+    await importTestPhotos(page);
+    const status = page.locator(
+        'header [role="status"] > span[aria-hidden="false"]',
+    );
+    await expect(status).toHaveText("Saved in this browser");
+    await setSavedEnteCover(page, "cover.DNG", "failed");
+    await page.goto("/");
+    const resume = page
+        .getByRole("link", { name: "Continue existing photobook" })
+        .first();
+    await expect(resume).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await resume.click();
+    const warning = page.getByRole("dialog", { name: "1 photo skipped" });
+    await expect(warning.getByRole("listitem")).toHaveText(["cover.DNG"]);
+    await warning.getByRole("button", { name: "Got it" }).click();
+    await expect(status).toHaveText("Saved in this browser");
+    await page.reload();
+    await expect(status).toHaveText("Saved in this browser");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(
+        page.locator(
+            '[data-spread-index="0"] [draggable="true"][tabindex="-1"]',
+        ),
+    ).toHaveCount(0);
+    await page.getByRole("tab", { name: "Photos" }).click();
+    await expect(page.locator("[data-gallery-photo] img")).toHaveAttribute(
+        "alt",
+        "interior.png",
+    );
+});
+
+test("background photo download updates do not show saving", async ({
+    page,
+}) => {
+    await importTestPhotos(page);
+    const label = page.locator(
+        'header [role="status"] > span[aria-hidden="false"] > span:last-child',
+    );
+    await expect(label).toHaveText("Saved in this browser");
+    await setSavedEnteCover(page, "cover.png", "pending");
     let finishDownload!: () => void;
     const download = new Promise<void>((resolve) => {
         finishDownload = resolve;
@@ -322,6 +367,8 @@ test("background photo download updates do not show saving", async ({
     await downloadStarted;
     await expect(label).toHaveText("Saved in this browser");
     finishDownload();
+    const warning = page.getByRole("dialog", { name: "1 photo can’t be used" });
+    await expect(warning.getByRole("listitem")).toHaveText(["cover.png"]);
     await expect
         .poll(() =>
             page.evaluate(
@@ -347,4 +394,71 @@ test("background photo download updates do not show saving", async ({
     expect(await page.evaluate(() => window.photobookSaveLabels)).not.toContain(
         "Saving…",
     );
+});
+
+test("removing a failed original from the book can be undone", async ({
+    page,
+}) => {
+    await importTestPhotos(page);
+    const status = page.locator(
+        'header [role="status"] > span[aria-hidden="false"]',
+    );
+    await expect(status).toHaveText("Saved in this browser");
+    await setSavedEnteCover(page, "cover.heic", "failed");
+    await page.reload();
+    const warning = page.getByRole("dialog", { name: "1 photo can’t be used" });
+    await expect(
+        warning.getByRole("link", { name: "Contact support" }),
+    ).toHaveAttribute("href", "mailto:support@ente.com");
+    await warning.getByRole("button", { name: "Remove from book" }).click();
+    await page.getByRole("tab", { name: "Photos" }).click();
+    await expect(page.getByLabel("cover.heic · Unused")).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByLabel("cover.heic · Cover")).toBeVisible();
+    await expect(warning).toHaveCount(0);
+});
+
+test("download and checkout reopen the photo dialog when a retry fails", async ({
+    page,
+}) => {
+    await importTestPhotos(page);
+    await expect(
+        page.locator('header [role="status"] > span[aria-hidden="false"]'),
+    ).toHaveText("Saved in this browser");
+    await setSavedEnteCover(page, "cover.heic", "failed");
+    const original = "https://photobook-download.test/**";
+    await page.route(original, (route) => route.fulfill({ status: 403 }));
+    await page.route("**/checkout", (route) => route.fulfill({ status: 200 }));
+    await page.reload();
+
+    const warning = page.getByRole("dialog", { name: "1 photo can’t be used" });
+    const close = warning.getByRole("button", { name: "Close" });
+    await close.click();
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    const download = page.waitForRequest(original);
+    await page
+        .getByRole("button", {
+            name: "Download the full-resolution print file",
+        })
+        .click();
+    await download;
+    await expect(warning.getByRole("listitem")).toHaveText(["cover.heic"]);
+    await expect(page.getByText(/try again/i)).toHaveCount(0, {
+        timeout: 1000,
+    });
+    await close.click();
+
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page
+        .getByRole("combobox", { name: "Country or region" })
+        .fill("Hong Kong");
+    await page.getByRole("option", { name: "Hong Kong" }).click();
+    await page.getByRole("button", { name: "Check delivery" }).click();
+    const checkout = page.waitForRequest(original);
+    await page.getByRole("button", { name: "Checkout" }).click();
+    await checkout;
+    await expect(warning.getByRole("listitem")).toHaveText(["cover.heic"]);
+    await expect(page.getByText(/try again/i)).toHaveCount(0, {
+        timeout: 1000,
+    });
 });

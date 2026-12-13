@@ -17,6 +17,20 @@ export interface BookPageEdit {
     spreadPaddingCount: number;
 }
 
+export function removePhotosFromPages(
+    pages: BookPage[],
+    photoIds: ReadonlySet<string>,
+): BookPage[] {
+    return pages.map((page) => {
+        const slots = page.slots.filter(
+            (slot) => !slot.photoId || !photoIds.has(slot.photoId),
+        );
+        return slots.length === page.slots.length
+            ? page
+            : { ...page, slots, layoutVariant: undefined };
+    });
+}
+
 export function insertBookPages(
     pages: BookPage[],
     newPage: BookPage,

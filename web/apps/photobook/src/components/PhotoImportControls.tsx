@@ -3,7 +3,6 @@ import { imageFileAccept } from "@/lib/imageFormats";
 import { TextField } from "@mui/material";
 import { useState } from "react";
 import EntePasswordDialog from "./EntePasswordDialog";
-import OriginalDownloadErrorDialog from "./OriginalDownloadErrorDialog";
 import PhotoChoiceDialog from "./PhotoChoiceDialog";
 
 export default function PhotoImportControls() {
@@ -23,6 +22,8 @@ export default function PhotoImportControls() {
         handleCancelPassword,
         handleReplaceBook,
         skippedPhotoCount,
+        skippedPhotoNames,
+        hasFailedImports,
         clearSkippedPhotos,
         importActive,
         processingPhotos,
@@ -31,7 +32,6 @@ export default function PhotoImportControls() {
     const closeSkippedPhotos = () => setSkippedPhotosClosing(true);
     return (
         <>
-            <OriginalDownloadErrorDialog />
             <input
                 ref={fileInputRef}
                 type="file"
@@ -53,7 +53,12 @@ export default function PhotoImportControls() {
                 }
                 icon="warning"
                 title={`${skippedPhotoCount} photo${skippedPhotoCount === 1 ? "" : "s"} skipped`}
-                description="Photos in unsupported formats were skipped and weren't added to your book."
+                description={
+                    hasFailedImports
+                        ? "We couldn't load these photos. Check that they open on your device and use a supported format."
+                        : "Photos in unsupported formats were skipped and weren't added to your book."
+                }
+                fileNames={skippedPhotoNames}
                 primary={{ label: "Got it", onClick: closeSkippedPhotos }}
                 onClose={closeSkippedPhotos}
                 onExited={() => {

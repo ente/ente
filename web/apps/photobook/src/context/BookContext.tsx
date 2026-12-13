@@ -2,6 +2,7 @@ import RestoreErrorDialog from "@/components/RestoreErrorDialog";
 import {
     deleteBookPage,
     insertBookPages,
+    removePhotosFromPages,
     reorderBookPages,
     type BookPageEdit,
 } from "@/lib/bookPageEdits";
@@ -26,6 +27,7 @@ import {
 import type { EnteCredentials, EnteFileDescriptor } from "@/lib/ente/types";
 import { fillSpread, splitFullSpread, updatePhotoSlot } from "@/lib/fullSpread";
 import { clearImageCache } from "@/lib/imageCache";
+import { isSupportedImage } from "@/lib/imageFormats";
 import {
     createThumbnail,
     extractExifDate,
@@ -156,6 +158,11 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
     const [appView, setAppViewState] = useState<AppView>("edit");
     const [loading, setLoading] = useState(true);
     const [restoreFailed, setRestoreFailed] = useState(false);
+    const [skippedOnRestore, setSkippedOnRestore] = useState<string[]>([]);
+    const clearSkippedOnRestore = useCallback(
+        () => setSkippedOnRestore([]),
+        [],
+    );
     const [deliveryDestination, setDeliveryDestination] =
         useState<DeliveryDestination | null>(null);
     const [photos, setPhotos] = useState<Photo[]>([]);
@@ -262,17 +269,15 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
 
     const [processingPhotos, setProcessingPhotos] = useState(false);
     const [processingProgress, setProcessingProgress] = useState(0);
-    const [importNotice, setImportNotice] = useState<string | null>(null);
-    const clearImportNotice = useCallback(() => setImportNotice(null), []);
-    const pendingEnteOriginals = useMemo(() => {
-        const next = new Set<string>();
-        for (const photo of photos) {
-            if (isPendingEnteOriginal(photo)) {
-                next.add(photo.id);
-            }
-        }
-        return next;
-    }, [photos]);
+    const blockedEntePhotos = useMemo(() => {
+        const placedPhotoIds = new Set(book.pages.flatMap(pagePhotoIds));
+        return photos.filter(
+            (photo) =>
+                photo.source === "ente" &&
+                photo.originalStatus !== "ready" &&
+                placedPhotoIds.has(photo.id),
+        );
+    }, [book.pages, photos]);
     const activeEnteOriginalDownloadsRef = useRef<Set<string>>(new Set());
     const enteOriginalWaitersRef = useRef<Map<string, (() => void)[]>>(
         new Map(),
@@ -281,6 +286,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         if (
             loading ||
             restoreFailed ||
+            skippedOnRestore.length > 0 ||
             processingPhotos ||
             resettingRef.current
         )
@@ -313,6 +319,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         currentSpreadIndex,
         loading,
         restoreFailed,
+        skippedOnRestore.length,
         processingPhotos,
     ]);
 
@@ -331,12 +338,31 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                 if (savedBook?.pages.length === 0 && savedView === "edit") {
                     setBookRaw(emptyBook);
                     setAppViewState("edit");
-                } else if (savedPhotos && savedPhotos.length > 0 && savedBook) {
+                } else if (savedPhotos && savedBook) {
+                    const skipped = new Map<string, string>();
+                    const restoredPhotos: Photo[] = [];
+                    for (const photo of savedPhotos) {
+                        if (
+                            photo.source === "ente" &&
+                            photo.originalStatus !== "ready" &&
+                            photo.enteOriginal?.mediaKind === "image" &&
+                            !isSupportedImage(photo.fileName)
+                        )
+                            skipped.set(photo.id, photo.fileName);
+                        else restoredPhotos.push(photo);
+                    }
+                    if (skipped.size) {
+                        savedBook.pages = removePhotosFromPages(
+                            savedBook.pages,
+                            new Set(skipped.keys()),
+                        );
+                        setSkippedOnRestore([...skipped.values()]);
+                    }
                     await document.fonts.ready;
                     const thumbUrls = new Map<string, string>();
 
                     await Promise.all(
-                        savedPhotos.map(async (photo) => {
+                        restoredPhotos.map(async (photo) => {
                             const thumb = await getThumbnail(photo.id);
                             if (thumb) {
                                 thumbUrls.set(
@@ -347,7 +373,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                         }),
                     );
 
-                    setPhotos(savedPhotos);
+                    setPhotos(restoredPhotos);
                     setThumbnailUrls(thumbUrls);
                     const savedBinding = getPrintBinding(
                         savedBook.printSelection,
@@ -498,11 +524,12 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                 );
                 await Promise.all(workers);
 
-                for (const result of results) {
+                const failed: string[] = [];
+                for (const [index, result] of results.entries()) {
                     if (result) {
                         newThumbUrls.set(result.photo.id, result.thumbUrl);
                         newPhotos.push(result.photo);
-                    }
+                    } else failed.push(files[index]!.name);
                 }
 
                 if (rafRef.current) {
@@ -511,17 +538,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                 }
                 setProcessingProgress(100);
 
-                if (newPhotos.length === 0) {
-                    throw new Error(
-                        "These photos couldn't be read. Please choose different image files.",
-                    );
-                }
-                const skipped = files.length - newPhotos.length;
-                setImportNotice(
-                    skipped > 0
-                        ? `${skipped} photo${skipped === 1 ? "" : "s"} couldn't be imported.`
-                        : null,
-                );
+                if (newPhotos.length === 0) return failed;
 
                 const allPhotos = replace
                     ? newPhotos
@@ -546,6 +563,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                 setThumbnailUrls(newThumbUrls);
 
                 if (replace) {
+                    setSkippedOnRestore([]);
                     setBookRaw({ ...emptyBook, pages: nextPages });
                     undoStackRef.current = [];
                     redoStackRef.current = [];
@@ -560,7 +578,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                 if (replace || destination.kind !== "gallery") {
                     setAppViewState("edit");
                 }
-                return nextPages[destinationIndex]?.id;
+                return failed;
             } finally {
                 if (rafRef.current) {
                     cancelAnimationFrame(rafRef.current);
@@ -754,7 +772,6 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             try {
                 const enteImport = await import("@/lib/ente/import");
                 fetchAndDecryptThumbnail = enteImport.fetchAndDecryptThumbnail;
-                setImportNotice(null);
                 thumbnailUrlsRef.current.forEach((url) =>
                     URL.revokeObjectURL(url),
                 );
@@ -874,13 +891,14 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             const successful = thumbResults.filter(
                 (r): r is ThumbResult => r !== null,
             );
+            const failed = files
+                .filter((_, index) => !thumbResults[index])
+                .map((file) => file.fileName);
             successful.sort((a, b) => a.photo.dateTaken - b.photo.dateTaken);
 
             if (successful.length === 0) {
                 setProcessingPhotos(false);
-                throw new Error(
-                    "We couldn't prepare any photos from this album.",
-                );
+                return failed;
             }
 
             const newPhotos: Photo[] = successful.map((r) => r.photo);
@@ -890,6 +908,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             }
 
             const pages = createImportedBookPages(newPhotos);
+            setSkippedOnRestore([]);
             setPhotos(newPhotos);
             setThumbnailUrls(newThumbUrls);
             setBookRaw({ ...emptyBook, pages });
@@ -901,6 +920,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
 
             setProcessingPhotos(false);
             setAppViewState("edit");
+            return failed;
         },
         [previews],
     );
@@ -965,12 +985,10 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         if (loading || processingPhotos) return;
 
-        const placedPhotoIds = new Set(book.pages.flatMap(pagePhotoIds));
-        const queue = photos
+        const queue = blockedEntePhotos
             .filter(
                 (photo) =>
                     isPendingEnteOriginal(photo) &&
-                    placedPhotoIds.has(photo.id) &&
                     !activeEnteOriginalDownloadsRef.current.has(photo.id),
             )
             .map((photo) => photo.id);
@@ -982,9 +1000,8 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         );
         void startEnteOriginalDownloads(queue);
     }, [
-        book.pages,
+        blockedEntePhotos,
         loading,
-        photos,
         processingPhotos,
         startEnteOriginalDownloads,
     ]);
@@ -1423,7 +1440,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             setCanUndo(false);
             setCanRedo(false);
             setCurrentSpreadIndex(0);
-            setImportNotice(null);
+            setSkippedOnRestore([]);
             setSpreadPageNotice(0);
             setAppViewState("edit");
             activeEnteOriginalDownloadsRef.current.clear();
@@ -1466,11 +1483,11 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         addEntePhotos,
         processingPhotos,
         processingProgress,
-        importNotice,
-        clearImportNotice,
+        skippedOnRestore,
+        clearSkippedOnRestore,
         spreadPageNotice,
         clearSpreadPageNotice,
-        pendingEnteOriginals,
+        blockedEntePhotos,
         waitForEnteOriginals,
         book,
         setBook,

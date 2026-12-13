@@ -31,21 +31,18 @@ export interface BookContextValue {
     thumbnailUrls: Map<string, string>;
     photoUrls: Map<string, string>;
     retainPreviews: (photoIds: string[]) => () => void;
-    addPhotos: (
-        files: File[],
-        options?: AddPhotosOptions,
-    ) => Promise<string | undefined>;
+    addPhotos: (files: File[], options?: AddPhotosOptions) => Promise<string[]>;
     addEntePhotos: (
         credentials: EnteCredentials,
         files: EnteFileDescriptor[],
-    ) => Promise<void>;
+    ) => Promise<string[]>;
     processingPhotos: boolean;
     processingProgress: number;
-    importNotice: string | null;
-    clearImportNotice: () => void;
+    skippedOnRestore: string[];
+    clearSkippedOnRestore: () => void;
     spreadPageNotice: number;
     clearSpreadPageNotice: () => void;
-    pendingEnteOriginals: Set<string>;
+    blockedEntePhotos: Photo[];
     waitForEnteOriginals: (
         photoIds: string[],
         onProgress?: (done: number, total: number) => void,
