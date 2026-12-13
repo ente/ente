@@ -127,8 +127,7 @@ class SocialNotificationCoordinator {
     if (userID == null) {
       return;
     }
-    final sender = await NotificationService.instance.getSender();
-    if (sender == null) return;
+    if (!await NotificationService.instance.canSendNotifications()) return;
 
     final cutoffTime = _getCutoffTime(prefs);
 
@@ -300,7 +299,7 @@ class SocialNotificationCoordinator {
           FeedItemType.sharedCollection => false,
         };
         final title = await _getSocialNotificationTitle(candidate);
-        await sender.showNotification(
+        final sent = await NotificationService.instance.showNotification(
           title,
           _getSocialNotificationBody(candidate, s, fileType, isOwn),
           channelID: 'social_activity',
@@ -308,6 +307,7 @@ class SocialNotificationCoordinator {
           payload: _buildSocialNotificationPayload(candidate),
           id: _buildSocialNotificationId(candidate),
         );
+        if (!sent) return;
         latestSentNotificationTime ??= candidate.createdAt;
       } catch (e, stackTrace) {
         _logger.severe('Failed to prepare social notification', e, stackTrace);

@@ -1145,14 +1145,11 @@ class RemoteSyncService {
   }
 
   Future<void> _notifyNewFiles(List<int> collectionIDs) async {
-    NotificationSender? sender;
     final appOpenTime = AppLifecycleService.instance.getLastAppOpenTime();
     for (final collectionID in collectionIDs) {
       if (!_shouldShowSharedPhotosAndAlbumsNotification(collectionID)) {
         continue;
       }
-      sender ??= await NotificationService.instance.getSender();
-      if (sender == null) return;
       final files = await _db.getNewFilesInCollection(
         collectionID,
         appOpenTime,
@@ -1173,7 +1170,6 @@ class RemoteSyncService {
         final s = await LanguageService.locals;
         // ignore: unawaited_futures
         _showNotificationSafely(
-          sender: sender,
           title: collection!.displayName,
           message: "$totalCount${s.newPhotosEmoji}",
           channelID: "collection:$collectionID",
@@ -1186,7 +1182,6 @@ class RemoteSyncService {
   }
 
   Future<void> _showNotificationSafely({
-    required NotificationSender sender,
     required String title,
     required String message,
     int? id,
@@ -1196,7 +1191,7 @@ class RemoteSyncService {
     required String context,
   }) async {
     try {
-      await sender.showNotification(
+      await NotificationService.instance.showNotification(
         title,
         message,
         channelID: channelID,

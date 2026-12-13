@@ -279,19 +279,21 @@ class NotificationService {
     return await impl?.areNotificationsEnabled() ?? false;
   }
 
-  Future<NotificationSender?> getSender({
-    bool requireAndroidPermission = false,
-  }) async {
+  Future<bool> canSendNotifications() async {
+    if (!Platform.isIOS) return true;
     try {
-      if ((Platform.isIOS || requireAndroidPermission) &&
-          !await hasGrantedPermissions()) {
-        return null;
-      }
-      return NotificationSender._(this);
+      return await hasGrantedPermissions();
     } catch (e, s) {
       _logger.severe("Failed to check notification permission", e, s);
-      return null;
+      return false;
     }
+  }
+
+  Future<bool> _deliver(Future<void> Function() send) async {
+    if (!await canSendNotifications()) return false;
+    await _ensurePluginInitialized();
+    await send();
+    return true;
   }
 
   bool shouldShowNotificationsForSharedPhotosAndAlbums() {
@@ -332,9 +334,135 @@ class NotificationService {
     }
   }
 
-  Future<void> showNotification(String title, String message, {int? id}) async {
-    final sender = await getSender();
-    await sender?.showNotification(title, message, id: id);
+  Future<bool> showNotification(
+    String title,
+    String message, {
+    int? id,
+    String channelID = "io.ente.photos",
+    String channelName = "ente",
+    String payload = "ente://home",
+  }) => _deliver(() async {
+    _logger.info(
+      "Showing notification with: $title, $message, $channelID, $channelName, $payload",
+    );
+    final androidSpecs = AndroidNotificationDetails(
+      channelID,
+      channelName,
+      channelDescription: 'ente alerts',
+      importance: Importance.max,
+      priority: Priority.high,
+      icon: 'notification_icon',
+      showWhen: false,
+    );
+    final iosSpecs = DarwinNotificationDetails(threadIdentifier: channelID);
+    final platformChannelSpecs = NotificationDetails(
+      android: androidSpecs,
+      iOS: iosSpecs,
+    );
+    await _notificationsPlugin.show(
+      id ?? channelName.hashCode,
+      title,
+      message,
+      platformChannelSpecs,
+      payload: payload,
+    );
+  });
+
+  Future<void> showBackgroundDebugNotification(String title, String message) {
+    const channelID = "io.ente.photos.background.debug";
+    const androidSpecs = AndroidNotificationDetails(
+      channelID,
+      "Background debug",
+      importance: Importance.min,
+      priority: Priority.min,
+      playSound: false,
+      enableVibration: false,
+      icon: 'notification_icon',
+    );
+    const iosSpecs = DarwinNotificationDetails(
+      threadIdentifier: channelID,
+      presentSound: false,
+    );
+    return _deliver(
+      () => _notificationsPlugin.show(
+        DateTime.now().microsecondsSinceEpoch.remainder(1 << 31),
+        title,
+        message,
+        const NotificationDetails(android: androidSpecs, iOS: iosSpecs),
+        payload: "ente://home",
+      ),
+    );
+  }
+
+  Future<bool> scheduleNotification(
+    String title, {
+    String? message,
+    required int id,
+    String channelID = "io.ente.photos",
+    String channelName = "ente",
+    String payload = "ente://home",
+    required DateTime dateTime,
+    Duration? timeoutDurationAndroid,
+    bool logSchedule = true,
+  }) async {
+    Future<void> schedule() async {
+      if (logSchedule) {
+        _logger.info(
+          "Scheduling notification with: $title, $message, $channelID, $channelName, $payload",
+        );
+      }
+      await initTimezones();
+      final androidSpecs = AndroidNotificationDetails(
+        channelID,
+        channelName,
+        channelDescription: 'ente alerts',
+        importance: Importance.max,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.reminder,
+        icon: 'notification_icon',
+        showWhen: false,
+        timeoutAfter: timeoutDurationAndroid?.inMilliseconds,
+      );
+      final iosSpecs = DarwinNotificationDetails(threadIdentifier: channelID);
+      final platformChannelSpecs = NotificationDetails(
+        android: androidSpecs,
+        iOS: iosSpecs,
+      );
+      final scheduledDate = tz.TZDateTime.local(
+        dateTime.year,
+        dateTime.month,
+        dateTime.day,
+        dateTime.hour,
+        dateTime.minute,
+        dateTime.second,
+      );
+      await _notificationsPlugin.zonedSchedule(
+        id,
+        title,
+        message,
+        scheduledDate,
+        platformChannelSpecs,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: payload,
+      );
+      if (logSchedule) {
+        _logger.info(
+          "Scheduled notification with: $title, $message, $channelID, $channelName, $payload for $dateTime",
+        );
+      }
+    }
+
+    try {
+      return await _deliver(schedule);
+    } catch (e, s) {
+      // Notification failures must not interrupt memory or ritual updates.
+      _logger.severe(
+        "Something went wrong while scheduling notification",
+        e,
+        s,
+      );
+      return false;
+    }
   }
 
   Future<void> clearAllScheduledNotifications({
@@ -384,143 +512,5 @@ class NotificationService {
     await _ensurePluginInitialized();
     final pending = await _notificationsPlugin.pendingNotificationRequests();
     return pending.length;
-  }
-}
-
-class NotificationSender {
-  final NotificationService _service;
-
-  NotificationSender._(this._service);
-
-  Future<void> showNotification(
-    String title,
-    String message, {
-    int? id,
-    String channelID = "io.ente.photos",
-    String channelName = "ente",
-    String payload = "ente://home",
-  }) async {
-    await _service._ensurePluginInitialized();
-    _service._logger.info(
-      "Showing notification with: $title, $message, $channelID, $channelName, $payload",
-    );
-    final androidSpecs = AndroidNotificationDetails(
-      channelID,
-      channelName,
-      channelDescription: 'ente alerts',
-      importance: Importance.max,
-      priority: Priority.high,
-      icon: 'notification_icon',
-      showWhen: false,
-    );
-    final iosSpecs = DarwinNotificationDetails(threadIdentifier: channelID);
-    final platformChannelSpecs = NotificationDetails(
-      android: androidSpecs,
-      iOS: iosSpecs,
-    );
-    await _service._notificationsPlugin.show(
-      id ?? channelName.hashCode,
-      title,
-      message,
-      platformChannelSpecs,
-      payload: payload,
-    );
-  }
-
-  Future<void> showBackgroundDebugNotification(
-    String title,
-    String message,
-  ) async {
-    await _service._ensurePluginInitialized();
-    const channelID = "io.ente.photos.background.debug";
-    const androidSpecs = AndroidNotificationDetails(
-      channelID,
-      "Background debug",
-      importance: Importance.min,
-      priority: Priority.min,
-      playSound: false,
-      enableVibration: false,
-      icon: 'notification_icon',
-    );
-    const iosSpecs = DarwinNotificationDetails(
-      threadIdentifier: channelID,
-      presentSound: false,
-    );
-    await _service._notificationsPlugin.show(
-      DateTime.now().microsecondsSinceEpoch.remainder(1 << 31),
-      title,
-      message,
-      const NotificationDetails(android: androidSpecs, iOS: iosSpecs),
-      payload: "ente://home",
-    );
-  }
-
-  Future<bool> scheduleNotification(
-    String title, {
-    String? message,
-    required int id,
-    String channelID = "io.ente.photos",
-    String channelName = "ente",
-    String payload = "ente://home",
-    required DateTime dateTime,
-    Duration? timeoutDurationAndroid,
-    bool logSchedule = true,
-  }) async {
-    try {
-      await _service._ensurePluginInitialized();
-      if (logSchedule) {
-        _service._logger.info(
-          "Scheduling notification with: $title, $message, $channelID, $channelName, $payload",
-        );
-      }
-      await _service.initTimezones();
-      final androidSpecs = AndroidNotificationDetails(
-        channelID,
-        channelName,
-        channelDescription: 'ente alerts',
-        importance: Importance.max,
-        priority: Priority.high,
-        category: AndroidNotificationCategory.reminder,
-        icon: 'notification_icon',
-        showWhen: false,
-        timeoutAfter: timeoutDurationAndroid?.inMilliseconds,
-      );
-      final iosSpecs = DarwinNotificationDetails(threadIdentifier: channelID);
-      final platformChannelSpecs = NotificationDetails(
-        android: androidSpecs,
-        iOS: iosSpecs,
-      );
-      final scheduledDate = tz.TZDateTime.local(
-        dateTime.year,
-        dateTime.month,
-        dateTime.day,
-        dateTime.hour,
-        dateTime.minute,
-        dateTime.second,
-      );
-      await _service._notificationsPlugin.zonedSchedule(
-        id,
-        title,
-        message,
-        scheduledDate,
-        platformChannelSpecs,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        payload: payload,
-      );
-      if (logSchedule) {
-        _service._logger.info(
-          "Scheduled notification with: $title, $message, $channelID, $channelName, $payload for $dateTime",
-        );
-      }
-      return true;
-    } catch (e, s) {
-      // Notification failures must not interrupt memory or ritual updates.
-      _service._logger.severe(
-        "Something went wrong while scheduling notification",
-        e,
-        s,
-      );
-      return false;
-    }
   }
 }

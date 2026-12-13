@@ -970,10 +970,8 @@ class MemoriesCacheService {
       return;
     }
     if (localSettings.initialMemoriesNotificationScheduledAt() != null) return;
-    final sender = await NotificationService.instance.getSender(
-      requireAndroidPermission: true,
-    );
-    if (sender == null) return;
+    final notifications = NotificationService.instance;
+    if (!await notifications.hasGrantedPermissions()) return;
     final strings = await LanguageService.locals;
     if (!showAnyMemories) return;
     if (control?.stopRequested ?? false) return;
@@ -982,13 +980,14 @@ class MemoriesCacheService {
       return;
     }
     try {
-      await sender.showNotification(
+      final sent = await notifications.showNotification(
         strings.memoriesReadyNotificationTitle,
         strings.memoriesReadyNotificationBody,
         id: 314159265,
         channelID: "memoriesReady",
         channelName: strings.memories,
       );
+      if (!sent) return;
     } catch (e, s) {
       _logger.warning("Failed to show memories ready notification", e, s);
       return;
@@ -1668,19 +1667,13 @@ class MemoriesCacheService {
   Future<void> _scheduleMemoryNotifications(
     List<SmartMemory> allMemories,
   ) async {
-    if (!localSettings.isOnThisDayNotificationsEnabled &&
-        !localSettings.birthdayNotificationsEnabled) {
-      return;
-    }
-    final sender = await NotificationService.instance.getSender();
-    if (sender == null) return;
-    await _scheduleOnThisDayNotifications(allMemories, sender);
-    await _scheduleBirthdayNotifications(allMemories, sender);
+    if (!await NotificationService.instance.canSendNotifications()) return;
+    await _scheduleOnThisDayNotifications(allMemories);
+    await _scheduleBirthdayNotifications(allMemories);
   }
 
   Future<void> _scheduleOnThisDayNotifications(
     List<SmartMemory> allMemories,
-    NotificationSender sender,
   ) async {
     if (!localSettings.isOnThisDayNotificationsEnabled) {
       _logger.info(
@@ -1718,7 +1711,7 @@ class MemoriesCacheService {
         continue;
       }
       final s = await LanguageService.locals;
-      await sender.scheduleNotification(
+      await NotificationService.instance.scheduleNotification(
         s.onThisDay,
         message: s.lookBackOnYourMemories,
         id: memory.id.hashCode,
@@ -1737,7 +1730,6 @@ class MemoriesCacheService {
 
   Future<void> _scheduleBirthdayNotifications(
     List<SmartMemory> allMemories,
-    NotificationSender sender,
   ) async {
     if (!localSettings.birthdayNotificationsEnabled) {
       _logger.info("birthday notifications are disabled, skipping scheduling");
@@ -1794,7 +1786,7 @@ class MemoriesCacheService {
       final s = await LanguageService.locals;
       final hasNonEmptyName =
           memory.personName != null && memory.personName!.trim().isNotEmpty;
-      await sender.scheduleNotification(
+      await NotificationService.instance.scheduleNotification(
         hasNonEmptyName && !memory.isUnnamedCluster
             ? s.wishThemAHappyBirthday(name: memory.personName!)
             : s.happyBirthday,
