@@ -1200,6 +1200,15 @@
       ]
     },
     {
+      "title": "Grok Build",
+      "slug": "grokbuild",
+      "hex": "000000",
+      "altNames": [
+        "Cursor",
+        "Cursor AI"
+      ]
+    },
+    {
       "title": "Guideline"
     },
     {
@@ -2695,6 +2704,14 @@
       "title": "Surfshark"
     },
     {
+      "title": "Sync.com",
+      "slug": "synccom",
+      "hex": "00ADEF",
+      "altNames": [
+        "Sync"
+      ]
+    },
+    {
       "title": "Synology DSM",
       "slug": "synology_dsm"
     },
@@ -2749,6 +2766,13 @@
       "title": "Tello",
       "altNames": [
         "Tello Mobile"
+      ]
+    },
+    {
+      "title": "Telnyx",
+      "hex": "000000",
+      "altNames": [
+        "Telnyx Mission Control"
       ]
     },
     {
