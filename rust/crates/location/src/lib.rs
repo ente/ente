@@ -226,3 +226,62 @@ pub struct DisputeGroup {
     pub resolved_country: Option<CountryCode>,
     pub coordinate_indices: Vec<u32>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Coordinate;
+
+    #[test]
+    fn coordinate_is_valid_for_geographical_boundaries() {
+        let valid_coordinates = [
+            Coordinate::new(0.0, 0.0),
+            Coordinate::new(90.0, 180.0),
+            Coordinate::new(-90.0, -180.0),
+            Coordinate::new(45.0, 90.0),
+            Coordinate::new(-45.0, -90.0),
+        ];
+
+        for coordinate in valid_coordinates {
+            assert!(
+                coordinate.is_valid(),
+                "Expected coordinate {coordinate:?} to be valid"
+            );
+        }
+    }
+
+    #[test]
+    fn coordinate_is_invalid_outside_geographical_boundaries() {
+        let invalid_coordinates = [
+            Coordinate::new(90.1, 0.0),
+            Coordinate::new(-90.1, 0.0),
+            Coordinate::new(0.0, 180.1),
+            Coordinate::new(0.0, -180.1),
+        ];
+
+        for coordinate in invalid_coordinates {
+            assert!(
+                !coordinate.is_valid(),
+                "Expected coordinate {coordinate:?} to be invalid"
+            );
+        }
+    }
+
+    #[test]
+    fn coordinate_is_invalid_for_non_finite_values() {
+        let invalid_coordinates = [
+            Coordinate::new(f64::NAN, 0.0),
+            Coordinate::new(0.0, f64::NAN),
+            Coordinate::new(f64::INFINITY, 0.0),
+            Coordinate::new(f64::NEG_INFINITY, 0.0),
+            Coordinate::new(0.0, f64::INFINITY),
+            Coordinate::new(0.0, f64::NEG_INFINITY),
+        ];
+
+        for coordinate in invalid_coordinates {
+            assert!(
+                !coordinate.is_valid(),
+                "Expected coordinate {coordinate:?} to be invalid"
+            );
+        }
+    }
+}
