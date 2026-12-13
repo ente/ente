@@ -23,6 +23,16 @@ export const isSupportedImage = (fileName: string, mimeType?: string) =>
     imageMimeType(fileName) !== undefined ||
     supportedMimeTypes.has(mimeType ?? "");
 
+export function splitImageFiles(files: File[]) {
+    const supported: File[] = [];
+    const unsupported: string[] = [];
+    for (const file of files) {
+        if (isSupportedImage(file.name, file.type)) supported.push(file);
+        else unsupported.push(file.name);
+    }
+    return { supported, unsupported };
+}
+
 export const imageFileAccept = [
     ...supportedMimeTypes,
     ...Array.from(imageMimeTypes.keys(), (extension) => `.${extension}`),

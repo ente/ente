@@ -3,7 +3,7 @@ import {
     albumImportIssue,
     type AlbumImportIssue,
 } from "@/lib/ente/import-error";
-import { isSupportedImage } from "@/lib/imageFormats";
+import { splitImageFiles } from "@/lib/imageFormats";
 import { useRouter } from "next/router";
 import {
     createContext,
@@ -31,6 +31,8 @@ function usePhotoImportSession() {
         addEntePhotos,
         processingPhotos,
         processingProgress,
+        skippedOnRestore,
+        clearSkippedOnRestore,
         setAppView,
         setDeliveryDestination,
         loading,
@@ -39,6 +41,8 @@ function usePhotoImportSession() {
         "addEntePhotos",
         "processingPhotos",
         "processingProgress",
+        "skippedOnRestore",
+        "clearSkippedOnRestore",
         "setAppView",
         "setDeliveryDestination",
         "loading",
@@ -46,8 +50,14 @@ function usePhotoImportSession() {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [dragOver, setDragOver] = useState(false);
     const [importError, setImportError] = useState<string | null>(null);
-    const [skippedPhotoCount, setSkippedPhotoCount] = useState(0);
-    const clearSkippedPhotos = useCallback(() => setSkippedPhotoCount(0), []);
+    const [skipped, setSkippedPhotos] = useState<{
+        unsupported: string[];
+        failed?: string[];
+    }>();
+    const clearSkippedPhotos = useCallback(() => {
+        setSkippedPhotos(undefined);
+        if (router.pathname === "/app") clearSkippedOnRestore();
+    }, [router.pathname, clearSkippedOnRestore]);
     const [importActive, setImportActive] = useState(false);
     const [importCompleted, setImportCompleted] = useState(false);
     const [deliveryCheckPending, setDeliveryCheckPending] = useState(false);
@@ -92,7 +102,7 @@ function usePhotoImportSession() {
         setDeliveryCheckPending(false);
         setImporting(true);
         setImportError(null);
-        setSkippedPhotoCount(0);
+        setSkippedPhotos(undefined);
         setEnteError(null);
         setEnteStage("closed");
         setAppView("edit");
@@ -102,6 +112,7 @@ function usePhotoImportSession() {
 
     const dismissImport = useCallback(() => {
         if (importingRef.current) return;
+        setSkippedPhotos(undefined);
         setImportActive(false);
         setImportError(null);
         setEnteError(null);
@@ -158,8 +169,8 @@ function usePhotoImportSession() {
                     );
                 setEnteStage("closed");
                 setVerifyingPassword(false);
-                if (!files.length && skippedPhotos > 0) {
-                    setSkippedPhotoCount(skippedPhotos);
+                if (!files.length && skippedPhotos.length > 0) {
+                    setSkippedPhotos({ unsupported: skippedPhotos });
                     setImportActive(false);
                     handoffRef.current = null;
                     return;
@@ -179,8 +190,12 @@ function usePhotoImportSession() {
                         return;
                     }
                 }
-                await addEntePhotos(credentials, files);
-                setSkippedPhotoCount(skippedPhotos);
+                const failed = await addEntePhotos(credentials, files);
+                setSkippedPhotos({ unsupported: skippedPhotos, failed });
+                if (failed.length === files.length)
+                    throw new Error(
+                        "We couldn't prepare any photos from this album.",
+                    );
                 handoffRef.current = null;
                 setEnteUrl("");
                 setDeliveryDestination(null);
@@ -255,22 +270,23 @@ function usePhotoImportSession() {
             if (loading || importingRef.current) return;
             const selected = Array.from(files);
             if (selected.length === 0) return;
-            const valid = selected.filter((file) =>
-                isSupportedImage(file.name, file.type),
-            );
-            const skipped = selected.length - valid.length;
-            if (valid.length === 0) {
+            const { supported, unsupported } = splitImageFiles(selected);
+            if (supported.length === 0) {
                 dismissImport();
-                setSkippedPhotoCount(skipped);
+                setSkippedPhotos({ unsupported });
                 return;
             }
 
             if (!beginImport()) return;
             retryFilesRef.current = selected;
             try {
-                await addPhotos(valid, { replace: true });
+                const failed = await addPhotos(supported, { replace: true });
+                setSkippedPhotos({ unsupported, failed });
+                if (failed.length === supported.length)
+                    throw new Error(
+                        "These photos couldn't be read. Please choose different image files.",
+                    );
                 retryFilesRef.current = [];
-                setSkippedPhotoCount(skipped);
                 setDeliveryDestination(null);
                 setDeliveryCheckPending(true);
                 setImportCompleted(true);
@@ -335,6 +351,12 @@ function usePhotoImportSession() {
         [],
     );
 
+    const unsupported =
+        skipped?.unsupported ??
+        (router.pathname === "/app" && !importActive ? skippedOnRestore : []);
+    const failed = skipped?.failed ?? [];
+    const skippedPhotoNames = [...unsupported, ...failed];
+
     return {
         fileInputRef,
         dragOver,
@@ -347,8 +369,10 @@ function usePhotoImportSession() {
         verifyingPassword,
         enteError,
         importError,
-        skippedPhotoCount,
-        setSkippedPhotoCount,
+        skippedPhotoNames,
+        skippedPhotoCount: skippedPhotoNames.length,
+        hasFailedImports: failed.length > 0,
+        setSkippedPhotos,
         clearSkippedPhotos,
         processingPhotos,
         processingProgress: importCompleted

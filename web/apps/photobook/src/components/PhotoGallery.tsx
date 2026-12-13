@@ -44,6 +44,10 @@ export default function PhotoGallery({
         "book",
         "processingPhotos",
     );
+    const sortedPhotos = useMemo(
+        () => [...photos].sort((a, b) => a.dateTaken - b.dateTaken),
+        [photos],
+    );
     const previousPhotoCount = useRef(photos.length);
     const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
         undefined,
@@ -71,12 +75,15 @@ export default function PhotoGallery({
     }, [hidePreview]);
 
     useEffect(() => {
-        const gallery = scrollRef.current;
-        if (gallery && photos.length > previousPhotoCount.current) {
-            gallery.scrollTo({ top: gallery.scrollHeight, behavior: "smooth" });
-        }
+        const previousCount = previousPhotoCount.current;
         previousPhotoCount.current = photos.length;
-    }, [photos.length, scrollRef]);
+        if (photos.length <= previousCount) return;
+        const added = new Set(photos.slice(previousCount));
+        const first = sortedPhotos.find((photo) => added.has(photo))!;
+        scrollRef.current
+            ?.querySelector(`[data-gallery-photo="${first.id}"]`)
+            ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, [photos, sortedPhotos, scrollRef]);
 
     const photoPages = useMemo(() => {
         const result = new Map<string, (string | number)[]>();
@@ -119,12 +126,13 @@ export default function PhotoGallery({
                         gap: 1,
                     }}
                 >
-                    {photos.map((photo) => {
-                        const pages = photoPages.get(photo.id) ?? [];
-                        const badges =
-                            pages.length > 3
-                                ? [...pages.slice(0, 2), `+${pages.length - 2}`]
-                                : pages;
+                    {sortedPhotos.map((photo) => {
+                        const pages = photoPages.get(photo.id);
+                        const badges = !pages
+                            ? ["Unused"]
+                            : pages.length > 3
+                              ? [...pages.slice(0, 2), `+${pages.length - 2}`]
+                              : pages;
                         return (
                             <Box
                                 key={photo.id}
@@ -159,9 +167,9 @@ export default function PhotoGallery({
                                 }
                                 onDragEnd={onPhotoDragEnd}
                                 aria-label={
-                                    pages.length > 0
+                                    pages
                                         ? `${photo.fileName} · ${pages.map((page) => (typeof page === "number" ? `Page ${page}` : page)).join(", ")}`
-                                        : photo.fileName
+                                        : `${photo.fileName} · Unused`
                                 }
                                 sx={{
                                     position: "relative",
@@ -191,54 +199,54 @@ export default function PhotoGallery({
                                         display: "block",
                                     }}
                                 />
-                                {badges.length > 0 && (
-                                    <Box
-                                        sx={{
-                                            position: "absolute",
-                                            right: 5,
-                                            bottom: 5,
-                                            left: 5,
-                                            display: "flex",
-                                            flexWrap: "wrap",
-                                            justifyContent: "flex-end",
-                                            gap: "3px",
-                                            pointerEvents: "none",
-                                        }}
-                                    >
-                                        {badges.map((label) => (
-                                            <Box
-                                                key={label}
-                                                component="span"
-                                                sx={{
-                                                    display: "inline-flex",
-                                                    alignItems: "center",
-                                                    justifyContent: "center",
-                                                    flexShrink: 0,
-                                                    minWidth: 18,
-                                                    height: 18,
-                                                    px:
-                                                        typeof label ===
-                                                        "number"
-                                                            ? 0
-                                                            : "5px",
-                                                    borderRadius: "999px",
-                                                    bgcolor:
-                                                        toolbarColors.background,
-                                                    color: "#D6D6D6",
-                                                    fontSize: 9,
-                                                    fontWeight: 800,
-                                                    lineHeight: 1,
-                                                    fontVariantNumeric:
-                                                        "tabular-nums",
-                                                    boxShadow:
-                                                        "0 1px 4px rgba(0,0,0,0.2)",
-                                                }}
-                                            >
-                                                {label}
-                                            </Box>
-                                        ))}
-                                    </Box>
-                                )}
+                                <Box
+                                    sx={{
+                                        position: "absolute",
+                                        right: 5,
+                                        bottom: 5,
+                                        left: 5,
+                                        display: "flex",
+                                        flexWrap: "wrap",
+                                        justifyContent: "flex-end",
+                                        gap: "3px",
+                                        pointerEvents: "none",
+                                    }}
+                                >
+                                    {badges.map((label) => (
+                                        <Box
+                                            key={label}
+                                            component="span"
+                                            sx={{
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                                flexShrink: 0,
+                                                minWidth: 18,
+                                                height: 18,
+                                                px:
+                                                    typeof label === "number"
+                                                        ? 0
+                                                        : "5px",
+                                                borderRadius: "999px",
+                                                bgcolor: pages
+                                                    ? toolbarColors.background
+                                                    : "#fff",
+                                                color: pages
+                                                    ? "#D6D6D6"
+                                                    : "#000",
+                                                fontSize: 9,
+                                                fontWeight: 800,
+                                                lineHeight: 1,
+                                                fontVariantNumeric:
+                                                    "tabular-nums",
+                                                boxShadow:
+                                                    "0 1px 4px rgba(0,0,0,0.2)",
+                                            }}
+                                        >
+                                            {label}
+                                        </Box>
+                                    ))}
+                                </Box>
                             </Box>
                         );
                     })}

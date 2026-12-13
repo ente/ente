@@ -1,48 +1,59 @@
 import { useBook } from "@/context/book";
 import { usePhotoImport } from "@/hooks/usePhotoImport";
+import { removePhotosFromPages } from "@/lib/bookPageEdits";
+import type { Photo } from "@/lib/types";
 import { useState } from "react";
 import PhotoChoiceDialog from "./PhotoChoiceDialog";
 
 export default function OriginalDownloadErrorDialog() {
-    const { photos, waitForEnteOriginals } = useBook(
-        "photos",
-        "waitForEnteOriginals",
+    const { blockedEntePhotos, setBook } = useBook(
+        "blockedEntePhotos",
+        "setBook",
     );
     const { importActive, skippedPhotoCount } = usePhotoImport();
-    const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
-    const failed = photos.filter(
+    const [dismissedFailures, setDismissedFailures] =
+        useState<WeakSet<Photo>>();
+    const [closingFiles, setClosingFiles] = useState<string[]>();
+    const failed = blockedEntePhotos.filter(
         (photo) =>
-            photo.originalStatus === "failed" && !dismissed.has(photo.id),
+            photo.originalStatus === "failed" && !dismissedFailures?.has(photo),
     );
-    const ids = failed.map((photo) => photo.id);
-    const close = () =>
-        setDismissed(
-            (previous) =>
-                new Set([...previous, ...photos.map((photo) => photo.id)]),
-        );
-    const retry = async () => {
+    const fileNames = closingFiles ?? failed.map((photo) => photo.fileName);
+    const count = fileNames.length;
+    const close = () => {
+        setClosingFiles(fileNames);
+        setDismissedFailures(new WeakSet(blockedEntePhotos));
+    };
+    const remove = () => {
+        const ids = new Set(failed.map((photo) => photo.id));
+        setBook((book) => ({
+            ...book,
+            pages: removePhotosFromPages(book.pages, ids),
+        }));
         close();
-        if (!(await waitForEnteOriginals(ids))) {
-            setDismissed(
-                (previous) =>
-                    new Set([...previous].filter((id) => !ids.includes(id))),
-            );
-        }
     };
     return (
         <PhotoChoiceDialog
-            open={!importActive && skippedPhotoCount === 0 && failed.length > 0}
+            open={
+                !importActive &&
+                skippedPhotoCount === 0 &&
+                !closingFiles &&
+                count > 0 &&
+                !blockedEntePhotos.some(
+                    (photo) => photo.originalStatus === "pending",
+                )
+            }
             icon="warning"
-            title="Some photos couldn't be loaded"
-            description="You can keep editing with previews. Photos used in your book must load at full resolution before you can download or print it."
-            primary={{
-                label: "Try again",
-                onClick: () => {
-                    void retry();
-                },
+            title={`${count} photo${count === 1 ? "" : "s"} can’t be used`}
+            description={`Remove ${count === 1 ? "it" : "them"} to print or contact support.`}
+            fileNames={fileNames}
+            primary={{ label: "Remove from book", onClick: remove }}
+            secondary={{
+                label: "Contact support",
+                href: "mailto:support@ente.com",
             }}
-            secondary={{ label: "Keep editing", onClick: close }}
             onClose={close}
+            onExited={() => setClosingFiles(undefined)}
         />
     );
 }

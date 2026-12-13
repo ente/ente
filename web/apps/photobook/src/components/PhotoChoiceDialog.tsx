@@ -23,6 +23,7 @@ export default function PhotoChoiceDialog({
     open,
     title,
     description,
+    fileNames,
     primary,
     secondary,
     onClose,
@@ -33,14 +34,16 @@ export default function PhotoChoiceDialog({
     open: boolean;
     title: string;
     description: string;
+    fileNames?: string[];
     primary: { label: string; onClick: () => void; disabled?: boolean };
-    secondary?: { label: string; onClick: () => void };
+    secondary?: { label: string; onClick?: () => void; href?: string };
     onClose?: () => void;
     onExited?: () => void;
     children?: ReactNode;
     icon?: "photos" | "warning" | "lock" | "book";
 }) {
     const id = useId();
+    const showFiles = !!fileNames?.length;
     const Icon = {
         photos: AddPhotosIcon,
         warning: WarningIcon,
@@ -81,11 +84,11 @@ export default function PhotoChoiceDialog({
                     aria-hidden
                     sx={{
                         fontSize: 72,
-                        my: 3,
+                        my: showFiles ? 1 : 3,
                         color: icon === "photos" ? accentGreen : uiColors.muted,
                     }}
                 />
-                <Box sx={dialogHeaderSx}>
+                <Box sx={{ ...dialogHeaderSx, ...(showFiles && { mb: 0 }) }}>
                     <Typography
                         component="h2"
                         id={id + "-title"}
@@ -100,6 +103,42 @@ export default function PhotoChoiceDialog({
                         {description}
                     </Typography>
                 </Box>
+                {showFiles && (
+                    <Box
+                        component="ul"
+                        aria-label="Photo filenames"
+                        sx={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: 0.75,
+                            width: "100%",
+                            maxHeight: "min(142px, 24dvh)",
+                            overflowY: "auto",
+                            listStyle: "none",
+                            m: 0,
+                            mb: 1,
+                            p: 1.25,
+                            bgcolor: "rgba(0,0,0,0.24)",
+                            borderRadius: "16px",
+                            "& li": {
+                                px: 1.25,
+                                py: 0.5,
+                                borderRadius: "8px",
+                                bgcolor: "rgba(255,255,255,0.12)",
+                                color: uiColors.text,
+                                fontSize: 13,
+                                lineHeight: "18px",
+                                overflowWrap: "anywhere",
+                            },
+                        }}
+                    >
+                        {fileNames.map((name, index) => (
+                            <li key={index} dir="auto">
+                                {name}
+                            </li>
+                        ))}
+                    </Box>
+                )}
                 {children}
                 <Button
                     variant="contained"
@@ -114,6 +153,7 @@ export default function PhotoChoiceDialog({
                     <Button
                         variant="outlined"
                         fullWidth
+                        href={secondary.href}
                         onClick={secondary.onClick}
                         sx={dialogCancelButtonSx}
                     >

@@ -3,6 +3,7 @@ import { test } from "vitest";
 import {
     deleteBookPage,
     insertBookPages,
+    removePhotosFromPages,
     reorderBookPages,
 } from "./bookPageEdits";
 import { isBlankPage, makeBlankPage } from "./bookPages";
@@ -44,6 +45,25 @@ function assertSpreads(pages: BookPage[]) {
         assert.equal(facing.rotation, slot.rotation);
     }
 }
+
+test("removing photos clears every placement and preserves other photos and captions", () => {
+    const pages = makeBook();
+    pages[1]!.slots.push({ ...pages[4]!.slots[0]!, spread: undefined });
+    pages[1]!.bottomCaption = "Our trip";
+    const before = structuredClone(pages);
+    const result = removePhotosFromPages(
+        pages,
+        new Set(["photo-0", "photo-4"]),
+    );
+    assert.equal(result.length, pages.length);
+    assert.equal(result[0]!.slots.length, 0);
+    assert.deepEqual(result[1]!.slots, [before[1]!.slots[0]]);
+    assert.equal(result[1]!.bottomCaption, "Our trip");
+    assert.equal(result[4]!.slots.length, 0);
+    assert.equal(result[5]!.slots.length, 0);
+    assertSpreads(result);
+    assert.deepEqual(pages, before);
+});
 
 test("deleting a blank after writing on the inserted page reports its replacement", () => {
     const original = makeBook();

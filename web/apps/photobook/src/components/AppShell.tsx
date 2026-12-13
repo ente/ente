@@ -2,10 +2,10 @@ import EditPage from "@/components/EditPage";
 import ResultsPage from "@/components/ResultsPage";
 import { useBook, useBookSelector } from "@/context/book";
 import { usePhotoImport } from "@/hooks/usePhotoImport";
-import { imageFileAccept, isSupportedImage } from "@/lib/imageFormats";
+import { imageFileAccept, splitImageFiles } from "@/lib/imageFormats";
 import { MAX_AUTO_LAYOUT_PHOTOS } from "@/lib/photoPlacement";
 import { getPrintBinding, PRINT_BINDINGS } from "@/lib/printProducts";
-import { popupShadow, uiColors } from "@/theme/colors";
+import { uiColors } from "@/theme/colors";
 import {
     Alert,
     Backdrop,
@@ -26,6 +26,7 @@ import type { SidebarTab, SidebarTabsState } from "./BookSidebar";
 import DeliveryCheckDialog from "./DeliveryCheckDialog";
 import { MOBILE_QUERY } from "./editorLayout";
 import ImportProgress from "./ImportProgress";
+import OriginalDownloadErrorDialog from "./OriginalDownloadErrorDialog";
 import PhotoChoiceDialog from "./PhotoChoiceDialog";
 
 export default function AppShell() {
@@ -53,8 +54,6 @@ export default function AppShell() {
         appView,
         setAppView,
         loading,
-        importNotice,
-        clearImportNotice,
         spreadPageNotice,
         clearSpreadPageNotice,
         book,
@@ -66,8 +65,6 @@ export default function AppShell() {
         "appView",
         "setAppView",
         "loading",
-        "importNotice",
-        "clearImportNotice",
         "spreadPageNotice",
         "clearSpreadPageNotice",
         "book",
@@ -91,7 +88,7 @@ export default function AppShell() {
         deliveryCheckPending,
         dismissDeliveryCheck,
         skippedPhotoCount,
-        setSkippedPhotoCount,
+        setSkippedPhotos,
     } = usePhotoImport();
     const [deliveryCheckOpen, setDeliveryCheckOpen] = useState(false);
     useEffect(() => {
@@ -176,6 +173,7 @@ export default function AppShell() {
 
     return (
         <>
+            <OriginalDownloadErrorDialog />
             {importActive ? (
                 <ImportProgress />
             ) : (
@@ -212,23 +210,19 @@ export default function AppShell() {
                     const files = Array.from(event.currentTarget.files ?? []);
                     event.currentTarget.value = "";
                     if (files.length === 0) return;
-                    const supported = files.filter((file) =>
-                        isSupportedImage(file.name, file.type),
-                    );
-                    const skipped = files.length - supported.length;
-                    setSkippedPhotoCount(0);
+                    const { supported, unsupported } = splitImageFiles(files);
                     if (supported.length === 0) {
-                        setSkippedPhotoCount(skipped);
+                        setSkippedPhotos({ unsupported });
                         return;
                     }
                     setSidebarTab("photos");
                     openSidebar();
                     try {
-                        await addPhotos(supported, {
+                        const failed = await addPhotos(supported, {
                             replace: book.pages.length === 0,
                             destination: { kind: "gallery" },
                         });
-                        setSkippedPhotoCount(skipped);
+                        setSkippedPhotos({ unsupported, failed });
                     } catch (error) {
                         setPhotoImportError(
                             error instanceof Error
@@ -321,26 +315,6 @@ export default function AppShell() {
                         onDestinationChange={setDeliveryDestination}
                     />
                 )}
-
-            <Snackbar
-                open={Boolean(importNotice)}
-                autoHideDuration={10000}
-                onClose={clearImportNotice}
-                anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-            >
-                <Alert
-                    severity="info"
-                    onClose={clearImportNotice}
-                    sx={{
-                        bgcolor: uiColors.surface,
-                        color: uiColors.text,
-                        boxShadow: popupShadow,
-                        "& .MuiAlert-icon": { color: "#08C225" },
-                    }}
-                >
-                    {importNotice}
-                </Alert>
-            </Snackbar>
         </>
     );
 }
