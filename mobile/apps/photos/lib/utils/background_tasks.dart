@@ -185,10 +185,8 @@ class BackgroundTasks {
           !LocalSettings(prefs).isBGDebugNotificationsEnabled) {
         return;
       }
-      await NotificationService.instance.showBackgroundDebugNotification(
-        title,
-        details.join("\n"),
-      );
+      final sender = await NotificationService.instance.getSender();
+      await sender?.showBackgroundDebugNotification(title, details.join("\n"));
     } catch (error, stack) {
       _logger.warning("Background debug notification failed", error, stack);
     }

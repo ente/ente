@@ -127,10 +127,8 @@ class SocialNotificationCoordinator {
     if (userID == null) {
       return;
     }
-    if (Platform.isIOS &&
-        !await NotificationService.instance.hasGrantedPermissions()) {
-      return;
-    }
+    final sender = await NotificationService.instance.getSender();
+    if (sender == null) return;
 
     final cutoffTime = _getCutoffTime(prefs);
 
@@ -302,7 +300,7 @@ class SocialNotificationCoordinator {
           FeedItemType.sharedCollection => false,
         };
         final title = await _getSocialNotificationTitle(candidate);
-        await NotificationService.instance.showNotification(
+        await sender.showNotification(
           title,
           _getSocialNotificationBody(candidate, s, fileType, isOwn),
           channelID: 'social_activity',

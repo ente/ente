@@ -1,1 +1,1 @@
-- Fixed an error when Photos scheduled memory reminders with iOS notifications turned off.
+- Fixed errors when Photos tried to show or schedule local notifications with iOS notifications turned off.

@@ -1,5 +1,5 @@
 import "dart:async";
-import "dart:io" show File, Platform;
+import "dart:io" show File;
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/cupertino.dart";
@@ -970,8 +970,10 @@ class MemoriesCacheService {
       return;
     }
     if (localSettings.initialMemoriesNotificationScheduledAt() != null) return;
-    final notifications = NotificationService.instance;
-    if (!await notifications.hasGrantedPermissions()) return;
+    final sender = await NotificationService.instance.getSender(
+      requireAndroidPermission: true,
+    );
+    if (sender == null) return;
     final strings = await LanguageService.locals;
     if (!showAnyMemories) return;
     if (control?.stopRequested ?? false) return;
@@ -980,7 +982,7 @@ class MemoriesCacheService {
       return;
     }
     try {
-      await notifications.showNotification(
+      await sender.showNotification(
         strings.memoriesReadyNotificationTitle,
         strings.memoriesReadyNotificationBody,
         id: 314159265,
@@ -1670,23 +1672,15 @@ class MemoriesCacheService {
         !localSettings.birthdayNotificationsEnabled) {
       return;
     }
-    var memoriesToSchedule = allMemories;
-    if (Platform.isIOS) {
-      try {
-        if (!await NotificationService.instance.hasGrantedPermissions()) {
-          memoriesToSchedule = const [];
-        }
-      } catch (e, s) {
-        _logger.severe("Failed to check memory notification permission", e, s);
-        return;
-      }
-    }
-    await _scheduleOnThisDayNotifications(memoriesToSchedule);
-    await _scheduleBirthdayNotifications(memoriesToSchedule);
+    final sender = await NotificationService.instance.getSender();
+    if (sender == null) return;
+    await _scheduleOnThisDayNotifications(allMemories, sender);
+    await _scheduleBirthdayNotifications(allMemories, sender);
   }
 
   Future<void> _scheduleOnThisDayNotifications(
     List<SmartMemory> allMemories,
+    NotificationSender sender,
   ) async {
     if (!localSettings.isOnThisDayNotificationsEnabled) {
       _logger.info(
@@ -1724,7 +1718,7 @@ class MemoriesCacheService {
         continue;
       }
       final s = await LanguageService.locals;
-      await NotificationService.instance.scheduleNotification(
+      await sender.scheduleNotification(
         s.onThisDay,
         message: s.lookBackOnYourMemories,
         id: memory.id.hashCode,
@@ -1743,6 +1737,7 @@ class MemoriesCacheService {
 
   Future<void> _scheduleBirthdayNotifications(
     List<SmartMemory> allMemories,
+    NotificationSender sender,
   ) async {
     if (!localSettings.birthdayNotificationsEnabled) {
       _logger.info("birthday notifications are disabled, skipping scheduling");
@@ -1799,7 +1794,7 @@ class MemoriesCacheService {
       final s = await LanguageService.locals;
       final hasNonEmptyName =
           memory.personName != null && memory.personName!.trim().isNotEmpty;
-      await NotificationService.instance.scheduleNotification(
+      await sender.scheduleNotification(
         hasNonEmptyName && !memory.isUnnamedCluster
             ? s.wishThemAHappyBirthday(name: memory.personName!)
             : s.happyBirthday,

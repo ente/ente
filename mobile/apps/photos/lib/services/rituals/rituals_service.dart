@@ -482,6 +482,8 @@ class RitualsService {
       );
       return;
     }
+    final sender = await NotificationService.instance.getSender();
+    if (sender == null) return;
     _logger.info(
       "Scheduling ritual reminders for ritual ${ritual.id} (save path)",
     );
@@ -523,7 +525,7 @@ class RitualsService {
       if (scheduledDate.isBefore(now)) {
         continue;
       }
-      await NotificationService.instance.scheduleNotification(
+      await sender.scheduleNotification(
         title,
         message: l10n.ritualNotificationMessage,
         id: baseId + scheduled,

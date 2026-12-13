@@ -682,8 +682,7 @@ class RewindService {
         !_revealed.value ||
         _madeBeforeLaunch(state) ||
         _progress.opened ||
-        _progress.notificationScheduled ||
-        !await NotificationService.instance.hasGrantedPermissions()) {
+        _progress.notificationScheduled) {
       return;
     }
     final copy = await RewindCopy.current();
@@ -710,8 +709,7 @@ class RewindService {
     if (isProcessBg) await _progress.reload();
     if (!_progress.opened ||
         _progress.dismissed ||
-        _progress.newCardsNotified ||
-        !await NotificationService.instance.hasGrantedPermissions()) {
+        _progress.newCardsNotified) {
       return;
     }
     final now = DateTime.now();
@@ -734,11 +732,15 @@ class RewindService {
     String title,
     String message,
     DateTime scheduledAt,
-  ) {
+  ) async {
     if (!scheduledAt.isBefore(RewindEdition.availableUntil)) {
-      return Future.value(false);
+      return false;
     }
-    return NotificationService.instance.scheduleNotification(
+    final sender = await NotificationService.instance.getSender(
+      requireAndroidPermission: true,
+    );
+    if (sender == null) return false;
+    return sender.scheduleNotification(
       title,
       message: message,
       id: id,
