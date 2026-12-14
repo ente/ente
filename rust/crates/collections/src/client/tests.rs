@@ -243,6 +243,42 @@ async fn pending_files_keeps_latest_pending_rows_newest_first() -> Result<()> {
 }
 
 #[tokio::test]
+async fn review_reports_only_acknowledged_batches_on_failure() -> Result<()> {
+    let mut server = Server::new_async().await;
+    let session = test_session(server.url())?;
+    let ids: Vec<i64> = (1..=1001).collect();
+    let path = "/collections/pending-files/approve";
+    let first = server
+        .mock("POST", path)
+        .match_body(Matcher::Json(
+            json!({"collectionID": 42, "fileIDs": &ids[..1000]}),
+        ))
+        .with_status(200)
+        .create_async()
+        .await;
+    let last = server
+        .mock("POST", path)
+        .match_body(Matcher::Json(
+            json!({"collectionID": 42, "fileIDs": [1001]}),
+        ))
+        .with_status(403)
+        .create_async()
+        .await;
+
+    let mut reviewed = Vec::new();
+    let result = review_pending_files_with_progress(&session, 42, Review::Approve, &ids, |batch| {
+        reviewed.extend_from_slice(batch);
+    })
+    .await;
+
+    assert!(matches!(result, Err(Error::Http(_))));
+    assert_eq!(reviewed, ids[..1000]);
+    first.assert_async().await;
+    last.assert_async().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn review_pending_files_posts_batches_to_the_chosen_action() -> Result<()> {
     let mut server = Server::new_async().await;
     let session = test_session(server.url())?;

@@ -3007,6 +3007,7 @@ version = "0.0.0"
 dependencies = [
  "ente-assets",
  "ente-cast",
+ "ente-collections",
  "ente-core",
  "ente-frb-lib",
  "ente-frb-log",

@@ -1,12 +1,14 @@
 import 'dart:convert';
+import 'dart:typed_data' show Uint8List;
 
-import 'package:dio/dio.dart';
-import 'package:ente_crypto/ente_crypto.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:logging/logging.dart';
 import 'package:photos/models/file/file.dart';
 import 'package:photos/models/metadata/file_magic.dart';
-import 'package:photos/service_locator.dart';
-import 'package:photos/utils/file_key.dart';
+import 'package:photos/services/authenticated_session.dart';
+import 'package:photos/services/collections_service.dart';
+import 'package:photos/src/rust/api/pending_uploads_api.dart' as rust;
+import 'package:photos/src/rust/third_party/ente_frb_lib/session.dart';
 
 class PendingUpload {
   PendingUpload(this.file, this.createdAt);
@@ -15,124 +17,86 @@ class PendingUpload {
   final int createdAt;
 }
 
-bool _isPendingRow(Map<String, dynamic> row) =>
-    row['isDeleted'] != true && row['moderationStatus'] == 'PENDING';
-
-int _addedAt(Map<String, dynamic> row) => row['collectionAddedAt'] as int? ?? 0;
-
 class PendingUploadsService {
-  PendingUploadsService(this._dio);
+  PendingUploadsService(this._session, this._collectionKey);
 
-  static const _submitBatchSize = 1000;
-
-  static PendingUploadsService get instance =>
-      _instance ??= PendingUploadsService(ServiceLocator.instance.enteDio);
-  static PendingUploadsService? _instance;
+  static final instance = PendingUploadsService(
+    authenticatedSession,
+    CollectionsService.instance.getCollectionKey,
+  );
 
   final _logger = Logger('PendingUploadsService');
-  final Dio _dio;
+  final Session Function() _session;
+  final Uint8List Function(int) _collectionKey;
 
   Future<List<PendingUpload>> load(int collectionID) async {
-    final rows = <int, Map<String, dynamic>>{};
-    var sinceTime = 0;
-    bool hasMore;
-    do {
-      final response = await _dio.get(
-        '/collections/v2/diff',
-        queryParameters: {
-          'collectionID': collectionID,
-          'sinceTime': sinceTime,
-          'includePending': true,
-        },
-      );
-      final diff = response.data['diff'] as List<dynamic>;
-      hasMore = response.data['hasMore'] as bool;
-      for (final value in diff) {
-        final row = Map<String, dynamic>.from(value as Map);
-        if (_isPendingRow(row)) {
-          rows[row['id'] as int] = row;
-        } else {
-          rows.remove(row['id'] as int);
-        }
-        final updated = row['updationTime'] as int;
-        if (updated > sinceTime) sinceTime = updated;
-      }
-    } while (hasMore);
-    return _decode(collectionID, rows.values);
-  }
-
-  Future<List<PendingUpload>> _decode(
-    int collectionID,
-    Iterable<Map<String, dynamic>> rows,
-  ) async {
+    final pending = await rust.pendingUploads(
+      session: _session(),
+      collectionId: collectionID,
+      collectionKey: _collectionKey(collectionID),
+    );
+    for (final id in pending.unreadableIds.inner) {
+      _logger.warning('Could not read pending upload $id');
+    }
     final result = <PendingUpload>[];
-    for (final row in rows) {
+    for (final row in pending.files) {
       try {
         final file = EnteFile()
-          ..uploadedFileID = row['id'] as int
+          ..uploadedFileID = row.id
           ..collectionID = collectionID
-          ..ownerID = row['ownerID'] as int
-          ..encryptedKey = row['encryptedKey'] as String
-          ..keyDecryptionNonce = row['keyDecryptionNonce'] as String
-          ..fileDecryptionHeader = row['file']['decryptionHeader'] as String
-          ..thumbnailDecryptionHeader =
-              row['thumbnail']['decryptionHeader'] as String
-          ..metadataDecryptionHeader =
-              row['metadata']['decryptionHeader'] as String
-          ..fileSize = row['info']?['fileSize'] as int?;
-        final fileKey = getFileKey(file);
-        final metadata = await CryptoUtil.decryptChaCha(
-          CryptoUtil.base642bin(row['metadata']['encryptedData'] as String),
-          fileKey,
-          CryptoUtil.base642bin(file.metadataDecryptionHeader!),
-        );
-        file.applyMetadata(
-          jsonDecode(utf8.decode(metadata)) as Map<String, dynamic>,
-        );
-        file.localID = null;
-        final publicMagic = row['pubMagicMetadata'];
-        if (publicMagic != null) {
-          final decoded = await CryptoUtil.decryptChaCha(
-            CryptoUtil.base642bin(publicMagic['data'] as String),
-            fileKey,
-            CryptoUtil.base642bin(publicMagic['header'] as String),
-          );
-          file.pubMmdEncodedJson = utf8.decode(decoded);
-          file.pubMmdVersion = publicMagic['version'] as int;
+          ..ownerID = row.ownerId
+          ..encryptedKey = row.encryptedKey
+          ..keyDecryptionNonce = row.keyDecryptionNonce
+          ..fileDecryptionHeader = row.fileHeader
+          ..thumbnailDecryptionHeader = row.thumbnailHeader!
+          ..metadataDecryptionHeader = row.metadataHeader
+          ..fileSize = row.fileSize
+          ..applyMetadata(
+            jsonDecode(utf8.decode(row.metadata)) as Map<String, dynamic>,
+          )
+          ..localID = null;
+        if (row.publicMetadata case final metadata?) {
+          file.pubMmdEncodedJson = utf8.decode(metadata);
+          file.pubMmdVersion = row.publicMetadataVersion!;
           file.pubMagicMetadata = PubMagicMetadata.fromEncodedJson(
             file.pubMmdEncodedJson!,
           );
         }
-        result.add(PendingUpload(file, _addedAt(row)));
+        result.add(PendingUpload(file, row.addedAt ?? 0));
       } catch (error, stack) {
         _logger.warning(
-          'Could not read pending upload ${row['id']}',
+          'Could not read pending upload ${row.id}',
           error,
           stack,
         );
       }
     }
-    result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return result;
   }
 
   Stream<List<int>> submit(
     int collectionID,
-    String action,
+    ReviewChoice choice,
     List<int> ids,
   ) async* {
-    for (var start = 0; start < ids.length; start += _submitBatchSize) {
-      final batch = ids.skip(start).take(_submitBatchSize).toList();
-      await _dio.post(
-        '/collections/pending-files/$action',
-        data: {'collectionID': collectionID, 'fileIDs': batch},
-      );
-      yield batch;
+    final events = rust.reviewPendingUploads(
+      session: _session(),
+      collectionId: collectionID,
+      review: choice,
+      fileIds: Int64List.fromList(ids),
+    );
+    await for (final event in events) {
+      switch (event) {
+        case rust.ReviewEvent_Reviewed(:final ids):
+          yield ids.inner;
+        case rust.ReviewEvent_Failed(:final error):
+          throw error;
+      }
     }
   }
 }
 
-enum ReviewChoice { approve, reject }
+typedef ReviewChoice = rust.Review;
 
 class ReviewQueue {
   final Map<int, ReviewChoice> choices = {};
