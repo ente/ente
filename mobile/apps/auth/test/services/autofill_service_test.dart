@@ -8,6 +8,7 @@ import 'package:ente_auth/models/code.dart';
 import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_crypto_api/ente_crypto_api.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_events/models/signed_in_event.dart';
 import 'package:ente_events/models/signed_out_event.dart';
@@ -27,7 +28,10 @@ void main() {
   }
 
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(initializeTestRust);
+  setUpAll(() async {
+    registerCryptoApi(_FakeCrypto());
+    await initializeTestRust();
+  });
 
   late Directory tempRoot;
   late List<({String method, Object? args})> calls;
@@ -87,7 +91,9 @@ void main() {
       Configuration.hasOptedForOfflineModeKey: true,
       PreferenceService.kLocalTimeOffsetKey: 30000,
     });
-    FlutterSecureStorage.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({
+      Configuration.offlineAuthSecretKey: base64Encode(List.filled(32, 0x11)),
+    });
     await PreferenceService.instance.init();
     await Configuration.instance.init([]);
     await LockScreenSettings.instance.init(Configuration.instance);
@@ -130,11 +136,79 @@ void main() {
       final identities = (args['identities']! as List)
           .map((e) => Map<Object?, Object?>.from(e as Map))
           .toList();
+      final githubEntry = (payload['snapshot']['entries'] as List)
+          .cast<Map<String, dynamic>>()
+          .singleWhere((e) => e['issuer'] == 'github.com');
+      final publishedId = githubEntry['id'] as String;
+      expect(publishedId, matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect(publishedId, isNot(contains('offline')));
+      expect(publishedId, isNot(contains('github.com')));
+      expect(publishedId, isNot(contains('alice@example.com')));
       expect(identities, [
         {
-          'id': jsonEncode(['offline', 7, 'github.com', 'alice@example.com']),
+          'id': publishedId,
           'domain': 'github.com',
           'label': 'alice@example.com',
+        },
+      ]);
+    },
+  );
+
+  test(
+    'collapses duplicate domains and hides account labels while app lock is enabled',
+    () async {
+      AutoFillService.loadCodesOverride = () async => [
+        totpCode(id: 7, issuer: 'github.com', account: 'alice@example.com'),
+        totpCode(id: 8, issuer: 'github.com', account: 'bob@example.com'),
+        totpCode(id: 9, issuer: 'ente.io', account: 'carol@example.com'),
+      ];
+
+      AutoFillService.initialize();
+      AutoFillService.appLockChanged(false);
+      await (nextPublish = Completer<void>()).future;
+      calls.clear();
+
+      await LockScreenSettings.instance.useDeviceLock();
+      await (nextPublish = Completer<void>()).future;
+      final lockedArgs = Map<Object?, Object?>.from(
+        calls.where((c) => c.method == 'publish').last.args! as Map,
+      );
+      final lockedIdentities = (lockedArgs['identities']! as List)
+          .map((e) => Map<Object?, Object?>.from(e as Map))
+          .toList();
+      expect(lockedIdentities, [
+        {
+          'id': matches(RegExp(r'^[0-9a-f]{64}$')),
+          'domain': 'ente.io',
+          'label': 'ente.io',
+        },
+        {'id': null, 'domain': 'github.com', 'label': 'github.com'},
+      ]);
+
+      calls.clear();
+      await LockScreenSettings.instance.removeLock();
+      await (nextPublish = Completer<void>()).future;
+      final unlockedArgs = Map<Object?, Object?>.from(
+        calls.where((c) => c.method == 'publish').last.args! as Map,
+      );
+      final unlockedIdentities = (unlockedArgs['identities']! as List)
+          .map((e) => Map<Object?, Object?>.from(e as Map))
+          .toList();
+      expect(unlockedIdentities, [
+        {
+          'id': matches(RegExp(r'^[0-9a-f]{64}$')),
+          'domain': 'ente.io',
+          'label': 'carol@example.com',
+        },
+        {
+          'id': matches(RegExp(r'^[0-9a-f]{64}$')),
+          'domain': 'github.com',
+          'label': 'alice@example.com',
+        },
+        {
+          'id': matches(RegExp(r'^[0-9a-f]{64}$')),
+          'domain': 'github.com',
+          'label': 'bob@example.com',
         },
       ]);
     },
@@ -223,4 +297,9 @@ void main() {
       expect(calls.where((c) => c.method == 'publish'), hasLength(1));
     },
   );
+}
+
+class _FakeCrypto extends Fake implements CryptoApi {
+  @override
+  Uint8List base642bin(String value) => base64Decode(value);
 }

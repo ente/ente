@@ -40,7 +40,7 @@ class LockScreenSettings extends ChangeNotifier {
     "should_show_lock_screen",
   ];
 
-  static FlutterSecureStorage _lockStorage({String? groupId}) =>
+  static FlutterSecureStorage lockStorage({String? groupId}) =>
       FlutterSecureStorage(
         iOptions: IOSOptions(
           accountName: "io.ente.lock",
@@ -54,7 +54,7 @@ class LockScreenSettings extends ChangeNotifier {
         ),
       );
 
-  static final _defaultStorage = _lockStorage();
+  static final _defaultStorage = lockStorage();
   static const _legacyStorage = FlutterSecureStorage();
   FlutterSecureStorage _storage = _defaultStorage;
   FlutterSecureStorage? _unsharedLockStorage;
@@ -91,15 +91,16 @@ class LockScreenSettings extends ChangeNotifier {
     bool hideAppContentDefault = false,
     String appLogoAsset = 'assets/svg/app-logo.svg',
     double? appLogoHeight,
-    ({String shared, String unshared})? iosKeychainGroups,
+    ({FlutterSecureStorage shared, FlutterSecureStorage unshared})?
+    iosKeychainStorage,
   }) async {
     _host = config;
     _hideAppContentDefault = hideAppContentDefault;
     _appLogoAsset = appLogoAsset;
     _appLogoHeight = appLogoHeight;
-    if (iosKeychainGroups != null) {
-      _storage = _lockStorage(groupId: iosKeychainGroups.shared);
-      _unsharedLockStorage = _lockStorage(groupId: iosKeychainGroups.unshared);
+    if (iosKeychainStorage != null) {
+      _storage = iosKeychainStorage.shared;
+      _unsharedLockStorage = iosKeychainStorage.unshared;
     } else {
       _storage = _defaultStorage;
       _unsharedLockStorage = null;

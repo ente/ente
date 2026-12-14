@@ -150,7 +150,6 @@ Future<void> _runInForeground() async {
     try {
       await _init();
       await WatchService.initialize();
-      AutoFillService.initialize();
     } catch (e, s) {
       _logger.severe("Failed to init", e, s);
       rethrow;
@@ -224,20 +223,27 @@ Future<void> _init() async {
     const HomePage(),
     createAccountsClient: accounts.createAccountsClient,
   );
+  final groups = await AutoFillService.lockKeychainGroups();
+  await LockScreenSettings.instance.init(
+    Configuration.instance,
+    hideAppContentDefault: true,
+    iosKeychainStorage: groups == null
+        ? null
+        : (
+            shared: LockScreenSettings.lockStorage(groupId: groups.shared),
+            unshared: LockScreenSettings.lockStorage(groupId: groups.unshared),
+          ),
+  );
+  if (shouldAllowAuthScreenCapture) {
+    await LockScreenSettings.instance.setHideAppContent(false, persist: false);
+  }
+  AutoFillService.initialize();
   await AuthenticatorService.instance.init();
   await BillingService.instance.init();
   await NotificationService.instance.init();
   await UpdateService.instance.init();
   await IconUtils.instance.init();
   await RemoteIconService.instance.init();
-  await LockScreenSettings.instance.init(
-    Configuration.instance,
-    hideAppContentDefault: true,
-    iosKeychainGroups: await AutoFillService.lockKeychainGroups(),
-  );
-  if (shouldAllowAuthScreenCapture) {
-    await LockScreenSettings.instance.setHideAppContent(false, persist: false);
-  }
   AccountSettings.instance.init(host: Configuration.instance);
   await LocalBackupService.instance.init(
     hasOptedForOfflineMode: Configuration.instance.hasOptedForOfflineMode(),

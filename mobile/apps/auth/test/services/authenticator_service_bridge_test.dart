@@ -6,6 +6,7 @@ import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/events/trigger_logout_event.dart';
 import 'package:ente_auth/services/authenticated_session.dart';
 import 'package:ente_auth/services/authenticator_service.dart';
+import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/src/rust/api/sync_api.dart';
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/session.dart';
@@ -347,6 +348,50 @@ void main() {
       expect(await service.onlineSync(), isFalse);
       await logoutCompleter.future.timeout(const Duration(seconds: 2));
       expect(await db.getAll(), isEmpty);
+    },
+  );
+
+  test(
+    'clears AutoFill before firing logout when 401 arrives while app lock is active',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      await config.setHttpEndpoint('http://127.0.0.1:${server.port}');
+      server.listen((request) async {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await request.response.close();
+      });
+
+      final events = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      AutoFillService.isIOSOverride = true;
+      messenger.setMockMethodCallHandler(AutoFillService.channel, (call) async {
+        events.add('autofill.${call.method}');
+        return call.method == 'isEnabled' ? true : null;
+      });
+      addTearDown(() {
+        AutoFillService.resetForTest();
+        messenger.setMockMethodCallHandler(AutoFillService.channel, null);
+      });
+
+      AutoFillService.initialize();
+      final logoutCompleter = Completer<void>();
+      final sub = Bus.instance.on<TriggerLogoutEvent>().listen((_) {
+        events.add('triggerLogout');
+        if (!logoutCompleter.isCompleted) {
+          logoutCompleter.complete();
+        }
+      });
+      addTearDown(sub.cancel);
+
+      expect(await service.onlineSync(), isFalse);
+      await logoutCompleter.future.timeout(const Duration(seconds: 2));
+      expect(events, containsAllInOrder(['autofill.clear', 'triggerLogout']));
+
+      AutoFillService.appLockChanged(false);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(events, isNot(contains('autofill.publish')));
     },
   );
 }

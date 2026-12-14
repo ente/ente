@@ -62,9 +62,9 @@ impl AutoFillCodes {
         self.0.logged_in
     }
 
-    pub fn partition(&self, query: String, site: Option<String>) -> AutoFillPartition {
+    pub fn partition(&self, query: String, hosts: Vec<String>) -> AutoFillPartition {
         let (suggested, others) =
-            autofill::filter_entries(&self.0.snapshot.entries, &query, site.as_deref());
+            autofill::filter_entries(&self.0.snapshot.entries, &query, &hosts);
         AutoFillPartition {
             suggested: suggested.into_iter().map(AutoFillEntry::from).collect(),
             others: others.into_iter().map(AutoFillEntry::from).collect(),
@@ -77,8 +77,8 @@ impl AutoFillCodes {
 }
 
 #[uniffi::export]
-pub fn autofill_site_name(service_identifier: String, is_url: bool) -> Option<String> {
-    autofill::site_name(&service_identifier, is_url)
+pub fn autofill_service_host(service_identifier: String, is_url: bool) -> Option<String> {
+    autofill::service_host(&service_identifier, is_url)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -183,13 +183,13 @@ mod tests {
     const PAYLOAD: &[u8] = br#"{"v":1,"timeOffsetMs":30000,"loggedIn":true,"snapshot":{"entries":[{"id":"7","issuer":"github.com","account":"a","secret":"MTIzNDU2Nzg5MDEyMzQ1Njc4OTA=","generator":"totp","algorithm":"sha1","digits":6,"period":30,"pinned":false,"tags":[]},{"id":"8","issuer":"Ente","account":"b","secret":"MTIzNDU2Nzg5MDEyMzQ1Njc4OTA=","generator":"totp","algorithm":"sha1","digits":6,"period":30,"pinned":false,"tags":[]}]}}"#;
 
     #[test]
-    fn decodes_codes_and_matches_site_through_binding() {
+    fn decodes_codes_and_matches_hosts_through_binding() {
         let codes = decode_autofill(PAYLOAD.to_vec()).unwrap();
         assert!(!codes.is_empty());
         assert!(codes.logged_in());
-        let site = autofill_site_name("https://login.github.com/session".into(), true);
-        assert_eq!(site.as_deref(), Some("github"));
-        let partition = codes.partition(String::new(), site);
+        let host = autofill_service_host("https://login.github.com/session".into(), true).unwrap();
+        assert_eq!(host, "login.github.com");
+        let partition = codes.partition(String::new(), vec![host, "github.com".into()]);
         assert_eq!(partition.suggested.len(), 1);
         assert_eq!(partition.suggested[0].id, "7");
         assert_eq!(partition.others.len(), 1);
@@ -224,7 +224,11 @@ mod tests {
         assert!(locked_out.logout);
         assert!(!locked_out.can_attempt);
 
-        assert!(!verify_lock_secret(config.clone(), "000000".into()).unwrap().matched);
+        assert!(
+            !verify_lock_secret(config.clone(), "000000".into())
+                .unwrap()
+                .matched
+        );
         assert!(verify_lock_secret(config, "123456".into()).unwrap().matched);
     }
 }

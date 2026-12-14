@@ -93,6 +93,7 @@ class AutoFillService with WidgetsBindingObserver {
       service._loggingOut = false;
       service._schedule();
     });
+    LockScreenSettings.instance.addListener(service._schedule);
     service._refresh();
   }
 
@@ -113,6 +114,7 @@ class AutoFillService with WidgetsBindingObserver {
     previous._codesSubscription?.cancel();
     previous._signedInSubscription?.cancel();
     previous._signedOutSubscription?.cancel();
+    LockScreenSettings.instance.removeListener(previous._schedule);
     WidgetsBinding.instance.removeObserver(previous);
   }
 
@@ -195,6 +197,13 @@ class AutoFillService with WidgetsBindingObserver {
       return;
     }
     if (_locked) return;
+    await LockScreenSettings.instance.ensurePersisted();
+    if (!_stillCurrent(generation, scope)) return;
+    final config = Configuration.instance;
+    final idKey = config.hasConfiguredAccount()
+        ? config.getKey()
+        : config.getOfflineSecretKey();
+    if (idKey == null) return;
     final codes =
         await (loadCodesOverride ??
             () => CodeStore.instance.getAllCodes(requireCompleteRead: true))();
@@ -216,10 +225,10 @@ class AutoFillService with WidgetsBindingObserver {
     final bundle = await rust.buildAutofillBundle(
       codes: autoFillCodes,
       timeOffsetMs: PreferenceService.instance.timeOffsetInMilliSeconds(),
-      loggedIn: Configuration.instance.hasConfiguredAccount(),
+      loggedIn: config.hasConfiguredAccount(),
+      idKey: idKey,
+      hideAccountLabels: LockScreenSettings.instance.lockMethod != null,
     );
-    if (!_stillCurrent(generation, scope)) return;
-    await LockScreenSettings.instance.ensurePersisted();
     if (!_stillCurrent(generation, scope)) return;
     await _invoke<void>('publish', {
       'payload': bundle.payload,

@@ -4,7 +4,7 @@ import 'package:ente_auth/src/rust/third_party/ente_frb_lib/lock.dart' as lock;
 import 'package:ente_lock_screen/boot_clock.dart';
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,7 +18,6 @@ void main() {
 void _tests() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
   final settings = LockScreenSettings.instance;
   var now = 1000000;
 
@@ -32,98 +31,69 @@ void _tests() {
   tearDown(() => settings.clock = bootClockMillis);
 
   test('migrates lock config and attempts into the shared keychain group', () async {
-    final buckets = <String, Map<String, String>>{
-      'TEAM.io.ente.auth': {
-        LockScreenSettings.configKey: jsonEncode({
-          'v': 1,
-          'method': 'pin',
-          'hash': testPinHash,
-          'salt': testLockSalt,
-          'memLimit': 64 << 20,
-          'opsLimit': 4,
-          'autoLockMs': 5000,
-        }),
-        LockScreenSettings.stateKey: jsonEncode({
-          'v': 1,
-          'failedAttempts': 5,
-          'cooldownUntil': now + 20000,
-        }),
-      },
-      'TEAM.io.ente.auth.lock': {},
+    expect(
+      LockScreenSettings.lockStorage(
+        groupId: 'TEAM.io.ente.auth.lock',
+      ).iOptions.toMap()['groupId'],
+      'TEAM.io.ente.auth.lock',
+    );
+    expect(
+      LockScreenSettings.lockStorage(
+        groupId: 'TEAM.io.ente.auth',
+      ).iOptions.toMap()['groupId'],
+      'TEAM.io.ente.auth',
+    );
+
+    final sharedBucket = <String, String>{};
+    final unsharedBucket = <String, String>{
+      LockScreenSettings.configKey: jsonEncode({
+        'v': 1,
+        'method': 'pin',
+        'hash': testPinHash,
+        'salt': testLockSalt,
+        'memLimit': 64 << 20,
+        'opsLimit': 4,
+        'autoLockMs': 5000,
+      }),
+      LockScreenSettings.stateKey: jsonEncode({
+        'v': 1,
+        'failedAttempts': 5,
+        'cooldownUntil': now + 20000,
+      }),
     };
 
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      final args = Map<String, Object?>.from(call.arguments! as Map);
-      final options = Map<String, Object?>.from(args['options']! as Map);
-      final groupId = options['groupId'] as String?;
-      final key = args['key'] as String?;
-      if (groupId == null) {
-        // Simulate iOS Keychain wildcard matching when kSecAttrAccessGroup is omitted.
-        if (call.method == 'read') {
-          return buckets.values
-              .map((b) => b[key])
-              .whereType<String>()
-              .firstOrNull;
-        }
-        if (call.method == 'delete') {
-          for (final b in buckets.values) {
-            b.remove(key);
-          }
-        }
-        return null;
-      }
-      final bucket = buckets.putIfAbsent(groupId, () => {});
-      return switch (call.method) {
-        'read' => bucket[key],
-        'write' => bucket[key!] = args['value']! as String,
-        'delete' => bucket.remove(key),
-        'readAll' => Map<String, String>.from(bucket),
-        'containsKey' => bucket.containsKey(key),
-        _ => null,
-      };
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
+    FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
     await settings.init(
       _Host(),
-      iosKeychainGroups: (
-        shared: 'TEAM.io.ente.auth.lock',
-        unshared: 'TEAM.io.ente.auth',
+      iosKeychainStorage: (
+        shared: _BucketSecureStorage(sharedBucket),
+        unshared: _BucketSecureStorage(unsharedBucket),
       ),
     );
     expect(await settings.shouldShowLockScreen(), isTrue);
     expect(settings.lockMethod, LockMethod.pin);
     expect(settings.getInvalidAttemptCount(), 5);
     expect(settings.cooldownRemaining().inSeconds, 20);
-    expect(buckets['TEAM.io.ente.auth'], isEmpty);
-    expect(
-      buckets['TEAM.io.ente.auth.lock'],
-      contains(LockScreenSettings.configKey),
-    );
-    expect(
-      buckets['TEAM.io.ente.auth.lock'],
-      contains(LockScreenSettings.stateKey),
-    );
+    expect(unsharedBucket, isEmpty);
+    expect(sharedBucket, contains(LockScreenSettings.configKey));
+    expect(sharedBucket, contains(LockScreenSettings.stateKey));
 
     // External failed attempts written by AutoFill extension are reloaded on resume/verify.
-    buckets['TEAM.io.ente.auth.lock']![LockScreenSettings.stateKey] =
-        jsonEncode({
-          'v': 1,
-          'failedAttempts': 10,
-          'cooldownUntil': now + 960000,
-        });
+    sharedBucket[LockScreenSettings.stateKey] = jsonEncode({
+      'v': 1,
+      'failedAttempts': 10,
+      'cooldownUntil': now + 960000,
+    });
     await settings.reloadAttempts();
     expect(settings.attemptStatus.logout, isTrue);
     expect(await settings.verifySecret('1234'), isFalse);
 
     // Clearing after logout removes items from both shared and unshared groups.
-    buckets['TEAM.io.ente.auth']![LockScreenSettings.configKey] = 'stale';
+    unsharedBucket[LockScreenSettings.configKey] = 'stale';
     await settings.clearAfterLogout();
-    expect(buckets['TEAM.io.ente.auth'], isEmpty);
-    expect(buckets['TEAM.io.ente.auth.lock'], isEmpty);
+    expect(unsharedBucket, isEmpty);
+    expect(sharedBucket, isEmpty);
 
     // Starting logged out leaves config unset; after sign-in, ensurePersisted writes explicit no-lock config.
     final host = _Host();
@@ -131,20 +101,65 @@ void _tests() {
     SharedPreferences.setMockInitialValues({});
     await settings.init(
       host,
-      iosKeychainGroups: (
-        shared: 'TEAM.io.ente.auth.lock',
-        unshared: 'TEAM.io.ente.auth',
+      iosKeychainStorage: (
+        shared: _BucketSecureStorage(sharedBucket),
+        unshared: _BucketSecureStorage(unsharedBucket),
       ),
     );
     expect(await settings.shouldShowLockScreen(), isFalse);
-    expect(buckets['TEAM.io.ente.auth.lock'], isEmpty);
+    expect(sharedBucket, isEmpty);
     host.hasLockData = true;
     await settings.ensurePersisted();
-    expect(
-      buckets['TEAM.io.ente.auth.lock'],
-      contains(LockScreenSettings.configKey),
-    );
+    expect(sharedBucket, contains(LockScreenSettings.configKey));
   });
+}
+
+class _BucketSecureStorage extends Fake implements FlutterSecureStorage {
+  _BucketSecureStorage(this._bucket);
+
+  final Map<String, String> _bucket;
+
+  @override
+  Future<String?> read({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => _bucket[key];
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (value == null) {
+      _bucket.remove(key);
+    } else {
+      _bucket[key] = value;
+    }
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    _bucket.remove(key);
+  }
 }
 
 class _Host implements LockScreenHost {

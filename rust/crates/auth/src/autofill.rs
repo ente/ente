@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::codes::{Entry, Error, Result, Snapshot};
@@ -51,7 +53,7 @@ impl Payload {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DomainIdentity {
-    pub id: String,
+    pub id: Option<String>,
     pub domain: String,
     pub label: String,
 }
@@ -67,9 +69,22 @@ pub fn build_bundle<'a>(
     codes: impl IntoIterator<Item = (String, &'a str)>,
     time_offset_ms: i64,
     logged_in: bool,
+    id_key: &[u8],
+    hide_account_labels: bool,
 ) -> Result<Bundle> {
-    let (snapshot, _) = crate::code::snapshot(codes);
-    let identities = quicktype_identities(&snapshot);
+    let master =
+        ente_core::crypto::Key::try_from_slice(id_key).map_err(|_| Error::InvalidSnapshot)?;
+    let mac_key = ente_core::crypto::kdf::hkdf_sha256(&master, "ente.auth.autofill.id.v1");
+    let opaque_codes = codes
+        .into_iter()
+        .map(|(raw_id, record)| {
+            let mac = ente_core::crypto::hash::hmac_sha256(mac_key.as_bytes(), raw_id.as_bytes())
+                .map_err(|_| Error::InvalidSnapshot)?;
+            Ok((hex::encode(mac), record))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let (snapshot, _) = crate::code::snapshot(opaque_codes);
+    let identities = quicktype_identities(&snapshot, hide_account_labels);
     let payload = Payload::new(snapshot, time_offset_ms, logged_in).encode()?;
     Ok(Bundle {
         payload,
@@ -77,35 +92,62 @@ pub fn build_bundle<'a>(
     })
 }
 
-pub fn quicktype_identities(snapshot: &Snapshot) -> Vec<DomainIdentity> {
-    snapshot
-        .entries
-        .iter()
-        .filter_map(|entry| {
-            let domain = normalized_domain(&entry.issuer)?;
-            let label = if entry.account.is_empty() {
-                entry.issuer.clone()
-            } else {
-                entry.account.clone()
-            };
-            Some(DomainIdentity {
-                id: entry.id.clone(),
-                domain,
-                label,
+pub fn quicktype_identities(snapshot: &Snapshot, hide_account_labels: bool) -> Vec<DomainIdentity> {
+    if !hide_account_labels {
+        return snapshot
+            .entries
+            .iter()
+            .filter_map(|entry| {
+                let domain = normalized_domain(&entry.issuer)?;
+                let label = if entry.account.is_empty() {
+                    domain.clone()
+                } else {
+                    entry.account.clone()
+                };
+                Some(DomainIdentity {
+                    id: Some(entry.id.clone()),
+                    domain,
+                    label,
+                })
             })
-        })
-        .collect()
+            .collect();
+    }
+
+    let mut identities: Vec<DomainIdentity> = Vec::new();
+    let mut by_domain: HashMap<String, usize> = HashMap::new();
+    for entry in &snapshot.entries {
+        let Some(domain) = normalized_domain(&entry.issuer) else {
+            continue;
+        };
+        if let Some(&idx) = by_domain.get(&domain) {
+            identities[idx].id = None;
+        } else {
+            by_domain.insert(domain.clone(), identities.len());
+            identities.push(DomainIdentity {
+                id: Some(entry.id.clone()),
+                label: domain.clone(),
+                domain,
+            });
+        }
+    }
+    identities
 }
 
 fn normalized_domain(issuer: &str) -> Option<String> {
-    let host = issuer.trim().to_ascii_lowercase();
+    let trimmed = issuer.trim();
+    let host = trimmed
+        .strip_suffix('.')
+        .unwrap_or(trimmed)
+        .to_ascii_lowercase();
     let mut labels = host.split('.');
     let mut count = 0usize;
     for label in &mut labels {
         if label.is_empty()
             || label.starts_with('-')
             || label.ends_with('-')
-            || !label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            || !label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         {
             return None;
         }
@@ -114,7 +156,7 @@ fn normalized_domain(issuer: &str) -> Option<String> {
     (count >= 2).then_some(host)
 }
 
-pub fn site_name(service_identifier: &str, is_url: bool) -> Option<String> {
+pub fn service_host(service_identifier: &str, is_url: bool) -> Option<String> {
     let host = if is_url {
         let (_, rest) = service_identifier.trim().split_once("://")?;
         let authority = rest.split(['/', '?', '#']).next()?;
@@ -124,43 +166,28 @@ pub fn site_name(service_identifier: &str, is_url: bool) -> Option<String> {
         }
         host_port.split(':').next()?
     } else {
-        service_identifier.trim()
+        service_identifier
     };
-
-    let lower = host.to_lowercase();
-    let mut labels: Vec<&str> = lower.split('.').filter(|label| !label.is_empty()).collect();
-    if labels.len() >= 3
-        && labels.last().is_some_and(|tld| tld.chars().count() == 2)
-        && matches!(
-            labels[labels.len() - 2],
-            "ac" | "co" | "com" | "edu" | "gov" | "net" | "org"
-        )
-    {
-        labels.pop();
-    }
-    if labels.len() < 2 {
-        return None;
-    }
-    let normalized = normalize_alnum(labels[labels.len() - 2]);
-    (!normalized.is_empty()).then_some(normalized)
+    normalized_domain(host)
 }
 
-pub fn matches_site(issuer: &str, site: &str) -> bool {
-    let site = normalize_alnum(site);
-    if site.is_empty() {
-        return false;
-    }
-    normalize_alnum(issuer) == site || site_name(issuer, false).as_deref() == Some(site.as_str())
-}
-
-pub fn filter_entries<'a>(
+pub fn filter_entries<'a, H: AsRef<str>>(
     entries: &'a [Entry],
     query: &str,
-    site: Option<&str>,
+    hosts: &[H],
 ) -> (Vec<&'a Entry>, Vec<&'a Entry>) {
+    let mut ranked_hosts: Vec<String> = Vec::new();
+    for host in hosts {
+        if let Some(normalized) = normalized_domain(host.as_ref())
+            && !ranked_hosts.contains(&normalized)
+        {
+            ranked_hosts.push(normalized);
+        }
+    }
+
     let query = query.trim().to_lowercase();
     let words: Vec<&str> = query.split_whitespace().collect();
-    let mut suggested = Vec::new();
+    let mut suggested: Vec<(usize, &'a Entry)> = Vec::new();
     let mut others = Vec::new();
     for entry in entries {
         let issuer = entry.issuer.to_lowercase();
@@ -171,21 +198,19 @@ pub fn filter_entries<'a>(
         {
             continue;
         }
-        if site.is_some_and(|site| matches_site(&entry.issuer, site)) {
-            suggested.push(entry);
+        let rank = normalized_domain(&entry.issuer)
+            .and_then(|domain| ranked_hosts.iter().position(|host| *host == domain));
+        if let Some(rank) = rank {
+            suggested.push((rank, entry));
         } else {
             others.push(entry);
         }
     }
-    (suggested, others)
-}
-
-fn normalize_alnum(value: &str) -> String {
-    value
-        .to_lowercase()
-        .chars()
-        .filter(|ch| ch.is_alphanumeric())
-        .collect()
+    suggested.sort_by_key(|(rank, _)| *rank);
+    (
+        suggested.into_iter().map(|(_, entry)| entry).collect(),
+        others,
+    )
 }
 
 #[cfg(test)]
@@ -251,105 +276,194 @@ mod tests {
     }
 
     #[test]
-    fn extracts_quicktype_domain_identities() {
-        let identities = quicktype_identities(&sample_snapshot());
+    fn extracts_quicktype_domain_identities_for_unlocked_and_locked_modes() {
+        let mut snapshot = sample_snapshot();
+        snapshot.entries.push(Entry {
+            id: "4".into(),
+            issuer: "login.github.com".into(),
+            account: "carol@example.com".into(),
+            secret: b"12345678901234567890".to_vec().into(),
+            generator: Generator::Totp {
+                algorithm: Algorithm::Sha1,
+                digits: 6,
+                period: 30,
+            },
+            pinned: false,
+            tags: vec![],
+        });
+        snapshot.entries.push(Entry {
+            id: "5".into(),
+            issuer: "GitHub.com".into(),
+            account: "dave@example.com".into(),
+            secret: b"12345678901234567890".to_vec().into(),
+            generator: Generator::Totp {
+                algorithm: Algorithm::Sha1,
+                digits: 6,
+                period: 30,
+            },
+            pinned: false,
+            tags: vec![],
+        });
+
         assert_eq!(
-            identities,
-            vec![DomainIdentity {
-                id: "1".into(),
-                domain: "github.com".into(),
-                label: "alice@example.com".into(),
-            }]
+            quicktype_identities(&snapshot, false),
+            vec![
+                DomainIdentity {
+                    id: Some("1".into()),
+                    domain: "github.com".into(),
+                    label: "alice@example.com".into(),
+                },
+                DomainIdentity {
+                    id: Some("4".into()),
+                    domain: "login.github.com".into(),
+                    label: "carol@example.com".into(),
+                },
+                DomainIdentity {
+                    id: Some("5".into()),
+                    domain: "github.com".into(),
+                    label: "dave@example.com".into(),
+                },
+            ]
+        );
+
+        assert_eq!(
+            quicktype_identities(&snapshot, true),
+            vec![
+                DomainIdentity {
+                    id: None,
+                    domain: "github.com".into(),
+                    label: "github.com".into(),
+                },
+                DomainIdentity {
+                    id: Some("4".into()),
+                    domain: "login.github.com".into(),
+                    label: "login.github.com".into(),
+                },
+            ]
         );
     }
 
     #[test]
-    fn parses_sites_including_two_part_country_domains() {
+    fn extracts_normalized_service_hosts() {
         assert_eq!(
-            site_name("https://login.github.com:8443/session?next=/", true).as_deref(),
-            Some("github")
+            service_host("https://user@login.github.com:8443/session?next=/", true).as_deref(),
+            Some("login.github.com")
         );
         assert_eq!(
-            site_name("https://accounts.example.co.uk/login", true).as_deref(),
-            Some("example")
+            service_host("https://accounts.example.co.uk./login", true).as_deref(),
+            Some("accounts.example.co.uk")
         );
         assert_eq!(
-            site_name("portal.bank.com.au", false).as_deref(),
-            Some("bank")
+            service_host("Portal.Bank.com.au.", false).as_deref(),
+            Some("portal.bank.com.au")
         );
-        assert_eq!(site_name("localhost", false), None);
-        assert_eq!(site_name("github.com", true), None);
+        assert_eq!(service_host("localhost", false), None);
+        assert_eq!(service_host("github.com", true), None);
+        assert_eq!(service_host("https://[::1]:8443/", true), None);
+        assert_eq!(service_host("bad..host", false), None);
     }
 
     #[test]
-    fn filters_and_partitions_by_site_and_query() {
-        let snapshot = sample_snapshot();
-        let (suggested, others) = filter_entries(&snapshot.entries, "", Some("github"));
+    fn filters_and_orders_exact_domain_boundaries() {
+        let mut snapshot = sample_snapshot();
+        snapshot.entries.push(Entry {
+            id: "4".into(),
+            issuer: "login.github.com".into(),
+            account: "carol@example.com".into(),
+            secret: b"12345678901234567890".to_vec().into(),
+            generator: Generator::Totp {
+                algorithm: Algorithm::Sha1,
+                digits: 6,
+                period: 30,
+            },
+            pinned: false,
+            tags: vec![],
+        });
+        snapshot.entries.push(Entry {
+            id: "5".into(),
+            issuer: "GitHub".into(),
+            account: "brand@example.com".into(),
+            secret: b"12345678901234567890".to_vec().into(),
+            generator: Generator::Totp {
+                algorithm: Algorithm::Sha1,
+                digits: 6,
+                period: 30,
+            },
+            pinned: false,
+            tags: vec![],
+        });
+
+        let (suggested, others) =
+            filter_entries(&snapshot.entries, "", &["login.github.com", "github.com"]);
         assert_eq!(
             suggested.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
-            ["1"]
+            ["4", "1"]
         );
         assert_eq!(
             others.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
-            ["2", "3"]
+            ["2", "3", "5"]
         );
 
-        let (suggested, others) = filter_entries(&snapshot.entries, "steam", Some("github"));
+        let (suggested, others) = filter_entries(&snapshot.entries, "", &["git-hub.com"]);
         assert!(suggested.is_empty());
-        assert_eq!(
-            others.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
-            ["2"]
-        );
+        assert_eq!(others.len(), 5);
 
-        let (suggested, others) = filter_entries(&snapshot.entries, "github alice", Some("github"));
+        let (suggested, _) = filter_entries(&snapshot.entries, "", &["foo.github.io"]);
+        assert!(suggested.is_empty());
+
+        let (suggested, _) = filter_entries(&snapshot.entries, "", &["github.io"]);
+        assert!(suggested.is_empty());
+
+        let (suggested, others) =
+            filter_entries(&snapshot.entries, "github", &["login.github.com"]);
         assert_eq!(
             suggested.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
-            ["1"]
+            ["4"]
         );
-        assert!(others.is_empty());
-    }
-
-    #[test]
-    fn site_matching_rejects_lookalikes_and_allows_subdomains() {
-        assert!(matches_site("github.com", "github"));
-        assert!(matches_site("login.github.com", "github"));
-        assert!(matches_site("GitHub", "github"));
-        assert!(!matches_site("github-login.com", "github"));
-        assert!(!matches_site("pineapple.com", "apple"));
-        assert!(!matches_site("enterprise", "ente"));
+        assert_eq!(
+            others.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+            ["1", "5"]
+        );
     }
 
     #[cfg(feature = "vault")]
     #[test]
-    fn builds_bundle_from_records_and_offset() {
+    fn builds_bundle_with_opaque_hmac_ids_and_offset() {
         let codes = [
             (
-                "1".to_owned(),
+                r#"["account:1",7,"github.com","alice@example.com"]"#.to_owned(),
                 r#""otpauth://totp/github.com:alice?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=github.com""#,
             ),
             (
-                "2".to_owned(),
+                r#"["account:1",8,"Steam","bob"]"#.to_owned(),
                 r#""otpauth://steam/bob?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ""#,
             ),
             (
-                "3".to_owned(),
+                r#"["account:1",9,"hotp","c"]"#.to_owned(),
                 r#""otpauth://hotp/c?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&counter=1""#,
             ),
         ];
-        let bundle = build_bundle(codes, 30_000, true).unwrap();
-        assert_eq!(
-            bundle.identities,
-            vec![DomainIdentity {
-                id: "1".into(),
-                domain: "github.com".into(),
-                label: "alice".into(),
-            }]
-        );
+        let key = [0x11u8; 32];
+        let bundle = build_bundle(codes.iter().cloned(), 30_000, true, &key, false).unwrap();
+        assert_eq!(bundle.identities.len(), 1);
+        let id = bundle.identities[0].id.as_ref().unwrap();
+        assert_eq!(id.len(), 64);
+        assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(!id.contains("github") && !id.contains("alice") && !id.contains("account"));
+        assert_eq!(bundle.identities[0].domain, "github.com");
+        assert_eq!(bundle.identities[0].label, "alice");
+
         let payload = Payload::decode(&bundle.payload).unwrap();
         assert!(payload.logged_in);
         assert_eq!(payload.time_offset_ms, 30_000);
         assert_eq!(payload.snapshot.entries.len(), 2);
-        assert_eq!(payload.code("1", 29_000).as_deref(), Some("287082"));
-        assert_eq!(payload.code("2", 29_000).as_deref(), Some("PV9M4"));
+        assert_eq!(payload.code(id, 29_000).as_deref(), Some("287082"));
+        let steam_id = &payload.snapshot.entries[1].id;
+        assert_eq!(payload.code(steam_id, 29_000).as_deref(), Some("PV9M4"));
+
+        let different_key =
+            build_bundle(codes.iter().cloned(), 30_000, true, &[0x22u8; 32], false).unwrap();
+        assert_ne!(different_key.identities[0].id, bundle.identities[0].id);
+        assert!(build_bundle(codes, 30_000, true, &[0u8; 16], false).is_err());
     }
 }

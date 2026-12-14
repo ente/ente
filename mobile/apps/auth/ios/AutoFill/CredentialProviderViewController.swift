@@ -27,8 +27,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
   override func prepareOneTimeCodeCredentialList(
     for serviceIdentifiers: [ASCredentialServiceIdentifier]
   ) {
-    let site = serviceIdentifiers.lazy.compactMap(Self.siteName).first
-    show(site: site, recordID: nil)
+    show(hosts: Self.serviceHosts(serviceIdentifiers), recordID: nil)
   }
 
   override func provideCredentialWithoutUserInteraction(
@@ -65,7 +64,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
   override func prepareInterfaceToProvideCredential(for credentialRequest: any ASCredentialRequest)
   {
     let identity = credentialRequest.credentialIdentity
-    show(site: Self.siteName(identity.serviceIdentifier), recordID: identity.recordIdentifier)
+    show(hosts: Self.serviceHosts([identity.serviceIdentifier]), recordID: identity.recordIdentifier)
   }
 
   override func viewDidAppear(_ animated: Bool) {
@@ -75,7 +74,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     Task { await model.start() }
   }
 
-  private func show(site: String?, recordID: String?) {
+  private func show(hosts: [String], recordID: String?) {
     completed = false
     let model = AutoFillModel(
       recordID: recordID,
@@ -93,7 +92,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         self.extensionContext.cancelRequest(withError: ASExtensionError(.userCanceled))
       })
     self.model = model
-    let host = UIHostingController(rootView: AutoFillRootView(site: site, model: model))
+    let host = UIHostingController(rootView: AutoFillRootView(hosts: hosts, model: model))
     addChild(host)
     host.view.frame = view.bounds
     host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -101,8 +100,26 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     host.didMove(toParent: self)
   }
 
-  private static func siteName(_ identifier: ASCredentialServiceIdentifier) -> String? {
-    autofillSiteName(serviceIdentifier: identifier.identifier, isUrl: identifier.type == .URL)
+  private static func serviceHosts(_ identifiers: [ASCredentialServiceIdentifier]) -> [String] {
+    var seen = Set<String>()
+    var hosts: [String] = []
+    for identifier in identifiers {
+      let isUrl: Bool
+      switch identifier.type {
+      case .URL:
+        isUrl = true
+      case .domain:
+        isUrl = false
+      @unknown default:
+        continue
+      }
+      if let host = autofillServiceHost(serviceIdentifier: identifier.identifier, isUrl: isUrl),
+        seen.insert(host).inserted
+      {
+        hosts.append(host)
+      }
+    }
+    return hosts
   }
 
   fileprivate static func currentUnixMillis() -> Int64 {
@@ -446,7 +463,7 @@ private final class AutoFillModel {
 }
 
 private struct AutoFillRootView: View {
-  let site: String?
+  let hosts: [String]
   let model: AutoFillModel
   @State private var search = ""
 
@@ -483,7 +500,7 @@ private struct AutoFillRootView: View {
   }
 
   private func list(_ codes: AutoFillCodes) -> some View {
-    let partition = codes.partition(query: search, site: site)
+    let partition = codes.partition(query: search, hosts: hosts)
     return List {
       if partition.suggested.isEmpty {
         ForEach(partition.others, id: \.id, content: row)
@@ -545,11 +562,6 @@ private struct SecretLockView: View {
       Spacer()
     }
     .padding()
-    .onAppear {
-      if state.remainingSeconds == 0 {
-        focused = true
-      }
-    }
     .onChange(of: state.verifying) { _, verifying in
       if !verifying && state.errorMessage != nil {
         input = ""
@@ -559,35 +571,24 @@ private struct SecretLockView: View {
   }
 
   private var pinInput: some View {
-    ZStack {
-      HStack(spacing: 14) {
-        ForEach(0..<state.pinLength, id: \.self) { index in
-          Circle()
-            .fill(index < input.count ? Color.primary : Color.secondary.opacity(0.25))
-            .frame(width: 14, height: 14)
+    SecureField("PIN", text: $input)
+      .textFieldStyle(.roundedBorder)
+      .keyboardType(.numberPad)
+      .multilineTextAlignment(.center)
+      .focused($focused)
+      .disabled(state.verifying)
+      .frame(maxWidth: 200)
+      .onAppear { focused = true }
+      .onChange(of: input) { _, next in
+        let digits = String(next.filter(\.isASCII).filter(\.isNumber).prefix(state.pinLength))
+        if digits != next {
+          input = digits
+          return
+        }
+        if digits.count == state.pinLength {
+          Task { await onSubmit(digits) }
         }
       }
-      .padding(.vertical, 12)
-      .contentShape(Rectangle())
-      .onTapGesture { focused = true }
-
-      TextField("", text: $input)
-        .keyboardType(.numberPad)
-        .focused($focused)
-        .disabled(state.verifying)
-        .opacity(0.01)
-        .frame(width: 1, height: 1)
-        .onChange(of: input) { _, next in
-          let digits = String(next.filter(\.isASCII).filter(\.isNumber).prefix(state.pinLength))
-          if digits != next {
-            input = digits
-            return
-          }
-          if digits.count == state.pinLength {
-            Task { await onSubmit(digits) }
-          }
-        }
-    }
   }
 
   private var passwordInput: some View {
@@ -596,6 +597,7 @@ private struct SecretLockView: View {
         .textFieldStyle(.roundedBorder)
         .focused($focused)
         .disabled(state.verifying)
+        .onAppear { focused = true }
         .onSubmit { submitPassword() }
       Button("Unlock", action: submitPassword)
         .buttonStyle(.borderedProminent)

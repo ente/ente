@@ -51,7 +51,8 @@ impl Attempt {
 
     pub fn clamped(&self, now_ms: i64) -> Option<Self> {
         let until = self.cooldown_until?;
-        let latest = now_ms.saturating_add(self.remaining_ms(now_ms, cooldown_ms(self.failed_attempts)));
+        let latest =
+            now_ms.saturating_add(self.remaining_ms(now_ms, cooldown_ms(self.failed_attempts)));
         (until > latest).then_some(Self {
             failed_attempts: self.failed_attempts,
             cooldown_until: Some(latest),

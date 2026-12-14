@@ -34,7 +34,7 @@ final class AutoFillPlugin: NSObject, FlutterPlugin {
       do {
         guard let arguments = call.arguments as? [String: Any],
           let payload = (arguments["payload"] as? FlutterStandardTypedData)?.data,
-          let rawIdentities = arguments["identities"] as? [[String: String]]
+          let rawIdentities = arguments["identities"] as? [[String: Any]]
         else {
           throw NSError(domain: "io.ente.auth.autofill", code: -1)
         }
@@ -60,14 +60,14 @@ final class AutoFillPlugin: NSObject, FlutterPlugin {
     }
   }
 
-  private static func identity(_ item: [String: String]) -> ASOneTimeCodeCredentialIdentity? {
-    guard let id = item["id"], let domain = item["domain"], let label = item["label"] else {
+  private static func identity(_ item: [String: Any]) -> ASOneTimeCodeCredentialIdentity? {
+    guard let domain = item["domain"] as? String, let label = item["label"] as? String else {
       return nil
     }
     return ASOneTimeCodeCredentialIdentity(
       serviceIdentifier: ASCredentialServiceIdentifier(identifier: domain, type: .domain),
       label: label,
-      recordIdentifier: id)
+      recordIdentifier: item["id"] as? String)
   }
 
   private static func flutterError(_ error: Error) -> FlutterError {
