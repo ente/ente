@@ -24,6 +24,18 @@
         "Unique Identification Authority of India"
       ]
     },
+	  {
+		  "title": "Sharesies NZ",
+      	  "slug": "sharesiesnz",
+          "altNames": [
+          "Sharesies"
+	  },
+	  {
+		   "title": "Inland Revenue NZ",
+      	  "slug": "inlandrevenuenz",
+          "altNames": [
+          "Inland Revenue", "IRD"
+	  },
     {
       "title": "ABB",
       "slug": "abb"
