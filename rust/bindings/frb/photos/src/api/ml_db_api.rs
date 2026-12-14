@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::num::NonZeroUsize;
 
 use ente_core::crypto::Key;
 use ente_frb_lib::session::Session;
@@ -8,11 +9,13 @@ use ente_photos::ml_carry_over;
 use ente_photos::ml_commit;
 use ente_photos::ml_data;
 use ente_photos::ml_db;
-pub use ente_photos::ml_db::{ClipEmbedding, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo};
+pub use ente_photos::ml_db::{
+    ClipEmbedding, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo, VectorPrecision,
+};
 use ente_photos::ml_store;
 pub use ente_photos::ml_store::{
     ClipQuery, ClipSimilarity, FaceDistance, FillOutcome, FillState, Index, MeanSuggestion,
-    MedianQuery, MedianSuggestion, PersonFaces,
+    MedianQuery, MedianSuggestion, PersonFaces, VectorStorage,
 };
 use ente_photos::similar_images;
 pub use ente_photos::similar_images::{Candidate, Extended, Group};
@@ -308,11 +311,25 @@ pub enum _Index {
     Face,
 }
 
+#[frb(mirror(VectorPrecision))]
+pub enum _VectorPrecision {
+    Int8,
+    Float32,
+}
+
 #[frb(mirror(FillState))]
 pub enum _FillState {
     Filled,
     Filling,
     Stale,
+}
+
+#[frb(mirror(VectorStorage))]
+pub enum _VectorStorage {
+    Rewriting,
+    AwaitingCompaction,
+    CompactionFailed { failed_at: u64 },
+    Compacted,
 }
 
 #[frb(mirror(FillOutcome))]
@@ -338,6 +355,20 @@ impl From<ml_store::FillReport> for FillReport {
             indexed: report.indexed as u32,
             skipped: report.skipped as u32,
             resumed: report.resumed,
+        }
+    }
+}
+
+pub struct VectorRewrite {
+    pub rewritten: u32,
+    pub done: bool,
+}
+
+impl From<ml_store::VectorRewrite> for VectorRewrite {
+    fn from(rewrite: ml_store::VectorRewrite) -> Self {
+        Self {
+            rewritten: rewrite.rewritten as u32,
+            done: rewrite.done,
         }
     }
 }
@@ -406,10 +437,23 @@ pub struct MlStore {
 }
 
 impl MlStore {
-    pub fn open(path: String) -> Result<MlStore, MlDbError> {
+    pub fn open(path: String, precision: VectorPrecision) -> Result<MlStore, MlDbError> {
         Ok(Self {
-            inner: ml_store::MlStore::open(path)?,
+            inner: ml_store::MlStore::open_with_precision(path, precision)?,
         })
+    }
+
+    pub fn rewrite_vectors(&self, max_rows: u32) -> Result<VectorRewrite, MlDbError> {
+        let max_rows = NonZeroUsize::new(max_rows as usize).unwrap_or(NonZeroUsize::MIN);
+        Ok(self.inner.rewrite_vectors(max_rows)?.into())
+    }
+
+    pub fn compact_rewritten_vectors(&self) -> Result<bool, MlDbError> {
+        Ok(self.inner.compact_rewritten_vectors()?)
+    }
+
+    pub fn vector_storage(&self) -> Result<VectorStorage, MlDbError> {
+        Ok(self.inner.vector_storage()?)
     }
 
     pub fn release(&self) -> Result<(), MlDbError> {
@@ -1298,7 +1342,7 @@ mod tests {
 
         use tempfile::tempdir;
 
-        use super::{FaceRow, MlStore};
+        use super::{FaceRow, MlStore, VectorPrecision};
 
         fn expect_ok<T>(result: Result<T, MlDbError>) -> T {
             match result {
@@ -1318,7 +1362,10 @@ mod tests {
 
         let directory = tempdir().unwrap();
         let path = directory.path().join("ente.ml.db");
-        let store = expect_ok(MlStore::open(path.to_string_lossy().into_owned()));
+        let store = expect_ok(MlStore::open(
+            path.to_string_lossy().into_owned(),
+            VectorPrecision::Int8,
+        ));
 
         let mut embedding = vec![0.0_f64; ml_store::CLUSTER_CENTROID_DIMENSIONS];
         embedding[0] = 1.0;

@@ -3,6 +3,7 @@ import "dart:async";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/material.dart";
+import "package:intl/intl.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/ml/db.dart";
@@ -33,6 +34,11 @@ import "package:photos/utils/share_util.dart";
 import "package:share_plus/share_plus.dart";
 
 typedef _VectorIndexStatus = ({rust.FillState state, int vectors});
+typedef _VectorStatus = ({
+  Map<rust.Index, _VectorIndexStatus> indexes,
+  rust.VectorStorage storage,
+  int databaseSize,
+});
 
 class MLDebugSettingsPage extends StatefulWidget {
   const MLDebugSettingsPage({super.key});
@@ -311,28 +317,41 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
   }
 
   Widget _buildVectorIndexCard(BuildContext context) {
-    return FutureBuilder<Map<rust.Index, _VectorIndexStatus>>(
-      future: _getVectorIndexStatuses(),
+    return FutureBuilder<_VectorStatus>(
+      future: _getVectorStatus(),
       builder: (context, snapshot) {
-        final statuses = snapshot.data;
+        final status = snapshot.data;
         return SettingsGroupedCard(
           children: [
             for (final index in rust.Index.values)
               MenuItemWidgetNew(
                 title: _vectorIndexTitle(index),
-                subText: statuses == null
+                subText: status == null
                     ? null
-                    : "${statuses[index]!.vectors} vectors",
+                    : "${status.indexes[index]!.vectors} vectors",
                 leadingIconWidget: _buildIconWidget(
                   context,
                   _vectorIndexIcon(index),
                 ),
                 trailingWidget: _buildVectorIndexStatusWidget(
                   context,
-                  status: statuses?[index],
+                  status: status?.indexes[index],
                   hasError: snapshot.hasError,
                 ),
               ),
+            MenuItemWidgetNew(
+              title: "Stored vectors",
+              subText: status == null ? null : _storedVectorsSubText(status),
+              leadingIconWidget: _buildIconWidget(
+                context,
+                HugeIcons.strokeRoundedDatabase,
+              ),
+              trailingWidget: _buildStoredVectorsStatusWidget(
+                context,
+                storage: status?.storage,
+                hasError: snapshot.hasError,
+              ),
+            ),
             MenuItemWidgetNew(
               title: "Refresh vector index status",
               leadingIconWidget: _buildIconWidget(
@@ -396,15 +415,55 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
     return Text(label, style: textTheme.miniBold.copyWith(color: color));
   }
 
-  Future<Map<rust.Index, _VectorIndexStatus>> _getVectorIndexStatuses() async {
-    final store = await MLDataDB.instance.store;
-    return {
-      for (final index in rust.Index.values)
-        index: (
-          state: await store.fillState(index: index),
-          vectors: (await store.stats(index: index)).liveCount,
-        ),
+  static String _storedVectorsSubText(_VectorStatus status) {
+    final size = formatBytes(status.databaseSize, 1);
+    final storage = status.storage;
+    if (storage is! rust.VectorStorage_CompactionFailed) {
+      return size;
+    }
+    final failedOn = DateTime.fromMillisecondsSinceEpoch(
+      storage.failedAt.toInt() * 1000,
+    );
+    return "$size, failed on ${DateFormat.yMMMd().format(failedOn)}";
+  }
+
+  Widget _buildStoredVectorsStatusWidget(
+    BuildContext context, {
+    required rust.VectorStorage? storage,
+    required bool hasError,
+  }) {
+    final colorScheme = getEnteColorScheme(context);
+    final textTheme = getEnteTextTheme(context);
+    final (label, color) = switch (storage) {
+      _ when hasError => ("Error", colorScheme.warning500),
+      null => ("Loading", colorScheme.textMuted),
+      rust.VectorStorage_Rewriting() => ("Rewriting", colorScheme.warning500),
+      rust.VectorStorage_AwaitingCompaction() => (
+        "Waiting for compaction",
+        colorScheme.warning500,
+      ),
+      rust.VectorStorage_CompactionFailed() => (
+        "Compaction failed",
+        colorScheme.warning500,
+      ),
+      rust.VectorStorage_Compacted() => ("Compacted", colorScheme.greenBase),
     };
+    return Text(label, style: textTheme.miniBold.copyWith(color: color));
+  }
+
+  Future<_VectorStatus> _getVectorStatus() async {
+    final store = await MLDataDB.instance.store;
+    return (
+      indexes: {
+        for (final index in rust.Index.values)
+          index: (
+            state: await store.fillState(index: index),
+            vectors: (await store.stats(index: index)).liveCount,
+          ),
+      },
+      storage: await MLDataDB.instance.vectorStorage(),
+      databaseSize: await MLDataDB.instance.databaseSize(),
+    );
   }
 
   Widget _buildThresholdsCard(BuildContext context) {

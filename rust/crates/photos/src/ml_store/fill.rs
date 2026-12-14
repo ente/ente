@@ -5,7 +5,7 @@ use ente_vecdb::VecDb;
 use super::index::FACE_INDEX_MINIMUM_SCORE;
 use super::{FillState, Index, MlStore, Result, state};
 use crate::ml_db::MlDb;
-use crate::ml_db::vector_encoding::{decode_evector, decode_f32};
+use crate::ml_db::vector_encoding::{decode_clip_vector, decode_vector};
 
 const FILL_PAGE: NonZeroUsize = NonZeroUsize::new(1000).unwrap();
 
@@ -63,8 +63,7 @@ impl FillSource for ClipSource {
 }
 
 pub(super) fn decode_clip(file_id: &str, embedding: &[u8]) -> Option<Vec<f32>> {
-    let vector = decode_f32(embedding);
-    Index::Clip.accepts(file_id, &vector).then_some(vector)
+    accepted(Index::Clip, file_id, decode_clip_vector(embedding))
 }
 
 fn clip_cursor(after: Option<&str>) -> Option<i64> {
@@ -98,7 +97,7 @@ impl FillSource for ClusterCentroidSource {
 }
 
 pub(super) fn decode_centroid(cluster_id: &str, avg: &[u8]) -> Option<Vec<f32>> {
-    decode_evector_for(Index::ClusterCentroid, cluster_id, avg)
+    decode_vector_for(Index::ClusterCentroid, cluster_id, avg)
 }
 
 struct FaceSource;
@@ -118,16 +117,17 @@ impl FillSource for FaceSource {
     }
 
     fn decode(key: &str, blob: &[u8]) -> Option<Vec<f32>> {
-        decode_evector_for(Index::Face, key, blob)
+        decode_vector_for(Index::Face, key, blob)
     }
 }
 
-fn decode_evector_for(index: Index, key: &str, blob: &[u8]) -> Option<Vec<f32>> {
-    match decode_evector(blob) {
-        Ok(values) => {
-            let vector: Vec<f32> = values.into_iter().map(|value| value as f32).collect();
-            index.accepts(key, &vector).then_some(vector)
-        }
+fn decode_vector_for(index: Index, key: &str, blob: &[u8]) -> Option<Vec<f32>> {
+    accepted(index, key, decode_vector(blob))
+}
+
+fn accepted(index: Index, key: &str, decoded: crate::ml_db::Result<Vec<f32>>) -> Option<Vec<f32>> {
+    match decoded {
+        Ok(vector) => index.accepts(key, &vector).then_some(vector),
         Err(error) => {
             log::warn!("skipping {} vector {key}: {error}", index.name());
             None
