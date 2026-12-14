@@ -448,7 +448,9 @@ class CollectionsService {
   }
 
   Future<void> _shareAlbumVisibilityWithNSE() async {
-    if (!Platform.isIOS || !_config.isLoggedIn()) return;
+    if (!Platform.isIOS || !_config.isLoggedIn() || !hasSyncedCollections()) {
+      return;
+    }
     final userID = _config.getUserID();
     if (userID == null) return;
     try {
