@@ -40,6 +40,16 @@ class HomeGalleryWidget extends StatefulWidget {
     required this.selectedFiles,
   });
 
+  static DBFilterOptions filterOptions({required bool hideSharedItems}) =>
+      DBFilterOptions(
+        hideIgnoredForUpload: true,
+        dedupeUploadID: true,
+        ignoredCollectionIDs: CollectionsService.instance
+            .archivedOrHiddenCollectionIds(),
+        ignoreSavedFiles: true,
+        ignoreSharedItems: hideSharedItems,
+      );
+
   @override
   State<HomeGalleryWidget> createState() => _HomeGalleryWidgetState();
 }
@@ -55,14 +65,8 @@ class _HomeGalleryWidgetState extends State<HomeGalleryWidget> {
     const Duration(milliseconds: 500),
   );
 
-  DBFilterOptions get _filterOptions => DBFilterOptions(
-    hideIgnoredForUpload: true,
-    dedupeUploadID: true,
-    ignoredCollectionIDs: CollectionsService.instance
-        .archivedOrHiddenCollectionIds(),
-    ignoreSavedFiles: true,
-    ignoreSharedItems: _shouldHideSharedItems,
-  );
+  DBFilterOptions get _filterOptions =>
+      HomeGalleryWidget.filterOptions(hideSharedItems: _shouldHideSharedItems);
 
   Future<List<EnteFile>?> _resolveNewLocalFiles(
     LocalPhotosAddedEvent event,

@@ -1,4 +1,5 @@
 import "dart:math";
+import "dart:typed_data";
 
 import "package:ente_components/ente_components.dart";
 import "package:flutter/material.dart";
@@ -8,6 +9,7 @@ class BackupStatusIndicator extends StatelessWidget {
   const BackupStatusIndicator({
     required this.caption,
     this.progress,
+    this.thumbnail,
     this.isPaused = false,
     this.isDone = false,
     super.key,
@@ -15,6 +17,7 @@ class BackupStatusIndicator extends StatelessWidget {
 
   final String caption;
   final double? progress;
+  final Uint8List? thumbnail;
   final bool isPaused;
   final bool isDone;
 
@@ -37,39 +40,28 @@ class BackupStatusIndicator extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            if (isDone)
-              Container(
-                width: 18,
-                height: 18,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.green,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.check_rounded,
-                  size: 12,
-                  color: colors.specialWhite,
-                ),
-              )
-            else if (isPaused)
-              Icon(Icons.pause_rounded, size: 18, color: colors.textLight)
-            else if (reducedMotion)
-              Icon(Icons.sync_rounded, size: 18, color: colors.textLight)
-            else
-              SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: colors.green,
-                ),
-              ),
-            const SizedBox(width: Spacing.md),
-            Flexible(
-              child: progress == null
-                  ? Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis)
-                  : Column(
+          children: progress == null
+              ? [
+                  if (thumbnail != null)
+                    _thumbnail(context)
+                  else if (isPaused)
+                    Icon(Icons.pause_rounded, size: 18, color: colors.textLight)
+                  else
+                    _spinner(context),
+                  const SizedBox(width: Spacing.md),
+                  Flexible(
+                    child: Text(
+                      caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ]
+              : [
+                  _thumbnail(context),
+                  const SizedBox(width: Spacing.md),
+                  Flexible(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(
@@ -91,8 +83,8 @@ class BackupStatusIndicator extends StatelessWidget {
                         ),
                       ],
                     ),
-            ),
-          ],
+                  ),
+                ],
         ),
       ),
     );
@@ -129,4 +121,106 @@ class BackupStatusIndicator extends StatelessWidget {
       ),
     );
   }
+
+  Widget _spinner(BuildContext context) {
+    final colors = context.componentColors;
+    return MediaQuery.disableAnimationsOf(context)
+        ? Icon(Icons.sync_rounded, size: 18, color: colors.textLight)
+        : SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: colors.green,
+            ),
+          );
+  }
+
+  Widget _thumbnail(BuildContext context) {
+    final colors = context.componentColors;
+    final bytes = thumbnail;
+    final side = (36 * MediaQuery.devicePixelRatioOf(context)).ceil();
+    final doneBadge = Container(
+      width: 17,
+      height: 17,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: colors.green,
+        shape: BoxShape.circle,
+        border: Border.all(color: colors.backgroundBase, width: 1.5),
+      ),
+      child: Icon(Icons.check_rounded, size: 12, color: colors.specialWhite),
+    );
+    return SizedBox.square(
+      dimension: 36,
+      child: bytes == null
+          ? Center(child: isDone ? doneBadge : _spinner(context))
+          : Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.expand,
+              children: [
+                Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: colors.strokeFaint,
+                    borderRadius: BorderRadius.circular(Radii.md),
+                  ),
+                  child: _BackupPhoto(
+                    ResizeImage(
+                      MemoryImage(bytes),
+                      width: side,
+                      height: side,
+                      policy: ResizeImagePolicy.fit,
+                    ),
+                    isGreyedOut: isPaused,
+                  ),
+                ),
+                if (isDone)
+                  PositionedDirectional(top: -5, end: -5, child: doneBadge),
+              ],
+            ),
+    );
+  }
+}
+
+class _BackupPhoto extends StatefulWidget {
+  const _BackupPhoto(this.image, {required this.isGreyedOut});
+
+  final ImageProvider image;
+  final bool isGreyedOut;
+
+  @override
+  State<_BackupPhoto> createState() => _BackupPhotoState();
+}
+
+class _BackupPhotoState extends State<_BackupPhoto> {
+  @override
+  void didUpdateWidget(_BackupPhoto oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image != widget.image) {
+      oldWidget.image.evict().ignore();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.image.evict().ignore();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: widget.isGreyedOut ? 0.5 : 1,
+    child: ColorFiltered(
+      colorFilter: ColorFilter.mode(
+        Colors.grey,
+        widget.isGreyedOut ? BlendMode.saturation : BlendMode.dst,
+      ),
+      child: Image(
+        image: widget.image,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+    ),
+  );
 }

@@ -1,22 +1,54 @@
+import "dart:convert";
+import "dart:io";
+import "dart:typed_data";
+
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:flutter_svg/flutter_svg.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
+import "package:photos/core/configuration.dart";
 import "package:photos/core/errors.dart";
 import "package:photos/core/event_bus.dart";
+import "package:photos/db/files_db.dart";
 import "package:photos/ente_theme_data.dart";
+import "package:photos/events/collection_updated_event.dart";
+import "package:photos/events/file_uploaded_event.dart";
+import "package:photos/events/force_reload_home_gallery_event.dart";
 import "package:photos/events/sync_status_update_event.dart";
+import "package:photos/models/file/file.dart";
+import "package:photos/models/file/file_type.dart";
+import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/services/collections_service.dart";
+import "package:photos/services/sync/sync_service.dart";
+import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/home/backup_status_indicator.dart";
 import "package:photos/ui/home/header_error_widget.dart";
 import "package:photos/ui/home/status_bar_widget.dart";
 
 import "../account/accounts_test_support.dart";
+import "../sharing/library_sharing_test_helpers.dart";
 
 void main() {
+  late Directory directory;
+  late PathProviderPlatform previousPathProvider;
+
   setUpAll(() async {
     await initializeAccountsTest(FakeAccountsClient());
+    await Configuration.instance.setUserID(1);
     await flagService.tryRefreshFlags();
+    EntePhotosRust.dispose();
+    EntePhotosRust.initMock(api: _LocalTimeRustApi());
+    directory = await Directory.systemTemp.createTemp("status_bar_");
+    previousPathProvider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _PathProvider(directory.path);
+  });
+
+  tearDownAll(() async {
+    await (await FilesDB.instance.sqliteAsyncDB).close();
+    PathProviderPlatform.instance = previousPathProvider;
+    await directory.delete(recursive: true);
   });
 
   final indicator = find.byType(BackupStatusIndicator);
@@ -123,6 +155,139 @@ void main() {
     expect(indicator, findsNothing);
   });
 
+  testWidgets("the latest new upload shows while it is on the home gallery", (
+    tester,
+  ) async {
+    final collections = CollectionsService.instance.collectionIDToCollections;
+    collections[1] = librarySharingTestAlbum(1);
+    collections[2] = librarySharingTestAlbum(2)
+      ..mMdVersion = 1
+      ..magicMetadata.visibility = archiveVisibility;
+    collections[3] = librarySharingTestAlbum(3);
+    addTearDown(collections.clear);
+    final thumbnail = base64Decode(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    );
+    EnteFile file(int id, int collectionID) => EnteFile()
+      ..uploadedFileID = id
+      ..ownerID = 1
+      ..collectionID = collectionID
+      ..localID = "local-$id-$collectionID"
+      ..title = "$id.jpg"
+      ..deviceFolder = "Camera"
+      ..fileType = FileType.image
+      ..creationTime = DateTime(2026, 1, id).microsecondsSinceEpoch
+      ..modificationTime = DateTime(2026, 1, id).microsecondsSinceEpoch;
+    final photo = file(1, 1), archivedAlbumPhoto = file(2, 2);
+    final image = find.byType(Image);
+    Future<void> database(Future<void> Function(FilesDB) change) =>
+        tester.runAsync(() => change(FilesDB.instance));
+    Future<void> upload(EnteFile file) async {
+      await database((db) => db.insertMultiple([file]));
+      await fire(tester, FileUploadedEvent(file, thumbnail: thumbnail));
+    }
+
+    Future<void> expectPhoto(Matcher matcher, {Object? after}) async {
+      if (after != null) Bus.instance.fire(after);
+      for (var i = 0; i < 100 && (i < 10 || !matcher.matches(image, {})); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(image, matcher);
+    }
+
+    final changed = CollectionUpdatedEvent(3, [], "sync");
+    await database((db) => db.clearTable());
+    await show(tester, const SyncStatusWidget());
+
+    await fire(tester, preparing(8));
+    await upload(photo);
+    await expectPhoto(findsNothing);
+    await expectPhoto(findsOneWidget, after: uploading(1, 8));
+
+    await database((db) => db.insertMultiple([file(1, 3)]));
+    await expectPhoto(findsOneWidget, after: changed);
+    await database((db) => db.deleteFilesFromCollection(3, [1]));
+    await expectPhoto(findsOneWidget, after: changed);
+
+    await database((db) => db.insertMultiple([file(1, 2)]));
+    await expectPhoto(findsNothing, after: changed);
+    await database((db) => db.deleteFilesFromCollection(2, [1]));
+    await expectPhoto(findsOneWidget, after: changed);
+
+    collections[1]!
+      ..mMdVersion = 1
+      ..magicMetadata.visibility = hiddenVisibility;
+    await expectPhoto(findsNothing, after: changed);
+    collections[1]!.magicMetadata.visibility = visibleVisibility;
+    await expectPhoto(findsOneWidget, after: changed);
+
+    for (final (visibility, photoShown) in [
+      (archiveVisibility, findsNothing),
+      (visibleVisibility, findsOneWidget),
+    ]) {
+      await database((db) async {
+        final row = (await db.getAnyUploadedFile(1))!
+          ..mMdEncodedJson = jsonEncode({"visibility": visibility})
+          ..mMdVersion = 1;
+        await db.update(row);
+      });
+      await expectPhoto(photoShown, after: changed);
+    }
+
+    await database(
+      (db) => db.insertMultiple([archivedAlbumPhoto, file(3, 1), file(4, 1)]),
+    );
+    await expectPhoto(
+      findsNothing,
+      after: FileUploadedEvent(archivedAlbumPhoto, thumbnail: thumbnail),
+    );
+    final newerThumbnail = Uint8List.fromList(thumbnail);
+    await expectPhoto(
+      findsOneWidget,
+      after: FileUploadedEvent(file(4, 1), thumbnail: newerThumbnail),
+    );
+    await expectPhoto(findsOneWidget, after: FileUploadedEvent(file(3, 1)));
+    expect(
+      tester.widget<BackupStatusIndicator>(indicator).thumbnail,
+      same(newerThumbnail),
+    );
+
+    await expectPhoto(findsOneWidget, after: paused);
+    expect(find.byIcon(Icons.pause_rounded), findsNothing);
+    await database((db) => db.deleteCollection(1));
+    await expectPhoto(findsNothing, after: changed);
+    expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+
+    await fire(tester, uploading(2, 8));
+    await upload(photo);
+    await expectPhoto(findsOneWidget);
+    await expectPhoto(findsNothing, after: syncing);
+    await expectPhoto(findsOneWidget, after: uploading(3, 8));
+
+    final standby = SyncService.instance.largeBackupSessionTracker;
+    standby.setStandbyScreenActive(true);
+    addTearDown(() => standby.setStandbyScreenActive(false));
+    await expectPhoto(
+      findsNothing,
+      after: FileUploadedEvent(photo, thumbnail: thumbnail),
+    );
+    standby.setStandbyScreenActive(false);
+    await expectPhoto(
+      findsOneWidget,
+      after: ForceReloadHomeGalleryEvent("largeBackupStandbyEnded"),
+    );
+
+    await expectPhoto(findsNothing, after: syncing);
+    await expectPhoto(findsOneWidget, after: completed());
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    await database((db) => db.clearTable());
+    await expectPhoto(findsNothing, after: changed);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+  });
+
   testWidgets("a narrow app bar fits long captions and returns to the logo", (
     tester,
   ) async {
@@ -171,4 +336,28 @@ void main() {
     expect(find.byType(HeaderErrorWidget), findsOneWidget);
     expect(logo, findsOneWidget);
   });
+}
+
+class _PathProvider extends PathProviderPlatform {
+  _PathProvider(this.path);
+
+  final String path;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => path;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => path;
+
+  @override
+  Future<String?> getTemporaryPath() async => path;
+}
+
+class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime + utcOffsetSeconds * Duration.microsecondsPerSecond;
 }

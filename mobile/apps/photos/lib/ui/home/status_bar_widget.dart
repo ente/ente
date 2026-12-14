@@ -10,12 +10,20 @@ import 'package:flutter_svg/flutter_svg.dart';
 import "package:intl/intl.dart";
 import "package:logging/logging.dart";
 import 'package:photos/core/event_bus.dart';
+import 'package:photos/db/files_db.dart';
 import 'package:photos/events/christmas_banner_event.dart';
+import 'package:photos/events/event.dart';
+import 'package:photos/events/file_uploaded_event.dart';
+import 'package:photos/events/files_updated_event.dart';
+import 'package:photos/events/force_reload_home_gallery_event.dart';
 import 'package:photos/events/notification_event.dart';
 import 'package:photos/events/sync_status_update_event.dart';
 import 'package:photos/events/tab_changed_event.dart';
+import 'package:photos/models/file/file.dart';
 import 'package:photos/models/home_tab.dart';
+import 'package:photos/models/metadata/common_keys.dart';
 import "package:photos/service_locator.dart";
+import 'package:photos/services/filter/db_filters.dart';
 import "package:photos/services/sync/large_backup_session_tracker.dart";
 import 'package:photos/services/sync/sync_service.dart';
 import "package:photos/theme/ente_theme.dart";
@@ -25,6 +33,7 @@ import 'package:photos/ui/home/backup_status_indicator.dart';
 import 'package:photos/ui/home/christmas/christmas_lights_banner.dart';
 import 'package:photos/ui/home/christmas/christmas_utils.dart';
 import 'package:photos/ui/home/header_error_widget.dart';
+import 'package:photos/ui/home/home_gallery_widget.dart';
 import "package:photos/ui/home/large_backup_screen.dart";
 import "package:photos/ui/settings/backup/backup_settings_screen.dart";
 import "package:photos/ui/settings/backup/backup_status_screen.dart";
@@ -253,7 +262,13 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
   static const Duration kSleepDuration = Duration(milliseconds: 3000);
 
   SyncStatusUpdate? _event;
+  FileUploadedEvent? _latestUpload;
+  FileUploadedEvent? _homeGalleryUpload;
+  bool _isCheckingHomeGallery = false;
+  bool _shouldCheckHomeGallery = false;
   late StreamSubscription<SyncStatusUpdate> _subscription;
+  late StreamSubscription<FileUploadedEvent> _fileUploadedSubscription;
+  late StreamSubscription<Event> _homeGalleryChangeSubscription;
 
   @override
   void initState() {
@@ -262,13 +277,83 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
         _event = event;
       });
     });
+    _fileUploadedSubscription = Bus.instance.on<FileUploadedEvent>().listen((
+      event,
+    ) {
+      if (event.thumbnail != null) {
+        _latestUpload = event;
+        _checkHomeGallery().ignore();
+      }
+    });
+    _homeGalleryChangeSubscription = Bus.instance
+        .on<Event>()
+        .where(
+          (event) =>
+              event is FilesUpdatedEvent ||
+              event is ForceReloadHomeGalleryEvent,
+        )
+        .listen((_) {
+          if (_latestUpload != null) {
+            _checkHomeGallery().ignore();
+          }
+        });
     _event = SyncService.instance.getLastSyncStatusEvent();
     super.initState();
+  }
+
+  Future<void> _checkHomeGallery() async {
+    _shouldCheckHomeGallery = true;
+    if (_isCheckingHomeGallery) {
+      return;
+    }
+    _isCheckingHomeGallery = true;
+    try {
+      while (mounted && _shouldCheckHomeGallery) {
+        _shouldCheckHomeGallery = false;
+        final largeBackupSession =
+            SyncService.instance.largeBackupSessionTracker;
+        final latest = _latestUpload;
+        final onHomeGallery =
+            latest != null &&
+                !largeBackupSession.isStandbyScreenActive &&
+                await _isOnHomeGallery(latest.file)
+            ? latest
+            : null;
+        if (mounted && !identical(onHomeGallery, _homeGalleryUpload)) {
+          setState(() {
+            _homeGalleryUpload = onHomeGallery;
+          });
+        }
+      }
+    } finally {
+      _isCheckingHomeGallery = false;
+    }
+  }
+
+  Future<bool> _isOnHomeGallery(EnteFile upload) async {
+    final uploadedFileID = upload.uploadedFileID;
+    if (uploadedFileID == null) {
+      return false;
+    }
+    final albumCopies = await FilesDB.instance.getAllRowsForUploadedFileIDs([
+      uploadedFileID,
+    ]);
+    final shown = await applyDBFilters(
+      albumCopies
+          .where((copy) => copy.magicMetadata.visibility == visibleVisibility)
+          .toList(),
+      HomeGalleryWidget.filterOptions(
+        hideSharedItems: localSettings.hideSharedItemsFromHomeGallery,
+      ),
+    );
+    return shown.isNotEmpty;
   }
 
   @override
   void dispose() {
     _subscription.cancel();
+    _fileUploadedSubscription.cancel();
+    _homeGalleryChangeSubscription.cancel();
     super.dispose();
   }
 
@@ -287,16 +372,21 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
       return const SizedBox.shrink();
     }
     final event = _event!;
+    final isUploading = event.status == SyncStatus.inProgress;
+    final isPaused = event.status == SyncStatus.paused || event.wasStopped;
     final isBackupComplete =
         event.status == SyncStatus.completedBackup && !event.wasStopped;
     return BackupStatusIndicator(
       caption: _getRefreshingText(context),
       progress: isBackupComplete
           ? 1
-          : event.status == SyncStatus.inProgress && event.total! > 0
+          : isUploading && event.total! > 0
           ? event.completed! / event.total!
           : null,
-      isPaused: event.status == SyncStatus.paused || event.wasStopped,
+      thumbnail: isUploading || isPaused || isBackupComplete
+          ? _homeGalleryUpload?.thumbnail
+          : null,
+      isPaused: isPaused,
       isDone: isBackupComplete,
     );
   }
