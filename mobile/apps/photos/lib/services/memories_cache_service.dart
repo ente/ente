@@ -1666,11 +1666,11 @@ class MemoriesCacheService {
   Future<void> _scheduleMemoryNotifications(
     List<SmartMemory> allMemories,
   ) async {
+    if (!localSettings.isOnThisDayNotificationsEnabled &&
+        !localSettings.birthdayNotificationsEnabled) {
+      return;
+    }
     if (Platform.isIOS) {
-      if (!localSettings.isOnThisDayNotificationsEnabled &&
-          !localSettings.birthdayNotificationsEnabled) {
-        return;
-      }
       try {
         if (!await NotificationService.instance.hasGrantedPermissions()) return;
       } catch (e, s) {
