@@ -279,16 +279,6 @@ class NotificationService {
     return await impl?.areNotificationsEnabled() ?? false;
   }
 
-  Future<bool> canSendNotifications() async {
-    if (!Platform.isIOS) return true;
-    try {
-      return await hasGrantedPermissions();
-    } catch (e, s) {
-      _logger.severe("Failed to check notification permission", e, s);
-      return false;
-    }
-  }
-
   bool shouldShowNotificationsForSharedPhotosAndAlbums() {
     final result = _preferences.getBool(
       keyShouldShowNotificationsForSharedPhotos,
@@ -327,7 +317,7 @@ class NotificationService {
     }
   }
 
-  Future<bool> showNotification(
+  Future<void> showNotification(
     String title,
     String message, {
     int? id,
@@ -335,7 +325,6 @@ class NotificationService {
     String channelName = "ente",
     String payload = "ente://home",
   }) async {
-    if (!await canSendNotifications()) return false;
     await _ensurePluginInitialized();
     _logger.info(
       "Showing notification with: $title, $message, $channelID, $channelName, $payload",
@@ -361,14 +350,12 @@ class NotificationService {
       platformChannelSpecs,
       payload: payload,
     );
-    return true;
   }
 
   Future<void> showBackgroundDebugNotification(
     String title,
     String message,
   ) async {
-    if (!await canSendNotifications()) return;
     await _ensurePluginInitialized();
     const channelID = "io.ente.photos.background.debug";
     const androidSpecs = AndroidNotificationDetails(
@@ -405,7 +392,6 @@ class NotificationService {
     bool logSchedule = true,
   }) async {
     try {
-      if (!await canSendNotifications()) return false;
       await _ensurePluginInitialized();
       if (logSchedule) {
         _logger.info(

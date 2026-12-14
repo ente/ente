@@ -1,5 +1,5 @@
 import "dart:async";
-import "dart:io" show File;
+import "dart:io" show File, Platform;
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/cupertino.dart";
@@ -980,14 +980,13 @@ class MemoriesCacheService {
       return;
     }
     try {
-      final sent = await notifications.showNotification(
+      await notifications.showNotification(
         strings.memoriesReadyNotificationTitle,
         strings.memoriesReadyNotificationBody,
         id: 314159265,
         channelID: "memoriesReady",
         channelName: strings.memories,
       );
-      if (!sent) return;
     } catch (e, s) {
       _logger.warning("Failed to show memories ready notification", e, s);
       return;
@@ -1667,7 +1666,18 @@ class MemoriesCacheService {
   Future<void> _scheduleMemoryNotifications(
     List<SmartMemory> allMemories,
   ) async {
-    if (!await NotificationService.instance.canSendNotifications()) return;
+    if (Platform.isIOS) {
+      if (!localSettings.isOnThisDayNotificationsEnabled &&
+          !localSettings.birthdayNotificationsEnabled) {
+        return;
+      }
+      try {
+        if (!await NotificationService.instance.hasGrantedPermissions()) return;
+      } catch (e, s) {
+        _logger.severe("Failed to check memory notification permission", e, s);
+        return;
+      }
+    }
     await _scheduleOnThisDayNotifications(allMemories);
     await _scheduleBirthdayNotifications(allMemories);
   }
