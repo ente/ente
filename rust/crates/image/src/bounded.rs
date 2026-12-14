@@ -48,6 +48,14 @@ pub fn decode_bounded(
     input: ImageInput<'_>,
     options: BoundedDecodeOptions,
 ) -> ImageResult<BoundedDecodedImage> {
+    decode_bounded_reusing(input, options, Vec::new())
+}
+
+pub fn decode_bounded_reusing(
+    input: ImageInput<'_>,
+    options: BoundedDecodeOptions,
+    reusable: Vec<u8>,
+) -> ImageResult<BoundedDecodedImage> {
     if !(1..=MAX_SIDE).contains(&options.max_side) {
         return Err(ImageError::Postprocess(format!(
             "maximum side must be between 1 and {MAX_SIDE}"
@@ -62,9 +70,11 @@ pub fn decode_bounded(
             let header = reader
                 .fill_buf()
                 .map_err(|error| ImageError::Decode(error.to_string()))?;
-            decode_format(sniff(header), reader, input, options)
+            decode_format(sniff(header), reader, input, options, reusable)
         }
-        ImageInput::Bytes(bytes) => decode_format(sniff(bytes), Cursor::new(bytes), input, options),
+        ImageInput::Bytes(bytes) => {
+            decode_format(sniff(bytes), Cursor::new(bytes), input, options, reusable)
+        }
     }
 }
 
@@ -114,15 +124,31 @@ fn decode_format<R: BufRead + Seek>(
     reader: R,
     input: ImageInput<'_>,
     options: BoundedDecodeOptions,
+    reusable: Vec<u8>,
 ) -> ImageResult<BoundedDecodedImage> {
     match format {
-        Some(Format::Png) => crate::png::decode(reader, options),
-        Some(Format::Heif) => crate::heif::decode(input, options),
-        Some(Format::Jpeg) => crate::jpeg::decode(input, options),
+        Some(Format::Png) => {
+            drop(reusable);
+            crate::png::decode(reader, options)
+        }
+        Some(Format::Heif) => {
+            drop(reusable);
+            crate::heif::decode(input, options)
+        }
+        Some(Format::Jpeg) => crate::jpeg::decode(input, options, reusable),
         None => Err(ImageError::Decode(
             "unsupported format for bounded decoding: only PNG, HEIC and JPEG are supported".into(),
         )),
     }
+}
+
+pub(crate) fn output_buffer(mut reusable: Vec<u8>, length: usize) -> Vec<u8> {
+    if reusable.capacity() == length {
+        reusable.resize(length, 0);
+        return reusable;
+    }
+    drop(reusable);
+    vec![0; length]
 }
 
 pub(crate) fn target_dimensions(source: &Dimensions, max_side: u32) -> Dimensions {

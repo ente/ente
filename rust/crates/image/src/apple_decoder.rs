@@ -306,7 +306,8 @@ mod tests {
                 None,
                 Some(with_orientation(orientation)),
             );
-            let expected = crate::jpeg::decode(ImageInput::Bytes(&bytes), options(6000)).unwrap();
+            let expected =
+                crate::jpeg::decode(ImageInput::Bytes(&bytes), options(6000), Vec::new()).unwrap();
             let decoded = decode(&ImageInput::Bytes(&bytes), options(6000)).unwrap();
             let label = format!("orientation {orientation}");
             assert_eq!(
