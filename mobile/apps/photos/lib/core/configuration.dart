@@ -255,8 +255,6 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
       }
     }
 
-    _cachedToken = null;
-    await _preferences.clear();
     if (Platform.isIOS) {
       try {
         await NotificationKeyService.setNotificationPrivateKey(null);
@@ -267,6 +265,8 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     }
     await _clearTempFolderOnLogout();
 
+    _cachedToken = null;
+    await _preferences.clear();
     await _secureStorage.deleteAll();
     _key = null;
     _secretKey = null;
