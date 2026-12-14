@@ -55,8 +55,7 @@ vi.mock("ente-new/photos/types/context", () => ({
     }),
 }));
 vi.mock("ente-new/photos/services/collection", () => ({
-    refreshCollection: refresh,
-    savedAllCollections: () => Promise.resolve([]),
+    getCollectionByID: refresh,
 }));
 
 import { CollectionShare } from "../src/components/collections/CollectionShare";
@@ -69,10 +68,12 @@ beforeEach(() => {
 const renderSharing = (
     userID: number,
     onRemotePull = () => Promise.resolve(),
+    open = true,
+    type: Collection["type"] = "album",
 ) => {
     const collection = {
         id: 42,
-        type: "album",
+        type,
         owner: { id: 1 },
         sharees: [{ id: 2, role: "VIEWER" }],
         publicURLs: [],
@@ -82,7 +83,7 @@ const renderSharing = (
     } satisfies Collection;
     return renderToStaticMarkup(
         <CollectionShare
-            open
+            open={open}
             onClose={vi.fn()}
             user={{ id: userID } as never}
             collection={collection}
@@ -117,4 +118,19 @@ test("syncs the gallery when a participant discovers a public link", async () =>
     for (const effect of effects) effect();
     await Promise.resolve();
     expect(onRemotePull).toHaveBeenCalledWith({ silent: true });
+});
+
+test("does not refresh while the sharing drawer is closed", () => {
+    renderSharing(1, undefined, false);
+    for (const effect of effects) effect();
+    expect(refresh).not.toHaveBeenCalled();
+});
+
+test("does not sync the gallery when the owner discovers a public link", async () => {
+    const onRemotePull = vi.fn(() => Promise.resolve());
+    refresh.mockResolvedValue({ publicURLs: [{}] });
+    renderSharing(1, onRemotePull);
+    for (const effect of effects) effect();
+    await Promise.resolve();
+    expect(onRemotePull).not.toHaveBeenCalled();
 });
