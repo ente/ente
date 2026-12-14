@@ -6,7 +6,7 @@ use super::{GraphClustering, GraphClusteringRequest, GraphRegroup, GraphUpdate, 
 use crate::ml_db::FaceRow;
 use crate::ml_db::tests::deny_cluster_summary_inserts_after;
 use crate::ml_store::tests::{
-    DB_FILE, assign, face, index_path, live_count, meta, open, seed, summary_of,
+    DB_FILE, assign, face, index_path, live_count, lose_index_files, meta, open, seed, summary_of,
 };
 use crate::ml_store::{Error, FaceClusteringRequest, Index, MlStore, RegroupReason};
 
@@ -675,4 +675,67 @@ fn resetting_clusters_brings_back_the_first_run() {
         regrouped(&store, &request(1..=5, RegroupPolicy::WhenDue)).reason,
         RegroupReason::FirstRun
     );
+}
+
+fn centroid_drift(store: &MlStore, cluster_id: &str) -> f32 {
+    let ids = vec![cluster_id.to_owned()];
+    store
+        .search_cluster_centroids(&ids, ids.clone(), 1, 2.0)
+        .unwrap()[0][0]
+        .distance
+}
+
+fn every_summary_has_a_centroid(store: &MlStore) -> bool {
+    i64::try_from(live_count(store, Index::ClusterCentroid)).unwrap()
+        == store.db().count_cluster_summaries().unwrap()
+}
+
+#[test]
+fn lost_centroid_index_files_are_rebuilt_in_full_after_clustering() {
+    let (directory, store) = open();
+    store.fill_cluster_centroid_index(false).unwrap();
+    two_people(&store);
+    regrouped(&store, &request(1..=5, RegroupPolicy::WhenDue));
+    let path = index_path(&directory, Index::ClusterCentroid);
+
+    lose_index_files(&store, &path);
+    add(&store, &[(6, 3.0)]);
+    updated(&store, &request(1..=6, RegroupPolicy::Never));
+    assert_eq!(meta(&store, "cluster_centroid.fill"), None);
+    store.fill_cluster_centroid_index(false).unwrap();
+    assert!(every_summary_has_a_centroid(&store));
+
+    lose_index_files(&store, &path);
+    regrouped(&store, &request(1..=6, RegroupPolicy::Now));
+    store.fill_cluster_centroid_index(false).unwrap();
+    assert!(every_summary_has_a_centroid(&store));
+}
+
+#[test]
+fn clustering_during_an_unfinished_centroid_rebuild_restarts_it() {
+    let (_directory, store) = open();
+    store.fill_cluster_centroid_index(false).unwrap();
+    two_people(&store);
+    regrouped(&store, &request(1..=5, RegroupPolicy::WhenDue));
+    let first = cluster_of(&store, 1);
+    store
+        .db()
+        .set_meta("cluster_centroid.fill", "filling")
+        .unwrap();
+    store.db().set_meta("cluster_centroid.cursor", "").unwrap();
+
+    add(&store, &[(6, 30.0)]);
+    updated(&store, &request(1..=6, RegroupPolicy::Never));
+
+    assert_eq!(
+        meta(&store, "cluster_centroid.fill").as_deref(),
+        Some("stale")
+    );
+    store.fill_cluster_centroid_index(false).unwrap();
+    assert_eq!(
+        meta(&store, "cluster_centroid.fill").as_deref(),
+        Some("filled")
+    );
+    assert!(every_summary_has_a_centroid(&store));
+    assert!(centroid_drift(&store, &first) < 1e-3);
 }

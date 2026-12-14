@@ -86,7 +86,7 @@ pub(super) fn mark_stale(db: &MlDb, index: Index) -> Result<()> {
 }
 
 pub(super) fn invalidate_lost_index(db: &MlDb, index: Index, path: &Path) -> Result<()> {
-    if read(db, index)? == FillState::Stale {
+    if db.get_meta(keys(index).fill)?.is_none() {
         return Ok(());
     }
     log::warn!("{}: index files missing, refill required", path.display());

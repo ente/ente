@@ -249,8 +249,9 @@ impl MlStore {
         if self.cluster_mutation_epoch() != expected_epoch {
             return Err(Error::StaleClusteringRun);
         }
+        let changes_centroids = !write.summaries.is_empty() || !write.removed_summaries.is_empty();
         let centroids = state::read(&self.db, Index::ClusterCentroid)?;
-        if centroids == FillState::Filled {
+        if changes_centroids && centroids != FillState::Stale {
             write.meta.push(state::stale_entry(Index::ClusterCentroid));
         }
         let result = self
@@ -258,11 +259,10 @@ impl MlStore {
             .write_clustering(&write)
             .map_err(Error::from)
             .and_then(|()| match centroids {
-                FillState::Stale => Ok(()),
-                FillState::Filling => self.rewrite_centroids(&write),
-                FillState::Filled => self
+                FillState::Filled if changes_centroids => self
                     .rewrite_centroids(&write)
                     .and_then(|()| state::clear_stale_entry(&self.db, Index::ClusterCentroid)),
+                FillState::Filled | FillState::Filling | FillState::Stale => Ok(()),
             });
         self.bump_cluster_mutation_epoch();
         match result {
