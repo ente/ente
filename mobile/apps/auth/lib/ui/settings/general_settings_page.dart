@@ -34,7 +34,7 @@ class GeneralSettingsPage extends StatelessWidget {
           icon: HugeIcons.strokeRoundedLanguageSquare,
           onTap: () => _openLanguage(context),
         ),
-        if (Platform.isIOS || Platform.isAndroid) ...[
+        if (AppIconSupport.isSupported) ...[
           const SizedBox(height: Spacing.sm),
           SettingsItem(
             title: l10n.appIcon,
@@ -42,15 +42,15 @@ class GeneralSettingsPage extends StatelessWidget {
             onTap: () =>
                 pushAuthSettingsPage(context, const AppIconSelectionScreen()),
           ),
-          if (WatchService.isSupported) ...[
-            const SizedBox(height: Spacing.sm),
-            SettingsItem(
-              title: pendingTranslation("Watch"),
-              icon: HugeIcons.strokeRoundedWatch01,
-              onTap: () =>
-                  pushAuthSettingsPage(context, const WatchSettingsPage()),
-            ),
-          ],
+        ],
+        if (WatchService.isSupported) ...[
+          const SizedBox(height: Spacing.sm),
+          SettingsItem(
+            title: pendingTranslation("Watch"),
+            icon: HugeIcons.strokeRoundedWatch01,
+            onTap: () =>
+                pushAuthSettingsPage(context, const WatchSettingsPage()),
+          ),
         ],
         const SizedBox(height: Spacing.lg),
         MenuGroupComponent(

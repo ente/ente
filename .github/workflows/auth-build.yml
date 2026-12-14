@@ -595,7 +595,7 @@ jobs:
             contents: write
         needs: build-metadata
         if: needs.build-metadata.outputs.should_build == 'true'
-        runs-on: macos-15
+        runs-on: macos-latest
         environment:
             name: production
         env:
