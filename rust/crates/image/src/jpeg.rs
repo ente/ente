@@ -89,6 +89,8 @@ pub(crate) fn decode(
                     reusable,
                 );
             }
+            let reusable =
+                within_budget(reusable, input_bytes(end as u64), options.max_memory_bytes);
             let mut terminated = input_buffer(end as u64, options.max_memory_bytes)?;
             terminated.extend_from_slice(&bytes[..end]);
             terminated.extend_from_slice(END_OF_IMAGE);
@@ -105,6 +107,7 @@ pub(crate) fn decode(
                 |error| ImageError::Decode(format!("failed to read image file '{path}': {error}"));
             let file = File::open(path).map_err(read_error)?;
             let length = file.metadata().map_err(read_error)?.len();
+            let reusable = within_budget(reusable, input_bytes(length), options.max_memory_bytes);
             let mut bytes = input_buffer(length, options.max_memory_bytes)?;
             file.take(length)
                 .read_to_end(&mut bytes)
@@ -117,11 +120,24 @@ pub(crate) fn decode(
     }
 }
 
-fn input_buffer(input_bytes: u64, max_memory_bytes: u64) -> ImageResult<Vec<u8>> {
-    let length = input_bytes.saturating_add(END_OF_IMAGE.len() as u64);
-    if length.saturating_add(HEADER_PARSING_BYTES) > max_memory_bytes {
+fn input_bytes(file_bytes: u64) -> u64 {
+    file_bytes
+        .saturating_add(END_OF_IMAGE.len() as u64)
+        .saturating_add(HEADER_PARSING_BYTES)
+}
+
+fn within_budget(reusable: Vec<u8>, other_bytes: u64, max_memory_bytes: u64) -> Vec<u8> {
+    if other_bytes.saturating_add(reusable.capacity() as u64) > max_memory_bytes {
+        return Vec::new();
+    }
+    reusable
+}
+
+fn input_buffer(file_bytes: u64, max_memory_bytes: u64) -> ImageResult<Vec<u8>> {
+    if input_bytes(file_bytes) > max_memory_bytes {
         return Err(too_large());
     }
+    let length = file_bytes.saturating_add(END_OF_IMAGE.len() as u64);
     let mut buffer = Vec::new();
     buffer
         .try_reserve_exact(usize::try_from(length).map_err(|_| too_large())?)
@@ -187,7 +203,7 @@ fn decode_bytes(
     scan: &Scan,
     owned_input_bytes: u64,
     options: BoundedDecodeOptions,
-    mut reusable: Vec<u8>,
+    reusable: Vec<u8>,
 ) -> ImageResult<BoundedDecodedImage> {
     let retained_bytes = owned_input_bytes
         .saturating_add(METADATA_COPIES.saturating_mul(scan.header.end as u64))
@@ -195,6 +211,7 @@ fn decode_bytes(
     if retained_bytes > options.max_memory_bytes {
         return Err(too_large());
     }
+    let mut reusable = within_budget(reusable, retained_bytes, options.max_memory_bytes);
     let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), decoder_options());
     decoder.decode_headers().map_err(jpeg_error)?;
     if decoder.inner_reader().position().ok() != Some(scan.header.end as u64) {
@@ -1385,6 +1402,45 @@ mod tests {
             assert_eq!(decoded.capacity(), expected.len(), "{capacity}");
             assert_eq!(decoded, expected);
         }
+    }
+
+    #[test]
+    fn reusable_buffers_that_do_not_fit_beside_the_input_are_dropped_before_reading() {
+        let bytes = encode_layout(&rgb(512, 512), 512, 512, ColorType::Rgb, |encoder| {
+            encoder.set_sampling_factor(SamplingFactor::F_2_2)
+        });
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("image.jpg");
+        std::fs::write(&path, &bytes).unwrap();
+        let source = Dimensions {
+            width: 512,
+            height: 512,
+        };
+        let owned = (bytes.len() + END_OF_IMAGE.len()) as u64;
+        let retained =
+            owned + METADATA_COPIES * first_scan(&bytes).unwrap().end as u64 + HEADER_PARSING_BYTES;
+        let max_memory_bytes = required_bytes(retained, &source, &source);
+        let budget = MemoryBudget::new(max_memory_bytes as usize);
+        let decoded = budget
+            .enter(|| {
+                decode_bounded_reusing(
+                    ImageInput::Path(path.to_str().unwrap()),
+                    BoundedDecodeOptions {
+                        max_memory_bytes,
+                        ..options(6000)
+                    },
+                    vec![0xa5; (max_memory_bytes - owned / 2) as usize],
+                )
+            })
+            .unwrap();
+        assert!(!budget.is_exceeded());
+        assert_eq!(
+            decoded.image.rgb,
+            decode_bounded(ImageInput::Bytes(&bytes), options(6000))
+                .unwrap()
+                .image
+                .rgb
+        );
     }
 
     #[test]
