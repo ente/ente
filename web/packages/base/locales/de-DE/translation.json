@@ -27,6 +27,8 @@
     "check_inbox_hint": "Bitte überprüfe deinen E-Mail-Posteingang (und Spam), um die Verifizierung abzuschließen",
     "verification_code": "Bestätigungscode",
     "resend_code": "Code erneut senden",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Überprüfen",
     "send_otp": "OTP senden",
     "generic_error": "Etwas ist schiefgelaufen",

@@ -27,6 +27,8 @@
     "check_inbox_hint": "Перевірте вашу поштову скриньку (та спам), щоб завершити перевірку",
     "verification_code": "Код перевірки",
     "resend_code": "Надіслати код ще раз",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Підтвердити",
     "send_otp": "Відправити одноразовий пароль",
     "generic_error": "Щось пішло не так",

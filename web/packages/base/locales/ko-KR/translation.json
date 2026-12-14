@@ -27,6 +27,8 @@
     "check_inbox_hint": "인증을 완료하기 위해 메일 수신함(그리고 스팸 수신함)을 확인하세요",
     "verification_code": "인증 코드",
     "resend_code": "코드 재전송",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "인증",
     "send_otp": "인증 코드 전송",
     "generic_error": "문제가 발생했습니다",

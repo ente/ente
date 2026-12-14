@@ -27,6 +27,8 @@
     "check_inbox_hint": "Vui lòng kiểm tra hộp thư đến (và thư rác) để hoàn tất xác minh",
     "verification_code": "Mã xác minh",
     "resend_code": "Gửi lại mã",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Xác minh",
     "send_otp": "Gửi OTP",
     "generic_error": "Có gì đó không ổn",

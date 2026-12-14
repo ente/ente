@@ -27,6 +27,8 @@
     "check_inbox_hint": "Patikrinkite savo gautiejus (ir šlamštą), kad užbaigtumėte patvirtinimą.",
     "verification_code": "Patvirtinimo kodas",
     "resend_code": "Siųsti kodą iš naujo",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Patvirtinti",
     "send_otp": "Siųsti OTP",
     "generic_error": "Kažkas nutiko ne taip.",

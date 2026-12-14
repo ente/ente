@@ -27,6 +27,8 @@
     "check_inbox_hint": "الرجاء التحقق من صندوق الوارد (والرسائل غير المرغوب فيها) لإكمال التحقق",
     "verification_code": "رمز التحقق",
     "resend_code": "إعادة إرسال الرمز",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "تحقق",
     "send_otp": "إرسال كلمة المرور لمرة واحدة",
     "generic_error": "لقد حدث خطأ ما",

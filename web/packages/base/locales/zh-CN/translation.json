@@ -27,6 +27,8 @@
     "check_inbox_hint": "请检查您的收件箱（或“垃圾邮件”文件夹）以完成验证",
     "verification_code": "验证码",
     "resend_code": "重新发送验证码",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "验证",
     "send_otp": "发送 OTP",
     "generic_error": "出错了",

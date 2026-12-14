@@ -27,6 +27,8 @@
     "check_inbox_hint": "Vinsamlegast athugaðu pósthólfið þitt (og ruslpóst) til að ljúka við staðfestingu",
     "verification_code": "Staðfestingarkóði",
     "resend_code": "Endursenda kóða",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Staðfesta",
     "send_otp": "Senda einnota lykilorð",
     "generic_error": "Eitthvað fór úrskeiðis",

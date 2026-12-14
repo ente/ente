@@ -27,6 +27,8 @@
     "check_inbox_hint": "Si us plau, revisa la teva bústia (i el correu brossa) per completar la verificació",
     "verification_code": "Codi de verificació",
     "resend_code": "Reenvia el codi",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Verifica",
     "send_otp": "Envia OTP",
     "generic_error": "Alguna cosa ha anat malament",

@@ -27,6 +27,8 @@
     "check_inbox_hint": "Zkontrolujte prosím svou doručenou poštu (a spam) pro dokončení ověření",
     "verification_code": "Ověřovací kód",
     "resend_code": "Odeslat kód znovu",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Ověřit",
     "send_otp": "Odeslat OTP",
     "generic_error": "Něco se pokazilo",

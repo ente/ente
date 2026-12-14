@@ -27,6 +27,8 @@
     "check_inbox_hint": "請檢查你的收件夾（和垃圾信息）來完成驗證",
     "verification_code": "驗證碼",
     "resend_code": "重新發送代碼",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "驗證",
     "send_otp": "發送一次性驗證碼",
     "generic_error": "發生錯誤",
