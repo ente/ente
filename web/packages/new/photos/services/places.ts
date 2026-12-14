@@ -75,11 +75,11 @@ export const listPlaces = async (files: EnteFile[], locale: string) => {
     }).groups) {
         const filesByCountry = new Map<Place, EnteFile[]>();
         for (const file of filesAt(coordinateIndices))
-            for (const country of countriesOf.get(file) ?? [])
-                filesByCountry.set(country, [
-                    ...(filesByCountry.get(country) ?? []),
-                    file,
-                ]);
+            for (const country of countriesOf.get(file) ?? []) {
+                const cityFiles = filesByCountry.get(country);
+                if (cityFiles) cityFiles.push(file);
+                else filesByCountry.set(country, [file]);
+            }
         for (const [country, cityFiles] of filesByCountry)
             country.places.push({
                 key: `${country.key}/${city.name}/${city.latitude}/${city.longitude}`,
