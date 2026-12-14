@@ -772,3 +772,31 @@ fn strip_file_rejects_same_input_and_output_without_modifying_file() {
     assert!(matches!(err, Error::Io(_)));
     assert_eq!(fs::read(&file).unwrap(), original);
 }
+
+#[test]
+fn jpeg_keeps_canonical_adobe_app14_and_strips_noncanonical() {
+    let bare = jpeg(&[], "");
+    let canonical_adobe = b"Adobe\0\x64\0\0\0\0\x01";
+    let with_canonical = [
+        vec![0xff, 0xd8],
+        segment(0xee, canonical_adobe),
+        bare[2..].to_vec(),
+    ]
+    .concat();
+    let (cleaned, _) = strip_bytes(&with_canonical).unwrap();
+    verify_clean(&mut Cursor::new(&cleaned)).unwrap();
+    assert!(cleaned.windows(12).any(|w| w == canonical_adobe));
+
+    let noncanonical_adobe = b"Adobe\0\x64\0\0\0\0\x01private";
+    let with_noncanonical = [
+        vec![0xff, 0xd8],
+        segment(0xee, noncanonical_adobe),
+        bare[2..].to_vec(),
+    ]
+    .concat();
+    assert!(verify_clean(&mut Cursor::new(&with_noncanonical)).is_err());
+
+    let (stripped_noncanonical, _) = strip_bytes(&with_noncanonical).unwrap();
+    verify_clean(&mut Cursor::new(&stripped_noncanonical)).unwrap();
+    assert!(!stripped_noncanonical.windows(5).any(|w| w == b"Adobe"));
+}

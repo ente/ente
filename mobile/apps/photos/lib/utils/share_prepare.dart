@@ -82,7 +82,15 @@ Future<void> sharePrepared(
   if (files.isEmpty) return;
   final navigator = Navigator.of(context);
   await cleanupStaleShareCleanBatches();
-  final batchDir = await _createBatchDir();
+  final Directory batchDir;
+  try {
+    batchDir = await _createBatchDir();
+  } catch (e, s) {
+    _logger.severe("failed to create share batch directory ($mode)", e, s);
+    if (!context.mounted) return;
+    await showGenericErrorDialog(context: context, error: e);
+    return;
+  }
   if (!context.mounted) {
     await _deleteDirQuietly(batchDir);
     return;
@@ -331,10 +339,15 @@ class _SharePrepareSession {
         );
         if (_cancelled) return null;
         if (encoded) {
-          return await _remuxAndVerifyVideo(
+          final remuxed = await _remuxAndVerifyVideo(
             inputPath: encodedPath,
             outputPath: outputPath,
           );
+          if (_cancelled || remuxed != null) return remuxed;
+          _logger.warning(
+            "Native smaller video remux/verification failed, attempting FFmpeg fallback",
+          );
+          _showFfmpegFallbackToast();
         }
       } finally {
         await _deleteFileQuietly(encodedPath);

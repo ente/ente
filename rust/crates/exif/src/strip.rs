@@ -234,7 +234,9 @@ fn strip_jpeg<R: Read + Seek, W: Write>(
                         write_pending_exif(output, &mut pending_exif)?;
                         copy_range(input, output, seg_start, seg_total, &mut buf)?;
                     }
-                    0xee if has_prefix(input, payload_offset, payload_len, *b"Adobe")? => {
+                    0xee if payload_len == 12
+                        && has_prefix(input, payload_offset, payload_len, *b"Adobe")? =>
+                    {
                         write_pending_exif(output, &mut pending_exif)?;
                         copy_range(input, output, seg_start, seg_total, &mut buf)?;
                     }
@@ -448,7 +450,8 @@ fn verify_jpeg_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resu
                 }
             }
             0xee => {
-                if !has_prefix(source, payload_offset, payload_len, *b"Adobe")? {
+                if payload_len != 12 || !has_prefix(source, payload_offset, payload_len, *b"Adobe")?
+                {
                     return Err(Error::Malformed("remaining APP14 metadata"));
                 }
             }
