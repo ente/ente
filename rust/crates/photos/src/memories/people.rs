@@ -270,17 +270,17 @@ impl<'a> People<'a> {
         period: Period,
         selector: &mut Selector,
     ) -> Result<Option<Memory>> {
-        let photos = if candidate.memory_type == PeopleMemoryType::LastTimeYouSawThem {
-            selector.best_over_time(candidate.photos.to_vec(), MAX_MEMORY_ITEMS)?
-        } else {
-            self.photos(candidate)?
-        };
         let minimum = match candidate.memory_type {
             PeopleMemoryType::LastTimeYouSawThem => MINIMUM_LAST_SEEN_PHOTOS,
             PeopleMemoryType::Spotlight | PeopleMemoryType::DoingSomethingTogether => {
                 MINIMUM_MEMORY_LENGTH
             }
             PeopleMemoryType::YouAndThem => 1,
+        };
+        let photos = if candidate.memory_type == PeopleMemoryType::LastTimeYouSawThem {
+            selector.best_over_time(candidate.photos.to_vec(), MAX_MEMORY_ITEMS)?
+        } else {
+            self.photos(candidate, minimum)?
         };
         Ok((photos.len() >= minimum).then(|| {
             Memory::new(
@@ -300,7 +300,7 @@ impl<'a> People<'a> {
     ) -> Result<[Memory; 2]> {
         let date = period.today().plus_days(birthday.days_from_today);
         let starts_at = date;
-        let photos = self.photos(candidate)?;
+        let photos = self.photos(candidate, 1)?;
         let memory = |is_upcoming, first_date_to_show, last_date_to_show| {
             let birthday = Birthday {
                 is_upcoming,
@@ -323,8 +323,8 @@ impl<'a> People<'a> {
         ])
     }
 
-    fn photos<'c>(&self, candidate: Candidate<'c, 'a>) -> Result<Vec<&'a Photo>> {
-        let mut photos = best_for_person(candidate.photos.to_vec(), self.signals)?;
+    fn photos(&self, candidate: Candidate<'_, 'a>, minimum: usize) -> Result<Vec<&'a Photo>> {
+        let mut photos = best_for_person(candidate.photos.to_vec(), self.signals, minimum)?;
         if candidate.is_unnamed_cluster {
             self.move_fewest_faces_to_front(&mut photos);
         }
@@ -589,6 +589,7 @@ mod tests {
 
     use crate::memories::calendar::MICROS_PER_DAY;
     use crate::memories::tests::{file, files_on, micros, period};
+    use crate::memories::text_embeddings::NOSTALGIA;
     use crate::memories::{
         Birthday, ClipVectors, LocalDate, MemoriesRequest, Memory, MemoryFile, MemoryKind,
         MemoryPerson, MlInputs, PeopleActivity, PeopleInputs, PeopleMemory, PeopleMemoryType,
@@ -605,10 +606,19 @@ mod tests {
         request: MemoriesRequest,
         inputs: PeopleInputs,
         activities: HashMap<PeopleActivity, Vec<i64>>,
+        nostalgia: Vec<(i64, f32)>,
     }
 
     impl ClipVectors for Library {
         fn matches(&self, query: &[f32], _: f32) -> Result<Vec<(i64, f32)>> {
+            if NOSTALGIA
+                .iter()
+                .copied()
+                .map(f32::from)
+                .eq(query.iter().copied())
+            {
+                return Ok(self.nostalgia.clone());
+            }
             let activity = PeopleActivity::ALL.into_iter().find(|activity| {
                 activity
                     .embedding()
@@ -1010,6 +1020,39 @@ mod tests {
             chosen_people,
             HashSet::from(["alice".to_owned(), "bob".to_owned()])
         );
+    }
+
+    #[test]
+    fn spotlight_and_activity_retry_overlapping_bursts_only_when_too_short() {
+        let mut library = Library::with_me(&["me", "alice"]);
+        library.add_files(
+            &["alice"],
+            vec![
+                file(1, "2026-05-01T08:00:00"),
+                file(2, "2026-05-01T08:00:40"),
+                file(3, "2026-05-01T08:01:20"),
+            ],
+            1,
+        );
+        library.add_photos(&["alice"], 4, "2026-05-02", 3, 1);
+        library.nostalgia = vec![(2, 0.8)];
+        library.activities = HashMap::from([(PeopleActivity::Party, (1..=7).collect())]);
+        let check = |library: &Library, expected: &[i64]| {
+            let memories = library.people_memories();
+            assert_eq!(memories.len(), 2);
+            assert_eq!(memories[0].0.memory_type, PeopleMemoryType::Spotlight);
+            assert_eq!(
+                memories[1].0.memory_type,
+                PeopleMemoryType::DoingSomethingTogether
+            );
+            for (_, memory) in memories {
+                assert_eq!(memory.file_ids, expected);
+            }
+        };
+
+        check(&library, &[6, 5, 4, 3, 1]);
+        library.add_photos(&["alice"], 7, "2026-05-03", 1, 1);
+        check(&library, &[7, 6, 5, 4, 2]);
     }
 
     #[test]

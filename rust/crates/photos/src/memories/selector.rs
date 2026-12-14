@@ -184,6 +184,7 @@ impl<'s> Selector<'s> {
 pub(super) fn best_for_person<'p>(
     mut photos: Vec<&'p Photo>,
     signals: &dyn PhotoSignals,
+    minimum: usize,
 ) -> Result<Vec<&'p Photo>> {
     sort_chronologically(&mut photos);
     let mut candidates: Vec<_> = photos
@@ -213,18 +214,35 @@ pub(super) fn best_for_person<'p>(
     }
     if selected.len() < DEFAULT_SELECTION_SIZE {
         sort_by_score(&mut candidates);
-        for candidate in candidates {
-            if selected.len() == DEFAULT_SELECTION_SIZE {
-                break;
-            }
-            if !is_redundant(candidate.photo, &selected, Some(signals))? {
-                selected.push(candidate.photo);
-            }
-        }
+        fill_distinct(
+            &mut selected,
+            candidates.into_iter().map(|c| c.photo),
+            signals,
+        )?;
+    }
+    if selected.len() < minimum {
+        selected.clear();
+        fill_distinct(&mut selected, photos, signals)?;
     }
     sort_chronologically(&mut selected);
     selected.reverse();
     Ok(selected)
+}
+
+fn fill_distinct<'p>(
+    selected: &mut Vec<&'p Photo>,
+    photos: impl IntoIterator<Item = &'p Photo>,
+    signals: &dyn PhotoSignals,
+) -> Result<()> {
+    for photo in photos {
+        if selected.len() == DEFAULT_SELECTION_SIZE {
+            break;
+        }
+        if !is_redundant(photo, selected, Some(signals))? {
+            selected.push(photo);
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn best_first<'p>(photos: &[&'p Photo], signals: &dyn PhotoSignals) -> Vec<&'p Photo> {
@@ -583,7 +601,7 @@ mod tests {
             ..Signals::default()
         };
 
-        let selected = best_for_person(photos.iter().collect(), &signals).unwrap();
+        let selected = best_for_person(photos.iter().collect(), &signals, 5).unwrap();
 
         assert_eq!(ids(&selected), [100, 90, 80, 70, 60, 50, 40, 30, 18, 10]);
     }
@@ -599,16 +617,31 @@ mod tests {
             ..Signals::default()
         };
 
-        let selected = best_for_person(photos.iter().collect(), &signals).unwrap();
+        let selected = best_for_person(photos.iter().collect(), &signals, 5).unwrap();
 
         assert_eq!(ids(&selected), [100, 90, 80, 70, 60, 50, 40, 30, 15, 10]);
+    }
+
+    #[test]
+    fn a_high_scoring_photo_can_overlap_two_distinct_scenes() {
+        let photos = prepare(&daily(1, "2024-01-01T12:00:00", 6));
+        let signals = Signals {
+            near_duplicates: HashSet::from([(1, 2), (2, 3)]),
+            nostalgia: HashMap::from([(2, 1.0)]),
+            ..Signals::default()
+        };
+        let pick =
+            |minimum| ids(&best_for_person(photos.iter().collect(), &signals, minimum).unwrap());
+
+        assert_eq!(pick(1), [6, 5, 4, 2]);
+        assert_eq!(pick(5), [6, 5, 4, 3, 1]);
     }
 
     #[test]
     fn small_person_sets_are_kept_whole_newest_first() {
         let photos = prepare(&daily(1, "2024-01-01T12:00:00", 3));
 
-        let selected = best_for_person(photos.iter().collect(), &Signals::default()).unwrap();
+        let selected = best_for_person(photos.iter().collect(), &Signals::default(), 1).unwrap();
 
         assert_eq!(ids(&selected), [3, 2, 1]);
     }
@@ -650,7 +683,7 @@ mod tests {
                 10
             );
             assert_eq!(
-                best_for_person(candidates.iter().collect(), &signals)
+                best_for_person(candidates.iter().collect(), &signals, 5)
                     .unwrap()
                     .len(),
                 10
@@ -678,7 +711,7 @@ mod tests {
             [2]
         );
         assert_eq!(
-            ids(&best_for_person(photos.iter().collect(), &signals).unwrap()),
+            ids(&best_for_person(photos.iter().collect(), &signals, 1).unwrap()),
             [2]
         );
         assert_eq!(
