@@ -32,10 +32,23 @@ impl CalendarDate {
 
     pub fn ranges(self, library_years: RangeInclusive<u16>) -> Vec<Range<i64>> {
         let years = match (self.year, self.month, self.day) {
-            (Some(year), None, None) | (Some(year), Some(_), _) => year..=year,
-            (None, Some(_), _) => library_years,
-            _ => return Vec::new(),
+            (Some(year), _, _) => year..=year,
+            (None, None, None) => return Vec::new(),
+            _ => library_years,
         };
+        if self.month.is_none() && self.day.is_some() {
+            let mut ranges = Vec::new();
+            for year in years {
+                for month in 1..=12 {
+                    let date = Self {
+                        month: Some(month),
+                        ..self
+                    };
+                    ranges.extend(date.range_in(year));
+                }
+            }
+            return ranges;
+        }
         years.filter_map(|year| self.range_in(year)).collect()
     }
 
@@ -134,7 +147,9 @@ mod tests {
         for (year, month, day) in [
             (Some(1969), None, None),
             (None, Some(12), None),
+            (None, None, Some(29)),
             (Some(1969), Some(12), None),
+            (Some(1969), None, Some(31)),
             (None, Some(2), Some(29)),
             (Some(1969), Some(12), Some(31)),
         ] {
