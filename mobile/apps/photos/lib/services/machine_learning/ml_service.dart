@@ -878,6 +878,10 @@ class MLService {
             stopRun = true;
             break;
           }
+          if (processingError != null) {
+            stopRun = true;
+            break;
+          }
           final processing = _processImage(instruction).then<void>(
             (analyzed) {
               if (analyzed) fileAnalyzedCount++;
