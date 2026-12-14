@@ -26,6 +26,10 @@ final class AutoFillPlugin: NSObject, FlutterPlugin {
       ASCredentialIdentityStore.shared.getState { state in
         DispatchQueue.main.async { result(state.isEnabled) }
       }
+    case "openSettings":
+      ASSettingsHelper.openCredentialProviderAppSettings { error in
+        DispatchQueue.main.async { result(error.map(Self.flutterError)) }
+      }
     case "publish":
       do {
         guard let arguments = call.arguments as? [String: Any],

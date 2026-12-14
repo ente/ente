@@ -171,4 +171,20 @@ void main() {
       expect(calls.last.method, 'clear');
     },
   );
+
+  test(
+    'exposes support, enabled status, and settings deep-link on iOS',
+    () async {
+      expect(AutoFillService.isSupported, isFalse);
+      final groups = await AutoFillService.lockKeychainGroups();
+      expect(groups, (
+        shared: 'TEAM.io.ente.auth.lock',
+        unshared: 'TEAM.io.ente.auth',
+      ));
+      expect(AutoFillService.isSupported, isTrue);
+      expect(await AutoFillService.isEnabled(), isTrue);
+      expect(await AutoFillService.openSettings(), isTrue);
+      expect(calls.last.method, 'openSettings');
+    },
+  );
 }

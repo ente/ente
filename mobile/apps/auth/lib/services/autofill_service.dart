@@ -29,6 +29,9 @@ class AutoFillService with WidgetsBindingObserver {
   static Future<List<Code>> Function()? loadCodesOverride;
 
   static bool get _isIOS => isIOSOverride ?? Platform.isIOS;
+  static bool _supported = false;
+
+  static bool get isSupported => _supported;
 
   Future<void> _tail = Future.value();
   Timer? _debounce;
@@ -45,9 +48,25 @@ class AutoFillService with WidgetsBindingObserver {
       'shared': final String shared,
       'unshared': final String unshared,
     }) {
+      _supported = true;
       return (shared: shared, unshared: unshared);
     }
     return null;
+  }
+
+  static Future<bool> isEnabled() async =>
+      _isIOS && await _invoke<bool>('isEnabled') == true;
+
+  static Future<bool> openSettings() async {
+    if (!_isIOS) return false;
+    try {
+      await channel.invokeMethod<void>('openSettings');
+      return true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
   }
 
   static void initialize() {
@@ -69,6 +88,7 @@ class AutoFillService with WidgetsBindingObserver {
     _disposeInstance();
     isIOSOverride = null;
     loadCodesOverride = null;
+    _supported = false;
   }
 
   static void _disposeInstance() {

@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:ente_auth/app/view/app.dart';
 import 'package:ente_auth/events/icons_changed_event.dart';
 import 'package:ente_auth/locale.dart';
+import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/ui/settings/app_icon_selection_screen.dart';
+import 'package:ente_auth/ui/settings/autofill_settings_page.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_navigation.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dart';
 import 'package:ente_auth/ui/settings/language_picker.dart';
@@ -49,6 +51,15 @@ class GeneralSettingsPage extends StatelessWidget {
               icon: HugeIcons.strokeRoundedWatch01,
               onTap: () =>
                   pushAuthSettingsPage(context, const WatchSettingsPage()),
+            ),
+          ],
+          if (AutoFillService.isSupported) ...[
+            const SizedBox(height: Spacing.sm),
+            SettingsItem(
+              title: pendingTranslation("AutoFill"),
+              icon: HugeIcons.strokeRoundedKey01,
+              onTap: () =>
+                  pushAuthSettingsPage(context, const AutoFillSettingsPage()),
             ),
           ],
         ],

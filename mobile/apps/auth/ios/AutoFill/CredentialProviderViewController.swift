@@ -7,6 +7,22 @@ import ente_auth_autofill_uniffi
 final class CredentialProviderViewController: ASCredentialProviderViewController {
   private var model: AutoFillModel?
   private var started = false
+  private var completed = false
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleBackground),
+      name: .NSExtensionHostDidEnterBackground,
+      object: nil)
+  }
+
+  @objc private func handleBackground() {
+    Task { @MainActor [weak self] in
+      self?.model?.cancel()
+    }
+  }
 
   override func prepareOneTimeCodeCredentialList(
     for serviceIdentifiers: [ASCredentialServiceIdentifier]
@@ -60,14 +76,21 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
   }
 
   private func show(site: String?, recordID: String?) {
+    completed = false
     let model = AutoFillModel(
       recordID: recordID,
       fill: { [weak self] code in
-        self?.extensionContext.completeOneTimeCodeRequest(
+        guard let self, !self.completed else { return }
+        self.completed = true
+        self.model?.clear()
+        self.extensionContext.completeOneTimeCodeRequest(
           using: ASOneTimeCodeCredential(code: code))
       },
       cancel: { [weak self] in
-        self?.extensionContext.cancelRequest(withError: ASExtensionError(.userCanceled))
+        guard let self, !self.completed else { return }
+        self.completed = true
+        self.model?.clear()
+        self.extensionContext.cancelRequest(withError: ASExtensionError(.userCanceled))
       })
     self.model = model
     let host = UIHostingController(rootView: AutoFillRootView(site: site, model: model))
@@ -120,6 +143,12 @@ private final class AutoFillModel {
     self.recordID = recordID
     self.fill = fill
     self.cancel = cancel
+  }
+
+  func clear() {
+    cooldownTask?.cancel()
+    cooldownTask = nil
+    phase = .waiting
   }
 
   func start() async {

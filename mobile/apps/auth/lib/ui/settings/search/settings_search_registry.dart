@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
+import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/services/flagservice.dart';
 import 'package:ente_auth/services/review_service.dart';
 import 'package:ente_auth/services/update_service.dart';
@@ -124,6 +125,7 @@ class SettingsSearchRegistry {
         l10n.language,
         if (Platform.isIOS || Platform.isAndroid) l10n.appIcon,
         if (WatchService.isSupported) pendingTranslation("Watch"),
+        if (AutoFillService.isSupported) pendingTranslation("AutoFill"),
         l10n.showLargeIcons,
         pendingTranslation("Use website icons"),
         l10n.compactMode,
