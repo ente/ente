@@ -246,13 +246,36 @@ fn an_unreadable_album_stops_the_memory_list_before_any_memory() {
     consent.assert();
 }
 
-fn library(server: &mut ServerGuard, trips_key: &Key, file: Value) {
+fn library(server: &mut ServerGuard, trips_key: &Key, files: Vec<Value>) {
     server
         .mock("GET", "/collections/v2")
         .match_query(Matcher::Any)
         .with_body(json!({"collections": [collection(1, "Trips", trips_key)]}).to_string())
         .create();
-    page(server, 1, 0, json!([file]), false).create();
+    page(server, 1, 0, Value::Array(files), false).create();
+}
+
+#[test]
+fn memory_list_limits_anniversary_cards_to_twenty_files() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let key = Key::generate();
+    let created = taken_on(years_before(today().succ_opt().unwrap(), 4));
+    let files = (1..=60)
+        .map(|id| photo(id, &key, created + id, false))
+        .collect();
+    library(&mut server, &key, files);
+    home.json(&["photos", "file", "list"]);
+
+    let output = home.run(&["--offline", "photos", "memories", "list", "--json"]);
+    assert!(failure(&output).contains("memories are incomplete"));
+    let memories: Vec<Value> = serde_json::from_slice(&output.stdout).unwrap();
+    let anniversary = memories
+        .iter()
+        .find(|memory| memory["type"] == "yearsAgo")
+        .unwrap_or_else(|| panic!("{memories:?}"));
+    assert_eq!(anniversary["files"].as_array().unwrap().len(), 20);
 }
 
 #[test]
@@ -358,7 +381,7 @@ fn an_unfinished_first_machine_learning_sync_stops_offline_memories() {
     library(
         &mut server,
         &trips_key,
-        library_file(1, &trips_key, &Key::generate()),
+        vec![library_file(1, &trips_key, &Key::generate())],
     );
     let consent = consent(&mut server, true, 2);
     people_without_records(&mut server);
@@ -389,7 +412,11 @@ fn machine_learning_data_without_people_stops_offline_memories() {
     home.seed(&server.url());
     let trips_key = Key::generate();
     let key = Key::generate();
-    library(&mut server, &trips_key, library_file(1, &trips_key, &key));
+    library(
+        &mut server,
+        &trips_key,
+        vec![library_file(1, &trips_key, &key)],
+    );
     let consent = consent(&mut server, true, 1);
     let synced = statuses(&mut server, 0, &[status(1, 1, false)], 1);
     let downloaded = fetch(

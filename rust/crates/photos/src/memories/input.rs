@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use ente_location::{CityMatch, Coordinate, CountryCode};
 
+use super::HOME_MEMORY_ITEM_LIMIT;
 use super::calendar::{LocalDate, MICROS_PER_DAY, MICROS_PER_SECOND};
 use super::output::{ClipMemoryType, PeopleMemoryType};
 use crate::location::LocationIndex;
@@ -37,6 +38,12 @@ pub struct MemoriesRequest {
     pub surface_all: bool,
     pub local_gallery_mode: bool,
     pub seed: u64,
+}
+
+impl MemoriesRequest {
+    pub(super) fn item_limit(&self) -> Option<usize> {
+        (!self.surface_all).then_some(HOME_MEMORY_ITEM_LIMIT)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
