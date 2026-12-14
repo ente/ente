@@ -149,10 +149,7 @@ impl CountryIndex {
         input: <LocationCountryQuery as Tsify>::JsType,
     ) -> Result<<LocationCountryGroups as Tsify>::JsType, Error> {
         let input = LocationCountryQuery::from_js(input)?;
-        let view = match input.region {
-            Some(region) => CountryView::Region(region.parse()?),
-            None => CountryView::SourceDefault,
-        };
+        let view = CountryView::for_region(input.region.as_deref())?;
         let groups = self
             .0
             .group(&core_coordinates(input.coordinates), view)?

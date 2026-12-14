@@ -91,10 +91,7 @@ impl LocationIndex {
         coordinates: &[Coordinate],
         region: Option<&str>,
     ) -> Result<Vec<ente_location::CountryGroup>, Error> {
-        let view = match region {
-            Some(region) => CountryView::Region(region.parse()?),
-            None => CountryView::SourceDefault,
-        };
+        let view = CountryView::for_region(region)?;
         Ok(self.countries.group(coordinates, view)?.countries)
     }
 

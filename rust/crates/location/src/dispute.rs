@@ -59,6 +59,15 @@ pub enum CountryView {
     Region(CountryCode),
 }
 
+impl CountryView {
+    pub fn for_region(region: Option<&str>) -> Result<Self, crate::InvalidCountryCode> {
+        Ok(match region {
+            Some(region) => Self::Region(region.parse()?),
+            None => Self::SourceDefault,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Layout {
     worldview_count: usize,
