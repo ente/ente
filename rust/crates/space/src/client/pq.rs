@@ -130,3 +130,106 @@ fn pq_seal(plaintext: &[u8], public_key: &str, info: &str) -> Result<Vec<u8>> {
     let public_key = hpke::PublicKey::try_from_slice(&b64::decode(public_key)?)?;
     Ok(hpke::seal(plaintext, &public_key, info.as_bytes(), &[])?)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::test_support::test_account_ctx;
+    use crate::crypto::{encrypt_secretbox_payload, generate_key, generate_keypair};
+
+    fn access(pq: bool) -> ResolvedOwnedSpaceAccess {
+        ResolvedOwnedSpaceAccess {
+            space_key: generate_key(),
+            key_version: 2,
+            pq,
+        }
+    }
+
+    fn space(root_wrapped_space_key: String, key_version: i32) -> SpaceKeyResponse {
+        SpaceKeyResponse {
+            space_id: "space".to_owned(),
+            space_slug: "space".to_owned(),
+            root_wrapped_space_key,
+            public_key: String::new(),
+            encrypted_secret_key: String::new(),
+            pq_encrypted_secret_key: String::new(),
+            encrypted_profile: String::new(),
+            key_version,
+        }
+    }
+
+    #[test]
+    fn todays_key_is_sealed_as_today_even_for_a_friend_with_a_key_pair() {
+        let (public_key, secret_key) = generate_keypair().unwrap();
+        let pq_public_key = b64::encode(hpke::SecretKey::generate().public_key().as_bytes());
+        let access = access(false);
+        let sealed = access
+            .seal_for_friend("space", &b64::encode(&public_key), &pq_public_key)
+            .unwrap();
+        let sealed = b64::decode(&sealed).unwrap();
+        let opened = open_with_keypair(&sealed, &public_key, &secret_key).unwrap();
+        assert_eq!(opened, access.space_key);
+    }
+
+    #[test]
+    fn a_pq_key_is_not_sealed_for_a_friend_without_a_key_pair() {
+        let (public_key, _) = generate_keypair().unwrap();
+        let sealed = access(true).seal_for_friend("space", &b64::encode(&public_key), "");
+        assert!(matches!(sealed, Err(Error::FriendNotReady)));
+    }
+
+    #[test]
+    fn a_pq_copy_opens_only_for_that_friend_space_and_version() {
+        let friend = hpke::SecretKey::generate();
+        let access = access(true);
+        let pq_public_key = b64::encode(friend.public_key().as_bytes());
+        let sealed = access.seal_for_friend("space", "", &pq_public_key).unwrap();
+        let sealed = b64::decode(&sealed).unwrap();
+        let open = |secret: &hpke::SecretKey, info: &str| {
+            hpke::open(&sealed, secret, info.as_bytes(), &[])
+        };
+        let opened = open(&friend, &friend_key_info("space", 2)).unwrap();
+        assert_eq!(opened, access.space_key);
+        let someone_else = hpke::SecretKey::generate();
+        assert!(open(&someone_else, &friend_key_info("space", 2)).is_err());
+        assert!(open(&friend, &friend_key_info("other", 2)).is_err());
+        assert!(open(&friend, &friend_key_info("space", 3)).is_err());
+        assert!(open(&friend, MESSAGE_KEY_INFO).is_err());
+    }
+
+    #[test]
+    fn the_private_half_opens_only_with_the_root_key_that_locked_it() {
+        let ctx = test_account_ctx("http://localhost");
+        let secret = hpke::SecretKey::generate();
+        let mut space = space(String::new(), 1);
+        assert!(ctx.open_pq_secret_key(&space).unwrap().is_none());
+        space.pq_encrypted_secret_key = ctx.lock_pq_secret_key(&secret).unwrap();
+        let opened = ctx.open_pq_secret_key(&space).unwrap().unwrap();
+        assert_eq!(opened.as_bytes(), secret.as_bytes());
+        let another_account = test_account_ctx("http://localhost");
+        assert!(another_account.open_pq_secret_key(&space).is_err());
+    }
+
+    #[test]
+    fn an_owner_key_counts_as_pq_only_under_the_lock_for_its_own_version() {
+        let ctx = test_account_ctx("http://localhost");
+        let space_key = generate_key();
+        let locked =
+            |lock: &[u8]| b64::encode(&encrypt_secretbox_payload(lock, &space_key).unwrap());
+        let todays = ctx
+            .open_owner_key(&space(locked(ctx.space_root_key()), 1))
+            .unwrap();
+        assert!(!todays.pq);
+        assert_eq!(todays.space_key, space_key);
+        let lock = ctx.owner_lock(2).unwrap();
+        let pq = ctx
+            .open_owner_key(&space(locked(lock.as_bytes()), 2))
+            .unwrap();
+        assert!(pq.pq);
+        assert_eq!(pq.space_key, space_key);
+        assert!(
+            ctx.open_owner_key(&space(locked(lock.as_bytes()), 3))
+                .is_err()
+        );
+    }
+}
