@@ -659,17 +659,20 @@ Future<String?> _detectSupportedVideoExtension(
     if (atom == "ftyp" && header.length >= 12) {
       final brand = String.fromCharCodes(header.sublist(8, 12));
       if (brand == "qt  ") return ".mov";
-      const mp4Brands = {
-        "mp41",
-        "mp42",
-        "isom",
-        "iso2",
-        "iso5",
-        "iso6",
-        "avc1",
-        "M4V ",
+      const imageBrands = {
+        "heic",
+        "heix",
+        "hevc",
+        "hevx",
+        "heim",
+        "heis",
+        "avif",
+        "avis",
+        "mif1",
+        "msf1",
+        "jxl ",
       };
-      return mp4Brands.contains(brand) ? ".mp4" : null;
+      return imageBrands.contains(brand) ? null : ".mp4";
     }
     const legacyMovAtoms = {"moov", "mdat", "free", "wide", "skip", "pnot"};
     if (legacyMovAtoms.contains(atom)) {

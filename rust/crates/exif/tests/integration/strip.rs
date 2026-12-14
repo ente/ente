@@ -760,3 +760,15 @@ fn strip_rejects_unexpected_ff00_and_unparseable_jpeg_exif() {
     .concat();
     assert!(matches!(strip_bytes(&bad_exif), Err(Error::Malformed(_))));
 }
+
+#[test]
+fn strip_file_rejects_same_input_and_output_without_modifying_file() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("photo.jpg");
+    let original = jpeg(&tiff(&[(0x10f, 2, 6, b"Canon\0".to_vec())], false), "");
+    fs::write(&file, &original).unwrap();
+
+    let err = strip_file(&file, &file).unwrap_err();
+    assert!(matches!(err, Error::Io(_)));
+    assert_eq!(fs::read(&file).unwrap(), original);
+}

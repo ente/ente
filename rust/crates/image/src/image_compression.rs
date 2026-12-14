@@ -41,6 +41,11 @@ pub fn convert_file_to_jpeg(
     max_long_edge: Option<u32>,
     quality: u8,
 ) -> ImageResult<()> {
+    if same_path(input, output) {
+        return Err(ImageError::Postprocess(
+            "input and output paths must differ".to_string(),
+        ));
+    }
     let bytes = fs::read(input).map_err(|e| {
         ImageError::Decode(format!(
             "failed to read input image '{}': {e}",
@@ -56,6 +61,14 @@ pub fn convert_file_to_jpeg(
         )));
     }
     Ok(())
+}
+
+fn same_path(input: &Path, output: &Path) -> bool {
+    input == output
+        || matches!(
+            (fs::canonicalize(input), fs::canonicalize(output)),
+            (Ok(a), Ok(b)) if a == b
+        )
 }
 
 pub fn convert_to_jpeg_bytes(
@@ -535,5 +548,20 @@ mod tests {
         let out_bytes = convert_to_jpeg_bytes(&gif, Some(2048), 85).unwrap();
         ente_exif::verify_clean(&mut Cursor::new(&out_bytes)).unwrap();
         assert!(!out_bytes.windows(9).any(|w| w == b"x:xmpmeta"));
+    }
+
+    #[test]
+    fn convert_file_to_jpeg_rejects_same_input_and_output_without_modifying_file() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("in.png");
+        let original = png_bytes(8, 8);
+        fs::write(&file, &original).unwrap();
+
+        let err = convert_file_to_jpeg(&file, &file, Some(4), 85).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("input and output paths must differ")
+        );
+        assert_eq!(fs::read(&file).unwrap(), original);
     }
 }

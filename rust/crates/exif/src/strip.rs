@@ -46,12 +46,26 @@ pub fn strip<R: Read + Seek, W: Write>(
 }
 
 pub fn strip_file(input: &Path, output: &Path) -> Result<StripReport, Error> {
+    if same_path(input, output) {
+        return Err(Error::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "input and output paths must differ",
+        )));
+    }
     let mut reader = BufReader::new(File::open(input)?);
     let result = strip_and_verify_file(&mut reader, output);
     if result.is_err() {
         let _ = fs::remove_file(output);
     }
     result
+}
+
+fn same_path(input: &Path, output: &Path) -> bool {
+    input == output
+        || matches!(
+            (fs::canonicalize(input), fs::canonicalize(output)),
+            (Ok(a), Ok(b)) if a == b
+        )
 }
 
 fn strip_and_verify_file(
