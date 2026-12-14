@@ -29,6 +29,7 @@ use crate::{
 
 const MAX_WORKERS: usize = 4;
 const BANDS_PER_WORKER: usize = 2;
+const PRESCANNED_BAND_SHRINK: f64 = 0.83;
 const MIN_BAND_PIXELS: u64 = 256 * 1024;
 const PIXELS_PER_SCAN_BYTE: u64 = 8;
 const MIN_BANDED_WORK: u64 = 16 * 1024 * 1024;
@@ -464,7 +465,7 @@ impl<'a> RestartLayout<'a> {
         let intervals = self.intervals();
         let count = count.min(intervals);
         let first_output_row = |index: usize| {
-            let interval = intervals * index / count;
+            let interval = self.first_interval(index, count);
             let top = self.top(interval);
             let row = if self.vertically_subsampled && interval > 0 && interval < intervals {
                 top - 1
@@ -485,6 +486,17 @@ impl<'a> RestartLayout<'a> {
                 }
             })
             .collect()
+    }
+
+    fn first_interval(&self, band: usize, count: usize) -> usize {
+        match &self.boundaries {
+            Boundaries::Markers(_) => self.intervals * band / count,
+            Boundaries::Prescanned(_) => {
+                let share = (1.0 - PRESCANNED_BAND_SHRINK.powi(band as i32))
+                    / (1.0 - PRESCANNED_BAND_SHRINK.powi(count as i32));
+                (self.intervals as f64 * share).round() as usize
+            }
+        }
     }
 
     fn covering(&self, rows: &Range<u32>) -> Range<usize> {
@@ -896,20 +908,53 @@ mod tests {
 
     #[test]
     fn downscaled_bands_partition_the_output_rows() {
-        let bytes = restart_jpeg(640, 480, ColorType::Rgb, SamplingFactor::F_2_2, 1, |_| {});
-        let layout = layout(&bytes, 640, 480).unwrap();
-        for max_side in [639, 320, 97, 7, 1] {
-            let target = target_dimensions(&layout.dimensions(), max_side);
-            for count in band_counts(&layout) {
-                let bands = layout.bands(count, &target);
-                let mut next_row = 0;
-                for band in &bands {
-                    assert_eq!(band.output.start, next_row);
-                    assert!(!band.output.is_empty());
-                    next_row = band.output.end;
+        for rows_per_interval in [1, 0] {
+            let bytes = restart_jpeg(
+                640,
+                480,
+                ColorType::Rgb,
+                SamplingFactor::F_2_2,
+                rows_per_interval,
+                |_| {},
+            );
+            let layout = layout(&bytes, 640, 480).unwrap();
+            for max_side in [639, 320, 97, 7, 1] {
+                let target = target_dimensions(&layout.dimensions(), max_side);
+                for count in band_counts(&layout) {
+                    let bands = layout.bands(count, &target);
+                    let mut next_row = 0;
+                    for band in &bands {
+                        assert_eq!(band.output.start, next_row);
+                        assert!(!band.output.is_empty());
+                        next_row = band.output.end;
+                    }
+                    assert_eq!(
+                        next_row, target.height,
+                        "{rows_per_interval} rows per interval, {max_side}, {count} bands"
+                    );
                 }
-                assert_eq!(next_row, target.height, "{max_side}, {count} bands");
             }
+        }
+    }
+
+    #[test]
+    fn only_prescanned_bands_shrink_towards_the_end() {
+        for (rows_per_interval, shrinks) in [(1, false), (0, true)] {
+            let bytes = restart_jpeg(
+                640,
+                480,
+                ColorType::Rgb,
+                SamplingFactor::F_2_2,
+                rows_per_interval,
+                |_| {},
+            );
+            let layout = layout(&bytes, 640, 480).unwrap();
+            let bands = layout.bands(MAX_WORKERS * BANDS_PER_WORKER, &layout.dimensions());
+            let rows = bands
+                .iter()
+                .map(|band| band.output.len())
+                .collect::<Vec<_>>();
+            assert_eq!(rows.first() > rows.last(), shrinks, "{rows:?}");
         }
     }
 
