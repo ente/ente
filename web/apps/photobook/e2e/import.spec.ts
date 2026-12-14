@@ -46,6 +46,24 @@ const savedBook = (page: Page) =>
             ),
     );
 
+test("imports a PNG labeled as HEIC", async ({ page }) => {
+    await page.goto("/");
+    const chooserEvent = page.waitForEvent("filechooser");
+    await page
+        .getByRole("button", { name: "or upload photos from your device" })
+        .first()
+        .click();
+    const chooser = await chooserEvent;
+    await chooser.setFiles({
+        name: "photo.heic",
+        mimeType: "image/heic",
+        buffer: Buffer.from(png, "base64"),
+    });
+    await expect
+        .poll(async () => (await savedBook(page)).photos)
+        .toMatchObject([{ fileName: "photo.heic", originalStatus: "ready" }]);
+});
+
 test("local imports list skipped files and show photos in date order", async ({
     page,
 }) => {

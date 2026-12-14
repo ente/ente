@@ -28,11 +28,7 @@ import type { EnteCredentials, EnteFileDescriptor } from "@/lib/ente/types";
 import { fillSpread, splitFullSpread, updatePhotoSlot } from "@/lib/fullSpread";
 import { clearImageCache } from "@/lib/imageCache";
 import { isSupportedImage } from "@/lib/imageFormats";
-import {
-    createThumbnail,
-    extractExifDate,
-    normalizeImportedImageBlob,
-} from "@/lib/images";
+import { createThumbnail, extractExifDate } from "@/lib/images";
 import {
     applyVariant,
     chooseBestVariantKey,
@@ -64,6 +60,7 @@ import type {
     PhotoSlot,
     TextBlock,
 } from "@/lib/types";
+import { renderableImageBlobWeb } from "ente-gallery/services/convert-core";
 import React, {
     useCallback,
     useEffect,
@@ -466,7 +463,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
 
                 const processPhoto = async (file: File, index: number) => {
                     try {
-                        const blob = await normalizeImportedImageBlob(
+                        const blob = await renderableImageBlobWeb(
                             file,
                             file.name,
                         );
@@ -683,11 +680,10 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                                 descriptor,
                                 blob,
                             );
-                            const normalizedBlob =
-                                await normalizeImportedImageBlob(
-                                    renderable.blob,
-                                    renderable.fileName,
-                                );
+                            const normalizedBlob = await renderableImageBlobWeb(
+                                renderable.blob,
+                                renderable.fileName,
+                            );
                             const normalizedUrl =
                                 URL.createObjectURL(normalizedBlob);
                             let previewBlob: Blob;
