@@ -178,6 +178,21 @@ pub async fn pending(
     collection_key: &Key,
 ) -> Result<PendingFiles, Error> {
     let remotes = ente_collections::client::pending_files(session, collection_id).await?;
+    Ok(open_pending_files(remotes, collection_key))
+}
+
+pub async fn pending_without_private_metadata(
+    session: &Session,
+    collection_id: i64,
+    collection_key: &Key,
+) -> Result<PendingFiles, Error> {
+    let remotes =
+        ente_collections::client::pending_files_without_private_metadata(session, collection_id)
+            .await?;
+    Ok(open_pending_files(remotes, collection_key))
+}
+
+fn open_pending_files(remotes: Vec<RemoteFile>, collection_key: &Key) -> PendingFiles {
     let mut pending = PendingFiles {
         files: Vec::with_capacity(remotes.len()),
         unreadable: Vec::new(),
@@ -189,7 +204,7 @@ pub async fn pending(
             Err(_) => pending.unreadable.push(id),
         }
     }
-    Ok(pending)
+    pending
 }
 
 fn open_pending(remote: RemoteFile, collection_key: &Key) -> Result<PendingFile, Error> {
