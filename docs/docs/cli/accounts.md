@@ -127,6 +127,8 @@ On a paid plan, this starts a family and emails Bob an invite; up to five other 
 
 Run `ente account referrals` to see your referral code, how many people used it and qualified, and how much storage you earned. Servers that report a referral storage cap also show how much you can use.
 
+The report shows whether referrals are enabled and whether you can claim a code. It also shows how many code changes remain when the server provides that count.
+
 Use `ente account referrals change CODE` to set your own code and `ente account referrals claim CODE` to apply someone else’s code. With `--json`, change returns `code` and claim returns `claimed`.
 
 ## Show your verification ID
@@ -180,9 +182,11 @@ Prints `Logged out of Ente Auth for "alice@example.com".` Without `--app`, the C
 | `change-email`                                              | `account` (the updated account, with the fields of `view`)                                                                        |
 | `session list`                                              | `id`, `device`, `userAgent`, `ip`, `current`, `createdAt`, `lastUsedAt`                                                           |
 | `session revoke`                                            | `app`, `session` (the revoked session, with the fields of `session list`)                                                         |
-| `referrals`                                                 | `code`, `refCount`, `refUpgradeCount`, `hasAppliedCode`, `earnedBytes`, optional `usableBytes`                                    |
+| `referrals`                                                 | `code`, `isEnabled`, `enableApplyCode`, `refCount`, `refUpgradeCount`, `hasAppliedCode`, `earnedBytes`                            |
 | `family view`                                               | `storageBytes`, `usedBytes`, `expiresAt`, `members` (`id`, `email`, `status`, `admin`, `usedBytes`, nullable `storageLimitBytes`) |
 | `family leave`                                              | `left`                                                                                                                            |
+
+`referrals` also includes `remainingCodeChangeAttempts` and `usableBytes` when the server reports the corresponding values.
 
 `family create` and the `family member` commands return the same object as `family view`. A member's `status` is `admin`, `member` or `invited`.
 

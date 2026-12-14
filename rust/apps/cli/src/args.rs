@@ -1420,7 +1420,7 @@ JSON fields: account (the fields of account view), remoteLogout (boolean), and a
     },
     #[command(
         about = "Show your referral code, activity and bonus storage",
-        after_long_help = "Without a subcommand, shows your code, referral counts and earned storage.
+        after_long_help = "Shows whether referrals are enabled, whether you can claim a code and how many code changes remain when the server reports a count.
 With --json, earnedBytes and usableBytes are in bytes. usableBytes is included when the server reports a cap."
     )]
     Referrals {
