@@ -1,5 +1,5 @@
 import "dart:async";
-import "dart:io" show File, Platform;
+import "dart:io" show File;
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/cupertino.dart";
@@ -1670,13 +1670,11 @@ class MemoriesCacheService {
         !localSettings.birthdayNotificationsEnabled) {
       return;
     }
-    if (Platform.isIOS) {
-      try {
-        if (!await NotificationService.instance.hasGrantedPermissions()) return;
-      } catch (e, s) {
-        _logger.severe("Failed to check memory notification permission", e, s);
-        return;
-      }
+    try {
+      if (!await NotificationService.instance.hasGrantedPermissions()) return;
+    } catch (e, s) {
+      _logger.severe("Failed to check memory notification permission", e, s);
+      return;
     }
     await _scheduleOnThisDayNotifications(allMemories);
     await _scheduleBirthdayNotifications(allMemories);
