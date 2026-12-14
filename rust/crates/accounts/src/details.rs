@@ -59,13 +59,27 @@ impl AccountDetails {
     }
 
     pub fn free_storage(&self) -> i64 {
-        let free = self.total_storage() - self.family().map_or(self.usage, Family::usage);
-        match self.family_member().and_then(|member| member.storage_limit) {
-            Some(limit) => free.min(limit - self.usage),
-            None => free,
-        }
-        .max(0)
+        free_storage(
+            self.total_storage(),
+            self.family().map_or(self.usage, Family::usage),
+            self.usage,
+            self.family_member().and_then(|member| member.storage_limit),
+        )
     }
+}
+
+pub fn free_storage(
+    total_storage: i64,
+    used_storage: i64,
+    user_usage: i64,
+    member_limit: Option<i64>,
+) -> i64 {
+    let free = total_storage - used_storage;
+    match member_limit {
+        Some(limit) => free.min(limit - user_usage),
+        None => free,
+    }
+    .max(0)
 }
 
 impl AccountsClient {
@@ -137,6 +151,11 @@ mod tests {
         let details = details.family_data.unwrap();
         assert_eq!(details.members[2].storage_limit, None);
         assert_eq!(details.members[2].usage, 0);
+    }
+
+    #[test]
+    fn member_cannot_use_more_space_than_the_family_has_left() {
+        assert_eq!(free_storage(100 * GB, 99 * GB, 10 * GB, Some(20 * GB)), GB);
     }
 
     #[test]
