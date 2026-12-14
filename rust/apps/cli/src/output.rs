@@ -860,7 +860,8 @@ pub fn file(file: &FileView) -> Result<()> {
             (0, h) => ("Height", Some(h.to_string())),
             (w, h) => (
                 "Dimensions",
-                megapixels(file.width, file.height).map(|mp| format!("{w} x {h} ({mp:.1} MP)")),
+                megapixels(Some(i64::from(w)), Some(i64::from(h)))
+                    .map(|mp| format!("{w} x {h} ({mp:.1} MP)")),
             ),
         },
         (

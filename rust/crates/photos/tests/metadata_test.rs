@@ -13,6 +13,8 @@ fn megapixels_rounds_to_tenths_for_known_dimensions() {
     assert_eq!(megapixels(Some(80_000), Some(60_000)), Some(4800.0));
     assert_eq!(megapixels(None, Some(3000)), None);
     assert_eq!(megapixels(Some(4000), Some(0)), None);
+    assert_eq!(megapixels(Some(-1), Some(3000)), None);
+    assert_eq!(megapixels(Some(4000), Some(-1)), None);
 }
 
 #[test]
