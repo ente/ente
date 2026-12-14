@@ -7,6 +7,7 @@ import "package:photos/models/file/extensions/file_props.dart";
 import 'package:photos/models/file/file.dart';
 import 'package:photos/models/file/file_type.dart';
 import "package:photos/module/download/file.dart";
+import "package:photos/src/rust/api/metadata_api.dart" show megapixels;
 import "package:photos/ui/components/info_item_widget.dart";
 import "package:photos/utils/image_util.dart";
 import "package:photos/utils/magic_util.dart";
@@ -81,10 +82,9 @@ class _FilePropertiesItemWidgetState extends State<FilePropertiesItemWidget> {
         }
       } catch (_) {}
     }
-    if (width != null && height != null && width != 0 && height != 0) {
-      final double megaPixels = (width * height) / 1000000;
-      final double roundedMegaPixels = (megaPixels * 10).round() / 10.0;
-      dimString.write('${roundedMegaPixels.toStringAsFixed(1)}MP   ');
+    final mp = megapixels(width: width, height: height);
+    if (mp != null) {
+      dimString.write('${mp.toStringAsFixed(1)}MP   ');
       dimString.write('$width x $height');
     } else if (widget.exifData["resolution"] != null &&
         widget.exifData["megaPixels"] != null) {

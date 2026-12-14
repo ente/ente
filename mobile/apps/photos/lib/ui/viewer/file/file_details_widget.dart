@@ -24,6 +24,7 @@ import "package:photos/module/metadata/exif.dart";
 import "package:photos/module/metadata/video.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/file_magic_service.dart";
+import "package:photos/src/rust/api/metadata_api.dart" show megapixels;
 import 'package:photos/ui/viewer/file/file_caption_widget.dart';
 import "package:photos/ui/viewer/file_details/added_by_widget.dart";
 import "package:photos/ui/viewer/file_details/albums_item_widget.dart";
@@ -369,11 +370,10 @@ class _FileDetailsWidgetState extends State<FileDetailsWidget> {
     ]);
     if (imageWidth != null && imageLength != null) {
       _exifData["resolution"] = '$imageWidth x $imageLength';
-      final double megaPixels =
-          (imageWidth.values.firstAsInt() * imageLength.values.firstAsInt()) /
-          1000000;
-      final double roundedMegaPixels = (megaPixels * 10).round() / 10.0;
-      _exifData['megaPixels'] = roundedMegaPixels..toStringAsFixed(1);
+      _exifData["megaPixels"] = megapixels(
+        width: imageWidth.values.firstAsInt(),
+        height: imageLength.values.firstAsInt(),
+      );
     } else {
       debugPrint("No image width/height");
     }
