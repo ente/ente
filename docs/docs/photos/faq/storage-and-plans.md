@@ -310,6 +310,8 @@ Common reasons and solutions:
 
 - Make sure the email address is correct
 - The person must have an Ente account already (ask them to sign up first at [ente.com](https://ente.com))
+- If they say they have already signed up, ask them to open Ente Photos and check the email address shown at the top of Settings. Invite them using exactly that address
+- If they did not finish signing up, including entering the verification code sent to their email, they need to complete sign-up first
 - Free accounts can be invited to family plans
 
 **Problem 4: Family plan not available**
