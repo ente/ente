@@ -349,7 +349,8 @@ func (c *BillingController) UpdateSubscription(r ente.UpdateSubscriptionRequest)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if r.PaymentProvider == ente.Paypal {
+	if r.PaymentProvider == ente.Paypal && (subscription.PaymentProvider != ente.Paypal ||
+		subscription.ProductID == ente.FreePlanProductID || subscription.ExpiryTime != r.ExpiryTime) {
 		c.EmailNotificationCtrl.EnqueuePayPalPlanEndingMail(r.UserID)
 	}
 	err = c.BillingRepo.LogAdminTriggeredSubscriptionUpdate(r)
