@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
@@ -9,6 +10,7 @@ import 'package:ente_auth/src/rust/api/autofill_api.dart' as rust;
 import 'package:ente_auth/store/code_store.dart';
 import 'package:ente_auth/utils/code_sort.dart';
 import 'package:ente_events/event_bus.dart';
+import 'package:ente_events/models/signed_in_event.dart';
 import 'package:ente_events/models/signed_out_event.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/services.dart';
@@ -36,8 +38,10 @@ class AutoFillService with WidgetsBindingObserver {
   Future<void> _tail = Future.value();
   Timer? _debounce;
   StreamSubscription<CodesUpdatedEvent>? _codesSubscription;
+  StreamSubscription<SignedInEvent>? _signedInSubscription;
   StreamSubscription<SignedOutEvent>? _signedOutSubscription;
   bool _locked = true;
+  bool _loggingOut = false;
   int _generation = 0;
 
   static Future<({String shared, String unshared})?>
@@ -77,9 +81,18 @@ class AutoFillService with WidgetsBindingObserver {
     service._codesSubscription = Bus.instance.on<CodesUpdatedEvent>().listen(
       (_) => service._schedule(),
     );
-    service._signedOutSubscription = Bus.instance.on<SignedOutEvent>().listen(
-      (_) => service._schedule(),
-    );
+    service._signedInSubscription = Bus.instance.on<SignedInEvent>().listen((
+      _,
+    ) {
+      service._loggingOut = false;
+      service._schedule();
+    });
+    service._signedOutSubscription = Bus.instance.on<SignedOutEvent>().listen((
+      _,
+    ) {
+      service._loggingOut = false;
+      service._schedule();
+    });
     service._refresh();
   }
 
@@ -98,6 +111,7 @@ class AutoFillService with WidgetsBindingObserver {
     previous._generation++;
     previous._debounce?.cancel();
     previous._codesSubscription?.cancel();
+    previous._signedInSubscription?.cancel();
     previous._signedOutSubscription?.cancel();
     WidgetsBinding.instance.removeObserver(previous);
   }
@@ -109,6 +123,7 @@ class AutoFillService with WidgetsBindingObserver {
       await _invoke<void>('clear');
       return;
     }
+    service._loggingOut = true;
     service._generation++;
     service._debounce?.cancel();
     await service._enqueue(() => _invoke<void>('clear'));
@@ -134,11 +149,13 @@ class AutoFillService with WidgetsBindingObserver {
   }
 
   void _refresh() {
+    if (_loggingOut) return;
     final generation = _generation;
     unawaited(_enqueue(() => _sync(generation)));
   }
 
   void _schedule() {
+    if (_loggingOut) return;
     _generation++;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 150), _refresh);
@@ -164,7 +181,10 @@ class AutoFillService with WidgetsBindingObserver {
   }
 
   bool _stillCurrent(int generation, String scope) =>
-      !_locked && generation == _generation && scope == _vaultScope();
+      !_locked &&
+      !_loggingOut &&
+      generation == _generation &&
+      scope == _vaultScope();
 
   Future<void> _sync(int generation) async {
     final scope = _vaultScope();
@@ -184,7 +204,12 @@ class AutoFillService with WidgetsBindingObserver {
       for (final code in codes)
         if (!code.hasError)
           rust.AutoFillCode(
-            id: code.generatedID!.toString(),
+            id: jsonEncode([
+              scope,
+              code.generatedID,
+              code.issuer,
+              code.account,
+            ]),
             record: code.toOTPAuthUrlFormat(),
           ),
     ];

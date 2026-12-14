@@ -47,30 +47,31 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
   @override
   Widget build(BuildContext context) {
     final colors = context.componentColors;
-    final enabled = _enabled == true;
     return AuthSettingsPageScaffold(
       title: pendingTranslation("AutoFill"),
       children: [
-        MenuGroupComponent(
-          items: [
-            Padding(
-              padding: const EdgeInsets.all(Spacing.lg),
-              child: Text(
-                enabled
-                    ? pendingTranslation(
-                        "Ente Auth is enabled for AutoFill. Your codes sync automatically when unlocked.",
-                      )
-                    : pendingTranslation(
-                        "Fill verification codes in Safari and apps without opening Ente Auth.\n\n"
-                        "Turn on AutoFill Passwords and Passkeys, then enable Ente Auth under AutoFill From. "
-                        "You can keep your password manager enabled alongside Ente Auth.",
-                      ),
-                style: TextStyles.body.copyWith(color: colors.textBase),
+        if (_enabled case final enabled?) ...[
+          MenuGroupComponent(
+            items: [
+              Padding(
+                padding: const EdgeInsets.all(Spacing.lg),
+                child: Text(
+                  enabled
+                      ? pendingTranslation(
+                          "Ente Auth is enabled for AutoFill. Your codes sync automatically when unlocked.",
+                        )
+                      : pendingTranslation(
+                          "Fill verification codes in Safari and apps without opening Ente Auth.\n\n"
+                          "Turn on AutoFill Passwords and Passkeys, then enable Ente Auth under AutoFill From. "
+                          "You can keep your password manager enabled alongside Ente Auth.",
+                        ),
+                  style: TextStyles.body.copyWith(color: colors.textBase),
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: Spacing.lg),
+            ],
+          ),
+          const SizedBox(height: Spacing.lg),
+        ],
         ButtonComponent(
           label: pendingTranslation("Open AutoFill settings"),
           shouldShowSuccessState: false,
@@ -93,7 +94,7 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
               child: Text(
                 pendingTranslation(
                   "For one-tap suggestions above the keyboard, set an entry's Issuer to the site's domain "
-                  "(for example, github.com). Entries with plain names still appear under Suggested in the AutoFill picker.\n\n"
+                  "(for example, github.com). Entries with plain names are available in the AutoFill picker.\n\n"
                   "AutoFill follows your Ente App Lock setting, requires a device passcode, and supports TOTP and Steam codes.",
                 ),
                 style: TextStyles.body.copyWith(color: colors.textLight),

@@ -3,10 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
+import 'package:ente_auth/events/codes_updated_event.dart';
 import 'package:ente_auth/models/code.dart';
 import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_events/event_bus.dart';
+import 'package:ente_events/models/signed_in_event.dart';
+import 'package:ente_events/models/signed_out_event.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -127,7 +131,11 @@ void main() {
           .map((e) => Map<Object?, Object?>.from(e as Map))
           .toList();
       expect(identities, [
-        {'id': '7', 'domain': 'github.com', 'label': 'alice@example.com'},
+        {
+          'id': jsonEncode(['offline', 7, 'github.com', 'alice@example.com']),
+          'domain': 'github.com',
+          'label': 'alice@example.com',
+        },
       ]);
     },
   );
@@ -185,6 +193,34 @@ void main() {
       expect(await AutoFillService.isEnabled(), isTrue);
       expect(await AutoFillService.openSettings(), isTrue);
       expect(calls.last.method, 'openSettings');
+    },
+  );
+
+  test(
+    'ignores debounced refreshes during logout until SignedOutEvent and refreshes on SignedInEvent',
+    () async {
+      AutoFillService.loadCodesOverride = () async => [
+        totpCode(id: 7, issuer: 'github.com', account: 'alice@example.com'),
+      ];
+
+      AutoFillService.initialize();
+      AutoFillService.appLockChanged(false);
+      await (nextPublish = Completer<void>()).future;
+      calls.clear();
+
+      await AutoFillService.clearBeforeLogout();
+      Bus.instance.fire(CodesUpdatedEvent());
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      expect(calls.where((c) => c.method == 'publish'), isEmpty);
+
+      Bus.instance.fire(SignedOutEvent());
+      await (nextPublish = Completer<void>()).future;
+      expect(calls.where((c) => c.method == 'publish'), hasLength(1));
+
+      calls.clear();
+      Bus.instance.fire(SignedInEvent());
+      await (nextPublish = Completer<void>()).future;
+      expect(calls.where((c) => c.method == 'publish'), hasLength(1));
     },
   );
 }

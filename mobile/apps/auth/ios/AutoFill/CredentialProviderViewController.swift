@@ -15,7 +15,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
       self,
       selector: #selector(handleBackground),
       name: .NSExtensionHostDidEnterBackground,
-      object: nil)
+      object: extensionContext)
   }
 
   @objc private func handleBackground() {
@@ -134,6 +134,8 @@ private final class AutoFillModel {
   let fill: @MainActor (String) -> Void
   let cancel: @MainActor () -> Void
   private var cooldownTask: Task<Void, Never>?
+  private var activeContext: LAContext?
+  private var cancelled = false
 
   init(
     recordID: String?,
@@ -146,12 +148,16 @@ private final class AutoFillModel {
   }
 
   func clear() {
+    cancelled = true
+    activeContext?.invalidate()
+    activeContext = nil
     cooldownTask?.cancel()
     cooldownTask = nil
     phase = .waiting
   }
 
   func start() async {
+    guard !cancelled else { return }
     cooldownTask?.cancel()
     phase = .waiting
     let configJson: String?
@@ -186,7 +192,7 @@ private final class AutoFillModel {
   }
 
   func submitSecret(_ secret: String) async {
-    guard case .secretLock(var lockState) = phase, !lockState.verifying else { return }
+    guard !cancelled, case .secretLock(var lockState) = phase, !lockState.verifying else { return }
     do {
       guard let currentConfig = try LockVault.read(key: LockVault.configKey) else {
         phase = .failed(Self.unavailableMessage(), retry: false)
@@ -224,6 +230,7 @@ private final class AutoFillModel {
       let verified = try await Task.detached(priority: .userInitiated) {
         try verifyLockSecret(configJson: configJson, secret: secret)
       }.value
+      guard !cancelled else { return }
 
       if verified.matched {
         guard let latestConfig = try LockVault.read(key: LockVault.configKey) else {
@@ -260,6 +267,7 @@ private final class AutoFillModel {
         scheduleCooldownTick()
       }
     } catch {
+      guard !cancelled else { return }
       phase = .failed("Couldn't verify your app lock. Open Ente Auth and try again.", retry: true)
     }
   }
@@ -270,6 +278,7 @@ private final class AutoFillModel {
     configJson: String,
     codes: AutoFillCodes
   ) async {
+    guard !cancelled else { return }
     do {
       let stateJson = try LockVault.read(key: LockVault.stateKey)
       let attemptInfo = try checkLockAttempts(
@@ -302,22 +311,28 @@ private final class AutoFillModel {
   }
 
   private func unlockWithDevice() async {
+    guard !cancelled else { return }
     let context = LAContext()
     guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
       phase = .failed("Set a passcode on this device to unlock Ente Auth.", retry: false)
       return
     }
+    activeContext = context
+    defer { activeContext = nil }
     do {
       try await context.evaluatePolicy(
         .deviceOwnerAuthentication, localizedReason: "Unlock to fill a code")
     } catch let error as LAError
       where [.userCancel, .appCancel, .systemCancel].contains(error.code)
     {
+      guard !cancelled else { return }
       return cancel()
     } catch {
+      guard !cancelled else { return }
       phase = .failed("Couldn't unlock.", retry: true)
       return
     }
+    guard !cancelled else { return }
     let currentConfig: String?
     let currentKind: LockKind
     do {
@@ -378,7 +393,7 @@ private final class AutoFillModel {
   }
 
   func select(entryID: String) async {
-    guard case .ready(_, let authorizedConfig) = phase else { return }
+    guard !cancelled, case .ready(_, let authorizedConfig) = phase else { return }
     let currentConfig: String?
     do {
       currentConfig = try LockVault.read(key: LockVault.configKey)
@@ -419,7 +434,7 @@ private final class AutoFillModel {
     cooldownTask?.cancel()
     cooldownTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(1))
-      guard !Task.isCancelled, let self else { return }
+      guard !Task.isCancelled, let self, !self.cancelled else { return }
       guard case .secretLock(let lockState) = self.phase else { return }
       await self.prepareSecretLock(
         kind: lockState.kind,
