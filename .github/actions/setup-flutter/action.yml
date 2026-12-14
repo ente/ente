@@ -80,7 +80,13 @@ runs:
                           printf '%s  %s\n' "$archive_sha256" "$archive_path" | sha256sum -c -
                       fi
                       case "$archive_name" in
-                      *.zip) unzip -q -o "$archive_path" -d "$install_root" ;;
+                      *.zip)
+                          if [ "$RUNNER_OS" = Windows ]; then
+                              "$(cygpath -S)/tar.exe" -xf "$(cygpath -w "$archive_path")" -C "$(cygpath -w "$install_root")"
+                          else
+                              unzip -q -o "$archive_path" -d "$install_root"
+                          fi
+                          ;;
                       *) tar xf "$archive_path" -C "$install_root" ;;
                       esac
                       rm -f "$archive_path"
