@@ -139,11 +139,15 @@ class _ReorderableCodeRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: CodeWidget(
-            key: ValueKey(code.generatedID),
-            code,
-            isCompactMode: isCompactMode,
-            isReordering: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: CodeWidget(
+              key: ValueKey(code.generatedID),
+              code,
+              isCompactMode: isCompactMode,
+              isReordering: true,
+              backgroundColor: colors.fillLight,
+            ),
           ),
         ),
         Padding(

@@ -1,5 +1,4 @@
-import 'package:ente_auth/theme/colors.dart';
-import 'package:ente_auth/theme/ente_theme.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:flutter/material.dart';
 
 enum IconButtonType { primary, secondary, rounded }
@@ -45,25 +44,25 @@ class _IconButtonWidgetState extends State<IconButtonWidget> {
   @override
   Widget build(BuildContext context) {
     final bool hasPressedState = widget.onTap != null;
-    final colorTheme = getEnteColorScheme(context);
+    final colors = context.componentColors;
     iconStateColor ??
         (iconStateColor =
             widget.defaultColor ??
             (widget.iconButtonType == IconButtonType.rounded
-                ? colorTheme.fillFaint
+                ? colors.fillDark
                 : null));
     return widget.disableGestureDetector
-        ? _iconButton(colorTheme)
+        ? _iconButton(colors)
         : GestureDetector(
             onTapDown: hasPressedState ? _onTapDown : null,
             onTapUp: hasPressedState ? _onTapUp : null,
             onTapCancel: hasPressedState ? _onTapCancel : null,
             onTap: widget.onTap,
-            child: _iconButton(colorTheme),
+            child: _iconButton(colors),
           );
   }
 
-  Widget _iconButton(EnteColorScheme colorTheme) {
+  Widget _iconButton(ColorTokens colors) {
     return Padding(
       padding: const EdgeInsets.all(4.0),
       child: AnimatedContainer(
@@ -80,8 +79,8 @@ class _IconButtonWidgetState extends State<IconButtonWidget> {
           color:
               widget.iconColor ??
               (widget.iconButtonType == IconButtonType.secondary
-                  ? colorTheme.strokeMuted
-                  : colorTheme.strokeBase),
+                  ? colors.textLight
+                  : colors.textBase),
           size: widget.size,
         ),
       ),
@@ -89,21 +88,23 @@ class _IconButtonWidgetState extends State<IconButtonWidget> {
   }
 
   void _onTapDown(TapDownDetails details) {
-    final colorTheme = getEnteColorScheme(context);
+    final colors = context.componentColors;
     setState(() {
       iconStateColor =
           widget.pressedColor ??
           (widget.iconButtonType == IconButtonType.rounded
-              ? colorTheme.fillMuted
-              : colorTheme.fillFaint);
+              ? colors.fillDarker
+              : colors.fillDark);
     });
   }
 
   void _onTapUp(TapUpDetails details) {
     Future.delayed(const Duration(milliseconds: 100), () {
-      setState(() {
-        iconStateColor = null;
-      });
+      if (mounted) {
+        setState(() {
+          iconStateColor = null;
+        });
+      }
     });
   }
 

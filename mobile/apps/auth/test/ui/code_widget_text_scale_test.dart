@@ -5,6 +5,7 @@ import 'package:ente_auth/ente_theme_data.dart';
 import 'package:ente_auth/models/code.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/ui/code_widget.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -24,6 +25,7 @@ final _codeText = find.byWidgetPredicate(
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    ComponentTheme.configure(app: ComponentApp.auth);
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final root = await Directory.systemTemp.createTemp('auth_text_scale_');
@@ -61,6 +63,34 @@ void main() {
         );
         final card = tester.getRect(find.byType(CodeWidget));
         expect(nextCode.width, lessThanOrEqualTo(card.width / 2));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'fits 8-digit current and next codes at 200px width and 2x text${isCompactMode ? ' in compact mode' : ''}',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 2;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          _app(_code(), isCompactMode: isCompactMode, width: 200),
+        );
+
+        final codes = _codeText.evaluate().toList();
+        expect(codes, hasLength(2));
+        for (final code in codes) {
+          final paragraph = code.renderObject! as RenderParagraph;
+          expect(paragraph.didExceedMaxLines, isFalse);
+        }
+
+        final nextCode = tester.getRect(
+          find.byElementPredicate((element) => element == codes.last),
+        );
+        final card = tester.getRect(find.byType(CodeWidget));
+        expect(nextCode.width, lessThanOrEqualTo(card.width / 2));
+        expect(tester.takeException(), isNull);
       },
     );
   }
@@ -76,15 +106,14 @@ void main() {
       _app(_hotpCode(), isCompactMode: false, locale: const Locale('de')),
     );
 
-    expect(find.text('Nächster Code'), findsOneWidget);
-    final action = find.byWidgetPredicate(
-      (widget) =>
-          widget is InkWell &&
-          widget.child is Icon &&
-          (widget.child! as Icon).icon == Icons.forward_outlined,
-    );
+    final action = find.byKey(const ValueKey('code_card_hotp_next_button'));
     expect(action, findsOneWidget);
-    expect(tester.getRect(action).size, const Size.square(32));
+    final tooltip = tester.widget<Tooltip>(
+      find.ancestor(of: action, matching: find.byType(Tooltip)),
+    );
+    expect(tooltip.message, 'Nächster Code');
+    expect(tester.getRect(action).size, const Size.square(36));
+    expect(tester.takeException(), isNull);
   });
 }
 
@@ -110,7 +139,19 @@ Code _hotpCode() {
   );
 }
 
-Widget _app(Code code, {required bool isCompactMode, Locale? locale}) {
+Widget _app(
+  Code code, {
+  required bool isCompactMode,
+  Locale? locale,
+  double? width,
+}) {
+  Widget child = CodeWidget(code, isCompactMode: isCompactMode);
+  if (width != null) {
+    child = Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: width, child: child),
+    );
+  }
   return MaterialApp(
     theme: lightThemeData,
     locale: locale,
@@ -122,6 +163,6 @@ Widget _app(Code code, {required bool isCompactMode, Locale? locale}) {
       ).copyWith(textScaler: const TextScaler.linear(2)),
       child: child!,
     ),
-    home: Scaffold(body: CodeWidget(code, isCompactMode: isCompactMode)),
+    home: Scaffold(body: child),
   );
 }

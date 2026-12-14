@@ -1,9 +1,8 @@
-import 'package:ente_auth/ente_theme_data.dart';
 import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
-import 'package:ente_auth/theme/ente_theme.dart';
 import 'package:ente_auth/ui/components/remote_icon_image.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,7 +16,6 @@ class IconUtils {
 
   static final Logger _logger = Logger('IconUtils');
 
-  final Map<int, double> _colorLuminance = {};
   icons_api.IconCatalog? _catalog;
 
   icons_api.IconCatalog? get catalog => _catalog;
@@ -72,14 +70,14 @@ class IconUtils {
             width: width,
             fallback: fallback != null
                 ? buildBundledIcon(context, fallback, width: width)
-                : _fallbackAvatar(provider, width, context),
+                : _fallbackAvatar(provider, width),
           );
         case icons_api.ResolvedIcon_Fallback():
-          return _fallbackAvatar(provider, width, context);
+          return _fallbackAvatar(provider, width);
       }
     } catch (e, s) {
       _logger.warning("Failed to get icon for provider '$provider'", e, s);
-      return _fallbackAvatar(provider, width, context);
+      return _fallbackAvatar(provider, width);
     }
   }
 
@@ -96,76 +94,72 @@ class IconUtils {
     double width = 24,
   }) {
     final path = assetPath(icon);
-    final iconColor = _getAdaptiveColor(icon.rgb, context);
-    try {
-      return SvgPicture.asset(
+    final rgb = icon.rgb;
+    final background = rgb == null ? Colors.white : Color(0xff000000 | rgb);
+    final foreground = background.computeLuminance() > 0.30
+        ? Colors.black
+        : Colors.white;
+    return SizedBox.square(
+      dimension: width,
+      child: SvgPicture.asset(
         path,
-        width: width,
+        width: width * 0.54,
+        height: width * 0.54,
         semanticsLabel: icon.title,
-        colorFilter: iconColor != null
-            ? ColorFilter.mode(iconColor, BlendMode.srcIn)
-            : null,
+        colorFilter: rgb == null
+            ? null
+            : ColorFilter.mode(foreground, BlendMode.srcIn),
+        imageBuilder: (context, child) => DecoratedBox(
+          decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+          child: Center(child: child),
+        ),
         errorBuilder: (context, error, stackTrace) {
           _logger.warning("Failed to load icon $path", error, stackTrace);
-          return _fallbackAvatar(icon.title, width, context);
+          return _fallbackAvatar(icon.title, width);
         },
-      );
-    } catch (e, s) {
-      _logger.warning(
-        "Failed to create SVG icon for '${icon.title}' at path '$path'",
-        e,
-        s,
-      );
-      return _fallbackAvatar(icon.title, width, context);
-    }
-  }
-
-  Widget _fallbackAvatar(String provider, double width, BuildContext context) {
-    final providerTitle = provider.replaceAll(' ', '').toLowerCase();
-    if (providerTitle.isEmpty) return const SizedBox.shrink();
-    final bool showLargeIcon = width > 24;
-    return CircleAvatar(
-      radius: width / 2,
-      backgroundColor:
-          getEnteColorScheme(context).avatarColors[providerTitle.hashCode %
-              getEnteColorScheme(context).avatarColors.length],
-      child: Text(
-        providerTitle.toUpperCase()[0],
-        style: showLargeIcon
-            ? getEnteTextTheme(
-                context,
-              ).h3Bold.copyWith(color: Colors.white, fontSize: width * 0.6)
-            : getEnteTextTheme(
-                context,
-              ).body.copyWith(color: Colors.white, fontSize: width * 0.6),
       ),
     );
   }
 
-  Color? _getAdaptiveColor(int? rgb, BuildContext context) {
-    if (rgb == null) return null;
-    final theme = Theme.of(context).brightness;
-    final color = Color(0xFF000000 | rgb);
-    // Use the theme icon color when a neutral grey lacks contrast.
-    if (_isCloseToNeutralGrey(color) &&
-        ((theme == Brightness.light && _getColorLuminance(rgb, color) > 0.70) ||
-            (theme == Brightness.dark &&
-                _getColorLuminance(rgb, color) < 0.05))) {
-      return Theme.of(context).colorScheme.iconColor;
-    }
-    return color;
-  }
-
-  double _getColorLuminance(int rgb, Color color) {
-    return _colorLuminance.putIfAbsent(rgb, color.computeLuminance);
-  }
-
-  bool _isCloseToNeutralGrey(Color color, {double tolerance = 3}) {
-    final red = (color.r * 255.0).round() & 0xff;
-    final green = (color.g * 255.0).round() & 0xff;
-    final blue = (color.b * 255.0).round() & 0xff;
-    return (red - green).abs() <= tolerance &&
-        (green - blue).abs() <= tolerance &&
-        (blue - red).abs() <= tolerance;
+  Widget _fallbackAvatar(String provider, double width) {
+    final title = provider.replaceAll(' ', '').toLowerCase();
+    if (title.isEmpty) return const SizedBox.shrink();
+    final color =
+        _issuerColors[avatarSeedForIdentity(title) % _issuerColors.length];
+    return CircleAvatar(
+      radius: width / 2,
+      backgroundColor: color,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          title.characters.first.toUpperCase(),
+          style: TextStyles.bodyBold.copyWith(
+            fontSize: width * 0.42,
+            color: color.computeLuminance() > 0.179
+                ? Colors.black
+                : Colors.white,
+          ),
+        ),
+      ),
+    );
   }
 }
+
+const _issuerColors = [
+  cautionDefaultLight,
+  greenDefaultLight,
+  accentOrangeDefaultLight,
+  accentPinkDefaultLight,
+  purpleDefaultLight,
+  blueDefaultLight,
+  avatarCyan,
+  Color(0xFFD4A017),
+  Color(0xFF7CB518),
+  Color(0xFF00A870),
+  Color(0xFF0D9488),
+  Color(0xFF4F46E5),
+  Color(0xFF7C3AED),
+  Color(0xFFD946EF),
+  Color(0xFFF43F5E),
+  Color(0xFFBE123C),
+];

@@ -40,41 +40,43 @@ class CoachMarkWidget extends StatelessWidget {
                       color: colors.backgroundBase,
                       borderRadius: BorderRadius.circular(Radii.sheet),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: colors.primaryLight,
-                            shape: BoxShape.circle,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: colors.primaryLight,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.touch_app_outlined,
+                              size: IconSizes.medium,
+                              color: colors.primary,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.touch_app_outlined,
-                            size: IconSizes.medium,
-                            color: colors.primary,
+                          const SizedBox(height: Spacing.lg),
+                          Text(
+                            PlatformDetector.isDesktop()
+                                ? l10n.hintForDesktop
+                                : l10n.hintForMobile,
+                            textAlign: TextAlign.center,
+                            style: TextStyles.bodyBold.copyWith(
+                              color: colors.textBase,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: Spacing.lg),
-                        Text(
-                          PlatformDetector.isDesktop()
-                              ? l10n.hintForDesktop
-                              : l10n.hintForMobile,
-                          textAlign: TextAlign.center,
-                          style: TextStyles.bodyBold.copyWith(
-                            color: colors.textBase,
+                          const SizedBox(height: Spacing.xl),
+                          Semantics(
+                            identifier: 'auth_code_coach_mark_dismiss',
+                            child: ButtonComponent(
+                              label: l10n.ok,
+                              onTap: _dismiss,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: Spacing.xl),
-                        Semantics(
-                          identifier: 'auth_code_coach_mark_dismiss',
-                          child: ButtonComponent(
-                            label: l10n.ok,
-                            onTap: _dismiss,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

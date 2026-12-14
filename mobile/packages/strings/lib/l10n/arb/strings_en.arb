@@ -86,6 +86,7 @@
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
   },
+  "accountsWithoutTags": "Accounts without tags",
   "actionNotSupportedForSharedFiles": "{count, plural, one{Action is not supported for {count} shared file} other{Action is not supported for {count} shared files}}",
   "@actionNotSupportedForSharedFiles": {
     "description": "Message when action is not supported for shared files",
@@ -676,6 +677,7 @@
   "clearBackupPassword": "Clear backup password",
   "clearCaches": "Clear caches",
   "clearingTrash": "Clearing trash...",
+  "clearSearch": "Clear search",
   "clearSelection": "Clear selection",
   "clickToInstallOurBestVersionYet": "Click to install our best version yet",
   "close": "Close",
@@ -1351,6 +1353,7 @@
   "editsToLocationWillOnlyBeSeenWithinEnte": "Edits to location will only be seen within Ente",
   "editStorageLimit": "Edit storage limit",
   "editTag": "Edit tag",
+  "editTags": "Edit tags",
   "editTime": "Edit time",
   "eligible": "eligible",
   "email": "Email",
@@ -2868,7 +2871,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "next",
+  "nextTotpTitle": "Next",
   "nHours": "{count} hours",
   "@nHours": {
     "placeholders": {
@@ -2983,6 +2986,7 @@
   "nothingToSeeHere": "Nothing to see here",
   "nothingToCleanUp": "Nothing to clean up",
   "nothingToTidyUpHere": "Nothing to tidy up here",
+  "noUntaggedCodes": "All your codes have tags.",
   "notifications": "Notifications",
   "notificationNewActivity": "New activity",
   "notifyMe": "Notify me",
@@ -3979,6 +3983,7 @@
   "searchAllPeople": "Search all people",
   "searchAndDiscovery": "Search and discovery",
   "searchAndDiscoveryDesc": "Faces, locations, descriptions, and more",
+  "searchAuthCodes": "Search codes",
   "searchByAlbumNameHint": "Album name",
   "searchDiscoverEmptySection": "Images will be shown here once processing and syncing is complete",
   "searchEmptyDescription": "Try searching for something else.",
@@ -4955,6 +4960,7 @@
   "unsavedNoteChangesDescription": "You have unsaved changes in this note. If you go back now, they will be lost.",
   "unsavedNoteChangesTitle": "Discard changes?",
   "unselectAll": "Unselect all",
+  "untagged": "Untagged",
   "untitled": "Untitled",
   "updateAvailable": "Update available",
   "updateBackupPassword": "Update backup password",

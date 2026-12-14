@@ -1,5 +1,4 @@
-import 'package:ente_auth/theme/colors.dart';
-import 'package:ente_auth/theme/ente_theme.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:flutter/material.dart';
 
 enum RoundedButtonType { primary, secondary, primaryInverse, secondaryInverse }
@@ -20,20 +19,14 @@ class RoundedButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = getEnteTextTheme(context);
-    final colorScheme = getEnteColorScheme(context);
-    final isDarkTheme = !colorScheme.isLightTheme;
-
+    final colors = context.componentColors;
     final (backgroundColor, textColor) = switch (type) {
-      RoundedButtonType.primary => (accentColor, Colors.white),
-      RoundedButtonType.secondary => (
-        isDarkTheme ? const Color(0x29A75CFF) : const Color(0x0AA75CFF),
-        colorScheme.textBase,
-      ),
-      RoundedButtonType.primaryInverse => (Colors.white, accentColor),
+      RoundedButtonType.primary => (colors.primary, colors.specialWhite),
+      RoundedButtonType.secondary => (colors.primaryLight, colors.textBase),
+      RoundedButtonType.primaryInverse => (colors.specialWhite, colors.primary),
       RoundedButtonType.secondaryInverse => (
-        Colors.white.withValues(alpha: 0.2),
-        Colors.white,
+        colors.specialWhiteOverlay,
+        colors.specialWhite,
       ),
     };
 
@@ -52,7 +45,7 @@ class RoundedButton extends StatelessWidget {
         child: Center(
           child: Text(
             label,
-            style: textTheme.small.copyWith(
+            style: TextStyles.body.copyWith(
               color: textColor,
               fontWeight: FontWeight.w600,
             ),

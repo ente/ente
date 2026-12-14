@@ -193,6 +193,7 @@ class _AddTagSheetState extends State<AddTagSheet> {
                               tag,
                             );
                             return TagChip(
+                              backgroundColor: colors.fillLight,
                               label: tag,
                               selected: isSelected,
                               onTap: () {
@@ -207,6 +208,7 @@ class _AddTagSheetState extends State<AddTagSheet> {
                             );
                           }),
                           TagChip(
+                            backgroundColor: colors.fillLight,
                             label: context.strings.addNew,
                             leading: const Icon(Icons.add),
                             onTap: _showCreateTagDialog,
