@@ -21,6 +21,15 @@ pub(crate) fn decode_image(
     options: BoundedDecodeOptions,
     subject: &str,
 ) -> MlResult<BoundedDecodedImage> {
+    decode_image_reusing(source, options, subject, Vec::new())
+}
+
+pub(crate) fn decode_image_reusing(
+    source: &ImageSource,
+    options: BoundedDecodeOptions,
+    subject: &str,
+    reusable: Vec<u8>,
+) -> MlResult<BoundedDecodedImage> {
     let input = match source {
         ImageSource::Path(path) => ImageInput::Path(path),
         ImageSource::Bytes(bytes) => ImageInput::Bytes(bytes),
@@ -29,7 +38,6 @@ pub(crate) fn decode_image(
     if let Some(decoded) = ente_image::apple_decoder::decode(&input, options) {
         return Ok(decoded);
     }
-    let reusable = mem::take(&mut *reusable_rgb());
     match decode_bounded_reusing(input, options, reusable) {
         Err(ImageError::Decode(reason)) => {
             log::info!("Rust ML bounded decode refused: {subject} reason={reason}");
@@ -46,17 +54,40 @@ pub(crate) fn decode_image(
     }
 }
 
+pub(crate) fn take_reusable_rgb() -> Vec<u8> {
+    mem::take(&mut *reusable_rgb())
+}
+
 pub(crate) fn keep_for_reuse(rgb: Vec<u8>) {
-    if cfg!(all(feature = "apple-decoder", target_vendor = "apple")) {
-        return;
+    if is_reusable(rgb.capacity()) {
+        *reusable_rgb() = rgb;
     }
-    *reusable_rgb() = rgb;
 }
 
 pub(crate) fn release_reusable_rgb() {
-    drop(mem::take(&mut *reusable_rgb()));
+    drop(take_reusable_rgb());
+}
+
+fn is_reusable(capacity: usize) -> bool {
+    let max_side = BoundedDecodeOptions::default().max_side as usize;
+    !cfg!(all(feature = "apple-decoder", target_vendor = "apple"))
+        && (1..=max_side * max_side * 3).contains(&capacity)
 }
 
 fn reusable_rgb() -> MutexGuard<'static, Vec<u8>> {
     REUSABLE_RGB.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_buffers_a_bounded_decode_can_fill_are_kept() {
+        let max_side = BoundedDecodeOptions::default().max_side as usize;
+        let rust_decoder = !cfg!(all(feature = "apple-decoder", target_vendor = "apple"));
+        assert_eq!(is_reusable(max_side * max_side * 3), rust_decoder);
+        assert!(!is_reusable(max_side * max_side * 3 + 1));
+        assert!(!is_reusable(0));
+    }
 }

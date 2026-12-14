@@ -104,12 +104,19 @@ fn decode_bands(
         mem::take(reusable),
         target.width as usize * target.height as usize * 3,
     );
-    match &layout.boundaries {
+    let decoded = match &layout.boundaries {
         Boundaries::Markers(restarts) => {
             decode_marked_bands(layout, restarts, bands, output, workers, colors, rgb)
         }
         Boundaries::Prescanned(coding) => {
             decode_prescanned_bands(layout, coding, bands, output, workers, colors, rgb)
+        }
+    };
+    match decoded {
+        Ok(rgb) => Some(rgb),
+        Err(rgb) => {
+            *reusable = rgb;
+            None
         }
     }
 }
@@ -122,7 +129,7 @@ fn decode_marked_bands(
     workers: usize,
     colors: Colors<'_>,
     mut rgb: Vec<u8>,
-) -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, Vec<u8>> {
     let target = output.dimensions;
     let decoded = {
         let mut oriented = OrientedOutput::new(&mut rgb, target, output.placement);
@@ -151,7 +158,7 @@ fn decode_marked_bands(
         MemoryBudget::suspend(|| (0..workers).into_par_iter().for_each(|_| work()));
         !failed.load(Ordering::Relaxed)
     };
-    decoded.then_some(rgb)
+    if decoded { Ok(rgb) } else { Err(rgb) }
 }
 
 struct Job<'a> {
@@ -174,7 +181,7 @@ fn decode_prescanned_bands(
     workers: usize,
     colors: Colors<'_>,
     mut rgb: Vec<u8>,
-) -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, Vec<u8>> {
     let target = output.dimensions;
     let data = &layout.bytes[layout.data.clone()];
     let decoded = {
@@ -251,7 +258,7 @@ fn decode_prescanned_bands(
         });
         !failed.load(Ordering::Relaxed)
     };
-    decoded.then_some(rgb)
+    if decoded { Ok(rgb) } else { Err(rgb) }
 }
 
 fn stripe_rows(transposes: bool) -> usize {
@@ -1327,6 +1334,8 @@ mod tests {
         let mut layout = layout(&bytes, 256, 192).unwrap();
         layout.height_offset += 2;
         let bands = layout.bands(4, &layout.dimensions());
+        let mut reusable = vec![0; 256 * 192 * 3];
+        let allocation = reusable.as_ptr();
         assert_eq!(
             decode_bands(
                 &layout,
@@ -1334,10 +1343,11 @@ mod tests {
                 upright(&layout.dimensions()),
                 2,
                 RGB,
-                &mut Vec::new()
+                &mut reusable
             ),
             None
         );
+        assert_eq!(reusable.as_ptr(), allocation);
     }
 
     #[test]
