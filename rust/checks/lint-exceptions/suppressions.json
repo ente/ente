@@ -49,6 +49,7 @@
     "rust/crates/ml/examples/ocr.rs": ["dead_code"],
     "rust/crates/ml/src/assets.rs": ["clippy::expect_used"],
     "rust/crates/ml/src/face/align.rs": ["clippy::expect_used"],
+    "rust/crates/ml/src/inference/litert/ffi.rs": ["unsafe_code"],
     "rust/crates/ml/src/inference/onnx/providers.rs": ["clippy::expect_used"],
     "rust/crates/ml/src/inference/onnx/webgpu.rs": ["unsafe_code"],
     "rust/crates/ml/src/ocr/assets.rs": ["clippy::expect_used"],

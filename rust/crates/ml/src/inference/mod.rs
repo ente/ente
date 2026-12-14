@@ -5,6 +5,7 @@ use crate::error::{MlError, MlResult};
 mod backend;
 mod canary;
 mod golden_test;
+mod litert;
 mod onnx;
 mod tensor;
 
@@ -24,24 +25,37 @@ pub(crate) use tensor::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EngineKind {
     Onnx,
+    LiteRt,
     #[cfg(test)]
     Fake,
 }
 
 impl EngineKind {
-    pub(crate) fn for_model_path(_model_path: &str) -> Self {
-        Self::Onnx
+    pub(crate) fn from_model_path(model_path: &str) -> Option<Self> {
+        let extension = Path::new(model_path).extension()?.to_str()?;
+        if extension.eq_ignore_ascii_case("tflite") {
+            Some(Self::LiteRt)
+        } else if extension.eq_ignore_ascii_case("onnx") {
+            Some(Self::Onnx)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn for_model_path(model_path: &str) -> Self {
+        Self::from_model_path(model_path).unwrap_or(Self::Onnx)
     }
 }
 
 #[cfg(test)]
 pub(crate) fn is_supported_model_file(file_name: &str) -> bool {
-    file_name.ends_with(".onnx")
+    EngineKind::from_model_path(file_name).is_some()
 }
 
 #[derive(Debug)]
 pub(crate) enum ActiveSession<'a> {
     Onnx(&'a mut onnx::OrtSession),
+    LiteRt(&'a mut litert::LiteRtSession),
     #[cfg(test)]
     Fake(&'a mut tests::FakeSession),
 }
@@ -49,6 +63,7 @@ pub(crate) enum ActiveSession<'a> {
 #[derive(Debug)]
 pub(crate) enum EngineSession {
     Onnx(onnx::OrtSession),
+    LiteRt(litert::LiteRtSession),
     #[cfg(test)]
     Fake(tests::FakeSession),
 }
@@ -63,6 +78,7 @@ macro_rules! impl_backend_session_enum {
             ) -> SessionRunResult<(Vec<i64>, Vec<f32>)> {
                 match self {
                     Self::Onnx(session) => session.run_f32(input, input_shape),
+                    Self::LiteRt(session) => session.run_f32(input, input_shape),
                     #[cfg(test)]
                     Self::Fake(session) => session.run_f32(input, input_shape),
                 }
@@ -76,6 +92,9 @@ macro_rules! impl_backend_session_enum {
             ) -> SessionRunResult<T> {
                 match self {
                     Self::Onnx(session) => {
+                        session.with_prepared_float_output(input, input_shape, consume)
+                    }
+                    Self::LiteRt(session) => {
                         session.with_prepared_float_output(input, input_shape, consume)
                     }
                     #[cfg(test)]
@@ -92,6 +111,7 @@ macro_rules! impl_backend_session_enum {
             ) -> SessionRunResult<(Vec<i64>, Vec<f32>)> {
                 match self {
                     Self::Onnx(session) => session.run_i32_f32(input, input_shape),
+                    Self::LiteRt(session) => session.run_i32_f32(input, input_shape),
                     #[cfg(test)]
                     Self::Fake(session) => session.run_i32_f32(input, input_shape),
                 }
@@ -103,6 +123,7 @@ macro_rules! impl_backend_session_enum {
             ) -> SessionRunResult<(Vec<i64>, Vec<f32>)> {
                 match self {
                     Self::Onnx(session) => session.run_named_f32(inputs),
+                    Self::LiteRt(session) => session.run_named_f32(inputs),
                     #[cfg(test)]
                     Self::Fake(session) => session.run_named_f32(inputs),
                 }
@@ -115,6 +136,7 @@ macro_rules! impl_backend_session_enum {
             ) -> SessionRunResult<Vec<f32>> {
                 match self {
                     Self::Onnx(session) => session.run_golden(input_shape, input),
+                    Self::LiteRt(session) => session.run_golden(input_shape, input),
                     #[cfg(test)]
                     Self::Fake(session) => session.run_golden(input_shape, input),
                 }
@@ -123,6 +145,7 @@ macro_rules! impl_backend_session_enum {
             fn static_input_shape(&self, file_name: &str) -> Result<Vec<i64>, String> {
                 match self {
                     Self::Onnx(session) => session.static_input_shape(file_name),
+                    Self::LiteRt(session) => session.static_input_shape(file_name),
                     #[cfg(test)]
                     Self::Fake(session) => session.static_input_shape(file_name),
                 }
@@ -140,6 +163,7 @@ pub(crate) struct InferenceSession(SessionInner);
 #[derive(Debug)]
 enum SessionInner {
     Onnx(SessionRunner<onnx::OrtBackend>),
+    LiteRt(SessionRunner<litert::LiteRtBackend>),
     #[cfg(test)]
     Fake(SessionRunner<tests::FakeBackend>),
 }
@@ -164,6 +188,9 @@ impl InferenceSession {
             EngineKind::Onnx => {
                 SessionInner::Onnx(SessionRunner::new(model_path, model_namespace, mode))
             }
+            EngineKind::LiteRt => {
+                SessionInner::LiteRt(SessionRunner::new(model_path, model_namespace, mode))
+            }
             #[cfg(test)]
             EngineKind::Fake => {
                 SessionInner::Fake(SessionRunner::new(model_path, model_namespace, mode))
@@ -177,6 +204,9 @@ impl InferenceSession {
             SessionInner::Onnx(runner) => {
                 SessionInner::Onnx(runner.with_unvalidated_acceleration())
             }
+            SessionInner::LiteRt(runner) => {
+                SessionInner::LiteRt(runner.with_unvalidated_acceleration())
+            }
             #[cfg(test)]
             SessionInner::Fake(runner) => {
                 SessionInner::Fake(runner.with_unvalidated_acceleration())
@@ -187,6 +217,7 @@ impl InferenceSession {
     pub(crate) fn with_gpu_options(self, options: GpuOptions) -> Self {
         Self(match self.0 {
             SessionInner::Onnx(runner) => SessionInner::Onnx(runner.with_gpu_options(options)),
+            SessionInner::LiteRt(runner) => SessionInner::LiteRt(runner.with_gpu_options(options)),
             #[cfg(test)]
             SessionInner::Fake(runner) => SessionInner::Fake(runner.with_gpu_options(options)),
         })
@@ -195,6 +226,7 @@ impl InferenceSession {
     pub(crate) fn model_path(&self) -> &str {
         match &self.0 {
             SessionInner::Onnx(runner) => runner.model_path(),
+            SessionInner::LiteRt(runner) => runner.model_path(),
             #[cfg(test)]
             SessionInner::Fake(runner) => runner.model_path(),
         }
@@ -203,6 +235,7 @@ impl InferenceSession {
     pub(crate) fn unload(&mut self) {
         match &mut self.0 {
             SessionInner::Onnx(runner) => runner.unload(),
+            SessionInner::LiteRt(runner) => runner.unload(),
             #[cfg(test)]
             SessionInner::Fake(runner) => runner.unload(),
         }
@@ -211,6 +244,7 @@ impl InferenceSession {
     pub(crate) fn load(&mut self) -> MlResult<()> {
         match &mut self.0 {
             SessionInner::Onnx(runner) => runner.load(),
+            SessionInner::LiteRt(runner) => runner.load(),
             #[cfg(test)]
             SessionInner::Fake(runner) => runner.load(),
         }
@@ -224,6 +258,9 @@ impl InferenceSession {
             SessionInner::Onnx(runner) => {
                 runner.run(|session| operation(&mut ActiveSession::Onnx(session)))
             }
+            SessionInner::LiteRt(runner) => {
+                runner.run(|session| operation(&mut ActiveSession::LiteRt(session)))
+            }
             #[cfg(test)]
             SessionInner::Fake(runner) => {
                 runner.run(|session| operation(&mut ActiveSession::Fake(session)))
@@ -235,6 +272,7 @@ impl InferenceSession {
     pub(crate) fn engine(&self) -> EngineKind {
         match &self.0 {
             SessionInner::Onnx(_) => EngineKind::Onnx,
+            SessionInner::LiteRt(_) => EngineKind::LiteRt,
             SessionInner::Fake(_) => EngineKind::Fake,
         }
     }
@@ -243,6 +281,7 @@ impl InferenceSession {
     pub(crate) fn is_loaded(&self) -> bool {
         match &self.0 {
             SessionInner::Onnx(runner) => runner.is_loaded(),
+            SessionInner::LiteRt(runner) => runner.is_loaded(),
             SessionInner::Fake(runner) => runner.is_loaded(),
         }
     }
@@ -251,6 +290,7 @@ impl InferenceSession {
     pub(crate) fn has_load_state(&self) -> bool {
         match &self.0 {
             SessionInner::Onnx(runner) => runner.has_load_state(),
+            SessionInner::LiteRt(runner) => runner.has_load_state(),
             SessionInner::Fake(runner) => runner.has_load_state(),
         }
     }
@@ -259,6 +299,7 @@ impl InferenceSession {
     pub(crate) fn initialize_load_state(&mut self) {
         match &mut self.0 {
             SessionInner::Onnx(runner) => runner.initialize_load_state(),
+            SessionInner::LiteRt(runner) => runner.initialize_load_state(),
             SessionInner::Fake(runner) => runner.initialize_load_state(),
         }
     }
@@ -607,6 +648,8 @@ fn build_cpu_session_for_engine(engine: EngineKind, model_path: &str) -> MlResul
         EngineKind::Onnx => {
             build_backend_cpu_session::<onnx::OrtBackend>(model_path).map(EngineSession::Onnx)
         }
+        EngineKind::LiteRt => build_backend_cpu_session::<litert::LiteRtBackend>(model_path)
+            .map(EngineSession::LiteRt),
         #[cfg(test)]
         EngineKind::Fake => {
             build_backend_cpu_session::<tests::FakeBackend>(model_path).map(EngineSession::Fake)
@@ -1798,6 +1841,16 @@ mod tests {
         assert_eq!(onnx.engine(), EngineKind::Onnx);
         assert_eq!(onnx.model_path(), "model.onnx");
         assert!(!onnx.is_loaded());
+
+        let litert = InferenceSession::new("model.tflite", "indexing", ExecutionMode::CpuOnly);
+        assert_eq!(litert.engine(), EngineKind::LiteRt);
+        assert_eq!(litert.model_path(), "model.tflite");
+        assert!(!litert.is_loaded());
+
+        assert!(super::is_supported_model_file("model.onnx"));
+        assert!(super::is_supported_model_file("model.tflite"));
+        assert!(super::is_supported_model_file("MODEL.TFLITE"));
+        assert!(!super::is_supported_model_file("vocab.txt"));
 
         reset_fake_state(FakeBackendState {
             providers: vec![FakeProvider::Cpu],
