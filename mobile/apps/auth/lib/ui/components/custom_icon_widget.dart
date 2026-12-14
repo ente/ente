@@ -1,6 +1,6 @@
-import 'package:ente_auth/theme/ente_theme.dart';
 import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_auth/utils/totp_util.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:figma_squircle/figma_squircle.dart';
 import 'package:flutter/material.dart';
 
@@ -12,6 +12,7 @@ class CustomIconWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.componentColors;
     return SizedBox(
       height: 90,
       width: 90,
@@ -22,12 +23,7 @@ class CustomIconWidget extends StatelessWidget {
             height: 80,
             decoration: ShapeDecoration(
               shape: SmoothRectangleBorder(
-                side: BorderSide(
-                  width: 1.5,
-                  color: getEnteColorScheme(
-                    context,
-                  ).tagChipSelectedColor.withValues(alpha: 0.5),
-                ),
+                side: BorderSide(width: 1.5, color: colors.primaryStroke),
                 borderRadius: SmoothBorderRadius(
                   cornerRadius: 15.5,
                   cornerSmoothing: 1.0,
@@ -45,13 +41,13 @@ class CustomIconWidget extends StatelessWidget {
               ),
             ),
           ),
-          _getEditIcon(context),
+          _getEditIcon(colors),
         ],
       ),
     );
   }
 
-  Widget _getEditIcon(BuildContext context) {
+  Widget _getEditIcon(ColorTokens colors) {
     return Positioned(
       left: 60,
       top: 60,
@@ -60,34 +56,8 @@ class CustomIconWidget extends StatelessWidget {
           height: 28,
           width: 28,
           decoration: ShapeDecoration(
-            color: Colors.white,
-            shadows: const [
-              BoxShadow(
-                offset: Offset(0, 0),
-                blurRadius: 0.84,
-                color: Color.fromRGBO(0, 0, 0, 0.11),
-              ),
-              BoxShadow(
-                offset: Offset(0.84, 0.84),
-                blurRadius: 1.68,
-                color: Color.fromRGBO(0, 0, 0, 0.09),
-              ),
-              BoxShadow(
-                offset: Offset(2.53, 2.53),
-                blurRadius: 2.53,
-                color: Color.fromRGBO(0, 0, 0, 0.05),
-              ),
-              BoxShadow(
-                offset: Offset(5.05, 4.21),
-                blurRadius: 2.53,
-                color: Color.fromRGBO(0, 0, 0, 0.02),
-              ),
-              BoxShadow(
-                offset: Offset(7.58, 6.74),
-                blurRadius: 2.53,
-                color: Color.fromRGBO(0, 0, 0, 0.0),
-              ),
-            ],
+            color: colors.fillLight,
+            shadows: Shadows.soft,
             shape: SmoothRectangleBorder(
               borderRadius: SmoothBorderRadius(
                 cornerRadius: 8,
@@ -95,11 +65,7 @@ class CustomIconWidget extends StatelessWidget {
               ),
             ),
           ),
-          child: Icon(
-            Icons.edit,
-            size: 16,
-            color: Colors.black.withValues(alpha: 0.9),
-          ),
+          child: Icon(Icons.edit, size: 16, color: colors.textBase),
         ),
       ),
     );

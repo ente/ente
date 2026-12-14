@@ -64,14 +64,22 @@ class _RemoteIconImageState extends State<RemoteIconImage> {
     if (bytes == null) {
       return widget.fallback;
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(widget.width * 0.2),
+    return SizedBox.square(
+      dimension: widget.width,
       child: Image.memory(
         bytes,
-        width: widget.width,
-        height: widget.width,
         fit: BoxFit.contain,
         gaplessPlayback: true,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
+            ClipOval(
+              child: ColoredBox(
+                color: Colors.white,
+                child: Padding(
+                  padding: EdgeInsets.all(widget.width * 0.12),
+                  child: child,
+                ),
+              ),
+            ),
         errorBuilder: (_, _, _) => widget.fallback,
       ),
     );

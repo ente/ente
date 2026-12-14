@@ -5,7 +5,6 @@ import 'package:app_links/app_links.dart';
 import 'package:collection/collection.dart';
 import 'package:ente_accounts/services/user_service.dart';
 import 'package:ente_auth/core/configuration.dart';
-import 'package:ente_auth/ente_theme_data.dart';
 import 'package:ente_auth/events/codes_updated_event.dart';
 import 'package:ente_auth/events/icons_changed_event.dart';
 import 'package:ente_auth/events/multi_select_action_requested_event.dart';
@@ -20,7 +19,6 @@ import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/store/code_display_store.dart';
 import 'package:ente_auth/store/code_store.dart';
-import 'package:ente_auth/theme/ente_theme.dart';
 import 'package:ente_auth/ui/account/logout_dialog.dart';
 import 'package:ente_auth/ui/code_error_widget.dart';
 import 'package:ente_auth/ui/code_widget.dart';
@@ -32,10 +30,10 @@ import 'package:ente_auth/ui/components/note_dialog.dart';
 import 'package:ente_auth/ui/custom_icon_page.dart';
 import 'package:ente_auth/ui/home/add_tag_sheet.dart';
 import 'package:ente_auth/ui/home/coach_mark_widget.dart';
+import 'package:ente_auth/ui/home/code_filter.dart';
 import 'package:ente_auth/ui/home/edit_tags_page.dart';
 import 'package:ente_auth/ui/home/home_empty_state.dart';
 import 'package:ente_auth/ui/home/shortcuts.dart';
-import 'package:ente_auth/ui/home/speed_dial_label_widget.dart';
 import 'package:ente_auth/ui/home/widgets/auth_logo_widget.dart';
 import 'package:ente_auth/ui/home/widgets/home_search_field.dart';
 import 'package:ente_auth/ui/reorder_codes_page.dart';
@@ -71,8 +69,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' as widgets;
-import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:logging/logging.dart';
 import 'package:move_to_background/move_to_background.dart';
 import 'package:window_manager/window_manager.dart';
@@ -108,7 +106,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
   final bool _autoFocusSearch = PreferenceService.instance
       .shouldAutoFocusOnSearchBar();
   bool _showSearchBox = false;
-  String _searchText = "";
+  String get _searchText => _textController.text;
   List<Code>? _allCodes;
   List<String> tags = [];
   List<Code> _filteredCodes = [];
@@ -119,14 +117,19 @@ class _HomePageState extends State<HomePage> with RouteAware {
   StreamSubscription<MultiSelectActionRequestedEvent>?
   _multiSelectActionSubscription;
   String? _promptedWatchRequest;
-  String selectedTag = PreferenceService.instance.lastSelectedTag;
-  final _tagChipKeys = <Object, GlobalKey>{};
+  late CodeFilter _filter;
+  List<CodeFilter> get _filters => [
+    CodeFilter.all,
+    ...tags.map(CodeFilter.tag),
+    if (tags.isNotEmpty) CodeFilter.untagged,
+    if (hasTrashedCodes) CodeFilter.trash,
+  ];
+  final _tagChipKeys = <CodeFilter, GlobalKey>{};
   double _swipeDistance = 0;
-  bool _isTrashOpen = false;
+  bool get _isTrashOpen => _filter == CodeFilter.trash;
   bool hasTrashedCodes = false;
   bool hasNonTrashedCodes = false;
   bool isCompactMode = false;
-  int _currentGridColumns = 1;
 
   late CodeSortKey _codeSortKey;
   final Set<LogicalKeyboardKey> _pressedKeys = <LogicalKeyboardKey>{};
@@ -136,6 +139,8 @@ class _HomePageState extends State<HomePage> with RouteAware {
   void initState() {
     super.initState();
     _codeSortKey = PreferenceService.instance.codeSortKey();
+    final savedTag = PreferenceService.instance.lastSelectedTag;
+    _filter = savedTag.isEmpty ? CodeFilter.all : CodeFilter.tag(savedTag);
     _textController.addListener(_applyFilteringAndRefresh);
     _loadCodes();
     LocalBackupService.instance.triggerDailyBackupIfNeeded().ignore();
@@ -342,7 +347,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
             iconWidget: HugeIcon(
               icon: HugeIcons.strokeRoundedRestoreBin,
               size: 21,
-              color: getEnteColorScheme(context).textBase,
+              color: context.componentColors.textBase,
             ),
           ),
           _buildActionButton(
@@ -352,7 +357,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
             iconWidget: HugeIcon(
               icon: HugeIcons.strokeRoundedDelete04,
               size: 21,
-              color: getEnteColorScheme(context).textBase,
+              color: context.componentColors.textBase,
             ),
             isDestructive: true,
           ),
@@ -369,13 +374,6 @@ class _HomePageState extends State<HomePage> with RouteAware {
             ?.where((code) => selectedIds.contains(code.selectionKey))
             .toList() ??
         const <Code>[];
-  }
-
-  int _calculateGridColumnCount(BuildContext context) {
-    final double width = MediaQuery.sizeOf(context).width;
-    final double tileWidth = isCompactMode ? 320 : 400;
-    final int computedCount = width ~/ tileWidth;
-    return computedCount <= 0 ? 1 : computedCount;
   }
 
   Future<void> _onPinSelectedPressed() async {
@@ -659,7 +657,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
               iconWidget: HugeIcon(
                 icon: HugeIcons.strokeRoundedEdit03,
                 size: 21,
-                color: getEnteColorScheme(context).textBase,
+                color: context.componentColors.textBase,
               ),
             ),
             const SizedBox(width: 10),
@@ -670,7 +668,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                 iconWidget: HugeIcon(
                   icon: HugeIcons.strokeRoundedNavigation03,
                   size: 21,
-                  color: getEnteColorScheme(context).textBase,
+                  color: context.componentColors.textBase,
                 ),
               ),
               const SizedBox(width: 10),
@@ -681,7 +679,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
               iconWidget: HugeIcon(
                 icon: HugeIcons.strokeRoundedQrCode,
                 size: 21,
-                color: getEnteColorScheme(context).textBase,
+                color: context.componentColors.textBase,
               ),
             ),
           ],
@@ -722,7 +720,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                           ? HugeIcons.strokeRoundedPinOff
                           : HugeIcons.strokeRoundedPin,
                       size: 21,
-                      color: getEnteColorScheme(context).textBase,
+                      color: context.componentColors.textBase,
                     ),
                   );
                 },
@@ -734,7 +732,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                 iconWidget: HugeIcon(
                   icon: HugeIcons.strokeRoundedTags,
                   size: 21,
-                  color: getEnteColorScheme(context).textBase,
+                  color: context.componentColors.textBase,
                 ),
               ),
               _buildActionButton(
@@ -743,7 +741,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                 iconWidget: HugeIcon(
                   icon: HugeIcons.strokeRoundedDelete02,
                   size: 21,
-                  color: getEnteColorScheme(context).textBase,
+                  color: context.componentColors.textBase,
                 ),
                 isDestructive: true,
               ),
@@ -789,7 +787,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                   iconWidget: HugeIcon(
                     icon: HugeIcons.strokeRoundedPin,
                     size: 21,
-                    color: getEnteColorScheme(context).textBase,
+                    color: context.componentColors.textBase,
                   ),
                 ),
                 _buildActionButton(
@@ -798,7 +796,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                   iconWidget: HugeIcon(
                     icon: HugeIcons.strokeRoundedPinOff,
                     size: 21,
-                    color: getEnteColorScheme(context).textBase,
+                    color: context.componentColors.textBase,
                   ),
                 ),
                 _buildActionButton(
@@ -808,7 +806,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                   iconWidget: HugeIcon(
                     icon: HugeIcons.strokeRoundedTags,
                     size: 21,
-                    color: getEnteColorScheme(context).textBase,
+                    color: context.componentColors.textBase,
                   ),
                 ),
                 _buildActionButton(
@@ -817,7 +815,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                   iconWidget: HugeIcon(
                     icon: HugeIcons.strokeRoundedDelete02,
                     size: 21,
-                    color: getEnteColorScheme(context).textBase,
+                    color: context.componentColors.textBase,
                   ),
                   isDestructive: true,
                 ),
@@ -836,7 +834,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                         ? HugeIcons.strokeRoundedPinOff
                         : HugeIcons.strokeRoundedPin,
                     size: 21,
-                    color: getEnteColorScheme(context).textBase,
+                    color: context.componentColors.textBase,
                   ),
                 ),
                 _buildActionButton(
@@ -846,7 +844,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                   iconWidget: HugeIcon(
                     icon: HugeIcons.strokeRoundedTags,
                     size: 21,
-                    color: getEnteColorScheme(context).textBase,
+                    color: context.componentColors.textBase,
                   ),
                 ),
                 _buildActionButton(
@@ -855,7 +853,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
                   iconWidget: HugeIcon(
                     icon: HugeIcons.strokeRoundedDelete02,
                     size: 21,
-                    color: getEnteColorScheme(context).textBase,
+                    color: context.componentColors.textBase,
                   ),
                   isDestructive: true,
                 ),
@@ -1151,14 +1149,9 @@ class _HomePageState extends State<HomePage> with RouteAware {
       }
 
       // Only use Escape for the HomePage search UI.
-      if (event.logicalKey == LogicalKeyboardKey.escape && _showSearchBox) {
-        searchBoxFocusNode.unfocus();
-        setState(() {
-          _textController.clear();
-          _searchText = "";
-          _showSearchBox = false;
-          _applyFilteringAndRefresh();
-        });
+      if (event.logicalKey == LogicalKeyboardKey.escape &&
+          (_showSearchBox || isHomeSearchFocused || _searchText.isNotEmpty)) {
+        _closeSearch();
         return true;
       }
     }
@@ -1185,20 +1178,18 @@ class _HomePageState extends State<HomePage> with RouteAware {
               break;
             }
           }
-          if (!hasTrashedCodes) {
-            _isTrashOpen = false;
-          }
+
           if (!hasNonTrashedCodes && hasTrashedCodes) {
-            _isTrashOpen = true;
+            _filter = CodeFilter.trash;
           }
 
           CodeDisplayStore.instance.getAllTags(allCodes: _allCodes).then((
             value,
           ) {
-            tags = value;
+            tags = value.where((tag) => tag.isNotEmpty).toList();
             if (mounted) {
-              if (!tags.contains(selectedTag)) {
-                selectedTag = "";
+              if (!_filters.contains(_filter)) {
+                _filter = CodeFilter.all;
               }
               _hasLoaded = true;
               _applyFilteringAndRefresh();
@@ -1211,52 +1202,25 @@ class _HomePageState extends State<HomePage> with RouteAware {
   }
 
   void _applyFilteringAndRefresh() {
-    PreferenceService.instance.lastSelectedTag = selectedTag;
-    if (_searchText.isNotEmpty && _showSearchBox && _allCodes != null) {
-      final String val = _searchText.toLowerCase();
-      // Show issuer matches first so searches for an email provider rank its
-      // codes above accounts whose names happen to match.
-      final List<Code> issuerMatch = [];
-      final List<Code> accountMatch = [];
-      final List<Code> noteMatch = [];
-
-      for (final Code codeState in _allCodes!) {
-        if (codeState.hasError ||
-            selectedTag != "" &&
-                !codeState.display.tags.contains(selectedTag) ||
-            (codeState.isTrashed != _isTrashOpen)) {
-          continue;
-        }
-
-        if (codeState.issuer.toLowerCase().contains(val)) {
-          issuerMatch.add(codeState);
-        } else if (codeState.account.toLowerCase().contains(val)) {
-          accountMatch.add(codeState);
-        } else if (codeState.note.toLowerCase().contains(val)) {
-          noteMatch.add(codeState);
+    PreferenceService.instance.lastSelectedTag = _filter.tagName ?? "";
+    final visible = (_allCodes ?? const <Code>[]).where(_filter.includes);
+    final query = _searchText.toLowerCase();
+    if (query.isEmpty) {
+      _filteredCodes = visible.toList();
+    } else {
+      final issuerMatches = <Code>[];
+      final accountMatches = <Code>[];
+      final noteMatches = <Code>[];
+      for (final code in visible) {
+        if (code.issuer.toLowerCase().contains(query)) {
+          issuerMatches.add(code);
+        } else if (code.account.toLowerCase().contains(query)) {
+          accountMatches.add(code);
+        } else if (code.note.toLowerCase().contains(query)) {
+          noteMatches.add(code);
         }
       }
-      _filteredCodes = issuerMatch;
-      _filteredCodes.addAll(accountMatch);
-      _filteredCodes.addAll(noteMatch);
-    } else if (_isTrashOpen) {
-      _filteredCodes =
-          _allCodes
-              ?.where((element) => !element.hasError && element.isTrashed)
-              .toList() ??
-          [];
-    } else {
-      _filteredCodes =
-          _allCodes
-              ?.where(
-                (element) =>
-                    !element.hasError &&
-                    !element.isTrashed &&
-                    (selectedTag == "" ||
-                        element.display.tags.contains(selectedTag)),
-              )
-              .toList() ??
-          [];
+      _filteredCodes = [...issuerMatches, ...accountMatches, ...noteMatches];
     }
 
     sortAuthCodes(_filteredCodes, _codeSortKey);
@@ -1277,8 +1241,8 @@ class _HomePageState extends State<HomePage> with RouteAware {
     _triggerLogoutEvent?.cancel();
     _iconsChangedEvent?.cancel();
     _multiSelectActionSubscription?.cancel();
-    _textController.dispose();
     _textController.removeListener(_applyFilteringAndRefresh);
+    _textController.dispose();
     ServicesBinding.instance.keyboard.removeHandler(_handleKeyEvent);
     searchBoxFocusNode.dispose();
     _firstItemFocusNode.dispose();
@@ -1287,9 +1251,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
   }
 
   bool get _shouldFocusAddedCode {
-    if ((_showSearchBox && _searchText.isNotEmpty) ||
-        selectedTag.isNotEmpty ||
-        _isTrashOpen) {
+    if (_searchText.isNotEmpty || _filter != CodeFilter.all) {
       return true;
     }
     return (_allCodes?.where((e) => !e.hasError).length ?? 0) > 2;
@@ -1421,7 +1383,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
     }
   }
 
-  GlobalKey _tagChipKey(Object filter) =>
+  GlobalKey _tagChipKey(CodeFilter filter) =>
       _tagChipKeys.putIfAbsent(filter, GlobalKey.new);
 
   void _swipeTag(DragEndDetails details) {
@@ -1432,26 +1394,14 @@ class _HomePageState extends State<HomePage> with RouteAware {
         ? _swipeDistance
         : 0.0;
     if (motion == 0 || _codeDisplayStore.isSelectionModeActive.value) return;
-    final filters = <Object>[
-      #all,
-      ...tags.where((tag) => tag.isNotEmpty),
-      if (hasTrashedCodes) #trash,
-    ];
-    final current = _isTrashOpen
-        ? filters.length - 1
-        : selectedTag.isEmpty
-        ? 0
-        : filters.indexOf(selectedTag);
+    final filters = _filters;
+    final current = filters.indexOf(_filter);
     final forward =
         (motion < 0) != (Directionality.of(context) == TextDirection.rtl);
     final next = current + (forward ? 1 : -1);
     if (next < 0 || next >= filters.length) return;
     final filter = filters[next];
-    setState(() {
-      selectedTag = filter is String ? filter : "";
-      _isTrashOpen = filter == #trash;
-    });
-    _applyFilteringAndRefresh();
+    _selectFilter(filter);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final chip = _tagChipKeys[filter]?.currentContext;
       if (chip != null) {
@@ -1462,6 +1412,12 @@ class _HomePageState extends State<HomePage> with RouteAware {
         );
       }
     });
+  }
+
+  void _selectFilter(CodeFilter filter) {
+    _codeDisplayStore.clearSelection();
+    _filter = filter;
+    _applyFilteringAndRefresh();
   }
 
   Future<void> _openEditTags() async {
@@ -1493,17 +1449,23 @@ class _HomePageState extends State<HomePage> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
-    LockScreenSettings.instance.setLightMode(
-      getEnteColorScheme(context).isLightTheme,
-    );
-    final l10n = context.strings;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    LockScreenSettings.instance.setLightMode(!dark);
     isCompactMode = PreferenceService.instance.isCompactMode();
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= 720;
+    final columns = wide
+        ? ((width - 143 + 12) / (isCompactMode ? 300 : 410)).round()
+        : 1;
+    final colors = context.componentColors;
+    final surface = dark ? colors.backgroundBase : colors.fillLight;
+    final chrome = dark ? colors.fillDark : colors.backgroundBase;
 
     return ValueListenableBuilder<bool>(
       valueListenable: _codeDisplayStore.isSelectionModeActive,
       builder: (context, isSelecting, child) {
         final bool isDesktop = PlatformDetector.isDesktop();
-        final appBar = _buildStandardAppBar(l10n, isDesktop);
+
         return PopScope(
           canPop: false,
           onPopInvokedWithResult: (_, result) async {
@@ -1517,14 +1479,9 @@ class _HomePageState extends State<HomePage> with RouteAware {
               return;
             }
 
-            if (_showSearchBox) {
+            if (_showSearchBox || _searchText.isNotEmpty) {
               FocusScope.of(context).unfocus();
-              setState(() {
-                _showSearchBox = false;
-                _searchText = "";
-                _textController.clear();
-              });
-              _applyFilteringAndRefresh();
+              _closeSearch();
               return;
             } else if (!Platform.isAndroid) {
               Navigator.of(context).pop();
@@ -1534,168 +1491,274 @@ class _HomePageState extends State<HomePage> with RouteAware {
           },
           child: Scaffold(
             key: scaffoldKey,
+            backgroundColor: wide ? chrome : surface,
             drawerEnableOpenDragGesture: !Platform.isAndroid,
-            drawer: Drawer(width: 428, child: _settingsPage),
+            drawer: Drawer(
+              width: width.clamp(0, 428).toDouble(),
+              child: _settingsPage,
+            ),
             onDrawerChanged: (isOpened) => _isSettingsOpen = isOpened,
             body: SafeArea(
               bottom: false,
-              child: Builder(
-                builder: (context) {
-                  return Shortcuts(
-                    shortcuts: <LogicalKeySet, Intent>{
-                      LogicalKeySet(LogicalKeyboardKey.keyC):
-                          const CopyIntent(),
-                      LogicalKeySet(LogicalKeyboardKey.keyN):
-                          const CopyNextIntent(),
-                    },
-                    child: _getBody(),
-                  );
+              child: Shortcuts(
+                shortcuts: <LogicalKeySet, Intent>{
+                  LogicalKeySet(LogicalKeyboardKey.keyC): const CopyIntent(),
+                  LogicalKeySet(LogicalKeyboardKey.keyN):
+                      const CopyNextIntent(),
                 },
+                child: wide
+                    ? Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          end: 20,
+                          bottom: 20,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              width: 75,
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: _menuButton(),
+                              ),
+                            ),
+                            Expanded(
+                              child: Material(
+                                color: surface,
+                                borderRadius: BorderRadius.circular(34),
+                                clipBehavior: Clip.antiAlias,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: _getBody(wide, columns),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _getBody(wide, columns),
               ),
             ),
             bottomNavigationBar: isSelecting
-                ? (isDesktop && _currentGridColumns > 1
+                ? (isDesktop && columns > 1
                       ? _buildDesktopSelectionBottomBar()
                       : _buildSelectionActionBar())
                 : null,
             resizeToAvoidBottomInset: false,
-            appBar: appBar,
-            floatingActionButton: isSelecting
+            appBar: _buildAppBar(wide, isDesktop, wide ? chrome : surface),
+            floatingActionButton:
+                isSelecting ||
+                    !_hasLoaded ||
+                    (_allCodes?.isEmpty ?? true) ||
+                    !PreferenceService.instance.hasShownCoachMark()
                 ? null
-                : (!_hasLoaded ||
-                          (_allCodes?.isEmpty ?? true) ||
-                          !PreferenceService.instance.hasShownCoachMark()
-                      ? null
-                      : _getFab()),
+                : _getFab(wide),
           ),
         );
       },
     );
   }
 
-  PreferredSizeWidget _buildStandardAppBar(
-    StringsLocalizations l10n,
-    bool isDesktop,
-  ) {
-    final colorScheme = getEnteColorScheme(context);
-    final iconColor = colorScheme.textBase;
+  Widget _menuButton() => IconButton(
+    tooltip: context.strings.settings,
+    icon: const HugeIcon(icon: HugeIcons.strokeRoundedMenu01, size: 20),
+    onPressed: () => scaffoldKey.currentState?.openDrawer(),
+  );
+
+  Widget _sortButton({bool inToolbar = false}) => SortCodeMenuWidget(
+    inToolbar: inToolbar,
+    currentKey: _codeSortKey,
+    onEditTags: tags.isEmpty ? null : _openEditTags,
+    onSelected: (order) async {
+      await PreferenceService.instance.setCodeSortKey(order);
+      if (!mounted) return;
+      if (order == CodeSortKey.manual) {
+        await navigateToReorderPage(_allCodes ?? []);
+      }
+      if (!mounted) return;
+      _codeSortKey = order;
+      _applyFilteringAndRefresh();
+    },
+  );
+
+  void _closeSearch() {
+    searchBoxFocusNode.unfocus();
+    _textController.clear();
+    setState(() => _showSearchBox = false);
+  }
+
+  PreferredSizeWidget _buildAppBar(bool wide, bool desktop, Color background) {
+    final colors = context.componentColors;
+    final l10n = context.strings;
+    final searchStyle = TextStyles.body.copyWith(
+      color: colors.textBase,
+      leadingDistribution: TextLeadingDistribution.even,
+    );
     final searchField = AndroidTextInputAutofocus(
       enabled: _autoFocusSearch && _showSearchBox,
       focusNode: searchBoxFocusNode,
       child: TextField(
-        autocorrect: false,
-        autofocus: _autoFocusSearch && _showSearchBox && !Platform.isAndroid,
-        selectAllOnFocus: false,
         controller: _textController,
-        onChanged: (val) {
-          _searchText = val;
-          _applyFilteringAndRefresh();
-        },
+        focusNode: searchBoxFocusNode,
+        autocorrect: false,
+        autofocus:
+            _autoFocusSearch && (_showSearchBox || wide) && !Platform.isAndroid,
+        textAlignVertical: TextAlignVertical.center,
+        style: searchStyle,
         onSubmitted: (_) {
-          if (_filteredCodes.isNotEmpty) {
-            _firstItemFocusNode.requestFocus();
-          }
+          if (_filteredCodes.isNotEmpty) _firstItemFocusNode.requestFocus();
         },
         decoration: InputDecoration(
-          hintText: l10n.searchHint,
+          hintText: l10n.searchAuthCodes,
+          hintStyle: searchStyle.copyWith(color: colors.textLight),
+          isCollapsed: wide,
+          contentPadding: wide
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(vertical: 12),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
           focusedBorder: InputBorder.none,
+          filled: false,
         ),
-        focusNode: searchBoxFocusNode,
       ),
     );
-    final nonDesktopTitle = _showSearchBox
-        ? searchField
-        : const AuthLogoWidget(height: 18);
-
-    return AppBar(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      surfaceTintColor: Colors.transparent,
-      leading: IconButton(
-        icon: HugeIcon(
-          icon: HugeIcons.strokeRoundedMenu01,
-          color: iconColor,
-          size: 22,
-          strokeWidth: 1.75,
-        ),
-        tooltip: l10n.settings,
-        onPressed: () {
-          scaffoldKey.currentState?.openDrawer();
-        },
-      ),
-      title: isDesktop
-          ? Stack(
-              alignment: Alignment.center,
-              children: [
-                if (!_showSearchBox) const AuthLogoWidget(height: 18),
-                PersistentSearchField(
-                  visible: _showSearchBox,
-                  child: searchField,
-                ),
-              ],
-            )
-          : nonDesktopTitle,
-      centerTitle: true,
-      actions: <Widget>[
-        if (isDesktop)
-          IconButton(
-            icon: HugeIcon(
-              icon: HugeIcons.strokeRoundedSquareLock02,
-              color: iconColor,
-              size: 22,
-              strokeWidth: 1.75,
+    final separateSearchRow = desktop && MediaQuery.sizeOf(context).width < 320;
+    final Widget? title;
+    if (separateSearchRow) {
+      title = null;
+    } else if (wide) {
+      title = Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 462),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.fillLight,
+              borderRadius: BorderRadius.circular(Radii.lg),
             ),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: searchBoxFocusNode.requestFocus,
+              child: SizedBox(
+                height: 52,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 22, end: 8),
+                  child: Row(
+                    children: [
+                      HugeIcon(
+                        icon: HugeIcons.strokeRoundedSearch01,
+                        size: 20,
+                        color: colors.textLighter,
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: searchField,
+                        ),
+                      ),
+                      if (_searchText.isNotEmpty)
+                        IconButton(
+                          tooltip: l10n.clearSearch,
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: _textController.clear,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    } else if (desktop) {
+      title = Stack(
+        alignment: Alignment.center,
+        children: [
+          if (!_showSearchBox) const AuthLogoWidget(height: 22),
+          PersistentSearchField(visible: _showSearchBox, child: searchField),
+        ],
+      );
+    } else {
+      title = _showSearchBox ? searchField : const AuthLogoWidget();
+    }
+    return AppBar(
+      backgroundColor: background,
+      surfaceTintColor: Colors.transparent,
+      foregroundColor: colors.textBase,
+      titleSpacing: wide ? 0 : 4,
+      toolbarHeight: wide ? 92 : 56,
+      leadingWidth: wide ? 75 : 52,
+      leading: wide
+          ? Center(
+              child: SvgPicture.asset(
+                'assets/svg/auth-mark.svg',
+                width: 40,
+                height: 36,
+                semanticsLabel: 'Ente Auth',
+              ),
+            )
+          : _menuButton(),
+      title: title,
+      bottom: separateSearchRow
+          ? PreferredSize(
+              preferredSize: Size.fromHeight(_showSearchBox ? 52 : 0),
+              child: SizedBox(
+                height: _showSearchBox ? 52 : 0,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: PersistentSearchField(
+                    visible: _showSearchBox,
+                    child: searchField,
+                  ),
+                ),
+              ),
+            )
+          : null,
+      centerTitle: !wide,
+      actions: [
+        if (desktop)
+          IconButton(
             tooltip: l10n.appLock,
-            padding: const EdgeInsets.all(8.0),
-            onPressed: () async {
-              await navigateToLockScreen();
-            },
+            style: wide
+                ? IconButton.styleFrom(
+                    backgroundColor: colors.fillLight,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(Radii.md),
+                    ),
+                  )
+                : null,
+            icon: const HugeIcon(
+              icon: HugeIcons.strokeRoundedSquareLock02,
+              size: 20,
+            ),
+            onPressed: navigateToLockScreen,
           ),
-        Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: SortCodeMenuWidget(
-            currentKey: PreferenceService.instance.codeSortKey(),
-            onSelected: (newOrder) async {
-              await PreferenceService.instance.setCodeSortKey(newOrder);
-              if (newOrder == CodeSortKey.manual) {
-                await navigateToReorderPage(_allCodes!);
-              }
-              setState(() {
-                _codeSortKey = newOrder;
-              });
-              if (mounted) {
-                _applyFilteringAndRefresh();
-              }
-            },
-            iconColor: iconColor,
+        if (wide || !_showFilterRow)
+          Padding(
+            padding: EdgeInsetsDirectional.only(
+              start: wide ? 12 : 0,
+              end: wide ? 20 : 0,
+            ),
+            child: _sortButton(inToolbar: wide),
           ),
-        ),
-        IconButton(
-          icon: HugeIcon(
-            icon: _showSearchBox
-                ? HugeIcons.strokeRoundedCancel01
-                : HugeIcons.strokeRoundedSearch01,
-            color: iconColor,
-            size: 22,
-            strokeWidth: 1.75,
+        if (!wide)
+          IconButton(
+            tooltip: _showSearchBox ? l10n.close : l10n.search,
+            icon: HugeIcon(
+              icon: _showSearchBox
+                  ? HugeIcons.strokeRoundedCancel01
+                  : HugeIcons.strokeRoundedSearch01,
+              size: 21,
+            ),
+            onPressed: _showSearchBox
+                ? _closeSearch
+                : () {
+                    setState(() => _showSearchBox = true);
+                    searchBoxFocusNode.requestFocus();
+                  },
           ),
-          tooltip: l10n.search,
-          padding: const EdgeInsets.all(8.0),
-          onPressed: () {
-            setState(() {
-              _showSearchBox = !_showSearchBox;
-              if (!_showSearchBox) {
-                searchBoxFocusNode.unfocus();
-                _textController.clear();
-                _searchText = "";
-              } else {
-                _searchText = _textController.text;
-                searchBoxFocusNode.requestFocus();
-              }
-              _applyFilteringAndRefresh();
-            });
-          },
-        ),
       ],
     );
   }
@@ -1703,8 +1766,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
   Widget _buildDesktopSelectionBottomBar() {
     final l10n = context.strings;
     final visibleIds = _filteredCodes.map((c) => c.selectionKey).toSet();
-    final colorScheme = getEnteColorScheme(context);
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final colorScheme = context.componentColors;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return ValueListenableBuilder<Set<String>>(
@@ -1717,24 +1779,8 @@ class _HomePageState extends State<HomePage> with RouteAware {
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeInOut,
           decoration: BoxDecoration(
-            color: isDarkMode
-                ? colorScheme.fillFaint
-                : colorScheme.backgroundElevated2,
-            border: Border(
-              top: BorderSide(
-                color: colorScheme.strokeMuted.withValues(alpha: 0.1),
-                width: 1,
-              ),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: isDarkMode
-                    ? Colors.black.withValues(alpha: 0.4)
-                    : Colors.grey.withValues(alpha: 0.2),
-                blurRadius: 8,
-                offset: const Offset(0, -2),
-              ),
-            ],
+            color: colorScheme.fillLight,
+            border: Border(top: BorderSide(color: colorScheme.strokeFaint)),
           ),
           padding: EdgeInsets.fromLTRB(24, 20, 24, 20 + bottomPadding),
           child: Column(
@@ -1813,247 +1859,145 @@ class _HomePageState extends State<HomePage> with RouteAware {
     );
   }
 
-  Widget _getBody() {
+  bool get _showFilterRow => tags.isNotEmpty || hasTrashedCodes;
+
+  Widget _filterRow(bool wide) {
     final l10n = context.strings;
-    final crossAxisCount = _calculateGridColumnCount(context);
-    _currentGridColumns = crossAxisCount;
-    final double keyboardInset = MediaQuery.of(context).viewInsets.bottom;
-    final double bottomSafeArea = MediaQuery.of(context).padding.bottom;
-    final double gridBottomPadding =
-        80 + bottomSafeArea + (_showSearchBox ? keyboardInset : 0);
-    if (_hasLoaded) {
-      final bool noCodesAnywhere = !hasNonTrashedCodes && !hasTrashedCodes;
-      if (_filteredCodes.isEmpty && _searchText.isEmpty && noCodesAnywhere) {
-        return HomeEmptyStateWidget(
-          onScanTap: _redirectToScannerPage,
-          onImportImageTap: _importFromGalleryNative,
-          onManuallySetupTap: _redirectToManualEntryPage,
-        );
-      } else {
-        final anyCodeHasError =
-            _allCodes?.firstWhereOrNull((element) => element.hasError) != null;
-        final indexOffset = anyCodeHasError ? 1 : 0;
-        final bool showAllChip = hasNonTrashedCodes || hasTrashedCodes;
-        final bool showTrashChip = hasTrashedCodes;
-        final bool showAllEmptyHint =
-            showAllChip &&
-            selectedTag.isEmpty &&
-            !_isTrashOpen &&
-            _filteredCodes.isEmpty &&
-            _searchText.isEmpty &&
-            !hasNonTrashedCodes &&
-            hasTrashedCodes;
-        final chips = [
-          if (showAllChip)
-            Semantics(
-              key: _tagChipKey(#all),
-              identifier: 'auth_filter_all',
-              child: TagChip(
-                label: l10n.all,
-                selected: selectedTag == "" && !_isTrashOpen,
-                onTap: () {
-                  _codeDisplayStore.clearSelection();
-                  selectedTag = "";
-                  _isTrashOpen = false;
-                  setState(() {});
-                  _applyFilteringAndRefresh();
-                },
-              ),
+    final chips = [
+      for (final filter in _filters)
+        Semantics(
+          key: _tagChipKey(filter),
+          identifier: filter.semanticsIdentifier,
+          label: filter == CodeFilter.untagged
+              ? l10n.accountsWithoutTags
+              : null,
+          child: TagChip(
+            label: filter.label(l10n),
+            leading: filter == CodeFilter.trash
+                ? const Icon(Icons.delete_outline)
+                : filter == CodeFilter.untagged
+                ? const Icon(Icons.label_off_outlined)
+                : null,
+            selected: _filter == filter,
+            onTap: () =>
+                _selectFilter(_filter == filter ? CodeFilter.all : filter),
+            onLongPress: filter.tagName == null
+                ? null
+                : () => showTagActions(context, filter.tagName!),
+          ),
+        ),
+    ];
+    return Row(
+      children: [
+        Expanded(
+          child: HorizontalScrollArea(
+            builder: (context, controller) => SingleChildScrollView(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              padding: wide
+                  ? EdgeInsets.zero
+                  : const EdgeInsetsDirectional.only(start: 16, end: 8),
+              child: Row(spacing: wide ? 16 : 8, children: chips),
             ),
-          for (final tag in tags.where((tag) => tag.isNotEmpty))
-            TagChip(
-              key: _tagChipKey(tag),
-              label: tag,
-              selected: selectedTag == tag,
-              onTap: () {
-                _codeDisplayStore.clearSelection();
-                _isTrashOpen = false;
-                selectedTag = selectedTag == tag ? "" : tag;
-                setState(() {});
-                _applyFilteringAndRefresh();
-              },
-              onLongPress: () => showTagActions(context, tag),
-            ),
-          if (showTrashChip)
-            Semantics(
-              key: _tagChipKey(#trash),
-              identifier: 'auth_filter_trash',
-              child: TagChip(
-                label: l10n.trash,
-                leading: const Icon(Icons.delete),
-                selected: _isTrashOpen,
-                onTap: () {
-                  _codeDisplayStore.clearSelection();
-                  selectedTag = "";
-                  _isTrashOpen = !_isTrashOpen;
-                  setState(() {});
-                  _applyFilteringAndRefresh();
-                },
-              ),
-            ),
-          if (tags.isNotEmpty)
-            Semantics(
-              identifier: 'auth_edit_tags',
-              child: IconButtonComponent(
-                icon: const Icon(Icons.edit_outlined),
-                size: 44,
-                tooltip: pendingTranslation("Edit tags"),
-                shouldSurfaceExecutionStates: false,
-                onTap: _openEditTags,
-              ),
-            ),
-        ];
+          ),
+        ),
+        if (!wide)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 12, start: 4),
+            child: _sortButton(),
+          ),
+      ],
+    );
+  }
 
-        final showTagBar =
-            (tags.isNotEmpty || hasTrashedCodes) &&
-            (!anyCodeHasError || selectedTag.isNotEmpty || _isTrashOpen);
-
-        final list = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (showTagBar) ...[
-              HorizontalScrollArea(
-                builder: (context, scrollController) => SingleChildScrollView(
-                  controller: scrollController,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(spacing: 8, children: chips),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                supportedDevices: const {PointerDeviceKind.touch},
-                onHorizontalDragStart: showTagBar
-                    ? (_) => _swipeDistance = 0
-                    : null,
-                onHorizontalDragUpdate: showTagBar
-                    ? (details) => _swipeDistance += details.primaryDelta ?? 0
-                    : null,
-                onHorizontalDragEnd: showTagBar ? _swipeTag : null,
-                child: Builder(
-                  builder: (context) {
-                    if (showAllEmptyHint) {
-                      final textStyle =
-                          Theme.of(context).textTheme.bodyLarge ??
-                          Theme.of(context).textTheme.bodyMedium ??
-                          const TextStyle();
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 64.0),
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24.0,
-                            ),
-                            child: Text(
-                              l10n.allTabEmptyHint,
-                              textAlign: TextAlign.center,
-                              style: textStyle,
-                            ),
-                          ),
-                        ),
-                      );
-                    }
-                    final gridView = AlignedGridView.count(
-                      crossAxisCount: crossAxisCount,
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.only(bottom: gridBottomPadding),
-                      itemBuilder: ((context, index) {
-                        if (index == 0 && anyCodeHasError) {
-                          return CodeErrorWidget(
-                            errors:
-                                _allCodes
-                                    ?.where((element) => element.hasError)
-                                    .toList() ??
-                                [],
-                          );
-                        }
-                        final newIndex = index - indexOffset;
-
-                        final code = _filteredCodes[newIndex];
-
-                        return CodeWidget(
-                          key: ValueKey(
-                            '${code.hashCode}_${newIndex}_$_codeSortKey',
-                          ),
-                          code,
-                          isCompactMode: isCompactMode,
-                          sortKey: _codeSortKey,
-                          enableDesktopContextActions:
-                              PlatformDetector.isDesktop(),
-                          selectedCodesBuilder: _selectedCodesForContextMenu,
-                        );
-                      }),
-                      itemCount: _filteredCodes.length + indexOffset,
-                    );
-
-                    if (PlatformDetector.isDesktop() && crossAxisCount > 1) {
-                      return GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTapUp: (_) {
-                          if (_codeDisplayStore
-                              .selectedCodeIds
-                              .value
-                              .isNotEmpty) {
-                            _codeDisplayStore.clearSelection();
-                          }
-                        },
-                        child: gridView,
-                      );
-                    }
-
-                    return gridView;
-                  },
-                ),
-              ),
-            ),
-          ],
-        );
-        if (!PreferenceService.instance.hasShownCoachMark()) {
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned.fill(child: list),
-              const CoachMarkWidget(),
-            ],
-          );
-        } else if (_showSearchBox) {
-          final searchContent = Column(
-            children: [
-              Expanded(
-                child: _filteredCodes.isNotEmpty
-                    ? AlignedGridView.count(
-                        crossAxisCount: crossAxisCount,
-                        padding: EdgeInsets.only(bottom: gridBottomPadding),
-                        itemBuilder: ((context, index) {
-                          final codeState = _filteredCodes[index];
-                          return CodeWidget(
-                            key: ValueKey('${codeState.hashCode}_$index'),
-                            codeState,
-                            isCompactMode: isCompactMode,
-                            sortKey: _codeSortKey,
-                            enableDesktopContextActions:
-                                PlatformDetector.isDesktop(),
-                            selectedCodesBuilder: _selectedCodesForContextMenu,
-                            focusNode: index == 0 ? _firstItemFocusNode : null,
-                          );
-                        }),
-                        itemCount: _filteredCodes.length,
-                      )
-                    : Center(child: (Text(l10n.noResult))),
-              ),
-            ],
-          );
-          return searchContent;
-        } else {
-          return list;
-        }
-      }
-    } else {
-      return const EnteLoadingWidget();
+  Widget _getBody(bool wide, int columns) {
+    if (!_hasLoaded) return const EnteLoadingWidget();
+    final l10n = context.strings;
+    if (!hasNonTrashedCodes && !hasTrashedCodes && _searchText.isEmpty) {
+      return HomeEmptyStateWidget(
+        onScanTap: _redirectToScannerPage,
+        onImportImageTap: _importFromGalleryNative,
+        onManuallySetupTap: _redirectToManualEntryPage,
+      );
     }
+    final errors = _searchText.isEmpty
+        ? _allCodes!.where((code) => code.hasError).toList()
+        : const <Code>[];
+    final hasErrors = errors.isNotEmpty;
+    final gap = isCompactMode ? 8.0 : 12.0;
+    final insets = MediaQuery.of(context);
+    final bottom = 84 + insets.padding.bottom + insets.viewInsets.bottom;
+    Widget grid;
+    if (_filteredCodes.isEmpty && !hasErrors) {
+      final message = _searchText.isNotEmpty
+          ? l10n.noResult
+          : _filter == CodeFilter.untagged
+          ? l10n.noUntaggedCodes
+          : l10n.allTabEmptyHint;
+      grid = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(message, textAlign: TextAlign.center),
+        ),
+      );
+    } else {
+      grid = AlignedGridView.count(
+        crossAxisCount: columns,
+        mainAxisSpacing: gap,
+        crossAxisSpacing: gap,
+        padding: EdgeInsets.fromLTRB(wide ? 0 : 16, 0, wide ? 0 : 16, bottom),
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: _filteredCodes.length + (hasErrors ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (hasErrors && index == 0) return CodeErrorWidget(errors: errors);
+          final i = index - (hasErrors ? 1 : 0);
+          final code = _filteredCodes[i];
+          return CodeWidget(
+            key: ValueKey((code.selectionKey, code.hashCode)),
+            code,
+            isCompactMode: isCompactMode,
+            sortKey: _codeSortKey,
+            enableDesktopContextActions: PlatformDetector.isDesktop(),
+            selectedCodesBuilder: _selectedCodesForContextMenu,
+            focusNode: i == 0 ? _firstItemFocusNode : null,
+          );
+        },
+      );
+    }
+    if (PlatformDetector.isDesktop() && columns > 1) {
+      grid = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _codeDisplayStore.clearSelection,
+        child: grid,
+      );
+    }
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!wide) const SizedBox(height: 8),
+        if (_showFilterRow) _filterRow(wide),
+        if (_showFilterRow || !wide) const SizedBox(height: 24),
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            supportedDevices: const {PointerDeviceKind.touch},
+            onHorizontalDragStart: _showFilterRow
+                ? (_) => _swipeDistance = 0
+                : null,
+            onHorizontalDragUpdate: _showFilterRow
+                ? (details) => _swipeDistance += details.primaryDelta ?? 0
+                : null,
+            onHorizontalDragEnd: _showFilterRow ? _swipeTag : null,
+            child: grid,
+          ),
+        ),
+      ],
+    );
+    if (PreferenceService.instance.hasShownCoachMark()) return content;
+    return Stack(
+      fit: StackFit.expand,
+      children: [content, const CoachMarkWidget()],
+    );
   }
 
   late final AppLinks _appLinks = AppLinks();
@@ -2108,7 +2052,6 @@ class _HomePageState extends State<HomePage> with RouteAware {
         if (searchQuery != null && searchQuery.isNotEmpty) {
           _showSearchBox = true;
           _textController.text = searchQuery;
-          _searchText = searchQuery;
           _applyFilteringAndRefresh();
         }
       } catch (e) {
@@ -2162,11 +2105,9 @@ class _HomePageState extends State<HomePage> with RouteAware {
 
   void _focusNewCode(Code newCode) {
     _showSearchBox = true;
-    selectedTag = "";
-    _isTrashOpen = false;
+    _filter = CodeFilter.all;
     final searchQuery = addedCodeFocusSearchQuery(newCode);
     _textController.text = searchQuery;
-    _searchText = searchQuery;
     _applyFilteringAndRefresh();
   }
 
@@ -2286,14 +2227,14 @@ class _HomePageState extends State<HomePage> with RouteAware {
     Widget? iconWidget,
     required VoidCallback? onPressed,
   }) {
-    final colorScheme = getEnteColorScheme(context);
+    final colorScheme = context.componentColors;
     final bool enabled = onPressed != null;
     final Color iconColor = enabled
         ? colorScheme.textBase
-        : colorScheme.textMuted.withValues(alpha: 0.5);
+        : colorScheme.textLighter;
     final Color backgroundColor = enabled
-        ? colorScheme.fillFaint
-        : colorScheme.fillFaint.withValues(alpha: 0.6);
+        ? colorScheme.fillDark
+        : colorScheme.fillDark.withValues(alpha: 0.6);
     return Tooltip(
       message: tooltip,
       waitDuration: const Duration(milliseconds: 300),
@@ -2318,7 +2259,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
   }
 
   Widget _buildUnpinIcon(BuildContext context) {
-    final colorScheme = getEnteColorScheme(context);
+    final colorScheme = context.componentColors;
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -2336,16 +2277,12 @@ class _HomePageState extends State<HomePage> with RouteAware {
     required bool enabled,
     required VoidCallback? onPressed,
   }) {
-    final colorScheme = getEnteColorScheme(context);
-    final textColor = enabled
-        ? colorScheme.textBase
-        : colorScheme.textMuted.withValues(alpha: 0.6);
+    final colorScheme = context.componentColors;
+    final textColor = enabled ? colorScheme.textBase : colorScheme.textLighter;
     return Material(
-      shape: StadiumBorder(
-        side: BorderSide(color: colorScheme.strokeMuted.withValues(alpha: 0.5)),
-      ),
+      shape: StadiumBorder(side: BorderSide(color: colorScheme.strokeFaint)),
       clipBehavior: Clip.antiAlias,
-      color: colorScheme.backgroundElevated2,
+      color: colorScheme.fillLight,
       child: InkWell(
         onTap: enabled ? onPressed : null,
         child: Padding(
@@ -2388,12 +2325,8 @@ class _HomePageState extends State<HomePage> with RouteAware {
     if (trimmedNote.isEmpty) {
       return const SizedBox.shrink();
     }
-    final colorScheme = getEnteColorScheme(context);
-    final theme = Theme.of(context);
-    final bool isDark = theme.brightness == Brightness.dark;
-    final Color backgroundColor = isDark
-        ? const Color(0x29A75CFF)
-        : const Color(0xFFFBF8FF);
+    final colorScheme = context.componentColors;
+    final Color backgroundColor = colorScheme.primaryLight;
     final Color textColor = colorScheme.textBase;
     final double maxWidth = isDesktop ? 420 : 360;
     final Widget chip = Material(
@@ -2442,51 +2375,73 @@ class _HomePageState extends State<HomePage> with RouteAware {
     });
   }
 
-  Widget _getFab() {
-    final isDesktop = PlatformDetector.isDesktop();
-    return SpeedDial(
-      icon: Icons.add,
-      activeIcon: Icons.close,
-      spacing: 3,
-      childPadding: const EdgeInsets.all(5),
-      spaceBetweenChildren: 4,
-      tooltip: context.strings.addCode,
-      foregroundColor: Theme.of(context).colorScheme.fabForegroundColor,
-      backgroundColor: Theme.of(context).colorScheme.fabBackgroundColor,
-      overlayOpacity: 0.5,
-      overlayColor: Theme.of(context).colorScheme.surface,
-      elevation: 8.0,
-      animationCurve: Curves.elasticInOut,
-      children: [
-        if (!isDesktop)
-          SpeedDialChild(
-            child: const HugeIcon(icon: HugeIcons.strokeRoundedQrCode),
-            foregroundColor: Theme.of(context).colorScheme.fabForegroundColor,
-            backgroundColor: Theme.of(context).colorScheme.fabBackgroundColor,
-            labelWidget: SpeedDialLabelWidget(context.strings.scanAQrCode),
-            onTap: _redirectToScannerPage,
-          ),
-        SpeedDialChild(
-          child: const Icon(Icons.keyboard_alt_outlined),
-          foregroundColor: Theme.of(context).colorScheme.fabForegroundColor,
-          backgroundColor: Theme.of(context).colorScheme.fabBackgroundColor,
-          labelWidget: SpeedDialLabelWidget(
-            context.strings.enterDetailsManually,
-          ),
-          onTap: _redirectToManualEntryPage,
-        ),
-        if (isDesktop || PlatformDetector.isMobile())
-          SpeedDialChild(
-            child: const HugeIcon(icon: HugeIcons.strokeRoundedAlbum02),
-            backgroundColor: Theme.of(context).colorScheme.fabBackgroundColor,
-            foregroundColor: Theme.of(context).colorScheme.fabForegroundColor,
-            labelWidget: SpeedDialLabelWidget(
-              context.strings.importFromGallery,
-            ),
-            onTap: _importFromGalleryNative,
-          ),
-      ],
+  Widget _getFab(bool wide) {
+    final colors = context.componentColors;
+    final label = context.strings.addCode;
+    final padding = EdgeInsetsDirectional.only(
+      end: wide ? 24 : 0,
+      bottom: wide ? 28 : 0,
     );
+    final button = wide
+        ? FloatingActionButton.extended(
+            tooltip: label,
+            backgroundColor: colors.fillBase,
+            foregroundColor: colors.textReverse,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Radii.button),
+            ),
+            icon: const Icon(Icons.add, size: 20),
+            label: Text(label, style: TextStyles.body),
+            onPressed: _showAddOptions,
+          )
+        : SizedBox.square(
+            dimension: 60,
+            child: FloatingActionButton(
+              tooltip: label,
+              backgroundColor: colors.fillBase,
+              foregroundColor: colors.textReverse,
+              shape: const CircleBorder(),
+              onPressed: _showAddOptions,
+              child: const Icon(Icons.add, size: 28),
+            ),
+          );
+    return Padding(padding: padding, child: button);
+  }
+
+  Future<void> _showAddOptions() async {
+    final l10n = context.strings;
+    final action = await showBottomSheetComponent<Future<void> Function()>(
+      context: context,
+      builder: (sheetContext) => BottomSheetComponent(
+        title: l10n.addCode,
+        closeTooltip: l10n.close,
+        content: MenuGroupComponent(
+          items: [
+            if (!PlatformDetector.isDesktop())
+              MenuComponent(
+                title: l10n.scanAQrCode,
+                leading: const HugeIcon(icon: HugeIcons.strokeRoundedQrCode),
+                onTap: () =>
+                    Navigator.pop(sheetContext, _redirectToScannerPage),
+              ),
+            MenuComponent(
+              title: l10n.enterDetailsManually,
+              leading: const Icon(Icons.keyboard_alt_outlined),
+              onTap: () =>
+                  Navigator.pop(sheetContext, _redirectToManualEntryPage),
+            ),
+            if (PlatformDetector.isDesktop() || PlatformDetector.isMobile())
+              MenuComponent(
+                title: l10n.importFromGallery,
+                leading: const HugeIcon(icon: HugeIcons.strokeRoundedAlbum02),
+                onTap: () =>
+                    Navigator.pop(sheetContext, _importFromGalleryNative),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && action != null) await action();
   }
 
   void _handleMultiSelectAction(MultiSelectActionRequestedEvent event) {

@@ -206,7 +206,14 @@ void main() {
             .toList(),
         ['github', 'aadhaar', 'tailscale'],
       );
-      expect(find.byType(CircleAvatar), findsNWidgets(3));
+      final initials = tester.widgetList<CircleAvatar>(
+        find.byType(CircleAvatar),
+      );
+      expect(initials.map((avatar) => avatar.backgroundColor), [
+        const Color(0xff08c225),
+        const Color(0xff1071ff),
+        const Color(0xff1071ff),
+      ]);
       expect(find.text('E'), findsOneWidget);
 
       await PreferenceService.instance.setShouldFetchRemoteIcons(true);
