@@ -118,13 +118,13 @@ fn analyze_image_in_stages(
     validate_request_model_paths(&req)?;
 
     operation.set_stage(AnalysisStage::QueuedForDecode);
-    let prepared = {
-        let _decode_stage = lock_stage(&DECODE_STAGE);
-        run_at_background_priority(BackgroundPool::Decode, || prepare_image(&req, operation))?
-    };
+    let decode_stage = lock_stage(&DECODE_STAGE);
+    let prepared =
+        run_at_background_priority(BackgroundPool::Decode, || prepare_image(&req, operation))?;
 
     operation.set_stage(AnalysisStage::QueuedForInference);
     let _inference_stage = lock_stage(&INFERENCE_STAGE);
+    drop(decode_stage);
     run_at_background_priority(BackgroundPool::Inference, || {
         analyze_prepared_image(req, prepared, operation)
     })
