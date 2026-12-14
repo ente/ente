@@ -1,1 +1,1 @@
-- Added `account referrals` to view referral status and bonus storage, change your code and claim a referral.
+- Check referral status, view bonus storage, and change or claim codes with `account referrals`.

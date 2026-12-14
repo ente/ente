@@ -87,7 +87,12 @@ async fn show(session: &Session, as_json: bool) -> Result<()> {
         ("Eligible", stats.ref_upgrade_count.to_string()),
     ];
     if let Some(attempts) = view.remaining_code_change_attempts {
-        fields.push(("Changes left", attempts.to_string()));
+        let remaining = if view.is_family_member {
+            format!("{attempts} (admin only)")
+        } else {
+            attempts.to_string()
+        };
+        fields.push(("Changes left", remaining));
     }
     if stats.has_applied_code {
         fields.push(("Claimed by you", "1".into()));
