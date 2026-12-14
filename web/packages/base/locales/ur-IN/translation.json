@@ -27,6 +27,8 @@
     "check_inbox_hint": "تصدیق مکمل کرنے کے لیے اپنا ان باکس (اور سپیم) چیک کریں",
     "verification_code": "تصدیقی کوڈ",
     "resend_code": "کوڈ دوبارہ بھیجیں",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "تصدیق کریں",
     "send_otp": "OTP بھیجیں",
     "generic_error": "کچھ غلط ہو گیا",

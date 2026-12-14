@@ -27,6 +27,8 @@
     "check_inbox_hint": "Silakan periksa kotak masuk (serta kotak spam) untuk menyelesaikan verifikasi",
     "verification_code": "Kode verifikasi",
     "resend_code": "Kirim ulang kode",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Verifikasi",
     "send_otp": "Kirim OTP",
     "generic_error": "Terjadi kesalahan",

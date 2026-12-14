@@ -27,6 +27,8 @@
     "check_inbox_hint": "Verifique a sua caixa de entrada (e spam) para concluir a verificação",
     "verification_code": "Código de verificação",
     "resend_code": "Reenviar código",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Verificar",
     "send_otp": "Enviar códigos OTP",
     "generic_error": "Ocorreu um erro",

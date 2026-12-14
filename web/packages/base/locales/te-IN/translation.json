@@ -27,6 +27,8 @@
     "check_inbox_hint": "ధృవీకరణను పూర్తి చేయడానికి దయచేసి మీ ఇన్‌బాక్స్ (మరియు స్పామ్) తనిఖీ చేయండి",
     "verification_code": "ధృవీకరణ కోడ్",
     "resend_code": "కోడ్‌ను మళ్లీ పంపండి",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "ధృవీకరించండి",
     "send_otp": "ఓటీపీ పంపండి",
     "generic_error": "ఏదో పొరపాటు జరిగింది",

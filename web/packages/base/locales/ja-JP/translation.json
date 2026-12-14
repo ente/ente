@@ -27,6 +27,8 @@
     "check_inbox_hint": "認証を完了するために、受信トレイ（および迷惑メール）を確認してください。",
     "verification_code": "認証コード",
     "resend_code": "コードを再送信",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "認証",
     "send_otp": "OTP を送信",
     "generic_error": "失敗しました",

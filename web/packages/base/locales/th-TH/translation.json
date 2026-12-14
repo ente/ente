@@ -27,6 +27,8 @@
     "check_inbox_hint": "โปรดตรวจสอบกล่องจดหมาย (และสแปม) ของคุณเพื่อยืนยันให้เสร็จสิ้น",
     "verification_code": "รหัสยืนยัน",
     "resend_code": "ส่งรหัสอีกครั้ง",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "ยืนยัน",
     "send_otp": "ส่งรหัส OTP",
     "generic_error": "เกิดข้อผิดพลาด",

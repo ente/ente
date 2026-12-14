@@ -27,6 +27,8 @@
     "check_inbox_hint": "Раслауны тәмамлау өчен, зинһар, электрон почтагызны (һәм спам папкасын) тикшерегез",
     "verification_code": "Раслау коды",
     "resend_code": "Кодны кабат җибәрү",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Расларга",
     "send_otp": "OTP җибәрү",
     "generic_error": "Нәрсәдер дөрес булмады",

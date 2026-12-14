@@ -27,6 +27,8 @@
     "check_inbox_hint": "Controleer je inbox (en spam) om verificatie te voltooien",
     "verification_code": "Verificatiecode",
     "resend_code": "Code opnieuw versturen",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Verifiëren",
     "send_otp": "Stuur OTP",
     "generic_error": "Er ging iets mis",

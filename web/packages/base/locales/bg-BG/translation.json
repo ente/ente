@@ -27,6 +27,8 @@
     "check_inbox_hint": "",
     "verification_code": "",
     "resend_code": "",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "",
     "send_otp": "",
     "generic_error": "",

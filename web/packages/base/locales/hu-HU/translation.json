@@ -27,6 +27,8 @@
     "check_inbox_hint": "",
     "verification_code": "Ellenőrző kód",
     "resend_code": "Kód újraküldése",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Hitelesítés",
     "send_otp": "OTP küldése",
     "generic_error": "Valami hiba történt",

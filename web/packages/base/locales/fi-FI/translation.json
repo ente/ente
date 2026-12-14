@@ -27,6 +27,8 @@
     "check_inbox_hint": "Tarkista saapuneet-kansiosi (ja roskaposti) suorittaaksesi vahvistuksen",
     "verification_code": "Vahvistuskoodi",
     "resend_code": "Lähetä koodi uudelleen",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Vahvista",
     "send_otp": "Lähetä OTP",
     "generic_error": "Jotakin meni pieleen",

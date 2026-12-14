@@ -27,6 +27,8 @@
     "check_inbox_hint": "Праверце свае ўваходныя лісты (і спам) для завяршэння праверкі",
     "verification_code": "Код спраўджання",
     "resend_code": "Паўторна адправіць код",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Спраўдзіць",
     "send_otp": "Адправіць OTP",
     "generic_error": "Штосьці пайшло не так",

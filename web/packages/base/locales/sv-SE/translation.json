@@ -27,6 +27,8 @@
     "check_inbox_hint": "Kontrollera din inkorg (och skräppost) för att slutföra verifieringen",
     "verification_code": "Verifieringskod",
     "resend_code": "Skicka kod igen",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Bekräfta",
     "send_otp": "Skicka OTP",
     "generic_error": "Något gick fel",

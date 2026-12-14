@@ -27,6 +27,8 @@
     "check_inbox_hint": "Lütfen doğrulama işlemini tamamlamak için gelen kutusunu (veya spam) kontrol et",
     "verification_code": "Doğrulama kodu",
     "resend_code": "Kodu yeniden gönder",
+    "resend_code_in": "",
+    "email_code_rate_limited": "",
     "verify": "Doğrula",
     "send_otp": "OTP'yi gönder",
     "generic_error": "Bir şeyler ters gitti",
