@@ -5,18 +5,24 @@ import "package:dio/dio.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
+import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:image/image.dart" as img;
 import "package:package_info_plus/package_info_plus.dart";
 import "package:photos/core/cache/image_cache.dart";
 import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
+import "package:photos/core/configuration.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
+import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/src/rust/frb_generated.dart";
+import "package:photos/ui/actions/file/file_actions.dart";
 import "package:photos/ui/viewer/album_slideshow/album_slideshow_page.dart";
 import "package:photos/ui/viewer/file/detail_page.dart";
+import "package:photos/ui/viewer/file/file_details_widget.dart";
 import "package:photos/ui/viewer/file/image_zoom/image_zoom_viewer.dart";
 import "package:photos/ui/viewer/file/image_zoom/viewer_jpeg_image.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -189,6 +195,70 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets("slow swipes keep the details sheet and viewer in sync", (
+    tester,
+  ) async {
+    const paths = MethodChannel("plugins.flutter.io/path_provider");
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final directory = previews.first.file.parent.path;
+    messenger.setMockMethodCallHandler(paths, (_) async => directory);
+    FlutterSecureStorage.setMockInitialValues({});
+    EntePhotosRust.initMock(api: _DetailsRustApi());
+    addTearDown(() {
+      EntePhotosRust.dispose();
+      messenger.setMockMethodCallHandler(paths, null);
+    });
+    await tester.runAsync(() async {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setInt(Configuration.userIDKey, 1);
+      await Configuration.instance.init(preferences);
+    });
+    for (final file in files) {
+      file
+        ..localDateTime = DateTime.utc(2026).microsecondsSinceEpoch
+        ..pubMagicMetadata = PubMagicMetadata(w: 960, h: 640)
+        ..fileSize = 1000;
+    }
+
+    await openPage(tester, detailPage(files));
+    final pageView = find.byType(PageView);
+    final controller = tester.widget<PageView>(pageView).controller!;
+    unawaited(showDetailsSheet(tester.element(pageView), files[1]));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final sheet = find.byType(FileDetailsWidget);
+    final header = find.descendant(of: sheet, matching: find.text("Details"));
+    final route = ModalRoute.of(tester.element(sheet));
+    Future<void> swipe(double dx, int expectedIndex) async {
+      await tester.timedDragFrom(
+        Offset(viewport.width / 2, tester.getCenter(header).dy),
+        Offset(dx, 0),
+        const Duration(seconds: 4),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(
+        tester.widget<FileDetailsWidget>(sheet).file,
+        files[expectedIndex],
+      );
+      expect(ModalRoute.of(tester.element(sheet)), same(route));
+      expect(controller.page, expectedIndex.toDouble());
+    }
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 125);
+    await tester.pump();
+    await swipe(-120, 1);
+    tester.view.resetViewInsets();
+    await tester.pump();
+
+    await swipe(-120, 2);
+    await swipe(120, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets("a steady pinch sharpens the open JPEG before release", (
     tester,
   ) async {
@@ -290,4 +360,9 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
+}
+
+class _DetailsRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  double? crateApiMetadataApiMegapixels({int? width, int? height}) => null;
 }

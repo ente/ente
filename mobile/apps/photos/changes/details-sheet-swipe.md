@@ -1,0 +1,1 @@
+- Swipe left or right in photo details to browse nearby photos.

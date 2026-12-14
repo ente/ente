@@ -39,14 +39,23 @@ import "package:photos/ui/viewer/file_details/video_exif_item.dart";
 class FileDetailsWidget extends StatefulWidget {
   final EnteFile file;
   final ScrollController? scrollController;
+  final ValueChanged<bool>? onPendingCaptionEditChanged;
 
-  const FileDetailsWidget(this.file, {this.scrollController, super.key});
+  const FileDetailsWidget(
+    this.file, {
+    this.scrollController,
+    this.onPendingCaptionEditChanged,
+    super.key,
+  });
 
   @override
   State<FileDetailsWidget> createState() => _FileDetailsWidgetState();
 }
 
 class _FileDetailsWidgetState extends State<FileDetailsWidget> {
+  static final _pendingExifReads =
+      Map<EnteFile, Future<Map<String, IfdTag>>>.identity();
+
   final Map<String, dynamic> _exifData = {
     "focalLength": null,
     "fNumber": null,
@@ -118,12 +127,30 @@ class _FileDetailsWidgetState extends State<FileDetailsWidget> {
       } else if (flagService.internalUser && widget.file.isVideo) {
         getMediaInfo();
       }
-      getExif(widget.file).then((exif) {
-        _exifNotifier.value = exif;
-      });
+      unawaited(_loadExif());
     }
 
     super.initState();
+  }
+
+  Future<void> _loadExif() async {
+    final file = widget.file;
+    // Revisiting a file can overlap its first read. On iOS the read deletes
+    // the PhotoKit temporary file on completion.
+    final pendingRead = _pendingExifReads.putIfAbsent(
+      file,
+      () => getExif(file).whenComplete(() {
+        _pendingExifReads.remove(file);
+      }),
+    );
+    final Map<String, IfdTag> exif;
+    try {
+      exif = await pendingRead;
+    } catch (_) {
+      // getExif logs read failures. Other file details are still available.
+      return;
+    }
+    if (mounted) _exifNotifier.value = exif;
   }
 
   Future<void> getMediaInfo() async {
@@ -163,7 +190,10 @@ class _FileDetailsWidgetState extends State<FileDetailsWidget> {
           : Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 24),
               child: canEditCaption
-                  ? FileCaptionWidget(file: widget.file)
+                  ? FileCaptionWidget(
+                      file: widget.file,
+                      onPendingEditChanged: widget.onPendingCaptionEditChanged,
+                    )
                   : FileCaptionReadyOnly(caption: widget.file.caption!),
             ),
     );
@@ -270,6 +300,7 @@ class _FileDetailsWidgetState extends State<FileDetailsWidget> {
     return SafeArea(
       top: false,
       child: Scrollbar(
+        controller: widget.scrollController,
         thickness: 4,
         radius: const Radius.circular(2),
         thumbVisibility: true,
@@ -341,7 +372,7 @@ class _FileDetailsWidgetState extends State<FileDetailsWidget> {
             longKey: locationDataFromExif.longitude,
           },
         );
-        hasLocationData.value = true;
+        if (mounted) hasLocationData.value = true;
       }
     } catch (e, s) {
       _logger.severe("Error while updating location from EXIF", e, s);

@@ -199,7 +199,7 @@ class _Body extends StatefulWidget {
   State<_Body> createState() => _BodyState();
 }
 
-class _BodyState extends State<_Body> {
+class _BodyState extends State<_Body> with DetailsSheetNavigator<_Body> {
   final _logger = Logger("DetailPageState");
   bool _shouldDisableScroll = false;
   List<EnteFile>? _files;
@@ -976,6 +976,24 @@ class _BodyState extends State<_Body> {
         curve: Curves.easeInOut,
       );
     }
+  }
+
+  @override
+  EnteFile? showAdjacentFile(EnteFile file, int step) {
+    if (!mounted || swipeLocked || !_pageController.hasClients) return null;
+    final index = _indexOfFile(file);
+    if (index < 0) return null;
+    final adjacentIndex = index + step;
+    final adjacentFile = _fileAt(adjacentIndex);
+    if (adjacentFile == null) return null;
+    unawaited(
+      _pageController.animateToPage(
+        adjacentIndex,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeInOut,
+      ),
+    );
+    return adjacentFile;
   }
 
   void _clearZoomStateForSelectedFileChange() {

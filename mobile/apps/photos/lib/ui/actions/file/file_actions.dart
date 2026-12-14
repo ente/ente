@@ -4,12 +4,12 @@ import "dart:io";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
+import "package:flutter/scheduler.dart";
 import "package:media_extension/media_extension_action_types.dart";
 import "package:photo_manager/photo_manager.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/details_sheet_event.dart";
-import "package:photos/models/file/extensions/file_props.dart";
 import 'package:photos/models/file/file.dart';
 import 'package:photos/module/metadata/panorama.dart';
 import "package:photos/service_locator.dart";
@@ -109,14 +109,17 @@ Future<void> showSingleFileDeleteSheet(
   }
 }
 
+mixin DetailsSheetNavigator<T extends StatefulWidget> on State<T> {
+  EnteFile? showAdjacentFile(EnteFile file, int step);
+}
+
 Future<void> showDetailsSheet(BuildContext context, EnteFile file) async {
   if (AppLifecycleService.instance.mediaExtensionAction.action ==
       IntentAction.pick) {
     return;
   }
-  if (file.canEditMetaInfo && file.isPanorama() == null) {
-    guardedCheckPanorama(file).ignore();
-  }
+  final navigator = context.findAncestorStateOfType<DetailsSheetNavigator>();
+  guardedCheckPanorama(file).ignore();
   Bus.instance.fire(
     DetailsSheetEvent(
       localID: file.localID,
@@ -128,7 +131,7 @@ Future<void> showDetailsSheet(BuildContext context, EnteFile file) async {
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => _DraggableDetailsSheet(file: file),
+    builder: (_) => _DraggableDetailsSheet(file: file, navigator: navigator),
   );
   Bus.instance.fire(
     DetailsSheetEvent(
@@ -141,15 +144,21 @@ Future<void> showDetailsSheet(BuildContext context, EnteFile file) async {
 
 class _DraggableDetailsSheet extends StatefulWidget {
   final EnteFile file;
-  const _DraggableDetailsSheet({required this.file});
+  final DetailsSheetNavigator? navigator;
+  const _DraggableDetailsSheet({required this.file, this.navigator});
 
   @override
   State<_DraggableDetailsSheet> createState() => _DraggableDetailsSheetState();
 }
 
 class _DraggableDetailsSheetState extends State<_DraggableDetailsSheet> {
+  static const _minSwipeDistance = 48.0;
+
   final _sheetController = DraggableScrollableController();
   bool _isExpanded = false;
+  bool _hasPendingCaptionEdit = false;
+  double _horizontalDragStartX = 0;
+  late EnteFile _file = widget.file;
 
   @override
   void initState() {
@@ -165,18 +174,40 @@ class _DraggableDetailsSheetState extends State<_DraggableDetailsSheet> {
   }
 
   void _onSheetSizeChanged() {
+    if (!mounted || !_sheetController.isAttached) return;
     final isNowExpanded = _sheetController.size >= 0.75;
-    if (isNowExpanded != _isExpanded) {
-      setState(() {
-        _isExpanded = isNowExpanded;
-      });
+    if (isNowExpanded == _isExpanded) return;
+    // The keyboard can change the sheet extent during a widget rebuild.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _onSheetSizeChanged(),
+      );
+      return;
     }
+    setState(() => _isExpanded = isNowExpanded);
+  }
+
+  void _onHorizontalDragEnd(DragEndDetails details) {
+    if (_hasPendingCaptionEdit) return;
+    final distance = details.globalPosition.dx - _horizontalDragStartX;
+    final direction = distance.abs() >= _minSwipeDistance
+        ? distance
+        : details.primaryVelocity ?? 0;
+    if (direction == 0) return;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final step = (direction < 0) != isRtl ? 1 : -1;
+    final file = widget.navigator?.showAdjacentFile(_file, step);
+    if (file == null) return;
+    guardedCheckPanorama(file).ignore();
+    setState(() => _file = file);
   }
 
   @override
   Widget build(BuildContext context) {
     final isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 60;
     final disableSnap = isKeyboardOpen || _isExpanded;
+    final canSwipe = widget.navigator != null && !isKeyboardOpen;
     return DraggableScrollableSheet(
       controller: _sheetController,
       initialChildSize: disableSnap ? 0.95 : 0.75,
@@ -185,17 +216,28 @@ class _DraggableDetailsSheetState extends State<_DraggableDetailsSheet> {
       snap: !disableSnap,
       snapSizes: disableSnap ? null : const [0.75],
       expand: false,
-      builder: (context, scrollController) => Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: context.componentColors.backgroundBase,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(Radii.bottomSheet),
+      builder: (context, scrollController) => GestureDetector(
+        excludeFromSemantics: true,
+        onHorizontalDragDown: canSwipe
+            ? (details) => _horizontalDragStartX = details.globalPosition.dx
+            : null,
+        onHorizontalDragEnd: canSwipe ? _onHorizontalDragEnd : null,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: context.componentColors.backgroundBase,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(Radii.bottomSheet),
+            ),
           ),
-        ),
-        child: FileDetailsWidget(
-          widget.file,
-          scrollController: scrollController,
+          child: FileDetailsWidget(
+            _file,
+            key: ObjectKey(_file),
+            scrollController: scrollController,
+            onPendingCaptionEditChanged: (hasPendingEdit) {
+              _hasPendingCaptionEdit = hasPendingEdit;
+            },
+          ),
         ),
       ),
     );

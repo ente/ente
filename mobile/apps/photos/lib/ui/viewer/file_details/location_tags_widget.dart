@@ -177,7 +177,7 @@ class _InfoMapState extends State<InfoMap> {
     _fileLng = widget.file.location!.longitude!;
 
     Future.delayed(const Duration(milliseconds: 250), () {
-      _past250msAfterInit.value = true;
+      if (mounted) _past250msAfterInit.value = true;
     });
   }
 

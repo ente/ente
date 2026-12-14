@@ -24,14 +24,20 @@ class FileCaptionReadyOnly extends StatelessWidget {
 
 class FileCaptionWidget extends StatefulWidget {
   final EnteFile file;
+  final ValueChanged<bool>? onPendingEditChanged;
 
-  const FileCaptionWidget({required this.file, super.key});
+  const FileCaptionWidget({
+    required this.file,
+    this.onPendingEditChanged,
+    super.key,
+  });
 
   @override
   State<FileCaptionWidget> createState() => _FileCaptionWidgetState();
 }
 
-class _FileCaptionWidgetState extends State<FileCaptionWidget> {
+class _FileCaptionWidgetState extends State<FileCaptionWidget>
+    with AutomaticKeepAliveClientMixin<FileCaptionWidget> {
   static const int maxLength = 5000;
 
   final _textController = TextEditingController();
@@ -57,6 +63,7 @@ class _FileCaptionWidgetState extends State<FileCaptionWidget> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -74,6 +81,7 @@ class _FileCaptionWidgetState extends State<FileCaptionWidget> {
               setState(() {
                 editedCaption = value;
               });
+              _notifyPendingEditChanged();
             },
           ),
         ),
@@ -97,6 +105,7 @@ class _FileCaptionWidgetState extends State<FileCaptionWidget> {
       ).then((isSuccess) => _onEditFileFinish(isSuccess));
       if (isSuccessful && mounted) {
         setState(() {});
+        _notifyPendingEditChanged();
       }
     }
   }
@@ -108,6 +117,14 @@ class _FileCaptionWidgetState extends State<FileCaptionWidget> {
 
   bool get _hasPendingCaptionEdit =>
       editedCaption != null && editedCaption != (widget.file.caption ?? '');
+
+  @override
+  bool get wantKeepAlive => _hasPendingCaptionEdit;
+
+  void _notifyPendingEditChanged() {
+    updateKeepAlive();
+    widget.onPendingEditChanged?.call(_hasPendingCaptionEdit);
+  }
 
   bool _onEditFileFinish(bool isSuccess) {
     if (!mounted) {
