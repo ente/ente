@@ -333,7 +333,9 @@ impl LiteRtSession {
             })
             .collect();
         if let Some(dims) = static_dims {
-            session.allocate_buffers(&dims, false)?;
+            session
+                .allocate_buffers(&dims, false)
+                .map_err(|error| MlError::Runtime(error.to_string()))?;
         }
         Ok(session)
     }
@@ -342,30 +344,25 @@ impl LiteRtSession {
         &mut self,
         input_dims: &[Vec<i32>],
         update_allocation: bool,
-    ) -> MlResult<()> {
+    ) -> Result<(), LiteRtError> {
         let mut next_inputs = Vec::with_capacity(self.inputs.len());
         for (index, (spec, dims)) in self.inputs.iter().zip(input_dims.iter()).enumerate() {
-            let layout = LiteRtLayout::from_dims(dims)
-                .map_err(|error| MlError::Runtime(error.to_string()))?;
+            let layout = LiteRtLayout::from_dims(dims)?;
             let tensor_type = LiteRtRankedTensorType {
                 element_type: spec.element_type.to_raw(),
                 layout,
             };
-            let buffer = self
-                .compiled
-                .create_input_buffer(LITERT_SIGNATURE_INDEX, index, &tensor_type)
-                .map_err(|error| MlError::Runtime(error.to_string()))?;
+            let buffer =
+                self.compiled
+                    .create_input_buffer(LITERT_SIGNATURE_INDEX, index, &tensor_type)?;
             next_inputs.push(buffer);
         }
 
-        let output_layouts = self
-            .compiled
-            .output_tensor_layouts(
-                LITERT_SIGNATURE_INDEX,
-                self.outputs.len(),
-                update_allocation,
-            )
-            .map_err(|error| MlError::Runtime(error.to_string()))?;
+        let output_layouts = self.compiled.output_tensor_layouts(
+            LITERT_SIGNATURE_INDEX,
+            self.outputs.len(),
+            update_allocation,
+        )?;
 
         let mut next_outputs = Vec::with_capacity(self.outputs.len());
         let mut next_output_dims = Vec::with_capacity(self.outputs.len());
@@ -374,10 +371,9 @@ impl LiteRtSession {
                 element_type: spec.element_type.to_raw(),
                 layout: *layout,
             };
-            let buffer = self
-                .compiled
-                .create_output_buffer(LITERT_SIGNATURE_INDEX, index, &tensor_type)
-                .map_err(|error| MlError::Runtime(error.to_string()))?;
+            let buffer =
+                self.compiled
+                    .create_output_buffer(LITERT_SIGNATURE_INDEX, index, &tensor_type)?;
             next_output_dims.push(layout.dims());
             next_outputs.push(buffer);
         }
@@ -401,6 +397,12 @@ impl LiteRtSession {
             ))));
         }
 
+        // A resize or reallocation that fails partway leaves the compiled model
+        // and the buffers out of step. Forget the cached dims until this call
+        // succeeds, so a later run for the old dims resizes again instead of
+        // running with stale buffers.
+        let previously_allocated = self.active_input_dims.take().is_some();
+
         let current_dims = (0..self.inputs.len())
             .map(|index| {
                 self.compiled
@@ -422,8 +424,11 @@ impl LiteRtSession {
             }
         }
 
-        self.allocate_buffers(desired_dims, resized)
-            .map_err(SessionRunError::Terminal)
+        // After a failed attempt the compiled model may already have these dims
+        // without an updated allocation, so update it even when nothing was
+        // resized in this call.
+        self.allocate_buffers(desired_dims, resized || !previously_allocated)
+            .map_err(map_run_error)
     }
 
     fn adapt_input_shape(
