@@ -8,6 +8,7 @@ import 'package:ente_auth/services/update_service.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/ui/settings/about_settings_page.dart';
 import 'package:ente_auth/ui/settings/account_settings_page.dart';
+import 'package:ente_auth/ui/settings/app_icon_selection_screen.dart';
 import 'package:ente_auth/ui/settings/data/data_settings_page.dart';
 import 'package:ente_auth/ui/settings/data/local_backup_settings_page.dart';
 import 'package:ente_auth/ui/settings/general_settings_page.dart';
@@ -123,7 +124,7 @@ class SettingsSearchRegistry {
       for (final title in [
         l10n.general,
         l10n.language,
-        if (Platform.isIOS || Platform.isAndroid) l10n.appIcon,
+        if (AppIconSupport.isSupported) l10n.appIcon,
         if (WatchService.isSupported) pendingTranslation("Watch"),
         if (AutoFillService.isSupported) pendingTranslation("AutoFill"),
         l10n.showLargeIcons,

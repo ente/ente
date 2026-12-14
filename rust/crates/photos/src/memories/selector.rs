@@ -1,9 +1,9 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
-use std::convert::Infallible;
 
 use ente_location::Coordinate;
 
+use super::MAX_MEMORY_ITEMS;
 use super::calendar::MICROS_PER_MINUTE;
 use super::input::PhotoSignals;
 use super::photo::{Photo, sort_chronologically};
@@ -23,17 +23,20 @@ pub(super) struct Selector<'s> {
     item_limit: Option<usize>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Spread {
-    None,
-    OverTime,
-    AcrossYears,
+enum BucketPick<'r> {
+    Best(&'r mut Rng),
+    FarthestOfTheBest,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum BucketPick {
-    Best,
-    FarthestOfTheBest,
+impl BucketPick<'_> {
+    fn rank(&mut self, candidates: &mut [Candidate]) {
+        sort_by_score(candidates);
+        if let Self::Best(rng) = self {
+            for tied in candidates.chunk_by_mut(|a, b| a.score == b.score) {
+                rng.shuffle(tied);
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -62,18 +65,59 @@ impl<'s> Selector<'s> {
 
     pub(super) fn best<'p>(
         &mut self,
-        photos: Vec<&'p Photo>,
+        mut photos: Vec<&'p Photo>,
         preferred_size: Option<usize>,
     ) -> Result<Vec<&'p Photo>> {
-        self.select(photos, preferred_size, false)
+        sort_chronologically(&mut photos);
+        let mut size = self.limit(preferred_size.unwrap_or(DEFAULT_SELECTION_SIZE));
+        if photos.len() <= size {
+            return Ok(photos);
+        }
+
+        let mut selected = if photos
+            .windows(2)
+            .any(|pair| pair[0].date.year != pair[1].date.year)
+        {
+            let years = by_year(&photos);
+            if preferred_size.is_none() && years.len() * 2 > DEFAULT_SELECTION_SIZE {
+                size = self.limit(years.len() * 3);
+                if photos.len() < size {
+                    return Ok(photos);
+                }
+            }
+            self.best_across_years(years, size)?
+        } else if let Some(signals) = self.signals {
+            let mut candidates = scored(&photos, signals);
+            sort_by_score(&mut candidates);
+            take_ranked(candidates, size, signals)?
+        } else {
+            self.random_over_time(&photos, size)
+        };
+        sort_chronologically(&mut selected);
+        Ok(selected)
     }
 
     pub(super) fn best_over_time<'p>(
         &mut self,
-        photos: Vec<&'p Photo>,
+        mut photos: Vec<&'p Photo>,
         size: usize,
     ) -> Result<Vec<&'p Photo>> {
-        self.select(photos, Some(size), true)
+        sort_chronologically(&mut photos);
+        let size = self.limit(size);
+        if photos.len() <= size {
+            return Ok(photos);
+        }
+        let mut selected = match self.signals {
+            Some(signals) => ranked_over_time(
+                scored(&photos, signals),
+                size,
+                BucketPick::Best(&mut self.rng),
+                signals,
+            )?,
+            None => self.random_over_time(&photos, size),
+        };
+        sort_chronologically(&mut selected);
+        Ok(selected)
     }
 
     pub(super) fn best_matches<'p>(
@@ -91,12 +135,10 @@ impl<'s> Selector<'s> {
             if chosen.len() >= DEFAULT_SELECTION_SIZE {
                 break;
             }
-            let rejected = is_too_close(photo, &chosen)
-                || (total - skipped > DEFAULT_SELECTION_SIZE
-                    && self.signals.map_or(Ok(false), |signals| {
-                        is_near_duplicate(photo, &chosen, signals)
-                    })?);
-            if rejected {
+            let signals = self
+                .signals
+                .filter(|_| total - skipped > DEFAULT_SELECTION_SIZE);
+            if is_redundant(photo, &chosen, signals)? {
                 skipped += 1;
                 continue;
             }
@@ -126,68 +168,106 @@ impl<'s> Selector<'s> {
             return photos;
         }
         let mut years: Vec<Vec<&Photo>> = by_year(&photos).into_values().collect();
-        for year in &mut years {
-            self.rng.shuffle(year);
+        self.rng.shuffle(&mut years);
+        years.truncate(size);
+        years.sort_by_key(Vec::len);
+        let mut selected = Vec::with_capacity(size);
+        let year_count = years.len();
+        for (index, year) in years.into_iter().enumerate() {
+            let share = (size - selected.len()) / (year_count - index);
+            selected.extend(self.sample_over_time(year, share));
         }
-        if years.len() > size {
-            self.rng.shuffle(&mut years);
-            years.truncate(size);
-            years.sort_by_key(|year| year[0].date.year);
-        }
-        let Ok(mut selected) = round_robin(&years, size, |_, _, _| Ok::<_, Infallible>(true));
         sort_chronologically(&mut selected);
         selected
     }
 
-    fn select<'p>(
+    pub(super) fn sample_over_time<'p>(
         &mut self,
         mut photos: Vec<&'p Photo>,
-        preferred_size: Option<usize>,
-        over_time: bool,
-    ) -> Result<Vec<&'p Photo>> {
+        size: usize,
+    ) -> Vec<&'p Photo> {
+        let size = self.limit(size);
         sort_chronologically(&mut photos);
-        let mut size = self.limit(preferred_size.unwrap_or(DEFAULT_SELECTION_SIZE));
         if photos.len() <= size {
-            return Ok(photos);
+            return photos;
         }
-        let year_count = photos
-            .iter()
-            .map(|photo| photo.date.year)
-            .collect::<HashSet<_>>()
-            .len();
-        let spread = if over_time {
-            Spread::OverTime
-        } else if year_count <= 1 {
-            Spread::None
-        } else {
-            if preferred_size.is_none() && year_count * 2 > DEFAULT_SELECTION_SIZE {
-                size = self.limit(year_count * 3);
-                if photos.len() < size {
-                    return Ok(photos);
-                }
-            }
-            Spread::AcrossYears
-        };
-        let mut selected = match self.signals {
-            Some(signals) => ranked(&photos, size, spread, signals)?,
-            None => self.random(&photos, size, spread),
-        };
+        let buckets = time_buckets(&photos, size, |photo| photo.creation_time);
+        let mut selected = self.spread_groups(buckets, size);
+        sort_chronologically(&mut selected);
+        selected
+    }
+
+    pub(super) fn distinct_over_time<'p>(
+        &mut self,
+        photos: &[&'p Photo],
+        minimum_distinct: usize,
+    ) -> Result<Vec<&'p Photo>> {
+        let limit = self.limit(MAX_MEMORY_ITEMS);
+        let ordered = (photos.len() > limit).then(|| {
+            let buckets = time_buckets(photos, limit, |photo| photo.creation_time);
+            self.spread_groups(buckets, photos.len())
+        });
+        let mut selected = first_distinct_and_spaced(
+            ordered.as_deref().unwrap_or(photos),
+            minimum_distinct,
+            limit,
+            self.signals,
+        )?;
         sort_chronologically(&mut selected);
         Ok(selected)
     }
 
-    fn random<'p>(&mut self, photos: &[&'p Photo], size: usize, spread: Spread) -> Vec<&'p Photo> {
-        if spread != Spread::AcrossYears {
-            return self.random_over_time(photos, size);
+    fn spread_groups<'p>(
+        &mut self,
+        mut groups: Vec<Vec<&'p Photo>>,
+        limit: usize,
+    ) -> Vec<&'p Photo> {
+        for group in &mut groups {
+            if let Some(signals) = self.signals {
+                let mut ranked = scored(group, signals);
+                BucketPick::Best(&mut self.rng).rank(&mut ranked);
+                *group = ranked
+                    .into_iter()
+                    .map(|candidate| candidate.photo)
+                    .collect();
+            } else {
+                self.rng.shuffle(group);
+            }
         }
-        let mut years: Vec<Vec<&Photo>> = by_year(photos).into_values().rev().collect();
+        round_robin(&groups)
+            .take(limit)
+            .map(|(_, photo)| photo)
+            .collect()
+    }
+
+    fn best_across_years<'p>(
+        &mut self,
+        years: BTreeMap<i32, Vec<&'p Photo>>,
+        size: usize,
+    ) -> Result<Vec<&'p Photo>> {
+        let total: usize = years.values().map(Vec::len).sum();
+        let mut years: Vec<_> = years.into_values().rev().collect();
         for year in &mut years {
-            self.rng.shuffle(year);
+            if let Some(signals) = self.signals {
+                *year = best_first(year, signals);
+            } else {
+                self.rng.shuffle(year);
+            }
         }
-        let Ok(selected) = round_robin(&years, size, |_, photo, selected| {
-            Ok::<_, Infallible>(!is_too_close(photo, selected))
-        });
-        selected
+        let mut selected = Vec::with_capacity(size);
+        let mut skipped = 0;
+        for (round, photo) in round_robin(&years) {
+            if selected.len() == size {
+                break;
+            }
+            let signals = self.signals.filter(|_| round > 0 && total - skipped > size);
+            if is_redundant(photo, &selected, signals)? {
+                skipped += 1;
+            } else {
+                selected.push(photo);
+            }
+        }
+        Ok(selected)
     }
 
     fn random_over_time<'p>(&mut self, photos: &[&'p Photo], size: usize) -> Vec<&'p Photo> {
@@ -246,11 +326,11 @@ pub(super) fn best_for_person<'p>(
     Ok(photos)
 }
 
-pub(super) fn first_distinct_and_spaced<'p>(
+fn first_distinct_and_spaced<'p>(
     photos: &[&'p Photo],
     minimum_distinct: usize,
     limit: usize,
-    signals: &dyn PhotoSignals,
+    signals: Option<&dyn PhotoSignals>,
 ) -> Result<Vec<&'p Photo>> {
     let mut distinct = Vec::new();
     let mut spaced = Vec::with_capacity(limit);
@@ -260,6 +340,7 @@ pub(super) fn first_distinct_and_spaced<'p>(
             break;
         }
         if photos.len() - skipped > minimum_distinct
+            && let Some(signals) = signals
             && is_near_duplicate(photo, &distinct, signals)?
         {
             skipped += 1;
@@ -293,26 +374,11 @@ fn scored<'p>(photos: &[&'p Photo], signals: &dyn PhotoSignals) -> Vec<Candidate
         .collect()
 }
 
-fn ranked<'p>(
-    photos: &[&'p Photo],
-    size: usize,
-    spread: Spread,
-    signals: &dyn PhotoSignals,
-) -> Result<Vec<&'p Photo>> {
-    let candidates = scored(photos, signals);
-    match spread {
-        Spread::None => ranked_flat(candidates, size, signals),
-        Spread::OverTime => ranked_over_time(candidates, size, BucketPick::Best, signals),
-        Spread::AcrossYears => ranked_across_years(candidates, size, signals),
-    }
-}
-
-fn ranked_flat<'p>(
-    mut candidates: Vec<Candidate<'p>>,
+fn take_ranked<'p>(
+    candidates: Vec<Candidate<'p>>,
     size: usize,
     signals: &dyn PhotoSignals,
 ) -> Result<Vec<&'p Photo>> {
-    sort_by_score(&mut candidates);
     let total = candidates.len();
     let mut selected: Vec<&Photo> = Vec::with_capacity(size);
     let mut skipped = 0;
@@ -321,10 +387,11 @@ fn ranked_flat<'p>(
             break;
         }
         let photo = candidate.photo;
-        if !selected.is_empty()
-            && (is_too_close(photo, &selected)
-                || (total - skipped > size && is_near_duplicate(photo, &selected, signals)?))
-        {
+        if is_redundant(
+            photo,
+            &selected,
+            (total - skipped > size).then_some(signals),
+        )? {
             skipped += 1;
             continue;
         }
@@ -334,18 +401,19 @@ fn ranked_flat<'p>(
 }
 
 fn ranked_over_time<'p>(
-    candidates: Vec<Candidate<'p>>,
+    mut candidates: Vec<Candidate<'p>>,
     size: usize,
-    pick: BucketPick,
+    mut pick: BucketPick,
     signals: &dyn PhotoSignals,
 ) -> Result<Vec<&'p Photo>> {
     if is_single_moment(&candidates, |candidate| candidate.photo.creation_time) {
-        return ranked_flat(candidates, size, signals);
+        pick.rank(&mut candidates);
+        return take_ranked(candidates, size, signals);
     }
     let mut selected: Vec<&Photo> = Vec::with_capacity(size);
     for mut bucket in time_buckets(&candidates, size, |candidate| candidate.photo.creation_time) {
-        sort_by_score(&mut bucket);
-        if pick == BucketPick::FarthestOfTheBest {
+        pick.rank(&mut bucket);
+        if matches!(pick, BucketPick::FarthestOfTheBest) {
             keep_top_scores(&mut bucket, signals);
         }
         let mut distinct: Vec<Candidate> = Vec::new();
@@ -364,7 +432,7 @@ fn ranked_over_time<'p>(
             .filter(|candidate| !is_too_close(candidate.photo, &selected))
             .collect();
         let winner = match pick {
-            BucketPick::Best => spaced.first(),
+            BucketPick::Best(_) => spaced.first(),
             BucketPick::FarthestOfTheBest => farthest_from(&spaced, &selected),
         };
         if let Some(winner) = winner {
@@ -377,14 +445,12 @@ fn ranked_over_time<'p>(
             .into_iter()
             .filter(|candidate| !chosen.contains(&candidate.photo.id))
             .collect();
-        sort_by_score(&mut rest);
+        pick.rank(&mut rest);
         for candidate in rest {
             if selected.len() >= size {
                 break;
             }
-            if !is_too_close(candidate.photo, &selected)
-                && !is_near_duplicate(candidate.photo, &selected, signals)?
-            {
+            if !is_redundant(candidate.photo, &selected, Some(signals))? {
                 selected.push(candidate.photo);
             }
         }
@@ -429,58 +495,13 @@ fn farthest_from<'c, 'p>(
     farthest
 }
 
-fn ranked_across_years<'p>(
-    candidates: Vec<Candidate<'p>>,
-    size: usize,
-    signals: &dyn PhotoSignals,
-) -> Result<Vec<&'p Photo>> {
-    let total = candidates.len();
-    let mut years: BTreeMap<i32, Vec<Candidate>> = BTreeMap::new();
-    for candidate in candidates {
-        years
-            .entry(candidate.photo.date.year)
-            .or_default()
-            .push(candidate);
-    }
-    let years: Vec<Vec<&Photo>> = years
-        .into_values()
-        .rev()
-        .map(|mut year| {
-            sort_by_score(&mut year);
-            year.into_iter().map(|candidate| candidate.photo).collect()
-        })
-        .collect();
-    let mut skipped = 0;
-    round_robin(&years, size, |round, photo, selected| {
-        let rejected = is_too_close(photo, selected)
-            || (round > 0
-                && total - skipped > size
-                && is_near_duplicate(photo, selected, signals)?);
-        if rejected {
-            skipped += 1;
-        }
-        Ok(!rejected)
+fn round_robin<'p>(groups: &[Vec<&'p Photo>]) -> impl Iterator<Item = (usize, &'p Photo)> {
+    let rounds = groups.iter().map(Vec::len).max().unwrap_or(0);
+    (0..rounds).flat_map(move |round| {
+        groups
+            .iter()
+            .filter_map(move |group| group.get(round).map(|&photo| (round, photo)))
     })
-}
-
-fn round_robin<'p, E>(
-    years: &[Vec<&'p Photo>],
-    size: usize,
-    mut accept: impl FnMut(usize, &Photo, &[&'p Photo]) -> std::result::Result<bool, E>,
-) -> std::result::Result<Vec<&'p Photo>, E> {
-    let rounds = years.iter().map(Vec::len).max().unwrap_or(0);
-    let mut selected = Vec::with_capacity(size);
-    for round in 0..rounds {
-        for photo in years.iter().filter_map(|year| year.get(round)) {
-            if selected.len() >= size {
-                return Ok(selected);
-            }
-            if accept(round, photo, &selected)? {
-                selected.push(*photo);
-            }
-        }
-    }
-    Ok(selected)
 }
 
 fn by_year<'p>(photos: &[&'p Photo]) -> BTreeMap<i32, Vec<&'p Photo>> {
@@ -527,6 +548,20 @@ fn is_too_close(photo: &Photo, selected: &[&Photo]) -> bool {
     selected
         .iter()
         .any(|other| (photo.creation_time - other.creation_time).abs() < MINIMUM_TIME_GAP)
+}
+
+fn is_redundant(
+    photo: &Photo,
+    selected: &[&Photo],
+    signals: Option<&dyn PhotoSignals>,
+) -> Result<bool> {
+    if is_too_close(photo, selected) {
+        return Ok(true);
+    }
+    match signals {
+        Some(signals) => is_near_duplicate(photo, selected, signals),
+        None => Ok(false),
+    }
 }
 
 fn is_near_duplicate(
@@ -647,6 +682,23 @@ mod tests {
     }
 
     #[test]
+    fn the_first_pick_from_each_year_can_resemble_an_earlier_pick() {
+        let mut files = daily(1, "2023-01-01T12:00:00", 3);
+        files.extend(daily(4, "2024-01-01T12:00:00", 3));
+        let photos = prepare(&files);
+        let signals = Signals {
+            near_duplicates: HashSet::from([(1, 4), (1, 5)]),
+            ..Signals::default()
+        };
+
+        let selected = Selector::new(Some(&signals), 0)
+            .best(photos.iter().collect(), Some(4))
+            .unwrap();
+
+        assert_eq!(ids(&selected), [1, 2, 4, 6]);
+    }
+
+    #[test]
     fn a_preferred_size_holds_across_many_years_with_or_without_signals() {
         let photos = prepare(&six_years_of_four_photos());
         let signals = Signals::default();
@@ -676,6 +728,43 @@ mod tests {
             .unwrap();
 
         assert_eq!(ids(&selected), [3, 5, 8, 12, 15, 18, 21, 24, 27, 30]);
+    }
+
+    #[test]
+    fn equally_ranked_time_picks_vary_without_displacing_a_clear_winner() {
+        let photos = prepare(&daily(1, "2024-01-01T12:00:00", 40));
+        let signals = Signals {
+            face_weights: HashMap::from([(3, 1)]),
+            ..Signals::default()
+        };
+        let pick = |seed| {
+            let mut selector = Selector::new(Some(&signals), seed);
+            let selected = selector
+                .best_over_time(photos.iter().collect(), 10)
+                .unwrap();
+            assert_eq!(selected[0].id, 3);
+            ids(&selected)
+        };
+
+        assert_eq!(pick(1), pick(1));
+        assert_ne!(pick(1), pick(2));
+    }
+
+    #[test]
+    fn last_seen_can_replace_a_duplicate_with_another_photo_from_the_visit() {
+        let photos = prepare(&daily(1, "2024-01-01T12:00:00", 6));
+        let signals = Signals {
+            face_weights: HashMap::from([(1, 1), (3, 1), (5, 1)]),
+            near_duplicates: HashSet::from([(1, 2), (1, 3)]),
+            ..Signals::default()
+        };
+        let mut selector = Selector::new(Some(&signals), 0).with_item_limit(Some(3));
+
+        let selected = selector
+            .distinct_over_time(&photos.iter().collect::<Vec<_>>(), 2)
+            .unwrap();
+
+        assert_eq!(ids(&selected), [1, 4, 5]);
     }
 
     #[test]
@@ -752,7 +841,7 @@ mod tests {
             ..Signals::default()
         };
 
-        let kept = first_distinct_and_spaced(&photos, 2, 10, &signals).unwrap();
+        let kept = first_distinct_and_spaced(&photos, 2, 10, Some(&signals)).unwrap();
 
         assert_eq!(ids(&kept), [1, 4]);
     }
@@ -768,7 +857,7 @@ mod tests {
         let photos: Vec<&Photo> = photos.iter().collect();
         let signals = Signals::default();
 
-        let kept = first_distinct_and_spaced(&photos, 2, 3, &signals).unwrap();
+        let kept = first_distinct_and_spaced(&photos, 2, 3, Some(&signals)).unwrap();
 
         assert_eq!(ids(&kept), [0, 10, 20]);
     }

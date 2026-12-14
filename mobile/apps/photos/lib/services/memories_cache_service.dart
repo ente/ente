@@ -1666,6 +1666,16 @@ class MemoriesCacheService {
   Future<void> _scheduleMemoryNotifications(
     List<SmartMemory> allMemories,
   ) async {
+    if (!localSettings.isOnThisDayNotificationsEnabled &&
+        !localSettings.birthdayNotificationsEnabled) {
+      return;
+    }
+    try {
+      if (!await NotificationService.instance.hasGrantedPermissions()) return;
+    } catch (e, s) {
+      _logger.severe("Failed to check memory notification permission", e, s);
+      return;
+    }
     await _scheduleOnThisDayNotifications(allMemories);
     await _scheduleBirthdayNotifications(allMemories);
   }

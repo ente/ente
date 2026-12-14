@@ -776,7 +776,6 @@
     "description": "Device lock option title"
   },
   "deviceNotFound": "找不到裝置",
-  "didYouKnow": "你知道嗎？",
   "digits": "數位",
   "disableBackup": "停用備份",
   "disableDownloadWarningBody": "檢視者依然能透過外部工具擷取螢幕畫面，或是儲存您的照片副本",
@@ -1507,31 +1506,6 @@
   "loadingGallery": "正在載入圖庫……",
   "loadingModel": "正在下載模型……",
   "loadingYourPhotos": "正在載入您的照片……",
-  "loadMessage1": "您可以與家人分享您的訂閱",
-  "loadMessage2": "截至目前，我們已保存超過 {memoriesCountInMillions} 百萬個回憶",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "我們保存 3 份您的資料副本，其中一份位於地下避難所",
-  "loadMessage4": "我們所有的應用程式都是開放原始碼",
-  "loadMessage5": "我們的原始碼與加密技術已通過外部稽核",
-  "loadMessage6": "您可以與親友分享相簿連結",
-  "loadMessage7": "我們的行動應用程式會在背景執行，加密並備份您拍攝的新照片",
-  "loadMessage8": "{webUrl} 有流暢的上傳工具",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "我們使用 Xchacha20Poly1305 安全加密您的資料",
   "localBackupDailyManualCopy": "每天開啟 App 時自動建立一個本機備份。使用「立即備份」執行手動備份。備份最多保留 5 個檔案。",
   "localBackupSidebarTitle": "本機備份",
   "localGallery": "本地相簿",
@@ -1842,7 +1816,6 @@
   "offlineFacesBannerSubtitle": "註冊即可標記人物，稍後輕鬆找到他們。",
   "offlineFacesBannerTitle": "想保存這些臉孔嗎？",
   "offlineHomeSignupBannerAction": "立即備份",
-  "offlineHomeSignupBannerDescription": "透過 3 個地點的加密備份，確保您的回憶安全。",
   "offlineHomeSignupBannerTitle": "永遠保護您的回憶",
   "offlineModeWarning": "您已選擇不進行備份。請手動備份，以確保驗證碼安全。",
   "offlineNameFaceBannerSubtitle": "註冊即可標記他們，稍後輕鬆找到他們的照片。",

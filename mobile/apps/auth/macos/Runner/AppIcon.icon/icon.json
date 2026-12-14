@@ -1,0 +1,36 @@
+{
+  "fill": {
+    "solid": "srgb:0.63540,0.31889,0.87089,1.00000"
+  },
+  "fill-specializations": [
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.32783,0.32783,0.32783,1.00000",
+          "srgb:0.20796,0.20796,0.20796,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "foreground.png",
+          "name": "foreground"
+        }
+      ],
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

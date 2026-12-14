@@ -36,7 +36,7 @@ class GeneralSettingsPage extends StatelessWidget {
           icon: HugeIcons.strokeRoundedLanguageSquare,
           onTap: () => _openLanguage(context),
         ),
-        if (Platform.isIOS || Platform.isAndroid) ...[
+        if (AppIconSupport.isSupported) ...[
           const SizedBox(height: Spacing.sm),
           SettingsItem(
             title: l10n.appIcon,
@@ -44,24 +44,24 @@ class GeneralSettingsPage extends StatelessWidget {
             onTap: () =>
                 pushAuthSettingsPage(context, const AppIconSelectionScreen()),
           ),
-          if (WatchService.isSupported) ...[
-            const SizedBox(height: Spacing.sm),
-            SettingsItem(
-              title: pendingTranslation("Watch"),
-              icon: HugeIcons.strokeRoundedWatch01,
-              onTap: () =>
-                  pushAuthSettingsPage(context, const WatchSettingsPage()),
-            ),
-          ],
-          if (AutoFillService.isSupported) ...[
-            const SizedBox(height: Spacing.sm),
-            SettingsItem(
-              title: pendingTranslation("AutoFill"),
-              icon: HugeIcons.strokeRoundedKey01,
-              onTap: () =>
-                  pushAuthSettingsPage(context, const AutoFillSettingsPage()),
-            ),
-          ],
+        ],
+        if (WatchService.isSupported) ...[
+          const SizedBox(height: Spacing.sm),
+          SettingsItem(
+            title: pendingTranslation("Watch"),
+            icon: HugeIcons.strokeRoundedWatch01,
+            onTap: () =>
+                pushAuthSettingsPage(context, const WatchSettingsPage()),
+          ),
+        ],
+        if (AutoFillService.isSupported) ...[
+          const SizedBox(height: Spacing.sm),
+          SettingsItem(
+            title: pendingTranslation("AutoFill"),
+            icon: HugeIcons.strokeRoundedKey01,
+            onTap: () =>
+                pushAuthSettingsPage(context, const AutoFillSettingsPage()),
+          ),
         ],
         const SizedBox(height: Spacing.lg),
         MenuGroupComponent(

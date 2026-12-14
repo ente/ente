@@ -161,6 +161,20 @@ mod tests {
     }
 
     #[test]
+    fn a_sparse_year_leaves_room_for_the_other_years() {
+        let mut files = files_on(1, "2021-10-29", 30);
+        files.extend(files_on(101, "2022-10-29", 30));
+        files.extend(files_on(201, "2023-10-29", 1));
+
+        let memories = on_this_day(&files, "2026-10-29T08:00:00", &[]);
+
+        let ids = &memories[0].file_ids;
+        assert_eq!(ids.len(), 20);
+        assert_eq!(ids.last(), Some(&201));
+        assert!((9..=10).contains(&ids.iter().filter(|&&id| id < 100).count()));
+    }
+
+    #[test]
     fn large_days_keep_twenty_photos_spread_across_years() {
         let mut files = Vec::new();
         for year in 2001..2004 {

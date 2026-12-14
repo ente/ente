@@ -40,6 +40,11 @@ pub fn plan_memory_video_opening(
 }
 
 #[flutter_rust_bridge::frb(sync)]
+pub fn megapixels(width: Option<i64>, height: Option<i64>) -> Option<f64> {
+    ente_photos::metadata::megapixels(width, height)
+}
+
+#[flutter_rust_bridge::frb(sync)]
 pub fn photo_local_time(
     creation_time: i64,
     local_date_time: Option<String>,

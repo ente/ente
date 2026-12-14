@@ -16,6 +16,7 @@ use crate::memories::selector::Selector;
 use crate::ml_store::Result;
 
 const TRIP_SURFACE_SLOTS: usize = 2;
+const TRIP_SELECTION_SIZE: usize = 10;
 const TRIP_SHOW_TIMEOUT_DAYS: i64 = 40 * UPDATE_FREQUENCY_DAYS;
 const EVERGREEN_TRIP_SHOW_TIMEOUT_DAYS: i64 = 3 * TRIP_SHOW_TIMEOUT_DAYS;
 const TRIP_DISPLAY_DAYS: i64 = 4 * UPDATE_FREQUENCY_DAYS;
@@ -369,7 +370,7 @@ fn trip_memory(
     let photos: Vec<&Photo> = trip.members.iter().map(|member| member.photo).collect();
     Ok(Memory::new(
         trip_kind(trip),
-        &selector.best(photos, None)?,
+        &selector.best_over_time(photos, TRIP_SELECTION_SIZE)?,
         first_date_to_show,
         last_date_to_show,
     ))

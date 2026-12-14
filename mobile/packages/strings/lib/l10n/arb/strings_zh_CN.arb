@@ -16,10 +16,6 @@
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
   },
-  "dragToCompare": "拖动对比",
-  "@dragToCompare": {
-    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
-  },
   "localGalleryPermissionDesc": "授予权限以使用人脸识别来访问和整理您的照片，所有处理均在您的设备上完成。",
   "@localGalleryPermissionDesc": {
     "description": "Photo permission explanation shown during Local Gallery onboarding"
@@ -45,34 +41,6 @@
       "place": {
         "type": "String",
         "example": "Kyoto"
-      }
-    }
-  },
-  "replay": "重播",
-  "@replay": {
-    "description": "Button that plays a memory again from the start"
-  },
-  "thatWasYear": "这就是你的 {year} 年",
-  "@thatWasYear": {
-    "description": "Closing line of a memory that flips quickly through the photos of one year",
-    "placeholders": {
-      "year": {
-        "type": "int",
-        "example": "2023"
-      }
-    }
-  },
-  "thenAndNow": "今昔对照",
-  "@thenAndNow": {
-    "description": "Title of a memory comparing two photos of the same scene taken years apart"
-  },
-  "thenAndNowInPlace": "{place}的今昔",
-  "@thenAndNowInPlace": {
-    "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
-    "placeholders": {
-      "place": {
-        "type": "String",
-        "example": "Zandvoort"
       }
     }
   },
@@ -1148,7 +1116,6 @@
   "devicePickerLimitedAccess": "正在显示你已授权访问的照片",
   "devicePickerPermissionHint": "如需向此相册添加照片和视频，请在设置中授予访问权限。",
   "devicePickerSelectionChanged": "找不到部分已选项目，请检查后重试。",
-  "didYouKnow": "您知道吗？",
   "digits": "数字",
   "disableBackup": "停用备份",
   "disableDownloadWarningBody": "查看者仍然可以使用外部工具截图或保存您的照片副本",
@@ -2504,31 +2471,6 @@
   "loadingGallery": "正在加载图库...",
   "loadingModel": "正在下载模型...",
   "loadingYourPhotos": "正在加载您的照片...",
-  "loadMessage1": "您可以与家庭分享您的订阅",
-  "loadMessage2": "迄今为止，我们已守护超过 {memoriesCountInMillions} 百万段回忆",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "我们保存您的 3 个数据副本，其中一个存放在地下安全屋中",
-  "loadMessage4": "我们所有的应用程序都是开源的",
-  "loadMessage5": "我们的源代码和加密技术已通过外部审计",
-  "loadMessage6": "您可以与亲友共享您的相册链接",
-  "loadMessage7": "我们的移动应用会在后台运行，加密并备份您拍摄的每一张新照片",
-  "loadMessage8": "{webUrl} 拥有流畅的上传体验",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "我们使用 Xchacha20Poly1305 加密技术来安全地加密您的数据",
   "localBackupDailyManualCopy": "每天打开应用时会创建一份本地备份。使用“立即备份”可手动执行备份。最多保留 5 个备份。",
   "localBackupSidebarTitle": "本地备份",
   "localGallery": "本地相册",
@@ -2989,7 +2931,6 @@
   "offlineFacesBannerSubtitle": "注册后即可标记人物，方便日后查找。",
   "offlineFacesBannerTitle": "想保存这些面孔吗？",
   "offlineHomeSignupBannerAction": "立即备份",
-  "offlineHomeSignupBannerDescription": "在 3 个地点进行加密备份，守护您的回忆安全。",
   "offlineHomeSignupBannerTitle": "永久守护您的回忆",
   "offlineKeyUnavailableMessage": "Ente Auth 无法访问您离线验证码的密钥。",
   "offlineModeWarning": "您已选择在不进行备份的情况下继续操作。请手动备份以确保您的代码安全。",
@@ -5170,16 +5111,6 @@
   "year": "年",
   "@year": {
     "description": "Billing period suffix on the pricing page (/year)"
-  },
-  "yearsApart": "{count, plural, other{相隔 {count} 年}}",
-  "@yearsApart": {
-    "description": "How far apart in time two photos of the same scene were taken",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "6"
-      }
-    }
   },
   "yearShort": "年",
   "@yearShort": {

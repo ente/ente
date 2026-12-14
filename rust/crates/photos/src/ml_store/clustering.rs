@@ -75,6 +75,48 @@ impl FaceClusteringRun {
     }
 }
 
+pub(super) fn cluster_in_memory(
+    faces: Vec<IncrementalFace>,
+    distance_threshold: f64,
+) -> HashMap<String, String> {
+    let unclustered_faces = faces
+        .iter()
+        .filter(|face| face.cluster_id.is_none())
+        .count();
+    let mut run = FaceClusteringRun {
+        plan: FaceClusteringPlan {
+            faces: faces.len(),
+            unclustered_faces,
+            missing_files: 0,
+            invalid_faces: 0,
+        },
+        epoch: 0,
+        stale: false,
+        next_offset: (unclustered_faces > 0).then_some(0),
+        faces,
+        cluster_means: HashMap::new(),
+        distance_threshold,
+        bucket_size: BUCKET_SIZE,
+        bucket_step: BUCKET_STEP,
+    };
+    while let Some(bucket) = run.next_bucket() {
+        let clustering = cluster_incrementally(
+            run.faces[bucket.clone()].to_vec(),
+            run.distance_threshold,
+            &run.cluster_means,
+        );
+        run.record(bucket, &clustering.assignments);
+        run.cluster_means.extend(clustering.means);
+    }
+    run.faces
+        .into_iter()
+        .filter_map(|face| {
+            face.cluster_id
+                .map(|cluster_id| (face.face.face_id, cluster_id))
+        })
+        .collect()
+}
+
 impl MlStore {
     pub(crate) fn has_faces_to_cluster(&self, file_ids: &HashSet<i64>) -> Result<bool> {
         let mut found = false;
@@ -254,7 +296,7 @@ impl MlStore {
     }
 }
 
-fn check_distance_threshold(distance_threshold: f64) -> Result<()> {
+pub(super) fn check_distance_threshold(distance_threshold: f64) -> Result<()> {
     if distance_threshold.is_finite() {
         Ok(())
     } else {

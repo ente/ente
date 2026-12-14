@@ -8,10 +8,6 @@
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
   },
-  "dragToCompare": "Zum Vergleichen ziehen",
-  "@dragToCompare": {
-    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
-  },
   "localGalleryPermissionDesc": "Erteile die Berechtigung, um auf Fotos zuzugreifen und mit Gesichtserkennung zu organisieren, vollständig auf deinem Gerät verarbeitet.",
   "@localGalleryPermissionDesc": {
     "description": "Photo permission explanation shown during Local Gallery onboarding"
@@ -40,25 +36,11 @@
       }
     }
   },
-  "replay": "Nochmal",
-  "@replay": {
-    "description": "Button that plays a memory again from the start"
-  },
-  "thatWasYear": "Das war {year}",
-  "@thatWasYear": {
-    "description": "Closing line of a memory that flips quickly through the photos of one year",
-    "placeholders": {
-      "year": {
-        "type": "int",
-        "example": "2023"
-      }
-    }
-  },
-  "thenAndNow": "Damals und heute",
+  "thenAndNow": "Damals & heute",
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
-  "thenAndNowInPlace": "{place}, damals und heute",
+  "thenAndNowInPlace": "{place}, damals & heute",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
     "placeholders": {
@@ -474,6 +456,7 @@
   "autoUploadFromThisDeviceFolder": "Automatisches Hochladen aus diesem Geräteordner",
   "autumnColors": "Herbstpracht",
   "babySmiles": "Lächelnde Babys",
+  "backedUp": "Gesichert",
   "backedUpAutomatically": "Automatisch gesichert",
   "backedUpFolders": "Gesicherte Ordner",
   "background": "Hintergrund",
@@ -865,6 +848,7 @@
   "@couldNotLoadSelectedPhoto": {
     "description": "Toast when the selected contact photo cannot be loaded"
   },
+  "couldNotLoadUploads": "Gast-Uploads konnten nicht geladen werden",
   "couldNotOpenFile": "Element konnte nicht geöffnet werden: {error}",
   "@couldNotOpenFile": {
     "description": "Error message when item cannot be opened",
@@ -875,6 +859,7 @@
       }
     }
   },
+  "couldNotStartPictureInPicture": "Bild-im-Bild konnte nicht gestartet werden",
   "couldNotUpdateSubscription": "Abo konnte nicht aktualisiert werden",
   "count": "Anzahl",
   "cozyCafes": "Gemütliche Kaffee-Ecken",
@@ -969,7 +954,7 @@
   "deleteAlbumDialog": "Auch die Fotos (und Videos) in diesem Album aus <bold>allen</bold> anderen Alben löschen, die sie enthalten?",
   "deleteAlbumQuestion": "Dieses Album löschen?",
   "requireApproval": "Freigabe erfordern",
-  "requireApprovalDescription": "Der Besitzer des Albums und Administratoren prüfen Uploads über öffentliche Links, bevor sie im Album erscheinen.",
+  "requireApprovalDescription": "Der Besitzer des Albums und Admins prüfen Uploads über öffentliche Links",
   "turnOffApprovalQuestion": "Freigabe deaktivieren?",
   "turnOffApprovalWarning": "Neue Uploads werden sofort angezeigt. Uploads, die noch auf eine Prüfung warten, bleiben verborgen, bis du die Freigabe wieder aktivierst.",
   "turnOffApproval": "Freigabe deaktivieren",
@@ -981,6 +966,9 @@
   "newUploadsAppearHere": "Neue Uploads werden hier erscheinen.",
   "backToAlbum": "Zurück zum Album",
   "reviewChoices": "Auswahl prüfen",
+  "reviewRejections": "Ablehnungen überprüfen",
+  "reviewQueuedRejections": "{count, plural, one{Ein Foto in der Warteschlange zur Ablehnung. Prüfe deine Auswahl, bevor du es löschst.} other{{count} Fotos in der Warteschlange zur Ablehnung. Prüfe deine Auswahl, bevor du sie löschst.}}",
+  "approvingPhotos": "Freigabe {count, plural, one{eines Fotos} other{von {count} Fotos}}…",
   "photosApproved": "Genehmigte Fotos",
   "photosRejected": "Abgelehnte Fotos",
   "photosReviewed": "Überprüfte Fotos",
@@ -1012,9 +1000,12 @@
       }
     }
   },
+  "reviewOwnerRejectionRecovery": "{count, plural, one{Du kannst dieses Foto aus dem Papierkorb wiederherstellen.} other{Du kannst diese Fotos aus dem Papierkorb wiederherstellen.}}",
+  "reviewAdminRejectionRecovery": "{count, plural, one{Der Besitzer des Albums kann dieses Foto aus dem Papierkorb wiederherstellen.} other{Der Besitzer des Albums kann diese Fotos aus dem Papierkorb wiederherstellen.}}",
+  "reviewApprovedPhotosPublishNotice": "{count, plural, one{Ein genehmigtes Foto wird ebenfalls veröffentlicht.} other{{count} genehmigte Fotos werden ebenfalls veröffentlicht.}}",
   "reviewOwnerTrashRecovery": "Du kannst sie aus dem Papierkorb in der App wiederherstellen.",
   "reviewAdminTrashRecovery": "Der Besitzer kann sie aus dem Papierkorb in der App wiederherstellen.",
-  "reviewApprovalVisibility": "{count, plural, one{Ein Foto wird} other{{count} Fotos werden}} für alle mit Zugriff auf {albumName} sichtbar sein.",
+  "reviewApprovalVisibility": "{count, plural, one{Dieses Foto wird} other{Diese {count} Fotos werden}} für alle mit Zugriff auf {albumName} sichtbar sein.",
   "@reviewApprovalVisibility": {
     "placeholders": {
       "count": {
@@ -1197,7 +1188,6 @@
   "devicePickerLimitedAccess": "Zeigt die von dir erlaubten Fotos",
   "devicePickerPermissionHint": "Um Fotos und Videos zu diesem Album hinzuzufügen, erlaube den Zugriff in den Einstellungen.",
   "devicePickerSelectionChanged": "Einige ausgewählte Elemente konnten nicht gefunden werden. Überprüfe deine Auswahl und versuche es erneut.",
-  "didYouKnow": "Schon gewusst?",
   "digits": "Ziffern",
   "disableBackup": "Sicherung deaktivieren",
   "disableDownloadWarningBody": "Zuschauer können weiterhin Screenshots oder mit anderen externen Programmen Kopien der Bilder machen.",
@@ -1662,6 +1652,7 @@
     "description": "Fallback message when the Memory Lane cannot be displayed yet"
   },
   "faceThumbnailGenerationFailed": "Vorschaubilder konnten nicht erstellt werden",
+  "failed": "Fehlgeschlagen",
   "failedToApplyCode": "Der Code konnte nicht aktiviert werden",
   "failedToCancel": "Kündigung fehlgeschlagen",
   "failedToDecrypt2FASExport": "Fehler beim Entschlüsseln von 2FAS Export",
@@ -1989,6 +1980,7 @@
   "gettingReady": "Vorbereitung",
   "gettingStarted": "Erste Schritte",
   "gettingStartedDesc": "Installiere Locker, erstelle ein Konto und speichere dein erstes Element",
+  "gettingYourPhotosReady": "Deine Fotos werden vorbereitet",
   "giveUsAStarOnGithub": "Gib uns einen Stern auf GitHub",
   "goldenHourPortraits": "Gesichter zur goldenen Stunde",
   "googlePlayId": "Google Play ID",
@@ -2023,6 +2015,10 @@
   "hearUsWhereOptionalTitle": "Wie hast du von Ente erfahren? (optional)",
   "@hearUsWhereOptionalTitle": {
     "description": "Title asking how user heard about Ente"
+  },
+  "hearUsWhereOtherHint": "Sag uns, wo",
+  "@hearUsWhereOtherHint": {
+    "description": "Placeholder of the text field for typing where the user heard about Ente"
   },
   "hearUsWhereTitle": "Wie hast du von Ente erfahren?",
   "help": "Hilfe",
@@ -2535,6 +2531,16 @@
   "linkCopiedToClipboard": "Link in Zwischenablage kopiert",
   "linkDeletedSuccessfully": "Link erfolgreich gelöscht",
   "linkDeviceLimit": "Geräte-Limit",
+  "linkDeviceLimitFreePlan": "Dein kostenloser Tarif unterstützt bis zu 10 Geräte pro Link.",
+  "linkDeviceLimitPaidPlanRequired": "Benötigt einen kostenpflichtigen Ente-Fotos-Tarif",
+  "linkDeviceLimitRenewPlan": "Erneuere deinen Ente-Fotos-Tarif, um dieses Geräte-Limit zu ändern.",
+  "linkDeviceLimitUpgrade": "Erlaube mehr Geräte mit einem bezahlten {plan}.",
+  "@linkDeviceLimitUpgrade": {
+    "placeholders": {
+      "plan": {}
+    }
+  },
+  "linkDeviceLimitUpgradePlan": "Ente-Fotos-Tarif",
   "linkEnabled": "Aktiviert",
   "linkExpired": "Abgelaufen",
   "linkExpiresOn": "Link läuft am {expiryTime} ab",
@@ -2556,31 +2562,6 @@
   "loadingGallery": "Lade Galerie …",
   "loadingModel": "Lade Modelle herunter...",
   "loadingYourPhotos": "Lade deine Fotos...",
-  "loadMessage1": "Du kannst dein Abonnement mit deiner Familie teilen",
-  "loadMessage2": "Wir haben bisher über {memoriesCountInMillions} Millionen Erinnerungen bewahrt",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Wir behalten 3 Kopien Ihrer Daten, eine in einem unterirdischen Schutzbunker",
-  "loadMessage4": "Alle unsere Apps sind Open-Source",
-  "loadMessage5": "Unser Quellcode und unsere Kryptografie wurden extern geprüft",
-  "loadMessage6": "Du kannst Links zu deinen Alben mit deinen Geliebten teilen",
-  "loadMessage7": "Unsere mobilen Apps laufen im Hintergrund, um neue Fotos zu verschlüsseln und zu sichern",
-  "loadMessage8": "{webUrl} hat einen Spitzen-Uploader",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Wir verwenden Xchacha20Poly1305, um Ihre Daten sicher zu verschlüsseln",
   "localBackupDailyManualCopy": "Erstellt eine lokale Sicherung pro Tag, wenn Sie die App öffnen. Verwenden Sie \"Jetzt sichern\", um eine manuelle Sicherung durchzuführen. Sicherungen bleiben bis zu 5 Dateien erhalten.",
   "localBackupSidebarTitle": "Lokale Sicherung",
   "localGallery": "Lokale Galerie",
@@ -2735,6 +2716,10 @@
   },
   "memoryLink": "Erinnerungs-Link",
   "memoryShareLinkDescription": "Dieser Link läuft automatisch in 7 Tagen ab.",
+  "memoryVideoEndCardHeadline": "Erinnerungen, die man bewahren sollte",
+  "@memoryVideoEndCardHeadline": {
+    "description": "Ente tagline on the closing card of an exported Memories video."
+  },
   "merchandise": "Fanartikel",
   "merge": "Zusammenführen",
   "mergedPhotos": "Zusammengeführte Fotos",
@@ -3041,7 +3026,7 @@
   "offlineFacesBannerSubtitle": "Melde dich an, um Leute zu markieren und sie später leicht zu finden.",
   "offlineFacesBannerTitle": "Möchtest du diese Gesichter speichern?",
   "offlineHomeSignupBannerAction": "Jetzt sichern",
-  "offlineHomeSignupBannerDescription": "Verschlüsselte Sicherungen an drei Orten, um deine Erinnerungen sicher zu halten.",
+  "offlineHomeSignupBannerDescription": "Verschlüsselte Sicherungen an zwei Orten, um deine Erinnerungen sicher zu halten.",
   "offlineHomeSignupBannerTitle": "Schütze deine Erinnerungen für immer",
   "offlineKeyUnavailableMessage": "Ente Auth hat keinen Zugriff auf den Schlüssel für deine Offline-Codes.",
   "offlineModeWarning": "Sie haben sich dafür entschieden, ohne Sicherungen fortzufahren. Bitte führen Sie manuelle Sicherungen durch, um sicherzustellen, dass Ihre Codes sicher sind.",
@@ -3281,6 +3266,7 @@
   "physicalRecordsDescription": "Speichere Standorte von realen Gegenständen.",
   "pickCenterPoint": "Mittelpunkt auswählen",
   "picnicDays": "Picknick-Erinnerungen",
+  "pictureInPicture": "Bild-im-Bild",
   "pin": "Anheften",
   "pinLock": "PIN-Sperre",
   "@pinLock": {
@@ -3725,6 +3711,16 @@
   },
   "reportAnIssue": "Ein Problem melden",
   "requestAFeature": "Ein Feature vorschlagen",
+  "resendCodeInSeconds": "Erneut senden in {seconds} s",
+  "@resendCodeInSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "tooManyCodeRequests": "Zu viele Anfragen. Bitte versuche es später erneut.",
+  "codeResent": "Code wurde erneut gesendet!",
   "resendCode": "Code erneut senden",
   "resendInvite": "Einladung erneut senden",
   "reset": "Zurücksetzen",
@@ -4622,6 +4618,20 @@
   "subscriptionLearnMore": "Mehr erfahren",
   "subscriptionCurrentPlan": "Aktueller Tarif",
   "subscriptionFaqDescription": "Antworten auf deine Fragen",
+  "subscriptionHelp": "Hilfe zum Abonnement",
+  "subscriptionHelpEntryDescription": "Tarife, Abrechnung, Rabatte",
+  "subscriptionHelpDescription": "Hilfe zu Tarifen und Abrechnung",
+  "subscriptionHelpChangePlan": "Tarif ändern oder kündigen",
+  "subscriptionHelpChangePlanDescription": "Upgrades, Downgrades, Verlängerungen",
+  "subscriptionHelpSwitchFromAppStore": "Vom App Store wechseln",
+  "subscriptionHelpSwitchFromAppStoreDescription": "Abrechnung zu Ente verschieben",
+  "subscriptionHelpPaymentsAndRefunds": "Zahlungen und Rückerstattungen",
+  "subscriptionHelpPaymentsAndRefundsDescription": "Fehlgeschlagene Kosten und Rückerstattungen",
+  "subscriptionHelpPlanExpiry": "Ablauf des Tarifs",
+  "subscriptionHelpPlanExpiryDescription": "Fotozugriff, Sicherungen",
+  "subscriptionHelpStudentDiscount": "Studentenrabatt",
+  "subscriptionHelpStudentDiscountDescription": "Wer hat Anspruch, wie beantragen",
+  "subscriptionHelpContactTitle": "Brauchst du noch Hilfe?",
   "subscriptionFamilyDescription": "Teile deinen Tarif mit deiner Familie",
   "subscriptionPaidPlansLockerNote": "Alle bezahlten Tarife beinhalten {count} Elemente auf {appName}.",
   "@subscriptionPaidPlansLockerNote": {
@@ -4838,6 +4848,14 @@
   "@tripInYear": {
     "placeholders": {
       "year": {}
+    }
+  },
+  "tripLocationPair": "{firstLocation} & {secondLocation}",
+  "@tripLocationPair": {
+    "description": "Two place names joined for a trip memory title, used as the location in 'Trip to {location}'",
+    "placeholders": {
+      "firstLocation": {},
+      "secondLocation": {}
     }
   },
   "tripToLocation": "Ausflug nach {location}",
@@ -5223,16 +5241,6 @@
   "@year": {
     "description": "Billing period suffix on the pricing page (/year)"
   },
-  "yearsApart": "{count, plural, one{im Abstand von einem Jahr} other{im Abstand von {count} Jahren}}",
-  "@yearsApart": {
-    "description": "How far apart in time two photos of the same scene were taken",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "6"
-      }
-    }
-  },
   "yearShort": "Jahr",
   "@yearShort": {
     "description": "Appears in pricing page (/yr)"
@@ -5286,6 +5294,10 @@
     }
   },
   "yourMap": "Deine Karte",
+  "yourPhotosAreReady": "Ihre Fotos sind fertig",
+  "@yourPhotosAreReady": {
+    "description": "Title on the first-import screen once the device library has been processed"
+  },
   "yourPhotosLookUnique": "Deine Fotos sehen einzigartig aus",
   "yourPlanSupportsFamily": "Dein Tarif unterstützt bereits eine Familie",
   "yourPlanWasSuccessfullyDowngraded": "Dein Tarif wurde erfolgreich heruntergestuft",
@@ -5302,6 +5314,49 @@
   "youveNoDuplicateCodesThatCanBeCleared": "Du hast keine doppelten Codes, die bereinigt werden können",
   "youveNoDuplicateFilesThatCanBeCleared": "Du hast keine Duplikate, die gelöscht werden können",
   "youveNoFilesInThisAlbumThatCanBeDeleted": "Du hast keine Dateien in diesem Album, die gelöscht werden können",
+  "go": "Los",
+  "placesCount": "{count, plural, one{Ein Ort} other{{count} Orte}}",
+  "@placesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "countriesCount": "{count, plural, one{Ein Land} other{{count} Länder}}",
+  "@countriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "nearestMapPlace": "Am nächsten gelegen ist {place} · {distance}",
+  "@nearestMapPlace": {
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Kochi"
+      },
+      "distance": {
+        "type": "String",
+        "example": "52 km"
+      }
+    }
+  },
+  "nearestPhotosAway": "Die nächstgelegenen Fotos sind {distance} weit weg",
+  "@nearestPhotosAway": {
+    "placeholders": {
+      "distance": {
+        "type": "String",
+        "example": "52 km"
+      }
+    }
+  },
+  "zoomIn": "Heranzoomen",
+  "zoomOut": "Herauszoomen",
   "zoomOutToSeePhotos": "Verkleinern, um Fotos zu sehen",
   "backupPausedFreeUpDeviceStorage": "Die Sicherung ist pausiert. Gib Speicherplatz auf diesem Gerät frei, um fortzufahren.",
   "cameraPermissionRequired": "Kamerazugriff ist erforderlich, um Fotos aufzunehmen.",

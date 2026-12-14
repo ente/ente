@@ -247,7 +247,7 @@ mod tests {
     use ente_location::{City, CityMatch, Coordinate, CountryCode};
 
     use crate::memories::calendar::MICROS_PER_DAY;
-    use crate::memories::tests::{located_file, micros, period};
+    use crate::memories::tests::{located_file, micros, period, with_face_weights};
     use crate::memories::{
         BaseMemory, CachedTrip, CityLookup, MemoriesRequest, Memory, MemoryFile, MemoryKind,
         ShownTrip, SmartMemories, TripDetection, TripMemory, TripName, compute_all_trip_memories,
@@ -432,6 +432,24 @@ mod tests {
 
         assert_eq!(result.base_locations.len(), 1);
         assert!(result.base_locations[0].is_current);
+    }
+
+    #[test]
+    fn ranked_trip_picks_cover_the_trip_even_when_the_best_photos_are_at_the_start() {
+        let ml = with_face_weights((100..110).map(|id| (id, 1)));
+        let result =
+            compute_smart_memories(&three_trips(), &[period(NOW)], Some(&ml), None).unwrap();
+        let rome = result.periods[0]
+            .iter()
+            .find(|memory| matches!(&memory.kind, MemoryKind::Trip(trip) if trip.key == ROME_KEY))
+            .unwrap();
+
+        assert_eq!(rome.file_ids.len(), 10);
+        assert!(
+            rome.file_ids[0] <= 102 && rome.file_ids[9] >= 121,
+            "{:?}",
+            rome.file_ids
+        );
     }
 
     #[test]

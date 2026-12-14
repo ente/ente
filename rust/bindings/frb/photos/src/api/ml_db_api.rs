@@ -405,6 +405,40 @@ impl From<ml_store::ClusteredBucket> for ClusteredBucket {
     }
 }
 
+pub struct ClusteringPreview {
+    pub faces: u32,
+    pub person_of_face: HashMap<String, String>,
+    pub graph_build_ms: u32,
+    pub linear: PreviewClusters,
+    pub graph: PreviewClusters,
+}
+
+impl From<ml_store::ClusteringPreview> for ClusteringPreview {
+    fn from(preview: ml_store::ClusteringPreview) -> Self {
+        Self {
+            faces: preview.faces as u32,
+            person_of_face: preview.person_of_face,
+            graph_build_ms: preview.graph_build.as_millis() as u32,
+            linear: preview.linear.into(),
+            graph: preview.graph.into(),
+        }
+    }
+}
+
+pub struct PreviewClusters {
+    pub clusters: Vec<Vec<String>>,
+    pub elapsed_ms: u32,
+}
+
+impl From<ml_store::PreviewClusters> for PreviewClusters {
+    fn from(clusters: ml_store::PreviewClusters) -> Self {
+        Self {
+            clusters: clusters.clusters,
+            elapsed_ms: clusters.elapsed.as_millis() as u32,
+        }
+    }
+}
+
 #[frb(opaque)]
 pub struct FaceClusteringRun {
     inner: ml_store::FaceClusteringRun,
@@ -635,6 +669,20 @@ impl MlStore {
             .inner
             .cluster_next_bucket(&mut run.inner)?
             .map(Into::into))
+    }
+
+    pub fn preview_face_clustering(
+        &self,
+        file_creation_times: HashMap<i64, i64>,
+        keep_persons: bool,
+        distance_threshold: f64,
+    ) -> Result<ClusteringPreview, MlDbError> {
+        let request = ml_store::ClusteringPreviewRequest {
+            file_creation_times,
+            keep_persons,
+            distance_threshold,
+        };
+        Ok(self.inner.preview_face_clustering(&request)?.into())
     }
 
     pub fn recluster_faces(

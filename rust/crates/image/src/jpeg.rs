@@ -264,6 +264,7 @@ fn decode_bytes(
         &mut session,
         source.width as usize * color.num_components(),
         source.height,
+        MAX_STRIPE_ROWS,
         |y, rows| {
             let rgb = rows_rgb(rows, source.width, color, &mut row_converter)?;
             for (row, y) in rgb.chunks_exact(source.width as usize * 3).zip(y..) {
@@ -409,22 +410,33 @@ fn decode_rows(
     session: &mut ScanlineDecodeSession<'_, ZCursor<&[u8]>>,
     row_bytes: usize,
     expected_rows: u32,
+    stripe_rows: usize,
     mut sink: impl FnMut(u32, &mut [u8]) -> ImageResult<()>,
 ) -> ImageResult<()> {
-    let mut rows_buffer = vec![0; row_bytes * MAX_STRIPE_ROWS];
+    let capacity = stripe_rows.max(MAX_STRIPE_ROWS);
+    let mut rows_buffer = vec![0; row_bytes * capacity];
     let mut y = 0;
+    let mut filled = 0;
     loop {
         match session
-            .read_scanlines(&mut rows_buffer, row_bytes)
+            .read_scanlines(&mut rows_buffer[filled * row_bytes..], row_bytes)
             .map_err(jpeg_error)?
         {
             ScanlineReadStatus::RowsProcessed { rows } => {
-                sink(y, &mut rows_buffer[..rows * row_bytes])?;
-                y += rows as u32;
+                filled += rows;
+                if capacity - filled < MAX_STRIPE_ROWS {
+                    sink(y, &mut rows_buffer[..filled * row_bytes])?;
+                    y += filled as u32;
+                    filled = 0;
+                }
             }
             ScanlineReadStatus::Complete => break,
             _ => return Err(ended_early()),
         }
+    }
+    if filled > 0 {
+        sink(y, &mut rows_buffer[..filled * row_bytes])?;
+        y += filled as u32;
     }
     drop(rows_buffer);
     if y != expected_rows {
@@ -1684,6 +1696,7 @@ mod tests {
             &mut decoder.scanline_output(),
             usize::from(width) * 3,
             u32::from(height),
+            MAX_STRIPE_ROWS,
             |_, rows| {
                 stripes.extend_from_slice(&rows_rgb(
                     rows,

@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs,
     path::{Component, Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 use anyhow::{Context, Result, bail};
@@ -24,6 +25,8 @@ const CLIP_EMBEDDING_DIM: usize = 512;
 const FACE_EMBEDDING_DIM: usize = 192;
 const FLOAT_TOLERANCE: f64 = 1e-8;
 const PRINT_STATS_ENV: &str = "ENTE_ML_INDEXING_PRINT_STATS";
+const TEST_THREAD_STACK_SIZE: usize = 64 * 1024 * 1024;
+const CONCURRENT_CALLERS: usize = 2;
 
 pub(crate) fn run_with_large_stack(
     name: &str,
@@ -31,7 +34,7 @@ pub(crate) fn run_with_large_stack(
 ) -> Result<()> {
     let result = std::thread::Builder::new()
         .name(name.to_string())
-        .stack_size(64 * 1024 * 1024)
+        .stack_size(TEST_THREAD_STACK_SIZE)
         .spawn(test)
         .with_context(|| format!("spawn {name} thread"))?
         .join();
@@ -226,32 +229,35 @@ impl MlIndexingTestContext {
         failures: &mut Vec<String>,
     ) -> Result<HashMap<String, ComparableResult>> {
         let expected_unsupported = self.unsupported_decode_file_ids();
-        let mut rust_results = HashMap::new();
-
-        for (index, (fixture, image_path)) in self
+        let requests = self
             .manifest
             .files
             .iter()
             .zip(&self.fixture_paths)
             .enumerate()
-        {
-            let file_id = file_id_for_manifest_path(&fixture.path)?;
-            let req = AnalyzeImageRequest {
-                file_id: (index + 1) as i64,
-                source: ImageSource::Path(image_path.to_string_lossy().into_owned()),
-                run_faces: true,
-                run_clip: true,
-                run_pets: false,
-                generate_face_crops: true,
-                model_paths: runtime.model_paths().clone(),
-            };
+            .map(|(index, (fixture, image_path))| {
+                let file_id = file_id_for_manifest_path(&fixture.path)?;
+                let req = AnalyzeImageRequest {
+                    file_id: (index + 1) as i64,
+                    source: ImageSource::Path(image_path.to_string_lossy().into_owned()),
+                    run_faces: true,
+                    run_clip: true,
+                    run_pets: false,
+                    generate_face_crops: true,
+                    model_paths: runtime.model_paths().clone(),
+                };
+                Ok((file_id, req))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut rust_results = HashMap::new();
 
+        for (file_id, result) in analyze_concurrently(requests)? {
             if expected_unsupported.contains(&file_id) {
-                expect_decode_error(&file_id, req, failures);
+                expect_decode_error(&file_id, result, failures);
                 continue;
             }
 
-            match analyze_image(req) {
+            match result {
                 Ok(result) => {
                     let face_count = result.faces.as_ref().map_or(0, Vec::len);
                     let crop_count = result
@@ -921,8 +927,44 @@ fn normalize_sha256(value: &str) -> String {
     value.trim().to_ascii_lowercase()
 }
 
-fn expect_decode_error(file_id: &str, req: AnalyzeImageRequest, failures: &mut Vec<String>) {
-    match analyze_image(req) {
+fn analyze_concurrently(
+    requests: Vec<(String, AnalyzeImageRequest)>,
+) -> Result<Vec<(String, Result<AnalyzeImageResult, MlError>)>> {
+    let queue = Mutex::new(requests.into_iter());
+    let next_request = || queue.lock().unwrap_or_else(PoisonError::into_inner).next();
+    std::thread::scope(|scope| {
+        let callers = (0..CONCURRENT_CALLERS)
+            .map(|index| {
+                std::thread::Builder::new()
+                    .name(format!("ml-indexing-caller-{index}"))
+                    .stack_size(TEST_THREAD_STACK_SIZE)
+                    .spawn_scoped(scope, || {
+                        let mut outcomes = Vec::new();
+                        while let Some((file_id, req)) = next_request() {
+                            outcomes.push((file_id, analyze_image(req)));
+                        }
+                        outcomes
+                    })
+                    .context("spawn ML indexing caller thread")
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut outcomes = Vec::new();
+        for caller in callers {
+            match caller.join() {
+                Ok(caller_outcomes) => outcomes.extend(caller_outcomes),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+        Ok(outcomes)
+    })
+}
+
+fn expect_decode_error(
+    file_id: &str,
+    result: Result<AnalyzeImageResult, MlError>,
+    failures: &mut Vec<String>,
+) {
+    match result {
         Err(MlError::Decode(_)) => {}
         Err(error) => failures.push(format!(
             "{file_id}: expected decode error, got different ML error: {error}"
