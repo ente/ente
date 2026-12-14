@@ -63,9 +63,10 @@ pub async fn approve_recovery(
 pub async fn change_password(
     session: &Session,
     recovery_id: String,
+    user_id: i64,
     new_password: String,
 ) -> Result<(), LegacyError> {
-    ente_legacy::change_password(session.as_ref(), &recovery_id, &new_password)
+    ente_legacy::change_password(session.as_ref(), &recovery_id, user_id, &new_password)
         .await
         .map_err(Into::into)
 }

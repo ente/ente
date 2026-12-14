@@ -366,6 +366,7 @@ class SlideshowExportRequest {
     required this.items,
     this.music,
     this.opening,
+    this.endingPath,
   });
 
   final String outputPath;
@@ -377,6 +378,7 @@ class SlideshowExportRequest {
   final List<SlideshowItem> items;
   final SlideshowMusic? music;
   final SlideshowOpening? opening;
+  final String? endingPath;
 
   Map<String, dynamic> toMap() => {
     'outputPath': outputPath,
@@ -388,6 +390,7 @@ class SlideshowExportRequest {
     'items': items.map((item) => item.toMap()).toList(),
     'music': ?music?.toMap(),
     'opening': ?opening?.toMap(),
+    'endingPath': ?endingPath,
   };
 }
 
@@ -473,6 +476,28 @@ class NativeVideoEditor {
     'native_video_editor/progress',
   );
   static const _framesChannel = 'native_video_editor/frames';
+
+  static Future<void> renderSlideshowPhotoEnd({
+    required SlideshowItem photo,
+    required String outputPath,
+    required int width,
+    required int height,
+    required int frameRate,
+  }) {
+    if (photo.type != SlideshowItemType.photo) {
+      throw ArgumentError('A photo is required');
+    }
+    _ensureInputPathExists(photo.path);
+    _ensureOutputDirectoryExists(outputPath);
+    _validateOutputPath(inputPath: photo.path, outputPath: outputPath);
+    return _invokeVoid('renderSlideshowPhotoEnd', {
+      'photo': photo.toMap(),
+      'outputPath': outputPath,
+      'width': width,
+      'height': height,
+      'frameRate': frameRate,
+    }, operation: 'render slideshow photo end');
+  }
 
   static Future<VideoFrameStream> openFrameStream(
     VideoFrameStreamRequest request,
@@ -851,6 +876,16 @@ class NativeVideoEditor {
           (maxDuration <= Duration.zero || request.crossfade > maxDuration)) {
         throw ArgumentError('Video clips must exceed the crossfade');
       }
+    }
+    if (request.endingPath case final String endingPath) {
+      if (request.items.last.type != SlideshowItemType.photo) {
+        throw ArgumentError('A slideshow ending requires a final photo');
+      }
+      _ensureInputPathExists(endingPath);
+      _validateOutputPath(
+        inputPath: endingPath,
+        outputPath: request.outputPath,
+      );
     }
     final music = request.music;
     if (music != null) {

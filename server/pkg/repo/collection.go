@@ -39,9 +39,10 @@ type SharedCollection struct {
 }
 
 type CollectionShareItem struct {
-	ToUserID     int64
-	EncryptedKey string
-	Role         ente.CollectionParticipantRole
+	ToUserID       int64
+	EncryptedKey   string
+	PQEncryptedKey string
+	Role           ente.CollectionParticipantRole
 }
 
 func (repo *CollectionRepository) Create(c ente.Collection) (ente.Collection, error) {
@@ -50,9 +51,9 @@ func (repo *CollectionRepository) Create(c ente.Collection) (ente.Collection, er
 		return ente.Collection{}, ente.ErrInvalidApp
 	}
 
-	err := repo.DB.QueryRow(`INSERT INTO collections(owner_id, encrypted_key, key_decryption_nonce, name, encrypted_name, name_decryption_nonce, type, attributes, updation_time, magic_metadata, pub_magic_metadata, app) 
-        VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING collection_id`,
-		c.Owner.ID, c.EncryptedKey, c.KeyDecryptionNonce, c.Name, c.EncryptedName, c.NameDecryptionNonce, c.Type, c.Attributes, c.UpdationTime, c.MagicMetadata, c.PublicMagicMetadata, c.App).Scan(&c.ID)
+	err := repo.DB.QueryRow(`INSERT INTO collections(owner_id, encrypted_key, key_decryption_nonce, name, encrypted_name, name_decryption_nonce, type, attributes, updation_time, magic_metadata, pub_magic_metadata, app, kek_encrypted_key, kek_key_decryption_nonce)
+        VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, ''), NULLIF($14, '')) RETURNING collection_id`,
+		c.Owner.ID, c.EncryptedKey, c.KeyDecryptionNonce, c.Name, c.EncryptedName, c.NameDecryptionNonce, c.Type, c.Attributes, c.UpdationTime, c.MagicMetadata, c.PublicMagicMetadata, c.App, c.KEKEncryptedKey, c.KEKKeyDecryptionNonce).Scan(&c.ID)
 	if err != nil {
 		if err.Error() == "pq: duplicate key value violates unique constraint \"collections_favorites_constraint_index\"" ||
 			err.Error() == "pq: duplicate key value violates unique constraint \"collections_favorites_constraint_index_v2\"" {
@@ -65,12 +66,12 @@ func (repo *CollectionRepository) Create(c ente.Collection) (ente.Collection, er
 }
 
 func (repo *CollectionRepository) Get(collectionID int64) (ente.Collection, error) {
-	row := repo.DB.QueryRow(`SELECT collection_id, app, owner_id, encrypted_key, key_decryption_nonce, name, encrypted_name, name_decryption_nonce, type, attributes, updation_time, is_deleted, magic_metadata, pub_magic_metadata
+	row := repo.DB.QueryRow(`SELECT collection_id, app, owner_id, encrypted_key, key_decryption_nonce, name, encrypted_name, name_decryption_nonce, type, attributes, updation_time, is_deleted, magic_metadata, pub_magic_metadata, COALESCE(kek_encrypted_key, ''), COALESCE(kek_key_decryption_nonce, '')
 		FROM collections
 		WHERE collection_id = $1`, collectionID)
 	var c ente.Collection
 	var name, encryptedName, nameDecryptionNonce sql.NullString
-	if err := row.Scan(&c.ID, &c.App, &c.Owner.ID, &c.EncryptedKey, &c.KeyDecryptionNonce, &name, &encryptedName, &nameDecryptionNonce, &c.Type, &c.Attributes, &c.UpdationTime, &c.IsDeleted, &c.MagicMetadata, &c.PublicMagicMetadata); err != nil {
+	if err := row.Scan(&c.ID, &c.App, &c.Owner.ID, &c.EncryptedKey, &c.KeyDecryptionNonce, &name, &encryptedName, &nameDecryptionNonce, &c.Type, &c.Attributes, &c.UpdationTime, &c.IsDeleted, &c.MagicMetadata, &c.PublicMagicMetadata, &c.KEKEncryptedKey, &c.KEKKeyDecryptionNonce); err != nil {
 		return c, stacktrace.Propagate(err, "")
 	}
 	if name.Valid && len(name.String) > 0 {
@@ -117,17 +118,20 @@ func (repo *CollectionRepository) WithSharingDetailsForUser(c ente.Collection, a
 		c.Owner.Email = email
 	}
 	if actorUserID != c.Owner.ID {
-		var encryptedKey sql.NullString
+		var encryptedKey, pqEncryptedKey sql.NullString
 		var sharedAt sql.NullInt64
-		err := repo.DB.QueryRow(`SELECT encrypted_key, magic_metadata, shared_at FROM collection_shares WHERE collection_id = $1 AND to_user_id = $2 AND is_deleted = $3`,
-			c.ID, actorUserID, false).Scan(&encryptedKey, &c.SharedMagicMetadata, &sharedAt)
+		err := repo.DB.QueryRow(`SELECT encrypted_key, pq_encrypted_key, magic_metadata, shared_at FROM collection_shares WHERE collection_id = $1 AND to_user_id = $2 AND is_deleted = $3`,
+			c.ID, actorUserID, false).Scan(&encryptedKey, &pqEncryptedKey, &c.SharedMagicMetadata, &sharedAt)
 		if err != nil {
 			return ente.Collection{}, stacktrace.Propagate(err, "failed to fetch sharee encrypted key")
 		}
-		if !encryptedKey.Valid {
+		if !encryptedKey.Valid && !pqEncryptedKey.Valid {
 			return ente.Collection{}, stacktrace.Propagate(fmt.Errorf("share key missing for user %d collection %d", actorUserID, c.ID), "")
 		}
 		c.EncryptedKey = encryptedKey.String
+		c.PQEncryptedKey = pqEncryptedKey.String
+		c.KEKEncryptedKey = ""
+		c.KEKKeyDecryptionNonce = ""
 		if sharedAt.Valid {
 			c.SharedAt = &sharedAt.Int64
 		}
@@ -135,12 +139,12 @@ func (repo *CollectionRepository) WithSharingDetailsForUser(c ente.Collection, a
 	return c, nil
 }
 func (repo *CollectionRepository) GetCollectionByType(userID int64, collectionType string, app string) (ente.Collection, error) {
-	row := repo.DB.QueryRow(`SELECT collection_id, owner_id, encrypted_key, key_decryption_nonce, name, encrypted_name, name_decryption_nonce, type, attributes, updation_time, is_deleted, magic_metadata
+	row := repo.DB.QueryRow(`SELECT collection_id, owner_id, encrypted_key, key_decryption_nonce, name, encrypted_name, name_decryption_nonce, type, attributes, updation_time, is_deleted, magic_metadata, COALESCE(kek_encrypted_key, ''), COALESCE(kek_key_decryption_nonce, '')
         FROM collections
         WHERE owner_id = $1 and type = $2 and app = $3`, userID, collectionType, app)
 	var c ente.Collection
 	var name, encryptedName, nameDecryptionNonce sql.NullString
-	if err := row.Scan(&c.ID, &c.Owner.ID, &c.EncryptedKey, &c.KeyDecryptionNonce, &name, &encryptedName, &nameDecryptionNonce, &c.Type, &c.Attributes, &c.UpdationTime, &c.IsDeleted, &c.MagicMetadata); err != nil {
+	if err := row.Scan(&c.ID, &c.Owner.ID, &c.EncryptedKey, &c.KeyDecryptionNonce, &name, &encryptedName, &nameDecryptionNonce, &c.Type, &c.Attributes, &c.UpdationTime, &c.IsDeleted, &c.MagicMetadata, &c.KEKEncryptedKey, &c.KEKKeyDecryptionNonce); err != nil {
 		return c, stacktrace.Propagate(err, "")
 	}
 	if name.Valid && len(name.String) > 0 {
@@ -156,6 +160,7 @@ func (repo *CollectionRepository) GetCollectionsOwnedByUserV2(userID int64, upda
 	query := `
 		SELECT 
 c.collection_id, c.owner_id, c.encrypted_key,c.key_decryption_nonce, c.name, c.encrypted_name, c.name_decryption_nonce, c.type, c.app, c.attributes, c.updation_time, c.is_deleted, c.magic_metadata, c.pub_magic_metadata,
+COALESCE(c.kek_encrypted_key, ''), COALESCE(c.kek_key_decryption_nonce, ''),
 users.user_id, users.encrypted_email, users.email_decryption_nonce, cs.role_type,
 pct.access_token, pct.valid_till, pct.device_limit, pct.created_at, pct.updated_at, pct.pw_hash, pct.pw_nonce, pct.mem_limit, pct.ops_limit, pct.enable_download, pct.enable_collect, pct.enable_comment, pct.enable_join, pct.require_approval, pct.min_role
     FROM collections c
@@ -190,6 +195,7 @@ pct.access_token, pct.valid_till, pct.device_limit, pct.created_at, pct.updated_
 		var shareeRoleType, pctToken, pctPwHash, pctPwNonce, pctMinRole sql.NullString
 
 		if err := rows.Scan(&c.ID, &c.Owner.ID, &c.EncryptedKey, &c.KeyDecryptionNonce, &name, &encryptedName, &nameDecryptionNonce, &c.Type, &c.App, &c.Attributes, &c.UpdationTime, &c.IsDeleted, &c.MagicMetadata, &c.PublicMagicMetadata,
+			&c.KEKEncryptedKey, &c.KEKKeyDecryptionNonce,
 			&shareUserID, &encryptedEmail, &nonce, &shareeRoleType,
 			&pctToken, &pctValidTill, &pctDeviceLimit, &pctCreatedAt, &pctUpdatedAt, &pctPwHash, &pctPwNonce, &pctMemLimit, &pctOpsLimit, &pctEnableDownload, &pctEnableCollect, &pctEnableComment, &pctEnableJoin, &pctRequireApproval, &pctMinRole); err != nil {
 			return nil, stacktrace.Propagate(err, "")
@@ -261,6 +267,7 @@ func (repo *CollectionRepository) GetCollectionsSharedWithUser(userID int64, upd
 			CASE WHEN collection_shares.is_deleted THEN NULL ELSE users.encrypted_email END,
 			CASE WHEN collection_shares.is_deleted THEN NULL ELSE users.email_decryption_nonce END,
 			collection_shares.encrypted_key,
+			collection_shares.pq_encrypted_key,
 			CASE WHEN collection_shares.is_deleted THEN NULL ELSE collections.name END,
 			CASE WHEN collection_shares.is_deleted THEN NULL ELSE collections.encrypted_name END,
 			CASE WHEN collection_shares.is_deleted THEN NULL ELSE collections.name_decryption_nonce END,
@@ -302,12 +309,14 @@ func (repo *CollectionRepository) GetCollectionsSharedWithUser(userID int64, upd
 		var c ente.Collection
 		var collectionName, encryptedName, nameDecryptionNonce sql.NullString
 		var encryptedEmail, emailDecryptionNonce []byte
-		var collectionApp, roleType sql.NullString
+		var collectionApp, roleType, encryptedKey, pqEncryptedKey sql.NullString
 		var sharedAt sql.NullInt64
-		if err := rows.Scan(&c.ID, &c.Owner.ID, &encryptedEmail, &emailDecryptionNonce, &c.EncryptedKey, &collectionName, &encryptedName, &nameDecryptionNonce, &c.Type, &collectionApp, &c.PublicMagicMetadata, &c.SharedMagicMetadata, &c.UpdationTime, &c.IsDeleted, &roleType, &sharedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Owner.ID, &encryptedEmail, &emailDecryptionNonce, &encryptedKey, &pqEncryptedKey, &collectionName, &encryptedName, &nameDecryptionNonce, &c.Type, &collectionApp, &c.PublicMagicMetadata, &c.SharedMagicMetadata, &c.UpdationTime, &c.IsDeleted, &roleType, &sharedAt); err != nil {
 			return collections, stacktrace.Propagate(err, "")
 		}
 		c.App = collectionApp.String
+		c.EncryptedKey = encryptedKey.String
+		c.PQEncryptedKey = pqEncryptedKey.String
 		if sharedAt.Valid {
 			sharedAtValue := sharedAt.Int64
 			c.SharedAt = &sharedAtValue
@@ -514,6 +523,7 @@ func (repo *CollectionRepository) Share(
 	fromUserID int64,
 	toUserID int64,
 	encryptedKey string,
+	pqEncryptedKey string,
 	role ente.CollectionParticipantRole,
 	updationTime int64) error {
 	if role != ente.VIEWER && role != ente.COLLABORATOR && role != ente.ADMIN {
@@ -525,7 +535,7 @@ func (repo *CollectionRepository) Share(
 		return stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(context, `INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, encrypted_key, updation_time, role_type, shared_at) VALUES($1, $2, $3, $4, $5, $6, $7)
+	_, err = tx.ExecContext(context, `INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key, updation_time, role_type, shared_at) VALUES($1, $2, $3, NULLIF($4, ''), NULLIF($8, ''), $5, $6, $7)
 			ON CONFLICT (collection_id, from_user_id, to_user_id)
 			DO UPDATE SET
 				is_deleted = FALSE,
@@ -535,7 +545,7 @@ func (repo *CollectionRepository) Share(
 					WHEN collection_shares.is_deleted = TRUE THEN $7
 					ELSE collection_shares.shared_at
 				END`,
-		collectionID, fromUserID, toUserID, encryptedKey, updationTime, role, updationTime)
+		collectionID, fromUserID, toUserID, encryptedKey, updationTime, role, updationTime, pqEncryptedKey)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
@@ -563,10 +573,12 @@ func (repo *CollectionRepository) BatchShare(
 ) error {
 	toUserIDs := make([]int64, len(shares))
 	encryptedKeys := make([]string, len(shares))
+	pqEncryptedKeys := make([]string, len(shares))
 	roles := make([]string, len(shares))
 	for index, share := range shares {
 		toUserIDs[index] = share.ToUserID
 		encryptedKeys[index] = share.EncryptedKey
+		pqEncryptedKeys[index] = share.PQEncryptedKey
 		roles[index] = string(share.Role)
 	}
 
@@ -577,10 +589,10 @@ func (repo *CollectionRepository) BatchShare(
 	defer tx.Rollback()
 
 	_, err = tx.ExecContext(ctx, `INSERT INTO collection_shares
-			(collection_id, from_user_id, to_user_id, encrypted_key, updation_time, role_type, shared_at)
-		SELECT $1, $2, input.to_user_id, input.encrypted_key, $3, input.role, $3
-		FROM unnest($4::bigint[], $5::text[], $6::role_enum[])
-			AS input(to_user_id, encrypted_key, role)
+			(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key, updation_time, role_type, shared_at)
+		SELECT $1, $2, input.to_user_id, NULLIF(input.encrypted_key, ''), NULLIF(input.pq_encrypted_key, ''), $3, input.role, $3
+		FROM unnest($4::bigint[], $5::text[], $6::role_enum[], $7::text[])
+			AS input(to_user_id, encrypted_key, role, pq_encrypted_key)
 		ORDER BY input.to_user_id
 		ON CONFLICT (collection_id, from_user_id, to_user_id)
 		DO UPDATE SET
@@ -597,6 +609,7 @@ func (repo *CollectionRepository) BatchShare(
 		pq.Array(toUserIDs),
 		pq.Array(encryptedKeys),
 		pq.Array(roles),
+		pq.Array(pqEncryptedKeys),
 	)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
@@ -624,6 +637,7 @@ func (repo *CollectionRepository) ShareAutomatically(
 	fromUserID int64,
 	toUserID int64,
 	encryptedKey string,
+	pqEncryptedKey string,
 	role ente.CollectionParticipantRole,
 	updationTime int64,
 ) (ente.CollectionShareStatus, error) {
@@ -637,12 +651,12 @@ func (repo *CollectionRepository) ShareAutomatically(
 	defer tx.Rollback()
 
 	result, err := tx.ExecContext(ctx, `INSERT INTO collection_shares(
-			collection_id, from_user_id, to_user_id, encrypted_key, updation_time,
+			collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key, updation_time,
 			role_type, shared_at
-		) VALUES($1, $2, $3, $4, $5, $6, $7)
+		) VALUES($1, $2, $3, NULLIF($4, ''), NULLIF($8, ''), $5, $6, $7)
 		ON CONFLICT (collection_id, from_user_id, to_user_id)
 		DO NOTHING
-	`, collectionID, fromUserID, toUserID, encryptedKey, updationTime, role, updationTime)
+	`, collectionID, fromUserID, toUserID, encryptedKey, updationTime, role, updationTime, pqEncryptedKey)
 	if err != nil {
 		return "", stacktrace.Propagate(err, "")
 	}
@@ -1330,6 +1344,7 @@ func (repo *CollectionRepository) Rename(collectionID int64, encryptedName strin
 	_, err := repo.DB.Exec(`UPDATE collections 
 				SET encrypted_name = $1,
 					name_decryption_nonce=$2,
+					name = NULL,
 					updation_time=$3
 				WHERE collection_id = $4`,
 		encryptedName, nameDecryptionNonce, updationTime, collectionID)

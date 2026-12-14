@@ -128,8 +128,8 @@ mod tests {
     use tempfile::TempDir;
 
     use super::fixtures::{
-        BEFORE_NEW_YEAR, NoCities, appear, daily_photos, located, person, photo, photos_every,
-        request_at,
+        BEFORE_NEW_YEAR, NoCities, appear, daily_photos, located, micros, person, photo,
+        photos_every, request_at,
     };
     use super::library::MICROS_PER_DAY;
     use super::{
@@ -162,7 +162,7 @@ mod tests {
                 };
                 let mut second = first.clone();
                 second.id += 100;
-                second.creation_time += MICROS_PER_DAY;
+                second.shift_time(MICROS_PER_DAY);
                 files.push(located(first, latitude, longitude));
                 files.push(located(second, latitude, longitude));
             }
@@ -279,13 +279,13 @@ mod tests {
     }
 
     #[test]
-    fn the_year_follows_each_photos_own_wall_clock() {
+    fn the_year_follows_each_photos_local_time() {
         let mut new_years_day_in_tokyo = photo(1, "2026-12-31T16:00:00");
-        new_years_day_in_tokyo.local_date_time = Some("2027-01-01T01:00:00.000".to_string());
+        new_years_day_in_tokyo.local_time = micros("2027-01-01T01:00:00");
         let mut new_years_day_by_offset = photo(2, "2025-12-31T23:30:00");
-        new_years_day_by_offset.utc_offset_seconds = 3600;
+        new_years_day_by_offset.local_time = micros("2026-01-01T00:30:00");
         let mut last_evening_in_new_york = photo(3, "2027-01-01T03:00:00");
-        last_evening_in_new_york.local_date_time = Some("2026-12-31T22:00:00-05:00".to_string());
+        last_evening_in_new_york.local_time = micros("2026-12-31T22:00:00");
         let files = vec![
             new_years_day_in_tokyo,
             new_years_day_by_offset,
@@ -437,11 +437,10 @@ mod tests {
     fn readiness_uses_the_same_ninety_percent_year_coverage_as_the_report() {
         let mut files = photos(8);
         let mut edited = photo(9, "2025-06-01T12:00:00");
-        edited.local_date_time = Some("2026-01-01T00:00:00".into());
+        edited.local_time = micros("2026-01-01T00:00:00");
         edited.visibility = RewindVisibility::Hidden;
         let mut video = photo(10, "2025-12-31T23:59:00");
-        video.utc_offset_seconds = 3600;
-        video.local_date_time = Some("invalid date".into());
+        video.local_time = micros("2026-01-01T00:59:00");
         video.file_type = RewindFileType::Video;
         let mut other = photo(12, "2026-06-01T12:00:00");
         other.file_type = RewindFileType::Other;
@@ -459,9 +458,7 @@ mod tests {
             .iter()
             .map(|file| RewindCoverageFile {
                 id: file.id,
-                creation_time: file.creation_time,
-                local_date_time: file.local_date_time.clone(),
-                utc_offset_seconds: file.utc_offset_seconds,
+                local_time: file.local_time,
                 file_type: file.file_type,
             })
             .collect();

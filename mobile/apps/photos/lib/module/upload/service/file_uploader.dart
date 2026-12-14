@@ -60,17 +60,19 @@ class FileUploader {
   static const _lastStaleFileCleanupTime = "lastStaleFileCleanupTime";
 
   final _logger = Logger("FileUploader");
-  final _dio = NetworkClient.instance.getDio();
+  late final Dio _dio = NetworkClient.instance.getDio();
   FileUploadGateway get _gateway => fileUploadGateway;
   final _queue = UploadQueue(
     (change) => Bus.instance.fire(BackupUpdatedEvent(change)),
   );
-  final _uploadLocks = UploadLocksDB.instance;
-  final _uploadArtifactLifecycle = UploadArtifactLifecycle(
-    UploadLocksDB.instance,
-    FilesDB.instance,
-  );
-  final _existingUploadResolver = ExistingUploadResolver.forApp();
+  final UploadLocksDB _uploadLocks;
+  final Future<MediaUploadData> Function(EnteFile) _getUploadData;
+  final bool Function(int) _allowUpload;
+  final String Function() _getTempDirectory;
+  late final UploadArtifactLifecycle _uploadArtifactLifecycle =
+      UploadArtifactLifecycle(_uploadLocks, FilesDB.instance);
+  late final ExistingUploadResolver _existingUploadResolver =
+      ExistingUploadResolver.forApp();
   final kSafeBufferForLockExpiry = const Duration(hours: 4).inMicroseconds;
   Map<String, BackupItem> get allBackups => _queue.backupItems;
 
@@ -86,7 +88,30 @@ class FileUploader {
   Timer? _rateLimitTimer;
   StreamSubscription<LocalPhotosUpdatedEvent>? _localPhotosUpdatedSubscription;
 
-  FileUploader._privateConstructor();
+  FileUploader._privateConstructor()
+    : _uploadLocks = UploadLocksDB.instance,
+      _getUploadData = getUploadDataFromEnteFile,
+      _allowUpload = CollectionsService.instance.allowUpload,
+      _getTempDirectory = Configuration.instance.getTempDirectory;
+
+  @visibleForTesting
+  FileUploader.forTesting({
+    required UploadLocksDB uploadLocks,
+    ProcessType processType = ProcessType.foreground,
+    Future<MediaUploadData> Function(EnteFile)? getUploadData,
+    bool Function(int)? allowUpload,
+    String Function()? getTempDirectory,
+    MultiPartUploader? multiPartUploader,
+  }) : _uploadLocks = uploadLocks,
+       _getUploadData = getUploadData ?? getUploadDataFromEnteFile,
+       _allowUpload = allowUpload ?? CollectionsService.instance.allowUpload,
+       _getTempDirectory =
+           getTempDirectory ?? Configuration.instance.getTempDirectory {
+    _processType = processType;
+    if (multiPartUploader != null) {
+      _multiPartUploader = multiPartUploader;
+    }
+  }
 
   static FileUploader instance = FileUploader._privateConstructor();
 
@@ -132,7 +157,7 @@ class FileUploader {
     );
     _multiPartUploader = MultiPartUploader(
       _dio,
-      UploadLocksDB.instance,
+      _uploadLocks,
       flagService,
       _gateway,
     );
@@ -393,7 +418,7 @@ class FileUploader {
       _logger.severe('Trying to upload file with missing localID');
       return file;
     }
-    if (!CollectionsService.instance.allowUpload(collectionID)) {
+    if (!_allowUpload(collectionID)) {
       _logger.warning('Upload not allowed for collection $collectionID');
       if (!file.isUploaded && file.generatedID != null) {
         _logger.info("Deleting file entry for " + file.toString());
@@ -432,411 +457,437 @@ class FileUploader {
       throw LockAlreadyAcquiredError();
     }
 
-    MediaUploadData? mediaUploadData;
     try {
-      mediaUploadData = await getUploadDataFromEnteFile(file);
-    } catch (e) {
+      late final MediaUploadData mediaUploadData;
       try {
+        mediaUploadData = await _getUploadData(file);
+      } catch (e) {
         if (e is InvalidFileError) {
           _logInvalidUploadError(file, e);
           await _onInvalidFileError(file, e);
         }
-      } finally {
-        await _uploadLocks.releaseLock(lockKey, _processType.toString());
+        rethrow;
       }
-      rethrow;
-    }
 
-    final String? existingMultipartEncFileName = await _uploadLocks
-        .getEncryptedFileName(lockKey, mediaUploadData.fileHash, collectionID);
-    final sourceLength = await mediaUploadData.sourceFile.length();
-    final bool hasExistingMultiPart = existingMultipartEncFileName != null;
-    final tempDirectory = Configuration.instance.getTempDirectory();
-    final String uniqueID =
-        '${const Uuid().v4().toString()}_${file.generatedID}';
+      var hasExistingMultiPart = false;
+      String? encryptedFilePath;
+      String? encryptedThumbnailPath;
+      var uploadCompleted = false;
+      var uploadHardFailure = false;
+      var isCommitting = false;
 
-    final encryptedFilePath = hasExistingMultiPart
-        ? '$tempDirectory$existingMultipartEncFileName'
-        : '$tempDirectory$uploadTempFilePrefix${uniqueID}_file.encrypted';
-    final encryptedThumbnailPath =
-        '$tempDirectory$uploadTempFilePrefix${uniqueID}_thumb.encrypted';
-    late final int encFileSize;
-    late final int encThumbSize;
+      try {
+        final String? existingMultipartEncFileName = await _uploadLocks
+            .getEncryptedFileName(
+              lockKey,
+              mediaUploadData.fileHash,
+              collectionID,
+            );
+        final sourceLength = await mediaUploadData.sourceFile.length();
+        hasExistingMultiPart = existingMultipartEncFileName != null;
+        final tempDirectory = _getTempDirectory();
+        final String uniqueID =
+            '${const Uuid().v4().toString()}_${file.generatedID}';
 
-    var uploadCompleted = false;
-    var uploadHardFailure = false;
-    var isCommitting = false;
+        encryptedFilePath = hasExistingMultiPart
+            ? '$tempDirectory$existingMultipartEncFileName'
+            : '$tempDirectory$uploadTempFilePrefix${uniqueID}_file.encrypted';
+        encryptedThumbnailPath =
+            '$tempDirectory$uploadTempFilePrefix${uniqueID}_thumb.encrypted';
+        late final int encFileSize;
+        late final int encThumbSize;
 
-    try {
-      final bool isUpdatedFile =
-          file.uploadedFileID != null && file.updationTime == -1;
-      _logger.info(
-        'starting ${forcedUpload ? 'forced' : ''} '
-        '${isUpdatedFile ? 're-upload' : 'upload'} of ${file.toString()}',
-      );
+        final bool isUpdatedFile =
+            file.uploadedFileID != null && file.updationTime == -1;
+        _logger.info(
+          'starting ${forcedUpload ? 'forced' : ''} '
+          '${isUpdatedFile ? 're-upload' : 'upload'} of ${file.toString()}',
+        );
 
-      Uint8List? key;
-      final FileEncryptResult? multiPartFileEncResult = hasExistingMultiPart
-          ? await _multiPartUploader.getEncryptionResult(
+        Uint8List? key;
+        final FileEncryptResult? multiPartFileEncResult = hasExistingMultiPart
+            ? await _multiPartUploader.getEncryptionResult(
+                lockKey,
+                mediaUploadData.fileHash,
+                collectionID,
+                existingMultipartEncFileName,
+              )
+            : null;
+        if (isUpdatedFile) {
+          key = getFileKey(file);
+        } else {
+          key = multiPartFileEncResult?.key;
+          final mappedFile = await _existingUploadResolver.resolve(
+            fileHash: mediaUploadData.fileHash,
+            fileToUpload: file,
+            targetCollectionID: collectionID,
+            ownerID: Configuration.instance.getUserID(),
+          );
+          if (mappedFile != null) {
+            debugPrint(
+              "File success mapped to existing uploaded ${file.toString()}",
+            );
+            // Treat as completed so _onUploadDone clears the source export.
+            uploadCompleted = true;
+            return mappedFile;
+          }
+        }
+
+        final encryptedFileExists = File(encryptedFilePath).existsSync();
+
+        // A missing encrypted file cannot be resumed because its nonce is lost.
+        if (hasExistingMultiPart) {
+          if (!encryptedFileExists) {
+            throw MultiPartFileMissingError(
+              'multiPartResume: encryptedFile missing',
+            );
+          }
+          final bool updateWithDiffKey =
+              isUpdatedFile &&
+              multiPartFileEncResult != null &&
+              !listEquals(key, multiPartFileEncResult.key);
+          if (updateWithDiffKey) {
+            throw MultiPartError('multiPart update resumed with differentKey');
+          }
+        } else if (encryptedFileExists) {
+          _logger.severe('File exists without multipart entry, deleting file');
+          await File(encryptedFilePath).delete();
+        }
+        await _checkIfWithinStorageLimit(mediaUploadData.sourceFile);
+        final encryptedFile = File(encryptedFilePath);
+
+        final estimatedEncSize = CryptoUtil.estimateEncryptedSize(sourceLength);
+        final estimatedCount = _multiPartUploader.calculatePartCount(
+          estimatedEncSize,
+        );
+
+        FileEncryptResult? fileAttributes = multiPartFileEncResult;
+        String? fileMd5 = fileAttributes?.fileMd5;
+        List<String>? partMd5s = fileAttributes?.partMd5s;
+
+        if (fileAttributes == null) {
+          final result = await CryptoUtil.encryptFileWithMD5(
+            mediaUploadData.sourceFile.path,
+            encryptedFilePath,
+            key: key,
+            multiPartChunkSizeInBytes: (estimatedCount > 1)
+                ? _multiPartUploader.multipartPartSizeForUpload
+                : null,
+          );
+          fileAttributes = result;
+          fileMd5 = result.fileMd5;
+          partMd5s = result.partMd5s;
+        }
+
+        late final Uint8List? thumbnailData;
+        if (mediaUploadData.thumbnail == null &&
+            file.fileType == FileType.video) {
+          thumbnailData = base64Decode(blackThumbnailBase64);
+        } else {
+          thumbnailData = mediaUploadData.thumbnail;
+        }
+        encFileSize = await encryptedFile.length();
+        if (!CryptoUtil.validateStreamEncryptionSizes(
+          sourceLength,
+          encFileSize,
+        )) {
+          throw EncSizeMismatchError("source $sourceLength, enc $encFileSize");
+        }
+
+        final EncryptionResult encryptedThumbnailData =
+            await CryptoUtil.encryptChaCha(thumbnailData!, fileAttributes.key);
+        if (File(encryptedThumbnailPath).existsSync()) {
+          await File(encryptedThumbnailPath).delete();
+        }
+        final encryptedThumbnailFile = File(encryptedThumbnailPath);
+        await encryptedThumbnailFile.writeAsBytes(
+          encryptedThumbnailData.encryptedData!,
+        );
+        encThumbSize = await encryptedThumbnailFile.length();
+        final thumbnailMd5 = await computeMd5(encryptedThumbnailPath);
+
+        final count = _multiPartUploader.calculatePartCount(encFileSize);
+
+        late String fileObjectKey;
+        late String thumbnailObjectKey;
+
+        if (count <= 1) {
+          final singlePartFileMd5 = fileMd5 ??= await computeMd5(
+            encryptedFilePath,
+          );
+          thumbnailObjectKey = await _uploadTransport!.uploadSinglePart(
+            encryptedThumbnailFile,
+            encThumbSize,
+            contentMd5: thumbnailMd5,
+          );
+          fileObjectKey = await _uploadTransport!.uploadSinglePart(
+            encryptedFile,
+            encFileSize,
+            contentMd5: singlePartFileMd5,
+            onSendProgress: onSendProgress,
+          );
+        } else {
+          _logger.info(
+            "Init multipartUpload $hasExistingMultiPart, isUpdate $isUpdatedFile",
+          );
+          if (hasExistingMultiPart) {
+            isMultipartUpload = true;
+            fileObjectKey = await _multiPartUploader.putExistingMultipartFile(
+              encryptedFile,
               lockKey,
               mediaUploadData.fileHash,
               collectionID,
               existingMultipartEncFileName,
-            )
-          : null;
-      if (isUpdatedFile) {
-        key = getFileKey(file);
-      } else {
-        key = multiPartFileEncResult?.key;
-        final mappedFile = await _existingUploadResolver.resolve(
-          fileHash: mediaUploadData.fileHash,
-          fileToUpload: file,
-          targetCollectionID: collectionID,
-          ownerID: Configuration.instance.getUserID(),
-        );
-        if (mappedFile != null) {
-          debugPrint(
-            "File success mapped to existing uploaded ${file.toString()}",
-          );
-          // Treat as completed so _onUploadDone clears the source export.
-          uploadCompleted = true;
-          return mappedFile;
-        }
-      }
-
-      final encryptedFileExists = File(encryptedFilePath).existsSync();
-
-      // A missing encrypted file cannot be resumed because its nonce is lost.
-      if (hasExistingMultiPart) {
-        if (!encryptedFileExists) {
-          throw MultiPartFileMissingError(
-            'multiPartResume: encryptedFile missing',
-          );
-        }
-        final bool updateWithDiffKey =
-            isUpdatedFile &&
-            multiPartFileEncResult != null &&
-            !listEquals(key, multiPartFileEncResult.key);
-        if (updateWithDiffKey) {
-          throw MultiPartError('multiPart update resumed with differentKey');
-        }
-      } else if (encryptedFileExists) {
-        _logger.severe('File exists without multipart entry, deleting file');
-        await File(encryptedFilePath).delete();
-      }
-      await _checkIfWithinStorageLimit(mediaUploadData.sourceFile);
-      final encryptedFile = File(encryptedFilePath);
-
-      final estimatedEncSize = CryptoUtil.estimateEncryptedSize(sourceLength);
-      final estimatedCount = _multiPartUploader.calculatePartCount(
-        estimatedEncSize,
-      );
-
-      FileEncryptResult? fileAttributes = multiPartFileEncResult;
-      String? fileMd5 = fileAttributes?.fileMd5;
-      List<String>? partMd5s = fileAttributes?.partMd5s;
-
-      if (fileAttributes == null) {
-        final result = await CryptoUtil.encryptFileWithMD5(
-          mediaUploadData.sourceFile.path,
-          encryptedFilePath,
-          key: key,
-          multiPartChunkSizeInBytes: (estimatedCount > 1)
-              ? _multiPartUploader.multipartPartSizeForUpload
-              : null,
-        );
-        fileAttributes = result;
-        fileMd5 = result.fileMd5;
-        partMd5s = result.partMd5s;
-      }
-
-      late final Uint8List? thumbnailData;
-      if (mediaUploadData.thumbnail == null &&
-          file.fileType == FileType.video) {
-        thumbnailData = base64Decode(blackThumbnailBase64);
-      } else {
-        thumbnailData = mediaUploadData.thumbnail;
-      }
-      encFileSize = await encryptedFile.length();
-      if (!CryptoUtil.validateStreamEncryptionSizes(
-        sourceLength,
-        encFileSize,
-      )) {
-        throw EncSizeMismatchError("source $sourceLength, enc $encFileSize");
-      }
-
-      final EncryptionResult encryptedThumbnailData =
-          await CryptoUtil.encryptChaCha(thumbnailData!, fileAttributes.key);
-      if (File(encryptedThumbnailPath).existsSync()) {
-        await File(encryptedThumbnailPath).delete();
-      }
-      final encryptedThumbnailFile = File(encryptedThumbnailPath);
-      await encryptedThumbnailFile.writeAsBytes(
-        encryptedThumbnailData.encryptedData!,
-      );
-      encThumbSize = await encryptedThumbnailFile.length();
-      final thumbnailMd5 = await computeMd5(encryptedThumbnailPath);
-
-      final count = _multiPartUploader.calculatePartCount(encFileSize);
-
-      late String fileObjectKey;
-      late String thumbnailObjectKey;
-
-      if (count <= 1) {
-        final singlePartFileMd5 = fileMd5 ??= await computeMd5(
-          encryptedFilePath,
-        );
-        thumbnailObjectKey = await _uploadTransport!.uploadSinglePart(
-          encryptedThumbnailFile,
-          encThumbSize,
-          contentMd5: thumbnailMd5,
-        );
-        fileObjectKey = await _uploadTransport!.uploadSinglePart(
-          encryptedFile,
-          encFileSize,
-          contentMd5: singlePartFileMd5,
-          onSendProgress: onSendProgress,
-        );
-      } else {
-        _logger.info(
-          "Init multipartUpload $hasExistingMultiPart, isUpdate $isUpdatedFile",
-        );
-        if (hasExistingMultiPart) {
-          isMultipartUpload = true;
-          fileObjectKey = await _multiPartUploader.putExistingMultipartFile(
-            encryptedFile,
-            lockKey,
-            mediaUploadData.fileHash,
-            collectionID,
-            existingMultipartEncFileName,
-            onSendProgress: onSendProgress,
-            onRestart: onUploadRestart,
-          );
-        } else {
-          if (partMd5s == null || partMd5s.isEmpty) {
-            throw MultiPartError("Missing part MD5s for multipart upload");
-          }
-          final multipartPartLength =
-              fileAttributes.partSize ??
-              _multiPartUploader.multipartPartSizeForUpload;
-          final fileUploadURLs = await _multiPartUploader
-              .getMultipartUploadURLs(
-                count: count,
-                contentLength: encFileSize,
-                partLength: multipartPartLength,
-                partMd5s: partMd5s,
-              );
-          final encFileName = encryptedFile.path.split('/').last;
-          await _multiPartUploader.createTableEntry(
-            lockKey,
-            mediaUploadData.fileHash,
-            collectionID,
-            fileUploadURLs,
-            encFileName,
-            encFileSize,
-            fileAttributes.key,
-            fileAttributes.header,
-            fileMd5: fileMd5,
-            partMd5s: partMd5s,
-          );
-          isMultipartUpload = true;
-          fileObjectKey = await _multiPartUploader.putMultipartFile(
-            fileUploadURLs,
-            encryptedFile,
-            encFileSize,
-            fileMd5: fileMd5,
-            partMd5s: partMd5s,
-            onSendProgress: onSendProgress,
-          );
-        }
-        // Send the thumbnail last so multipart retries do not re-upload it.
-        thumbnailObjectKey = await _uploadTransport!.uploadSinglePart(
-          encryptedThumbnailFile,
-          encThumbSize,
-          contentMd5: thumbnailMd5,
-        );
-      }
-      final videoCaptureTime = isUpdatedFile
-          ? null
-          : mediaUploadData.derivedMetadata.videoCaptureTime;
-      final exifData = mediaUploadData.derivedMetadata.exifData;
-      final ParsedExifDateTime? exifTime = exifData != null
-          ? await tryParseExifDateTime(null, exifData)
-          : videoCaptureTime;
-      file.metadataVersion = EnteFile.kCurrentMetadataVersion;
-      final preparedMetadata = await prepareUploadMetadata(
-        file,
-        mediaUploadData,
-        exifTime,
-      );
-
-      final encryptedMetadataResult = await CryptoUtil.encryptChaCha(
-        utf8.encode(jsonEncode(preparedMetadata.canonicalMetadata)),
-        fileAttributes.key,
-      );
-      final fileDecryptionHeader = CryptoUtil.bin2base64(fileAttributes.header);
-      final thumbnailDecryptionHeader = CryptoUtil.bin2base64(
-        encryptedThumbnailData.header!,
-      );
-      final encryptedMetadata = CryptoUtil.bin2base64(
-        encryptedMetadataResult.encryptedData!,
-      );
-      final metadataDecryptionHeader = CryptoUtil.bin2base64(
-        encryptedMetadataResult.header!,
-      );
-      if (SyncService.instance.shouldStopSync()) {
-        throw SyncStopRequestedError();
-      }
-      final stillLocked = await _uploadLocks.isLocked(
-        lockKey,
-        _processType.toString(),
-      );
-      if (!stillLocked) {
-        _logger.warning('file ${file.tag} report paused is missing');
-        throw LockFreedError();
-      }
-
-      final pubMetadata = preparedMetadata.publicMetadata;
-      final commitData = UploadCommitData(
-        fileObjectKey: fileObjectKey,
-        fileDecryptionHeader: fileDecryptionHeader,
-        fileSize: encFileSize,
-        thumbnailObjectKey: thumbnailObjectKey,
-        thumbnailDecryptionHeader: thumbnailDecryptionHeader,
-        thumbnailSize: encThumbSize,
-        encryptedMetadata: encryptedMetadata,
-        metadataDecryptionHeader: metadataDecryptionHeader,
-      );
-      EnteFile remoteFile;
-      isCommitting = true;
-      if (isUpdatedFile) {
-        await CryptoUtil.decryptVerify(
-          encryptedFilePath,
-          fileDecryptionHeader,
-          file.encryptedKey!,
-          file.keyDecryptionNonce!,
-          CollectionsService.instance.getCollectionKey(collectionID),
-          chunkLimit: 1, // Verify at least first chunk
-        );
-        remoteFile = await _uploadTransport!.updateFile(
-          file: file,
-          data: commitData,
-        );
-        await FilesDB.instance.updateUploadedFileAcrossCollections(remoteFile);
-        // The update response does not carry public magic metadata, so derived values
-        // (width/height, mediaType, exif, camera) that change when the file is
-        // edited would stay stale. Refresh them here. updatePublicMagicMetadata
-        // merges into the existing pub mmd, preserving user-editable keys
-        // (editedTime/editedName/caption).
-        if (pubMetadata.isNotEmpty) {
-          try {
-            await FileMagicService.instance.updatePublicMagicMetadata([
-              remoteFile,
-            ], pubMetadata);
-          } catch (e, s) {
-            _logger.warning(
-              "Failed to refresh public metadata on re-upload of ${file.tag}",
-              e,
-              s,
+              onSendProgress: onSendProgress,
+              onRestart: onUploadRestart,
+            );
+          } else {
+            if (partMd5s == null || partMd5s.isEmpty) {
+              throw MultiPartError("Missing part MD5s for multipart upload");
+            }
+            final multipartPartLength =
+                fileAttributes.partSize ??
+                _multiPartUploader.multipartPartSizeForUpload;
+            final fileUploadURLs = await _multiPartUploader
+                .getMultipartUploadURLs(
+                  count: count,
+                  contentLength: encFileSize,
+                  partLength: multipartPartLength,
+                  partMd5s: partMd5s,
+                );
+            final encFileName = encryptedFile.path.split('/').last;
+            await _multiPartUploader.createTableEntry(
+              lockKey,
+              mediaUploadData.fileHash,
+              collectionID,
+              fileUploadURLs,
+              encFileName,
+              encFileSize,
+              fileAttributes.key,
+              fileAttributes.header,
+              fileMd5: fileMd5,
+              partMd5s: partMd5s,
+            );
+            isMultipartUpload = true;
+            fileObjectKey = await _multiPartUploader.putMultipartFile(
+              fileUploadURLs,
+              encryptedFile,
+              encFileSize,
+              fileMd5: fileMd5,
+              partMd5s: partMd5s,
+              onSendProgress: onSendProgress,
             );
           }
-        }
-      } else {
-        final encryptedFileKeyData = CryptoUtil.encryptSync(
-          fileAttributes.key,
-          CollectionsService.instance.getCollectionKey(collectionID),
-        );
-        final encryptedKey = CryptoUtil.bin2base64(
-          encryptedFileKeyData.encryptedData!,
-        );
-        final keyDecryptionNonce = CryptoUtil.bin2base64(
-          encryptedFileKeyData.nonce!,
-        );
-        PreparedPublicMetadata? preparedPublicMetadata;
-        if (pubMetadata.isNotEmpty) {
-          preparedPublicMetadata = await preparePublicMetadata(
-            file,
-            pubMetadata,
-            fileAttributes.key,
+          // Send the thumbnail last so multipart retries do not re-upload it.
+          thumbnailObjectKey = await _uploadTransport!.uploadSinglePart(
+            encryptedThumbnailFile,
+            encThumbSize,
+            contentMd5: thumbnailMd5,
           );
         }
-        await CryptoUtil.decryptVerify(
+        final videoCaptureTime = isUpdatedFile
+            ? null
+            : mediaUploadData.derivedMetadata.videoCaptureTime;
+        final exifData = mediaUploadData.derivedMetadata.exifData;
+        final ParsedExifDateTime? exifTime = exifData != null
+            ? await tryParseExifDateTime(null, exifData)
+            : videoCaptureTime;
+        file.metadataVersion = EnteFile.kCurrentMetadataVersion;
+        final preparedMetadata = await prepareUploadMetadata(
+          file,
+          mediaUploadData,
+          exifTime,
+        );
+
+        final encryptedMetadataResult = await CryptoUtil.encryptChaCha(
+          utf8.encode(jsonEncode(preparedMetadata.canonicalMetadata)),
+          fileAttributes.key,
+        );
+        final fileDecryptionHeader = CryptoUtil.bin2base64(
+          fileAttributes.header,
+        );
+        final thumbnailDecryptionHeader = CryptoUtil.bin2base64(
+          encryptedThumbnailData.header!,
+        );
+        final encryptedMetadata = CryptoUtil.bin2base64(
+          encryptedMetadataResult.encryptedData!,
+        );
+        final metadataDecryptionHeader = CryptoUtil.bin2base64(
+          encryptedMetadataResult.header!,
+        );
+        if (SyncService.instance.shouldStopSync()) {
+          throw SyncStopRequestedError();
+        }
+        final stillLocked = await _uploadLocks.isLocked(
+          lockKey,
+          _processType.toString(),
+        );
+        if (!stillLocked) {
+          _logger.warning('file ${file.tag} report paused is missing');
+          throw LockFreedError();
+        }
+
+        final pubMetadata = preparedMetadata.publicMetadata;
+        final commitData = UploadCommitData(
+          fileObjectKey: fileObjectKey,
+          fileDecryptionHeader: fileDecryptionHeader,
+          fileSize: encFileSize,
+          thumbnailObjectKey: thumbnailObjectKey,
+          thumbnailDecryptionHeader: thumbnailDecryptionHeader,
+          thumbnailSize: encThumbSize,
+          encryptedMetadata: encryptedMetadata,
+          metadataDecryptionHeader: metadataDecryptionHeader,
+        );
+        EnteFile remoteFile;
+        isCommitting = true;
+        if (isUpdatedFile) {
+          await CryptoUtil.decryptVerify(
+            encryptedFilePath,
+            fileDecryptionHeader,
+            file.encryptedKey!,
+            file.keyDecryptionNonce!,
+            CollectionsService.instance.getCollectionKey(collectionID),
+            chunkLimit: 1, // Verify at least first chunk
+          );
+          remoteFile = await _uploadTransport!.updateFile(
+            file: file,
+            data: commitData,
+          );
+          await FilesDB.instance.updateUploadedFileAcrossCollections(
+            remoteFile,
+          );
+          // The update response does not carry public magic metadata, so derived values
+          // (width/height, mediaType, exif, camera) that change when the file is
+          // edited would stay stale. Refresh them here. updatePublicMagicMetadata
+          // merges into the existing pub mmd, preserving user-editable keys
+          // (editedTime/editedName/caption).
+          if (pubMetadata.isNotEmpty) {
+            try {
+              await FileMagicService.instance.updatePublicMagicMetadata([
+                remoteFile,
+              ], pubMetadata);
+            } catch (e, s) {
+              _logger.warning(
+                "Failed to refresh public metadata on re-upload of ${file.tag}",
+                e,
+                s,
+              );
+            }
+          }
+        } else {
+          final encryptedFileKeyData = CryptoUtil.encryptSync(
+            fileAttributes.key,
+            CollectionsService.instance.getCollectionKey(collectionID),
+          );
+          final encryptedKey = CryptoUtil.bin2base64(
+            encryptedFileKeyData.encryptedData!,
+          );
+          final keyDecryptionNonce = CryptoUtil.bin2base64(
+            encryptedFileKeyData.nonce!,
+          );
+          PreparedPublicMetadata? preparedPublicMetadata;
+          if (pubMetadata.isNotEmpty) {
+            preparedPublicMetadata = await preparePublicMetadata(
+              file,
+              pubMetadata,
+              fileAttributes.key,
+            );
+          }
+          await CryptoUtil.decryptVerify(
+            encryptedFilePath,
+            fileDecryptionHeader,
+            encryptedKey,
+            keyDecryptionNonce,
+            CollectionsService.instance.getCollectionKey(collectionID),
+            chunkLimit: 1, // Verify at least first chunk
+          );
+
+          remoteFile = await _uploadTransport!.createFile(
+            file: file,
+            collectionID: collectionID,
+            encryptedKey: encryptedKey,
+            keyDecryptionNonce: keyDecryptionNonce,
+            data: commitData,
+            pubMagicMetadata: preparedPublicMetadata?.request.toJson(),
+          );
+          if (preparedPublicMetadata != null) {
+            remoteFile
+              ..pubMmdEncodedJson = preparedPublicMetadata.encodedJson
+              ..pubMmdVersion = preparedPublicMetadata.version
+              ..pubMagicMetadata = preparedPublicMetadata.decodedMetadata;
+          }
+          if (mediaUploadData.isDeleted) {
+            _logger.info("File found to be deleted");
+            remoteFile.localID = null;
+          }
+          await FilesDB.instance.update(remoteFile);
+        }
+        await _uploadLocks.deleteMultipartTrack(lockKey);
+
+        Bus.instance.fire(
+          LocalPhotosUpdatedEvent([remoteFile], source: "uploadCompleted"),
+        );
+        _logger.info("File upload complete for " + remoteFile.toString());
+        uploadCompleted = true;
+        Bus.instance.fire(FileUploadedEvent(remoteFile));
+        return remoteFile;
+      } catch (e, s) {
+        if (isDeviceStorageFullError(e)) {
+          uploadHardFailure = true;
+        } else if (!(e is NoActiveSubscriptionError ||
+            e is StorageLimitExceededError ||
+            e is WiFiUnavailableError ||
+            e is SilentlyCancelUploadsError ||
+            e is InvalidFileError ||
+            e is FileTooLargeForPlanError)) {
+          _logger.severe("File upload failed for " + file.toString(), e, s);
+        }
+        if ((e is StorageLimitExceededError ||
+            e is FileTooLargeForPlanError ||
+            e is NoActiveSubscriptionError ||
+            e is InvalidFileError)) {
+          // These failures cannot be retried without user intervention.
+          uploadHardFailure = true;
+        }
+        if (e is InvalidFileError) {
+          _logInvalidUploadError(file, e);
+          await _onInvalidFileError(file, e);
+        }
+        if ((isMultipartUpload || hasExistingMultiPart) &&
+            shouldDiscardMultipartUpload(e, duringCommit: isCommitting)) {
+          await _uploadLocks.deleteMultipartTrack(lockKey);
+          hasExistingMultiPart = false;
+          isMultipartUpload = false;
+          if (encryptedFilePath != null) {
+            await _deleteArtifact(File(encryptedFilePath));
+          }
+        }
+        rethrow;
+      } finally {
+        await _onUploadDone(
+          mediaUploadData,
+          uploadCompleted,
+          uploadHardFailure,
+          file,
           encryptedFilePath,
-          fileDecryptionHeader,
-          encryptedKey,
-          keyDecryptionNonce,
-          CollectionsService.instance.getCollectionKey(collectionID),
-          chunkLimit: 1, // Verify at least first chunk
+          encryptedThumbnailPath,
+          isMultiPartUpload: isMultipartUpload || hasExistingMultiPart,
         );
-
-        remoteFile = await _uploadTransport!.createFile(
-          file: file,
-          collectionID: collectionID,
-          encryptedKey: encryptedKey,
-          keyDecryptionNonce: keyDecryptionNonce,
-          data: commitData,
-          pubMagicMetadata: preparedPublicMetadata?.request.toJson(),
-        );
-        if (preparedPublicMetadata != null) {
-          remoteFile
-            ..pubMmdEncodedJson = preparedPublicMetadata.encodedJson
-            ..pubMmdVersion = preparedPublicMetadata.version
-            ..pubMagicMetadata = preparedPublicMetadata.decodedMetadata;
-        }
-        if (mediaUploadData.isDeleted) {
-          _logger.info("File found to be deleted");
-          remoteFile.localID = null;
-        }
-        await FilesDB.instance.update(remoteFile);
       }
-      await UploadLocksDB.instance.deleteMultipartTrack(lockKey);
-
-      Bus.instance.fire(
-        LocalPhotosUpdatedEvent([remoteFile], source: "uploadCompleted"),
-      );
-      _logger.info("File upload complete for " + remoteFile.toString());
-      uploadCompleted = true;
-      Bus.instance.fire(FileUploadedEvent(remoteFile));
-      return remoteFile;
-    } catch (e, s) {
-      if (isDeviceStorageFullError(e)) {
-        uploadHardFailure = true;
-      } else if (!(e is NoActiveSubscriptionError ||
-          e is StorageLimitExceededError ||
-          e is WiFiUnavailableError ||
-          e is SilentlyCancelUploadsError ||
-          e is InvalidFileError ||
-          e is FileTooLargeForPlanError)) {
-        _logger.severe("File upload failed for " + file.toString(), e, s);
-      }
-      if ((e is StorageLimitExceededError ||
-          e is FileTooLargeForPlanError ||
-          e is NoActiveSubscriptionError ||
-          e is InvalidFileError)) {
-        // These failures cannot be retried without user intervention.
-        uploadHardFailure = true;
-      }
-      if (e is InvalidFileError) {
-        _logInvalidUploadError(file, e);
-        await _onInvalidFileError(file, e);
-      }
-      if ((isMultipartUpload || hasExistingMultiPart) &&
-          shouldDiscardMultipartUpload(e, duringCommit: isCommitting)) {
-        await UploadLocksDB.instance.deleteMultipartTrack(lockKey);
-        await deleteFileSystemEntityIfPresent(File(encryptedFilePath));
-      }
-      rethrow;
     } finally {
-      await _onUploadDone(
-        mediaUploadData,
-        uploadCompleted,
-        uploadHardFailure,
-        file,
-        encryptedFilePath,
-        encryptedThumbnailPath,
-        lockKey: lockKey,
-        isMultiPartUpload: isMultipartUpload,
-      );
+      try {
+        await _uploadLocks.releaseLock(lockKey, _processType.toString());
+      } catch (e, s) {
+        _logger.warning("Failed to release upload lock for ${file.tag}", e, s);
+      }
+    }
+  }
+
+  Future<void> _deleteArtifact(FileSystemEntity entity) async {
+    try {
+      await deleteFileSystemEntityIfPresent(entity);
+    } catch (e, s) {
+      _logger.warning("Failed to delete upload artifact ${entity.path}", e, s);
     }
   }
 
@@ -845,9 +896,8 @@ class FileUploader {
     bool uploadCompleted,
     bool uploadHardFailure,
     EnteFile file,
-    String encryptedFilePath,
-    String encryptedThumbnailPath, {
-    required String lockKey,
+    String? encryptedFilePath,
+    String? encryptedThumbnailPath, {
     bool isMultiPartUpload = false,
   }) async {
     if (mediaUploadData != null) {
@@ -865,22 +915,23 @@ class FileUploader {
                     uploadCompleted ||
                     uploadHardFailure);
       if (shouldDeleteSource) {
-        await deleteFileSystemEntityIfPresent(mediaUploadData.sourceFile);
+        await _deleteArtifact(mediaUploadData.sourceFile);
       }
     }
-    if (File(encryptedFilePath).existsSync()) {
+    if (encryptedFilePath != null) {
       if (isMultiPartUpload && !uploadCompleted) {
-        _logger.info(
-          "skip delete for multipart encrypted file $encryptedFilePath",
-        );
+        if (File(encryptedFilePath).existsSync()) {
+          _logger.info(
+            "skip delete for multipart encrypted file $encryptedFilePath",
+          );
+        }
       } else {
-        await File(encryptedFilePath).delete();
+        await _deleteArtifact(File(encryptedFilePath));
       }
     }
-    if (File(encryptedThumbnailPath).existsSync()) {
-      await File(encryptedThumbnailPath).delete();
+    if (encryptedThumbnailPath != null) {
+      await _deleteArtifact(File(encryptedThumbnailPath));
     }
-    await _uploadLocks.releaseLock(lockKey, _processType.toString());
   }
 
   // Keep the client buffer 30 MB below the server buffer for thumbnail and

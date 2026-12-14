@@ -1,4 +1,5 @@
 mod complete;
+pub mod graph;
 mod linear;
 
 use std::cmp::Reverse;

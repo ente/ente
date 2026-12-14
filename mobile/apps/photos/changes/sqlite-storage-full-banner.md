@@ -1,1 +1,0 @@
-- Backup now pauses and shows the low device storage prompt when local database writes run out of space.

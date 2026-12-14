@@ -84,6 +84,7 @@ class _LockScreenConfirmPinState extends State<LockScreenConfirmPin> {
       body: SingleChildScrollView(
         child: LockScreenPinInput(
           title: context.strings.reEnterPin,
+          length: _lockscreenSetting.newPinLength,
           controller: _confirmPinController,
           useNativeKeyboard: isPlatformDesktop,
           forceErrorState: isConfirmPinValid,

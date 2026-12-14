@@ -101,7 +101,7 @@ If you face any issues related to uploads then check out [CORS](/self-hosting/ad
 | -------------------------------------- | -------------------------------------------- | ------- |
 | `s3.b2-eu-cen`                         | Primary hot storage bucket configuration     |         |
 | `s3.wasabi-eu-central-2-v3.compliance` | Whether to disable compliance lock on delete | `true`  |
-| `s3.scw-eu-fr-v3`                      | Cold storage bucket configuration            |         |
+| `s3.scw-eu-fr-v3`                      | Cold storage bucket configuration (optional) |         |
 | `s3.wasabi-eu-central-2-v3`            | Secondary hot storage configuration          |         |
 | `s3.are_local_buckets`                 |                                              | `true`  |
 | `s3.use_path_style_urls`               | Enable path-style URLs for MinIO             | `false` |
@@ -197,7 +197,14 @@ smtp:
 
 By default, replication of objects (photos, thumbnails, videos) is disabled and only one bucket is used.
 
-To enable replication, set `replication.enabled` to `true`. For this to work, 3 buckets have to be configured in total.
+To enable replication, set `replication.enabled` to `true`. Replication requires only the 2 hot storage buckets (`s3.b2-eu-cen` and `s3.wasabi-eu-central-2-v3`).
+
+The cold storage bucket (`s3.scw-eu-fr-v3`) is optional:
+
+- If you omit `s3.scw-eu-fr-v3` (or leave `s3.scw-eu-fr-v3.bucket` unset), Museum runs 2-bucket hot replication and attempts no cold storage operations.
+- If you already configure `s3.scw-eu-fr-v3`, you can deploy newer Museum images with your existing configuration without breaking anything; cold storage replication and deletion continue to work as before. When `s3.are_local_buckets` is `false`, replication uploads to `s3.scw-eu-fr-v3` use the `GLACIER` storage class.
+
+Learn more in [Configuring Object Storage](/self-hosting/administration/object-storage#replication).
 
 | Variable                   | Description                          | Default           |
 | -------------------------- | ------------------------------------ | ----------------- |

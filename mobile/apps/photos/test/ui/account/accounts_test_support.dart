@@ -44,8 +44,19 @@ Future<void> initializeAccountsTest(FakeAccountsClient client) async {
 
 class FakeAccountsClient extends Fake implements AccountsClient {
   final requests = <Map<String, Object>>[];
+  final sources = <String>[];
   Completer<void>? pendingRequest;
   AccountsError? failure;
+  Object? sourceFailure;
+
+  @override
+  Future<void> setSource({
+    required String token,
+    required String source,
+  }) async {
+    sources.add(source);
+    if (sourceFailure != null) throw sourceFailure!;
+  }
 
   @override
   Future<void> sendOtp({
@@ -65,6 +76,15 @@ class FakeAccountsClient extends Fake implements AccountsClient {
     String? source,
   }) async {
     requests.add({"email": email, "code": code});
+    throw failure ?? UnimplementedError();
+  }
+
+  @override
+  Future<SignupKeys> generateSignupKeys({
+    required String password,
+    required String srpUserId,
+  }) async {
+    requests.add({"password": password});
     throw failure ?? UnimplementedError();
   }
 }

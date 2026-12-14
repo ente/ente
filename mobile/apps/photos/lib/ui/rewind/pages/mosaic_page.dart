@@ -581,7 +581,7 @@ class _Tiling {
           _printCell,
         ),
         Paint()
-          ..filterQuality = FilterQuality.medium
+          ..filterQuality = FilterQuality.low
           ..colorFilter = ColorFilter.matrix([
             1,
             0,
@@ -945,7 +945,7 @@ class _WallPainter extends CustomPainter {
           null,
           null,
           null,
-          Paint()..filterQuality = FilterQuality.medium,
+          Paint()..filterQuality = FilterQuality.low,
         );
       }
       if (tinted > 0) {
@@ -964,7 +964,7 @@ class _WallPainter extends CustomPainter {
             _Tiling.rows * picture.width / _Tiling.columns,
           ),
           Paint()
-            ..filterQuality = FilterQuality.medium
+            ..filterQuality = FilterQuality.low
             ..color = Color.fromRGBO(255, 255, 255, tinted),
         );
       }

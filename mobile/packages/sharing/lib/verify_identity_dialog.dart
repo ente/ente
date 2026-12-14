@@ -16,7 +16,7 @@ Future<void> showVerifyIdentitySheet(
   String email = '',
   required BaseConfiguration config,
   String? title,
-  Future<String?> Function(String)? lookupPublicKey,
+  Future<PublicKeys?> Function(String)? lookupPublicKey,
 }) {
   return showBaseBottomSheet<void>(
     context,
@@ -33,7 +33,7 @@ Future<void> showVerifyIdentitySheet(
 
 class VerifyIdentitySheet extends StatefulWidget {
   final String email;
-  final Future<String?> Function(String)? lookupPublicKey;
+  final Future<PublicKeys?> Function(String)? lookupPublicKey;
 
   final bool self;
   final BaseConfiguration config;
@@ -55,7 +55,7 @@ class VerifyIdentitySheet extends StatefulWidget {
 }
 
 class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
-  late final _publicKey = _getPublicKey();
+  late final _verificationID = _getVerificationID();
 
   @override
   Widget build(BuildContext context) {
@@ -69,11 +69,11 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
         : context.strings.howToViewShareeVerificationID;
 
     return FutureBuilder<String>(
-      future: _publicKey,
+      future: _verificationID,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          final publicKey = snapshot.data!;
-          if (publicKey.isEmpty) {
+          final verificationID = snapshot.data!;
+          if (verificationID.isEmpty) {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -100,7 +100,7 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
                   style: textStyle.small.copyWith(color: colorScheme.textMuted),
                 ),
                 const SizedBox(height: 20),
-                _verificationIDWidget(context, publicKey),
+                _verificationIDWidget(context, verificationID),
                 const SizedBox(height: 20),
                 Text(
                   bottomText,
@@ -124,18 +124,20 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
     );
   }
 
-  Future<String> _getPublicKey() async {
-    if (widget.self) {
-      return widget.config.getKeyAttributes()!.publicKey;
-    }
+  Future<String> _getVerificationID() async {
+    if (widget.self) return widget.config.ownVerificationId();
     final lookup = widget.lookupPublicKey ?? UserService.instance.getPublicKey;
-    return await lookup(widget.email) ?? "";
+    final keys = await lookup(widget.email);
+    if (keys == null) return "";
+    return widget.config.verificationId(
+      keys.publicKey,
+      pqPublicKey: keys.pqPublicKey,
+    );
   }
 
-  Widget _verificationIDWidget(BuildContext context, String publicKey) {
+  Widget _verificationIDWidget(BuildContext context, String verificationID) {
     final colorScheme = getEnteColorScheme(context);
     final textTheme = getEnteTextTheme(context);
-    final String verificationID = widget.config.verificationId(publicKey);
     return GestureDetector(
       onTap: () async {
         if (verificationID.isEmpty) {

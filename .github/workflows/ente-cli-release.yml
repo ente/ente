@@ -91,6 +91,9 @@ jobs:
             - name: Build binary
               id: build
               run: |
+                  # TODO: Remove once the macos-15-intel runner has Rust 1.99 or newer. Its
+                  # image had 1.98 on 2026-12-09, which cannot load our Cargo manifests.
+                  rustup update --no-self-update stable
                   rustup target add "$TARGET"
                   features=()
                   binary=ente

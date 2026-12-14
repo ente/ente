@@ -1046,7 +1046,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Dispositivo non trovato",
-  "didYouKnow": "Lo sapevi che?",
   "digits": "Cifre",
   "disableBackup": "Disattiva i backup",
   "disableDownloadWarningBody": "I visualizzatori possono scattare screenshot o salvare una copia delle foto utilizzando strumenti esterni",
@@ -2046,31 +2045,6 @@
   "loadingGallery": "Caricamento galleria...",
   "loadingModel": "Scaricamento modelli...",
   "loadingYourPhotos": "Caricando le tue foto...",
-  "loadMessage1": "Puoi condividere il tuo abbonamento con la tua famiglia",
-  "loadMessage2": "Finora abbiamo conservato oltre {memoriesCountInMillions} milioni di ricordi",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Teniamo 3 copie dei tuoi dati, uno in un rifugio sotterraneo antiatomico",
-  "loadMessage4": "Tutte le nostre app sono open source",
-  "loadMessage5": "Il nostro codice sorgente e la crittografia hanno ricevuto audit esterni",
-  "loadMessage6": "Puoi condividere i link ai tuoi album con i tuoi cari",
-  "loadMessage7": "Le nostre app per smartphone vengono eseguite in background per crittografare e eseguire il backup di qualsiasi nuova foto o video",
-  "loadMessage8": "{webUrl} ha un uploader intuitivo",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Usiamo Xchacha20Poly1305 per crittografare in modo sicuro i tuoi dati",
   "localBackupDailyManualCopy": "Crea un backup locale al giorno all'apertura dell'app. Utilizza \"Esegui backup ora\" per eseguire un backup manuale. I backup vengono conservati fino a un massimo di 5 file.",
   "localBackupSidebarTitle": "Backup locale",
   "localGallery": "Galleria locale",
@@ -2423,7 +2397,6 @@
   "offlineFacesBannerSubtitle": "Iscriviti per etichettare le persone e facilmente trovarle più tardi.",
   "offlineFacesBannerTitle": "Vuoi salvare questi volti?",
   "offlineHomeSignupBannerAction": "Esegui backup ora",
-  "offlineHomeSignupBannerDescription": "Backup crittografati in 3 posizioni per proteggere i tuoi ricordi.",
   "offlineHomeSignupBannerTitle": "Proteggi i tuoi ricordi per sempre",
   "offlineModeWarning": "Hai scelto di procedere senza backup. Si prega di eseguire backup manuali per assicurarsi che i codici siano al sicuro.",
   "offlineNameFaceBannerSubtitle": "Iscriviti per etichettarli e trovare facilmente le loro foto più tardi.",

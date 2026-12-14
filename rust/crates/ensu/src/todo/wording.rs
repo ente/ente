@@ -3,10 +3,17 @@ use chrono::TimeZone;
 use super::plan::{Outcome, SavedDeadline};
 use super::{LIST_LIMIT, Todo, timing};
 
-pub(crate) fn reply(outcomes: &[Outcome], offer: bool, zone: &impl TimeZone) -> String {
+pub(crate) fn action_limit_notice(call_count: usize, text: &str) -> Option<&'static str> {
+    let max = usize::from(crate::llm::MAX_TOOL_CALLS);
+    (call_count == max && super::matching::item_count(text) > max).then_some(
+        "I can do up to 4 To Do actions per message, so I may have missed some. Send the rest again.",
+    )
+}
+
+pub(super) fn reply(outcomes: &[Outcome], asks: &[bool], zone: &impl TimeZone) -> String {
     let mut text = String::new();
     let mut after_list = false;
-    for outcome in outcomes {
+    for (outcome, &offer) in outcomes.iter().zip(asks) {
         let list = matches!(outcome, Outcome::Listed { tasks, .. } | Outcome::Ambiguous { tasks } if !tasks.is_empty());
         if !text.is_empty() {
             text.push_str(if list || after_list { "\n\n" } else { "\n" });
@@ -17,7 +24,7 @@ pub(crate) fn reply(outcomes: &[Outcome], offer: bool, zone: &impl TimeZone) -> 
     text
 }
 
-fn sentence(outcome: &Outcome, offer: bool, zone: &impl TimeZone) -> String {
+pub(super) fn sentence(outcome: &Outcome, offer: bool, zone: &impl TimeZone) -> String {
     match outcome {
         Outcome::Saved { todo, deadline } => {
             let due = todo.due_at_ms.map_or_else(String::new, |due| {
@@ -39,6 +46,10 @@ fn sentence(outcome: &Outcome, offer: bool, zone: &impl TimeZone) -> String {
             }
         }
         Outcome::Untitled => "I couldn't save a task without a title.".into(),
+        Outcome::Duplicate { title } => format!("“{title}” is already on your list. Add it again?"),
+        Outcome::AlreadySaved { title } => format!("“{title}” is already on your list."),
+        Outcome::PastReport => "That sounds already done, so I haven't added it.".into(),
+        Outcome::OtherPersonsTask => "That's on them, so I haven't added it to your list.".into(),
         Outcome::Listed { tasks, total } => {
             let mut lines = numbered(tasks, zone);
             if *total > LIST_LIMIT {

@@ -97,8 +97,6 @@ class FlagService {
 
   bool get memoryVideoExportEnabled => internalUser;
 
-  bool get progressiveOriginalVideoPlayback => internalUser;
-
   bool get facesTimeline => true;
   bool get ritualsFlag => true;
 
@@ -128,6 +126,8 @@ class FlagService {
   bool get syncRecoveryDiagnostics => internalUser;
 
   bool get mLHydrationStaleFileRecovery => internalUser;
+
+  bool get continuousML => internalUser;
 
   bool get enableMultiCast =>
       internalUser || _isServerFlagEnabled(_castSessionsV2Flag);

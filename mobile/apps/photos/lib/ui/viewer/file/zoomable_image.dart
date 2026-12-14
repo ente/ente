@@ -232,6 +232,7 @@ class _ZoomableImageState extends State<ZoomableImage> {
 
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     if (_ignoreDrag || _imageZoomController.isZoomed) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     if (details.delta.dy > dragSensitivity) {
       unawaited(Navigator.maybePop(context));
     } else if (details.delta.dy < -dragSensitivity) {

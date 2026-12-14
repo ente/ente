@@ -24,6 +24,8 @@ URL as `NEXT_PUBLIC_ENTE_ENDPOINT` and the test email settings as
 cargo run -p ente-test-support --bin with-museum -- <command> [args...]
 ```
 
+Set `ENTE_TEST_MUSEUM_PORT` to request a fixed port. By default, Museum picks a free port.
+
 The command inherits the working directory and standard streams. Backend resources
 are cleaned up after it exits; a failed command retains Museum's diagnostic
 directory. Web browser tests also use this runner.

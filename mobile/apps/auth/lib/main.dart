@@ -14,6 +14,7 @@ import 'package:ente_auth/services/billing_service.dart';
 import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_auth/services/notification_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/services/update_service.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/services/window_listener_service.dart';
@@ -24,6 +25,7 @@ import 'package:ente_auth/store/authenticator_db.dart';
 import 'package:ente_auth/store/code_display_store.dart';
 import 'package:ente_auth/store/code_store.dart';
 import 'package:ente_auth/ui/home_page.dart';
+import 'package:ente_auth/ui/settings/app_icon_selection_screen.dart';
 import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_auth/utils/debug_build_flags.dart';
 import 'package:ente_auth/utils/directory_utils.dart' as auth_dir_utils;
@@ -223,6 +225,8 @@ Future<void> _init() async {
   await NotificationService.instance.init();
   await UpdateService.instance.init();
   await IconUtils.instance.init();
+  await AppIconSupport.init();
+  await RemoteIconService.instance.init();
   await LockScreenSettings.instance.init(
     Configuration.instance,
     hideAppContentDefault: true,

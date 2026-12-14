@@ -65,7 +65,7 @@ Ensu stores everything related to a chat on your device. There is no Ente accoun
 Local data includes:
 
 - **The model file** (and the mmproj file for multimodal models). This is the largest item.
-- **Voice transcription models** on iOS and Android, if you use voice input.
+- **Voice transcription models**, if you use voice input.
 - **Your chat history**: messages, attachments, session titles, and branch metadata.
 - **Your Notes indexes**, if you add local Markdown folders. Ensu reads the source files without modifying them.
 - **Ensu Packs**, if you choose to download them.
@@ -101,7 +101,7 @@ What Ensu does not do:
 What is sent over the network at all:
 
 - The chat model download from Hugging Face on first launch (and when you switch models or update Ensu and a model version changes).
-- On iOS and Android, the Parakeet transcription model and Silero VAD model download from `models.ente.com` the first time voice input is used, unless they are already cached.
+- The Parakeet transcription model and Silero VAD model download from `models.ente.com` the first time voice input is used, unless they are already cached.
 - Ensu Packs download when you choose to install or update one.
 - Software update checks, which the platform's app store or the desktop auto-updater handles.
 - If you sign in for the future sync feature (see below), the standard authentication exchange.

@@ -65,12 +65,7 @@ Future<List<rust.RewindCoverageFile>> buildRewindCoverageFiles() async {
     final files = await _localFilesByID();
     return [
       for (final MapEntry(key: id, value: file) in files.entries)
-        _coverageFile(
-          id,
-          file.creationTime!,
-          file.pubMagicMetadata?.dateTime,
-          file.fileType,
-        ),
+        _coverageFile(id, file.captureWallClock, file.fileType),
     ];
   }
   final userID = Configuration.instance.getUserID();
@@ -78,12 +73,7 @@ Future<List<rust.RewindCoverageFile>> buildRewindCoverageFiles() async {
   final files = await FilesDB.instance.getOwnedFileDates(userID);
   return [
     for (final file in files)
-      _coverageFile(
-        file.id,
-        file.creationTime,
-        file.localDateTime,
-        file.fileType,
-      ),
+      _coverageFile(file.id, file.localTime, file.fileType),
   ];
 }
 
@@ -94,6 +84,12 @@ Future<Map<int, EnteFile>> _localFilesByID() {
 
 Future<List<rust.RewindFile>> _localFiles() async {
   final files = await _localFilesByID();
+  final junkFolders = files.values
+      .map((file) => file.deviceFolder)
+      .nonNulls
+      .toSet()
+      .where(isJunkAlbumName)
+      .toSet();
   return [
     for (final MapEntry(key: id, value: file) in files.entries)
       _rewindFile(
@@ -101,7 +97,7 @@ Future<List<rust.RewindFile>> _localFiles() async {
         file,
         visibility: rust.RewindVisibility.visible,
         isFavourite: false,
-        isJunk: isJunkAlbumName(file.deviceFolder),
+        isJunk: junkFolders.contains(file.deviceFolder),
         isScreenshot: _isScreenshotName(file.deviceFolder),
         sharedAlbumIds: const [],
         likeCount: 0,
@@ -175,12 +171,10 @@ rust.RewindFile _rewindFile(
   required List<int> sharedAlbumIds,
   required int likeCount,
 }) {
-  final creationTime = file.creationTime!;
   return rust.RewindFile(
     id: id,
-    creationTime: creationTime,
-    localDateTime: file.pubMagicMetadata?.dateTime,
-    utcOffsetSeconds: _utcOffsetSeconds(creationTime),
+    creationTime: file.creationTime!,
+    localTime: file.captureWallClock,
     fileType: _rewindFileType(file.fileType),
     location: _location(file),
     visibility: visibility,
@@ -194,19 +188,13 @@ rust.RewindFile _rewindFile(
 
 rust.RewindCoverageFile _coverageFile(
   int id,
-  int creationTime,
-  String? localDateTime,
+  int localTime,
   FileType fileType,
 ) => rust.RewindCoverageFile(
   id: id,
-  creationTime: creationTime,
-  localDateTime: localDateTime,
-  utcOffsetSeconds: _utcOffsetSeconds(creationTime),
+  localTime: localTime,
   fileType: _rewindFileType(fileType),
 );
-
-int _utcOffsetSeconds(int creationTime) =>
-    DateTime.fromMicrosecondsSinceEpoch(creationTime).timeZoneOffset.inSeconds;
 
 rust.RewindFileType _rewindFileType(FileType fileType) => switch (fileType) {
   FileType.image => rust.RewindFileType.image,

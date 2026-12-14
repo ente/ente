@@ -38,3 +38,5 @@ class WatchState {
       phase != WatchPhase.retiring &&
       phase != WatchPhase.disabled;
 }
+
+typedef OmittedAccount = ({String label, bool isHotp});

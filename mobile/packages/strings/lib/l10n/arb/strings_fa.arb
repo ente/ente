@@ -16,10 +16,6 @@
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
   },
-  "dragToCompare": "برای مقایسه بکشید",
-  "@dragToCompare": {
-    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
-  },
   "localGalleryPermissionDesc": "اجازه دسترسی به عکس‌هایتان را بدهید تا بتوانید آن‌ها را با استفاده از قابلیت تشخیص چهره سازماندهی کنید؛ فرآیندی که تماماً روی دستگاه شما انجام می‌شود.",
   "@localGalleryPermissionDesc": {
     "description": "Photo permission explanation shown during Local Gallery onboarding"
@@ -45,34 +41,6 @@
       "place": {
         "type": "String",
         "example": "Kyoto"
-      }
-    }
-  },
-  "replay": "بازپخش",
-  "@replay": {
-    "description": "Button that plays a memory again from the start"
-  },
-  "thatWasYear": "برای سال {year}",
-  "@thatWasYear": {
-    "description": "Closing line of a memory that flips quickly through the photos of one year",
-    "placeholders": {
-      "year": {
-        "type": "int",
-        "example": "2023"
-      }
-    }
-  },
-  "thenAndNow": "آن‌گاه و اکنون",
-  "@thenAndNow": {
-    "description": "Title of a memory comparing two photos of the same scene taken years apart"
-  },
-  "thenAndNowInPlace": "{place}, آن‌گاه و اکنون",
-  "@thenAndNowInPlace": {
-    "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
-    "placeholders": {
-      "place": {
-        "type": "String",
-        "example": "Zandvoort"
       }
     }
   },
@@ -122,13 +90,50 @@
   },
   "add": "اضافه کردن",
   "addANameAndPhoto": "اضافه کردن یک نام و عکس",
+  "addAnyway": "در هر حال اضافه شود",
   "addCode": "اضافه کردن کد",
+  "addedAMemoryTo": "خاطره به {albumName} اضافه شد",
+  "@addedAMemoryTo": {
+    "description": "Social notification action text shown after a person's name, for example 'John added a memory to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
+    "placeholders": {
+      "albumName": {
+        "type": "String"
+      }
+    }
+  },
   "addedBy": "اضافه شده، توسط {emailOrName}",
   "@addedBy": {
     "placeholders": {
       "emailOrName": {}
     }
   },
+  "addedNMemoriesTo": "{count} خاطره به {albumName} اضافه شد",
+  "@addedNMemoriesTo": {
+    "description": "Social notification action text shown after a person's name, for example 'John added 4 memories to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
+    "placeholders": {
+      "albumName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addedSuccessfullyTo": "با موفقیت به {albumName} اضافه شد",
+  "@addedSuccessfullyTo": {
+    "placeholders": {
+      "albumName": {}
+    }
+  },
+  "addedToQueue": "به صف افزوده شد",
+  "addEmail": "افزودن ایمیل",
+  "addFamilyMember": "اضافه کردن عضو خانواده",
+  "addFiles": "افزودن فایل",
+  "addFromDevice": "اضافه کردن از دیوایس",
+  "addingPhotos": "درحال افزودن عکس ها",
+  "addingToFavorites": "درحال افزودن به علاقه مندیها...",
+  "addItems": "افزودن آیتم",
+  "addLocation": "افزودن موقعیت مکانی",
   "addLocationButton": "اضافه کردن",
   "addMember": "افزودن عضو",
   "addMore": "افزودن بیشتر",
@@ -138,7 +143,12 @@
     "description": "Text to add a new item (location tag, album, caption etc)"
   },
   "addNewEmail": "افزودن ایمیل جدید",
+  "addOnPageSubtitle": "جزئیات افزونه",
   "addOns": "افزونه‌ها",
+  "addPage": "افزودن صفحه",
+  "@addPage": {
+    "description": "Button to capture another page in the document scanner"
+  },
   "addPerson": "اضافه کردن فرد",
   "@addPerson": {
     "description": "Title for the manual tagging flow where user selects a person to tag files with."
@@ -149,10 +159,24 @@
   "addTo": "افزودن به",
   "addToAlbum": "افزودن به آلبوم",
   "addToCollection": "افزودن به مجموعه",
+  "addToCollections": "افزودن به مجموعه",
   "addToEnte": "افزودن به Ente",
   "addToHiddenAlbum": "افزودن به آلبوم پنهان",
+  "addToPerson": "افزودن به فرد",
+  "@addToPerson": {
+    "description": "Action label to add selected files to an existing person."
+  },
+  "addTrustedContact": "افزودن مخاطب مورد اعتماد",
+  "addTrustedPerson": "یک فرد مورد اعتماد اضافه کنید",
+  "adjust": "تنظیم",
+  "admin": "ادمین",
   "advanced": "پیشرفته",
+  "after1Day": "بعد از ۱ روز",
+  "after1Hour": "بعد از ۱ ساعت",
+  "after1Month": "بعد از 1 ماه",
+  "after1Week": "بعد از 1 هفته",
   "after1Year": "بعد از 1 سال",
+  "albumDescriptionHint": "برای این آلبوم یک توضیح وارد کنید",
   "albumLayout": "چینش آلبوم",
   "albumName": "نام آلبوم",
   "albums": "آلبوم‌ها",
@@ -375,7 +399,6 @@
   "@deviceLockEnablePreSteps": {
     "description": "Instructions for enabling device lock"
   },
-  "didYouKnow": "آیا می‌دانستید؟",
   "digits": "ارقام",
   "disableDownloadWarningBody": "بینندگان همچنان می‌توانند با استفاده از ابزارهای خارجی از صفحه عکس بگیرند یا نسخه‌ای از عکس‌های شما را ذخیره کنند",
   "disableDownloadWarningTitle": "لطفا توجه کنید",

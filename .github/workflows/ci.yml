@@ -64,6 +64,13 @@ jobs:
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'infra-lint-staff') }}
         uses: ./.github/workflows/infra-lint-staff.yml
 
+    locker-e2e:
+        needs: select
+        if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'locker-e2e') }}
+        uses: ./.github/workflows/mobile-e2e.yml
+        with:
+            app: locker
+
     mobile-lint:
         needs: select
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'mobile-lint') }}
@@ -127,6 +134,7 @@ jobs:
             - docs-verify-build
             - ensu-desktop-build
             - infra-lint-staff
+            - locker-e2e
             - mobile-lint
             - mobile-podfile-lock
             - repo-lint

@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use super::Result;
 use super::input::{RewindPerson, RewindRequest};
-use super::library::{Library, YearFile, local_time};
+use super::library::{Library, YearFile};
 use crate::ml_db::try_file_id_from_face_id;
 use crate::ml_store::MlStore;
 
@@ -77,7 +77,7 @@ impl People {
         let local_times: HashMap<i64, i64> = request
             .files
             .iter()
-            .map(|file| (file.id, local_time(file)))
+            .map(|file| (file.id, file.local_time))
             .collect();
         let cluster_people = db.get_cluster_id_to_person_id()?;
         let mut hidden_file_ids = HashSet::new();

@@ -3,11 +3,11 @@ import 'package:ente_pure_utils/ente_pure_utils.dart';
 class YearsData {
   final List<YearData> yearsData = [];
   YearsData._privateConstructor() {
-    for (int year = currentYear; year >= 1970; year--) {
+    for (int year = currentYear + 1; year >= 1970; year--) {
       yearsData.add(
         YearData(year.toString(), [
-          DateTime(year).microsecondsSinceEpoch,
-          DateTime(year + 1).microsecondsSinceEpoch,
+          DateTime.utc(year).microsecondsSinceEpoch,
+          DateTime.utc(year + 1).microsecondsSinceEpoch,
         ]),
       );
     }

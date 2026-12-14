@@ -2,15 +2,18 @@
 
 use std::collections::HashMap;
 
+use ente_accounts::pq::request_pq_key;
 use ente_collections::CollectionFileRef;
 use ente_core::{
     Session, b64,
     crypto::{Key, blob, sealed, secretbox},
+    pq,
 };
 use ente_locker::sync::{
     CollectionChange, FileChange, TrashChange, collect_collection_keys, collections_diff,
     file_pages, trash_pages,
 };
+use ente_locker::{open_file_link_secret, prepare_file_link_payload, seal_file_link_secret};
 use ente_test_support::{Museum, TestResult, account_fixture, photos_fixture};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -76,6 +79,126 @@ async fn upload_info_item(
         .json()
         .await?;
     Ok((uploaded.id, key))
+}
+
+async fn file_link_secrets(endpoint: &str, owner: &account_fixture::TestAccount) -> TestResult {
+    let session = |account: &account_fixture::TestAccount| {
+        account.session_for_app(endpoint, "io.ente.locker", "ente-locker-e2e")
+    };
+    let old_app = session(owner)?;
+    let mut updated = owner.clone();
+    updated.key_attributes.pq_key_attributes = request_pq_key(&old_app).await?;
+    let updated_app = session(&updated)?;
+    let (vault, vault_key) = photos_fixture::create_album(&old_app, "Links").await?;
+
+    for (sender, served_to_updated_app) in [
+        (&old_app, "pqWrappedEncryptedShareKey"),
+        (&updated_app, "pqEncryptedShareKey"),
+    ] {
+        let (file_id, file_key) = upload_info_item(
+            &old_app,
+            vault,
+            &vault_key,
+            "Linked",
+            "note",
+            json!({}),
+            None,
+        )
+        .await?;
+        let mut fragment = None;
+        for requester in [sender, &updated_app] {
+            let (secret, payload) = prepare_file_link_payload(&file_key)?;
+            let sealed = seal_file_link_secret(requester, file_id, &secret)?;
+            assert_eq!(sealed.pq.is_some(), requester.accepts_pq());
+            let link: Value = requester
+                .api
+                .post("/files/share-url")
+                .query(requester.pq_marker())
+                .json(&json!({
+                    "fileID": file_id,
+                    "app": "locker",
+                    "encryptedFileKey": payload.encrypted_file_key,
+                    "encryptedFileKeyNonce": payload.encrypted_file_key_nonce,
+                    "kdfNonce": payload.kdf_nonce,
+                    "kdfMemLimit": payload.kdf_mem_limit,
+                    "kdfOpsLimit": payload.kdf_ops_limit,
+                    "encryptedShareKey": sealed.classical,
+                    "pqEncryptedShareKey": sealed.pq,
+                }))
+                .send()
+                .await?
+                .error_for_code()
+                .await?
+                .json()
+                .await?;
+            let served = if requester.accepts_pq() {
+                served_to_updated_app
+            } else {
+                "encryptedShareKey"
+            };
+            assert_link_secret(
+                requester,
+                file_id,
+                &link,
+                served,
+                fragment.get_or_insert(secret),
+            )?;
+        }
+        let fragment = fragment.ok_or("missing link secret")?;
+
+        for (reader, served) in [
+            (&old_app, "encryptedShareKey"),
+            (&updated_app, served_to_updated_app),
+        ] {
+            let links: Value = reader
+                .api
+                .get("/files/share-urls/")
+                .query(&[("sinceTime", 0)])
+                .query(reader.pq_marker())
+                .send()
+                .await?
+                .error_for_code()
+                .await?
+                .json()
+                .await?;
+            let link = links["diff"]
+                .as_array()
+                .and_then(|links| links.iter().find(|link| link["fileID"] == json!(file_id)))
+                .ok_or("missing file link")?;
+            assert_link_secret(reader, file_id, link, served, &fragment)?;
+        }
+    }
+    Ok(())
+}
+
+fn assert_link_secret(
+    reader: &Session,
+    file_id: i64,
+    link: &Value,
+    served: &str,
+    fragment: &str,
+) -> TestResult {
+    let copy = |field: &str| link[field].as_str();
+    for field in [
+        "encryptedShareKey",
+        "pqEncryptedShareKey",
+        "pqWrappedEncryptedShareKey",
+    ] {
+        assert_eq!(copy(field).is_some(), field == served);
+    }
+    assert_eq!(
+        open_file_link_secret(
+            reader,
+            file_id,
+            pq::SealedCopy {
+                classical: copy("encryptedShareKey"),
+                pq: copy("pqEncryptedShareKey"),
+                pq_wrapped: copy("pqWrappedEncryptedShareKey"),
+            },
+        )?,
+        fragment
+    );
+    Ok(())
 }
 
 #[test]
@@ -437,7 +560,7 @@ fn locker_collections_files_and_trash_against_museum() -> TestResult {
                 TrashChange::Deleted { file_id, .. } if *file_id == del_col_file_id
             )));
 
-            Ok(())
+            file_link_secrets(endpoint, &owner).await
         })
     })
 }

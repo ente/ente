@@ -291,14 +291,14 @@ void _tests() {
 
   test('the fifth wrong try starts a cooldown on the boot clock', () async {
     await load();
-    await settings.setPin('1234');
+    await settings.setPin('123456');
 
     final checks = await Future.wait(
       List.generate(5, (_) => settings.verifySecret('0000')),
     );
     expect(checks, everyElement(isFalse));
     expect(settings.getInvalidAttemptCount(), 5);
-    expect(await settings.verifySecret('1234'), isFalse);
+    expect(await settings.verifySecret('123456'), isFalse);
     expect(settings.getInvalidAttemptCount(), 5);
     expect(settings.cooldownRemaining(), const Duration(seconds: 30));
 
@@ -313,7 +313,7 @@ void _tests() {
 
   test('a reboot restarts the cooldown', () async {
     await load();
-    await settings.setPin('1234');
+    await settings.setPin('123456');
     for (var i = 0; i < 5; i++) {
       await settings.verifySecret('0000');
     }
@@ -342,16 +342,16 @@ void _tests() {
       final values = _FaultyStore(await storage.readAll());
       FlutterSecureStorage.setMockInitialValues(values);
       values.dropWrite = LockScreenSettings.configKey;
-      await expectLater(settings.setPin('1234'), throwsStateError);
+      await expectLater(settings.setPin('123456'), throwsStateError);
       expect(settings.lockMethod, isNull);
 
       values.dropWrite = null;
-      await settings.setPin('1234');
+      await settings.setPin('123456');
       values.dropWrite = LockScreenSettings.stateKey;
       await expectLater(settings.verifySecret('0000'), throwsStateError);
       expect(settings.getInvalidAttemptCount(), 0);
       values.dropWrite = null;
-      expect(await settings.verifySecret('1234'), isTrue);
+      expect(await settings.verifySecret('123456'), isTrue);
     },
   );
 
@@ -382,7 +382,7 @@ void _tests() {
 
   test('changing the lock method clears the attempts', () async {
     await load();
-    await settings.setPin('1234');
+    await settings.setPin('123456');
     for (var i = 0; i < 5; i++) {
       await settings.verifySecret('0000');
     }
@@ -391,6 +391,19 @@ void _tests() {
 
     expect(settings.getInvalidAttemptCount(), 0);
     expect(settings.cooldownRemaining(), Duration.zero);
+  });
+
+  test('an older PIN stays four digits and a debug PIN is six', () async {
+    await load(secure: {'ls_salt': testLockSalt, 'ls_pin': testPinHash});
+    expect(settings.pinLength, 4);
+    expect(settings.newPinLength, 6);
+    expect(await settings.verifySecret('1234'), isTrue);
+
+    await settings.setPin('123456');
+    await settings.setAutoLockTime(const Duration(seconds: 15));
+    expect(settings.pinLength, 6);
+    expect((await stored(LockScreenSettings.configKey))['pinLength'], 6);
+    expect(await settings.verifySecret('123456'), isTrue);
   });
 
   test('upgrades a legacy Photos hash', () async {

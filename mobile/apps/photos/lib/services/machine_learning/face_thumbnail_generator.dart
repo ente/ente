@@ -2,11 +2,12 @@ import 'dart:typed_data' show Uint8List;
 
 import "package:logging/logging.dart";
 import "package:photos/models/ml/face/box.dart";
-import "package:photos/utils/isolate/isolate_operations.dart";
-import "package:photos/utils/isolate/super_isolate.dart";
+import "package:photos/src/rust/api/image_processing_api.dart"
+    as rust_image_processing;
+import "package:synchronized/synchronized.dart";
 
 final _unsupportedImageFormatError = RegExp(
-  r'^Exception: decode error: (The file extension .+ was not recognized as an image format|The image format .+ is not supported)$',
+  r'^decode error: (The file extension .+ was not recognized as an image format|The image format .+ is not supported)$',
 );
 
 class UnsupportedFaceThumbnailException implements Exception {
@@ -18,17 +19,9 @@ class UnsupportedFaceThumbnailException implements Exception {
   String toString() => "UnsupportedFaceThumbnailException: $cause";
 }
 
-@pragma('vm:entry-point')
-class FaceThumbnailGenerator extends SuperIsolate {
-  @override
-  Logger get logger => _logger;
+class FaceThumbnailGenerator {
   final _logger = Logger('FaceThumbnailGenerator');
-
-  @override
-  String get isolateName => "FaceThumbnailGenerator";
-
-  @override
-  bool get shouldAutomaticDispose => true;
+  final _lock = Lock();
 
   FaceThumbnailGenerator._privateConstructor();
   static final FaceThumbnailGenerator instance =
@@ -43,19 +36,26 @@ class FaceThumbnailGenerator extends SuperIsolate {
       _logger.info(
         "Generating face thumbnails for ${faceBoxes.length} face boxes in $imagePath",
       );
-      final List<Map<String, dynamic>> faceBoxesJson = faceBoxes
-          .map((box) => box.toJson())
-          .toList();
-      final List<Uint8List> faces = await runInIsolate(
-        IsolateOperation.generateFaceThumbnails,
-        {'imagePath': imagePath, 'faceBoxesList': faceBoxesJson},
-      ).then((value) => value.cast<Uint8List>());
+      final faces = await _lock.synchronized(
+        () => rust_image_processing.generateFaceThumbnails(
+          imagePath: imagePath,
+          faceBoxes: [
+            for (final box in faceBoxes)
+              rust_image_processing.RustFaceBox(
+                x: box.x,
+                y: box.y,
+                width: box.width,
+                height: box.height,
+              ),
+          ],
+        ),
+      );
       _logger.info("Generated face thumbnails");
       return faces;
     } catch (e, s) {
       _logger.severe("Failed to generate face thumbnails", e, s);
 
-      if (_unsupportedImageFormatError.hasMatch(e.toString())) {
+      if (e is String && _unsupportedImageFormatError.hasMatch(e)) {
         Error.throwWithStackTrace(UnsupportedFaceThumbnailException(e), s);
       }
       rethrow;

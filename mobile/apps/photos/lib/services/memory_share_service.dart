@@ -848,7 +848,7 @@ class MemoryShareService {
             'fileID': laneItems[i].file.uploadedFileID,
             'position': i,
             ..._buildLaneFaceMetadata(
-              laneItems[i].entry,
+              laneItems[i],
               faces: facesByFileID?[laneItems[i].entry.fileId],
             ),
           },
@@ -879,16 +879,17 @@ class MemoryShareService {
   }
 
   Map<String, dynamic> _buildLaneFaceMetadata(
-    MemoryLaneEntry entry, {
+    _MemoryLaneShareItem item, {
     List<FaceWithoutEmbedding>? faces,
   }) {
+    final entry = item.entry;
     final faceBox = resolveLaneFaceBox(entry.faceId, faces: faces);
     final crop = computePaddedFaceCropBox(faceBox);
     return {
       'faceID': entry.faceId,
       'faceBox': faceBox.toJson(),
       'crop': crop.toJson(),
-      'creationTime': entry.creationTimeMicros,
+      'creationTime': item.file.creationTime,
       'year': entry.year,
     };
   }

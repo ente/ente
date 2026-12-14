@@ -1,6 +1,6 @@
 use chrono::NaiveDateTime;
 
-use super::intent::{Intent, Target, When};
+use super::intent::{Intent, PositionEvidence, Target, When};
 use super::matching::{choice_label, content_words, mentions_task};
 use super::phrase::{deadline_phrase, is_edge_punctuation};
 use super::{COMPLETE_TOOL, LIST_TOOL, ListFilter, SAVE_TOOL, timing};
@@ -62,6 +62,12 @@ pub(crate) struct References<'a> {
     text: String,
     located: bool,
     labels: Vec<String>,
+}
+
+impl References<'_> {
+    pub(super) fn without_save_titles(&self) -> &str {
+        &self.text
+    }
 }
 
 pub(crate) fn references<'a, 'b>(
@@ -210,10 +216,19 @@ pub(crate) fn interpret(
             };
             let text = if number.is_some() { text } else { user_text };
             let mut intent = complete(task, number, text, shown);
-            if (conflicting || !located && number.is_some())
-                && let Intent::Complete { sure, .. } = &mut intent
-            {
-                *sure = false;
+            if let Intent::Complete { sure, position, .. } = &mut intent {
+                if conflicting || !located && number.is_some() {
+                    *sure = false;
+                }
+                *position = if conflicting {
+                    PositionEvidence::Conflicting
+                } else if let Some(number) = given.and_then(|n| usize::try_from(n).ok())
+                    && supported
+                {
+                    PositionEvidence::Supported(number)
+                } else {
+                    PositionEvidence::None
+                };
             }
             Ok(intent)
         }
@@ -239,7 +254,11 @@ pub(super) fn complete(
         (None, Some(task)) => Target::Named(task.to_owned()),
         (None, None) => Target::Unspecified,
     };
-    Intent::Complete { target, sure }
+    Intent::Complete {
+        target,
+        sure,
+        position: PositionEvidence::None,
+    }
 }
 
 fn ordinal(word: &str) -> Option<usize> {
@@ -366,11 +385,17 @@ fn points_at_item(text: &str, items: &[&str], bare: bool) -> bool {
     pointer(&plain_words(text), items, bare).is_some()
 }
 
+pub(super) fn is_position_word(word: &str) -> bool {
+    ordinal(word).is_some() || word == "last" || word.parse::<usize>().is_ok()
+}
+
 pub(super) fn names_task(task: &str, user_text: &str) -> bool {
+    mentions_task(task, user_text, &is_position_word) && says_task_numbers(task, user_text)
+}
+
+pub(super) fn says_task_numbers(task: &str, user_text: &str) -> bool {
     let said = plain_words(user_text);
-    mentions_task(task, user_text, &|word| {
-        ordinal(word).is_some() || word == "last" || word.parse::<usize>().is_ok()
-    }) && plain_words(task)
+    plain_words(task)
         .iter()
         .all(|word| word.parse::<usize>().is_err() || said.contains(word))
 }

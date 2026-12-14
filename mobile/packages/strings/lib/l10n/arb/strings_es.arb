@@ -852,7 +852,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Dispositivo no encontrado",
-  "didYouKnow": "¿Sabías que?",
   "digits": "Dígitos",
   "disableDownloadWarningBody": "Los espectadores todavía pueden tomar capturas de pantalla o guardar una copia de tus fotos usando herramientas externas",
   "disableDownloadWarningTitle": "Por favor, ten en cuenta",
@@ -1549,31 +1548,6 @@
   "loadingGallery": "Cargando galería...",
   "loadingModel": "Descargando modelos...",
   "loadingYourPhotos": "Cargando tus fotos...",
-  "loadMessage1": "Puedes compartir tu suscripción con tu familia",
-  "loadMessage2": "Hemos capturado más de {memoriesCountInMillions} millones de recuerdos",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Guardamos 3 copias de tus datos, una en un refugio subterráneo",
-  "loadMessage4": "Todas nuestras aplicaciones son de código abierto",
-  "loadMessage5": "Nuestro código fuente y criptografía han sido auditados externamente",
-  "loadMessage6": "Puedes compartir enlaces a tus álbumes con tus seres queridos",
-  "loadMessage7": "Nuestras aplicaciones móviles se ejecutan en segundo plano para cifrar y hacer copias de seguridad de las nuevas fotos que hagas clic",
-  "loadMessage8": "{webUrl} tiene un cargador sofisticado",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Utilizamos Xchacha20Poly1305 para cifrar tus datos de forma segura",
   "localBackupDailyManualCopy": "Crea una copia de seguridad local diaria al abrir la aplicación. Usa \"Hacer copia de seguridad ahora\" para ejecutar una copia de seguridad manual. Se conservan hasta 5 archivos de las copias de seguridad.",
   "localBackupSidebarTitle": "Copia de seguridad local",
   "localGallery": "Galería local",

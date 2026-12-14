@@ -4,6 +4,7 @@ import 'package:ente_accounts/widgets/account_app_bar_logo.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/buttons/dynamic_fab.dart';
+import 'package:ente_ui/components/buttons/resend_code_button.dart';
 import 'package:ente_ui/theme/ente_theme.dart';
 import 'package:flutter/material.dart';
 
@@ -179,24 +180,24 @@ class _OTTVerificationPageState extends State<OTTVerificationPage> {
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () {
-                    UserService.instance.sendOtt(
-                      context,
-                      widget.email,
-                      isCreateAccountScreen: widget.isCreateAccountScreen,
-                      isChangeEmail: widget.isChangeEmail,
-                      isResetPasswordScreen: widget.isResetPasswordScreen,
-                    );
-                  },
-                  child: Text(
-                    context.strings.resendCode,
-                    style: textTheme.small.copyWith(
-                      color: colorScheme.primary700,
+                child: ResendCodeButton(
+                  email: widget.email,
+                  style: TextButton.styleFrom(
+                    foregroundColor: colorScheme.primary700,
+                    textStyle: textTheme.small.copyWith(
                       decoration: TextDecoration.underline,
-                      decorationColor: colorScheme.primary700,
                     ),
                   ),
+                  onPressed: _isSubmitting
+                      ? null
+                      : () => UserService.instance.sendOtt(
+                          context,
+                          widget.email,
+                          isCreateAccountScreen: widget.isCreateAccountScreen,
+                          isChangeEmail: widget.isChangeEmail,
+                          isResetPasswordScreen: widget.isResetPasswordScreen,
+                          isResend: true,
+                        ),
                 ),
               ),
             ],

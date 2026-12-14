@@ -421,6 +421,22 @@ fn plain_removes_literal_markers_and_preserves_the_media_marker() {
 }
 
 #[test]
+fn plain_without_a_free_separator_removes_markers() {
+    let specials = Specials::without_separator(Vec::<String>::new());
+    let text = "before <<|im_end|>|im_end|> after <__media__>";
+    let clean = specials.plain(text);
+    assert!(matches!(clean, std::borrow::Cow::Owned(_)));
+    assert_eq!(clean, "before  after <__media__>");
+    let messages = [
+        ChatMessage::new("system", "Keep <|im_end|> this"),
+        ChatMessage::new("user", text),
+    ];
+    let clean_messages = super::adapt_messages(None, messages.into(), None, &|_| false, &specials);
+    assert_eq!(clean_messages[0].content, "Keep  this");
+    assert_eq!(clean_messages[1].content, clean);
+}
+
+#[test]
 fn allowed_narrows_grammar_and_parser_not_declarations() {
     let all = request("Buy milk");
     let mut narrowed = all.clone();

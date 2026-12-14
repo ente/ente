@@ -815,6 +815,32 @@ impl VecDb {
         exact: bool,
         restrict_to_input: bool,
     ) -> Result<Vec<KeyMatches>, VecDbError> {
+        let mut results = Vec::new();
+        self.for_each_stored_search(
+            keys,
+            count,
+            max_distance,
+            exact,
+            restrict_to_input,
+            |key, matches| {
+                results.push(KeyMatches {
+                    key: key.to_owned(),
+                    matches,
+                });
+            },
+        )?;
+        Ok(results)
+    }
+
+    pub fn for_each_stored_search(
+        &self,
+        keys: &[String],
+        count: usize,
+        max_distance: Option<f32>,
+        exact: bool,
+        restrict_to_input: bool,
+        mut visit: impl FnMut(&str, Vec<Match>),
+    ) -> Result<(), VecDbError> {
         let view = self.search_view(!exact)?;
         let resolved: Vec<(&String, u32)> = keys
             .iter()
@@ -830,13 +856,9 @@ impl VecDb {
             exact,
             allowed_keys: None,
         };
-        let mut results = Vec::with_capacity(resolved.len());
         for (key, slot) in resolved {
             if degenerate {
-                results.push(KeyMatches {
-                    key: key.clone(),
-                    matches: Vec::new(),
-                });
+                visit(key, Vec::new());
                 continue;
             }
             let mut matches = search_stored(
@@ -851,12 +873,9 @@ impl VecDb {
                 matches.truncate(keep);
                 matches.shrink_to_fit();
             }
-            results.push(KeyMatches {
-                key: key.clone(),
-                matches,
-            });
+            visit(key, matches);
         }
-        Ok(results)
+        Ok(())
     }
 
     pub fn flush(&self) -> Result<(), VecDbError> {
@@ -5672,6 +5691,30 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn for_each_stored_search_visits_each_stored_key_once_in_input_order() {
+        let dir = TempDir::new().unwrap();
+        let db = open_writer(&dir.path().join("db"));
+        bulk_add(&db, &bulk_entries(0, 30, 840)).unwrap();
+        let input: Vec<String> = ["key-7", "missing", "key-3", "key-21"]
+            .map(String::from)
+            .to_vec();
+        for exact in [false, true] {
+            let mut visited = Vec::new();
+            db.for_each_stored_search(&input, 5, None, exact, true, |key, matches| {
+                assert_eq!(matches.len(), 2);
+                assert!(
+                    matches
+                        .iter()
+                        .all(|found| found.key != key && input.contains(&found.key))
+                );
+                visited.push(key.to_owned());
+            })
+            .unwrap();
+            assert_eq!(visited, ["key-7", "key-3", "key-21"]);
+        }
     }
 
     #[test]

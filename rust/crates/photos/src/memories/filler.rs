@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 
-use super::UPDATE_FREQUENCY_DAYS;
 use super::calendar::{MICROS_PER_DAY, upcoming_anniversary};
 use super::input::Period;
 use super::output::{Memory, MemoryKind};
 use super::photo::Photo;
+use super::selector::Selector;
+use super::{MAX_MEMORY_ITEMS, UPDATE_FREQUENCY_DAYS};
 
 const MAXIMUM_YEARS_AGO: i32 = 30;
 const MINIMUM_AGE_DAYS: i64 = 364 - UPDATE_FREQUENCY_DAYS;
 
-pub(super) fn memories(photos: &[&Photo], period: Period) -> Vec<Memory> {
+pub(super) fn memories(photos: &[&Photo], period: Period, selector: &mut Selector) -> Vec<Memory> {
     let today = period.today();
     let cutoff = period.now - MINIMUM_AGE_DAYS * MICROS_PER_DAY;
     let mut photos_by_years_ago: BTreeMap<i32, Vec<&Photo>> = BTreeMap::new();
@@ -30,7 +31,7 @@ pub(super) fn memories(photos: &[&Photo], period: Period) -> Vec<Memory> {
         .map(|(years_ago, photos)| {
             Memory::new(
                 MemoryKind::Filler { years_ago },
-                &photos,
+                &selector.sample_over_time(photos, MAX_MEMORY_ITEMS),
                 period.now,
                 period.now + UPDATE_FREQUENCY_DAYS * MICROS_PER_DAY,
             )
@@ -43,6 +44,7 @@ mod tests {
     use super::memories;
     use crate::memories::output::MemoryKind;
     use crate::memories::photo::prepare;
+    use crate::memories::selector::Selector;
     use crate::memories::tests::{file, files_on, micros, period};
 
     #[test]
@@ -56,11 +58,16 @@ mod tests {
         files.push(file(60, "2023-10-30T07:00:00"));
         let mut recently_created = file(70, "2026-10-20T08:00:00");
         recently_created.local_date_time = Some("2024-10-30T08:00:00".to_owned());
+        recently_created.local_time = micros("2024-10-30T08:00:00");
         files.push(recently_created);
         let photos = prepare(&files);
         let photos: Vec<_> = photos.iter().collect();
 
-        let memories = memories(&photos, period("2026-10-29T18:00:00"));
+        let memories = memories(
+            &photos,
+            period("2026-10-29T18:00:00"),
+            &mut Selector::new(None, 0),
+        );
 
         let groups: Vec<(MemoryKind, Vec<i64>)> = memories
             .iter()

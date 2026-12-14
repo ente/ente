@@ -5,21 +5,23 @@ use super::scanner::ScanError;
 use crate::cv;
 use crate::cv::image::ImageU8;
 use crate::error::MlError;
-use crate::onnx::{ExecutionMode, OnnxSession, PreparedF32Input, SessionRunError, run_f32};
+use crate::inference::{
+    BackendSession, ExecutionMode, InferenceSession, PreparedF32Input, SessionRunError,
+};
 
 pub const MASK_SIDE: i32 = 256;
 
 const MODEL_NAMESPACE: &str = "document-segmentation";
 
 pub(crate) struct Segmenter {
-    session: Mutex<OnnxSession>,
+    session: Mutex<InferenceSession>,
 }
 
 impl Segmenter {
     pub(crate) fn new(model_path: &str) -> Result<Self, ScanError> {
         let segmenter = Self {
             session: Mutex::new(
-                OnnxSession::new(model_path, MODEL_NAMESPACE, ExecutionMode::PlatformDefault)
+                InferenceSession::new(model_path, MODEL_NAMESPACE, ExecutionMode::PlatformDefault)
                     .with_unvalidated_acceleration(),
             ),
         };
@@ -40,7 +42,7 @@ impl Segmenter {
         };
         let (data, _usage) = guard
             .run(|session| {
-                let (shape, values) = run_f32(session, &input, [1i64, side, side, 3])?;
+                let (shape, values) = session.run_f32(&input, &[1i64, side, side, 3])?;
                 if values.len() != expected {
                     return Err(SessionRunError::from(MlError::Ort(format!(
                         "unexpected model output shape {shape:?}"
@@ -234,7 +236,7 @@ mod model_parity_tests {
 impl Segmenter {
     pub(super) fn unavailable_for_render_tests() -> Self {
         Self {
-            session: Mutex::new(OnnxSession::new(
+            session: Mutex::new(InferenceSession::new(
                 "/nonexistent/document-segmentation.onnx",
                 MODEL_NAMESPACE,
                 ExecutionMode::PlatformDefault,

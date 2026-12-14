@@ -8,6 +8,8 @@ pub mod family;
 pub mod lifecycle;
 pub mod login;
 pub mod models;
+pub mod pq;
+pub mod referrals;
 pub mod security;
 pub mod sessions;
 pub mod signup;

@@ -20,9 +20,11 @@ import "package:photos/db/files_db.dart";
 import "package:photos/db/upload_locks_db.dart";
 import "package:photos/events/device_health_changed_event.dart";
 import "package:photos/events/sync_status_update_event.dart";
+import "package:photos/events/user_idle_event.dart";
 import "package:photos/events/video_preview_state_changed_event.dart";
 import "package:photos/events/video_streaming_changed.dart";
 import "package:photos/gateways/files/file_data_gateway.dart";
+import "package:photos/main.dart";
 import "package:photos/models/base/id.dart";
 import "package:photos/models/ffmpeg/ffprobe_props.dart";
 import "package:photos/models/file/extensions/file_props.dart";
@@ -84,6 +86,12 @@ class VideoPreviewService {
     Bus.instance.on<DeviceHealthChangedEvent>().listen((event) {
       if (!event.isHealthy) {
         stopSafely("device unhealthy").ignore();
+      }
+    });
+
+    Bus.instance.on<UserIdleEvent>().listen((_) {
+      if (!isProcessBg && flagService.continuousML) {
+        queueFiles(duration: Duration.zero);
       }
     });
   }
@@ -715,8 +723,10 @@ class VideoPreviewService {
           _removeFromLocks(enteFile).ignore();
         }
         final bool shouldStopProcessing = _isNetworkError(error);
+        final bool shouldYieldToML =
+            flagService.continuousML && _compute.isMLWaiting;
 
-        if (fileQueue.isNotEmpty && !shouldStopProcessing) {
+        if (fileQueue.isNotEmpty && !shouldStopProcessing && !shouldYieldToML) {
           if (error != null) {
             _logger.info(
               "[chunk] Error occurred, waiting before processing next item. Queue size: ${fileQueue.length}",
@@ -737,8 +747,10 @@ class VideoPreviewService {
               await chunkAndUploadVideo(null, file, continuation: true);
             }
           }
-        } else {
+        } else if (shouldStopProcessing || fileQueue.isEmpty) {
           stop(shouldStopProcessing ? "network error" : "nothing to process");
+        } else {
+          stop("ML is waiting");
         }
       }
     }

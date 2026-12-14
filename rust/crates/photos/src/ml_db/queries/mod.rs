@@ -7,6 +7,7 @@ mod helpers;
 pub(super) mod meta;
 pub(super) mod persons;
 pub(super) mod pets;
+pub(super) mod vectors;
 
 use std::collections::HashSet;
 

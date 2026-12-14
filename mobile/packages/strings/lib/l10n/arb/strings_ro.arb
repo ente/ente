@@ -409,7 +409,6 @@
     "description": "Device lock option title"
   },
   "deviceNotFound": "Dispozitivul nu a fost găsit",
-  "didYouKnow": "Știați că?",
   "disableDownloadWarningBody": "Observatorii pot să facă capturi de ecran sau să salveze o copie a fotografiilor dvs. folosind instrumente externe",
   "disableDownloadWarningTitle": "Rețineți",
   "disableLinkMessage": "Urmează să eliminați linkul public pentru accesarea „{albumName}”.",
@@ -876,23 +875,6 @@
   "loadingGallery": "Se încarcă galeria...",
   "loadingModel": "Se descarcă modelele...",
   "loadingYourPhotos": "Se încarcă fotografiile dvs...",
-  "loadMessage1": "Puteți împărți abonamentul cu familia dvs.",
-  "loadMessage3": "Păstrăm 3 copii ale datelor dvs., dintre care una într-un adăpost antiatomic subteran",
-  "loadMessage4": "Toate aplicațiile noastre sunt open source",
-  "loadMessage5": "Codul nostru sursă și criptografia au fost evaluate extern",
-  "loadMessage6": "Puteți distribui linkuri către albumele dvs. celor dragi",
-  "loadMessage7": "Aplicațiile noastre mobile rulează în fundal pentru a cripta și salva orice fotografie nouă pe care o realizați",
-  "loadMessage8": "{webUrl} are un instrument de încărcare sofisticat",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Folosim Xchacha20Poly1305 pentru a vă cripta datele în siguranță",
   "localGallery": "Galerie locală",
   "localSyncErrorMessage": "Se pare că ceva nu a mers bine, deoarece sincronizarea fotografiilor locale durează mai mult decât ne așteptam. Vă rugăm să contactați echipa noastră de asistență",
   "location": "Locație",

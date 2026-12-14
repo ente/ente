@@ -1,21 +1,28 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:ente_auth/models/all_icon_data.dart';
+import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/services/remote_icon_service.dart';
+import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
 import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-class CustomIconPage extends StatefulWidget {
-  const CustomIconPage({
-    super.key,
-    required this.allIcons,
-    required this.currentIcon,
-  });
+class SelectedIcon {
+  const SelectedIcon({required this.title, required this.source});
 
-  final Map<String, AllIconData> allIcons;
+  final String title;
+  final IconSource source;
+}
+
+class CustomIconPage extends StatefulWidget {
+  const CustomIconPage({super.key, this.catalog, required this.currentIcon});
+
+  final icons_api.IconCatalog? catalog;
   final String currentIcon;
 
   @override
@@ -23,21 +30,29 @@ class CustomIconPage extends StatefulWidget {
 }
 
 class _CustomIconPageState extends State<CustomIconPage> {
-  final bool _autoFocusSearch = PreferenceService.instance
-      .shouldAutoFocusOnSearchBar();
+  bool _remoteIconsEnabled = PreferenceService.instance
+      .shouldFetchRemoteIcons();
   final Set<LogicalKeyboardKey> _pressedKeys = <LogicalKeyboardKey>{};
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _textController = TextEditingController();
   late final FocusNode searchBoxFocusNode;
-  late Map<String, AllIconData> _filteredIcons;
-  bool _showSearchBox = false;
+  Uint32List? _filteredIndices;
+  bool _showSearchBox = true;
   String _searchText = '';
+  String? _remoteHost;
+  Uint8List? _remoteBytes;
+  bool _remoteLoading = false;
+  bool _remoteMissing = false;
+  bool _remoteFailed = false;
+
+  icons_api.IconCatalog? get _catalog =>
+      widget.catalog ?? IconUtils.instance.catalog;
+
+  int get _filteredCount => _filteredIndices?.length ?? (_catalog?.len() ?? 0);
 
   @override
   void initState() {
     super.initState();
-    _filteredIcons = widget.allIcons;
-    _showSearchBox = _autoFocusSearch;
     searchBoxFocusNode = FocusNode();
     ServicesBinding.instance.keyboard.addHandler(_handleKeyEvent);
   }
@@ -99,11 +114,14 @@ class _CustomIconPageState extends State<CustomIconPage> {
                       child: TextInputComponent(
                         controller: _textController,
                         focusNode: searchBoxFocusNode,
-                        hintText: context.strings.searchHint,
-                        autofocus: _autoFocusSearch,
+                        hintText: pendingTranslation(
+                          'Search or enter a domain (e.g. example.com)',
+                        ),
+                        autofocus: true,
                         isClearable: true,
                         autocorrect: false,
                         enableSuggestions: false,
+                        textInputAction: TextInputAction.search,
                         prefix: Icon(
                           Icons.search,
                           size: IconSizes.small,
@@ -113,19 +131,56 @@ class _CustomIconPageState extends State<CustomIconPage> {
                           _searchText = value;
                           _applyFilteringAndRefresh();
                         },
+                        onSubmit: (_) => _submitRemoteLookup(),
                       ),
                     ),
                   ),
                 ),
-              if (_filteredIcons.isEmpty)
+              if (_remoteBanner(context) case final banner?)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Spacing.lg,
+                      0,
+                      Spacing.lg,
+                      Spacing.md,
+                    ),
+                    child: banner,
+                  ),
+                ),
+              if (_filteredCount == 0)
                 SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(
-                    child: Text(
-                      context.strings.noResult,
-                      style: TextStyles.body.copyWith(color: colors.textLight),
-                    ),
-                  ),
+                  child: _remoteIconsEnabled && _remoteHost != null
+                      ? const SizedBox.shrink()
+                      : Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Spacing.lg,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  context.strings.noResult,
+                                  style: TextStyles.body.copyWith(
+                                    color: colors.textLight,
+                                  ),
+                                ),
+                                const SizedBox(height: Spacing.xs),
+                                Text(
+                                  pendingTranslation(
+                                    'Enter a website domain (e.g. example.com) to fetch its icon',
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyles.mini.copyWith(
+                                    color: colors.textLight,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                 )
               else
                 SliverPadding(
@@ -143,7 +198,7 @@ class _CustomIconPageState extends State<CustomIconPage> {
                       mainAxisSpacing: Spacing.sm,
                       mainAxisExtent: 104,
                     ),
-                    itemCount: _filteredIcons.length,
+                    itemCount: _filteredCount,
                     itemBuilder: _buildIconChoice,
                   ),
                 ),
@@ -156,10 +211,20 @@ class _CustomIconPageState extends State<CustomIconPage> {
 
   Widget _buildIconChoice(BuildContext context, int index) {
     final colors = context.componentColors;
-    final title = _filteredIcons.keys.elementAt(index);
-    final iconData = _filteredIcons[title]!;
+    final catalogIndex = _filteredIndices != null
+        ? _filteredIndices![index]
+        : index;
+    final icon = _catalog?.entryAt(index: catalogIndex);
+    if (icon == null) {
+      return const SizedBox.shrink();
+    }
+    final title = icon.title;
     final selected = title.toLowerCase() == widget.currentIcon.toLowerCase();
-    final iconWidget = _buildIcon(context, title, iconData);
+    final iconWidget = IconUtils.instance.buildBundledIcon(
+      context,
+      icon,
+      width: 40,
+    );
 
     return Semantics(
       button: true,
@@ -171,7 +236,14 @@ class _CustomIconPageState extends State<CustomIconPage> {
         borderRadius: BorderRadius.circular(Radii.button),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => Navigator.of(context).pop(iconData),
+          onTap: () => Navigator.of(context).pop(
+            SelectedIcon(
+              title: title,
+              source: icon.source == icons_api.BundledIconSource.simple
+                  ? IconSource.simpleIcon
+                  : IconSource.customIcon,
+            ),
+          ),
           child: Container(
             padding: const EdgeInsets.all(Spacing.sm),
             decoration: BoxDecoration(
@@ -185,7 +257,9 @@ class _CustomIconPageState extends State<CustomIconPage> {
                 Expanded(child: Center(child: iconWidget)),
                 const SizedBox(height: Spacing.sm),
                 Text(
-                  '${title[0].toUpperCase()}${title.substring(1)}',
+                  title.isEmpty
+                      ? ''
+                      : '${title[0].toUpperCase()}${title.substring(1)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
@@ -199,19 +273,6 @@ class _CustomIconPageState extends State<CustomIconPage> {
     );
   }
 
-  Widget _buildIcon(BuildContext context, String title, AllIconData iconData) {
-    final iconPath = iconData.type == IconType.simpleIcon
-        ? 'assets/simple-icons/icons/${simpleIconAssetStem(title, iconData.slug)}.svg'
-        : 'assets/custom-icons/icons/${iconData.slug ?? title}.svg';
-    return IconUtils.instance.getSVGIcon(
-      iconPath,
-      title,
-      iconData.color,
-      40,
-      context,
-    );
-  }
-
   void _toggleSearch() {
     setState(() {
       _showSearchBox = !_showSearchBox;
@@ -221,24 +282,297 @@ class _CustomIconPageState extends State<CustomIconPage> {
         _textController.clear();
         _searchText = '';
         _applyFiltering();
+        _remoteHost = null;
+        _remoteBytes = null;
+        _remoteLoading = false;
+        _remoteMissing = false;
+        _remoteFailed = false;
       }
     });
   }
 
   void _applyFilteringAndRefresh() {
     setState(_applyFiltering);
+    _updateRemoteCandidate();
   }
 
   void _applyFiltering() {
     if (_searchText.isEmpty) {
-      _filteredIcons = widget.allIcons;
+      _filteredIndices = null;
       return;
     }
-    final query = _searchText.toLowerCase();
-    _filteredIcons = {
-      for (final entry in widget.allIcons.entries)
-        if (entry.key.toLowerCase().contains(query)) entry.key: entry.value,
-    };
+    _filteredIndices = _catalog?.search(query: _searchText);
+  }
+
+  void _updateRemoteCandidate() {
+    if (!_remoteIconsEnabled) return;
+
+    final host = extractRemoteIconHost(_searchText);
+    if (host == null) {
+      if (_remoteHost != null ||
+          _remoteBytes != null ||
+          _remoteLoading ||
+          _remoteMissing ||
+          _remoteFailed) {
+        setState(() {
+          _remoteHost = null;
+          _remoteBytes = null;
+          _remoteLoading = false;
+          _remoteMissing = false;
+          _remoteFailed = false;
+        });
+      }
+      return;
+    }
+
+    if (host == _remoteHost &&
+        (_remoteLoading ||
+            _remoteBytes != null ||
+            _remoteMissing ||
+            _remoteFailed)) {
+      return;
+    }
+
+    final cached = RemoteIconService.instance.getCachedSync(host);
+    setState(() {
+      _remoteHost = host;
+      _remoteBytes = cached;
+      _remoteLoading = false;
+      _remoteMissing = false;
+      _remoteFailed = false;
+    });
+  }
+
+  void _submitRemoteLookup() {
+    if (!_remoteIconsEnabled) return;
+    final host = _remoteHost;
+    if (host == null ||
+        _remoteLoading ||
+        _remoteBytes != null ||
+        _remoteMissing) {
+      return;
+    }
+    unawaited(_fetchRemoteCandidate(host, bypassBackoff: _remoteFailed));
+  }
+
+  Future<void> _fetchRemoteCandidate(
+    String host, {
+    bool bypassBackoff = false,
+  }) async {
+    setState(() {
+      _remoteHost = host;
+      _remoteLoading = true;
+      _remoteMissing = false;
+      _remoteFailed = false;
+    });
+    final result = await RemoteIconService.instance.fetchIcon(
+      host,
+      bypassBackoff: bypassBackoff,
+    );
+    if (!mounted || _remoteHost != host) return;
+    setState(() {
+      _remoteLoading = false;
+      switch (result) {
+        case icons_api.IconFetchResult_Found(:final bytes):
+          _remoteBytes = bytes;
+          _remoteMissing = false;
+          _remoteFailed = false;
+        case icons_api.IconFetchResult_Missing():
+          _remoteBytes = null;
+          _remoteMissing = true;
+          _remoteFailed = false;
+        case icons_api.IconFetchResult_Unavailable():
+          _remoteBytes = null;
+          _remoteMissing = false;
+          _remoteFailed = true;
+      }
+    });
+  }
+
+  Future<void> _enableRemoteIcons() async {
+    if (_remoteIconsEnabled) return;
+    await PreferenceService.instance.setShouldFetchRemoteIcons(true);
+    if (!mounted) return;
+    setState(() {
+      _remoteIconsEnabled = true;
+    });
+    _updateRemoteCandidate();
+  }
+
+  Widget? _remoteBanner(BuildContext context) {
+    if (_remoteIconsEnabled && _remoteHost != null) {
+      return _buildWebsiteIconCard(context);
+    }
+    if (!_remoteIconsEnabled && _searchText.trim().isNotEmpty) {
+      return _buildEnableRemoteIconsCard(context);
+    }
+    return null;
+  }
+
+  Widget _buildRemoteBannerCard(
+    BuildContext context, {
+    required String identifier,
+    required Widget leading,
+    required String title,
+    required String subtitle,
+    String? semanticLabel,
+    bool isButton = true,
+    VoidCallback? onTap,
+    Widget? trailing,
+  }) {
+    final colors = context.componentColors;
+    return Semantics(
+      button: isButton,
+      label: semanticLabel,
+      identifier: identifier,
+      child: Material(
+        color: colors.fillLight,
+        borderRadius: BorderRadius.circular(Radii.button),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Spacing.md,
+              vertical: Spacing.sm,
+            ),
+            child: Row(
+              children: [
+                SizedBox(width: 40, height: 40, child: Center(child: leading)),
+                const SizedBox(width: Spacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyles.body.copyWith(color: colors.textBase),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyles.mini.copyWith(
+                          color: colors.textLight,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: Spacing.sm),
+                  trailing,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEnableRemoteIconsCard(BuildContext context) {
+    final colors = context.componentColors;
+    return _buildRemoteBannerCard(
+      context,
+      identifier: 'auth_enable_remote_icons',
+      isButton: false,
+      leading: Icon(Icons.public, size: 28, color: colors.textLight),
+      title: pendingTranslation('Use website icons'),
+      subtitle: pendingTranslation("Fetched privately through Ente's server."),
+      trailing: ToggleSwitchComponent.async(
+        value: () => _remoteIconsEnabled,
+        showStateIcon: false,
+        onChanged: _enableRemoteIcons,
+      ),
+    );
+  }
+
+  Widget _buildWebsiteIconCard(BuildContext context) {
+    final colors = context.componentColors;
+    final host = _remoteHost!;
+    final bytes = _remoteBytes;
+    final canSelect = !_remoteLoading && bytes != null;
+    final canFetch = !_remoteLoading && bytes == null && !_remoteMissing;
+
+    final (leading, subtitle, onTap, trailing) = _remoteLoading
+        ? (
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            pendingTranslation('Fetching website icon...'),
+            null,
+            null,
+          )
+        : bytes != null
+        ? (
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(
+                bytes,
+                width: 36,
+                height: 36,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+              ),
+            ),
+            pendingTranslation('Use website icon'),
+            () => Navigator.of(
+              context,
+            ).pop(SelectedIcon(title: host, source: IconSource.website)),
+            Icon(
+              Icons.chevron_right,
+              size: IconSizes.medium,
+              color: colors.textLight,
+            ),
+          )
+        : _remoteMissing
+        ? (
+            Icon(Icons.public, size: 28, color: colors.textLight),
+            pendingTranslation('No website icon found'),
+            null,
+            null,
+          )
+        : _remoteFailed
+        ? (
+            Icon(Icons.public, size: 28, color: colors.textLight),
+            pendingTranslation("Couldn't fetch website icon"),
+            () => unawaited(_fetchRemoteCandidate(host, bypassBackoff: true)),
+            Text(
+              pendingTranslation('Retry'),
+              style: TextStyles.body.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          )
+        : (
+            Icon(Icons.public, size: 28, color: colors.textLight),
+            pendingTranslation('Tap to fetch website icon'),
+            () => unawaited(_fetchRemoteCandidate(host)),
+            Text(
+              pendingTranslation('Fetch'),
+              style: TextStyles.body.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          );
+
+    return _buildRemoteBannerCard(
+      context,
+      identifier: 'auth_website_icon_choice',
+      semanticLabel: host,
+      isButton: canSelect || canFetch,
+      leading: leading,
+      title: host,
+      subtitle: subtitle,
+      onTap: onTap,
+      trailing: trailing,
+    );
   }
 
   bool _handleKeyEvent(KeyEvent event) {

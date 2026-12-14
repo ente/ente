@@ -1,0 +1,1 @@
+- Made the Christmas app icon available to everyone on December 24–26, 2026.

@@ -225,6 +225,7 @@ pub(crate) fn saved_keys(
             master_key: std::mem::take(&mut authenticated.secrets.master_key),
             recovery_key: auth::recovery_key_from_mnemonic_or_hex(&recovery_key)?.into_vec(),
             secret_key: std::mem::take(&mut authenticated.secrets.secret_key),
+            pq_key_attributes: authenticated.key_attributes.pq_key_attributes.take(),
         },
         StoredSession {
             token: std::mem::take(&mut authenticated.secrets.token),

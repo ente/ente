@@ -19,6 +19,8 @@ const completeCodePattern = /^\d{6}$/;
 export function VerifyEmailForm({
     email,
     resend,
+    resendSeconds,
+    resendError,
     onSubmit,
     onResend,
     onChangeEmail,
@@ -61,7 +63,9 @@ export function VerifyEmailForm({
             ? t("status_sending")
             : resend === "sent"
               ? t("status_sent")
-              : t("resend_code");
+              : resendSeconds > 0
+                ? t("resend_code_in", { seconds: resendSeconds })
+                : t("resend_code");
 
     return (
         <>
@@ -89,6 +93,9 @@ export function VerifyEmailForm({
                     <Message kind="error" visible={Boolean(formik.errors.code)}>
                         {formik.errors.code}
                     </Message>
+                    {resendError && (
+                        <Message kind="error">{resendError}</Message>
+                    )}
                 </FormFields>
                 <FormFooter>
                     <Button
@@ -101,7 +108,7 @@ export function VerifyEmailForm({
                     <FooterLinks>
                         <TextLink
                             onClick={onResend}
-                            disabled={resend !== "enable"}
+                            disabled={resend !== "enable" || resendSeconds > 0}
                         >
                             {resendLabel}
                         </TextLink>

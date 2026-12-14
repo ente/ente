@@ -42,7 +42,7 @@ fn duplicates_select_remove_and_refresh_against_museum() -> TestResult {
             }}]})).send().await?.error_for_status()?;
         let home = TestHome::new();
         login(&home, "photos", &email, &["--host", &origin, "--no-input"]);
-        let groups = home.json(&["photos", "duplicate", "list", "--all"]);
+        let groups = home.json(&["photos", "duplicates", "list", "--all"]);
         assert_eq!(groups.as_array().unwrap().len(), 2);
         let selected = files[..3].iter().map(|f| f.0).min().unwrap().to_string();
         let retained = files[1].0.to_string();
@@ -56,17 +56,20 @@ fn duplicates_select_remove_and_refresh_against_museum() -> TestResult {
         assert_eq!(group["retainedId"], retained);
         let preview = home.json(&[
             "photos",
-            "duplicate",
+            "duplicates",
             "remove",
             &selected,
             "--dry-run",
             "--no-input",
         ]);
         assert_eq!(preview["trashIds"].as_array().unwrap().len(), 2);
-        assert_eq!(home.json(&["photos", "duplicate", "list", "--all"]), groups);
+        assert_eq!(
+            home.json(&["photos", "duplicates", "list", "--all"]),
+            groups
+        );
         let removed = home.json(&[
             "photos",
-            "duplicate",
+            "duplicates",
             "remove",
             &selected,
             "--yes",
@@ -75,7 +78,7 @@ fn duplicates_select_remove_and_refresh_against_museum() -> TestResult {
         assert_eq!(removed["dryRun"], false);
         assert_eq!(removed["trashIds"], preview["trashIds"]);
         assert_eq!(removed["retainedIds"], json!([retained]));
-        let remaining = home.json(&["photos", "duplicate", "list", "--offline"]);
+        let remaining = home.json(&["photos", "duplicates", "list", "--offline"]);
         assert_eq!(remaining.as_array().unwrap().len(), 1);
         assert_ne!(remaining[0]["id"], selected);
         for album in [alpha, zeta, favorites] {
@@ -108,13 +111,13 @@ fn duplicates_select_remove_and_refresh_against_museum() -> TestResult {
         let mut expected = vec![files[0].0, files[2].0];
         expected.sort();
         assert_eq!(trash_ids, expected);
-        let all = home.json(&["photos", "duplicate", "remove", "--all", "--yes"]);
+        let all = home.json(&["photos", "duplicates", "remove", "--all", "--yes"]);
         assert_eq!(all["trashIds"].as_array().unwrap().len(), 1);
         assert_eq!(
-            home.json(&["photos", "duplicate", "list", "--offline"]),
+            home.json(&["photos", "duplicates", "list", "--offline"]),
             json!([])
         );
-        let empty = home.json(&["photos", "duplicate", "remove", "--all", "--yes"]);
+        let empty = home.json(&["photos", "duplicates", "remove", "--all", "--yes"]);
         assert_eq!(empty["trashIds"], json!([]));
         Ok(())
     })
@@ -156,7 +159,7 @@ fn duplicates_protect_hidden_memberships_when_listing_and_removing() -> TestResu
         let home = TestHome::new();
         login(&home, "photos", &email, &["--host", &origin, "--no-input"]);
         assert_eq!(
-            home.json(&["photos", "duplicate", "list", "--all"])[0]["files"]
+            home.json(&["photos", "duplicates", "list", "--all"])[0]["files"]
                 .as_array()
                 .unwrap()
                 .len(),
@@ -172,16 +175,16 @@ fn duplicates_protect_hidden_memberships_when_listing_and_removing() -> TestResu
             "add-files",
         )
         .await;
-        let groups = home.json(&["photos", "duplicate", "list", "--all"]);
+        let groups = home.json(&["photos", "duplicates", "list", "--all"]);
         assert_eq!(groups.as_array().unwrap().len(), 1);
         let candidates = groups[0]["files"].as_array().unwrap();
         assert_eq!(candidates.len(), 2);
         assert!(candidates.iter().all(|file| file["id"] != protected));
         assert_eq!(
-            home.json(&["photos", "duplicate", "list", "--all", "--offline"]),
+            home.json(&["photos", "duplicates", "list", "--all", "--offline"]),
             groups
         );
-        let preview = home.json(&["photos", "duplicate", "remove", "--all", "--dry-run"]);
+        let preview = home.json(&["photos", "duplicates", "remove", "--all", "--dry-run"]);
         assert_eq!(preview["trashIds"].as_array().unwrap().len(), 1);
         assert!(
             !preview["trashIds"]
@@ -189,7 +192,7 @@ fn duplicates_protect_hidden_memberships_when_listing_and_removing() -> TestResu
                 .unwrap()
                 .contains(&json!(protected))
         );
-        let removed = home.json(&["photos", "duplicate", "remove", "--all", "--yes"]);
+        let removed = home.json(&["photos", "duplicates", "remove", "--all", "--yes"]);
         assert_eq!(removed["trashIds"], preview["trashIds"]);
         for album in [visible, hidden] {
             let file = home.json(&[
@@ -203,7 +206,7 @@ fn duplicates_protect_hidden_memberships_when_listing_and_removing() -> TestResu
             assert_eq!(file["id"], protected);
         }
         assert_eq!(
-            home.json(&["photos", "duplicate", "list", "--all"]),
+            home.json(&["photos", "duplicates", "list", "--all"]),
             json!([])
         );
         Ok(())

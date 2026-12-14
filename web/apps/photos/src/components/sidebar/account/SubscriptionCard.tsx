@@ -111,6 +111,11 @@ const SubscriptionCardContentOverlay: React.FC<
                     <UserSubscriptionCardContents
                         userDetails={userDetails}
                         totalStorage={storageLimit}
+                        freeStorage={Math.min(
+                            storageLimit - userDetails.usage,
+                            familyStorage(userDetails) -
+                                familyUsage(userDetails),
+                        )}
                     />
                 ) : (
                     <FamilySubscriptionCardContents userDetails={userDetails} />
@@ -130,17 +135,19 @@ const SubscriptionCardContentOverlay: React.FC<
 
 type UserSubscriptionCardContentsProps = SubscriptionCardContentOverlayProps & {
     totalStorage: number;
+    freeStorage?: number;
 };
 
 const UserSubscriptionCardContents: React.FC<
     UserSubscriptionCardContentsProps
-> = ({ userDetails, totalStorage }) => (
+> = ({ userDetails, totalStorage, freeStorage }) => (
     <>
         <StorageSection storage={totalStorage} usage={userDetails.usage} />
         <IndividualUsageSection
             usage={userDetails.usage}
             fileCount={userDetails.fileCount}
             storage={totalStorage}
+            freeStorage={freeStorage ?? totalStorage - userDetails.usage}
         />
     </>
 );
@@ -191,12 +198,16 @@ interface UsageStorage {
     storage: number;
 }
 
-type IndividualUsageSectionProps = UsageStorage & { fileCount: number };
+type IndividualUsageSectionProps = UsageStorage & {
+    fileCount: number;
+    freeStorage: number;
+};
 
 const IndividualUsageSection: React.FC<IndividualUsageSectionProps> = ({
     usage,
     storage,
     fileCount,
+    freeStorage,
 }) => (
     // Use the unsuffixed key as the fallback for languages with more plural forms.
     <Stack sx={{ gap: 1.5 }}>
@@ -205,7 +216,7 @@ const IndividualUsageSection: React.FC<IndividualUsageSectionProps> = ({
         </UsageBar>
         <Stack direction="row" sx={{ justifyContent: "space-between" }}>
             <Typography variant="tiny">
-                {`${formattedStorageByteSize(storage - usage)} ${t("free")}`}
+                {`${formattedStorageByteSize(freeStorage)} ${t("free")}`}
             </Typography>
             <Typography
                 variant="tiny"
@@ -250,12 +261,14 @@ const UsageBarSegment: React.FC<UsageBarSegmentProps> = ({
     />
 );
 
+const familyStorage = (userDetails: UserDetails) =>
+    (userDetails.familyData?.storage ?? 0) + userDetails.storageBonus;
+
 const FamilySubscriptionCardContents: React.FC<
     SubscriptionCardContentOverlayProps
 > = ({ userDetails }) => {
     const usage = familyUsage(userDetails);
-    const storage =
-        (userDetails.familyData?.storage ?? 0) + userDetails.storageBonus;
+    const storage = familyStorage(userDetails);
 
     return (
         <>

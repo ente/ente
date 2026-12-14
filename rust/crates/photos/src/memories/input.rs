@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use ente_location::{CityMatch, Coordinate, CountryCode};
 
+use super::HOME_MEMORY_ITEM_LIMIT;
 use super::calendar::{LocalDate, MICROS_PER_DAY, MICROS_PER_SECOND};
 use super::output::{ClipMemoryType, PeopleMemoryType};
 use crate::location::LocationIndex;
@@ -10,12 +11,14 @@ use crate::ml_store::Result;
 #[derive(Clone, Debug, PartialEq)]
 pub struct MemoryFile {
     pub id: i64,
+    pub name: Option<String>,
     pub creation_time: i64,
     pub local_date_time: Option<String>,
-    pub utc_offset_seconds: i32,
+    pub local_time: i64,
     pub collection_id: Option<i64>,
     pub location: Option<Coordinate>,
     pub shared: bool,
+    pub is_video: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -35,6 +38,12 @@ pub struct MemoriesRequest {
     pub surface_all: bool,
     pub local_gallery_mode: bool,
     pub seed: u64,
+}
+
+impl MemoriesRequest {
+    pub(super) fn item_limit(&self) -> Option<usize> {
+        (!self.surface_all).then_some(HOME_MEMORY_ITEM_LIMIT)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

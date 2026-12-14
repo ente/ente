@@ -1,14 +1,7 @@
 import {
-    saveKeyAttributes,
-    updateSavedLocalUser,
-} from "ente-accounts/services/accounts-db";
-import { fromB64URLSafeNoPadding } from "ente-accounts/services/crypto";
-import { clearInflightPasskeySessionID } from "ente-accounts/services/passkey";
-import { unstashRedirect } from "ente-accounts/services/redirect";
-import {
-    resetSavedLocalUserTokens,
-    TwoFactorAuthorizationResponse,
-} from "ente-accounts/services/user";
+    checkPasskeyVerificationStatus,
+    saveCredentialsAndNavigateTo,
+} from "ente-accounts/services/passkey";
 import { LoadingIndicator } from "ente-base/components/loaders";
 import log from "ente-base/log";
 import { nullToUndefined } from "ente-utils/transform";
@@ -24,11 +17,10 @@ const Page: React.FC = () => {
     useEffect(() => {
         const searchParams = new URLSearchParams(window.location.search);
         const passkeySessionID = searchParams.get("passkeySessionID");
-        const response = searchParams.get("response");
-        if (!passkeySessionID || !response) return;
+        if (!passkeySessionID) return;
 
-        void saveQueryCredentialsAndNavigateTo(passkeySessionID, response).then(
-            (slug) => router.replace(slug),
+        void fetchCredentialsAndNavigateTo(passkeySessionID).then((slug) =>
+            router.replace(slug),
         );
     }, [router]);
 
@@ -37,10 +29,7 @@ const Page: React.FC = () => {
 
 export default Page;
 
-const saveQueryCredentialsAndNavigateTo = async (
-    passkeySessionID: string,
-    response: string,
-) => {
+const fetchCredentialsAndNavigateTo = async (passkeySessionID: string) => {
     const inflightPasskeySessionID = nullToUndefined(
         sessionStorage.getItem("inflightPasskeySessionID"),
     );
@@ -57,19 +46,11 @@ const saveQueryCredentialsAndNavigateTo = async (
         return "/";
     }
 
-    clearInflightPasskeySessionID();
-
-    const decodedResponse = TwoFactorAuthorizationResponse.parse(
-        JSON.parse(
-            new TextDecoder().decode(await fromB64URLSafeNoPadding(response)),
-        ),
-    );
-
-    const { id, keyAttributes, encryptedToken } = decodedResponse;
-
-    await resetSavedLocalUserTokens(id, encryptedToken);
-    updateSavedLocalUser({ passkeySessionID: undefined });
-    saveKeyAttributes(keyAttributes);
-
-    return unstashRedirect() ?? "/credentials";
+    try {
+        const response = await checkPasskeyVerificationStatus(passkeySessionID);
+        if (response) return await saveCredentialsAndNavigateTo(response);
+    } catch (e) {
+        log.error("Failed to fetch the passkey verification result", e);
+    }
+    return "/";
 };

@@ -57,6 +57,9 @@ func New(
 	}
 	cache := make(map[string]*s3manager.Downloader, len(attachmentDcs))
 	for _, dc := range attachmentDcs {
+		if !s3Config.IsBucketActive(dc) {
+			continue
+		}
 		s3Client := s3Config.GetS3Client(dc)
 		cache[dc] = s3manager.NewDownloaderWithClient(&s3Client)
 	}

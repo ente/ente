@@ -1,1 +1,0 @@
-- Fixed a crash when logging in on older x86-64 Linux machines, including some NAS devices.

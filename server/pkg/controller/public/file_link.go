@@ -3,12 +3,14 @@ package public
 import (
 	"errors"
 	"strings"
+	"sync"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/pkg/controller"
 	"github.com/ente/museum/pkg/repo"
 	"github.com/ente/museum/pkg/repo/public"
 	"github.com/ente/museum/pkg/utils/auth"
+	"github.com/ente/museum/pkg/utils/crypto"
 	"github.com/ente/stacktrace"
 	"github.com/gin-gonic/gin"
 	"github.com/lithammer/shortuuid/v3"
@@ -18,6 +20,7 @@ type FileLinkController struct {
 	FileController *controller.FileController
 	FileLinkRepo   *public.FileLinkRepository
 	FileRepo       *repo.FileRepository
+	UserRepo       *repo.UserRepository
 	JwtSecret      []byte
 }
 
@@ -58,7 +61,7 @@ func (c *FileLinkController) CreateLink(ctx *gin.Context, req ente.CreateFileUrl
 					return nil, stacktrace.Propagate(rowErr, "failed to get active file url token after updating secret")
 				}
 			}
-			return c.mapRowToFileUrl(ctx, row), nil
+			return c.mapRowToFileUrl(ctx, row, c.ownerPQPublicKey(row.OwnerID))
 		}
 		if err != nil {
 			return nil, stacktrace.Propagate(err, "failed to create public file link")
@@ -87,8 +90,13 @@ func (c *FileLinkController) GetUrls(ctx *gin.Context, sinceTime int64, limit in
 		return nil, stacktrace.Propagate(err, "failed to get file urls")
 	}
 	var fileUrls []*ente.FileUrl
+	pqPublicKey := c.ownerPQPublicKey(userID)
 	for _, row := range fileLinks {
-		fileUrls = append(fileUrls, c.mapRowToFileUrl(ctx, row))
+		fileUrl, err := c.mapRowToFileUrl(ctx, row, pqPublicKey)
+		if err != nil {
+			return nil, err
+		}
+		fileUrls = append(fileUrls, fileUrl)
 	}
 	return fileUrls, nil
 }
@@ -130,7 +138,7 @@ func (c *FileLinkController) UpdateSharedUrl(ctx *gin.Context, req ente.UpdateFi
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	return c.mapRowToFileUrl(ctx, fileLinkRow), nil
+	return c.mapRowToFileUrl(ctx, fileLinkRow, c.ownerPQPublicKey(userID))
 }
 
 func (c *FileLinkController) Info(ctx *gin.Context) (*ente.File, *ente.FileLinkSecret, error) {
@@ -165,31 +173,72 @@ func (c *FileLinkController) ValidateJWTToken(ctx *gin.Context, jwtToken string,
 	return validateJWTToken(c.JwtSecret, jwtToken, passwordHash)
 }
 
-func (c *FileLinkController) mapRowToFileUrl(ctx *gin.Context, row *ente.FileLinkRow) *ente.FileUrl {
+func (c *FileLinkController) ownerPQPublicKey(ownerID int64) func() (string, error) {
+	return sync.OnceValues(func() (string, error) {
+		return c.UserRepo.GetPQPublicKey(ownerID)
+	})
+}
+
+func (c *FileLinkController) mapRowToFileUrl(ctx *gin.Context, row *ente.FileLinkRow, ownerPQPublicKey func() (string, error)) (*ente.FileUrl, error) {
 	app := auth.GetApp(ctx)
 	url := c.FileLinkRepo.FileLink(app, row.Token)
 
-	return &ente.FileUrl{
-		LinkID:                row.LinkID,
-		FileID:                row.FileID,
-		URL:                   url,
-		OwnerID:               row.OwnerID,
-		IsDisabled:            row.IsDisabled,
-		ValidTill:             row.ValidTill,
-		DeviceLimit:           row.DeviceLimit,
-		PasswordEnabled:       row.PassHash != nil,
-		Nonce:                 row.Nonce,
-		OpsLimit:              row.OpsLimit,
-		MemLimit:              row.MemLimit,
-		EnableDownload:        row.EnableDownload,
-		CreatedAt:             row.CreatedAt,
-		EncryptedFileKey:      row.EncryptedFileKey,
-		EncryptedFileKeyNonce: row.EncryptedFileKeyNonce,
-		KdfNonce:              row.KdfNonce,
-		KdfMemLimit:           row.KdfMemLimit,
-		KdfOpsLimit:           row.KdfOpsLimit,
-		EncryptedShareKey:     row.EncryptedShareKey,
+	shareKey := crypto.SealedCopy{Classical: stringOrEmpty(row.EncryptedShareKey)}
+	if row.IsDisabled && auth.AcceptsPQ(ctx) {
+		shareKey.Classical = ""
 	}
+	if !row.IsDisabled {
+		var err error
+		shareKey, err = crypto.SealedCopyForReader(
+			auth.AcceptsPQ(ctx),
+			stringOrEmpty(row.EncryptedShareKey),
+			stringOrEmpty(row.PQEncryptedShareKey),
+			ownerPQPublicKey,
+			crypto.PQInfoFileLinkSecretWrapped,
+			crypto.PQAAD(row.FileID),
+		)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return &ente.FileUrl{
+		LinkID:                     row.LinkID,
+		FileID:                     row.FileID,
+		URL:                        url,
+		OwnerID:                    row.OwnerID,
+		IsDisabled:                 row.IsDisabled,
+		ValidTill:                  row.ValidTill,
+		DeviceLimit:                row.DeviceLimit,
+		PasswordEnabled:            row.PassHash != nil,
+		Nonce:                      row.Nonce,
+		OpsLimit:                   row.OpsLimit,
+		MemLimit:                   row.MemLimit,
+		EnableDownload:             row.EnableDownload,
+		CreatedAt:                  row.CreatedAt,
+		EncryptedFileKey:           row.EncryptedFileKey,
+		EncryptedFileKeyNonce:      row.EncryptedFileKeyNonce,
+		KdfNonce:                   row.KdfNonce,
+		KdfMemLimit:                row.KdfMemLimit,
+		KdfOpsLimit:                row.KdfOpsLimit,
+		EncryptedShareKey:          nilIfEmpty(shareKey.Classical),
+		PQEncryptedShareKey:        nilIfEmpty(shareKey.PQ),
+		PQWrappedEncryptedShareKey: nilIfEmpty(shareKey.PQWrapped),
+	}, nil
+}
+
+func stringOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func nilIfEmpty(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }
 
 func (c *FileLinkController) mapRowToLinkSecret(row *ente.FileLinkRow) *ente.FileLinkSecret {

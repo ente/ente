@@ -123,6 +123,9 @@ class _LockScreenPinState extends State<LockScreenPin> {
           title: widget.verify
               ? context.strings.enterAppLockPin
               : context.strings.setNewPin,
+          length: widget.verify
+              ? _lockscreenSetting.pinLength
+              : _lockscreenSetting.newPinLength,
           controller: _pinController,
           useNativeKeyboard: isPlatformDesktop,
           allowNonNumeric: isPlatformDesktop && widget.verify,

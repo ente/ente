@@ -585,7 +585,7 @@ fn revoked_consent_removes_people_and_discover_data() {
     assert!(!ml_directory(&home).exists());
     assert!(failure(&home.run(&["--offline", "photos", "discover", "list"])).contains(not_synced));
     assert!(
-        failure(&home.run(&["--offline", "photos", "person", "list"]))
+        failure(&home.run(&["--offline", "photos", "people", "list"]))
             .contains("no local people data; run the command online first")
     );
     revoked.assert();
@@ -596,7 +596,7 @@ fn revoked_consent_removes_people_and_discover_data() {
     granted.assert();
     granted.remove();
     let revoked = consent(&mut server, false, 1);
-    let error = failure(&home.run(&["photos", "person", "list"]));
+    let error = failure(&home.run(&["photos", "people", "list"]));
     assert!(error.contains("to see people"), "{error}");
     assert!(!ml_directory(&home).exists());
     revoked.assert();
@@ -765,9 +765,9 @@ fn damaged_discover_data_is_downloaded_again() {
     let mut server = Server::new();
     let home = TestHome::new();
     home.seed(&server.url());
-    let albums = albums(&mut server, 3);
+    let albums = albums(&mut server, 2);
     let consent = consent(&mut server, true, 3);
-    let empty = statuses(&mut server, 0, &[], 3);
+    let empty = statuses(&mut server, 0, &[], 2);
 
     assert_eq!(home.json(&["photos", "discover", "list"]), json!([]));
     damage_table(&ml_directory(&home), "ml_store_meta");

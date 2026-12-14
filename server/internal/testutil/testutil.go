@@ -1,7 +1,10 @@
 package testutil
 
 import (
+	"crypto/hpke"
 	"database/sql"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -344,4 +347,29 @@ func serverRootPath() string {
 		panic(serverRootErr)
 	}
 	return serverRoot
+}
+
+func PQKeyPair(t *testing.T) (hpke.PrivateKey, string) {
+	t.Helper()
+	key, err := hpke.MLKEM768X25519().GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key, base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
+}
+
+func OpenPQ(key hpke.PrivateKey, sealed string, info string, aad []byte) ([]byte, error) {
+	const encLength = ente.PQSealOverhead - 16
+	data, err := base64.StdEncoding.DecodeString(sealed)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) < encLength {
+		return nil, errors.New("sealed value is too short")
+	}
+	recipient, err := hpke.NewRecipient(data[:encLength], key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(info))
+	if err != nil {
+		return nil, err
+	}
+	return recipient.Open(aad, data[encLength:])
 }

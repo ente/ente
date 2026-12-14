@@ -70,7 +70,7 @@ mod tests {
     use crate::memories::output::{Memory, MemoryKind};
     use crate::memories::photo::prepare;
     use crate::memories::selector::Selector;
-    use crate::memories::tests::{files_on, period};
+    use crate::memories::tests::{files_on, micros, period};
     use crate::memories::{LocalDate, MemoryBoundary};
 
     fn on_this_day(files: &[MemoryFile], now: &str, excluded: &[i64]) -> Vec<Memory> {
@@ -113,6 +113,7 @@ mod tests {
         for (index, file) in files.iter_mut().enumerate() {
             let year = if index < 3 { 2021 } else { 2023 };
             file.local_date_time = Some(format!("{year}-10-29T08:00:00"));
+            file.local_time = micros(&format!("{year}-10-29T08:00:00"));
         }
 
         assert!(on_this_day(&files, "2026-10-29T08:00:00", &[]).is_empty());
@@ -157,6 +158,20 @@ mod tests {
 
         assert!(on_this_day(&files, "2026-10-29T08:00:00", &[7]).is_empty());
         assert_eq!(on_this_day(&files, "2026-10-29T08:00:00", &[]).len(), 1);
+    }
+
+    #[test]
+    fn a_sparse_year_leaves_room_for_the_other_years() {
+        let mut files = files_on(1, "2021-10-29", 30);
+        files.extend(files_on(101, "2022-10-29", 30));
+        files.extend(files_on(201, "2023-10-29", 1));
+
+        let memories = on_this_day(&files, "2026-10-29T08:00:00", &[]);
+
+        let ids = &memories[0].file_ids;
+        assert_eq!(ids.len(), 20);
+        assert_eq!(ids.last(), Some(&201));
+        assert!((9..=10).contains(&ids.iter().filter(|&&id| id < 100).count()));
     }
 
     #[test]

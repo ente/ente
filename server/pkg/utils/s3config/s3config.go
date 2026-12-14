@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/aws/aws-sdk-go/aws"
@@ -118,7 +119,11 @@ func (config *S3Config) initialize() {
 	config.httpClient = httpClient
 
 	for _, dc := range dcs {
-		config.buckets[dc] = viper.GetString("s3." + dc + ".bucket")
+		bucket := viper.GetString("s3." + dc + ".bucket")
+		if dc == dcSCWEuropeFrance_v3 && strings.TrimSpace(bucket) == "" {
+			continue
+		}
+		config.buckets[dc] = bucket
 		s3Config := aws.Config{
 			Credentials: credentials.NewStaticCredentials(viper.GetString("s3."+dc+".key"),
 				viper.GetString("s3."+dc+".secret"), ""),
@@ -282,7 +287,14 @@ func (config *S3Config) GetColdScalewayDC() string {
 	return dcSCWEuropeFrance_v3
 }
 
+func (config *S3Config) IsColdScalewayActive() bool {
+	return config.IsBucketActive(dcSCWEuropeFrance_v3)
+}
+
 func (config *S3Config) ShouldDeleteFromDataCenter(dc string) bool {
+	if dc == dcSCWEuropeFrance_v3 {
+		return config.IsBucketActive(dc)
+	}
 	return dc != dcSCWEuropeFranceDeprecated && dc != dcSCWEuropeFranceLockedDeprecated && dc != dcWasabiEuropeCentralDeprecated
 }
 

@@ -6,8 +6,9 @@ import 'package:flutter/material.dart';
 
 class CustomIconWidget extends StatelessWidget {
   final String iconData;
+  final String? iconSrc;
 
-  CustomIconWidget({super.key, required this.iconData});
+  CustomIconWidget({super.key, required this.iconData, this.iconSrc});
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +41,7 @@ class CustomIconWidget extends StatelessWidget {
                 context,
                 safeDecode(iconData).trim(),
                 width: 50,
+                iconSrc: iconSrc,
               ),
             ),
           ),

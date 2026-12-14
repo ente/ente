@@ -1,0 +1,21 @@
+name = "icons"
+main = "src/index.ts"
+compatibility_date = "2026-10-23"
+compatibility_flags = ["global_fetch_strictly_public"]
+workers_dev = false
+preview_urls = false
+
+routes = [
+    { pattern = "icons.ente.com", custom_domain = true }
+]
+
+[cache]
+enabled = true
+
+[observability]
+enabled = false
+
+[[ratelimits]]
+name = "MISSES"
+namespace_id = "2026120701"
+simple = { limit = 120, period = 60 }

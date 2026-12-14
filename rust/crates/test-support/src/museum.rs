@@ -210,6 +210,18 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn refuses_an_occupied_requested_port() -> TestResult {
+        let listener = TcpListener::bind((LOCAL_HOST, 0))?;
+        let port = listener.local_addr()?.port().to_string();
+        let error = Museum::run_with_env(&[("ENTE_HTTP_PORT", &port)], |_| {
+            panic!("unexpectedly started on an occupied port")
+        })
+        .expect_err("expected the port conflict to be reported");
+        assert!(error.to_string().contains(&port), "{error}");
+        Ok(())
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn moves_off_a_port_it_cannot_bind() -> TestResult {

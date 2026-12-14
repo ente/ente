@@ -551,7 +551,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "デバイスが見つかりません",
-  "didYouKnow": "ご存知ですか?",
   "digits": "桁",
   "disableDownloadWarningBody": "ビューアーはスクリーンショットを撮ったり、外部ツールを使用して写真のコピーを保存したりすることができます",
   "disableDownloadWarningTitle": "ご注意ください",
@@ -1113,23 +1112,6 @@
   "loadingGallery": "ギャラリーを読み込み中...",
   "loadingModel": "モデルをダウンロード中",
   "loadingYourPhotos": "写真を読み込んでいます...",
-  "loadMessage1": "サブスクリプションを家族と共有できます",
-  "loadMessage3": "私たちはあなたのデータのコピーを3つ保管しています。1つは地下のシェルターにあります。",
-  "loadMessage4": "すべてのアプリはオープンソースです",
-  "loadMessage5": "当社のソースコードと暗号方式は外部から監査されています",
-  "loadMessage6": "アルバムへのリンクを共有できます",
-  "loadMessage7": "当社のモバイルアプリはバックグラウンドで実行され、新しい写真を暗号化してバックアップします",
-  "loadMessage8": "{webUrl}にはアップローダーがあります",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Xchacha20Poly1305を使用してデータを安全に暗号化します。",
   "localBackupSidebarTitle": "ローカルバックアップ",
   "localGallery": "デバイス上のギャラリー",
   "localIndexing": "ローカル処理",

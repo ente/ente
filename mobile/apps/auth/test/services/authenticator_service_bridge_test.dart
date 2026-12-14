@@ -8,6 +8,7 @@ import 'package:ente_auth/services/authenticated_session.dart';
 import 'package:ente_auth/services/authenticator_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/src/rust/api/sync_api.dart';
+import 'package:ente_auth/src/rust/third_party/ente_frb_lib/session.dart';
 import 'package:ente_auth/store/authenticator_db.dart';
 import 'package:ente_base/models/key_attributes.dart';
 import 'package:ente_crypto_api/ente_crypto_api.dart';
@@ -118,6 +119,7 @@ void main() {
       final createdPayloads = <Map<String, dynamic>>[];
       final updatedPayloads = <Map<String, dynamic>>[];
       var diffCall = 0;
+      final pqKeyRequested = Completer<void>();
 
       server.listen((request) async {
         final body = await utf8.decoder.bind(request).join();
@@ -221,6 +223,13 @@ void main() {
             request.uri.path == '/authenticator/entity') {
           expect(request.uri.queryParameters['id'], _secondPageId);
           request.response.write('{}');
+        } else if (request.uri.path == '/users/pq-key') {
+          if (request.method == 'GET') pqKeyRequested.complete();
+          request.response.write(
+            request.method == 'GET'
+                ? '{"encryptedChallenge": "vNdW+s1fcz+1MHZrZqMh3pFfBURyqL382UFy6npCSSpdd5gMS/E4ydLnU75odVRLcCUT9Vv6zrBC9RS0HQ=="}'
+                : body,
+          );
         } else {
           request.response.statusCode = HttpStatus.notFound;
         }
@@ -228,6 +237,8 @@ void main() {
       });
 
       expect(await service.onlineSync(), isTrue);
+      await pqKeyRequested.future;
+      expect(acceptsPq(session: await authenticatedSessionWithPqKey()), isTrue);
 
       expect(createdPayloads, [
         {'encryptedData': 'created-data', 'header': 'h-create'},
@@ -258,6 +269,8 @@ void main() {
         'POST /authenticator/entity?',
         'PUT /authenticator/entity?',
         'GET /authenticator/entity/diff?sinceTime=5001&limit=5000',
+        'GET /users/pq-key?',
+        'PUT /users/pq-key?',
         'DELETE /authenticator/entity?id=$_secondPageId',
       ]);
     },

@@ -61,6 +61,7 @@ import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.da
 import "package:photos/ui/viewer/gallery/state/selection_state.dart";
 import "package:photos/ui/viewer/gallery/swipe_selection_wrapper.dart";
 import "package:photos/ui/viewer/search/search_suggestions.dart";
+import "package:photos/utils/file_sort_util.dart";
 
 typedef _PickerSearchResults = ({
   List<EnteFile> files,
@@ -730,9 +731,7 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
             if (result.type() == ResultType.shared ||
                 result.type() == ResultType.file ||
                 result.type() == ResultType.faces) {
-              files.sort(
-                (a, b) => (b.creationTime ?? 0).compareTo(a.creationTime ?? 0),
-              );
+              sortFilesByGalleryTime(files);
             }
             if (result.type() == ResultType.file) {
               fileMatches = [...fileMatches, ...files];

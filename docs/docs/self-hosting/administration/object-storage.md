@@ -47,26 +47,32 @@ Some of the common configuration that can be done at top-level are:
 
 > [!IMPORTANT]
 >
-> Replication works only if all 3 storage buckets are configured (2 hot and 1 cold storage).
+> Replication requires only the 2 hot storage buckets (`b2-eu-cen` and `wasabi-eu-central-2-v3`). The cold storage bucket (`s3.scw-eu-fr-v3`) is optional.
 >
-> For more information, check [this discussion](https://github.com/ente/ente/discussions/3167#discussioncomment-10585970) and our article on ensuring [reliability](https://ente.com/reliability/).
+> Learn more in our article on ensuring [reliability](https://ente.com/reliability/).
 
-Replication is disabled by default in self-hosted instance. Only the first bucket (`b2-eu-cen`) is used.
+Replication is disabled by default in a self-hosted instance, and only the first bucket (`b2-eu-cen`) is used.
 
 Only the names are specifically fixed, you can put any other keys in configuration body.
 
 Use the `s3.hot_storage.primary` option if you'd like to set one of the other pre-defined buckets as the primary bucket.
 
-To enable replication after configuring all 3 storage buckets, set `replication.enabled` to `true` in [museum.yaml](https://github.com/ente/ente/blob/main/server/configurations/local.yaml):
+To enable replication after configuring the 2 hot storage buckets (`b2-eu-cen` and `wasabi-eu-central-2-v3`), and optionally `s3.scw-eu-fr-v3` for cold storage, set `replication.enabled` to `true` in [museum.yaml](https://github.com/ente/ente/blob/main/server/configurations/local.yaml):
 
 ```yaml
 replication:
     enabled: true
 ```
 
+#### Optional cold storage (`s3.scw-eu-fr-v3`)
+
+- **Omitting cold storage (2-bucket setup):** If you omit `s3.scw-eu-fr-v3` (or leave its `bucket` unset), Museum runs 2-bucket hot replication across `b2-eu-cen` and `wasabi-eu-central-2-v3`, and no cold storage operations are attempted.
+- **Keeping cold storage (3-bucket setup):** Existing self-hosters who already configure `s3.scw-eu-fr-v3` can deploy newer Museum images with their existing configuration without breaking anything. Cold storage replication and deletion continue to work as before.
+- **Storage class (`GLACIER`):** When `s3.scw-eu-fr-v3` is configured with `s3.are_local_buckets: false`, replication uploads to it use the `GLACIER` storage class. If your S3 provider or bucket does not support `GLACIER`, or you do not need a cold archive tier, use the 2-bucket hot replication setup instead.
+
 ### Bucket configuration
 
-The keys `b2-eu-cen` (primary storage), `wasabi-eu-central-2-v3` (secondary storage) and `scw-eu-fr-v3` (cold storage) are hardcoded, however, the keys and secret can be anything.
+The keys `b2-eu-cen` (primary hot storage), `wasabi-eu-central-2-v3` (secondary hot storage), and `scw-eu-fr-v3` (optional cold storage) are hardcoded, however, the keys and secret can be anything.
 
 It has no relation to Backblaze, Wasabi or Scaleway.
 
@@ -78,7 +84,7 @@ If a bucket has SSL support enabled, set `s3.are_local_buckets` to `false`. Enab
 >
 > You can configure this for individual buckets over defining top-level configuration if you are using the latest server image (August 2025).
 
-A sample configuration for `b2-eu-cen` is provided, which can be used for other 2 buckets as well:
+A sample configuration for `b2-eu-cen` is provided, which can be used for the other replication buckets as well:
 
 ```yaml
 b2-eu-cen:

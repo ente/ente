@@ -736,7 +736,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "ڈیوائس نہیں ملی",
-  "didYouKnow": "کیا آپ جانتے ہیں؟",
   "digits": "ہندسے",
   "disableDownloadWarningBody": "ناظرین اب بھی اسکرین شاٹس لے سکتے ہیں یا بیرونی ٹولز کا استعمال کرتے ہوئے آپ کی تصاویر کی کاپی محفوظ کر سکتے ہیں",
   "disableDownloadWarningTitle": "براہ کرم نوٹ کریں",
@@ -1478,31 +1477,6 @@
   "loadingGallery": "گیلری لوڈ ہو رہی ہے...",
   "loadingModel": "ماڈلز ڈاؤن لوڈ ہو رہے ہیں...",
   "loadingYourPhotos": "آپ کی تصاویر لوڈ ہو رہی ہیں...",
-  "loadMessage1": "آپ اپنی سبسکرپشن اپنی فیملی کے ساتھ شیئر کر سکتے ہیں",
-  "loadMessage2": "ہم نے اب تک {memoriesCountInMillions} ملین سے زیادہ یادیں محفوظ کی ہیں",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "ہم آپ کے ڈیٹا کی ۳ کاپیاں رکھتے ہیں، ایک زیر زمین فال آؤٹ شیلٹر میں",
-  "loadMessage4": "ہماری تمام ایپس اوپن سورس ہیں",
-  "loadMessage5": "ہمارے سورس کوڈ اور کرپٹوگرافی کا بیرونی آڈٹ کیا گیا ہے",
-  "loadMessage6": "آپ اپنے البمز کے لنکس اپنے پیاروں کے ساتھ شیئر کر سکتے ہیں",
-  "loadMessage7": "ہماری موبائل ایپس پس منظر میں چلتی ہیں تاکہ آپ کی کلک کردہ کسی بھی نئی تصویر کو انکرپٹ اور بیک اپ کیا جا سکے",
-  "loadMessage8": "{webUrl} میں ایک عمدہ اپ لوڈر ہے",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "ہم آپ کے ڈیٹا کو محفوظ طریقے سے انکرپٹ کرنے کے لیے Xchacha20Poly1305 استعمال کرتے ہیں",
   "localBackupDailyManualCopy": "جب آپ ایپ کھولتے ہیں تو روزانہ ایک لوکل بیک اپ بناتا ہے۔ دستی بیک اپ چلانے کے لیے ”Backup now“ کا استعمال کریں۔ بیک اپ ۵ فائلوں تک رکھے جاتے ہیں۔",
   "localBackupSidebarTitle": "لوکل بیک اپ",
   "localGallery": "مقامی گیلری",
@@ -1796,7 +1770,6 @@
   "offlineFacesBannerSubtitle": "لوگوں کو ٹیگ کرنے اور بعد میں انہیں آسانی سے تلاش کرنے کے لیے سائن اپ کریں.",
   "offlineFacesBannerTitle": "کیا ان چہروں کو محفوظ کرنا چاہتے ہیں؟",
   "offlineHomeSignupBannerAction": "ابھی بیک اپ کریں",
-  "offlineHomeSignupBannerDescription": "آپ کی یادیں محفوظ رکھنے کے لیے ۳ مقامات پر انکرپٹیڈ بیک اپس.",
   "offlineHomeSignupBannerTitle": "اپنی یادیں ہمیشہ محفوظ رکھیں",
   "offlineModeWarning": "آپ نے بیک اپ کے بغیر آگے بڑھنے کا انتخاب کیا ہے۔ براہ کرم دستی بیک اپ لیں تاکہ یہ یقینی بنایا جا سکے کہ آپ کے کوڈز محفوظ ہیں۔",
   "offlineNameFaceBannerSubtitle": "انہیں ٹیگ کرنے کے لیے سائن اپ کریں اور بعد میں آسانی سے ان کی تصاویر تلاش کریں.",
