@@ -45,7 +45,10 @@ import {
     useMLStatusSnapshot,
     usePeopleStateSnapshot,
 } from "ente-new/photos/components/utils/use-snapshot";
-import { searchOptionsForString } from "ente-new/photos/services/search";
+import {
+    searchOptionsForString,
+    searchPlacesChanged,
+} from "ente-new/photos/services/search";
 import type { SearchOption } from "ente-new/photos/services/search/types";
 import { nullToUndefined } from "ente-utils/transform";
 import { t } from "i18next";
@@ -203,6 +206,7 @@ const SearchInput: React.FC<
     const [value, setValue] = useState<SearchOption | null>(null);
     const [inputValue, setInputValue] = useState("");
     const [category, setCategory] = useState<SearchCategory>("all");
+    const [placesKey, setPlacesKey] = useState(1);
 
     const theme = useTheme();
 
@@ -222,6 +226,23 @@ const SearchInput: React.FC<
         if (open) selectRef.current?.focus();
         else selectRef.current?.blur();
     }, [open]);
+
+    useEffect(() => {
+        if (!inputValue.trim()) return;
+        void searchPlacesChanged().then(
+            (changed) => changed && setPlacesKey((key) => key + 1),
+        );
+    }, [inputValue]);
+
+    useEffect(() => {
+        const select = selectRef.current;
+        if (placesKey > 1 && select?.props.inputValue) {
+            select.onInputChange(select.props.inputValue, {
+                action: "set-value",
+                prevInputValue: "",
+            });
+        }
+    }, [placesKey]);
 
     const handleChange = (value: SearchOption | null) => {
         const type = value?.suggestion.type;
@@ -334,7 +355,7 @@ const SearchInput: React.FC<
                 components={components}
                 styles={styles}
                 loadOptions={loadOptions}
-                cacheOptions={open}
+                cacheOptions={open && placesKey}
                 filterOption={({ data }) =>
                     matchesSearchCategory(data, category)
                 }

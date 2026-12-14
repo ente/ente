@@ -33,6 +33,7 @@ export const logoutSearch = () => {
         _comlinkWorker = undefined;
     }
     _localizedSearchData = undefined;
+    _placesVersion = 1;
 };
 
 export const searchDataSync = () =>
@@ -72,6 +73,17 @@ export const searchOptionsForString = async (searchString: string) => {
         { searchString, options, duration: `${Date.now() - t} ms` },
     ]);
     return options;
+};
+
+let _placesVersion = 1;
+
+export const searchPlacesChanged = async () => {
+    const version = await worker().then((w) =>
+        w.loadPlaces(localizedSearchData().locale),
+    );
+    const changed = version != _placesVersion;
+    _placesVersion = version;
+    return changed;
 };
 
 const suggestionsForString = async (searchString: string) => {

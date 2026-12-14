@@ -34,6 +34,8 @@ export class SearchWorker {
     private locationTags: LocationTag[] = [];
     private places: SearchSuggestion[] = [];
     private placesFiles: EnteFile[] | undefined;
+    private placesLoad: Promise<void> = Promise.resolve();
+    private placesVersion = 1;
     private collectionsAndFiles: SearchCollectionsAndFiles = {
         currentUserID: 0,
         collections: [],
@@ -56,16 +58,12 @@ export class SearchWorker {
         this.people = people;
     }
 
-    suggestionsForString(
-        s: string,
-        searchString: string,
-        localizedSearchData: LocalizedSearchData,
-    ) {
+    async loadPlaces(locale: string) {
         const { files } = this.collectionsAndFiles;
         if (this.placesFiles != files) {
             this.placesFiles = files;
-            void listPlaces(files, localizedSearchData.locale)
-                .then((countries) => {
+            this.placesLoad = listPlaces(files, locale).then(
+                (countries) => {
                     if (this.placesFiles != files) return;
                     this.places = countries
                         .flatMap((country) => [country, ...country.places])
@@ -74,9 +72,23 @@ export class SearchWorker {
                             label: place.name,
                             fileIDs: new Set(place.files.map((f) => f.id)),
                         }));
-                })
-                .catch((e: unknown) => log.error("Failed to list places", e));
+                    this.placesVersion++;
+                },
+                (e: unknown) => {
+                    log.error("Failed to list places", e);
+                    if (this.placesFiles == files) this.placesFiles = undefined;
+                },
+            );
         }
+        await this.placesLoad;
+        return this.placesVersion;
+    }
+
+    suggestionsForString(
+        s: string,
+        searchString: string,
+        localizedSearchData: LocalizedSearchData,
+    ) {
         // \b does not handle Unicode word boundaries.
         return suggestionsForString(
             s,
