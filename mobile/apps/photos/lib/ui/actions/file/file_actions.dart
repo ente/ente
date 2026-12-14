@@ -153,6 +153,7 @@ class _DraggableDetailsSheet extends StatefulWidget {
 
 class _DraggableDetailsSheetState extends State<_DraggableDetailsSheet> {
   static const _minSwipeDistance = 48.0;
+  static const _minSwipeVelocity = 300.0;
 
   final _sheetController = DraggableScrollableController();
   bool _isExpanded = false;
@@ -191,12 +192,16 @@ class _DraggableDetailsSheetState extends State<_DraggableDetailsSheet> {
   void _onHorizontalDragEnd(DragEndDetails details) {
     if (_hasPendingCaptionEdit) return;
     final distance = details.globalPosition.dx - _horizontalDragStartX;
-    final direction = distance.abs() >= _minSwipeDistance
-        ? distance
-        : details.primaryVelocity ?? 0;
-    if (direction == 0) return;
+    final velocity = details.primaryVelocity ?? 0;
+    final isFlick = velocity.abs() >= _minSwipeVelocity;
+    final directionAgreement = distance * velocity;
+    if (distance.abs() >= _minSwipeDistance) {
+      if (isFlick && directionAgreement < 0) return;
+    } else if (!isFlick || directionAgreement <= 0) {
+      return;
+    }
     final isRtl = Directionality.of(context) == TextDirection.rtl;
-    final step = (direction < 0) != isRtl ? 1 : -1;
+    final step = (distance < 0) != isRtl ? 1 : -1;
     final file = widget.navigator?.showAdjacentFile(_file, step);
     if (file == null) return;
     guardedCheckPanorama(file).ignore();

@@ -195,9 +195,16 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets("slow swipes keep the details sheet and viewer in sync", (
-    tester,
-  ) async {
+  final detailsSheet = find.byType(FileDetailsWidget);
+  final detailsHeading = find.descendant(
+    of: detailsSheet,
+    matching: find.text("Details"),
+  );
+
+  Offset detailsDragStart(WidgetTester tester) =>
+      Offset(viewport.width / 2, tester.getCenter(detailsHeading).dy);
+
+  Future<PageController> openDetails(WidgetTester tester) async {
     const paths = MethodChannel("plugins.flutter.io/path_provider");
     final messenger = tester.binding.defaultBinaryMessenger;
     final directory = previews.first.file.parent.path;
@@ -216,7 +223,7 @@ void main() {
     for (final file in files) {
       file
         ..localDateTime = DateTime.utc(2026).microsecondsSinceEpoch
-        ..pubMagicMetadata = PubMagicMetadata(w: 960, h: 640)
+        ..pubMagicMetadata = PubMagicMetadata(w: 960, h: 640, mediaType: 0)
         ..fileSize = 1000;
     }
 
@@ -226,24 +233,52 @@ void main() {
     unawaited(showDetailsSheet(tester.element(pageView), files[1]));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
+    return controller;
+  }
 
-    final sheet = find.byType(FileDetailsWidget);
-    final header = find.descendant(of: sheet, matching: find.text("Details"));
-    final route = ModalRoute.of(tester.element(sheet));
+  Future<void> expectDetailsSelection(
+    WidgetTester tester,
+    PageController controller,
+    int index,
+  ) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.widget<FileDetailsWidget>(detailsSheet).file, files[index]);
+    expect(controller.page, index.toDouble());
+  }
+
+  Future<void> slowDetailsSwipe(WidgetTester tester, double dx) async {
+    await tester.timedDragFrom(
+      detailsDragStart(tester),
+      Offset(dx, 0),
+      const Duration(seconds: 4),
+    );
+  }
+
+  Future<void> dragDetailsByFrames(
+    WidgetTester tester,
+    Iterable<double> deltas,
+  ) async {
+    const frame = Duration(milliseconds: 16);
+    final gesture = await tester.startGesture(detailsDragStart(tester));
+    var elapsed = Duration.zero;
+    for (final dx in deltas) {
+      elapsed += frame;
+      await gesture.moveBy(Offset(dx, 0), timeStamp: elapsed);
+      await tester.pump(frame);
+    }
+    await gesture.up(timeStamp: elapsed + frame);
+  }
+
+  testWidgets("slow swipes keep the details sheet and viewer in sync", (
+    tester,
+  ) async {
+    final controller = await openDetails(tester);
+    final route = ModalRoute.of(tester.element(detailsSheet));
     Future<void> swipe(double dx, int expectedIndex) async {
-      await tester.timedDragFrom(
-        Offset(viewport.width / 2, tester.getCenter(header).dy),
-        Offset(dx, 0),
-        const Duration(seconds: 4),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(
-        tester.widget<FileDetailsWidget>(sheet).file,
-        files[expectedIndex],
-      );
-      expect(ModalRoute.of(tester.element(sheet)), same(route));
-      expect(controller.page, expectedIndex.toDouble());
+      await slowDetailsSwipe(tester, dx);
+      await expectDetailsSelection(tester, controller, expectedIndex);
+      expect(ModalRoute.of(tester.element(detailsSheet)), same(route));
     }
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 125);
@@ -254,6 +289,87 @@ void main() {
 
     await swipe(-120, 2);
     await swipe(120, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets("pulling back a details swipe keeps the selected photo", (
+    tester,
+  ) async {
+    final controller = await openDetails(tester);
+
+    for (final outwardFrames in [8, 12]) {
+      await dragDetailsByFrames(tester, [
+        ...List.filled(outwardFrames, -10),
+        ...List.filled(6, 10),
+      ]);
+      await expectDetailsSelection(tester, controller, 1);
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets("short details drags page only with a fast flick", (
+    tester,
+  ) async {
+    final controller = await openDetails(tester);
+
+    await dragDetailsByFrames(tester, List.filled(10, -3.6));
+    await expectDetailsSelection(tester, controller, 1);
+
+    await dragDetailsByFrames(tester, List.filled(6, -6));
+    await expectDetailsSelection(tester, controller, 2);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets("a caption draft still blocks swipes after scrolling away", (
+    tester,
+  ) async {
+    files[1] = _CaptionEditableFile(files[1]);
+    final controller = await openDetails(tester);
+    final scroll = tester
+        .widget<FileDetailsWidget>(detailsSheet)
+        .scrollController!;
+    final caption = find.descendant(
+      of: detailsSheet,
+      matching: find.byType(EditableText),
+    );
+    const draft = "Unsaved caption";
+    await tester.enterText(caption, draft);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 125);
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    tester.view.resetViewInsets();
+    tester.widget<EditableText>(caption).focusNode.unfocus();
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await slowDetailsSwipe(tester, -120);
+    await expectDetailsSelection(tester, controller, 1);
+
+    tester.view.physicalSize = const Size(320, 240);
+    await tester.pump();
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pump();
+    expect(scroll.offset, greaterThan(0));
+    expect(caption.hitTestable(), findsNothing);
+
+    await slowDetailsSwipe(tester, -120);
+    await expectDetailsSelection(tester, controller, 1);
+
+    scroll.jumpTo(0);
+    await tester.pump();
+    expect(tester.widget<EditableText>(caption).controller.text, draft);
+    await tester.enterText(caption, "");
+    tester.widget<EditableText>(caption).focusNode.unfocus();
+    await tester.pump();
+
+    await slowDetailsSwipe(tester, -120);
+    await expectDetailsSelection(tester, controller, 2);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -365,4 +481,11 @@ void main() {
 class _DetailsRustApi extends Fake implements EntePhotosRustApi {
   @override
   double? crateApiMetadataApiMegapixels({int? width, int? height}) => null;
+}
+
+class _CaptionEditableFile extends EnteFile {
+  _CaptionEditableFile(super.file) : super.from();
+
+  @override
+  bool get isUploaded => true;
 }
