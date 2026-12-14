@@ -136,7 +136,7 @@ class _DocumentTextSelectionState extends State<DocumentTextSelection> {
 
   Widget _feedback() {
     final strings = context.strings;
-    final card = Card(
+    return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -154,11 +154,14 @@ class _DocumentTextSelectionState extends State<DocumentTextSelection> {
         ),
       ),
     );
+  }
+
+  Widget _centerInVisibleArea(Widget content) {
     return ListenableBuilder(
       listenable: widget.transformation,
       child: SizedBox(
         width: widget.viewport.width,
-        child: Center(child: card),
+        child: Center(child: content),
       ),
       builder: (context, child) => LayoutBuilder(
         builder: (_, constraints) {
@@ -259,15 +262,15 @@ class _DocumentTextSelectionState extends State<DocumentTextSelection> {
           widget.child,
           if (_pending != null)
             IgnorePointer(
-              child: Center(
-                child: LoadingComponent(
+              child: _centerInVisibleArea(
+                LoadingComponent(
                   semanticsLabel: context.strings.ocrRecognizingText,
                 ),
               ),
             ),
           if (widget.active &&
               (_needsNetwork || (result?.blocks.isEmpty ?? false)))
-            _feedback(),
+            _centerInVisibleArea(_feedback()),
           if (widget.active && result != null && result.blocks.isNotEmpty)
             ListenableBuilder(
               listenable: widget.transformation,

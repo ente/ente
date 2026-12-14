@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/ocr/text_detection.dart";
@@ -90,6 +92,21 @@ void main() {
     await tester.tap(find.text("Copy"));
     await tester.pumpAndSettle();
     expect(clipboard, {"text": "beta"});
+  });
+
+  testWidgets("OCR progress stays visible on a zoomed PDF", (tester) async {
+    final pending = Completer<TextDetectionResult>();
+    final view = await openPage(tester, () => pending.future);
+    view.value = Matrix4.translationValues(-160, -320, 0)
+      ..scaleByDouble(2, 2, 1, 1);
+    await tester.pumpAndSettle();
+    await tester.longPressAt(const Offset(350, 80));
+    await tester.pump();
+    final viewport = tester.getRect(find.byType(InteractiveViewer));
+    expect(tester.getCenter(find.byType(LoadingComponent)), viewport.center);
+    pending.complete(result);
+    await tester.pumpAndSettle();
+    expect(find.text("Copy"), findsOneWidget);
   });
 
   testWidgets("retrying offline OCR keeps an empty result visible", (
