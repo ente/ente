@@ -136,7 +136,12 @@ func (c *PushController) notifyEncryptedPush(ctx context.Context, recipients []i
 	} else {
 		event["collectionIDs"] = collectionIDs
 	}
+	const maxPushPlaintextBytes = 1536
 	payload, err := json.Marshal(event)
+	if len(collectionIDs) > 1 && len(payload) > maxPushPlaintextBytes {
+		event["collectionIDs"] = []int64{}
+		payload, err = json.Marshal(event)
+	}
 	if err != nil {
 		log.WithError(err).Warn("failed to encode encrypted push event")
 		return

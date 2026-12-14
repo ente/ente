@@ -215,11 +215,16 @@ func TestAlbumShareSendsEncryptedAlertToInternalIOS(t *testing.T) {
 	message := messages[0].Message
 	require.Equal(t, "ios-device", message.Token)
 	require.Len(t, message.Data, 1)
-	ciphertext, err := base64.StdEncoding.DecodeString(message.Data["notificationCiphertext"])
-	require.NoError(t, err)
-	plaintext, err := hpke.Open(key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("ente-push"), ciphertext)
-	require.NoError(t, err)
-	require.JSONEq(t, `{"eventType":"album_shared","collectionID":1580559962386438}`, string(plaintext))
+	decrypt := func(encoded string) string {
+		t.Helper()
+		require.LessOrEqual(t, len(encoded), 3584)
+		ciphertext, err := base64.StdEncoding.DecodeString(encoded)
+		require.NoError(t, err)
+		plaintext, err := hpke.Open(key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("ente-push"), ciphertext)
+		require.NoError(t, err)
+		return string(plaintext)
+	}
+	require.JSONEq(t, `{"eventType":"album_shared","collectionID":1580559962386438}`, decrypt(message.Data["notificationCiphertext"]))
 	require.Equal(t, "alert", message.APNS.Headers["apns-push-type"])
 	require.Equal(t, "10", message.APNS.Headers["apns-priority"])
 	require.NotContains(t, message.APNS.Headers, "apns-topic")
@@ -230,6 +235,15 @@ func TestAlbumShareSendsEncryptedAlertToInternalIOS(t *testing.T) {
 	require.Equal(t, 1, message.APNS.Payload.Aps.MutableContent)
 	require.Equal(t, "Ente", message.APNS.Payload.Aps.Alert.Title)
 	require.Equal(t, "New activity", message.APNS.Payload.Aps.Alert.Body)
+
+	ids := make([]int64, ente.MaxCollectionShareBatchSize)
+	for i := range ids {
+		ids[i] = 1580559962386438 + int64(i)
+	}
+	messages = nil
+	controller.NotifyAlbumShare(ctx, []int64{1}, ids)
+	require.Len(t, messages, 1)
+	require.JSONEq(t, `{"eventType":"album_shared","collectionIDs":[]}`, decrypt(messages[0].Message.Data["notificationCiphertext"]))
 }
 
 func TestAlbumShareEncryptsForEachEnrolledDevice(t *testing.T) {
