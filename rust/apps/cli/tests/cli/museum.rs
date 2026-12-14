@@ -140,7 +140,11 @@ fn referrals_show_earned_and_usable_storage() -> TestResult {
             }
             let [inviter, invitee] = &homes;
             let args = ["account", "referrals"];
-            let old_code = inviter.json(&args)["code"].as_str().unwrap().to_owned();
+            let initial = inviter.json(&args);
+            assert_eq!(initial["isEnabled"], true);
+            assert_eq!(initial["enableApplyCode"], true);
+            assert_eq!(initial["remainingCodeChangeAttempts"], 3);
+            let old_code = initial["code"].as_str().unwrap();
             let change = ["account", "referrals", "change", "  gruß42 "];
             for _ in 0..2 {
                 assert_eq!(inviter.json(&change), json!({"code": "GRUSS42"}));
@@ -154,16 +158,21 @@ fn referrals_show_earned_and_usable_storage() -> TestResult {
                 failure(&inviter.run(&["account", "referrals", "change", "FOURTH42"]))
                     .contains("change limit reached")
             );
-            let claim = ["account", "referrals", "claim", &old_code];
+            let claim = ["account", "referrals", "claim", old_code];
             assert_eq!(invitee.json(&claim), json!({"claimed": true}));
             assert!(failure(&invitee.run(&claim)).contains("already been applied"));
-            assert_eq!(inviter.json(&args)["refCount"], 1);
+            let report = inviter.json(&args);
+            assert_eq!(report["refCount"], 1);
+            assert_eq!(report["remainingCodeChangeAttempts"], 0);
+            let plain = String::from_utf8(success(inviter.run(&args)).stdout)?;
+            assert!(plain.contains("Changes left    0"));
             museum.execute_sql(&format!(
                 "UPDATE subscriptions SET storage = {} WHERE user_id = {}",
                 5 * GB,
                 users[1]
             ))?;
             let report = invitee.json(&args);
+            assert_eq!(report["enableApplyCode"], false);
             assert_eq!(report["hasAppliedCode"], true);
             assert_eq!(report["earnedBytes"], 10 * GB);
             assert_eq!(report["usableBytes"], 5 * GB);

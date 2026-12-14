@@ -1448,9 +1448,9 @@ JSON fields: account (the fields of account view), remoteLogout (boolean), and a
         command: TotpCommand,
     },
     #[command(
-        about = "Show your referral code, activity and bonus storage",
-        after_long_help = "Without a subcommand, shows your code, referral counts and earned storage.
-With --json, earnedBytes and usableBytes are in bytes. usableBytes is included when the server reports a cap."
+        about = "Show your referral code, status and bonus storage",
+        after_long_help = "Includes referral counts and claim eligibility. When available, shows usable storage and, for code owners, remaining changes.
+With --json, storage is in bytes."
     )]
     Referrals {
         #[command(flatten)]

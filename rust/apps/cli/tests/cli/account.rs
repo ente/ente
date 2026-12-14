@@ -1053,7 +1053,7 @@ fn referrals_use_only_the_cap_reported_by_museum() {
     let view = server
         .mock("GET", "/storage-bonus/referral-view")
         .with_body(
-            json!({"planInfo": {"isEnabled": true, "storageInGB": 10}, "code": "EXAMPLE",
+            json!({"planInfo": {"isEnabled": false, "storageInGB": 10}, "code": "EXAMPLE",
             "enableApplyCode": false, "isFamilyMember": false, "claimedStorage": 15 * GB})
             .to_string(),
         )
@@ -1080,13 +1080,17 @@ fn referrals_use_only_the_cap_reported_by_museum() {
             .expect(2)
             .create();
         let args = ["account", "referrals"];
-        let mut expected = json!({"code": "EXAMPLE", "refCount": 4, "refUpgradeCount": 2,
+        let mut expected = json!({"code": "EXAMPLE", "isEnabled": false, "enableApplyCode": false,
+            "refCount": 4, "refUpgradeCount": 2,
             "hasAppliedCode": true, "earnedBytes": 15 * GB});
         if let Some(usable) = usable {
             expected["usableBytes"] = json!(usable);
         }
         assert_eq!(home.json(&args), expected);
         let plain = String::from_utf8(success(home.run(&args)).stdout).unwrap();
+        assert!(plain.contains("Referrals       paused"));
+        assert!(plain.contains("Can claim code  no"));
+        assert!(!plain.contains("Changes left"));
         assert!(plain.contains("Earned          15 GB"));
         assert_eq!(plain.contains("Usable"), usable.is_some());
         details.assert();
