@@ -1420,7 +1420,7 @@ JSON fields: account (the fields of account view), remoteLogout (boolean), and a
     },
     #[command(
         about = "Show your referral code, status and bonus storage",
-        after_long_help = "Includes referral counts and claim eligibility. Usable storage and remaining code changes appear when available.
+        after_long_help = "Includes referral counts and claim eligibility. When available, shows usable storage and, for code owners, remaining changes.
 With --json, storage is in bytes."
     )]
     Referrals {

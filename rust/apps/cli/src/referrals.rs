@@ -60,7 +60,9 @@ async fn show(session: &Session, as_json: bool) -> Result<()> {
             "hasAppliedCode": stats.has_applied_code,
             "earnedBytes": details.earned_storage,
         });
-        if let Some(attempts) = view.remaining_code_change_attempts {
+        if !view.is_family_member
+            && let Some(attempts) = view.remaining_code_change_attempts
+        {
             report["remainingCodeChangeAttempts"] = attempts.into();
         }
         if let Some(bytes) = details.usable_storage {
@@ -86,13 +88,10 @@ async fn show(session: &Session, as_json: bool) -> Result<()> {
         ("Used your code", stats.ref_count.to_string()),
         ("Eligible", stats.ref_upgrade_count.to_string()),
     ];
-    if let Some(attempts) = view.remaining_code_change_attempts {
-        let remaining = if view.is_family_member {
-            format!("{attempts} (admin only)")
-        } else {
-            attempts.to_string()
-        };
-        fields.push(("Changes left", remaining));
+    if view.is_family_member {
+        fields.push(("Code changes", "Admin only".into()));
+    } else if let Some(attempts) = view.remaining_code_change_attempts {
+        fields.push(("Changes left", attempts.to_string()));
     }
     if stats.has_applied_code {
         fields.push(("Claimed by you", "1".into()));
