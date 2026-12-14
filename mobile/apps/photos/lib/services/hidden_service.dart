@@ -74,7 +74,10 @@ extension HiddenService on CollectionsService {
     final int userID = config.getUserID()!;
     final allDefaultHidden = collectionIDToCollections.values
         .where(
-          (element) => element.isDefaultHidden() && element.owner.id == userID,
+          (element) =>
+              !element.isDeleted &&
+              element.isDefaultHidden() &&
+              element.owner.id == userID,
         )
         .toList();
 
