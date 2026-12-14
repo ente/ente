@@ -1,0 +1,1 @@
+- See backup progress as a bar in the home screen’s app bar.

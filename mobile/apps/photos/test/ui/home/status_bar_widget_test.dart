@@ -1,0 +1,174 @@
+import "package:ente_strings/ente_strings.dart";
+import "package:flutter/material.dart";
+import "package:flutter_svg/flutter_svg.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:photos/core/errors.dart";
+import "package:photos/core/event_bus.dart";
+import "package:photos/ente_theme_data.dart";
+import "package:photos/events/sync_status_update_event.dart";
+import "package:photos/service_locator.dart";
+import "package:photos/ui/home/backup_status_indicator.dart";
+import "package:photos/ui/home/header_error_widget.dart";
+import "package:photos/ui/home/status_bar_widget.dart";
+
+import "../account/accounts_test_support.dart";
+
+void main() {
+  setUpAll(() async {
+    await initializeAccountsTest(FakeAccountsClient());
+    await flagService.tryRefreshFlags();
+  });
+
+  final indicator = find.byType(BackupStatusIndicator);
+  final syncing = SyncStatusUpdate(SyncStatus.applyingRemoteDiff);
+  SyncStatusUpdate preparing(int? total) =>
+      SyncStatusUpdate(SyncStatus.preparingForUpload, total: total);
+  SyncStatusUpdate uploading(int completed, int total) => SyncStatusUpdate(
+    SyncStatus.inProgress,
+    completed: completed,
+    total: total,
+  );
+  final paused = SyncStatusUpdate(
+    SyncStatus.paused,
+    reason: "Waiting for WiFi...",
+  );
+  SyncStatusUpdate completed() => SyncStatusUpdate(SyncStatus.completedBackup);
+
+  Future<void> show(
+    WidgetTester tester,
+    Widget child, {
+    double textScale = 1,
+    double width = 320,
+  }) => tester.pumpWidget(
+    MaterialApp(
+      theme: darkThemeData,
+      localizationsDelegates: StringsLocalizations.localizationsDelegates,
+      supportedLocales: StringsLocalizations.supportedLocales,
+      locale: const Locale("en"),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(width: width, child: child),
+        ),
+      ),
+    ),
+  );
+
+  Future<void> fire(WidgetTester tester, Object event) async {
+    Bus.instance.fire(event);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  testWidgets("each sync status shows its caption, progress and icon", (
+    tester,
+  ) async {
+    await show(tester, const SyncStatusWidget());
+    final stopped = SyncStatusUpdate(
+      SyncStatus.completedBackup,
+      wasStopped: true,
+    );
+    final done = completed();
+    final rows = [
+      (
+        SyncStatusUpdate(SyncStatus.startedFirstGalleryImport),
+        "Loading gallery...",
+        null,
+      ),
+      (
+        SyncStatusUpdate(SyncStatus.completedFirstGalleryImport),
+        "Loading gallery...",
+        null,
+      ),
+      (syncing, "Syncing...", null),
+      (preparing(null), "Encrypting backup...", null),
+      (preparing(1), "Preserving 1 memory...", null),
+      (preparing(1234), "Preserving 1,234 memories...", null),
+      (uploading(1, 4), "1/4 memories preserved", 0.25),
+      (paused, paused.reason, null),
+      (stopped, "Sync stopped", null),
+      (done, "All memories preserved", 1.0),
+    ];
+    for (final (event, caption, progress) in rows) {
+      await fire(tester, event);
+      expect(find.text(caption), findsOneWidget);
+      expect(
+        tester.widget<BackupStatusIndicator>(indicator).progress,
+        progress,
+      );
+      expect(
+        find.byIcon(Icons.pause_rounded),
+        event == paused || event == stopped ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byIcon(Icons.check_rounded),
+        event == done ? findsOneWidget : findsNothing,
+      );
+    }
+
+    await fire(tester, uploading(999, 1000));
+    expect(
+      tester.getSemantics(indicator),
+      isSemantics(label: "999/1,000 memories preserved", value: "99%"),
+    );
+    await fire(
+      tester,
+      SyncStatusUpdate(SyncStatus.error, error: NoActiveSubscriptionError()),
+    );
+    expect(indicator, findsNothing);
+  });
+
+  testWidgets("a narrow app bar fits long captions and returns to the logo", (
+    tester,
+  ) async {
+    final logo = find.byWidgetPredicate(
+      (widget) =>
+          widget is SvgPicture &&
+          widget.bytesLoader ==
+              const SvgAssetLoader("assets/ente-branding.svg"),
+    );
+    await show(tester, const StatusBarWidget(), textScale: 2, width: 240);
+    expect(logo, findsOneWidget);
+    await fire(tester, syncing);
+    for (final event in [
+      preparing(1234567),
+      uploading(1234567, 7654321),
+      SyncStatusUpdate(
+        SyncStatus.paused,
+        reason: "Waiting for a much longer network condition to pass...",
+      ),
+      completed(),
+    ]) {
+      await fire(tester, event);
+      expect(indicator, findsOneWidget);
+      expect(logo, findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+    expect(
+      tester.getSemantics(indicator),
+      isSemantics(
+        label: "All memories preserved",
+        isButton: true,
+        hasTapAction: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 1400));
+    expect(indicator, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(logo, findsOneWidget);
+    expect(indicator, findsNothing);
+
+    await fire(
+      tester,
+      SyncStatusUpdate(SyncStatus.error, error: NoActiveSubscriptionError()),
+    );
+    expect(find.byType(HeaderErrorWidget), findsOneWidget);
+    expect(logo, findsOneWidget);
+  });
+}

@@ -10,7 +10,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import "package:intl/intl.dart";
 import "package:logging/logging.dart";
 import 'package:photos/core/event_bus.dart';
-import 'package:photos/ente_theme_data.dart';
 import 'package:photos/events/christmas_banner_event.dart';
 import 'package:photos/events/notification_event.dart';
 import 'package:photos/events/sync_status_update_event.dart';
@@ -22,6 +21,7 @@ import 'package:photos/services/sync/sync_service.dart';
 import "package:photos/theme/ente_theme.dart";
 import 'package:photos/ui/account/verify_recovery_page.dart';
 import 'package:photos/ui/components/home_header_widget.dart';
+import 'package:photos/ui/home/backup_status_indicator.dart';
 import 'package:photos/ui/home/christmas/christmas_lights_banner.dart';
 import 'package:photos/ui/home/christmas/christmas_utils.dart';
 import 'package:photos/ui/home/header_error_widget.dart';
@@ -29,8 +29,6 @@ import "package:photos/ui/home/large_backup_screen.dart";
 import "package:photos/ui/settings/backup/backup_settings_screen.dart";
 import "package:photos/ui/settings/backup/backup_status_screen.dart";
 import "package:photos/ui/settings/ml/ml_consent_sheet.dart";
-
-const double kContainerHeight = 36;
 
 class StatusBarWidget extends StatefulWidget {
   const StatusBarWidget({super.key});
@@ -123,6 +121,7 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
         HomeHeaderWidget(
           centerWidget: _showStatus && !_showErrorBanner
               ? GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () {
                     routeToPage(
                       context,
@@ -287,10 +286,19 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
         _event!.status == SyncStatus.error) {
       return const SizedBox.shrink();
     }
-    if (_event!.status == SyncStatus.completedBackup) {
-      return const SyncStatusCompletedWidget();
-    }
-    return RefreshIndicatorWidget(_getRefreshingText(context));
+    final event = _event!;
+    final isBackupComplete =
+        event.status == SyncStatus.completedBackup && !event.wasStopped;
+    return BackupStatusIndicator(
+      caption: _getRefreshingText(context),
+      progress: isBackupComplete
+          ? 1
+          : event.status == SyncStatus.inProgress && event.total! > 0
+          ? event.completed! / event.total!
+          : null,
+      isPaused: event.status == SyncStatus.paused || event.wasStopped,
+      isDone: isBackupComplete,
+    );
   }
 
   String _getRefreshingText(BuildContext context) {
@@ -334,85 +342,5 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
       }
     }
     return context.strings.allMemoriesPreserved;
-  }
-}
-
-class RefreshIndicatorWidget extends StatelessWidget {
-  static const _inProgressIcon = CircularProgressIndicator(
-    strokeWidth: 2,
-    valueColor: AlwaysStoppedAnimation<Color>(Color.fromRGBO(45, 194, 98, 1.0)),
-  );
-
-  final String text;
-
-  const RefreshIndicatorWidget(this.text, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: kContainerHeight,
-      alignment: Alignment.center,
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(2),
-                  width: 22,
-                  height: 22,
-                  child: _inProgressIcon,
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 0, 0),
-                  child: Text(text),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class SyncStatusCompletedWidget extends StatelessWidget {
-  const SyncStatusCompletedWidget({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: Theme.of(context).colorScheme.defaultBackgroundColor,
-      height: kContainerHeight,
-      child: Align(
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.cloud_done_outlined,
-                  color: Theme.of(context).colorScheme.greenAlternative,
-                  size: 22,
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 12),
-                  child: Text(context.strings.allMemoriesPreserved),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
