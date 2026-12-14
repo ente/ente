@@ -1,6 +1,8 @@
 use crate::read::{Error, Limits, be16, be32, le32};
 use crate::{Format, Ifd, Metadata, Mode};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs::{self, File};
+use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+use std::path::Path;
 
 const XMP_HEADER: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const EXTENDED_XMP_HEADER: &[u8] = b"http://ns.adobe.com/xmp/extension/\0";
@@ -41,6 +43,30 @@ pub fn strip<R: Read + Seek, W: Write>(
         SupportedFormat::Png => strip_png(input, output, total_len),
         SupportedFormat::Webp => strip_webp(input, output, total_len),
     }
+}
+
+pub fn strip_file(input: &Path, output: &Path) -> Result<StripReport, Error> {
+    let mut reader = BufReader::new(File::open(input)?);
+    let result = strip_and_verify_file(&mut reader, output);
+    if result.is_err() {
+        let _ = fs::remove_file(output);
+    }
+    result
+}
+
+fn strip_and_verify_file(
+    reader: &mut BufReader<File>,
+    output: &Path,
+) -> Result<StripReport, Error> {
+    let report = {
+        let mut writer = BufWriter::new(File::create(output)?);
+        let report = strip(reader, &mut writer)?;
+        writer.flush()?;
+        report
+    };
+    let mut verify_reader = BufReader::new(File::open(output)?);
+    verify_clean(&mut verify_reader)?;
+    Ok(report)
 }
 
 pub fn verify_clean<R: Read + Seek>(source: &mut R) -> Result<(), Error> {
@@ -97,8 +123,6 @@ fn detect_supported_format<R: Read + Seek>(
     Ok((format, len))
 }
 
-// --- JPEG ---
-
 enum JpegPiece {
     Segment {
         marker: u8,
@@ -127,6 +151,22 @@ fn strip_jpeg<R: Read + Seek, W: Write>(
 ) -> Result<StripReport, Error> {
     let metadata = crate::read(input, Mode::Details, Limits::default())?;
     let layout = scan_jpeg(input, total_len)?;
+
+    let mut exif_ranges = Vec::new();
+    for piece in &layout.pieces {
+        if let JpegPiece::Segment {
+            marker: 0xe1,
+            payload_offset,
+            payload_len,
+        } = *piece
+            && has_prefix(input, payload_offset, payload_len, EXIF_HEADER)?
+        {
+            exif_ranges.push((payload_offset - 4, payload_offset + payload_len as u64));
+        }
+    }
+    if metadata.orientation().is_none() && has_issue_in_ranges(&metadata, &exif_ranges) {
+        return Err(Error::Malformed("unparseable JPEG EXIF"));
+    }
 
     let orientation = metadata.orientation().filter(|o| (2..=8).contains(o));
     let mut report = StripReport {
@@ -256,6 +296,9 @@ fn scan_jpeg<R: Read + Seek>(input: &mut R, end: u64) -> Result<JpegLayout, Erro
         if marker == 0xd8 {
             return Err(Error::Malformed("nested JPEG SOI"));
         }
+        if marker == 0x00 {
+            return Err(Error::Malformed("unexpected JPEG 0xFF00"));
+        }
         if matches!(marker, 0x01 | 0xd0..=0xd7) {
             pieces.push(JpegPiece::RawSlice {
                 offset: marker_start,
@@ -344,6 +387,7 @@ fn verify_jpeg_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resu
     }
 
     let mut saw_sos = false;
+    let mut saw_exif = false;
     for piece in &layout.pieces {
         let JpegPiece::Segment {
             marker,
@@ -373,9 +417,16 @@ fn verify_jpeg_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resu
                 if saw_sos {
                     return Err(Error::Malformed("remaining APP1 metadata after SOS"));
                 }
+                if saw_exif {
+                    return Err(Error::Malformed("duplicate APP1 EXIF segment"));
+                }
                 if !has_prefix(source, payload_offset, payload_len, EXIF_HEADER)? {
                     return Err(Error::Malformed("remaining APP1 metadata"));
                 }
+                if payload_len > 32 {
+                    return Err(Error::Malformed("oversized APP1 EXIF segment"));
+                }
+                saw_exif = true;
             }
             0xe2 => {
                 if !has_prefix(source, payload_offset, payload_len, ICC_HEADER)? {
@@ -396,8 +447,6 @@ fn verify_jpeg_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resu
 
     Ok(())
 }
-
-// --- PNG ---
 
 struct ChunkHeader {
     kind: [u8; 4],
@@ -543,8 +592,6 @@ fn verify_png_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resul
     Ok(())
 }
 
-// --- WebP ---
-
 fn is_allowed_webp_chunk(kind: [u8; 4]) -> bool {
     matches!(
         &kind,
@@ -681,8 +728,6 @@ fn verify_webp_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resu
     }
     Ok(())
 }
-
-// --- IO helpers ---
 
 fn has_issue_in_ranges(metadata: &Metadata, ranges: &[(u64, u64)]) -> bool {
     metadata

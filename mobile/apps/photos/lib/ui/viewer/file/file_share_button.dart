@@ -1,7 +1,5 @@
 import "dart:async";
-import "dart:io";
 
-import "package:cupertino_ui/cupertino_ui.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -21,17 +19,15 @@ class FileShareButton extends StatefulWidget {
     this.shareOptionsEnabled = false,
     this.getDefaultShareMode,
     this.onSaveDefaultShareMode,
-    this.onSendFileWithMode,
     super.key,
   });
 
   final bool canSendLink;
-  final FutureOr<void> Function() onSendFile;
+  final FutureOr<void> Function(ShareMode mode) onSendFile;
   final FutureOr<void> Function() onSendLink;
   final bool shareOptionsEnabled;
   final ShareMode? Function()? getDefaultShareMode;
   final Future<void> Function(ShareMode mode)? onSaveDefaultShareMode;
-  final FutureOr<void> Function(ShareMode mode)? onSendFileWithMode;
 
   @override
   State<FileShareButton> createState() => _FileShareButtonState();
@@ -54,12 +50,7 @@ class _FileShareButtonState extends State<FileShareButton> {
 
   @override
   Widget build(BuildContext context) {
-    final icon = Platform.isAndroid
-        ? const HugeIcon(
-            icon: HugeIcons.strokeRoundedShare08,
-            color: Colors.white,
-          )
-        : const Icon(CupertinoIcons.share, color: Colors.white);
+    final icon = sharePlatformGlyph(context, color: Colors.white);
 
     if (!widget.shareOptionsEnabled) {
       return IconButton(
@@ -87,35 +78,26 @@ class _FileShareButtonState extends State<FileShareButton> {
     );
   }
 
-  Future<void> _sendFileWithMode(ShareMode mode) async {
-    final sendWithMode = widget.onSendFileWithMode;
-    if (sendWithMode != null) {
-      await sendWithMode(mode);
-    } else {
-      await widget.onSendFile();
-    }
-  }
-
   Future<void> _share() async {
     if (_sharing) return;
     _sharing = true;
     final sendFile = widget.onSendFile;
     final sendLink = widget.onSendLink;
     try {
-      final FutureOr<void> Function() shareFile;
+      final ShareMode mode;
       if (widget.shareOptionsEnabled) {
         final defaultMode = widget.getDefaultShareMode?.call();
         if (defaultMode == null) {
           await _runShareOptionsSheet(currentDefault: null);
           return;
         }
-        shareFile = () => _sendFileWithMode(defaultMode);
+        mode = defaultMode;
       } else {
-        shareFile = sendFile;
+        mode = ShareMode.original;
       }
 
       if (!widget.canSendLink) {
-        await shareFile();
+        await sendFile(mode);
         return;
       }
 
@@ -123,7 +105,7 @@ class _FileShareButtonState extends State<FileShareButton> {
       if (!mounted) return;
       switch (action) {
         case _FileShareAction.file:
-          await shareFile();
+          await sendFile(mode);
         case _FileShareAction.link:
           await sendLink();
         case null:
@@ -149,22 +131,19 @@ class _FileShareButtonState extends State<FileShareButton> {
   Future<void> _runShareOptionsSheet({
     required ShareMode? currentDefault,
   }) async {
+    final sendFile = widget.onSendFile;
     final sendLink = widget.onSendLink;
-    final saveDefault = widget.onSaveDefaultShareMode;
     final choice = await showShareOptionsSheet(
       context,
       currentDefault: currentDefault,
+      onSaveDefault: widget.onSaveDefaultShareMode,
       canSendLink: widget.canSendLink,
       onRoute: (route) => _route = route,
     );
     if (!mounted) return;
     switch (choice) {
-      case ShareFileChoice(:final mode, :final saveAsDefault):
-        if (saveAsDefault && saveDefault != null) {
-          await saveDefault(mode);
-        }
-        if (!mounted) return;
-        await _sendFileWithMode(mode);
+      case ShareFileChoice(:final mode):
+        await sendFile(mode);
       case ShareLinkChoice():
         await sendLink();
       case null:
@@ -214,16 +193,7 @@ class _FileShareSheet extends StatelessWidget {
                   key: const ValueKey("file-share-file"),
                   title: context.strings.sendACopy,
                   subtitle: context.strings.sendFileToAnotherApp,
-                  icon: Platform.isAndroid
-                      ? HugeIcons.strokeRoundedShare08
-                      : null,
-                  leading: Platform.isAndroid
-                      ? null
-                      : Icon(
-                          CupertinoIcons.share,
-                          size: IconSizes.small,
-                          color: context.componentColors.textLight,
-                        ),
+                  leading: sharePlatformGlyph(context, size: IconSizes.small),
                   onTap: () => select(_FileShareAction.file),
                 ),
                 ShareMenuItem(

@@ -1,9 +1,6 @@
-import "dart:io";
-
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/cupertino.dart";
 import "package:flutter/material.dart";
 import "package:photos/settings/local_settings.dart";
 import "package:photos/ui/sharing/share_components.dart";
@@ -26,6 +23,7 @@ final class ShareLinkChoice extends ShareSheetChoice {
 Future<ShareSheetChoice?> showShareOptionsSheet(
   BuildContext context, {
   required ShareMode? currentDefault,
+  Future<void> Function(ShareMode mode)? onSaveDefault,
   bool canSendLink = false,
   int? itemCount,
   void Function(ModalRoute<ShareSheetChoice>?)? onRoute,
@@ -46,6 +44,12 @@ Future<ShareSheetChoice?> showShareOptionsSheet(
   // UIKit sharing must wait until the sheet's overlay has been removed.
   await route?.completed;
   onRoute?.call(null);
+  if (!context.mounted) return null;
+  if (choice is ShareFileChoice &&
+      choice.saveAsDefault &&
+      onSaveDefault != null) {
+    await onSaveDefault(choice.mode);
+  }
   return choice;
 }
 
@@ -218,16 +222,8 @@ class _ShareOptionsSheetState extends State<ShareOptionsSheet> {
 }
 
 Widget _shareGlyph(BuildContext context) {
-  final color = context.componentColors.textLight;
   return ExcludeSemantics(
-    child: Platform.isAndroid
-        ? HugeIcon(
-            icon: HugeIcons.strokeRoundedShare08,
-            color: color,
-            size: IconSizes.small,
-            strokeWidth: 1.6,
-          )
-        : Icon(CupertinoIcons.share, size: IconSizes.small, color: color),
+    child: sharePlatformGlyph(context, size: IconSizes.small),
   );
 }
 

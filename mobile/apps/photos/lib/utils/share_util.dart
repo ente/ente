@@ -1,7 +1,7 @@
 import 'dart:async';
 import "dart:io";
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart';
 import "package:photo_manager/photo_manager.dart";
@@ -254,9 +254,7 @@ void shareSelected(
   GlobalKey shareButtonKey,
   List<EnteFile> selectedFiles,
 ) {
-  unawaited(
-    share(context, selectedFiles.toList(), shareButtonKey: shareButtonKey),
-  );
+  share(context, selectedFiles.toList(), shareButtonKey: shareButtonKey);
 }
 
 Future<void> shareAlbumLink(

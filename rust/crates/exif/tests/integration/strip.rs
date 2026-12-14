@@ -1,6 +1,10 @@
 use super::common::*;
-use ente_exif::{Error, Format, Ifd, Limits, Mode, StripReport, namespace, strip, verify_clean};
+use ente_exif::{
+    Error, Format, Ifd, Mode, StripReport, namespace, strip, strip_file, verify_clean,
+};
+use std::fs;
 use std::io::Cursor;
+use tempfile::tempdir;
 
 fn strip_bytes(input: &[u8]) -> Result<(Vec<u8>, StripReport), Error> {
     let mut output = Vec::new();
@@ -255,7 +259,6 @@ fn jpeg_jfif_thumbnail_is_stripped_to_canonical_app0_and_jfxx_dropped() {
     assert!(!cleaned.windows(5).any(|w| w == b"JFXX\0"));
     assert!(!cleaned.windows(4).any(|w| w == [0xaa; 4]));
 
-    // verify_clean also rejects a 14-byte JFIF whose thumbnail dims are non-zero.
     let mut nonzero_dims = vec![0xff, 0xd8];
     nonzero_dims.extend(segment(0xe0, b"JFIF\0\x01\x01\x00\x00\x01\x00\x01\x01\x00"));
     nonzero_dims.extend(&jpeg(&[], "")[2..]);
@@ -485,7 +488,6 @@ fn webp_strips_exif_xmp_and_updates_riff_size_and_vp8x_flags() {
 
     let riff_size = u32::from_le_bytes(cleaned[4..8].try_into().unwrap()) as usize;
     assert_eq!(riff_size + 8, cleaned.len());
-    // VP8X flags should retain ICC (0x20) and clear EXIF (0x08) and XMP (0x04).
     assert_eq!(cleaned[20], 0x20);
     assert!(cleaned.windows(4).any(|w| w == b"ICCP"));
     assert!(!cleaned.windows(4).any(|w| w == b"C2PA"));
@@ -541,7 +543,6 @@ fn unsupported_formats_fail_closed() {
 fn verify_clean_catches_each_kind_of_leftover() {
     let rational = |n: u32, d: u32| [n.to_le_bytes(), d.to_le_bytes()].concat();
 
-    // 1. GPS
     let gps = child_ifd(
         0x8825,
         tiff(
@@ -556,19 +557,15 @@ fn verify_clean_catches_each_kind_of_leftover() {
     );
     assert!(verify_clean(&mut Cursor::new(jpeg(&gps, ""))).is_err());
 
-    // 2. Date/time
     let date_exif = tiff(&[(0x132, 2, 20, b"2025:01:01 00:00:00\0".to_vec())], false);
     assert!(verify_clean(&mut Cursor::new(jpeg(&date_exif, ""))).is_err());
 
-    // 3. Make/Model
     let camera_exif = tiff(&[(0x10f, 2, 6, b"Leica\0".to_vec())], false);
     assert!(verify_clean(&mut Cursor::new(jpeg(&camera_exif, ""))).is_err());
 
-    // 4. Serial/Lens
     let serial_exif = child_ifd(0x8769, tiff(&[(0xa431, 2, 7, b"999999\0".to_vec())], false));
     assert!(verify_clean(&mut Cursor::new(jpeg(&serial_exif, ""))).is_err());
 
-    // 5. IPTC / Photoshop block (both with IPTC and non-IPTC 8BIM resource)
     let iptc_jpeg = [
         vec![0xff, 0xd8],
         segment(0xed, b"Photoshop 3.0\08BIM\x04\x0c\0\0\0\0\0\x02\0\0"),
@@ -577,7 +574,6 @@ fn verify_clean_catches_each_kind_of_leftover() {
     .concat();
     assert!(verify_clean(&mut Cursor::new(&iptc_jpeg)).is_err());
 
-    // 6. Any XMP (standard, hdrgm, or empty)
     let bad_xmp = xmp("<d:description>Leaked</d:description>");
     assert!(verify_clean(&mut Cursor::new(jpeg(&[], &bad_xmp))).is_err());
     let hdrgm_xmp = format!(
@@ -591,7 +587,6 @@ fn verify_clean_catches_each_kind_of_leftover() {
     );
     assert!(verify_clean(&mut Cursor::new(jpeg(&[], &empty_xmp))).is_err());
 
-    // 7. Bytes after EOI (motion video, arbitrary trailer, single byte, appended JPEG)
     let video = [
         box_bytes(*b"ftyp", b"isom\0\0\0\0isom"),
         box_bytes(*b"moov", &[]),
@@ -628,7 +623,6 @@ fn verify_clean_catches_each_kind_of_leftover() {
         .is_err()
     );
 
-    // 8. MPF and ISO 21496-1 APP2 segments
     let mpf_jpeg = [
         vec![0xff, 0xd8],
         build_mpf(100, 92, 10),
@@ -644,19 +638,125 @@ fn verify_clean_catches_each_kind_of_leftover() {
     .concat();
     assert!(verify_clean(&mut Cursor::new(&iso_jpeg)).is_err());
 
-    // 9. Clean JPEG passes
     let clean_jpeg = jpeg(&tiff(&[(0x112, 3, 1, vec![6, 0])], false), "");
     assert!(verify_clean(&mut Cursor::new(&clean_jpeg)).is_ok());
 
-    // 10. Clean JPEG with only Orientation = 1 (no EXIF) passes
     assert!(verify_clean(&mut Cursor::new(&bare_jpeg)).is_ok());
 
-    // 11. Clean tag check verifies Ifd::Image(0) Orientation is the only tag allowed
     let clean_meta = read(&clean_jpeg, Mode::Details);
     assert_eq!(clean_meta.tags.len(), 1);
     assert_eq!(clean_meta.tags[0].ifd, Ifd::Image(0));
     assert_eq!(clean_meta.tags[0].id, 0x112);
 
-    // 12. Limit check: verify_clean uses default limits
-    let _ = Limits::default();
+    let orient_seg = segment(
+        0xe1,
+        &[
+            b"Exif\0\0".as_slice(),
+            &tiff(&[(0x112, 3, 1, vec![6, 0])], false),
+        ]
+        .concat(),
+    );
+    let dup_exif_jpeg = [
+        vec![0xff, 0xd8],
+        orient_seg.clone(),
+        orient_seg,
+        bare_jpeg[2..].to_vec(),
+    ]
+    .concat();
+    assert!(verify_clean(&mut Cursor::new(&dup_exif_jpeg)).is_err());
+
+    let mut padded_exif = [
+        b"Exif\0\0".as_slice(),
+        &tiff(&[(0x112, 3, 1, vec![6, 0])], false),
+    ]
+    .concat();
+    padded_exif.extend_from_slice(b"secret-trailer");
+    let oversized_exif_jpeg = [
+        vec![0xff, 0xd8],
+        segment(0xe1, &padded_exif),
+        bare_jpeg[2..].to_vec(),
+    ]
+    .concat();
+    assert!(verify_clean(&mut Cursor::new(&oversized_exif_jpeg)).is_err());
+}
+
+#[test]
+fn strip_file_removes_metadata_verifies_and_cleans_up_on_error() {
+    let dir = tempdir().unwrap();
+    let input = dir.path().join("in.jpg");
+    let output = dir.path().join("out.jpg");
+    let exif = tiff(&[(0x10f, 2, 6, b"Canon\0".to_vec())], false);
+    fs::write(&input, jpeg(&exif, "")).unwrap();
+
+    let report = strip_file(&input, &output).unwrap();
+    assert!(report.exif_removed);
+    let cleaned = fs::read(&output).unwrap();
+    assert!(!cleaned.windows(5).any(|w| w == b"Canon"));
+    verify_clean(&mut Cursor::new(&cleaned)).unwrap();
+
+    let bad_in = dir.path().join("bad.gif");
+    let bad_out = dir.path().join("bad_out.gif");
+    fs::write(&bad_in, b"GIF89a\x01\0\x01\0\0\0\0;").unwrap();
+    let err = strip_file(&bad_in, &bad_out).unwrap_err();
+    assert!(matches!(err, Error::Unsupported(_)));
+    assert!(!bad_out.exists());
+}
+
+#[test]
+fn strip_file_ultra_hdr_drops_gain_map_and_keeps_orientation_and_icc() {
+    let dir = tempdir().unwrap();
+    let input = dir.path().join("ultrahdr.jpg");
+    let output = dir.path().join("out.jpg");
+    let bare = jpeg(&[], "");
+    let gain_map = jpeg(&[], "");
+    let icc = segment(
+        0xe2,
+        &[b"ICC_PROFILE\0\x01\x01".as_slice(), b"icc"].concat(),
+    );
+    let orient = tiff(&[(0x112, 3, 1, vec![6, 0])], false);
+    let hdr_xmp = xmp(
+        r#"<c:Container xmlns:c="http://ns.google.com/photos/1.0/container/"/><hdrgm:Version xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/">1.0</hdrgm:Version>"#,
+    );
+    let mut bytes = vec![0xff, 0xd8];
+    bytes.extend(segment(0xe1, &[b"Exif\0\0".as_slice(), &orient].concat()));
+    bytes.extend(segment(
+        0xe1,
+        &[
+            b"http://ns.adobe.com/xap/1.0/\0".as_slice(),
+            hdr_xmp.as_bytes(),
+        ]
+        .concat(),
+    ));
+    bytes.extend(icc);
+    bytes.extend(build_mpf(100, 92, gain_map.len() as u32));
+    bytes.extend(segment(0xe2, b"urn:iso:std:iso:ts:21496:-1\0\0\0"));
+    bytes.extend(&bare[2..]);
+    bytes.extend(&gain_map);
+    fs::write(&input, bytes).unwrap();
+
+    let report = strip_file(&input, &output).unwrap();
+    assert_eq!(report.orientation_preserved, Some(6));
+    assert!(report.xmp_removed);
+    let cleaned = fs::read(&output).unwrap();
+    verify_clean(&mut Cursor::new(&cleaned)).unwrap();
+    assert!(cleaned.ends_with(b"\xff\xd9"));
+    assert!(!cleaned.windows(4).any(|w| w == b"MPF\0"));
+    assert!(!cleaned.windows(5).any(|w| w == b"hdrgm"));
+    assert!(!cleaned.windows(10).any(|w| w == b"urn:iso:st"));
+}
+
+#[test]
+fn strip_rejects_unexpected_ff00_and_unparseable_jpeg_exif() {
+    let bare = jpeg(&[], "");
+    let mut ff00 = vec![0xff, 0xd8, 0xff, 0x00];
+    ff00.extend_from_slice(&bare[2..]);
+    assert!(matches!(strip_bytes(&ff00), Err(Error::Malformed(_))));
+
+    let bad_exif = [
+        vec![0xff, 0xd8],
+        segment(0xe1, b"Exif\0\0II\x00\x00bad"),
+        bare[2..].to_vec(),
+    ]
+    .concat();
+    assert!(matches!(strip_bytes(&bad_exif), Err(Error::Malformed(_))));
 }

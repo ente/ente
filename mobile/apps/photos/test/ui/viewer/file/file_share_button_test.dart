@@ -37,14 +37,13 @@ class _LongStringsDelegate extends LocalizationsDelegate<StringsLocalizations> {
 
 Future<void> _pumpShareButton(
   WidgetTester tester, {
-  required VoidCallback onSendFile,
+  required void Function(ShareMode mode) onSendFile,
   required VoidCallback onSendLink,
   VoidCallback? onBackgroundTap,
   bool canSendLink = true,
   bool shareOptionsEnabled = false,
   ShareMode? Function()? getDefaultShareMode,
   Future<void> Function(ShareMode mode)? onSaveDefaultShareMode,
-  void Function(ShareMode mode)? onSendFileWithMode,
   double textScale = 1,
   bool longLabels = false,
   TextDirection direction = TextDirection.ltr,
@@ -79,7 +78,6 @@ Future<void> _pumpShareButton(
                 getDefaultShareMode: getDefaultShareMode,
                 onSaveDefaultShareMode: onSaveDefaultShareMode,
                 onSendFile: onSendFile,
-                onSendFileWithMode: onSendFileWithMode,
                 onSendLink: onSendLink,
               ),
             ),
@@ -108,8 +106,9 @@ void main() {
     var linksSent = 0;
     await _pumpShareButton(
       tester,
-      onSendFile: () {
+      onSendFile: (mode) {
         expect(find.byKey(_sheetKey), findsNothing);
+        expect(mode, ShareMode.original);
         filesSent++;
       },
       onSendLink: () {
@@ -147,7 +146,7 @@ void main() {
     var backgroundTaps = 0;
     await _pumpShareButton(
       tester,
-      onSendFile: () => actions++,
+      onSendFile: (_) => actions++,
       onSendLink: () => actions++,
       onBackgroundTap: () => backgroundTaps++,
     );
@@ -171,7 +170,7 @@ void main() {
     await _pumpShareButton(
       tester,
       canSendLink: false,
-      onSendFile: () => filesSent++,
+      onSendFile: (_) => filesSent++,
       onSendLink: () => linksSent++,
     );
     await tester.tap(find.byType(FileShareButton));
@@ -191,7 +190,7 @@ void main() {
         textScale: 3,
         direction: TextDirection.rtl,
         size: const Size(320, 568),
-        onSendFile: () {},
+        onSendFile: (_) {},
         onSendLink: () => linksSent++,
       );
       await tester.tap(find.byType(FileShareButton));
@@ -223,8 +222,7 @@ void main() {
         canSendLink: true,
         getDefaultShareMode: () => savedDefault,
         onSaveDefaultShareMode: (mode) async => savedDefault = mode,
-        onSendFile: () {},
-        onSendFileWithMode: (mode) {
+        onSendFile: (mode) {
           expect(find.byKey(_optionsSheetKey), findsNothing);
           sentModes.add(mode);
         },
@@ -270,8 +268,7 @@ void main() {
       canSendLink: false,
       getDefaultShareMode: () => savedDefault,
       onSaveDefaultShareMode: (mode) async => savedDefault = mode,
-      onSendFile: () {},
-      onSendFileWithMode: sentModes.add,
+      onSendFile: sentModes.add,
       onSendLink: () {},
     );
 
@@ -297,8 +294,7 @@ void main() {
       canSendLink: false,
       getDefaultShareMode: () => savedDefault,
       onSaveDefaultShareMode: (mode) async => savedDefault = mode,
-      onSendFile: () {},
-      onSendFileWithMode: sentModes.add,
+      onSendFile: sentModes.add,
       onSendLink: () {},
     );
 
@@ -322,8 +318,7 @@ void main() {
         canSendLink: false,
         getDefaultShareMode: () => savedDefault,
         onSaveDefaultShareMode: (mode) async => savedDefault = mode,
-        onSendFile: () {},
-        onSendFileWithMode: sentModes.add,
+        onSendFile: sentModes.add,
         onSendLink: () {},
       );
 
@@ -350,8 +345,7 @@ void main() {
         shareOptionsEnabled: true,
         canSendLink: false,
         getDefaultShareMode: () => ShareMode.original,
-        onSendFile: () {},
-        onSendFileWithMode: (_) {},
+        onSendFile: (_) {},
         onSendLink: () {},
       );
 
@@ -383,8 +377,7 @@ void main() {
       textScale: 3,
       direction: TextDirection.rtl,
       size: const Size(320, 568),
-      onSendFile: () {},
-      onSendFileWithMode: (_) {},
+      onSendFile: (_) {},
       onSendLink: () => linksSent++,
     );
 
@@ -433,8 +426,7 @@ void main() {
       shareOptionsEnabled: true,
       canSendLink: false,
       getDefaultShareMode: () => null,
-      onSendFile: () {},
-      onSendFileWithMode: (_) {},
+      onSendFile: (_) {},
       onSendLink: () {},
     );
 

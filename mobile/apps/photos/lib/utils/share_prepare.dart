@@ -29,7 +29,6 @@ final _logger = Logger("SharePrepare");
 
 const _shareCleanDirName = "share_clean";
 const _shareCleanMaxAge = Duration(hours: 1);
-const _fullSizeJpegMaxLongEdge = 65535;
 const _fullSizeJpegQuality = 92;
 const _smallerPhotoMaxLongEdge = 2048;
 const _smallerPhotoQuality = 85;
@@ -192,10 +191,11 @@ class _SharePrepareSession {
 
   Future<void> _closeProgressDialog() async {
     final route = _progressRoute;
-    if (route != null && route.isActive) {
+    if (route == null) return;
+    if (_navigator.mounted && route.isActive) {
       _navigator.removeRoute(route);
-      await route.completed;
     }
+    await route.completed;
   }
 
   void _cancel() {
@@ -206,7 +206,7 @@ class _SharePrepareSession {
       NativeVideoEditor.cancelProcessing().ignore();
     }
     final route = _progressRoute;
-    if (route != null && route.isActive) {
+    if (_navigator.mounted && route != null && route.isActive) {
       _navigator.removeRoute(route);
     }
   }
@@ -286,9 +286,7 @@ class _SharePrepareSession {
     await share_api.convertToJpeg(
       inputPath: inputPath,
       outputPath: outputPath,
-      maxLongEdge: isSmaller
-          ? _smallerPhotoMaxLongEdge
-          : _fullSizeJpegMaxLongEdge,
+      maxLongEdge: isSmaller ? _smallerPhotoMaxLongEdge : null,
       quality: isSmaller ? _smallerPhotoQuality : _fullSizeJpegQuality,
     );
     return outputPath;
@@ -324,28 +322,39 @@ class _SharePrepareSession {
     required String inputPath,
     required String outputPath,
   }) async {
-    final encodedPath = join(_batchDir.path, "_encoded_$_videoIndex.mp4");
-    try {
-      var encoded = await _encodeSmallerVideoNative(
-        inputPath: inputPath,
-        outputPath: encodedPath,
-      );
-      if (_cancelled) return null;
-
-      if (!encoded) {
-        encoded = await _encodeSmallerVideoWithFfmpeg(
+    if (Platform.isAndroid) {
+      final encodedPath = join(_batchDir.path, "_encoded_$_videoIndex.mp4");
+      try {
+        final encoded = await _encodeSmallerVideoNative(
           inputPath: inputPath,
           outputPath: encodedPath,
         );
-        if (_cancelled || !encoded) return null;
+        if (_cancelled) return null;
+        if (encoded) {
+          return await _remuxAndVerifyVideo(
+            inputPath: encodedPath,
+            outputPath: outputPath,
+          );
+        }
+      } finally {
+        await _deleteFileQuietly(encodedPath);
       }
+    }
 
-      return await _remuxAndVerifyVideo(
-        inputPath: encodedPath,
+    var verified = false;
+    try {
+      final encoded = await _encodeSmallerVideoWithFfmpeg(
+        inputPath: inputPath,
         outputPath: outputPath,
       );
+      if (_cancelled || !encoded) return null;
+      if (!await _verifyVideoMetadata(outputPath)) return null;
+      verified = true;
+      return outputPath;
     } finally {
-      await _deleteFileQuietly(encodedPath);
+      if (!verified) {
+        await _deleteFileQuietly(outputPath);
+      }
     }
   }
 
@@ -416,7 +425,7 @@ class _SharePrepareSession {
       "-i",
       inputPath,
       "-map",
-      "0:v:0",
+      "0:V:0",
       "-map",
       "0:a?",
       "-vf",
@@ -453,7 +462,7 @@ class _SharePrepareSession {
       "-i",
       inputPath,
       "-map",
-      "0:v",
+      "0:V:0",
       "-map",
       "0:a?",
       "-c",
@@ -471,16 +480,7 @@ class _SharePrepareSession {
     try {
       if (!await _runFfmpeg(command)) return null;
       if (!await _isNonEmptyFile(outputPath)) return null;
-
-      final probed = await FfmpegService.instance.getVideoInfo(outputPath);
-      if (_cancelled) return null;
-      final violations = FFProbeUtil.metadataViolations(probed);
-      if (violations.isNotEmpty) {
-        _logger.warning(
-          "Stripped video failed ffprobe metadata check: ${violations.join(', ')}",
-        );
-        return null;
-      }
+      if (!await _verifyVideoMetadata(outputPath)) return null;
       verified = true;
       return outputPath;
     } finally {
@@ -488,6 +488,19 @@ class _SharePrepareSession {
         await _deleteFileQuietly(outputPath);
       }
     }
+  }
+
+  Future<bool> _verifyVideoMetadata(String path) async {
+    final probed = await FfmpegService.instance.getVideoInfo(path);
+    if (_cancelled) return false;
+    final violations = FFProbeUtil.metadataViolations(probed);
+    if (violations.isNotEmpty) {
+      _logger.warning(
+        "Stripped video failed ffprobe metadata check: ${violations.join(', ')}",
+      );
+      return false;
+    }
+    return true;
   }
 
   Future<bool> _runFfmpeg(List<String> command) async {
@@ -546,6 +559,7 @@ Future<void> _finishPreparedShare(
     );
   } catch (e, s) {
     _logger.severe("failed to complete prepared share ($mode)", e, s);
+    await _deleteDirQuietly(batchDir);
     if (!context.mounted) return;
     await showGenericErrorDialog(context: context, error: e);
   }
@@ -635,30 +649,32 @@ Future<String?> _detectSupportedVideoExtension(
   String path,
   String? title,
 ) async {
-  for (final candidate in [extension(path), extension(title ?? "")]) {
-    final lower = candidate.toLowerCase();
-    if (lower == ".mov") return ".mov";
-    if (lower == ".mp4") return ".mp4";
-  }
   final header = await _readFileHeader(path, 12);
-  if (header.length >= 12 &&
-      header[4] == 0x66 &&
-      header[5] == 0x74 &&
-      header[6] == 0x79 &&
-      header[7] == 0x70) {
-    final brand = String.fromCharCodes(header.sublist(8, 12));
-    if (brand == "qt  ") return ".mov";
-    const mp4Brands = {
-      "mp41",
-      "mp42",
-      "isom",
-      "iso2",
-      "iso5",
-      "iso6",
-      "avc1",
-      "M4V ",
-    };
-    if (mp4Brands.contains(brand)) return ".mp4";
+  if (header.length >= 8) {
+    final atom = String.fromCharCodes(header.sublist(4, 8));
+    if (atom == "ftyp" && header.length >= 12) {
+      final brand = String.fromCharCodes(header.sublist(8, 12));
+      if (brand == "qt  ") return ".mov";
+      const mp4Brands = {
+        "mp41",
+        "mp42",
+        "isom",
+        "iso2",
+        "iso5",
+        "iso6",
+        "avc1",
+        "M4V ",
+      };
+      return mp4Brands.contains(brand) ? ".mp4" : null;
+    }
+    const legacyMovAtoms = {"moov", "mdat", "free", "wide", "skip", "pnot"};
+    if (legacyMovAtoms.contains(atom)) {
+      for (final candidate in [extension(path), extension(title ?? "")]) {
+        final lower = candidate.toLowerCase();
+        if (lower == ".mov") return ".mov";
+        if (lower == ".mp4") return ".mp4";
+      }
+    }
   }
   return null;
 }

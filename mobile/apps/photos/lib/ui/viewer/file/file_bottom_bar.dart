@@ -161,9 +161,7 @@ class FileBottomBarState extends State<FileBottomBar> {
             shareOptionsEnabled: flagService.shareOptions,
             getDefaultShareMode: localSettings.getShareModeDefault,
             onSaveDefaultShareMode: localSettings.setShareModeDefault,
-            onSendFile: () =>
-                share(context, [file], shareButtonKey: shareButtonKey),
-            onSendFileWithMode: (mode) => share(
+            onSendFile: (mode) => share(
               context,
               [file],
               shareButtonKey: shareButtonKey,

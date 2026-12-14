@@ -647,13 +647,12 @@ class _FileSelectionActionsWidgetState
       final choice = await showShareOptionsSheet(
         context,
         currentDefault: localSettings.getShareModeDefault(),
+        onSaveDefault: localSettings.setShareModeDefault,
         itemCount: widget.selectedFiles.files.length,
       );
-      if (!mounted || choice is! ShareFileChoice) return;
-      if (choice.saveAsDefault) {
-        await localSettings.setShareModeDefault(choice.mode);
+      if (!mounted || choice is! ShareFileChoice || !shareContext.mounted) {
+        return;
       }
-      if (!mounted || !shareContext.mounted) return;
       _dispatchSelectedFilesShare(
         choice.mode,
         shareContext: shareContext,

@@ -103,6 +103,14 @@ class VideoExportEngine(
             val composition = compositionBuilder.build()
 
             val transcodeVideo = effects.isNotEmpty() || request.speed != 1f || hasCompressionTarget
+            val effectiveVideoBitrate = request.videoBitrate?.let { requestedBitrate ->
+                val sourceBitrate = videoInfo?.bitrate
+                if (sourceBitrate != null && sourceBitrate > 0 && sourceBitrate < requestedBitrate.toLong()) {
+                    sourceBitrate.toInt()
+                } else {
+                    requestedBitrate
+                }
+            }
             val exportResult = withContext(Dispatchers.Main) {
                 export(
                     composition = composition,
@@ -114,7 +122,7 @@ class VideoExportEngine(
                     } else {
                         null
                     },
-                    videoBitrate = request.videoBitrate,
+                    videoBitrate = effectiveVideoBitrate,
                     onProgress = onProgress
                 )
             }

@@ -28,7 +28,6 @@ ente-ml = { workspace = true, features = ["apple-decoder"] }
 workspace = true
 
 [dev-dependencies]
-image.workspace = true
 tempfile.workspace = true
 zip.workspace = true
 

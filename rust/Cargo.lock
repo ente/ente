@@ -2694,6 +2694,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "quick-xml 0.42.0",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2727,6 +2728,7 @@ dependencies = [
 name = "ente-image"
 version = "0.0.0"
 dependencies = [
+ "ente-exif",
  "fast_image_resize",
  "heic_decoder",
  "image",
@@ -3006,7 +3008,6 @@ dependencies = [
  "ente-photos",
  "ente-vecdb",
  "flutter_rust_bridge",
- "image",
  "log",
  "tempfile",
  "zip",
