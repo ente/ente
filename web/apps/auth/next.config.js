@@ -2,7 +2,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const simpleIcons = require("simple-icons");
 
-// Ship one catalog so asset requests never disclose individual issuers.
 const customDir = path.resolve(
     __dirname,
     "../../../mobile/apps/auth/assets/custom-icons",

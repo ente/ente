@@ -31,11 +31,11 @@ export const issuerIcon = (icons: Map<string, IssuerIcon>, code: Code) => {
         display?.iconID && display.iconSrc !== ""
             ? display.iconID
             : code.issuer;
-    let name = provider;
+    let name: string;
     try {
         name = decodeURIComponent(provider);
     } catch {
-        // Issuer names can contain a literal percent sign.
+        name = provider;
     }
     const key = normalize(name.trim());
     return (
