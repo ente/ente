@@ -364,31 +364,61 @@ impl MlDb {
 
     pub fn get_faces_for_clustering(&self) -> Result<Vec<FaceForClustering>> {
         self.read_all(
+            &format!("{FACES_FOR_CLUSTERING} ORDER BY faces.face_id DESC"),
+            (MINIMUM_QUALITY_FACE_SCORE, LAPLACIAN_HARD_THRESHOLD),
+            read_face_for_clustering,
+        )
+    }
+
+    pub(crate) fn get_unclustered_faces_for_clustering(&self) -> Result<Vec<FaceForClustering>> {
+        self.read_all(
+            &format!("{FACES_FOR_CLUSTERING} AND face_clusters.face_id IS NULL"),
+            (MINIMUM_QUALITY_FACE_SCORE, LAPLACIAN_HARD_THRESHOLD),
+            read_face_for_clustering,
+        )
+    }
+
+    pub(crate) fn get_faces_for_clustering_by_ids(
+        &self,
+        face_ids: &[String],
+    ) -> Result<Vec<FaceForClustering>> {
+        let mut faces = Vec::with_capacity(face_ids.len());
+        for chunk in face_ids.chunks(MAX_SQL_BIND_PARAMS_PER_QUERY - 2) {
+            let sql = format!(
+                "{FACES_FOR_CLUSTERING} AND faces.face_id IN ({})",
+                bind_placeholders(chunk.len())
+            );
+            let mut parameters: Vec<&dyn ToSql> =
+                vec![&MINIMUM_QUALITY_FACE_SCORE, &LAPLACIAN_HARD_THRESHOLD];
+            parameters.extend(chunk.iter().map(|face_id| face_id as &dyn ToSql));
+            let rows: Vec<FaceForClustering> =
+                self.read_all(&sql, parameters.as_slice(), read_face_for_clustering)?;
+            faces.extend(rows);
+        }
+        Ok(faces)
+    }
+
+    pub(crate) fn for_each_unnamed_clusterable_face(
+        &self,
+        mut visit: impl FnMut(String, Option<String>),
+    ) -> Result<()> {
+        self.read_each(
             r#"
-            SELECT faces.face_id, faces.file_id, face_clusters.cluster_id, faces.embedding,
-                faces.score, faces.blur, faces.is_sideways, faces.ml_version
+            SELECT faces.face_id, face_clusters.cluster_id
             FROM faces
             LEFT JOIN face_clusters
                 ON face_clusters.face_id = faces.face_id
             WHERE faces.score > ?
                 AND faces.blur > ?
-            ORDER BY faces.face_id DESC
+                AND (
+                    face_clusters.cluster_id IS NULL
+                    OR face_clusters.cluster_id NOT IN (SELECT cluster_id FROM cluster_person)
+                )
             "#,
             (MINIMUM_QUALITY_FACE_SCORE, LAPLACIAN_HARD_THRESHOLD),
             |row| {
-                let embedding: Vec<u8> = row.get(3)?;
-                Ok(FaceForClustering {
-                    face_id: row.get(0)?,
-                    file_id: row.get(1)?,
-                    cluster_id: row.get(2)?,
-                    embedding: decode_vector(&embedding).ok(),
-                    bad: is_bad_face_for_clustering(
-                        row.get(4)?,
-                        row.get(5)?,
-                        row.get::<_, i64>(6)? == 1,
-                    ),
-                    ml_version: row.get(7)?,
-                })
+                visit(row.get(0)?, row.get(1)?);
+                Ok(())
             },
         )
     }
@@ -661,6 +691,28 @@ impl MlDb {
             (file_ids, FACE_ML_VERSION, CLIP_ML_VERSION),
         )
     }
+}
+
+const FACES_FOR_CLUSTERING: &str = r#"
+    SELECT faces.face_id, faces.file_id, face_clusters.cluster_id, faces.embedding,
+        faces.score, faces.blur, faces.is_sideways, faces.ml_version
+    FROM faces
+    LEFT JOIN face_clusters
+        ON face_clusters.face_id = faces.face_id
+    WHERE faces.score > ?
+        AND faces.blur > ?
+"#;
+
+fn read_face_for_clustering(row: &Row<'_>) -> db::Result<FaceForClustering> {
+    let embedding: Vec<u8> = row.get(3)?;
+    Ok(FaceForClustering {
+        face_id: row.get(0)?,
+        file_id: row.get(1)?,
+        cluster_id: row.get(2)?,
+        embedding: decode_vector(&embedding).ok(),
+        bad: is_bad_face_for_clustering(row.get(4)?, row.get(5)?, row.get::<_, i64>(6)? == 1),
+        ml_version: row.get(7)?,
+    })
 }
 
 pub(super) fn is_bad_face_for_clustering(

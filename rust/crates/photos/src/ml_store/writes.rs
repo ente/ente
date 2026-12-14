@@ -7,7 +7,8 @@ use super::index::FACE_INDEX_MINIMUM_SCORE;
 use super::{Error, FillState, Index, IndexResult, MlStore, Result, state};
 use crate::ml_data::MlData;
 use crate::ml_db::{
-    self, ClipEmbedding, ClusterSummary, FaceRow, FdStatus, try_file_id_from_face_id,
+    self, ClipEmbedding, ClusterSummary, ClusteringWrite, FaceRow, FdStatus,
+    try_file_id_from_face_id,
 };
 use crate::people::PersonLinks;
 
@@ -237,6 +238,41 @@ impl MlStore {
             *run_epoch = next_epoch;
         }
         result
+    }
+
+    pub(super) fn write_clustering_if_epoch_matches(
+        &self,
+        expected_epoch: u64,
+        write: &ClusteringWrite,
+    ) -> Result<()> {
+        let _mutations = self.lock_mutations();
+        if self.cluster_mutation_epoch() != expected_epoch {
+            return Err(Error::StaleClusteringRun);
+        }
+        let result = self
+            .upsert(
+                Index::ClusterCentroid,
+                &centroid_batch(&write.summaries),
+                || self.db.write_clustering(write),
+            )
+            .and_then(|()| self.remove_centroids(&write.removed_summaries));
+        self.bump_cluster_mutation_epoch();
+        match result {
+            Err(Error::Index(error)) => {
+                log::warn!("cluster centroid index write failed while clustering faces: {error}");
+                Ok(())
+            }
+            result => result,
+        }
+    }
+
+    fn remove_centroids(&self, cluster_ids: &[String]) -> Result<()> {
+        if cluster_ids.is_empty() || self.index_is_stale(Index::ClusterCentroid)? {
+            return Ok(());
+        }
+        self.index_write(Index::ClusterCentroid, |vecdb| {
+            vecdb.bulk_remove(cluster_ids)
+        })
     }
 
     pub fn bulk_insert_faces(&self, faces: &[FaceRow]) -> Result<()> {

@@ -5,6 +5,7 @@ mod clustering_preview;
 mod face_distances;
 mod face_graph;
 mod fill;
+mod graph_clustering;
 mod index;
 mod lock;
 mod state;
@@ -31,6 +32,10 @@ pub use ente_vecdb::{KeyMatches, Match, SearchParams, Stats, VecDbError, quantiz
 pub use face_distances::{FaceDistance, MedianQuery, MedianSuggestion, PersonFaces};
 pub use face_graph::{FaceGraph, NO_NEIGHBOUR};
 pub use fill::{FillOutcome, FillReport};
+pub use graph_clustering::{
+    GraphClustering, GraphClusteringRequest, GraphRegroup, GraphUpdate, RegroupPolicy,
+    RegroupReason,
+};
 pub use index::{CLUSTER_CENTROID_DIMENSIONS, Index};
 pub use state::FillState;
 pub use vector_rewrite::{VectorRewrite, VectorStorage};

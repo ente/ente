@@ -121,6 +121,10 @@ Future<void> _putCachedCropForFaceID(
   }
 }
 
+void clearCachedFaceIDsForPersonsAndClusters() {
+  _personOrClusterIdToCachedFaceID.clear();
+}
+
 Future<void> checkRemoveCachedFaceIDForPersonOrClusterId(
   String personOrClusterID,
 ) async {

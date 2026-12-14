@@ -203,6 +203,17 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
             onChanged: _onPetRecognitionChanged,
           ),
         ),
+        MenuItemWidgetNew(
+          title: "Graph face clustering",
+          leadingIconWidget: _buildIconWidget(
+            context,
+            HugeIcons.strokeRoundedUserGroup,
+          ),
+          trailingWidget: ToggleSwitchWidget(
+            value: () => flagService.clusteringV2,
+            onChanged: _onGraphClusteringChanged,
+          ),
+        ),
       ],
     );
   }
@@ -240,6 +251,17 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
           trailingIconIsMuted: true,
           onTap: () async => _onTriggerClustering(context),
         ),
+        if (flagService.clusteringV2)
+          MenuItemWidgetNew(
+            title: "Regroup faces now",
+            leadingIconWidget: _buildIconWidget(
+              context,
+              HugeIcons.strokeRoundedUserMultiple,
+            ),
+            trailingIcon: Icons.chevron_right_outlined,
+            trailingIconIsMuted: true,
+            onTap: () async => _onRegroupFaces(context),
+          ),
         MenuItemWidgetNew(
           title: "Compare clustering",
           leadingIconWidget: _buildIconWidget(
@@ -911,6 +933,28 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       showShortToast(context, "Done");
     } catch (e, s) {
       logger.warning('clustering failed ', e, s);
+      if (!context.mounted) return;
+      await showGenericErrorDialog(context: context, error: e);
+    }
+  }
+
+  Future<void> _onGraphClusteringChanged() async {
+    await flagService.setClusteringV2(!flagService.clusteringV2);
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _onRegroupFaces(BuildContext context) async {
+    try {
+      final attempt = await MLService.instance.regroupFacesNow();
+      if (!context.mounted) return;
+      showShortToast(
+        context,
+        attempt == MlLockAttempt.ran ? "Done" : "Denied (${attempt.name})",
+      );
+    } catch (e, s) {
+      logger.warning('regrouping faces failed ', e, s);
       if (!context.mounted) return;
       await showGenericErrorDialog(context: context, error: e);
     }

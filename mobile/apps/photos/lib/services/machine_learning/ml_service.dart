@@ -25,6 +25,7 @@ import "package:photos/module/download/file.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering_service.dart";
+import "package:photos/services/machine_learning/face_ml/face_clustering/graph_face_clustering.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import "package:photos/services/machine_learning/ml_exceptions.dart";
 import "package:photos/services/machine_learning/ml_indexing_runtime.dart";
@@ -34,6 +35,7 @@ import "package:photos/services/machine_learning/ml_result.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/services/video_preview_service.dart";
+import "package:photos/src/rust/api/ml_db_api.dart" show RegroupPolicy;
 import "package:photos/utils/file_key.dart";
 import "package:photos/utils/ml_util.dart";
 import "package:photos/utils/network_util.dart";
@@ -60,6 +62,7 @@ class MLService {
   bool debugIndexingDisabled = false;
   bool _clusteringIsHappening = false;
   bool _facesClusteredByLastRun = false;
+  bool _faceRegroupAllowedInBackground = false;
   bool _mlControllerStatus = false;
   bool _rerunRequested = false;
   bool _pendingForcedRun = false;
@@ -421,6 +424,7 @@ class MLService {
     MlRunControl? control,
     Duration? lockWait,
     bool compactVectors = false,
+    bool allowFaceRegroup = false,
   }) async {
     final runControl = control ?? MlRunControl();
     final forced = force || _pendingForcedRun;
@@ -484,6 +488,7 @@ class MLService {
             maxFilesToIndex: maxFilesToIndex,
             control: runControl,
             compactVectors: compactVectors,
+            allowFaceRegroup: allowFaceRegroup,
           );
         },
         lockWait: lockWait,
@@ -553,9 +558,11 @@ class MLService {
     required int? maxFilesToIndex,
     required MlRunControl control,
     required bool compactVectors,
+    required bool allowFaceRegroup,
   }) async {
     assert(MlProcessLock.instance.isBusy, "ml funnel must be held");
     _facesClusteredByLastRun = false;
+    _faceRegroupAllowedInBackground = allowFaceRegroup;
     if (control.stopRequested) {
       _logRunStopped(control, "before sync");
       return MlRunDisposition.stopped;
@@ -600,8 +607,9 @@ class MLService {
         _logRunStopped(control, "after initial clustering");
         return MlRunDisposition.stopped;
       }
+      var caughtUp = false;
       if (canFetch()) {
-        await _fetchAndIndexAllImages(
+        caughtUp = await _fetchAndIndexAllImages(
           mode: mode,
           control: control,
           allowImageIndexing: allowImageIndexing,
@@ -612,9 +620,10 @@ class MLService {
         _logRunStopped(control, "before final clustering");
         return MlRunDisposition.stopped;
       }
-      _facesClusteredByLastRun =
-          (await mlDataDB.getUnclusteredFaceCount()) == 0 ||
-          await _clusterAllImages(control: control);
+      _facesClusteredByLastRun = flagService.clusteringV2
+          ? await _clusterAllImages(control: control, caughtUp: caughtUp)
+          : (await mlDataDB.getUnclusteredFaceCount()) == 0 ||
+                await _clusterAllImages(control: control);
       if (control.stopRequested) {
         _logRunStopped(control, "before post-run cache scheduling");
         return MlRunDisposition.stopped;
@@ -781,7 +790,7 @@ class MLService {
     return attempt;
   }
 
-  Future<void> _fetchAndIndexAllImages({
+  Future<bool> _fetchAndIndexAllImages({
     required MLMode mode,
     required MlRunControl control,
     bool allowImageIndexing = true,
@@ -790,9 +799,9 @@ class MLService {
     assert(MlProcessLock.instance.isBusy, "ml funnel must be held");
     if (control.stopRequested) {
       _logRunStopped(control, "before indexing started");
-      return;
+      return false;
     }
-    if (!_canRunMLFunction(function: "Indexing")) return;
+    if (!_canRunMLFunction(function: "Indexing")) return false;
 
     bool rustRuntimePrepared = false;
     try {
@@ -832,12 +841,14 @@ class MLService {
       final Stopwatch stopwatch = Stopwatch()..start();
 
       bool stopRun = false;
+      bool caughtUp = true;
       await for (final chunk in instructionStream) {
         if (control.stopRequested) {
           _logRunStopped(control, "between indexing chunks");
           break;
         }
         if (!allowImageIndexing || !localSettings.isMLLocalIndexingEnabled) {
+          if (localSettings.isMLLocalIndexingEnabled) caughtUp = false;
           await MLIndexingRuntime.instance.releaseRustRuntime();
           rustRuntimePrepared = false;
           continue;
@@ -845,6 +856,7 @@ class MLService {
           _logger.info(
             'stopping indexing because user is not connected to wifi and in online mode',
           );
+          caughtUp = false;
           if (!control.stopRequested) _indexingWaitingForWifi = true;
           if (maxFilesToIndex != null) {
             allowImageIndexing = false;
@@ -904,12 +916,15 @@ class MLService {
         "`indexAllImages()` finished. Analyzed $fileAnalyzedCount images, in $elapsedSeconds seconds$average",
       );
       _logStatus();
+      return caughtUp && !control.stopRequested;
     } on RustCorruptModelException catch (e) {
       _logger.severe(
         "Stopping image indexing because Rust ML reported a corrupt model at ${e.modelPath}",
       );
+      return false;
     } catch (e, s) {
       _logger.severe("indexAllImages failed", e, s);
+      return false;
     } finally {
       await MLIndexingRuntime.instance.releaseRustRuntime();
     }
@@ -956,9 +971,26 @@ class MLService {
     return attempt;
   }
 
+  Future<MlLockAttempt> regroupFacesNow() async {
+    final control = MlRunControl();
+    final attempt = await _runExclusiveWithControl(
+      MlOperation.clustering,
+      control,
+      () => _clusterAllImages(force: true, control: control, regroupNow: true),
+    );
+    if (attempt != MlLockAttempt.ran) {
+      _logger.info(
+        "regroupFacesNow denied the ml process lock (${attempt.name})",
+      );
+    }
+    return attempt;
+  }
+
   Future<bool> _clusterAllImages({
     required MlRunControl control,
     bool force = false,
+    bool caughtUp = false,
+    bool regroupNow = false,
   }) async {
     assert(MlProcessLock.instance.isBusy, "ml funnel must be held");
     if (control.stopRequested) {
@@ -972,16 +1004,17 @@ class MLService {
     final clusterAllImagesTime = DateTime.now();
 
     try {
+      if (flagService.clusteringV2) {
+        return await _clusterFacesByGraph(
+              control: control,
+              caughtUp: caughtUp,
+              regroupNow: regroupNow,
+            ) &&
+            !control.stopRequested;
+      }
       final completed = await runFaceClusteringWithStaleRetry(
         control: control,
-        syncFeedback: () async {
-          if (!isLocalGalleryMode) {
-            _logger.info('Pulling remote feedback before actually clustering');
-            await PersonService.instance.sync();
-          } else {
-            _logger.info("Skipping person metadata in local gallery mode");
-          }
-        },
+        syncFeedback: _syncFeedbackBeforeClustering,
         getClusterMutationEpoch: faceClustering.getClusterMutationEpoch,
         loadRejectedClusters: () async {
           final faceIdNotToCluster = <String, List<String>>{};
@@ -1000,9 +1033,7 @@ class MLService {
           }
           return faceIdNotToCluster;
         },
-        loadFileCreationTimes: () => isLocalGalleryMode
-            ? _getLocalGalleryFileIdToCreationTime()
-            : FilesDB.instance.getFileIDToCreationTime(),
+        loadFileCreationTimes: _loadFileCreationTimes,
         clusterAllFaces: faceClustering.clusterAllFaces,
         logger: _logger,
       );
@@ -1026,6 +1057,43 @@ class MLService {
       _clusteringIsHappening = false;
     }
   }
+
+  Future<bool> _clusterFacesByGraph({
+    required MlRunControl control,
+    required bool caughtUp,
+    required bool regroupNow,
+  }) async {
+    final regroup = regroupNow
+        ? RegroupPolicy.now
+        : !isProcessBg || _faceRegroupAllowedInBackground
+        ? RegroupPolicy.whenDue
+        : RegroupPolicy.never;
+    final mode = isLocalGalleryMode ? MLMode.localGallery : MLMode.enteGallery;
+    try {
+      return await GraphFaceClustering(_dbForMode(mode)).cluster(
+        regroup: regroup,
+        caughtUp: caughtUp,
+        control: control,
+        syncFeedback: _syncFeedbackBeforeClustering,
+        loadFileIDs: () async => (await _loadFileCreationTimes()).keys,
+      );
+    } finally {
+      if (isProcessBg) await MLDataDB.releaseVectorIndexes();
+    }
+  }
+
+  Future<void> _syncFeedbackBeforeClustering() async {
+    if (!isLocalGalleryMode) {
+      _logger.info('Pulling remote feedback before actually clustering');
+      await PersonService.instance.sync();
+    } else {
+      _logger.info("Skipping person metadata in local gallery mode");
+    }
+  }
+
+  Future<Map<int, int>> _loadFileCreationTimes() => isLocalGalleryMode
+      ? _getLocalGalleryFileIdToCreationTime()
+      : FilesDB.instance.getFileIDToCreationTime();
 
   Future<bool> _processImage(FileMLInstruction instruction) async {
     bool actuallyRanML = false;

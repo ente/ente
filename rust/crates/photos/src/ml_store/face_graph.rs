@@ -5,6 +5,7 @@ use super::{Error, FillState, Index, MlStore, Result};
 use crate::face_clustering::graph::Neighbours;
 
 pub const NO_NEIGHBOUR: i32 = -1;
+pub(super) const FACE_GRAPH_WIDTH: usize = 30;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FaceGraph {
@@ -66,6 +67,36 @@ impl MlStore {
             neighbours,
             distances,
         })
+    }
+}
+
+impl MlStore {
+    pub(super) fn face_neighbours_among(
+        &self,
+        face_ids: &[String],
+        candidates: &[String],
+        width: usize,
+    ) -> Result<HashMap<String, Vec<(String, f32)>>> {
+        if self.fill_state(Index::Face)? != FillState::Filled {
+            return Err(Error::NotFilled(Index::Face));
+        }
+        let found = RefCell::new(HashMap::with_capacity(face_ids.len()));
+        self.read_index(Index::Face, |vecdb| {
+            vecdb.for_each_stored_search_among(
+                face_ids,
+                candidates,
+                width,
+                false,
+                |key, matches| {
+                    let similar = matches
+                        .into_iter()
+                        .map(|matched| (matched.key, 1.0 - matched.distance))
+                        .collect();
+                    found.borrow_mut().insert(key.to_owned(), similar);
+                },
+            )
+        })?;
+        Ok(found.into_inner())
     }
 }
 
