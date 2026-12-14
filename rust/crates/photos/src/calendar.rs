@@ -125,4 +125,31 @@ mod tests {
             assert!(!date.matches(start + DAY_MICROS));
         }
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn file_matches_agree_with_calendar_ranges() {
+        let first = super::midnight(1968, 1, 1).unwrap() / DAY_MICROS;
+        let last = super::midnight(1972, 12, 31).unwrap() / DAY_MICROS;
+        for (year, month, day) in [
+            (Some(1969), None, None),
+            (None, Some(12), None),
+            (Some(1969), Some(12), None),
+            (None, Some(2), Some(29)),
+            (Some(1969), Some(12), Some(31)),
+        ] {
+            let date = CalendarDate { year, month, day };
+            let ranges = date.ranges(1968..=1972);
+            for day in first..=last {
+                let start = day * DAY_MICROS;
+                for time in [start, start + DAY_MICROS - 1] {
+                    assert_eq!(
+                        date.matches(time),
+                        ranges.iter().any(|range| range.contains(&time)),
+                        "{date:?} at {time}"
+                    );
+                }
+            }
+        }
+    }
 }
