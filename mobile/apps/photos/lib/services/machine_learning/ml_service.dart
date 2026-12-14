@@ -991,19 +991,24 @@ class MLService {
     return attempt;
   }
 
-  Future<MlLockAttempt> regroupFacesNow() async {
+  Future<bool> regroupFacesNow() async {
     final control = MlRunControl();
+    var regrouped = false;
     final attempt = await _runExclusiveWithControl(
       MlOperation.clustering,
       control,
-      () => _clusterAllImages(force: true, control: control, regroupNow: true),
+      () async => regrouped = await _clusterAllImages(
+        force: true,
+        control: control,
+        regroupNow: true,
+      ),
     );
     if (attempt != MlLockAttempt.ran) {
       _logger.info(
         "regroupFacesNow denied the ml process lock (${attempt.name})",
       );
     }
-    return attempt;
+    return regrouped;
   }
 
   Future<bool> _clusterAllImages({
@@ -1034,7 +1039,14 @@ class MLService {
       }
       final completed = await runFaceClusteringWithStaleRetry(
         control: control,
-        syncFeedback: _syncFeedbackBeforeClustering,
+        syncFeedback: () async {
+          if (!isLocalGalleryMode) {
+            _logger.info('Pulling remote feedback before actually clustering');
+            await PersonService.instance.sync();
+          } else {
+            _logger.info("Skipping person metadata in local gallery mode");
+          }
+        },
         getClusterMutationEpoch: faceClustering.getClusterMutationEpoch,
         loadRejectedClusters: () async {
           final faceIdNotToCluster = <String, List<String>>{};
@@ -1088,26 +1100,22 @@ class MLService {
         : !isProcessBg || _faceRegroupAllowedInBackground
         ? RegroupPolicy.whenDue
         : RegroupPolicy.never;
-    final mode = isLocalGalleryMode ? MLMode.localGallery : MLMode.enteGallery;
+    final mlDataDB = _dbForMode(
+      isLocalGalleryMode ? MLMode.localGallery : MLMode.enteGallery,
+    );
     try {
-      return await GraphFaceClustering(_dbForMode(mode)).cluster(
+      if (regroup == RegroupPolicy.never &&
+          await mlDataDB.getUnclusteredFaceCount() == 0) {
+        return true;
+      }
+      return await GraphFaceClustering(mlDataDB).cluster(
         regroup: regroup,
         caughtUp: caughtUp,
         control: control,
-        syncFeedback: _syncFeedbackBeforeClustering,
         loadFileIDs: () async => (await _loadFileCreationTimes()).keys,
       );
     } finally {
       if (isProcessBg) await MLDataDB.releaseVectorIndexes();
-    }
-  }
-
-  Future<void> _syncFeedbackBeforeClustering() async {
-    if (!isLocalGalleryMode) {
-      _logger.info('Pulling remote feedback before actually clustering');
-      await PersonService.instance.sync();
-    } else {
-      _logger.info("Skipping person metadata in local gallery mode");
     }
   }
 

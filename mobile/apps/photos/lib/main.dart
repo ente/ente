@@ -425,7 +425,8 @@ Future<void> _runMinimally(
             control: mlRunControl,
             lockWait: mlLockWait,
             compactVectors: BgTaskUtils.isProcessingTask(taskId),
-            allowFaceRegroup: BgTaskUtils.isProcessingTask(taskId),
+            allowFaceRegroup:
+                Platform.isAndroid && BgTaskUtils.isProcessingTask(taskId),
           );
           _logger.info("[BG TASK] ML run disposition: ${disposition.name}");
         } finally {

@@ -243,19 +243,27 @@ impl MlStore {
     pub(super) fn write_clustering_if_epoch_matches(
         &self,
         expected_epoch: u64,
-        write: &ClusteringWrite,
+        mut write: ClusteringWrite,
     ) -> Result<()> {
         let _mutations = self.lock_mutations();
         if self.cluster_mutation_epoch() != expected_epoch {
             return Err(Error::StaleClusteringRun);
         }
+        let centroids = state::read(&self.db, Index::ClusterCentroid)?;
+        if centroids == FillState::Filled {
+            write.meta.push(state::stale_entry(Index::ClusterCentroid));
+        }
         let result = self
-            .upsert(
-                Index::ClusterCentroid,
-                &centroid_batch(&write.summaries),
-                || self.db.write_clustering(write),
-            )
-            .and_then(|()| self.remove_centroids(&write.removed_summaries));
+            .db
+            .write_clustering(&write)
+            .map_err(Error::from)
+            .and_then(|()| match centroids {
+                FillState::Stale => Ok(()),
+                FillState::Filling => self.rewrite_centroids(&write),
+                FillState::Filled => self
+                    .rewrite_centroids(&write)
+                    .and_then(|()| state::clear_stale_entry(&self.db, Index::ClusterCentroid)),
+            });
         self.bump_cluster_mutation_epoch();
         match result {
             Err(Error::Index(error)) => {
@@ -266,13 +274,18 @@ impl MlStore {
         }
     }
 
-    fn remove_centroids(&self, cluster_ids: &[String]) -> Result<()> {
-        if cluster_ids.is_empty() || self.index_is_stale(Index::ClusterCentroid)? {
-            return Ok(());
-        }
+    fn rewrite_centroids(&self, write: &ClusteringWrite) -> Result<()> {
+        let batch = centroid_batch(&write.summaries);
         self.index_write(Index::ClusterCentroid, |vecdb| {
-            vecdb.bulk_remove(cluster_ids)
-        })
+            vecdb.bulk_add(&batch.keys, &batch.vectors)
+        })?;
+        let removed: Vec<String> = batch
+            .rejected_keys
+            .iter()
+            .chain(&write.removed_summaries)
+            .cloned()
+            .collect();
+        self.index_write(Index::ClusterCentroid, |vecdb| vecdb.bulk_remove(&removed))
     }
 
     pub fn bulk_insert_faces(&self, faces: &[FaceRow]) -> Result<()> {
@@ -468,6 +481,7 @@ impl MlStore {
 
     pub fn drop_clusters_and_person_table(&self, faces: bool) -> Result<()> {
         self.mutate_clusters(|| {
+            self.forget_graph_clustering()?;
             if faces {
                 state::mark_stale(&self.db, Index::Face)?;
             }

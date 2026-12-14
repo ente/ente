@@ -947,12 +947,9 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
 
   Future<void> _onRegroupFaces(BuildContext context) async {
     try {
-      final attempt = await MLService.instance.regroupFacesNow();
+      final regrouped = await MLService.instance.regroupFacesNow();
       if (!context.mounted) return;
-      showShortToast(
-        context,
-        attempt == MlLockAttempt.ran ? "Done" : "Denied (${attempt.name})",
-      );
+      showShortToast(context, regrouped ? "Done" : "Not regrouped, see logs");
     } catch (e, s) {
       logger.warning('regrouping faces failed ', e, s);
       if (!context.mounted) return;

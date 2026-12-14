@@ -71,6 +71,10 @@ impl MlStore {
         self.cluster_faces_by_graph_at(request, SystemTime::now())
     }
 
+    pub(super) fn forget_graph_clustering(&self) -> Result<()> {
+        schedule::forget(&self.db)
+    }
+
     fn cluster_faces_by_graph_at(
         &self,
         request: &GraphClusteringRequest,
@@ -145,6 +149,12 @@ impl MlStore {
             .filter(|face| !person_faces.contains(&face.face_id));
         let mut faces = self.known_faces(unnamed, &request.file_ids, epoch)?;
         faces.sort_by(|a, b| a.face_id.cmp(&b.face_id));
+        let stored_sizes: HashMap<String, usize> = self
+            .db
+            .cluster_id_to_face_count()?
+            .into_iter()
+            .filter_map(|(cluster_id, faces)| Some((cluster_id, usize::try_from(faces).ok()?)))
+            .collect();
 
         let graph_started = Instant::now();
         let face_ids = faces.iter().map(|face| face.face_id.clone()).collect();
@@ -166,11 +176,11 @@ impl MlStore {
         } else {
             Carryover::MostFaces
         };
-        let ids = group_ids(&groups, &old_ids, carryover);
-        let mut write = regroup_write(&faces, &groups, &ids);
+        let ids = group_ids(&groups, &old_ids, &stored_sizes, carryover);
+        let mut write = regroup_write(&faces, &groups, &ids, &stored_sizes);
         let moved_faces = write.assignments.len();
         write.meta = after_regroup(faces.len(), now_ms, request.caught_up);
-        self.write_clustering_if_epoch_matches(epoch, &write)?;
+        self.write_clustering_if_epoch_matches(epoch, write)?;
         Ok(GraphRegroup {
             reason,
             faces: faces.len(),
@@ -329,7 +339,7 @@ impl MlStore {
             meta: schedule.after_update(new_faces),
             ..ClusteringWrite::default()
         };
-        self.write_clustering_if_epoch_matches(epoch, &write)?;
+        self.write_clustering_if_epoch_matches(epoch, write)?;
         Ok(GraphClustering::Updated(GraphUpdate {
             new_faces,
             joined_existing,
@@ -444,18 +454,17 @@ fn regroup_write(
     faces: &[FaceForClustering],
     groups: &[Vec<usize>],
     ids: &[GroupId],
+    stored_sizes: &HashMap<String, usize>,
 ) -> ClusteringWrite {
-    let mut old_sizes: HashMap<&str, usize> = HashMap::new();
-    for face in faces {
-        if let Some(cluster_id) = face.cluster_id.as_deref() {
-            *old_sizes.entry(cluster_id).or_default() += 1;
-        }
-    }
+    let old_ids: HashSet<&str> = faces
+        .iter()
+        .filter_map(|face| face.cluster_id.as_deref())
+        .collect();
     let mut write = ClusteringWrite::default();
     let mut sums: HashMap<&str, ClusterSum> = HashMap::new();
     for (group, GroupId { id, kept }) in groups.iter().zip(ids) {
         let unchanged = *kept
-            && old_sizes.get(id.as_str()) == Some(&group.len())
+            && stored_sizes.get(id) == Some(&group.len())
             && group
                 .iter()
                 .all(|&face| faces[face].cluster_id.as_deref() == Some(id.as_str()));
@@ -481,8 +490,8 @@ fn regroup_write(
         .filter(|id| id.kept)
         .map(|id| id.id.as_str())
         .collect();
-    let mut removed: Vec<String> = old_sizes
-        .into_keys()
+    let mut removed: Vec<String> = old_ids
+        .into_iter()
         .filter(|id| !kept.contains(id))
         .map(str::to_owned)
         .collect();

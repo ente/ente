@@ -12,6 +12,7 @@ pub enum FillState {
 
 const FILLED: &str = "filled";
 const FILLING: &str = "filling";
+const STALE: &str = "stale";
 
 struct Keys {
     fill: &'static str,
@@ -63,6 +64,17 @@ pub(super) fn mark_filled(db: &MlDb, index: Index) -> Result<()> {
     let keys = keys(index);
     db.set_meta(keys.fill, FILLED)?;
     db.delete_meta(keys.cursor)?;
+    Ok(())
+}
+
+pub(super) fn stale_entry(index: Index) -> (&'static str, String) {
+    (keys(index).fill, STALE.to_owned())
+}
+
+pub(super) fn clear_stale_entry(db: &MlDb, index: Index) -> Result<()> {
+    if db.get_meta(keys(index).fill)?.as_deref() == Some(STALE) {
+        mark_filled(db, index)?;
+    }
     Ok(())
 }
 

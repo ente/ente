@@ -5,7 +5,9 @@ use super::schedule::{CLUSTERING_VERSION_KEY, GRAPH_CLUSTERING_VERSION};
 use super::{GraphClustering, GraphClusteringRequest, GraphRegroup, GraphUpdate, RegroupPolicy};
 use crate::ml_db::FaceRow;
 use crate::ml_db::tests::deny_cluster_summary_inserts_after;
-use crate::ml_store::tests::{DB_FILE, assign, face, meta, open, seed, summary_of};
+use crate::ml_store::tests::{
+    DB_FILE, assign, face, index_path, live_count, meta, open, seed, summary_of,
+};
 use crate::ml_store::{Error, FaceClusteringRequest, Index, MlStore, RegroupReason};
 
 fn request(
@@ -345,7 +347,7 @@ fn concurrent_cluster_changes_make_the_run_stale() {
     ));
     assert_eq!(groups(&store), [vec![1]]);
     assert!(matches!(
-        store.write_clustering_if_epoch_matches(0, &crate::ml_db::ClusteringWrite::default()),
+        store.write_clustering_if_epoch_matches(0, crate::ml_db::ClusteringWrite::default()),
         Err(Error::StaleClusteringRun)
     ));
 }
@@ -582,4 +584,95 @@ fn cluster_of_face(store: &MlStore, face_id: &str) -> String {
         .get_cluster_id_for_face_id(face_id)
         .unwrap()
         .unwrap()
+}
+
+#[test]
+fn a_first_run_keeps_no_old_id_whose_faces_were_partly_left_out() {
+    let (_directory, store) = open();
+    seed(&store, &[(1, 0.0), (2, 1.0), (3, 90.0)]);
+    assign(&store, &[(1, "mixed"), (2, "mixed"), (3, "mixed")]);
+
+    let first = regrouped(&store, &request(1..=2, RegroupPolicy::WhenDue));
+
+    assert_eq!(first.kept_ids, 0);
+    assert_ne!(cluster_of(&store, 1), "mixed");
+    assert_eq!(cluster_of(&store, 3), "mixed");
+    assert_eq!(
+        clustered(&store, &request(1..=3, RegroupPolicy::WhenDue)),
+        GraphClustering::UpToDate
+    );
+    assert_eq!(groups(&store), [vec![1, 2], vec![3]]);
+}
+
+#[test]
+fn failed_writes_leave_the_centroid_index_as_it_was() {
+    let (directory, store) = open();
+    store.fill_cluster_centroid_index(false).unwrap();
+    two_people(&store);
+    regrouped(&store, &request(1..=5, RegroupPolicy::WhenDue));
+    assert_eq!(
+        meta(&store, "cluster_centroid.fill").as_deref(),
+        Some("filled")
+    );
+    let first = cluster_of(&store, 1);
+    let centroids = live_count(&store, Index::ClusterCentroid);
+    let centroid = store.get_vector(Index::ClusterCentroid, &first).unwrap();
+    add(&store, &[(6, 30.0)]);
+    deny_cluster_summary_inserts_after(&directory.path().join(DB_FILE), 0);
+
+    for regroup in [RegroupPolicy::WhenDue, RegroupPolicy::Now] {
+        assert!(matches!(
+            store.cluster_faces_by_graph(&request(1..=6, regroup)),
+            Err(Error::Database(_))
+        ));
+    }
+
+    assert_eq!(live_count(&store, Index::ClusterCentroid), centroids);
+    assert_eq!(
+        store.get_vector(Index::ClusterCentroid, &first).unwrap(),
+        centroid
+    );
+    assert_eq!(
+        meta(&store, "cluster_centroid.fill").as_deref(),
+        Some("filled")
+    );
+}
+
+#[test]
+fn a_failed_centroid_write_keeps_the_clusters_and_leaves_the_index_to_be_refilled() {
+    let (directory, store) = open();
+    std::fs::create_dir(index_path(&directory, Index::ClusterCentroid)).unwrap();
+    store
+        .db()
+        .set_meta("cluster_centroid.fill", "filled")
+        .unwrap();
+    two_people(&store);
+
+    regrouped(&store, &request(1..=5, RegroupPolicy::WhenDue));
+
+    assert_eq!(groups(&store), [vec![1, 2, 3], vec![4, 5]]);
+    assert_eq!(meta(&store, "cluster_centroid.fill"), None);
+    assert_eq!(
+        meta(&store, CLUSTERING_VERSION_KEY).as_deref(),
+        Some(GRAPH_CLUSTERING_VERSION)
+    );
+}
+
+#[test]
+fn resetting_clusters_brings_back_the_first_run() {
+    let (_directory, store) = open();
+    two_people(&store);
+    regrouped(&store, &request(1..=5, RegroupPolicy::WhenDue));
+
+    store.drop_clusters_and_person_table(false).unwrap();
+
+    assert_eq!(meta(&store, CLUSTERING_VERSION_KEY), None);
+    assert_eq!(
+        clustered(&store, &request(1..=5, RegroupPolicy::Never)),
+        GraphClustering::Deferred
+    );
+    assert_eq!(
+        regrouped(&store, &request(1..=5, RegroupPolicy::WhenDue)).reason,
+        RegroupReason::FirstRun
+    );
 }

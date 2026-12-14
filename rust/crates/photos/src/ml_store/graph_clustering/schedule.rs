@@ -72,6 +72,19 @@ impl Schedule {
     }
 }
 
+pub(super) fn forget(db: &MlDb) -> Result<()> {
+    for key in [
+        CLUSTERING_VERSION_KEY,
+        REGROUPED_FACES_KEY,
+        REGROUPED_AT_KEY,
+        REGROUPED_CAUGHT_UP_KEY,
+        ADDED_FACES_KEY,
+    ] {
+        db.delete_meta(key)?;
+    }
+    Ok(())
+}
+
 pub(super) fn after_regroup(
     faces: usize,
     now_ms: i64,

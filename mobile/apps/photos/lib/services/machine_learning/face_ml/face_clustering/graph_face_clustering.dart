@@ -19,7 +19,6 @@ class GraphFaceClustering {
     required rust.RegroupPolicy regroup,
     required bool caughtUp,
     required MlRunControl control,
-    required Future<void> Function() syncFeedback,
     required Future<Iterable<int>> Function() loadFileIDs,
   }) async {
     final store = await _mlDataDB.store;
@@ -28,8 +27,6 @@ class GraphFaceClustering {
       attempt <= kMaxStaleFaceClusteringAttempts;
       attempt++
     ) {
-      if (control.stopRequested) return false;
-      await syncFeedback();
       if (control.stopRequested) return false;
       final expectedEpoch = await store.clusterMutationEpoch();
       final fileIDs = await loadFileIDs();
