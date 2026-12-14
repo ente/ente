@@ -172,7 +172,7 @@ func (r *FriendsRepository) CreateFriendRequest(ctx context.Context, requesterID
 	)
 	switch {
 	case err == nil:
-		if targetCurrentVersion != reverse.RequesterKeyVersion {
+		if targetCurrentVersion < reverse.RequesterKeyVersion {
 			return nil, false, false, sql.ErrNoRows
 		}
 		if err := upsertMutualFriendSharesTx(ctx, tx,
@@ -261,6 +261,7 @@ func (r *FriendsRepository) ListFriendRequestsForSpace(ctx context.Context, targ
 	query := `
 		SELECT fr.request_id,
 		       fr.created_at,
+		       requester_space.pq_public_key,
 		       ` + spaceActorPublicSelectColumns("requester_space", "requester") + `
 		FROM space_friend_requests fr
 		JOIN spaces requester_space ON requester_space.space_id = fr.requester_space_id
@@ -280,6 +281,7 @@ func (r *FriendsRepository) ListFriendRequestsForSpace(ctx context.Context, targ
 		dest := []any{
 			&rec.RequestID,
 			&rec.CreatedAt,
+			&rec.Requester.PQKey,
 		}
 		dest = append(dest, spaceActorScanDest(&rec.Requester)...)
 		if err := rows.Scan(dest...); err != nil {
@@ -360,7 +362,7 @@ func (r *FriendsRepository) ConfirmFriendRequest(ctx context.Context, targetSpac
 	); err != nil {
 		return 0, false, stacktrace.Propagate(err, "")
 	}
-	if targetCurrentVersion != targetKeyVersion || requesterCurrentVersion != requesterKeyVersion {
+	if targetCurrentVersion != targetKeyVersion || requesterCurrentVersion < requesterKeyVersion {
 		return 0, false, ErrSpaceFriendRequestStale
 	}
 
@@ -553,7 +555,8 @@ func (r *FriendsRepository) ListFriendsForSpace(ctx context.Context, spaceID str
 	query := `
 		SELECT ` + spaceActorSelectColumns("friend_space", "friend_avatar", "friend") + `,
 		       s.key_version,
-		       s.created_at
+		       s.created_at,
+		       friend_space.pq_public_key
 		FROM space_friend_shares s
 		JOIN spaces friend_space ON friend_space.space_id = s.friend_space_id
 		` + spaceActorAvatarJoin("friend_space", "friend_avatar") + `
@@ -570,7 +573,7 @@ func (r *FriendsRepository) ListFriendsForSpace(ctx context.Context, spaceID str
 	for rows.Next() {
 		var rec SpaceFriendRecord
 		dest := spaceActorScanDest(&rec.Friend)
-		dest = append(dest, &rec.ShareKeyVersion, &rec.CreatedAt)
+		dest = append(dest, &rec.ShareKeyVersion, &rec.CreatedAt, &rec.Friend.PQKey)
 		if err := rows.Scan(dest...); err != nil {
 			return nil, stacktrace.Propagate(err, "")
 		}

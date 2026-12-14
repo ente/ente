@@ -66,6 +66,15 @@ func (h *Handlers) SpaceSlugAvailability(c *gin.Context) {
 	respondJSON(c, resp, err)
 }
 
+func (h *Handlers) SetSpacePQKey(c *gin.Context, space *spacerepo.SpaceRecord) {
+	var req models.SetSpacePQKeyRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	resp, err := h.Module.Spaces.SetPQKey(c, space, req)
+	respondJSON(c, resp, err)
+}
+
 func (h *Handlers) RotateSpaceKey(c *gin.Context, space *spacerepo.SpaceRecord) {
 	var req models.RotateSpaceKeyRequest
 	if !bindJSON(c, &req) {

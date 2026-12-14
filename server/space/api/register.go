@@ -10,6 +10,8 @@ func Register(privateAPI, publicAPI gin.IRouter, handlers *Handlers) {
 
 	spaceAPI := privateAPI.Group("/spaces/:spaceID", handlers.RequireSelectedSpace())
 	selected := handlers.withSelectedSpace
+	spaceAPI.PUT("/pq-key", selected(handlers.SetSpacePQKey))
+	spaceAPI.POST("/rotate", selected(handlers.RotateSpaceKey))
 	spaceAPI.POST("/profile", selected(handlers.UpdateSpaceProfile))
 	spaceAPI.PUT("/slug", selected(handlers.UpdateSpaceSlug))
 	spaceAPI.PATCH("/slug", selected(handlers.UpdateSpaceSlug))

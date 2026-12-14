@@ -13,6 +13,7 @@ let ctx: SpaceAccountCtxHandle;
 const publicKey = Buffer.from([9, ...new Array<number>(31).fill(0)]).toString(
     "base64",
 );
+const pqEncryptedSecretKey = Buffer.from("saved").toString("base64");
 
 beforeEach(async () => {
     const key = Buffer.alloc(32, 1).toString("base64");
@@ -31,6 +32,7 @@ beforeEach(async () => {
                     Buffer.from(nonce, "base64"),
                     Buffer.from(encryptedData, "base64"),
                 ]).toString("base64"),
+                pqEncryptedSecretKey,
             },
         ],
     });
