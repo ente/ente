@@ -289,13 +289,6 @@ class NotificationService {
     }
   }
 
-  Future<bool> _deliver(Future<void> Function() send) async {
-    if (!await canSendNotifications()) return false;
-    await _ensurePluginInitialized();
-    await send();
-    return true;
-  }
-
   bool shouldShowNotificationsForSharedPhotosAndAlbums() {
     final result = _preferences.getBool(
       keyShouldShowNotificationsForSharedPhotos,
@@ -341,7 +334,9 @@ class NotificationService {
     String channelID = "io.ente.photos",
     String channelName = "ente",
     String payload = "ente://home",
-  }) => _deliver(() async {
+  }) async {
+    if (!await canSendNotifications()) return false;
+    await _ensurePluginInitialized();
     _logger.info(
       "Showing notification with: $title, $message, $channelID, $channelName, $payload",
     );
@@ -366,9 +361,15 @@ class NotificationService {
       platformChannelSpecs,
       payload: payload,
     );
-  });
+    return true;
+  }
 
-  Future<void> showBackgroundDebugNotification(String title, String message) {
+  Future<void> showBackgroundDebugNotification(
+    String title,
+    String message,
+  ) async {
+    if (!await canSendNotifications()) return;
+    await _ensurePluginInitialized();
     const channelID = "io.ente.photos.background.debug";
     const androidSpecs = AndroidNotificationDetails(
       channelID,
@@ -383,14 +384,12 @@ class NotificationService {
       threadIdentifier: channelID,
       presentSound: false,
     );
-    return _deliver(
-      () => _notificationsPlugin.show(
-        DateTime.now().microsecondsSinceEpoch.remainder(1 << 31),
-        title,
-        message,
-        const NotificationDetails(android: androidSpecs, iOS: iosSpecs),
-        payload: "ente://home",
-      ),
+    await _notificationsPlugin.show(
+      DateTime.now().microsecondsSinceEpoch.remainder(1 << 31),
+      title,
+      message,
+      const NotificationDetails(android: androidSpecs, iOS: iosSpecs),
+      payload: "ente://home",
     );
   }
 
@@ -405,7 +404,9 @@ class NotificationService {
     Duration? timeoutDurationAndroid,
     bool logSchedule = true,
   }) async {
-    Future<void> schedule() async {
+    try {
+      if (!await canSendNotifications()) return false;
+      await _ensurePluginInitialized();
       if (logSchedule) {
         _logger.info(
           "Scheduling notification with: $title, $message, $channelID, $channelName, $payload",
@@ -450,10 +451,7 @@ class NotificationService {
           "Scheduled notification with: $title, $message, $channelID, $channelName, $payload for $dateTime",
         );
       }
-    }
-
-    try {
-      return await _deliver(schedule);
+      return true;
     } catch (e, s) {
       // Notification failures must not interrupt memory or ritual updates.
       _logger.severe(
