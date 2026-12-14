@@ -29,50 +29,38 @@ void main() {
         service = PendingUploadsService(() => session, (_) => Uint8List(32));
       });
 
-      test(
-        'keeps a guest photo with corrupt private metadata and skips a bad key',
-        () async {
-          server.listen((request) async {
-            expect(request.uri.path, '/collections/v2/diff');
-            expect(request.uri.queryParameters['includePending'], 'true');
-            request.response
-              ..headers.contentType = ContentType.json
-              ..write(
-                jsonEncode({
-                  'diff': [
-                    {
-                      ..._photo,
-                      'magicMetadata': {'header': 'broken', 'data': 'broken'},
-                    },
-                    {
-                      ..._photo,
-                      'id': 9,
-                      'collectionAddedAt': 20,
-                      'magicMetadata': {'data': 'broken'},
-                    },
-                    {..._photo, 'id': 8, 'encryptedKey': 'invalid'},
-                  ],
-                  'hasMore': false,
-                }),
-              );
-            await request.response.close();
-          });
+      test('loads a guest photo and skips an unreadable file key', () async {
+        server.listen((request) async {
+          expect(request.uri.path, '/collections/v2/diff');
+          expect(request.uri.queryParameters['includePending'], 'true');
+          request.response
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'diff': [
+                  _photo,
+                  {..._photo, 'id': 8, 'encryptedKey': 'invalid'},
+                ],
+                'hasMore': false,
+              }),
+            );
+          await request.response.close();
+        });
 
-          final uploads = await service.load(42);
-          expect(uploads.map((upload) => upload.file.uploadedFileID), [7, 9]);
-          final upload = uploads.first;
-          expect(upload.createdAt, 30);
-          final file = upload.file;
-          expect(file.localID, isNull);
-          expect(file.title, 'sample.jpg');
-          expect(file.caption, 'guest caption');
-          expect(file.pubMmdVersion, 2);
-          expect(file.fileSize, 123);
-          expect(file.encryptedKey, _photo['encryptedKey']);
-          expect(file.thumbnailDecryptionHeader, 'thumb');
-          expect(file.fileDecryptionHeader, 'original');
-        },
-      );
+        final uploads = await service.load(42);
+        final upload = uploads.single;
+        expect(upload.createdAt, 30);
+        final file = upload.file;
+        expect(file.uploadedFileID, 7);
+        expect(file.localID, isNull);
+        expect(file.title, 'sample.jpg');
+        expect(file.caption, 'guest caption');
+        expect(file.pubMmdVersion, 2);
+        expect(file.fileSize, 123);
+        expect(file.encryptedKey, _photo['encryptedKey']);
+        expect(file.thumbnailDecryptionHeader, 'thumb');
+        expect(file.fileDecryptionHeader, 'original');
+      });
 
       test('retries only the outstanding approval before rejecting', () async {
         final requests = <(String, List<int>)>[];

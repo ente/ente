@@ -32,8 +32,7 @@ pub async fn pending_uploads(
     collection_key: Vec<u8>,
 ) -> Result<PendingUploads, SessionError> {
     let key = Key::try_from_slice(&collection_key)?;
-    let pending =
-        files::pending_without_private_metadata(session.as_ref(), collection_id, &key).await?;
+    let pending = files::pending(session.as_ref(), collection_id, &key).await?;
     Ok(PendingUploads {
         files: pending
             .files

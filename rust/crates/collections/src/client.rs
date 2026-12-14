@@ -59,55 +59,32 @@ pub struct FilePage {
 }
 
 pub async fn files_diff(session: &Session, collection_id: i64, since: i64) -> Result<FilePage> {
-    files_diff_page(session, collection_id, since, FileDiff::Standard).await
-}
-
-#[derive(Clone, Copy)]
-enum FileDiff {
-    Standard,
-    Pending,
-    PendingWithoutPrivateMetadata,
+    files_diff_page(session, collection_id, since, false).await
 }
 
 async fn files_diff_page(
     session: &Session,
     collection_id: i64,
     since: i64,
-    mode: FileDiff,
+    include_pending: bool,
 ) -> Result<FilePage> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
-    struct Response<T> {
-        diff: Vec<T>,
+    struct Response {
+        diff: Vec<File>,
         has_more: bool,
     }
-    #[derive(Deserialize)]
-    struct FileWithoutPrivateMetadata {
-        #[serde(rename = "magicMetadata")]
-        _private: Option<serde::de::IgnoredAny>,
-        #[serde(flatten)]
-        file: File,
-    }
-    let response: Response<File> = http::retry(|| async {
+    let response: Response = http::retry(|| async {
         let request = session
             .api
             .get("/collections/v2/diff")
             .query(&[("collectionID", collection_id), ("sinceTime", since)]);
-        let request = if matches!(mode, FileDiff::Standard) {
-            request
-        } else {
+        let request = if include_pending {
             request.query(&[("includePending", true)])
-        };
-        let response = request.send().await?.error_for_code().await?;
-        if matches!(mode, FileDiff::PendingWithoutPrivateMetadata) {
-            let page: Response<FileWithoutPrivateMetadata> = response.json().await?;
-            Ok(Response {
-                diff: page.diff.into_iter().map(|row| row.file).collect(),
-                has_more: page.has_more,
-            })
         } else {
-            response.json().await
-        }
+            request
+        };
+        request.send().await?.error_for_code().await?.json().await
     })
     .await?;
     if response.diff.iter().any(|f| {
@@ -163,30 +140,10 @@ const PENDING: &str = "PENDING";
 const REVIEW_BATCH_SIZE: usize = 1000;
 
 pub async fn pending_files(session: &Session, collection_id: i64) -> Result<Vec<File>> {
-    load_pending_files(session, collection_id, FileDiff::Pending).await
-}
-
-pub async fn pending_files_without_private_metadata(
-    session: &Session,
-    collection_id: i64,
-) -> Result<Vec<File>> {
-    load_pending_files(
-        session,
-        collection_id,
-        FileDiff::PendingWithoutPrivateMetadata,
-    )
-    .await
-}
-
-async fn load_pending_files(
-    session: &Session,
-    collection_id: i64,
-    mode: FileDiff,
-) -> Result<Vec<File>> {
     let mut pending = std::collections::BTreeMap::new();
     let mut cursor = 0;
     loop {
-        let page = files_diff_page(session, collection_id, cursor, mode).await?;
+        let page = files_diff_page(session, collection_id, cursor, true).await?;
         for file in page.files {
             if !file.is_deleted() && file.moderation_status() == Some(PENDING) {
                 pending.insert(file.id, file);
