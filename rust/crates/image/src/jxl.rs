@@ -164,8 +164,18 @@ impl<R: Read + Seek> JxlImageDecoder<R> {
             .color_type
             .is_grayscale();
 
+        let (jxl_color, color_u8, color_u16) = match (grayscale, alpha) {
+            (true, false) => (JxlColorType::Grayscale, ColorType::L8, ColorType::L16),
+            (true, true) => (
+                JxlColorType::GrayscaleAlpha,
+                ColorType::La8,
+                ColorType::La16,
+            ),
+            (false, false) => (JxlColorType::Rgb, ColorType::Rgb8, ColorType::Rgb16),
+            (false, true) => (JxlColorType::Rgba, ColorType::Rgba8, ColorType::Rgba16),
+        };
         let pixel_format = |sixteen_bit| JxlPixelFormat {
-            color_type: jxl_color_type(grayscale, alpha),
+            color_type: jxl_color,
             color_data_format: Some(output_data_format(sixteen_bit)),
             extra_channel_format: vec![None; num_extra_channels],
         };
@@ -179,7 +189,7 @@ impl<R: Read + Seek> JxlImageDecoder<R> {
             within_budget(&budget, || decoder.set_pixel_format(pixel_format(true)))?
                 .map_err(jxl_error)?;
         }
-        let color_type = output_color_type(sixteen_bit, grayscale, alpha);
+        let color_type = if sixteen_bit { color_u16 } else { color_u8 };
 
         Ok(Self {
             input,
@@ -277,19 +287,6 @@ fn output_data_format(sixteen_bit: bool) -> JxlDataFormat {
     }
 }
 
-fn output_color_type(sixteen_bit: bool, grayscale: bool, alpha: bool) -> ColorType {
-    match (sixteen_bit, grayscale, alpha) {
-        (false, true, false) => ColorType::L8,
-        (false, true, true) => ColorType::La8,
-        (false, false, false) => ColorType::Rgb8,
-        (false, false, true) => ColorType::Rgba8,
-        (true, true, false) => ColorType::L16,
-        (true, true, true) => ColorType::La16,
-        (true, false, false) => ColorType::Rgb16,
-        (true, false, true) => ColorType::Rgba16,
-    }
-}
-
 fn needs_sixteen_bit_output(profile: &JxlColorProfile) -> bool {
     match profile {
         JxlColorProfile::Simple(
@@ -341,15 +338,6 @@ fn with_dci_as_pure_gamma(profile: &JxlColorProfile) -> Cow<'_, JxlColorProfile>
             Cow::Owned(JxlColorProfile::Simple(encoding))
         }
         _ => Cow::Borrowed(profile),
-    }
-}
-
-fn jxl_color_type(grayscale: bool, alpha: bool) -> JxlColorType {
-    match (grayscale, alpha) {
-        (true, false) => JxlColorType::Grayscale,
-        (true, true) => JxlColorType::GrayscaleAlpha,
-        (false, false) => JxlColorType::Rgb,
-        (false, true) => JxlColorType::Rgba,
     }
 }
 
