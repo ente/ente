@@ -7,6 +7,49 @@ description: Release notes of recent updates to Ente Photos mobile and desktop a
 
 A short summary list of changes to the Ente Photos mobile and desktop apps. For a more descriptive list with screenshots and blog post links, see the [news](https://ente.com/news).
 
+## v1.3.72 (mobile) - Dec 2026
+
+- Redesigned the map: jump to a country or city, pull up the photos in view, and go to the nearest photos when there are none.
+- Added picture in picture for videos on Android.
+- Added picture in picture for videos on iOS.
+- Added post-quantum encryption to sharing and other flows.
+- Added "Require approval" for public album links, so the album owner and admins can review guest uploads before they appear in the album.
+- Improved upload review with automatic batch approval and a separate review of photos queued for rejection.
+- Redesigned the rows in Backup status to show each file's progress, failure or completion more clearly.
+- Redesigned What's new as a full-screen story with short demos of the main changes.
+- Simplified sign-up. Enter your email first, then set your password after you verify it.
+- Added a screen that shows your own photos while Ente gets them ready for the first time. The optional "How did you hear about Ente?" question moved here from sign-up.
+- See upload progress when contributing photos and videos to a shared album.
+- See download progress when attaching cloud videos from Ente’s Android photo picker.
+- Added help for subscription plans, billing, and discounts.
+- Redesigned the photo access screen shown when you continue without an account.
+- Made "Free up device space" much faster on Android 11+ and fixed it getting stuck on "Loading..." when deleting large batches.
+- Improved HEIC viewing for Android devices.
+- Large JPEG photos now open faster in the viewer.
+- Faster first import of large photo libraries, and faster handling of big changes to device albums. (@Wraient)
+- Speed up syncing changes to existing photos in large albums. (@Wraient)
+- Backing up large videos now uses much less memory, and running out of storage stops the upload with an error instead of leaving it stuck. (@Wraient)
+- Reduced local database lock stalls during sync for large photo libraries.
+- Photo selection actions now swipe a set at a time, and their sheet moves faster.
+- Selecting text in a photo now hides the viewer controls, so text near the edges is easy to select.
+- Ignore swipes that start in the system gesture zones, so the back and home gestures do not also change the photo, open the details sheet, or switch tabs.
+- Fixed large uploads encrypting the file again, and filling up device storage, when the storage provider discards a partially uploaded file.
+- Fixed backup uploads getting stuck after a preparation or cleanup failure.
+- Backup now pauses and shows the low device storage prompt when local database writes run out of space.
+- Downloads now report low device storage properly if decryption runs out of space.
+- Stopped retrying photos moved to Android's system trash during backup.
+- Fixed a flash that turned thumbnails gray as uploads finished in Backup status.
+- Fixed local photo thumbnails and face crops occasionally staying blank when requested simultaneously.
+- Counted wrong app-lock PIN and password tries inside the app towards the lock-out.
+- Fixed the app-lock countdown after returning from the background.
+- Fixed App Lock forgetting its PIN or password after restarting Photos in Local Gallery.
+- Fixed the review shield staying out of date after turning album approval on or off.
+- Kept the review screen visible while guest uploads loaded and added a retry when loading failed.
+- Fixed a cut-off message when adding photos to a public album.
+- Fixed Share missing for album admins when selecting albums in the Albums tab.
+- Fixed the settings menu opening on its own after you log out and sign in again.
+- Fixed a blank screen when swiping down on a trackpad to close a photo on iPad.
+
 ## v2.0.0 (desktop) - Nov 2026
 
 - Added a Feed for shared photos, likes, and comments.
