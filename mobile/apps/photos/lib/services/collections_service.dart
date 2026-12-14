@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:collection/collection.dart';
@@ -10,6 +11,7 @@ import "package:ente_strings/ente_strings.dart";
 import "package:fast_base58/fast_base58.dart";
 import 'package:flutter/foundation.dart';
 import "package:flutter/material.dart";
+import "package:flutter/services.dart" show MethodChannel;
 import 'package:logging/logging.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/constants.dart';
@@ -110,6 +112,7 @@ class CollectionsService {
   Future<void> init(SharedPreferences preferences) async {
     _prefs = preferences;
     _cacheSavedCollections(await _db.getAllCollections());
+    await _shareAlbumVisibilityWithNSE();
     if (_collectionUpdatedSubscription != null) {
       await _collectionUpdatedSubscription!.cancel();
     }
@@ -212,6 +215,7 @@ class CollectionsService {
       _cacheLocalPathAndCollection(collection);
     }
 
+    await _shareAlbumVisibilityWithNSE();
     _logger.info("Collections synced");
     watch.log("${fetchedCollections.length} collection cached refreshed ");
 
@@ -441,6 +445,22 @@ class CollectionsService {
         .where((c) => c.isHidden())
         .map((e) => e.id)
         .toSet();
+  }
+
+  Future<void> _shareAlbumVisibilityWithNSE() async {
+    if (!Platform.isIOS || !_config.isLoggedIn()) return;
+    final userID = _config.getUserID();
+    if (userID == null) return;
+    try {
+      await const MethodChannel(
+        'io.ente.frame.notifications',
+      ).invokeMethod<void>('setExcludedCollectionIDs', {
+        'userID': userID,
+        'collectionIDs': archivedOrHiddenCollectionIds().toList(),
+      });
+    } catch (e, s) {
+      _logger.warning('Could not share album visibility with the NSE', e, s);
+    }
   }
 
   Set<int> archivedOrHiddenCollectionIds() {
@@ -1465,6 +1485,7 @@ class CollectionsService {
       collection.magicMetadata = CollectionMagicMetadata.fromJson(jsonToUpdate);
       collection.mMdVersion = currentVersion + 1;
       _collectionIDToCollections[collection.id] = collection;
+      await _shareAlbumVisibilityWithNSE();
 
       sync().ignore();
     } on DioException catch (e) {
@@ -1573,6 +1594,7 @@ class CollectionsService {
       );
       collection.sharedMmdVersion = currentVersion + 1;
       _cacheLocalPathAndCollection(collection);
+      await _shareAlbumVisibilityWithNSE();
       sync().ignore();
     } on DioException catch (e) {
       if (e.response != null && e.response?.statusCode == 409) {
@@ -2066,6 +2088,7 @@ class CollectionsService {
       final collection = await _fromRemoteCollection(collectionData);
       await _db.insert(List.from([collection]));
       _cacheLocalPathAndCollection(collection);
+      await _shareAlbumVisibilityWithNSE();
       return collection;
     } catch (e) {
       if (e is DioException && e.response?.statusCode == 401) {
