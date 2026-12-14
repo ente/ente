@@ -300,10 +300,10 @@ mod tests {
     }
 
     #[test]
-    fn picks_skip_photos_taken_within_ten_minutes_and_near_duplicates() {
+    fn picks_keep_close_but_different_scenes_and_skip_near_duplicates() {
         let mut request = request();
-        for (index, minutes) in [(2, 1), (3, 2)] {
-            let time = request.files[1].creation_time + minutes * 60_000_000;
+        for (index, previous) in [(2, 1), (3, 2), (11, 10)] {
+            let time = request.files[previous].creation_time + 1_000_000;
             request.files[index].creation_time = time;
             request.files[index].local_time = time;
         }
@@ -313,10 +313,10 @@ mod tests {
             vector
         };
         let mut vectors: HashMap<i64, Vec<f32>> =
-            (1..=20).map(|id| (id, one_hot(id as usize))).collect();
+            (1..=11).map(|id| (id, one_hot(id as usize))).collect();
         vectors.insert(6, one_hot(5));
         let clip = Clip {
-            matches: HashMap::from([(ClipMemoryType::Beach, scored(1, 20, 0.3))]),
+            matches: HashMap::from([(ClipMemoryType::Beach, scored(1, 12, 0.3))]),
             vectors,
         };
 
@@ -332,8 +332,9 @@ mod tests {
                 .copied()
                 .collect();
             assert_eq!(ids.len(), 10);
-            assert!(ids.iter().filter(|id| (2..=4).contains(*id)).count() <= 1);
-            assert!(!(ids.contains(&5) && ids.contains(&6)));
+            assert!([2, 3, 4].iter().all(|id| ids.contains(id)));
+            assert_ne!(ids.contains(&5), ids.contains(&6));
+            assert_ne!(ids.contains(&11), ids.contains(&12));
         }
     }
 }

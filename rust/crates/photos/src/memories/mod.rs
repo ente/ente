@@ -111,7 +111,7 @@ pub fn compute_smart_memories(
     let mut period_memories = Vec::with_capacity(periods.len());
     for &period in periods {
         let mut memories =
-            on_this_day::memories(&photos, period, &excluded_collection_ids, &mut selector);
+            on_this_day::memories(&photos, period, &excluded_collection_ids, &mut selector)?;
         let special_position = memories.len();
         if let Some(people) = &people {
             memories.extend(people.memories(period, &mut selector)?);
@@ -148,7 +148,7 @@ pub fn compute_smart_memories(
         )?;
         memories.extend(time_memories);
         let filler_memories =
-            filler::memories(&unused_photos(&photos, &memories), period, &mut selector);
+            filler::memories(&unused_photos(&photos, &memories), period, &mut selector)?;
         memories.extend(filler_memories);
         if let Some(specials) = first_period_specials.take() {
             let mut shown_elsewhere = used_file_ids(&memories);
@@ -196,12 +196,14 @@ pub fn compute_simple_memories(request: &MemoriesRequest, period: Period) -> Vec
     let mut selector = Selector::new(None, request.seed).with_item_limit(request.item_limit());
     let mut memories: Vec<Memory> =
         on_this_day::memories(&photos, period, &excluded_collection_ids, &mut selector)
+            .unwrap_or_default()
             .into_iter()
             .take(1)
             .filter(|memory| memory.is_shown_at(period))
             .collect();
     let filler_memories =
-        filler::memories(&unused_photos(&photos, &memories), period, &mut selector);
+        filler::memories(&unused_photos(&photos, &memories), period, &mut selector)
+            .unwrap_or_default();
     memories.extend(filler_memories);
     memories
 }
