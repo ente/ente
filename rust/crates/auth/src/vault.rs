@@ -30,6 +30,8 @@ pub enum Error {
     InvalidBackup,
     #[error("unsupported Auth export version")]
     UnsupportedVersion,
+    #[error("invalid Auth icon catalog")]
+    InvalidIconCatalog,
     #[error("invalid Auth diff: {0}")]
     InvalidDiff(&'static str),
 }

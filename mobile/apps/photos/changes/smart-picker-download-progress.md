@@ -1,1 +1,0 @@
-- See download progress when attaching cloud videos from Ente’s Android photo picker.

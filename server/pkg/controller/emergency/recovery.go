@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/pkg/repo/emergency"
+	"github.com/ente/museum/pkg/utils/auth"
+	"github.com/ente/museum/pkg/utils/crypto"
 	"github.com/ente/museum/pkg/utils/time"
 	"github.com/ente/stacktrace"
 	"github.com/gin-gonic/gin"
@@ -21,20 +23,30 @@ const (
 func (c *Controller) GetRecoveryInfo(ctx *gin.Context,
 	userID int64,
 	sessionID uuid.UUID,
-) (*string, *ente.KeyAttributes, error) {
+) (crypto.SealedCopy, *ente.KeyAttributes, error) {
 	contact, err := c.checkRecoveryAndGetContact(ctx, userID, sessionID)
 	if err != nil {
-		return nil, nil, err
+		return crypto.SealedCopy{}, nil, err
 	}
 	recoveryTarget, err := c.UserRepo.Get(contact.UserID)
 	if err != nil {
-		return nil, nil, err
+		return crypto.SealedCopy{}, nil, err
 	}
 	keyAttr, err := c.UserRepo.GetKeyAttributes(recoveryTarget.ID)
 	if err != nil {
-		return nil, nil, err
+		return crypto.SealedCopy{}, nil, err
 	}
-	return contact.EncryptedKey, &keyAttr, nil
+	var classical, pq string
+	if contact.EncryptedKey != nil {
+		classical = *contact.EncryptedKey
+	}
+	if contact.PQEncryptedKey != nil {
+		pq = *contact.PQEncryptedKey
+	}
+	sealed, err := crypto.SealedCopyForReader(auth.AcceptsPQ(ctx), classical, pq,
+		func() (string, error) { return c.UserRepo.GetPQPublicKey(userID) },
+		crypto.PQInfoRecoveryKeyWrapped, crypto.PQAAD(contact.UserID))
+	return sealed, &keyAttr, stacktrace.Propagate(err, "")
 }
 
 func (c *Controller) InitChangePassword(ctx *gin.Context, userID int64, request ente.RecoverySrpSetupRequest) (*ente.SetupSRPResponse, error) {
@@ -86,7 +98,7 @@ func (c *Controller) checkRecoveryAndGetContact(ctx *gin.Context,
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	if contact.EncryptedKey == nil {
+	if contact.EncryptedKey == nil && contact.PQEncryptedKey == nil {
 		return nil, stacktrace.Propagate(ente.ErrNotFound, "no encrypted key found")
 	}
 	return contact, nil

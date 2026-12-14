@@ -11,8 +11,12 @@ const RemoteMagicMetadata = z.object({
 export const RemoteCollection = z.object({
     id: z.number(),
     owner: RemoteCollectionUserSchema,
-    encryptedKey: z.string(),
+    encryptedKey: z.string().nullish(),
     keyDecryptionNonce: z.string().nullish(),
+    kekEncryptedKey: z.string().nullish(),
+    kekKeyDecryptionNonce: z.string().nullish(),
+    pqEncryptedKey: z.string().nullish(),
+    pqWrappedEncryptedKey: z.string().nullish(),
     encryptedName: z.string().nullish(),
     nameDecryptionNonce: z.string().nullish(),
     name: z.string().nullish(),

@@ -8,8 +8,8 @@ use crate::{
         run_face_alignment, run_face_detection, run_face_embedding,
         thumbnail::{FaceBox, generate_face_thumbnails},
     },
+    inference,
     models::{self, Model, ModelPaths},
-    onnx,
     pet::{
         run_pet_body_detection, run_pet_body_embedding, run_pet_face_alignment,
         run_pet_face_detection, run_pet_face_embedding,
@@ -63,11 +63,11 @@ pub struct RunClipTextResult {
 
 // Call before creating sessions; existing sessions keep their configuration.
 pub fn set_ml_execution_config(enable_webgpu: bool) {
-    onnx::set_webgpu_enabled(enable_webgpu);
+    inference::set_webgpu_enabled(enable_webgpu);
 }
 
 pub fn set_kleidiai_enabled(enabled: bool) {
-    onnx::set_kleidiai_enabled(enabled);
+    inference::set_kleidiai_enabled(enabled);
 }
 
 pub fn init_ml_runtime(model_paths: ModelPaths) {

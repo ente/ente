@@ -13,7 +13,11 @@ import { isNamedError } from "ente-base/error";
 import { useMemo, useRef, useState } from "react";
 import { contactsDisplaySnapshot } from "../..";
 import { resolveContactDisplayFromSnapshot } from "../../resolver";
-import type { LegacyModule, LegacySuggestedUser } from "../types";
+import type {
+    LegacyModule,
+    LegacyPublicKeys,
+    LegacySuggestedUser,
+} from "../types";
 import { ActionButton } from "./ActionButton";
 import { LegacyIdentityRow } from "./LegacyIdentityRow";
 import { LegacyRecoveryDayPicker } from "./LegacyRecoveryDayPicker";
@@ -46,7 +50,7 @@ export const LegacyAddContactContent = <Session,>({
     const currentUser = ensureLocalUser();
     const [email, setEmail] = useState("");
     const [selectedRecoveryDays, setSelectedRecoveryDays] = useState(14);
-    const recipientKeys = useRef(new Map<string, string>());
+    const recipientKeys = useRef(new Map<string, LegacyPublicKeys>());
     const snapshot = contactsDisplaySnapshot();
 
     const normalizedExistingEmails = useMemo(
@@ -100,7 +104,7 @@ export const LegacyAddContactContent = <Session,>({
         const keys = recipientKeys.current;
         const existing = keys.get(email);
         if (existing) return existing;
-        const key = await legacy.publicKey(await getSession(), email);
+        const key = await legacy.publicKeys(await getSession(), email);
         if (key && !keys.has(email)) keys.set(email, key);
         return keys.get(email);
     };
@@ -115,10 +119,7 @@ export const LegacyAddContactContent = <Session,>({
         }
         try {
             const key = await recipientKey(normalizedEmail);
-            const verificationID = key
-                ? await legacy.verificationID(key)
-                : undefined;
-            if (!verificationID) {
+            if (!key) {
                 showMiniDialog({
                     title: "Verification ID unavailable",
                     message:
@@ -126,6 +127,10 @@ export const LegacyAddContactContent = <Session,>({
                 });
                 return;
             }
+            const verificationID = await legacy.verificationID(
+                key.publicKey,
+                key.pqPublicKey,
+            );
             showMiniDialog({
                 title: `Verification ID for ${normalizedEmail}`,
                 message: (

@@ -1,1 +1,0 @@
-- Fixed App Lock forgetting its PIN or password after restarting Photos in Local Gallery.

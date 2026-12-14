@@ -46,6 +46,7 @@ class MapScreen extends StatefulWidget {
   final LatLng? center;
   final double initialZoom;
   final bool isLocalOnlyContext;
+  final bool flyToFiles;
 
   const MapScreen({
     super.key,
@@ -53,6 +54,7 @@ class MapScreen extends StatefulWidget {
     this.center,
     this.initialZoom = 4.5,
     this.isLocalOnlyContext = false,
+    this.flyToFiles = false,
   });
 
   @override
@@ -78,6 +80,7 @@ class _MapScreenState extends State<MapScreen>
   late final StreamSubscription<ForceReloadHomeGalleryEvent> _dateChanges;
   late final StreamSubscription<LocationTagUpdatedEvent> _placeDataChanges;
   List<EnteFile> _locatedFiles = const [];
+  late bool _flyToFiles = widget.flyToFiles;
   bool _openingPhoto = false;
   EnteFile? _returnedPhoto;
   MapCamera? _visibleCamera;
@@ -257,10 +260,20 @@ class _MapScreenState extends State<MapScreen>
       hasLocationData = true;
     });
     final scope = _scopeID;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && scope == _scopeID) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || scope != _scopeID) return;
+      if (!_flyToFiles) {
         _sendViewportRequest(mapController.camera, _invalidateViewport());
+        return;
       }
+      final camera = mapController.camera;
+      final (center, zoom) = MapPlace("", _locatedFiles).fit(
+        _galleryCamera(camera),
+        exploreMapMinZoom(camera, minZoom),
+        _cityZoom,
+      );
+      await _flyTo(center, zoom);
+      if (scope == _scopeID) _flyToFiles = false;
     });
   }
 

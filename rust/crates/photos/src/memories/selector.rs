@@ -20,6 +20,7 @@ const FACE_WEIGHT_SCORE: f64 = 1000.0;
 pub(super) struct Selector<'s> {
     signals: Option<&'s dyn PhotoSignals>,
     rng: Rng,
+    item_limit: Option<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -46,7 +47,17 @@ impl<'s> Selector<'s> {
         Self {
             signals,
             rng: Rng::new(seed),
+            item_limit: None,
         }
+    }
+
+    pub(super) fn with_item_limit(mut self, item_limit: Option<usize>) -> Self {
+        self.item_limit = item_limit;
+        self
+    }
+
+    pub(super) fn limit(&self, size: usize) -> usize {
+        self.item_limit.map_or(size, |limit| size.min(limit))
     }
 
     pub(super) fn best<'p>(
@@ -109,6 +120,7 @@ impl<'s> Selector<'s> {
         mut photos: Vec<&'p Photo>,
         size: usize,
     ) -> Vec<&'p Photo> {
+        let size = self.limit(size);
         sort_chronologically(&mut photos);
         if photos.len() <= size {
             return photos;
@@ -134,7 +146,7 @@ impl<'s> Selector<'s> {
         over_time: bool,
     ) -> Result<Vec<&'p Photo>> {
         sort_chronologically(&mut photos);
-        let mut size = preferred_size.unwrap_or(DEFAULT_SELECTION_SIZE);
+        let mut size = self.limit(preferred_size.unwrap_or(DEFAULT_SELECTION_SIZE));
         if photos.len() <= size {
             return Ok(photos);
         }
@@ -149,7 +161,7 @@ impl<'s> Selector<'s> {
             Spread::None
         } else {
             if preferred_size.is_none() && year_count * 2 > DEFAULT_SELECTION_SIZE {
-                size = year_count * 3;
+                size = self.limit(year_count * 3);
                 if photos.len() < size {
                     return Ok(photos);
                 }
@@ -542,7 +554,7 @@ mod tests {
     use super::{Selector, best_for_person, first_distinct_and_spaced};
     use crate::memories::input::{MemoryFile, PhotoSignals};
     use crate::memories::photo::{Photo, prepare};
-    use crate::memories::tests::{file, micros};
+    use crate::memories::tests::{file_at, micros};
     use crate::ml_store::Result;
 
     #[derive(Default)]
@@ -574,10 +586,7 @@ mod tests {
     fn daily(first_id: i64, start: &str, count: i64) -> Vec<MemoryFile> {
         let start = micros(start);
         (0..count)
-            .map(|index| MemoryFile {
-                creation_time: start + index * 86_400_000_000,
-                ..file(first_id + index, "1970-01-01T00:00:00")
-            })
+            .map(|index| file_at(first_id + index, start + index * 86_400_000_000))
             .collect()
     }
 
@@ -589,6 +598,7 @@ mod tests {
     fn single_year_picks_rank_faces_then_nostalgia_and_skip_duplicates_and_bursts() {
         let mut files = daily(1, "2024-01-01T12:00:00", 15);
         files[12].creation_time = micros("2024-01-12T12:05:00");
+        files[12].local_time = files[12].creation_time;
         let photos = prepare(&files);
         let signals = Signals {
             face_weights: HashMap::from([(3, 10)]),
@@ -752,10 +762,7 @@ mod tests {
         let start = micros("2024-01-01T12:00:00");
         let files: Vec<MemoryFile> = [0, 5, 10, 12, 20, 30]
             .into_iter()
-            .map(|minutes| MemoryFile {
-                creation_time: start + minutes * 60_000_000,
-                ..file(minutes, "1970-01-01T00:00:00")
-            })
+            .map(|minutes| file_at(minutes, start + minutes * 60_000_000))
             .collect();
         let photos = prepare(&files);
         let photos: Vec<&Photo> = photos.iter().collect();

@@ -20,7 +20,7 @@ export const listTodos = () => invoke<Todo[]>("todo_list");
 export const createTodo = (title: string, dueAtMs: number | null) =>
     invoke<Todo>("todo_create", { title, dueAtMs });
 
-export const updateTodo = (todo: Todo, title: string, dueAtMs: number | null) =>
+const updateTodo = (todo: Todo, title: string, dueAtMs: number | null) =>
     invoke<Todo>("todo_update", {
         id: todo.id,
         version: todo.version,
@@ -132,6 +132,25 @@ export const todoChanges = () => {
         },
     };
 };
+
+export interface TodoPatch {
+    title?: string;
+    dueAtMs?: number | null;
+}
+
+export const editTodo = (
+    changes: ReturnType<typeof todoChanges>,
+    original: Todo,
+    patch: TodoPatch,
+    update = updateTodo,
+): Promise<void> =>
+    changes.change(original, (latest) =>
+        update(
+            latest,
+            patch.title ?? latest.title,
+            patch.dueAtMs === undefined ? latest.dueAtMs : patch.dueAtMs,
+        ),
+    );
 
 export const isOpen = (todo: Todo) => todo.completedAtMs === null;
 

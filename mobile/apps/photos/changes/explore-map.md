@@ -1,1 +1,0 @@
-- Redesigned the map: jump to a country or city, pull up the photos in view, and go to the nearest photos when there are none.

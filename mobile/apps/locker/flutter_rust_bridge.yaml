@@ -1,5 +1,5 @@
 rust_input: crate::api, ente-frb-lib
-rust_features: ["ente-frb-lib/contacts,ente-frb-lib/legacy,ente-frb-lib/locker"]
+rust_features: ["ente-frb-lib/collections,ente-frb-lib/contacts,ente-frb-lib/legacy,ente-frb-lib/locker"]
 rust_root: ../../../rust/bindings/frb/locker/
 dart_output: lib/src/rust
 dart_entrypoint_class_name: EnteLockerRust

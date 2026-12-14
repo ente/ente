@@ -11,7 +11,7 @@ use ente_photos::{
 use serde_json::json;
 
 use crate::{
-    args::{DuplicateCommand, Options},
+    args::{DuplicatesCommand, Options},
     output::{self, DuplicateAlbumView, DuplicateFileView, DuplicateGroupView},
 };
 
@@ -29,8 +29,8 @@ struct Snapshot {
     groups: Vec<Group>,
 }
 
-pub fn validate(command: &DuplicateCommand, options: &Options) -> Result<()> {
-    if let DuplicateCommand::Remove {
+pub fn validate(command: &DuplicatesCommand, options: &Options) -> Result<()> {
+    if let DuplicatesCommand::Remove {
         groups,
         all,
         dry_run,
@@ -54,20 +54,20 @@ pub fn validate(command: &DuplicateCommand, options: &Options) -> Result<()> {
 }
 
 pub async fn run(
-    command: DuplicateCommand,
+    command: DuplicatesCommand,
     session: &Session,
     replica: &mut Replica<'_>,
     options: &Options,
 ) -> Result<()> {
     let snapshot = load(session, replica, options.offline).await?;
-    let DuplicateCommand::Remove {
+    let DuplicatesCommand::Remove {
         groups,
         all,
         dry_run,
         yes,
     } = command
     else {
-        let DuplicateCommand::List(args) = command else {
+        let DuplicatesCommand::List(args) = command else {
             unreachable!()
         };
         let views: Vec<_> = snapshot.groups.iter().map(|g| &g.view).collect();
@@ -82,7 +82,7 @@ pub async fn run(
             .iter()
             .position(|g| g.view.id == id)
             .with_context(|| {
-                format!("no duplicate group matches {id}; run photos duplicate list again")
+                format!("no duplicate group matches {id}; run photos duplicates list again")
             })?;
         selected.insert(index);
     }
@@ -154,8 +154,8 @@ pub async fn run(
         })
         .await
         .context("duplicate removal did not finish; some changes may have completed; list duplicates again before retrying")?;
-        replica.sync_collections(session).await.context("duplicates were moved to trash, but refreshing albums failed; run photos duplicate list online")?;
-        load(session, replica, false).await.context("duplicates were moved to trash, but refreshing files failed; run photos duplicate list online")?;
+        replica.sync_collections(session).await.context("duplicates were moved to trash, but refreshing albums failed; run photos duplicates list online")?;
+        load(session, replica, false).await.context("duplicates were moved to trash, but refreshing files failed; run photos duplicates list online")?;
     }
     output::action(
         options.json,
@@ -198,7 +198,7 @@ async fn load(session: &Session, replica: &mut Replica<'_>, offline: bool) -> Re
     for album in &albums {
         ensure!(
             replica.files_synced_to(album.id)?.is_some(),
-            "files for album {:?} have not finished syncing; run photos duplicate list online first",
+            "files for album {:?} have not finished syncing; run photos duplicates list online first",
             album.name
         );
         replica.files(Some(album.id), None, None, |rows| {

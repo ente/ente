@@ -23,9 +23,9 @@ import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/memories/memory_music_controller.dart";
 import "package:photos/services/memories/memory_music_player.dart";
+import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/home/memories/full_screen_memory.dart";
 import "package:photos/ui/home/memories/memory_music_session.dart";
-import "package:photos/ui/notification/update/change_log_page.dart";
 import "package:photos/ui/viewer/file/file_widget.dart";
 import "package:photos/ui/viewer/file/image_zoom/image_zoom_viewer.dart";
 import "package:photos/ui/viewer/file/image_zoom/viewer_jpeg_image.dart";
@@ -49,6 +49,7 @@ void main() {
   );
 
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _LocalTimeRustApi());
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     ServiceLocator.instance.init(
@@ -245,7 +246,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   });
 
-  testWidgets("What's New pauses memories and resumes from the same point", (
+  const popup = Key("popup");
+
+  void showPopup(WidgetTester tester) => unawaited(
+    Navigator.of(tester.element(find.byType(FullScreenMemory))).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        pageBuilder: (_, _, _) => const SizedBox.expand(key: popup),
+      ),
+    ),
+  );
+
+  testWidgets("a popup pauses memories and resumes from the same point", (
     tester,
   ) async {
     await openMemory(tester);
@@ -253,9 +265,7 @@ void main() {
     expect(progress(tester), greaterThan(0));
     expect(player.playing, isTrue);
 
-    unawaited(
-      showChangeLogSheet(tester.element(find.byType(FullScreenMemory))),
-    );
+    showPopup(tester);
     await tester.pump();
     final pausedProgress = progress(tester);
     final pausedZoom = zoom(tester);
@@ -266,7 +276,7 @@ void main() {
     expect(progress(tester), pausedProgress);
     expect(zoom(tester), pausedZoom);
 
-    Navigator.of(tester.element(find.byType(ChangeLogPage))).pop();
+    Navigator.of(tester.element(find.byKey(popup))).pop();
     await tester.pump();
     expect(progress(tester), pausedProgress);
     expect(media(tester).isActive, isTrue);
@@ -286,9 +296,7 @@ void main() {
     final loadCompleted = Completer<void>();
     player.loadCompleted = loadCompleted.future;
     await openMemory(tester);
-    unawaited(
-      showChangeLogSheet(tester.element(find.byType(FullScreenMemory))),
-    );
+    showPopup(tester);
     await tester.pump();
 
     media(tester).onFinalFileLoad!(memoryDuration: 5);
@@ -307,7 +315,7 @@ void main() {
       ),
     );
     await tester.pump();
-    Navigator.of(tester.element(find.byType(ChangeLogPage))).pop();
+    Navigator.of(tester.element(find.byKey(popup))).pop();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(progress(tester), 0);
@@ -361,4 +369,13 @@ class _MemoryMusicPlayer implements MemoryMusicPlayer {
 
   @override
   Future<void> dispose() async {}
+}
+
+class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime + utcOffsetSeconds * Duration.microsecondsPerSecond;
 }

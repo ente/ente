@@ -219,7 +219,7 @@ mod tests {
             file_id: local_id,
             face_id: face_id.to_owned(),
             detection_json: detection.to_owned(),
-            embedding: vec![0.1, -0.25, f64::from(0.3_f32)],
+            embedding: vec![f64::from(0.1_f32), -0.25, f64::from(0.3_f32)],
             score,
             blur: 12.5,
             is_sideways: false,
@@ -363,7 +363,7 @@ mod tests {
             }
         ));
         let json = uploaded(&body).open_json(&key).unwrap();
-        let embedding = vec![0.1, -0.25, f64::from(0.3_f32)];
+        let embedding = vec![f64::from(0.1_f32), -0.25, f64::from(0.3_f32)];
         assert_eq!(
             serde_json::from_slice::<Value>(&json).unwrap(),
             json!({

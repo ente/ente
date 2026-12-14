@@ -1,1 +1,0 @@
-- Made "Free up device space" much faster on Android 11+ and fixed it getting stuck on "Loading..." when deleting large batches.

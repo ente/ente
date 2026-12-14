@@ -141,13 +141,13 @@ int _compareLocalGalleryMagicFilesByRelevantPosition(
   return posA.compareTo(posB);
 }
 
-void sortLocalGalleryMagicFilesByCreationTime(
+void sortLocalGalleryMagicFilesByGalleryTime(
   List<EnteFile> files,
   Map<int, int> fileIdToPositionMap,
   Map<String, int> localIdToIntId,
 ) {
   files.sort((a, b) {
-    final timeCompare = (b.creationTime ?? 0).compareTo(a.creationTime ?? 0);
+    final timeCompare = b.galleryWallClock.compareTo(a.galleryWallClock);
     if (timeCompare != 0) {
       return timeCompare;
     }
@@ -595,7 +595,7 @@ class MagicCacheService {
               }
             }
             if (p.recentFirst && filesForPrompt.length > 1) {
-              sortLocalGalleryMagicFilesByCreationTime(
+              sortLocalGalleryMagicFilesByGalleryTime(
                 filesForPrompt,
                 fileIdToPosMap,
                 localIdToIntId,

@@ -120,8 +120,10 @@ void main() {
     const locale = Locale("en", "US");
     const savedDate = "2026-07-04T00:15:00";
     final timestamp = DateTime(2026, 7, 3, 15, 15).microsecondsSinceEpoch;
+    final localTime = DateTime.utc(2026, 7, 4, 0, 15).microsecondsSinceEpoch;
     final photo = makeFile(1, FileType.image)
       ..creationTime = timestamp
+      ..localDateTime = localTime
       ..pubMagicMetadata = PubMagicMetadata(dateTime: savedDate);
     final openingApi = _OpeningPlanApi();
     EntePhotosRust.initMock(api: openingApi);
@@ -167,7 +169,7 @@ void main() {
     );
 
     final request = requests.single;
-    expect(openingApi.input, (5000, savedDate, timestamp));
+    expect(openingApi.input, (5000, localTime));
     expect(opening.formatCaptureDay(openingApi.captureDay), "JUL 4, 2026");
     expect(request.opening!.hold, const Duration(seconds: 2));
     expect(request.opening!.fade, const Duration(milliseconds: 600));
@@ -424,16 +426,14 @@ void main() {
 
 class _OpeningPlanApi extends Fake implements EntePhotosRustApi {
   final captureDay = DateTime.utc(2026, 7, 4).microsecondsSinceEpoch;
-  (int?, String?, PlatformInt64?)? input;
+  (int?, PlatformInt64)? input;
 
   @override
   MemoryVideoOpeningPlan? crateApiMetadataApiPlanMemoryVideoOpening({
     int? firstPhotoDurationMs,
-    String? dateTime,
-    PlatformInt64? creationTime,
-    int? utcOffsetSeconds,
+    required PlatformInt64 localTime,
   }) {
-    input = (firstPhotoDurationMs, dateTime, creationTime);
+    input = (firstPhotoDurationMs, localTime);
     return MemoryVideoOpeningPlan(
       holdMs: 2000,
       fadeMs: 600,

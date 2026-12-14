@@ -96,6 +96,7 @@ mod tests {
             Key::try_from_slice(&[0; 32]).unwrap(),
             Key::try_from_slice(&[0; 32]).unwrap(),
             SecretKey::try_from_slice(&[0; 32]).unwrap(),
+            None,
         )
         .unwrap();
 

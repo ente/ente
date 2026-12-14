@@ -1004,6 +1004,10 @@ class RemoteSyncService {
     if (remoteCreationTime != existingFile.creationTime) {
       return true;
     }
+    if (remoteFile.pubMagicMetadata?.dateTime !=
+        existingFile.pubMagicMetadata?.dateTime) {
+      return true;
+    }
     if (existingFile.mMdVersion > 0 &&
         remoteFile.mMdVersion != existingFile.mMdVersion &&
         remoteFile.magicMetadata.visibility !=

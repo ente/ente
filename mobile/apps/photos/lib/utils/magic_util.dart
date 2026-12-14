@@ -12,12 +12,14 @@ import 'package:photos/events/force_reload_home_gallery_event.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/file/file.dart';
 import "package:photos/models/file/file_sort_order.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/models/metadata/collection_magic.dart";
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import 'package:photos/service_locator.dart' show librarySharingService;
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/file_magic_service.dart';
+import 'package:photos/services/search_service.dart';
 import 'package:photos/ui/common/progress_dialog.dart';
 import 'package:photos/ui/components/buttons/button_widget.dart';
 import 'package:photos/ui/components/models/button_type.dart';
@@ -311,10 +313,10 @@ Future<void> changeAlbumDescription(
 
 Future<bool> editTime(
   BuildContext context,
-  Map<EnteFile, int> filesToEditedTimes,
+  Map<EnteFile, DateTime> filesToWallClocks,
 ) async {
   try {
-    final files = filesToEditedTimes.keys
+    final files = filesToWallClocks.keys
         .where((file) => file.uploadedFileID != null)
         .toList();
     if (files.isEmpty) {
@@ -322,15 +324,13 @@ Future<bool> editTime(
       return false;
     }
     final fileIdToTimeUpdate = <int, Map<String, dynamic>>{};
-    for (final entry in filesToEditedTimes.entries) {
+    for (final entry in filesToWallClocks.entries) {
       final file = entry.key;
       if (file.uploadedFileID == null) continue;
-      final editedTime = entry.value;
+      final wallClock = entry.value;
       fileIdToTimeUpdate[file.uploadedFileID!] = {
-        editTimeKey: editedTime,
-        dateTimeKey: formatPubMagicDateTime(
-          DateTime.fromMicrosecondsSinceEpoch(editedTime),
-        ),
+        editTimeKey: localFieldsOf(wallClock).microsecondsSinceEpoch,
+        dateTimeKey: formatPubMagicDateTime(wallClock),
       };
     }
 
@@ -342,6 +342,11 @@ Future<bool> editTime(
         null,
         metadataUpdateMap: fileIdToTimeUpdate,
       );
+      for (final file in files) {
+        if (file.localDateTime != null) {
+          file.localDateTime = file.metadataWallClock;
+        }
+      }
       await dialog.hide();
       if (context.mounted) {
         showShortToast(context, context.strings.done);
@@ -351,6 +356,7 @@ Future<bool> editTime(
       await dialog.hide();
       rethrow;
     } finally {
+      SearchService.instance.invalidateFileCaches();
       if (_shouldReloadGallery(editTimeKey)) {
         Bus.instance.fire(
           ForceReloadHomeGalleryEvent("FileMetadataChange-$editTimeKey"),

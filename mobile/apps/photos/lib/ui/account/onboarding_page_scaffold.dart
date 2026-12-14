@@ -11,7 +11,6 @@ import "package:rive/rive.dart" as rive;
 
 enum OnboardingIllustration {
   login("assets/onboarding_login.riv", 0.535, -30.8, 3.9),
-  signUp("assets/onboarding_login.riv", 0.44, -53.9, 3.6),
   email("assets/onboarding_email.riv", 0.533, -25.8, 13.5),
   password("assets/onboarding_password.riv", 0.5289, -36.2, -2.1),
   forgotPassword("assets/onboarding_forgot_password.riv", 0.5294, -28.5, -6.1),
@@ -120,6 +119,7 @@ class OnboardingPageScaffoldState extends State<OnboardingPageScaffold> {
   static const double _headerBarCenter = 33;
   static const double _headerBarLeftInset = 10;
   static const double _headerBarRightInset = 11;
+  static const double _minimumVisibleHeaderHeight = 48;
   static const double _footerSpacing = Spacing.lg;
   static const double _footerInset = Spacing.xxl;
 
@@ -421,10 +421,15 @@ class OnboardingPageScaffoldState extends State<OnboardingPageScaffold> {
               minimumHeaderHeight,
               widget.headerHeight,
             );
+            final keyboardHeaderHeight =
+                widget.titleBarStyle == OnboardingTitleBarStyle.card &&
+                    fittedHeaderHeight < _minimumVisibleHeaderHeight
+                ? 0.0
+                : fittedHeaderHeight;
             final headerHeight =
                 mediaQuery.padding.top +
                 (isKeyboardOpen
-                    ? fittedHeaderHeight
+                    ? keyboardHeaderHeight
                     : !widget.fitsHeaderToContent
                     ? widget.headerHeight
                     : fittedHeaderHeight >= _illustrationRevealHeight

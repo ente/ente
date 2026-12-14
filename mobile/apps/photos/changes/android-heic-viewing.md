@@ -1,1 +1,0 @@
-- Improved HEIC viewing for Android devices.

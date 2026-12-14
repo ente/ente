@@ -128,15 +128,20 @@ func (h *EmergencyHandler) GetRecoveryInfo(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(ente.NewBadRequestWithMessage("failed to validate req param"), "%v", err))
 		return
 	}
-	encRecovery, keyAttr, err := h.Controller.GetRecoveryInfo(c, auth.GetUserID(c.Request.Header), sessionID)
+	sealed, keyAttr, err := h.Controller.GetRecoveryInfo(c, auth.GetUserID(c.Request.Header), sessionID)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"encryptedKey": encRecovery,
-		"userKeyAttr":  keyAttr,
-	})
+	response := gin.H{"userKeyAttr": keyAttr}
+	if sealed.PQ != "" {
+		response["pqEncryptedKey"] = sealed.PQ
+	} else if sealed.PQWrapped != "" {
+		response["pqWrappedEncryptedKey"] = sealed.PQWrapped
+	} else {
+		response["encryptedKey"] = sealed.Classical
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *EmergencyHandler) InitChangePassword(c *gin.Context) {

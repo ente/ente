@@ -22,7 +22,7 @@ class AboutUsPage extends StatelessWidget {
           title: l10n.whatsNew,
           icon: HugeIcons.strokeRoundedParty,
           showOnlyLoadingState: true,
-          onTap: () => showChangeLogSheet(context),
+          onTap: () => showChangeLogPage(context),
         ),
         const SizedBox(height: Spacing.sm),
         AboutSettingsSection(

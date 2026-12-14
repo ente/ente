@@ -72,7 +72,11 @@ const Page: React.FC<RecoverPageProps> = ({ twoFactorType = "totp" }) => {
                     : user?.twoFactorSessionID;
             if (!user?.email || !sessionID) {
                 await router.replace("/");
-            } else if (user.encryptedToken || user.token) {
+            } else if (
+                user.encryptedToken ||
+                user.pqEncryptedToken ||
+                user.token
+            ) {
                 await router.replace("/generate");
             } else {
                 setSessionID(sessionID);

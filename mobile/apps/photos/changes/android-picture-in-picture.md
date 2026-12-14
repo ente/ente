@@ -1,1 +1,0 @@
-- Added picture in picture for videos on Android.

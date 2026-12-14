@@ -66,16 +66,18 @@ export const beginSpaceSignup = async ({
 
 const verifiedSignupAuthToken = async ({
     encryptedToken,
+    pqEncryptedToken,
     keyAttributes,
     masterKey,
     token,
 }: {
     encryptedToken?: string;
+    pqEncryptedToken?: string;
     keyAttributes: KeyAttributes;
     masterKey: string;
     token?: string;
 }) => {
-    if (!token && !encryptedToken)
+    if (!token && !encryptedToken && !pqEncryptedToken)
         throw spaceAuthError("signup_session_expired");
     return (
         await unlockAccountWithKey(
@@ -83,6 +85,7 @@ const verifiedSignupAuthToken = async ({
                 id: savedPartialLocalUser()!.id!,
                 token,
                 encryptedToken,
+                pqEncryptedToken,
                 keyAttributes,
             },
             masterKey,
@@ -98,6 +101,7 @@ export const completeSpaceSignup = async (email: string, code: string) => {
     const {
         keyAttributes,
         encryptedToken,
+        pqEncryptedToken,
         token,
         id,
         twoFactorSessionID,
@@ -119,6 +123,7 @@ export const completeSpaceSignup = async (email: string, code: string) => {
         saveOriginalKeyAttributes(keyAttributes);
         bootstrapAuthToken = await verifiedSignupAuthToken({
             encryptedToken,
+            pqEncryptedToken,
             keyAttributes,
             masterKey,
             token,
@@ -130,6 +135,7 @@ export const completeSpaceSignup = async (email: string, code: string) => {
         }
         bootstrapAuthToken = await verifiedSignupAuthToken({
             encryptedToken,
+            pqEncryptedToken,
             keyAttributes: originalKeyAttributes,
             masterKey,
             token,

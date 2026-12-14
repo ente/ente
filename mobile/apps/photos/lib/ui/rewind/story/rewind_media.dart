@@ -4,7 +4,6 @@ import "package:collection/collection.dart";
 import "package:flutter/painting.dart" show Alignment;
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import "package:logging/logging.dart";
-import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
@@ -157,7 +156,7 @@ class RewindMedia {
   final _blurryFaces = <int, Map<String, FaceWithoutEmbedding>>{};
   final _shownFaces = <String, List<RewindFace>>{};
 
-  IMLDataDB<int> get _ml =>
+  MLDataDB get _ml =>
       isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance;
 
   Set<int> get hiddenPeopleFiles => _hiddenPeopleFiles;

@@ -162,7 +162,7 @@ func (repo *Repository) CompleteRecovery(ctx context.Context, tx *sql.Tx, sessio
 	if err != nil {
 		return err
 	}
-	if contact.State != ente.ContactAccepted || contact.EncryptedKey == nil {
+	if contact.State != ente.ContactAccepted || (contact.EncryptedKey == nil && contact.PQEncryptedKey == nil) {
 		return stacktrace.Propagate(ente.ErrNotFound, "active emergency contact not found")
 	}
 	session, err := getRecoveryForUpdate(ctx, tx, sessionID)

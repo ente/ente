@@ -356,6 +356,7 @@ If you use a free account, visitors viewing your public albums do not keep your 
 
 ## Related topics
 
+- [Ente Photobook](/photobook/) - Make a printed photo book from an Ente album
 - [Collaboration](/photos/features/sharing-and-collaboration/collaboration) - Collaborate with Ente users or collect photos from anyone
 - [Custom domains](/photos/features/sharing-and-collaboration/custom-domains/) - Use your own domain for public links
 - [Sharing overview](/photos/features/sharing-and-collaboration/share) - All sharing methods explained

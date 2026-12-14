@@ -38,6 +38,7 @@ class MenuComponent extends StatefulWidget {
     this.shouldShowSuccessConfirmation = false,
     this.titleMaxLines = 2,
     this.subtitleMaxLines = 2,
+    this.wrapText = false,
     this.titleColor,
     this.subtitleColor,
     this.titleBold = false,
@@ -58,6 +59,7 @@ class MenuComponent extends StatefulWidget {
   final bool shouldShowSuccessConfirmation;
   final int titleMaxLines;
   final int subtitleMaxLines;
+  final bool wrapText;
   final Color? titleColor;
   final Color? subtitleColor;
   final bool titleBold;
@@ -146,19 +148,26 @@ class _MenuComponentState extends State<MenuComponent> {
                         child: LayoutBuilder(
                           builder: (context, constraints) {
                             final titleMaxLines = _effectiveTitleMaxLines;
-                            final subtitleMaxLines = _effectiveSubtitleMaxLines(
-                              context,
-                              constraints.maxWidth,
-                              titleMaxLines,
-                            );
+                            final subtitleMaxLines = widget.wrapText
+                                ? null
+                                : _effectiveSubtitleMaxLines(
+                                    context,
+                                    constraints.maxWidth,
+                                    titleMaxLines,
+                                  );
+                            final overflow = widget.wrapText
+                                ? TextOverflow.clip
+                                : TextOverflow.ellipsis;
                             return Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   widget.title,
-                                  maxLines: titleMaxLines,
-                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: widget.wrapText
+                                      ? null
+                                      : titleMaxLines,
+                                  overflow: overflow,
                                   style:
                                       (widget.titleBold
                                               ? TextStyles.bodyBold
@@ -174,7 +183,7 @@ class _MenuComponentState extends State<MenuComponent> {
                                   Text(
                                     widget.subtitle!,
                                     maxLines: subtitleMaxLines,
-                                    overflow: TextOverflow.ellipsis,
+                                    overflow: overflow,
                                     style: TextStyles.mini.copyWith(
                                       color:
                                           widget.subtitleColor ??

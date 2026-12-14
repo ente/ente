@@ -64,6 +64,7 @@ import "package:photos/ui/viewer/people/people_page.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
 import "package:photos/ui/viewer/search/result/magic_result_screen.dart";
 import "package:photos/utils/cache_util.dart";
+import "package:photos/utils/file_sort_util.dart";
 import "package:photos/utils/people_sort_util.dart";
 
 class SearchService {
@@ -321,7 +322,7 @@ class SearchService {
     var high = files.length;
     while (low < high) {
       final middle = low + ((high - low) >> 1);
-      if (files[middle].creationTime! >= timestamp) {
+      if (files[middle].galleryWallClock >= timestamp) {
         low = middle + 1;
       } else {
         high = middle;
@@ -364,6 +365,7 @@ class SearchService {
         uploadedFileIDs.toList(),
         dedupeByUploadId: true,
         collectionsToIgnore: ignoreCollections(),
+        localDateTimeOrder: true,
       );
       if (files.isEmpty) {
         return [];
@@ -1292,9 +1294,7 @@ class SearchService {
       }
     }
     if (sortOnTime) {
-      files.sort(
-        (a, b) => (b.creationTime ?? 0).compareTo(a.creationTime ?? 0),
-      );
+      sortFilesByGalleryTime(files);
     }
     return files;
   }
@@ -2026,12 +2026,12 @@ class SearchService {
   }) {
     final List<List<int>> durationsOfHolidayInEveryYear = [];
     final int startYear = year ?? searchStartYear;
-    final int endYear = year ?? currentYear;
+    final int endYear = year ?? currentYear + 1;
     for (var yr = startYear; yr <= endYear; yr++) {
       if (isValidGregorianDate(day: day, month: month, year: yr)) {
         durationsOfHolidayInEveryYear.add([
-          DateTime(yr, month, day).microsecondsSinceEpoch,
-          DateTime(yr, month, day + 1).microsecondsSinceEpoch,
+          DateTime.utc(yr, month, day).microsecondsSinceEpoch,
+          DateTime.utc(yr, month, day + 1).microsecondsSinceEpoch,
         ]);
       }
     }
@@ -2040,12 +2040,12 @@ class SearchService {
 
   List<List<int>> _getDurationsOfMonthInEveryYear(int month) {
     final List<List<int>> durationsOfMonthInEveryYear = [];
-    for (var year = searchStartYear; year <= currentYear; year++) {
+    for (var year = searchStartYear; year <= currentYear + 1; year++) {
       durationsOfMonthInEveryYear.add([
         DateTime.utc(year, month, 1).microsecondsSinceEpoch,
         month == 12
-            ? DateTime(year + 1, 1, 1).microsecondsSinceEpoch
-            : DateTime(year, month + 1, 1).microsecondsSinceEpoch,
+            ? DateTime.utc(year + 1, 1, 1).microsecondsSinceEpoch
+            : DateTime.utc(year, month + 1, 1).microsecondsSinceEpoch,
       ]);
     }
     return durationsOfMonthInEveryYear;
@@ -2053,10 +2053,10 @@ class SearchService {
 
   List<int> _getDurationForMonthInYear(int month, int year) {
     return [
-      DateTime(year, month, 1).microsecondsSinceEpoch,
+      DateTime.utc(year, month, 1).microsecondsSinceEpoch,
       month == 12
-          ? DateTime(year + 1, 1, 1).microsecondsSinceEpoch
-          : DateTime(year, month + 1, 1).microsecondsSinceEpoch,
+          ? DateTime.utc(year + 1, 1, 1).microsecondsSinceEpoch
+          : DateTime.utc(year, month + 1, 1).microsecondsSinceEpoch,
     ];
   }
 }

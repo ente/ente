@@ -25,7 +25,7 @@ import { SlideUpTransition } from "ente-new/photos/components/mui/SlideUpTransit
 import { t } from "i18next";
 import React, { useEffect, useId, useMemo, useState } from "react";
 import AutoSizer from "react-virtualized-auto-sizer";
-import { CoverPhotoGrid } from "./CoverPhotoGrid";
+import { PhotoSelectionGrid } from "./PhotoSelectionGrid";
 
 interface CoverPickerDialogProps {
     open: boolean;
@@ -83,6 +83,17 @@ export const CoverPickerDialog: React.FC<CoverPickerDialogProps> = ({
         ? ["set_as_cover", "reset_to_default"]
         : ["set_as_cover"];
     const selectedFile = photos.find(({ id }) => id === selectedFileID);
+    const selectedFileIDs = useMemo(
+        () => new Set(selectedFileID === undefined ? [] : [selectedFileID]),
+        [selectedFileID],
+    );
+    const badge = useMemo(
+        () =>
+            currentCoverID === undefined
+                ? undefined
+                : { fileID: currentCoverID, label: t("current_cover") },
+        [currentCoverID],
+    );
 
     const submit = async (action: SubmittingAction) => {
         const update =
@@ -137,14 +148,9 @@ export const CoverPickerDialog: React.FC<CoverPickerDialogProps> = ({
                     {photos.length ? (
                         <AutoSizer>
                             {({ width, height }) => (
-                                <CoverPhotoGrid
-                                    {...{
-                                        width,
-                                        height,
-                                        photos,
-                                        selectedFileID,
-                                        currentCoverID,
-                                    }}
+                                <PhotoSelectionGrid
+                                    {...{ width, height, photos, badge }}
+                                    selectedFileIDs={selectedFileIDs}
                                     disabled={isSubmitting}
                                     onSelect={setSelectedFileID}
                                 />

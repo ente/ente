@@ -31,6 +31,7 @@ import "package:photos/services/entity_service.dart";
 import "package:photos/services/filedata/filedata_service.dart";
 import "package:photos/services/library_sharing_service.dart";
 import "package:photos/services/library_sharing_store.dart";
+import "package:photos/services/local_date_time_backfill.dart";
 import "package:photos/services/location_service.dart";
 import "package:photos/services/machine_learning/compute_controller.dart";
 import "package:photos/services/machine_learning/ml_decryption_record_store.dart";
@@ -170,6 +171,12 @@ BackupPreferenceService get backupPreferenceService {
   return _backupPreferenceService!;
 }
 
+LocalDateTimeBackfill? _localDateTimeBackfill;
+LocalDateTimeBackfill get localDateTimeBackfill {
+  _localDateTimeBackfill ??= LocalDateTimeBackfill();
+  return _localDateTimeBackfill!;
+}
+
 UpdateService? _updateService;
 
 UpdateService get updateService {
@@ -242,7 +249,7 @@ BillingService get billingService {
 
 ComputeController? _computeController;
 ComputeController get computeController {
-  _computeController ??= ComputeController(localSettings);
+  _computeController ??= ComputeController();
   return _computeController!;
 }
 

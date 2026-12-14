@@ -29,6 +29,7 @@ use crate::{
 };
 
 mod bands;
+mod prescan;
 
 pub(crate) const SIGNATURE: &[u8] = b"\xff\xd8\xff";
 const START_OF_IMAGE: &[u8] = b"\xff\xd8";

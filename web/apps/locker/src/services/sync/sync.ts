@@ -3,7 +3,10 @@ import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import log from "ente-base/log";
 import { apiURL } from "ente-base/origins";
 import type { Session } from "ente-locker-wasm";
-import { ensureAuthenticatedSession } from "../authenticated-session";
+import {
+    ensureAuthenticatedSession,
+    ensureAuthenticatedSessionWithPqKey,
+} from "../authenticated-session";
 import {
     type EncryptedCollectionRecord,
     type EncryptedFileRecord,
@@ -67,9 +70,15 @@ const buildLockerCache = (
     return { collections, files: nextFiles };
 };
 
-const fetchEncryptedCollections = async (sinceTime: number) => {
+const fetchEncryptedCollections = async (
+    session: Session,
+    sinceTime: number,
+) => {
     const response = await fetch(
-        await apiURL("/collections/v2", { sinceTime }),
+        await apiURL("/collections/v2", {
+            sinceTime,
+            ...(session.acceptsPq && { pq: true }),
+        }),
         { headers: await authenticatedRequestHeaders() },
     );
     ensureOk(response);
@@ -219,9 +228,15 @@ export const loadPersistedLockerState =
     };
 
 export const syncLockerState = async (): Promise<LockerHydratedState> => {
-    const session = await ensureAuthenticatedSession();
+    const session = await ensureAuthenticatedSessionWithPqKey().catch(
+        (e: unknown) => {
+            log.warn("Failed to get the PQ key", e);
+            return ensureAuthenticatedSession();
+        },
+    );
     const snapshot = await loadLockerSnapshotFromDB();
     const collectionChanges = await fetchEncryptedCollections(
+        session,
         snapshot.collectionsSinceTime,
     );
 

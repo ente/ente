@@ -150,6 +150,9 @@ class _AddTagSheetState extends State<AddTagSheet> {
                                 context,
                                 iconData.trim(),
                                 width: 28,
+                                iconSrc: code.display.isCustomIcon
+                                    ? code.display.iconSrc
+                                    : null,
                               ),
                             ),
                           ),

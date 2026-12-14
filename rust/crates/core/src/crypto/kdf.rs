@@ -1,4 +1,6 @@
 use blake2b_simd::Params as Blake2bParams;
+use hkdf::Hkdf;
+use sha2::Sha256;
 
 use crate::crypto::{Key, Result, SecretVec};
 
@@ -46,6 +48,18 @@ pub fn derive_subkey(
         .finalize();
 
     Ok(SecretVec::new(hash.as_bytes()[..subkey_len].to_vec()))
+}
+
+pub fn hkdf_sha256(key: &Key, info: &str) -> Key {
+    let mut derived = [0u8; Key::BYTES];
+    #[expect(
+        clippy::expect_used,
+        reason = "32 bytes is a valid HKDF-SHA256 output length"
+    )]
+    Hkdf::<Sha256>::new(None, key.as_bytes())
+        .expand(info.as_bytes(), &mut derived)
+        .expect("32 bytes is a valid HKDF-SHA256 output length");
+    Key::from_bytes(derived)
 }
 
 pub fn derive_login_key(kek: &Key) -> SecretVec {

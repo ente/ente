@@ -24,11 +24,11 @@ fn micros(year: i32, month: u32, day: u32, minute: u32) -> i64 {
         .timestamp_micros()
 }
 
-fn face_id(file_id: i64, person: usize) -> String {
+pub(super) fn face_id(file_id: i64, person: usize) -> String {
     format!("{file_id}_{person}")
 }
 
-async fn save_ml(
+pub(super) async fn save_ml(
     origin: &str,
     owner: &AuthenticatedAccount,
     file_id: i64,

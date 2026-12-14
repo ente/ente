@@ -28,6 +28,7 @@ fn open_session(base_url: String, master_key: &[u8]) -> Session {
         Key::try_from_slice(master_key).unwrap(),
         Key::generate(),
         SecretKey::generate(),
+        None,
     )
     .unwrap()
 }

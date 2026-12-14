@@ -45,8 +45,7 @@ pub(super) fn photo(id: i64, date_time: &str) -> RewindFile {
     RewindFile {
         id,
         creation_time: micros(date_time),
-        local_date_time: None,
-        utc_offset_seconds: 0,
+        local_time: micros(date_time),
         file_type: RewindFileType::Image,
         location: None,
         visibility: RewindVisibility::Visible,
@@ -55,6 +54,18 @@ pub(super) fn photo(id: i64, date_time: &str) -> RewindFile {
         is_screenshot: false,
         shared_album_ids: Vec::new(),
         like_count: 0,
+    }
+}
+
+impl RewindFile {
+    pub(super) fn set_time(&mut self, time: i64) {
+        self.creation_time = time;
+        self.local_time = time;
+    }
+
+    pub(super) fn shift_time(&mut self, micros: i64) {
+        self.creation_time += micros;
+        self.local_time += micros;
     }
 }
 
@@ -80,7 +91,7 @@ pub(super) fn photos_every(
     (0..count)
         .map(|index| {
             let mut file = photo(first_id + index, first_day);
-            file.creation_time = start + index * days_apart * 86_400_000_000;
+            file.set_time(start + index * days_apart * 86_400_000_000);
             file
         })
         .collect()

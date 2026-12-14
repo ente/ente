@@ -1,4 +1,4 @@
-import { ensureAuthenticatedSession } from "@/services/authenticated-session";
+import { ensureAuthenticatedSessionWithPqKey } from "@/services/authenticated-session";
 import { UserAdd01Icon } from "@hugeicons/core-free-icons";
 import { CircularProgress } from "@mui/material";
 import {
@@ -27,7 +27,7 @@ export const LockerLegacyDrawer: React.FC<
             intro={t("legacy_intro")}
             open={open}
             suggestedUsers={suggestedUsers}
-            getSession={ensureAuthenticatedSession}
+            getSession={ensureAuthenticatedSessionWithPqKey}
             legacy={legacy}
             renderAddContactButton={({ onClick, disabled, loading }) => (
                 <LockerSidebarCardButton

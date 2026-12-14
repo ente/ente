@@ -65,7 +65,7 @@ apps:
     #
     # For self-hosted instances, set this to the URL where your embed app is running.
     embed-albums:
-    photobooks:
+    photobook:
     # Default is https://share.ente.com
     #
     # If you're running a self-hosted instance and wish to serve public links for locker,
@@ -173,14 +173,17 @@ s3:
         #
         # Currently this flag is only honoured for the Wasabi v3 bucket.
         compliance: true
-    scw-eu-fr-v3:
-        # are_local_buckets: true
-        # use_path_style_urls: true
-        key:
-        secret:
-        endpoint:
-        region:
-        bucket:
+    # Optional cold storage. If omitted (or if bucket is empty), no Scaleway
+    # cold storage operations are attempted; existing self-hoster configs that
+    # define s3.scw-eu-fr-v3 continue working unchanged.
+    #scw-eu-fr-v3:
+    #    # are_local_buckets: true
+    #    # use_path_style_urls: true
+    #    key:
+    #    secret:
+    #    endpoint:
+    #    region:
+    #    bucket:
     wasabi-eu-central-2-derived:
         key:
         secret:

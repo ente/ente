@@ -848,7 +848,9 @@ class MemoriesCacheService {
       }
       final minimalFilesFromUploaded = await FilesDB.instance.getFilesFromIDs(
         minimalUploadedIDs.toList(),
+        dedupeByUploadId: true,
         collectionsToIgnore: SearchService.instance.ignoreCollections(),
+        localDateTimeOrder: true,
       );
       final uploadedIdToFile = <int, EnteFile>{};
       for (final file in minimalFilesFromUploaded) {

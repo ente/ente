@@ -41,9 +41,8 @@ extension SuperString on String {
 }
 
 extension SuperLogRecord on LogRecord {
-  String toPrettyString([String? extraLines, bool inIsolate = false]) {
-    final header =
-        "[$loggerName${inIsolate ? " (in isolate)" : ""}] [$level] [$time]";
+  String toPrettyString([String? extraLines]) {
+    final header = "[$loggerName] [$level] [$time]";
 
     var msg = "$header $message";
 
@@ -436,41 +435,57 @@ class SuperLogging {
     saveLogString(str, rec.error, rec: rec);
   }
 
-  static void saveLogString(
-    String str,
-    Object? error, {
-    LogRecord? rec,
-    StackTrace? stackTrace,
-  }) {
+  static void saveLogString(String str, Object? error, {LogRecord? rec}) {
     if (fileIsEnabled) {
-      fileQueueEntries.add(str + '\n');
-      if (fileQueueEntries.length == 1) {
-        flushQueue();
-      }
+      fileQueueEntries.add('$str\n');
+      _scheduleFlush();
     }
 
     if (sentryIsEnabled && error != null) {
-      _sendErrorToSentry(
-        error,
-        rec?.stackTrace ?? stackTrace,
-        rec: rec,
-      ).ignore();
+      _sendErrorToSentry(error, rec?.stackTrace, rec: rec).ignore();
     }
   }
 
   static final Queue<String> fileQueueEntries = Queue();
   static bool isFlushing = false;
+  static bool _flushScheduled = false;
+
+  static void _scheduleFlush() {
+    if (isFlushing || _flushScheduled || logFile == null) {
+      return;
+    }
+    _flushScheduled = true;
+    scheduleMicrotask(flushQueue);
+  }
 
   static void flushQueue() async {
-    if (isFlushing || logFile == null) {
+    _flushScheduled = false;
+    if (isFlushing || logFile == null || fileQueueEntries.isEmpty) {
       return;
     }
     isFlushing = true;
-    final entry = fileQueueEntries.removeFirst();
-    await logFile!.writeAsString(entry, mode: FileMode.append, flush: true);
-    isFlushing = false;
-    if (fileQueueEntries.isNotEmpty) {
-      flushQueue();
+    try {
+      while (fileQueueEntries.isNotEmpty) {
+        final file = logFile;
+        if (file == null) {
+          break;
+        }
+        final buffer = StringBuffer();
+        while (fileQueueEntries.isNotEmpty) {
+          buffer.write(fileQueueEntries.removeFirst());
+        }
+        await file.writeAsString(
+          buffer.toString(),
+          mode: FileMode.append,
+          flush: true,
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('SuperLogging: failed to write log file: $e');
+      }
+    } finally {
+      isFlushing = false;
     }
   }
 

@@ -410,7 +410,7 @@ fn account_replica_is_encrypted_and_available_offline() {
     fs::remove_file(&lock_path).unwrap();
     assert_eq!(home.json(&["photos", "file", "list", "--offline"]), files);
     assert!(lock_path.is_file());
-    home.json(&["accounts", "rename", "fixture", "renamed"]);
+    home.json(&["account", "rename", "fixture", "renamed"]);
     assert_eq!(
         home.json(&[
             "photos",
@@ -453,7 +453,7 @@ fn account_replica_is_encrypted_and_available_offline() {
     );
     assert!(!other_directory.join("data.db").exists());
     home.json(&[
-        "accounts",
+        "account",
         "logout",
         "--account",
         "renamed",

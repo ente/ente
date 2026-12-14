@@ -46,6 +46,26 @@ func TestFileLinkInsertCanRetryWithNewTokenAfterCollision(t *testing.T) {
 	}
 }
 
+func TestAFileLinkKeepsTheSecretItAlreadyHas(t *testing.T) {
+	repository, _ := setupFileLinkRepositoryTest(t)
+	stored, other, otherPQ := "stored", "other", "other-pq"
+
+	id, err := repository.Insert(t.Context(), ente.CreateFileUrl{FileID: 2, App: ente.Locker, EncryptedShareKey: &stored}, 22, "token")
+	if err != nil {
+		t.Fatalf("Insert() error = %v", err)
+	}
+	if err := repository.UpdateLinkSecretIfEmpty(t.Context(), *id, ente.CreateFileUrl{EncryptedShareKey: &other, PQEncryptedShareKey: &otherPQ}); err != nil {
+		t.Fatalf("UpdateLinkSecretIfEmpty() error = %v", err)
+	}
+	row, err := repository.GetFileUrlRowByFileID(t.Context(), 2)
+	if err != nil {
+		t.Fatalf("GetFileUrlRowByFileID() error = %v", err)
+	}
+	if *row.EncryptedShareKey != stored || row.PQEncryptedShareKey != nil {
+		t.Fatalf("expected the stored secret alone, got %+v", row)
+	}
+}
+
 func TestGetFileUrlRowByTokenReturnsDisabledRowWhenNoActiveRowExists(t *testing.T) {
 	repository, db := setupFileLinkRepositoryTest(t)
 

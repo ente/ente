@@ -101,12 +101,12 @@ class LocalSettings {
   static const _kSharedPhotoFeedCutoffTime = "ls.shared_photo_feed_cutoff_time";
   static const _memoryLaneSeenKey = "faces_timeline_seen_person_ids";
   static const _kChristmasBannerEnabled = "ls.christmas_banner_enabled";
+  static const _kChristmasIconWindow = "ls.christmas_icon_window_2026";
+  static const _kIconBeforeChristmas = "ls.icon_before_christmas_2026";
   static const _kPetRecognitionEnabled = "ls.pet_recognition_enabled";
   static const _kAutoMergeThresholdOverride = "ml_debug.auto_merge_threshold";
   static const _kDefaultClusteringDistanceOverride =
       "ml_debug.default_clustering_distance";
-  static const _kRunMLDuringInteractionOverride =
-      "ml_debug.run_ml_during_interaction";
   static const _kAppMode = "ls.app_mode";
   static const _kShowLocalGalleryModeOption = "ls.show_offline_mode_option";
   static const _kLocalGalleryOnboardingPending =
@@ -411,13 +411,6 @@ class LocalSettings {
     await _prefs.setBool(_kPetRecognitionEnabled, !petRecognitionEnabled);
   }
 
-  bool get runMLDuringInteractionOverride =>
-      _prefs.getBool(_kRunMLDuringInteractionOverride) ?? isLocalGalleryMode;
-
-  Future<void> setRunMLDuringInteractionOverride(bool value) async {
-    await _prefs.setBool(_kRunMLDuringInteractionOverride, value);
-  }
-
   Future<bool> setSmartMemories(bool value) async {
     await _prefs.setBool(kCuratedMemoriesEnabled, value);
     return value;
@@ -617,6 +610,18 @@ class LocalSettings {
 
   Future<void> setChristmasBannerEnabled(bool value) async {
     await _prefs.setBool(_kChristmasBannerEnabled, value);
+  }
+
+  String? get christmasIconWindow => _prefs.getString(_kChristmasIconWindow);
+
+  Future<void> setChristmasIconWindow(String window) async {
+    await _prefs.setString(_kChristmasIconWindow, window);
+  }
+
+  String? get iconBeforeChristmas => _prefs.getString(_kIconBeforeChristmas);
+
+  Future<void> setIconBeforeChristmas(String icon) async {
+    await _prefs.setString(_kIconBeforeChristmas, icon);
   }
 
   AppMode get appMode {

@@ -8,7 +8,6 @@ import "package:logging/logging.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/db/offline_files_db.dart";
 import "package:photos/events/files_updated_event.dart";
@@ -40,8 +39,6 @@ import "package:photos/utils/network_util.dart";
 final _logger = Logger("MlUtil");
 const _kMlStaleCleanupMaxIds = 5;
 
-enum FileDataForML { thumbnailData, fileData }
-
 enum MLMode { enteGallery, localGallery }
 
 class IndexStatus {
@@ -58,6 +55,7 @@ class FileMLInstruction {
   bool shouldRunFaces;
   bool shouldRunClip;
   bool shouldRunPets;
+  final bool hydrationOnly;
   Uint8List? existingRemoteMLJson;
   bool remoteMLStateKnown = false;
 
@@ -68,8 +66,18 @@ class FileMLInstruction {
     required this.shouldRunFaces,
     required this.shouldRunClip,
     this.shouldRunPets = false,
-  });
-  bool get pendingML => shouldRunFaces || shouldRunClip || shouldRunPets;
+  }) : hydrationOnly = false;
+
+  FileMLInstruction.hydrationOnly(this.file)
+    : mode = MLMode.enteGallery,
+      localGalleryFileKey = null,
+      shouldRunFaces = true,
+      shouldRunClip = true,
+      shouldRunPets = false,
+      hydrationOnly = true;
+
+  bool get pendingML =>
+      !hydrationOnly && (shouldRunFaces || shouldRunClip || shouldRunPets);
   bool get isLocalGallery => mode == MLMode.localGallery;
   int get fileKey =>
       isLocalGallery ? localGalleryFileKey! : file.uploadedFileID!;
@@ -215,6 +223,24 @@ Future<List<EnteFile>> _loadUnchangedFiles(List<UploadedFileRow> rows) async {
   ];
 }
 
+Future<Set<int>> _failedFaceAnalysesWithRemoteData(
+  MLDataDB mlDataDB,
+  Set<int> filesWithFDStatus,
+) async {
+  final failed = (await mlDataDB.getErroredFileIDs()).intersection(
+    filesWithFDStatus,
+  );
+  if (failed.isEmpty) return failed;
+  await mlDataDB.pruneResolvedFaceErrorResults(failed.toList());
+  final unresolved = (await mlDataDB.getErroredFileIDs()).intersection(failed);
+  if (unresolved.isNotEmpty) {
+    _logger.info(
+      "Fetching remote ML for ${unresolved.length} files whose face analysis failed locally",
+    );
+  }
+  return unresolved;
+}
+
 // Throttles remote embedding checks for files owned by others when local
 // indexing is disabled.
 int _lastFetchTimeForOthersIndexed = 0;
@@ -247,15 +273,22 @@ Future<_OnlineMLIndexingCandidates> _getOnlineFilesForMlIndexingCandidates({
   final Set<int> filesWithFDStatus = await mlDataDB.getFileIDsWithFDData(
     type: DataType.mlData,
   );
+  final Set<int> failedFacesWithRemoteData = localSettings.remoteFetchEnabled
+      ? await _failedFaceAnalysesWithRemoteData(mlDataDB, filesWithFDStatus)
+      : const {};
+  bool shouldHydrateOnly(int fileID) =>
+      !needsIndexing(fileID) && failedFacesWithRemoteData.contains(fileID);
   final userID = Configuration.instance.getUserID();
   bool isCandidate(UploadedFileRow row) {
     final fileID = row.uploadedFileID;
     if (!forOwnedRemoteHydration) {
-      return needsIndexing(fileID);
+      return needsIndexing(fileID) || shouldHydrateOnly(fileID);
     }
     return (row.ownerID == null || row.ownerID == userID) &&
         filesWithFDStatus.contains(fileID) &&
-        (shouldRunFaces(fileID) || shouldRunClip(fileID));
+        (shouldRunFaces(fileID) ||
+            shouldRunClip(fileID) ||
+            shouldHydrateOnly(fileID));
   }
 
   final (:visible, :hidden) = await _getIndexableFileRows();
@@ -273,13 +306,15 @@ Future<_OnlineMLIndexingCandidates> _getOnlineFilesForMlIndexingCandidates({
       ...visibleFiles.where((file) => (file.localID ?? '').isEmpty),
       ...hiddenFiles,
     ])
-      FileMLInstruction(
-        file: file,
-        mode: MLMode.enteGallery,
-        shouldRunFaces: shouldRunFaces(file.uploadedFileID!),
-        shouldRunClip: shouldRunClip(file.uploadedFileID!),
-        shouldRunPets: shouldRunPets(file.uploadedFileID!),
-      ),
+      shouldHydrateOnly(file.uploadedFileID!)
+          ? FileMLInstruction.hydrationOnly(file)
+          : FileMLInstruction(
+              file: file,
+              mode: MLMode.enteGallery,
+              shouldRunFaces: shouldRunFaces(file.uploadedFileID!),
+              shouldRunClip: shouldRunClip(file.uploadedFileID!),
+              shouldRunPets: shouldRunPets(file.uploadedFileID!),
+            ),
   ];
   final splitResult = sortedBylocalID.splitMatch(
     (i) => filesWithFDStatus.contains(i.file.uploadedFileID!),
@@ -356,6 +391,11 @@ Future<List<FileMLInstruction>> getLocalGalleryFilesForMlIndexing() async {
     candidateFiles.add(enteFile);
     localIds.add(localID);
   }
+  candidateFiles.sort((first, second) {
+    final result = second.creationTime!.compareTo(first.creationTime!);
+    if (result != 0) return result;
+    return second.generatedID!.compareTo(first.generatedID!);
+  });
 
   final localIdToIntId = await OfflineFilesDB.instance.ensureLocalIntIds(
     localIds,
@@ -474,7 +514,7 @@ Stream<List<FileMLInstruction>> fetchEmbeddingsAndInstructions(
 }
 
 Future<RemoteMLHydrationSummary> hydrateOwnedRemoteMLData({
-  required IMLDataDB<int> mlDataDB,
+  required MLDataDB mlDataDB,
   MlRunControl? control,
   int? skipHydrationIfCandidateFileCountAtMost,
 }) async {
@@ -532,7 +572,7 @@ bool _isRecoverableMlFetchForbidden(Object error) =>
 
 Future<List<rust_db.HydratedFile>> _hydrate(
   Iterable<FileMLInstruction> instructions,
-  IMLDataDB<int> mlDataDB,
+  MLDataDB mlDataDB,
 ) => mlDataDB.hydrate([
   for (final instruction in instructions)
     rust_db.HydrationRequest(
@@ -557,7 +597,7 @@ Uint8List? _fileKeyOrNull(EnteFile file) {
 
 Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
   Map<int, FileMLInstruction> pendingIndex,
-  IMLDataDB<int> mlDataDB,
+  MLDataDB mlDataDB,
 ) async {
   final batchIds = pendingIndex.keys.toSet();
   try {
@@ -621,7 +661,7 @@ Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
 
 Future<List<FileMLInstruction>> hydrateRemoteMLDataForInstructions(
   List<FileMLInstruction> instructions, {
-  required IMLDataDB<int> mlDataDB,
+  required MLDataDB mlDataDB,
 }) async {
   if (instructions.isEmpty) {
     return <FileMLInstruction>[];

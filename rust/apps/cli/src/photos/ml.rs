@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
+    num::NonZeroUsize,
     path::{Path, PathBuf},
 };
 
@@ -12,7 +13,7 @@ use ente_core::{
 use ente_photos::{
     db::{self as photos_db, Connection},
     discover::{self, DiscoverQuery},
-    memories::CityLookup,
+    memories::{self, CityLookup, MemoriesRequest, Period, SmartMemories},
     ml_data::{self, FETCH_LIMIT, MlData, Outcome},
     ml_db::{CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceRow},
     ml_store::{self, Index, MlStore, VecDbError},
@@ -42,6 +43,7 @@ const BOOKKEEPING_SCHEMA: &str = "
 const INDEX_KEY_ID: u64 = 1;
 const INDEX_KEY_CONTEXT: &[u8; kdf::CONTEXT_BYTES] = b"mlvecdb1";
 const HELD_EMBEDDING_VALUES: usize = 1 << 20;
+const VECTOR_REWRITE_BATCH: NonZeroUsize = const { NonZeroUsize::new(10_000).unwrap() };
 const NOT_SYNCED: &str = "no local machine learning data; run the command online first";
 const CANNOT_OPEN: &str =
     "cannot open the local machine learning data; run the command online to download it again";
@@ -65,6 +67,7 @@ pub async fn sync(
         ensure!(directory.join(STORE).exists(), NOT_SYNCED);
         let cache = Cache::open(&directory, key).context(CANNOT_OPEN)?;
         ensure!(cache.cursor()?.is_some(), NOT_SYNCED);
+        cache.convert_vectors()?;
         return Ok(cache);
     }
     let mut cache = match Cache::open(&directory, key) {
@@ -77,6 +80,7 @@ pub async fn sync(
             Cache::open(&directory, key)?
         }
     };
+    cache.convert_vectors()?;
     cache.pull(session).await?;
     Ok(cache)
 }
@@ -151,15 +155,36 @@ impl Cache {
         ))
     }
 
-    fn fill_clip_index(&self, fallback: &str) -> Result<()> {
-        if let Err(error) = self.store.fill_clip_index(false) {
-            let error = anyhow::Error::from(error);
-            if is_damaged(&error, self.clip_index()) {
-                return Err(self.damaged(error));
-            }
-            eprintln!("cannot build the machine learning index ({error:#}); {fallback}");
+    pub fn memories(
+        &self,
+        request: &MemoriesRequest,
+        period: Period,
+        links: &PersonLinks,
+        cities: Option<&dyn CityLookup>,
+    ) -> Result<Option<SmartMemories>> {
+        self.checked(self.store.replace_person_links(links))?;
+        if !self.fill_clip_index("memories of people and themes are left out")? {
+            return Ok(None);
         }
-        Ok(())
+        self.checked(memories::compute_smart_memories_from_store(
+            request,
+            &[period],
+            Some(&self.store),
+            cities,
+        ))
+        .map(Some)
+    }
+
+    fn fill_clip_index(&self, fallback: &str) -> Result<bool> {
+        let Err(error) = self.store.fill_clip_index(false) else {
+            return Ok(true);
+        };
+        let error = anyhow::Error::from(error);
+        if is_damaged(&error, self.clip_index()) {
+            return Err(self.damaged(error));
+        }
+        eprintln!("cannot build the machine learning index ({error:#}); {fallback}");
+        Ok(false)
     }
 
     pub fn similar(
@@ -231,8 +256,7 @@ impl Cache {
                 .collect();
             if !deleted.is_empty() {
                 self.stored(self.store.delete_clip(&deleted))?;
-                let removed = self.store.db().delete_face_index_for_files(&deleted);
-                self.checked(removed)?;
+                self.stored(self.store.delete_face_index_for_files(&deleted))?;
             }
             let recorded = self.bookkeeping.write(|tx| {
                 let mut queue = tx.prepare_cached(
@@ -373,6 +397,26 @@ impl Cache {
                 .collect::<SqliteResult<_>>()?)
         });
         self.checked(pending)
+    }
+
+    fn convert_vectors(&self) -> Result<()> {
+        let Err(error) = self.rewrite_and_compact_vectors() else {
+            return Ok(());
+        };
+        let error = anyhow::Error::from(error);
+        if is_damaged(&error, self.clip_index()) {
+            return Err(self.damaged(error));
+        }
+        eprintln!(
+            "cannot update the stored machine learning vectors ({error:#}); it will be tried again later"
+        );
+        Ok(())
+    }
+
+    fn rewrite_and_compact_vectors(&self) -> ml_store::Result<()> {
+        while !self.store.rewrite_vectors(VECTOR_REWRITE_BATCH)?.done {}
+        self.store.compact_rewritten_vectors()?;
+        Ok(())
     }
 
     fn checked<T, E: Into<anyhow::Error>>(&self, result: std::result::Result<T, E>) -> Result<T> {

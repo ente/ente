@@ -1,11 +1,12 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::input::{ClipVectors, MlInputs, PhotoSignals};
-use super::text_embeddings::{NOSTALGIA, TextEmbedding};
+use super::text_embeddings::{NOSTALGIA, SCREENSHOT, TextEmbedding};
 use crate::ml_store::Result;
 
 const ANY_SIMILARITY: f32 = -1.0;
+const SCREENSHOT_SIMILARITY: f32 = 0.1;
 
 pub(super) struct Signals<'m> {
     clip: &'m dyn ClipVectors,
@@ -35,6 +36,14 @@ impl<'m> Signals<'m> {
         min_similarity: f32,
     ) -> Result<Vec<(i64, f32)>> {
         self.clip.matches(&query(embedding), min_similarity)
+    }
+
+    pub(super) fn screenshots(&self) -> Result<HashSet<i64>> {
+        Ok(self
+            .matches(&SCREENSHOT, SCREENSHOT_SIMILARITY)?
+            .into_iter()
+            .map(|(file_id, _)| file_id)
+            .collect())
     }
 
     fn load_unit_vector(&self, file_id: i64) -> Result<()> {

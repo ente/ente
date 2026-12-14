@@ -302,8 +302,11 @@ mod tests {
     #[test]
     fn picks_skip_photos_taken_within_ten_minutes_and_near_duplicates() {
         let mut request = request();
-        request.files[2].creation_time = request.files[1].creation_time + 60_000_000;
-        request.files[3].creation_time = request.files[1].creation_time + 120_000_000;
+        for (index, minutes) in [(2, 1), (3, 2)] {
+            let time = request.files[1].creation_time + minutes * 60_000_000;
+            request.files[index].creation_time = time;
+            request.files[index].local_time = time;
+        }
         let one_hot = |hot: usize| {
             let mut vector = vec![0.0; 32];
             vector[hot] = 1.0;

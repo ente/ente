@@ -1,7 +1,8 @@
 use crate::{
     error::MlResult,
+    inference::{BackendSession, PreparedF32Input},
     models::Model,
-    onnx, preprocess,
+    preprocess,
     runtime::MlRuntimeView,
     types::{ClipResult, DecodedImage},
 };
@@ -12,12 +13,11 @@ pub(crate) fn run_clip_image(
     runtime: &MlRuntimeView<'_>,
     decoded: &DecodedImage,
 ) -> MlResult<ClipResult> {
-    let input = onnx::PreparedF32Input::new(preprocess::preprocess_clip(decoded)?);
+    let input = PreparedF32Input::new(preprocess::preprocess_clip(decoded)?);
     let (shape, output) = runtime.run(Model::ClipImage, |session| {
-        onnx::run_f32(
-            session,
+        session.run_f32(
             &input,
-            [
+            &[
                 1,
                 3,
                 CLIP_IMAGE_INPUT_SIZE as i64,

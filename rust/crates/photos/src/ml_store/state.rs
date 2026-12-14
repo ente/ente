@@ -28,6 +28,10 @@ fn keys(index: Index) -> Keys {
             fill: "cluster_centroid.fill",
             cursor: "cluster_centroid.cursor",
         },
+        Index::Face => Keys {
+            fill: "face.fill",
+            cursor: "face.cursor",
+        },
     }
 }
 

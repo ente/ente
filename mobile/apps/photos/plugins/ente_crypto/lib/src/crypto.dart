@@ -709,18 +709,6 @@ class CryptoUtil {
     return Sodium.cryptoBoxKeypair();
   }
 
-  static Uint8List openSealSync(
-    Uint8List input,
-    Uint8List publicKey,
-    Uint8List secretKey,
-  ) {
-    return Sodium.cryptoBoxSealOpen(input, publicKey, secretKey);
-  }
-
-  static Uint8List sealSync(Uint8List input, Uint8List publicKey) {
-    return Sodium.cryptoBoxSeal(input, publicKey);
-  }
-
   static Future<DerivedKeyResult> deriveSensitiveKey(
     Uint8List password,
     Uint8List salt,

@@ -4,6 +4,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,6 +13,8 @@ import (
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/s3"
+	"github.com/ente/museum/internal/testutil"
+	"github.com/ente/museum/pkg/utils/config"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
 )
@@ -195,4 +199,99 @@ func TestNewS3ConfigHTTPClientPoolsMoreThanTwoConnsPerHost(t *testing.T) {
 	runWave(wave2Arrived, wave2Release)
 
 	require.EqualValues(t, concurrency, newConns.Load())
+}
+
+func loadIsolatedLocalConfig(t *testing.T) {
+	t.Helper()
+	testutil.WithServerRoot(t)
+	localYAML, err := os.ReadFile(filepath.Join("configurations", "local.yaml"))
+	require.NoError(t, err)
+
+	tmpDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(tmpDir, "configurations"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "configurations", "local.yaml"), localYAML, 0o600))
+
+	t.Chdir(tmpDir)
+	t.Setenv("ENTE_CREDENTIALS_FILE", "")
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	require.NoError(t, config.ConfigureViper("local"))
+}
+
+func TestColdScalewayConfig(t *testing.T) {
+	t.Run("omitted in local config", func(t *testing.T) {
+		t.Setenv("ENTE_S3_SCW_EU_FR_V3_BUCKET", "")
+		loadIsolatedLocalConfig(t)
+
+		cfg := NewS3Config()
+		scwDC := cfg.GetColdScalewayDC()
+		require.False(t, cfg.IsColdScalewayActive())
+		require.False(t, cfg.IsBucketActive(scwDC))
+		require.Equal(t, "", aws.StringValue(cfg.GetBucket(scwDC)))
+		require.Nil(t, cfg.GetS3Config(scwDC))
+		require.Nil(t, cfg.GetS3Client(scwDC).Client)
+		require.False(t, cfg.ShouldDeleteFromDataCenter(scwDC))
+		require.True(t, cfg.ShouldDeleteFromDataCenter(cfg.GetHotBackblazeDC()))
+		require.True(t, cfg.ShouldDeleteFromDataCenter(cfg.GetHotWasabiDC()))
+		require.False(t, cfg.ShouldDeleteFromDataCenter(dcSCWEuropeFranceDeprecated))
+		require.False(t, cfg.ShouldDeleteFromDataCenter(dcSCWEuropeFranceLockedDeprecated))
+		require.False(t, cfg.ShouldDeleteFromDataCenter(dcWasabiEuropeCentralDeprecated))
+	})
+
+	t.Run("empty or whitespace bucket", func(t *testing.T) {
+		for _, bucket := range []string{"", "   ", "\t\n"} {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			viper.Set("s3.scw-eu-fr-v3.key", "test-key")
+			viper.Set("s3.scw-eu-fr-v3.secret", "test-secret")
+			viper.Set("s3.scw-eu-fr-v3.endpoint", "https://s3.fr-par.scw.cloud")
+			viper.Set("s3.scw-eu-fr-v3.region", "fr-par")
+			viper.Set("s3.scw-eu-fr-v3.bucket", bucket)
+
+			cfg := NewS3Config()
+			scwDC := cfg.GetColdScalewayDC()
+			require.False(t, cfg.IsColdScalewayActive())
+			require.False(t, cfg.IsBucketActive(scwDC))
+			require.Nil(t, cfg.GetS3Config(scwDC))
+			require.Nil(t, cfg.GetS3Client(scwDC).Client)
+			require.False(t, cfg.ShouldDeleteFromDataCenter(scwDC))
+		}
+	})
+
+	t.Run("configured via YAML", func(t *testing.T) {
+		viper.Reset()
+		t.Cleanup(viper.Reset)
+		viper.Set("s3.scw-eu-fr-v3.key", "test-key")
+		viper.Set("s3.scw-eu-fr-v3.secret", "test-secret")
+		viper.Set("s3.scw-eu-fr-v3.endpoint", "https://s3.fr-par.scw.cloud")
+		viper.Set("s3.scw-eu-fr-v3.region", "fr-par")
+		viper.Set("s3.scw-eu-fr-v3.bucket", "scw-bucket")
+
+		cfg := NewS3Config()
+		scwDC := cfg.GetColdScalewayDC()
+		require.True(t, cfg.IsColdScalewayActive())
+		require.True(t, cfg.IsBucketActive(scwDC))
+		require.Equal(t, "scw-bucket", aws.StringValue(cfg.GetBucket(scwDC)))
+		require.NotNil(t, cfg.GetS3Config(scwDC))
+		require.NotNil(t, cfg.GetS3Client(scwDC).Client)
+		require.True(t, cfg.ShouldDeleteFromDataCenter(scwDC))
+	})
+
+	t.Run("configured via env var", func(t *testing.T) {
+		t.Setenv("ENTE_S3_SCW_EU_FR_V3_BUCKET", "env-scw-bucket")
+		t.Setenv("ENTE_S3_SCW_EU_FR_V3_KEY", "env-key")
+		t.Setenv("ENTE_S3_SCW_EU_FR_V3_SECRET", "env-secret")
+		t.Setenv("ENTE_S3_SCW_EU_FR_V3_ENDPOINT", "https://s3.fr-par.scw.cloud")
+		t.Setenv("ENTE_S3_SCW_EU_FR_V3_REGION", "fr-par")
+		loadIsolatedLocalConfig(t)
+
+		cfg := NewS3Config()
+		scwDC := cfg.GetColdScalewayDC()
+		require.True(t, cfg.IsColdScalewayActive())
+		require.True(t, cfg.IsBucketActive(scwDC))
+		require.Equal(t, "env-scw-bucket", aws.StringValue(cfg.GetBucket(scwDC)))
+		require.NotNil(t, cfg.GetS3Config(scwDC))
+		require.NotNil(t, cfg.GetS3Client(scwDC).Client)
+		require.True(t, cfg.ShouldDeleteFromDataCenter(scwDC))
+	})
 }

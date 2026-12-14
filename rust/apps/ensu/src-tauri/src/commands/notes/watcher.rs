@@ -541,6 +541,14 @@ pub(super) fn ensure_collection_watcher(
 }
 
 pub(super) fn classify_watch_event(source_root: &Path, event: &Event) -> Option<WatchChange> {
+    if event.need_rescan() {
+        return Some(WatchChange {
+            force_full_hash: true,
+            reattach_root: true,
+            refresh_watches: true,
+            ..WatchChange::default()
+        });
+    }
     if matches!(event.kind, EventKind::Access(_)) {
         return None;
     }
@@ -694,7 +702,7 @@ mod tests {
     use super::super::TestDirectory;
     use super::*;
     use ente_ensu::notes::NotesSourceDocument;
-    use notify::event::RenameMode;
+    use notify::event::{Flag, RenameMode};
 
     const COLLECTION_ID: &str = "123e4567-e89b-12d3-a456-426614174000";
 
@@ -779,6 +787,20 @@ mod tests {
             assert!(change.force_full_hash);
             assert!(change.refresh_watches);
         }
+    }
+
+    #[test]
+    fn rescan_from_parent_watch_reconciles_collection() {
+        let temp = TestDirectory::new();
+        let root = temp.path().join("root");
+        let event = Event::new(EventKind::Other)
+            .add_path(temp.path().to_path_buf())
+            .set_flag(Flag::Rescan);
+
+        let change = classify_watch_event(&root, &event).unwrap();
+        assert!(change.force_full_hash);
+        assert!(change.reattach_root);
+        assert!(change.refresh_watches);
     }
 
     #[test]

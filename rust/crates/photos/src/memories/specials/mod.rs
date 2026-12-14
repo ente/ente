@@ -216,7 +216,6 @@ mod tests {
     pub(super) const FULL_DAY: [i64; 16] =
         [7, 8, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22];
     const PARK: (f64, f64) = (52.3580, 4.8686);
-    const HOME_UTC_OFFSET_SECONDS: i32 = 3600;
 
     #[derive(Default)]
     pub(super) struct Clip {
@@ -275,8 +274,8 @@ mod tests {
                 let clock = format!("{date}T{hour:02}:{:02}:00", index % 60);
                 MemoryFile {
                     creation_time: micros(&clock) - utc_offset_hours * MICROS_PER_HOUR,
+                    local_time: micros(&clock),
                     local_date_time: Some(clock),
-                    utc_offset_seconds: HOME_UTC_OFFSET_SECONDS,
                     location: Some(Coordinate::new(place.0, place.1)),
                     ..file(first_id + index as i64, "1970-01-01T00:00:00")
                 }

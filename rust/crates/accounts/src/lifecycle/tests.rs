@@ -215,7 +215,7 @@ async fn two_factor_recovery_sends_session_bound_proof() {
     ] {
         let encrypted = secretbox::encrypt(&b64::decode(secret).unwrap(), &recovery_key);
         let remove = server
-            .mock("POST", "/users/two-factor/remove")
+            .mock("POST", "/users/two-factor/remove?pq=true")
             .match_body(Matcher::Json(serde_json::json!({
                 "sessionID": "recovery-session",
                 "proof": proof,

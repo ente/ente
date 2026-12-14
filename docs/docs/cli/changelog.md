@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.8 - Dec 2026
+
+- `auth code` reads codes with an unknown algorithm, or a `digits` or `period` that is not a number, the way the Auth app does: SHA-1, 6 digits and 30 seconds.
+- Fixed `auth code view` for saved TOTP accounts with a single-character Base32 secret.
+- Fixed a crash when logging in on older x86-64 Linux machines, including some NAS devices.
+- Export the faces, people and, optionally, embeddings the Ente apps found in your photos with `photos ml export`, as JSON Lines for you or your agents to work with.
+- Review pending album uploads with `photos album pending list`, `approve` and `reject`.
+- Summarize a year of your photos with `photos rewind`, which reports the statistics and photo picks behind Ente Rewind for you or your agents to build a recap from.
+- Find groups of photos that look alike with `photos similar list`, as Similar images in the Ente Photos app does.
+- Added `account verification-id` to print your account's verification words.
+
 ## v0.4.7 - Dec 2026
 
 - Fixed `photos export --adopt` leaving some old `.meta` sidecars behind in large albums on network drives.

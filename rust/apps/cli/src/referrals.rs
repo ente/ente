@@ -19,7 +19,7 @@ pub async fn run(
     ensure!(!options.offline, "referrals require network access");
     let state = State::load()?;
     let account = &state.accounts[state.resolve(selected)?];
-    let session = api::session(account, account.app(app)?)?;
+    let session = api::session(account, account.app(app)?, !options.offline).await?;
     match command {
         Some(ReferralCommand::Claim { code }) => {
             referrals::claim_code(&session, &code).await?;
