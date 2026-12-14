@@ -1,6 +1,11 @@
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use crate::{
-    background_priority::run_at_background_priority,
-    clip::{run_clip_image, run_clip_text_query, tokenize_clip_text as tokenize_clip_text_impl},
+    background_priority::{BackgroundPool, run_at_background_priority},
+    clip::{
+        prepare_clip_image_input, run_clip_image, run_clip_text_query,
+        tokenize_clip_text as tokenize_clip_text_impl,
+    },
     decode::decode_image,
     diagnostics::{AnalysisContext, AnalysisOperation, AnalysisStage, log_public_ml_error},
     error::{MlError, MlResult},
@@ -8,16 +13,20 @@ use crate::{
         run_face_alignment, run_face_detection, run_face_embedding,
         thumbnail::{FaceBox, generate_face_thumbnails},
     },
-    inference,
+    inference::{self, PreparedF32Input},
     models::{self, Model, ModelPaths},
     pet::{
         run_pet_body_detection, run_pet_body_embedding, run_pet_face_alignment,
         run_pet_face_detection, run_pet_face_embedding,
     },
-    preprocess, runtime,
-    types::{self, ClipResult, Dimensions, FaceResult, PetBodyResult, PetFaceResult},
+    preprocess::{self, YoloInput},
+    runtime,
+    types::{self, ClipResult, DecodedImage, Dimensions, FaceResult, PetBodyResult, PetFaceResult},
 };
 use ente_image::{BoundedDecodeOptions, BoundedDecodedImage};
+
+static DECODE_STAGE: Mutex<()> = Mutex::new(());
+static INFERENCE_STAGE: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Debug)]
 pub enum ImageSource {
@@ -47,6 +56,13 @@ pub struct AnalyzeImageResult {
     pub pet_bodies: Option<Vec<PetBodyResult>>,
     pub used_coreml: bool,
     pub used_webgpu: bool,
+}
+
+struct PreparedImage {
+    decoded: DecodedImage,
+    original_dimensions: Dimensions,
+    detector_input: Option<YoloInput>,
+    clip_input: Option<PreparedF32Input>,
 }
 
 #[derive(Clone, Debug)]
@@ -90,50 +106,94 @@ pub fn analyze_image(req: AnalyzeImageRequest) -> MlResult<AnalyzeImageResult> {
         run_pets: req.run_pets,
     };
     let mut operation = AnalysisOperation::start(context);
-    let result = run_at_background_priority(|| analyze_image_inner(req, &mut operation));
+    let result = analyze_image_in_stages(req, &mut operation);
     operation.finish(&result);
     result
 }
 
-fn analyze_image_inner(
+fn analyze_image_in_stages(
     req: AnalyzeImageRequest,
     operation: &mut AnalysisOperation,
 ) -> MlResult<AnalyzeImageResult> {
     validate_request_model_paths(&req)?;
 
+    operation.set_stage(AnalysisStage::QueuedForDecode);
+    let prepared = {
+        let _decode_stage = lock_stage(&DECODE_STAGE);
+        run_at_background_priority(BackgroundPool::Decode, || prepare_image(&req, operation))?
+    };
+
+    operation.set_stage(AnalysisStage::QueuedForInference);
+    let _inference_stage = lock_stage(&INFERENCE_STAGE);
+    run_at_background_priority(BackgroundPool::Inference, || {
+        analyze_prepared_image(req, prepared, operation)
+    })
+}
+
+fn lock_stage(stage: &Mutex<()>) -> MutexGuard<'_, ()> {
+    stage.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn prepare_image(
+    req: &AnalyzeImageRequest,
+    operation: &mut AnalysisOperation,
+) -> MlResult<PreparedImage> {
+    operation.set_stage(AnalysisStage::DecodeImage);
+    let BoundedDecodedImage {
+        image: decoded,
+        original_dimensions,
+    } = decode_image(
+        &req.source,
+        BoundedDecodeOptions::default(),
+        &format!("file_id={}", req.file_id),
+    )?;
+
+    let detector_input = if req.run_faces || req.run_pets {
+        operation.set_stage(AnalysisStage::YoloPreprocess);
+        Some(preprocess::preprocess_yolo(&decoded)?)
+    } else {
+        None
+    };
+
+    let clip_input = if req.run_clip {
+        operation.set_stage(AnalysisStage::ClipPreprocess);
+        Some(prepare_clip_image_input(&decoded)?)
+    } else {
+        None
+    };
+
+    Ok(PreparedImage {
+        decoded,
+        original_dimensions,
+        detector_input,
+        clip_input,
+    })
+}
+
+fn analyze_prepared_image(
+    req: AnalyzeImageRequest,
+    prepared: PreparedImage,
+    operation: &mut AnalysisOperation,
+) -> MlResult<AnalyzeImageResult> {
     let AnalyzeImageRequest {
         file_id,
-        source,
         run_faces,
-        run_clip,
         run_pets,
         generate_face_crops,
         model_paths,
+        ..
     } = req;
+    let PreparedImage {
+        mut decoded,
+        original_dimensions,
+        detector_input,
+        clip_input,
+    } = prepared;
+    let face_input = detector_input.as_ref().filter(|_| run_faces);
+    let pet_input = detector_input.as_ref().filter(|_| run_pets);
 
     operation.set_stage(AnalysisStage::RuntimeSetup);
     runtime::with_runtime(&model_paths, |runtime| {
-        operation.set_stage(AnalysisStage::DecodeImage);
-        let BoundedDecodedImage {
-            image: mut decoded,
-            original_dimensions,
-        } = decode_image(
-            &source,
-            BoundedDecodeOptions::default(),
-            &format!("file_id={file_id}"),
-        )?;
-        let detector_input;
-        let (face_input, pet_input) = if run_faces || run_pets {
-            operation.set_stage(AnalysisStage::YoloPreprocess);
-            detector_input = preprocess::preprocess_yolo(&decoded)?;
-            (
-                run_faces.then_some(&detector_input),
-                run_pets.then_some(&detector_input),
-            )
-        } else {
-            (None, None)
-        };
-
         let faces = if let Some(detector_input) = face_input {
             operation.set_stage(AnalysisStage::FaceDetection);
             let detections = run_face_detection(runtime, detector_input)?;
@@ -178,11 +238,12 @@ fn analyze_image_inner(
             None
         };
 
-        let clip = if run_clip {
-            operation.set_stage(AnalysisStage::ClipEmbedding);
-            Some(run_clip_image(runtime, &decoded)?)
-        } else {
-            None
+        let clip = match &clip_input {
+            Some(clip_input) => {
+                operation.set_stage(AnalysisStage::ClipEmbedding);
+                Some(run_clip_image(runtime, clip_input)?)
+            }
+            None => None,
         };
 
         let (pet_faces, pet_bodies) = if let Some(detector_input) = pet_input {
@@ -416,6 +477,37 @@ mod tests {
         assert!(result.faces.is_none());
         assert!(result.face_crops.is_none());
         assert!(result.clip.is_none());
+    }
+
+    #[test]
+    fn concurrent_analyses_each_return_their_own_result() {
+        let request = |file_id: i64| AnalyzeImageRequest {
+            file_id,
+            source: ImageSource::Bytes(encoded_image(
+                64 + file_id as u32,
+                48,
+                image::ImageFormat::Png,
+            )),
+            ..request_with_models(false, false, false)
+        };
+
+        let results = std::thread::scope(|scope| {
+            let handles: [_; 4] = std::array::from_fn(|index| {
+                let req = request(index as i64 + 1);
+                scope.spawn(move || analyze_image(req))
+            });
+            handles.map(|handle| handle.join().unwrap())
+        });
+
+        for (index, result) in results.into_iter().enumerate() {
+            let file_id = index as i64 + 1;
+            let result = result.expect("analysis without models succeeds");
+            assert_eq!(result.file_id, file_id);
+            assert_eq!(
+                result.decoded_image_size,
+                dimensions(64 + file_id as u32, 48)
+            );
+        }
     }
 
     #[test]
