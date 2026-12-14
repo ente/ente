@@ -128,8 +128,9 @@ impl<'a, N: Neighbours> Input<'a, N> {
         let gate = UnreadableGate::new();
         let roles = faces
             .iter()
-            .map(|face| match face.quality {
-                _ if gate.blocks(face) => Role::Absent,
+            .zip(membership)
+            .map(|(face, membership)| match face.quality {
+                _ if *membership == Membership::Ungrouped || gate.blocks(face) => Role::Absent,
                 Quality::Weak => Role::Weak,
                 Quality::Good => Role::Good,
             })

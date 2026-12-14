@@ -258,6 +258,40 @@ fn update_keeps_new_faces_out_of_groups_holding_their_photo() {
 }
 
 #[test]
+fn update_matches_weak_faces_against_good_members_only() {
+    let placements = updated(&[
+        (good(1, 0.0), Membership::Grouped(7)),
+        (good(2, 1.0), Membership::Grouped(7)),
+        (weak(3, 32.0), Membership::Grouped(7)),
+        (weak(4, 64.0), Membership::New),
+    ]);
+
+    assert_eq!(
+        placements,
+        [
+            Some(Placement::Existing(7)),
+            Some(Placement::Existing(7)),
+            Some(Placement::Existing(7)),
+            None,
+        ]
+    );
+}
+
+#[test]
+fn update_never_links_new_faces_through_ungrouped_faces() {
+    let placements = updated(&[
+        (good(1, 0.0), Membership::Ungrouped),
+        (good(2, 35.0), Membership::New),
+        (good(3, -35.0), Membership::New),
+    ]);
+
+    assert_eq!(
+        placements,
+        [None, Some(Placement::New(0)), Some(Placement::New(1))]
+    );
+}
+
+#[test]
 fn update_never_merges_two_existing_groups() {
     let faces = [
         (good(1, 0.0), Membership::Grouped(7)),

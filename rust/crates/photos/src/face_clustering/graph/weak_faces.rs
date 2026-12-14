@@ -49,28 +49,24 @@ pub(super) fn attach_weak_faces<N: Neighbours>(
 
 struct Anchors<'a> {
     labels: &'a [usize],
-    is_anchor: Vec<bool>,
     sizes: HashMap<usize, usize>,
     photos: HashMap<usize, HashSet<i64>>,
 }
 
 impl<'a> Anchors<'a> {
     fn new<N: Neighbours>(input: &Input<'_, N>, labels: &'a [usize]) -> Self {
-        let is_anchor: Vec<bool> = (0..input.len())
-            .map(|face| input.is_good(face) || !input.is_new(face))
-            .collect();
         let mut sizes = HashMap::new();
         let mut photos: HashMap<usize, HashSet<i64>> = HashMap::new();
-        for face in (0..input.len()).filter(|&face| is_anchor[face]) {
-            *sizes.entry(labels[face]).or_insert(0) += 1;
-            photos
-                .entry(labels[face])
-                .or_default()
-                .insert(input.file(face));
+        for (face, &label) in labels.iter().enumerate() {
+            if input.is_good(face) {
+                *sizes.entry(label).or_insert(0) += 1;
+            }
+            if input.is_good(face) || !input.is_new(face) {
+                photos.entry(label).or_default().insert(input.file(face));
+            }
         }
         Self {
             labels,
-            is_anchor,
             sizes,
             photos,
         }
@@ -80,7 +76,7 @@ impl<'a> Anchors<'a> {
         let mut best: Vec<(usize, f32)> = Vec::new();
         for (neighbour, similarity) in input.neighbours_of(face) {
             let label = self.labels[neighbour];
-            if !self.is_anchor[neighbour]
+            if !input.is_good(neighbour)
                 || self.sizes.get(&label).copied().unwrap_or(0) < SMALLEST_GROUP
             {
                 continue;
