@@ -433,7 +433,7 @@
   "backingUpLastSevenDaysPhotos": "Mencadangkan foto 7 hari terakhir",
   "backup": "Pencadangan",
   "backupAndSync": "Cadangan dan sinkronisasi",
-  "backupAndSyncDesc": "Pencadangan otomatis, status sinkronisasi, dan unggahan",
+  "backupAndSyncDesc": "Dicadangkan secara otomatis",
   "backupCreated": "Cadangan dibuat!",
   "backupFailed": "Pencadangan gagal",
   "backupFile": "File cadangan",
@@ -1080,7 +1080,6 @@
   "devicePickerLimitedAccess": "Menampilkan foto yang kamu ijinkan",
   "devicePickerPermissionHint": "Untuk menambahkan foto dan video di album ini, ijinkan akses di pengaturan.",
   "devicePickerSelectionChanged": "Beberapa item yang dipilih tidak ditemukan. Cek pilihanmu dan coba lagi.",
-  "didYouKnow": "Tahukah kamu?",
   "digits": "Digit",
   "disableBackup": "Nonaktifkan pencadangan",
   "disableDownloadWarningBody": "Orang yang melihat masih bisa mengambil tangkapan layar atau menyalin foto kamu menggunakan alat eksternal",
@@ -2435,31 +2434,6 @@
   "loadingGallery": "Memuat galeri...",
   "loadingModel": "Mengunduh model...",
   "loadingYourPhotos": "Memuat fotomu...",
-  "loadMessage1": "Kamu bisa membagikan langgananmu dengan keluarga",
-  "loadMessage2": "Kami telah menjaga lebih dari {memoriesCountInMillions} juta kenangan",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Kami menyimpan 3 salinan dari data kamu, salah satunya di tempat pengungsian bawah tanah",
-  "loadMessage4": "Semua aplikasi kami bersifat sumber terbuka",
-  "loadMessage5": "Kode sumber dan kriptografi kami telah diaudit oleh pihak eksternal",
-  "loadMessage6": "Anda dapat membagikan tautan album kepada orang-orang terdekat",
-  "loadMessage7": "App seluler kami berjalan di latar belakang untuk mengenkripsi dan mencadangkan foto yang kamu potret",
-  "loadMessage8": "{webUrl} menyediakan alat pengunggah yang bagus",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Kami menggunakan Xchacha20Poly1305 untuk mengenkripsi data-mu dengan aman",
   "localBackupDailyManualCopy": "Membuat satu cadangan lokal per hari saat Anda membuka aplikasi. Gunakan \"Cadangkan sekarang\" untuk pencadangan manual. Maksimal 5 file cadangan disimpan.",
   "localBackupSidebarTitle": "Cadangan lokal",
   "localGallery": "Galeri lokal",
@@ -2920,7 +2894,6 @@
   "offlineFacesBannerSubtitle": "Daftar untuk menandai orang dan menemukannya dengan mudah nanti.",
   "offlineFacesBannerTitle": "Ingin menyimpan wajah-wajah ini?",
   "offlineHomeSignupBannerAction": "Cadangkan sekarang",
-  "offlineHomeSignupBannerDescription": "Cadangan terenkripsi di 3 lokasi untuk menjaga keamanan kenangan Anda.",
   "offlineHomeSignupBannerTitle": "Jaga kenangan Anda selamanya",
   "offlineKeyUnavailableMessage": "Ente Auth tidak dapat mengakses kunci untuk kode offline Anda.",
   "offlineModeWarning": "Anda telah memilih pilihan 'Gunakan tanpa pencadangan'. Mohon lakukan pencadangan secara manual demi memastikan bahwa kode-kode Anda aman.",

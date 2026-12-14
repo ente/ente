@@ -678,7 +678,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Apparaat niet gevonden",
-  "didYouKnow": "Wist u dat?",
   "digits": "Cijfers",
   "disableDownloadWarningBody": "Kijkers kunnen nog steeds screenshots maken of een kopie van je foto's opslaan met behulp van externe tools",
   "disableDownloadWarningTitle": "Let op",
@@ -1394,23 +1393,6 @@
   "loadingGallery": "Laden van gallerij...",
   "loadingModel": "Modellen downloaden...",
   "loadingYourPhotos": "Je foto's worden geladen...",
-  "loadMessage1": "U kunt uw abonnement met uw familie delen",
-  "loadMessage3": "We bewaren 3 kopieën van uw bestanden, één in een ondergrondse kernbunker",
-  "loadMessage4": "Al onze apps zijn open source",
-  "loadMessage5": "Onze broncode en cryptografie zijn extern gecontroleerd en geverifieerd",
-  "loadMessage6": "Je kunt links naar je albums delen met je dierbaren",
-  "loadMessage7": "Onze mobiele apps draaien op de achtergrond om alle nieuwe foto's die je maakt te versleutelen en te back-uppen",
-  "loadMessage8": "{webUrl} heeft een vlotte uploader",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "We gebruiken Xchacha20Poly1305 om uw gegevens veilig te versleutelen",
   "localBackupDailyManualCopy": "Maakt elke dag één lokale back-up aan wanneer je de app opent. Gebruik \"Nu back-uppen\" om een handmatige back-up uit te voeren. Back-ups worden bewaard tot maximaal 5 bestanden.",
   "localBackupSidebarTitle": "Lokale back-up",
   "localGallery": "Lokale galerij",
@@ -1698,7 +1680,6 @@
   "offlineEnableBackupTagLabel": "10 GB GRATIS!",
   "offlineFacesBannerTitle": "Wil je deze gezichten opslaan?",
   "offlineHomeSignupBannerAction": "Nu een back-up maken",
-  "offlineHomeSignupBannerDescription": "Versleutelde back-ups op 3 locaties om je herinneringen veilig te houden.",
   "offlineHomeSignupBannerTitle": "Bescherm je herinneringen voor altijd",
   "offlineModeWarning": "Je hebt ervoor gekozen om verder te gaan zonder back-ups. Neem handmatige back-ups om ervoor te zorgen dat jouw codes veilig zijn.",
   "offlineNameFaceBannerTitle": "Geef dit gezicht een naam",

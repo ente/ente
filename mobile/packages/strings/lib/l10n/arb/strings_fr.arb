@@ -1,4 +1,5 @@
 {
+  "allCleanedUp": "Tout est nettoyé !",
   "bringMemoriesTogether": "Réunissez vos souvenirs",
   "@bringMemoriesTogether": {
     "description": "Title on the Local Gallery photo permission screen"
@@ -6,10 +7,6 @@
   "createMyAccount": "Créer mon compte",
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
-  },
-  "dragToCompare": "Faites glisser pour comparer",
-  "@dragToCompare": {
-    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
   },
   "localGalleryPermissionDesc": "Donnez la permission d'accéder à vos photos et de les organiser avec la reconnaissance faciale, entièrement traitée sur votre appareil.",
   "@localGalleryPermissionDesc": {
@@ -39,25 +36,11 @@
       }
     }
   },
-  "replay": "Replay",
-  "@replay": {
-    "description": "Button that plays a memory again from the start"
-  },
-  "thatWasYear": "C’était en {year}",
-  "@thatWasYear": {
-    "description": "Closing line of a memory that flips quickly through the photos of one year",
-    "placeholders": {
-      "year": {
-        "type": "int",
-        "example": "2023"
-      }
-    }
-  },
-  "thenAndNow": "Avant et maintenant",
+  "thenAndNow": "Avant & aujourd'hui",
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
-  "thenAndNowInPlace": "{place}, avant et maintenant",
+  "thenAndNowInPlace": "{place}, hier et aujourd'hui",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
     "placeholders": {
@@ -94,6 +77,16 @@
   "accountSetupIncompleteCreateAccount": "La configuration du compte est incomplète. Créez un compte pour terminer l'installation.",
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
+  },
+  "actionNotSupportedForSharedFiles": "{count, plural, one{Action incorrecte pour {count} fichier partagé} other{Action incorrecte pour {count} fichiers partagés}}",
+  "@actionNotSupportedForSharedFiles": {
+    "description": "Message when action is not supported for shared files",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
   },
   "actionNotSupportedOnFavouritesAlbum": "Action non prise en charge dans l'album des Favoris",
   "activeLinksWillShowUpHere": "Les liens actifs apparaîtront ici",
@@ -463,6 +456,7 @@
   "autoUploadFromThisDeviceFolder": "Sauvegarder automatiquement ce dossier",
   "autumnColors": "Splendeur de l'Automne",
   "babySmiles": "Sourires de bébé",
+  "backedUp": "Sauvegardé",
   "backedUpAutomatically": "Sauvegardé automatiquement",
   "backedUpFolders": "Dossiers sauvegardés",
   "background": "Arrière-plan",
@@ -623,7 +617,7 @@
   "chooseARecoveryTime": "Choisir une période de récupération",
   "chooseBackupLocation": "Choisir l'emplacement de la sauvegarde",
   "chooseFromAnExistingContact": "Choisir parmi un contact existant",
-  "chooseIcon": "Choisir un icône",
+  "chooseIcon": "Choisir une icône",
   "chooseYourPlan": "Choisissez votre abonnement",
   "city": "Dans la ville",
   "citySunsets": "Coucher du soleil en ville",
@@ -1080,7 +1074,6 @@
   "devicePickerLimitedAccess": "Affichage des photos autorisées",
   "devicePickerPermissionHint": "Pour ajouter des photos et des vidéos à cet album, autorisez l'accès dans les paramètres.",
   "devicePickerSelectionChanged": "Certains éléments sélectionnés sont introuvables. Vérifiez votre sélection et réessayez.",
-  "didYouKnow": "Le savais-tu ?",
   "digits": "Chiffres",
   "disableBackup": "Désactiver la sauvegarde",
   "disableDownloadWarningBody": "Les observateurs peuvent toujours prendre des captures d'écran ou enregistrer une copie de vos photos en utilisant des outils externes",
@@ -2101,31 +2094,6 @@
   "loadingGallery": "Chargement de la galerie...",
   "loadingModel": "Téléchargement des modèles...",
   "loadingYourPhotos": "Chargement de vos photos...",
-  "loadMessage1": "Vous pouvez partager votre abonnement avec votre famille",
-  "loadMessage2": "Nous avons à ce jour déjà préservé {memoriesCountInMillions} millions de souvenirs",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Nous conservons 3 copies de vos données, l'une dans un abri anti-atomique",
-  "loadMessage4": "Toutes nos applications sont open source",
-  "loadMessage5": "Notre code source et notre cryptographie ont été audités en externe",
-  "loadMessage6": "Vous pouvez partager des liens vers vos albums avec vos proches",
-  "loadMessage7": "Nos applications mobiles s'exécutent en arrière-plan pour chiffrer et sauvegarder automatiquement les nouvelles photos que vous prenez",
-  "loadMessage8": "{webUrl} dispose d'un outil de téléchargement facile à utiliser",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Nous utilisons Xchacha20Poly1305 pour chiffrer vos données en toute sécurité",
   "localBackupDailyManualCopy": "Crée une sauvegarde locale par jour lorsque vous ouvrez l'application. Utilisez \"Sauvegarder maintenant\" pour exécuter une sauvegarde manuelle. Les sauvegardes sont conservées jusqu'à 5 fichiers.",
   "localBackupSidebarTitle": "Sauvegarde locale",
   "localGallery": "Galerie locale",
@@ -2497,7 +2465,6 @@
   "offlineFacesBannerSubtitle": "Inscrivez-vous pour taguer des gens et les retrouver facilement plus tard.",
   "offlineFacesBannerTitle": "Vous voulez sauvegarder ces visages ?",
   "offlineHomeSignupBannerAction": "Sauvegarder maintenant",
-  "offlineHomeSignupBannerDescription": "Sauvegardes chiffrées et stockées dans 3 endroits pour garder vos souvenirs en sécurité.",
   "offlineHomeSignupBannerTitle": "Protégez vos souvenirs pour toujours",
   "offlineModeWarning": "Vous avez choisi de procéder sans sauvegarde. Veuillez prendre des sauvegardes manuelles pour vous assurer que vos codes sont sûrs.",
   "offlineNameFaceBannerSubtitle": "Inscrivez-vous pour les taguer et retrouvez facilement leurs photos plus tard.",
