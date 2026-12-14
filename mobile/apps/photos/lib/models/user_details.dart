@@ -1,9 +1,10 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:collection/collection.dart';
 import "package:photos/gateways/billing/models/subscription.dart";
 import "package:photos/gateways/storage_bonus/models/bonus.dart";
+import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart'
+    as accounts;
 
 enum FamilyMemberStatus {
   self("SELF"),
@@ -90,13 +91,12 @@ class UserDetails {
     return isPartOfFamily() ? familyData!.getTotalUsage() : usage;
   }
 
-  int getFreeStorage() {
-    final int? memberLimit = familyMemberStorageLimit();
-    if (memberLimit != null) {
-      return max(memberLimit - usage, 0);
-    }
-    return max(getTotalStorage() - getFamilyOrPersonalUsage(), 0);
-  }
+  int getFreeStorage() => accounts.freeStorage(
+    totalStorage: getTotalStorage(),
+    usedStorage: getFamilyOrPersonalUsage(),
+    userUsage: usage,
+    memberLimit: familyMemberStorageLimit(),
+  );
 
   int getTotalStorage() {
     return (isPartOfFamily() ? familyData!.storage : subscription.storage) +
