@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use ente_exif::DateTime;
 
@@ -30,12 +30,10 @@ impl CalendarDate {
             && self.day.is_none_or(|day| i32::from(day) == date.day)
     }
 
-    pub fn ranges(self, current_year: u16) -> Vec<Range<i64>> {
-        let search_years = 1970..=current_year.saturating_add(1);
+    pub fn ranges(self, library_years: RangeInclusive<u16>) -> Vec<Range<i64>> {
         let years = match (self.year, self.month, self.day) {
-            (Some(year), None, None) if search_years.contains(&year) => year..=year,
-            (Some(year), Some(_), _) => year..=year,
-            (None, Some(_), _) => search_years,
+            (Some(year), None, None) | (Some(year), Some(_), _) => year..=year,
+            (None, Some(_), _) => library_years,
             _ => return Vec::new(),
         };
         years.filter_map(|year| self.range_in(year)).collect()
@@ -49,7 +47,7 @@ impl CalendarDate {
         let start = self.start_in(year)?;
         let end = match (self.month, self.day) {
             (_, Some(_)) => start + DAY_MICROS,
-            (None | Some(12), None) => midnight(year + 1, 1, 1)?,
+            (None | Some(12), None) => midnight(year, 12, 31)? + DAY_MICROS,
             (Some(month), None) => midnight(year, month + 1, 1)?,
         };
         Some(start..end)
@@ -75,33 +73,39 @@ mod tests {
     use super::{CalendarDate, DAY_MICROS};
 
     #[test]
-    fn recurring_dates_skip_invalid_days_and_include_next_year() {
+    fn leap_days_include_the_oldest_and_newest_years() {
         let leap_day = CalendarDate {
             year: None,
             month: Some(2),
             day: Some(29),
         };
         assert_eq!(
-            leap_day.ranges(1975),
+            leap_day.ranges(1968..=1972),
             [
+                -672 * DAY_MICROS..-671 * DAY_MICROS,
                 789 * DAY_MICROS..790 * DAY_MICROS,
-                2250 * DAY_MICROS..2251 * DAY_MICROS,
             ]
         );
     }
 
     #[test]
-    fn an_explicit_month_can_precede_the_year_search_window() {
+    fn year_month_and_day_searches_include_the_last_day_of_1969() {
         let mut date = CalendarDate {
             year: Some(1969),
             month: None,
             day: None,
         };
-        assert!(date.ranges(2024).is_empty());
+        assert_eq!(
+            date.ranges(1969..=2024).first(),
+            Some(&(-365 * DAY_MICROS..0))
+        );
         date.month = Some(12);
-        assert_eq!(date.ranges(2024).first(), Some(&(-31 * DAY_MICROS..0)));
+        assert_eq!(
+            date.ranges(1969..=2024).first(),
+            Some(&(-31 * DAY_MICROS..0))
+        );
         date.day = Some(31);
-        assert_eq!(date.ranges(2024).first(), Some(&(-DAY_MICROS..0)));
+        assert_eq!(date.ranges(1969..=2024).first(), Some(&(-DAY_MICROS..0)));
     }
 
     #[cfg(not(target_arch = "wasm32"))]

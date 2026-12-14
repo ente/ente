@@ -305,17 +305,17 @@ class SearchService {
     int? month,
     int? day,
   }) async {
+    final files = await getAllFilesForSearch();
+    if (files.isEmpty) {
+      return [];
+    }
     final ranges = calendarRanges(
-      currentYear: year != null && month != null ? year : currentYear,
+      oldestYear: files.last.galleryDateTime.year,
+      newestYear: files.first.galleryDateTime.year,
       year: year,
       month: month,
       day: day,
     );
-    if (ranges.isEmpty) {
-      return [];
-    }
-
-    final files = await getAllFilesForSearch();
     final matchedFiles = <EnteFile>[];
     for (final (start, end) in ranges.reversed) {
       final firstIndex = _firstFileCreatedBefore(files, end);
