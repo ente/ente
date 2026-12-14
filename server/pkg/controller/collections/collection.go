@@ -26,7 +26,7 @@ const (
 )
 
 type CollectionPushNotifier interface {
-	NotifyAlbumShare(ctx context.Context, recipients []int64)
+	NotifyAlbumShare(ctx context.Context, recipients, collectionIDs []int64)
 }
 
 type CollectionController struct {

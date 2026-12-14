@@ -57,7 +57,7 @@ func (c *CollectionController) Share(ctx *gin.Context, req ente.AlterShareReques
 		return nil, stacktrace.Propagate(err, "")
 	}
 	if collection.App == string(ente.Photos) {
-		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), []int64{toUserID})
+		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), []int64{toUserID}, []int64{collection.ID})
 	}
 	sharees, err := c.GetSharees(ctx, req.CollectionID, fromUserID)
 	if err != nil {
@@ -124,7 +124,7 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 		for i, share := range resolvedShares {
 			recipients[i] = share.ToUserID
 		}
-		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), recipients)
+		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), recipients, []int64{collection.ID})
 	}
 	sharees, err := c.GetSharees(ctx, collection.ID, fromUserID)
 	if err != nil {
@@ -190,7 +190,7 @@ func (c *CollectionController) BulkShare(
 		}
 	}
 
-	notify := false
+	var sharedCollectionIDs []int64
 	results := make([]ente.BulkCollectionShareResult, 0, len(req.Collections))
 	for _, item := range req.Collections {
 		status, shouldNotify, err := c.shareCollectionWithUserID(
@@ -207,15 +207,16 @@ func (c *CollectionController) BulkShare(
 				"recipient_user_id": req.RecipientUserID,
 			}).Warn("bulk collection share failed")
 			status = ente.CollectionShareOperationFailed
+		} else if shouldNotify {
+			sharedCollectionIDs = append(sharedCollectionIDs, item.CollectionID)
 		}
-		notify = notify || (err == nil && shouldNotify)
 		results = append(results, ente.BulkCollectionShareResult{
 			CollectionID: item.CollectionID,
 			Status:       status,
 		})
 	}
-	if notify {
-		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), []int64{req.RecipientUserID})
+	if len(sharedCollectionIDs) > 0 {
+		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), []int64{req.RecipientUserID}, sharedCollectionIDs)
 	}
 	return results, nil
 }

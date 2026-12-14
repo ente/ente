@@ -969,10 +969,10 @@ func TestBatchShareRejectsOversizedBatch(t *testing.T) {
 	}
 }
 
-type albumSharePushFunc func(context.Context, []int64)
+type albumSharePushFunc func(context.Context, []int64, []int64)
 
-func (f albumSharePushFunc) NotifyAlbumShare(ctx context.Context, recipients []int64) {
-	f(ctx, recipients)
+func (f albumSharePushFunc) NotifyAlbumShare(ctx context.Context, recipients, collectionIDs []int64) {
+	f(ctx, recipients, collectionIDs)
 }
 
 func TestAlbumShareNotifiesAfterEverySuccessfulShare(t *testing.T) {
@@ -980,7 +980,8 @@ func TestAlbumShareNotifiesAfterEverySuccessfulShare(t *testing.T) {
 	c := newBatchShareTestController(db, r)
 	id := createShareTestCollection(t, r, owner)
 	notifications := make(chan []int64, 4)
-	c.PushCtrl = albumSharePushFunc(func(ctx context.Context, users []int64) {
+	c.PushCtrl = albumSharePushFunc(func(ctx context.Context, users, collectionIDs []int64) {
+		assert.Equal(t, []int64{id}, collectionIDs)
 		_, pooledContext := ctx.(*gin.Context)
 		assert.False(t, pooledContext)
 		var active bool
@@ -1027,7 +1028,8 @@ func TestBatchShareNotifiesAllRecipients(t *testing.T) {
 	addShareTestShare(t, r, id, owner, existingRecipient, ente.VIEWER)
 	c := newBatchShareTestController(db, r)
 	notifications := make(chan []int64, 1)
-	c.PushCtrl = albumSharePushFunc(func(_ context.Context, recipients []int64) {
+	c.PushCtrl = albumSharePushFunc(func(_ context.Context, recipients, collectionIDs []int64) {
+		assert.Equal(t, []int64{id}, collectionIDs)
 		notifications <- recipients
 	})
 	admin, collaborator := ente.ADMIN, ente.COLLABORATOR
@@ -1051,11 +1053,17 @@ func TestBulkAlbumShareNotifiesOnceAfterAllMutations(t *testing.T) {
 	for range 2 {
 		request.Collections = append(request.Collections, ente.BulkCollectionShareItem{CollectionID: createShareTestCollection(t, r, owner), EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength), Role: ente.VIEWER})
 	}
+	shared := []int64{request.Collections[0].CollectionID, request.Collections[1].CollectionID}
+	request.Collections = append(request.Collections, ente.BulkCollectionShareItem{
+		CollectionID: createShareTestCollection(t, r, owner), EncryptedKey: "invalid", Role: ente.VIEWER,
+	})
 	var calls atomic.Int32
-	c.PushCtrl = albumSharePushFunc(func(_ context.Context, _ []int64) {
-		for _, item := range request.Collections {
+	c.PushCtrl = albumSharePushFunc(func(_ context.Context, recipients, collectionIDs []int64) {
+		assert.Equal(t, []int64{recipient}, recipients)
+		assert.Equal(t, shared, collectionIDs)
+		for _, id := range shared {
 			var count int
-			assert.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM collection_shares WHERE collection_id=$1`, item.CollectionID).Scan(&count))
+			assert.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM collection_shares WHERE collection_id=$1`, id).Scan(&count))
 			assert.Equal(t, 1, count)
 		}
 		calls.Add(1)
@@ -1072,7 +1080,7 @@ func TestAlbumSharePushEligibility(t *testing.T) {
 	c := newBatchShareTestController(db, r)
 	var calls atomic.Int32
 	var expected int32
-	c.PushCtrl = albumSharePushFunc(func(context.Context, []int64) { calls.Add(1) })
+	c.PushCtrl = albumSharePushFunc(func(context.Context, []int64, []int64) { calls.Add(1) })
 	for _, collection := range []ente.Collection{
 		{Type: "album", App: string(ente.Photos)},
 		{Type: "album", App: string(ente.Locker)},
@@ -1118,7 +1126,7 @@ func TestAlbumShareDoesNotWaitForPush(t *testing.T) {
 			started := make(chan struct{})
 			release := make(chan struct{})
 			returned := make(chan struct{})
-			c.PushCtrl = albumSharePushFunc(func(context.Context, []int64) {
+			c.PushCtrl = albumSharePushFunc(func(context.Context, []int64, []int64) {
 				close(started)
 				<-release
 			})

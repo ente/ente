@@ -209,16 +209,17 @@ func TestAlbumShareSendsEncryptedAlertToInternalIOS(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	before := time.Now().Add(24 * time.Hour).Unix()
-	controller.NotifyAlbumShare(ctx, []int64{1})
+	controller.NotifyAlbumShare(ctx, []int64{1}, []int64{1580559962386438})
 	after := time.Now().Add(24 * time.Hour).Unix()
 	require.Len(t, messages, 1, "skip keyless and invalid-key devices without a sync fallback")
 	message := messages[0].Message
 	require.Equal(t, "ios-device", message.Token)
+	require.Len(t, message.Data, 1)
 	ciphertext, err := base64.StdEncoding.DecodeString(message.Data["notificationCiphertext"])
 	require.NoError(t, err)
 	plaintext, err := hpke.Open(key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("ente-push"), ciphertext)
 	require.NoError(t, err)
-	require.JSONEq(t, `{"eventType":"album_shared"}`, string(plaintext))
+	require.JSONEq(t, `{"eventType":"album_shared","collectionID":1580559962386438}`, string(plaintext))
 	require.Equal(t, "alert", message.APNS.Headers["apns-push-type"])
 	require.Equal(t, "10", message.APNS.Headers["apns-priority"])
 	require.NotContains(t, message.APNS.Headers, "apns-topic")
@@ -258,7 +259,7 @@ func TestAlbumShareEncryptsForEachEnrolledDevice(t *testing.T) {
 		messages = append(messages, message)
 		return jsonResponse(http.StatusOK, "{}"), nil
 	})}}
-	c.NotifyAlbumShare(context.Background(), []int64{8})
+	c.NotifyAlbumShare(context.Background(), []int64{8}, []int64{23, 42})
 	require.Len(t, messages, 2, "devices without a key must receive no push")
 	for _, envelope := range messages {
 		message := envelope.Message
@@ -270,12 +271,12 @@ func TestAlbumShareEncryptsForEachEnrolledDevice(t *testing.T) {
 		require.NoError(t, err)
 		plaintext, err := hpke.Open(keys[message.Token], hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("ente-push"), ciphertext)
 		require.NoError(t, err)
-		require.JSONEq(t, `{"eventType":"album_shared"}`, string(plaintext))
+		require.JSONEq(t, `{"eventType":"album_shared","collectionIDs":[23,42]}`, string(plaintext))
 	}
 	// Removing a device key must stop album-share pushes to that device.
 	require.NoError(t, c.AddToken(8, hash[:], ente.PushTokenRequest{FCMToken: "first-device", Platform: &platform}))
 	messages = nil
-	c.NotifyAlbumShare(context.Background(), []int64{8})
+	c.NotifyAlbumShare(context.Background(), []int64{8}, []int64{23, 42})
 	require.Len(t, messages, 1)
 	require.Equal(t, "second-device", messages[0].Message.Token)
 }
@@ -317,13 +318,13 @@ func TestAlbumSharePrunesOnlyUnregisteredTokens(t *testing.T) {
 		response := responses[message.Message.Token]
 		return jsonResponse(response.status, response.body), nil
 	})}}
-	controller.NotifyAlbumShare(context.Background(), []int64{1})
+	controller.NotifyAlbumShare(context.Background(), []int64{1}, []int64{42})
 	require.ElementsMatch(t, []string{"active", "unregistered", "unavailable", "unauthorized", "invalid-argument"}, attempted)
 	var unregisteredExists bool
 	require.NoError(t, db.QueryRow(`SELECT EXISTS(SELECT 1 FROM push_tokens WHERE fcm_token='unregistered')`).Scan(&unregisteredExists))
 	require.False(t, unregisteredExists)
 	attempted = nil
-	controller.NotifyAlbumShare(context.Background(), []int64{1})
+	controller.NotifyAlbumShare(context.Background(), []int64{1}, []int64{42})
 	require.ElementsMatch(t, []string{"active", "unavailable", "unauthorized", "invalid-argument"}, attempted)
 }
 
@@ -332,7 +333,7 @@ func TestAlbumShareHonorsSilentMode(t *testing.T) {
 	viper.Set("internal.silent", true)
 	t.Cleanup(func() { viper.Set("internal.silent", previous) })
 	controller := &PushController{fcm: &fcmClient{}}
-	controller.NotifyAlbumShare(context.Background(), []int64{1})
+	controller.NotifyAlbumShare(context.Background(), []int64{1}, []int64{42})
 }
 
 func TestSocialPushEvents(t *testing.T) {
@@ -361,9 +362,9 @@ func TestSocialPushEvents(t *testing.T) {
 		notify     func(context.Context)
 		wantTokens []string
 	}{
-		{"file_liked", func(ctx context.Context) { controller.NotifyFileLike(ctx, []int64{1, 2}) }, []string{"1-android", "1-ios", "2-android", "2-ios"}},
-		{"file_commented", func(ctx context.Context) { controller.NotifyFileComment(ctx, []int64{1, 2}) }, []string{"1-android", "1-ios", "2-android", "2-ios"}},
-		{"comment_replied", func(ctx context.Context) { controller.NotifyCommentReply(ctx, 1) }, []string{"1-android", "1-ios"}},
+		{"file_liked", func(ctx context.Context) { controller.NotifyFileLike(ctx, []int64{1, 2}, 45) }, []string{"1-android", "1-ios", "2-android", "2-ios"}},
+		{"file_commented", func(ctx context.Context) { controller.NotifyFileComment(ctx, []int64{1, 2}, 45) }, []string{"1-android", "1-ios", "2-android", "2-ios"}},
+		{"comment_replied", func(ctx context.Context) { controller.NotifyCommentReply(ctx, 1, 45) }, []string{"1-android", "1-ios"}},
 	} {
 		t.Run(tc.event, func(t *testing.T) {
 			var messages []wireMsg
@@ -385,7 +386,7 @@ func TestSocialPushEvents(t *testing.T) {
 				require.NoError(t, err)
 				plaintext, err := hpke.Open(key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("ente-push"), ciphertext)
 				require.NoError(t, err)
-				require.JSONEq(t, fmt.Sprintf(`{"eventType":%q}`, tc.event), string(plaintext))
+				require.JSONEq(t, fmt.Sprintf(`{"eventType":%q,"collectionID":45}`, tc.event), string(plaintext))
 			}
 			require.ElementsMatch(t, tc.wantTokens, recipients)
 		})

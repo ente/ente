@@ -45,7 +45,7 @@ type AnonProfilesRequest struct {
 	RequireAccess bool
 }
 
-func notifyAlbumMembers(ctx context.Context, collections *repo.CollectionRepository, collectionID, actorID int64, notify func(context.Context, []int64)) {
+func notifyAlbumMembers(ctx context.Context, collections *repo.CollectionRepository, collectionID, actorID int64, notify func(context.Context, []int64, int64)) {
 	ctx = context.WithoutCancel(ctx)
 	recipients, err := collections.GetPhotoActivityRecipients(ctx, collectionID, actorID)
 	if err != nil {
@@ -53,7 +53,7 @@ func notifyAlbumMembers(ctx context.Context, collections *repo.CollectionReposit
 		return
 	}
 	if len(recipients) > 0 {
-		go notify(ctx, recipients)
+		go notify(ctx, recipients, collectionID)
 	}
 }
 
