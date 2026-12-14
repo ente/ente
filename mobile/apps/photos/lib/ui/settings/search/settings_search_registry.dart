@@ -11,6 +11,7 @@ import "package:photos/ui/settings/about/about_us_page.dart";
 import "package:photos/ui/settings/account/account_settings_page.dart";
 import "package:photos/ui/settings/appearance/appearance_settings_page.dart";
 import "package:photos/ui/settings/backup/backup_settings_page.dart";
+import "package:photos/ui/settings/backup/backup_status_screen.dart";
 import "package:photos/ui/settings/backup/free_space_options.dart";
 import "package:photos/ui/settings/gallery_settings_screen.dart";
 import "package:photos/ui/settings/memories_settings_screen.dart";
@@ -124,7 +125,7 @@ class SettingsSearchRegistry {
           subtitle: l10n.backup,
           sectionPath: l10n.backup,
           icon: HugeIcons.strokeRoundedCloudSavingDone01,
-          routeBuilder: (_) => const BackupSettingsPage(),
+          routeBuilder: (_) => const BackupStatusScreen(),
           isSubPage: true,
           keywords: ["status", "progress", "queue", "sync status"],
         ),
