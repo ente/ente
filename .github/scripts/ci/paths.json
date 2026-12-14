@@ -15,6 +15,7 @@
         "rust/crates/ensu-crypto/**",
         "rust/crates/image/**",
         "rust/crates/live-photo/**",
+        "rust/crates/lock/**",
         "rust/tools/codegen/**"
     ],
     "apple-lint": [
@@ -33,6 +34,7 @@
         "rust/crates/ensu-crypto/**",
         "rust/crates/image/**",
         "rust/crates/live-photo/**",
+        "rust/crates/lock/**",
         "rust/tools/codegen/**"
     ],
     "auth-watch-rust": [
