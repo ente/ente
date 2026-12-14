@@ -87,9 +87,8 @@ import { CollectionSubType, type CollectionUser } from "ente-media/collection";
 import { useSettingsSnapshot } from "ente-new/photos/components/utils/use-snapshot";
 import {
     createPublicURL,
-    refreshCollection,
+    getCollectionByID,
     removePublicLink,
-    savedAllCollections,
     shareCollection,
     unshareCollection,
     updateCollectionLayout,
@@ -112,6 +111,7 @@ import React, {
 } from "react";
 import { Trans } from "react-i18next";
 import { z } from "zod";
+import { reconcileSharingCollection } from "./sharing-collection";
 
 const RowButtonGroup: React.FC<React.PropsWithChildren> = ({ children }) => {
     const inPanel = !!useContext(SidebarPanelContext);
@@ -309,6 +309,8 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
     const { showLoadingBar, hideLoadingBar } = usePhotosAppContext();
 
     const [collection, setCollection] = useState(collectionProp);
+    const previousCollectionProp = useRef(collectionProp);
+    const refreshedCollectionID = useRef<number | undefined>(undefined);
     const pendingPublicURLCollectionID = useRef<number | undefined>(undefined);
     const [sharingRefresh, setSharingRefresh] = useState<{
         collectionID: number;
@@ -318,39 +320,32 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
 
     // Do not replace fetched public URLs with an older prop snapshot.
     useEffect(() => {
-        let cancelled = false;
-        if (
-            pendingPublicURLCollectionID.current != collectionProp?.id ||
-            collectionProp?.publicURLs?.length > 0
-        ) {
+        const previous = previousCollectionProp.current;
+        previousCollectionProp.current = collectionProp;
+        const pendingPublicURL =
+            open &&
+            pendingPublicURLCollectionID.current == collectionProp?.id &&
+            collectionProp?.publicURLs?.length == 0;
+        if (!pendingPublicURL) {
             pendingPublicURLCollectionID.current = undefined;
-            setCollection(collectionProp);
-        } else {
-            void savedAllCollections()
-                .then((collections) => {
-                    const saved = collections.find(
-                        (item) => item.id == collectionProp.id,
-                    );
-                    if (
-                        !cancelled &&
-                        pendingPublicURLCollectionID.current ==
-                            collectionProp.id &&
-                        saved
-                    ) {
-                        if (saved.publicURLs.length == 0) {
-                            pendingPublicURLCollectionID.current = undefined;
-                        }
-                        setCollection(saved);
-                    }
-                })
-                .catch((e: unknown) =>
-                    log.error("[CollectionShare] Failed to read collection", e),
-                );
         }
-        return () => {
-            cancelled = true;
-        };
-    }, [collectionProp]);
+        setCollection((current) => {
+            const next =
+                open &&
+                refreshedCollectionID.current === collectionProp?.id &&
+                previous &&
+                current
+                    ? reconcileSharingCollection(
+                          previous,
+                          collectionProp,
+                          current,
+                      )
+                    : collectionProp;
+            return pendingPublicURL && current
+                ? { ...next, publicURLs: current.publicURLs }
+                : next;
+        });
+    }, [collectionProp, open]);
 
     // TODO: Duplicated from CollectionHeader.tsx
     const wrap = useCallback(
@@ -387,6 +382,7 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
     useEffect(() => {
         if (!open) {
             pendingPublicURLCollectionID.current = undefined;
+            refreshedCollectionID.current = undefined;
             setSharingRefresh(undefined);
         }
     }, [open]);
@@ -397,18 +393,19 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
         const discovered =
             collectionProp.publicURLs.length == 0 &&
             latest.publicURLs.length > 0;
-        pendingPublicURLCollectionID.current = discovered
-            ? latest.id
-            : undefined;
-        if (
+        const shouldSync =
             discovered &&
             collectionSummary?.type == "sharedIncoming" &&
-            user.id != collectionProp.owner.id
-        ) {
+            user.id != collectionProp.owner.id;
+        pendingPublicURLCollectionID.current = shouldSync
+            ? latest.id
+            : undefined;
+        if (shouldSync) {
             void onRemotePull({ silent: true }).catch((e: unknown) =>
                 log.error("[CollectionShare] Failed to sync public link", e),
             );
         }
+        return shouldSync;
     });
     useEffect(() => {
         if (
@@ -422,11 +419,20 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
         setSharingRefresh({ collectionID, status: "loading" });
         const refresh = async () => {
             try {
-                const latestCollection = await refreshCollection(collectionID);
+                const latestCollection = await getCollectionByID(collectionID);
                 if (!cancelled && latestCollection) {
-                    setCollection(latestCollection);
+                    const discoveredPublicLink =
+                        syncDiscoveredPublicLink(latestCollection);
+                    refreshedCollectionID.current = collectionID;
+                    setCollection((current) => ({
+                        ...current,
+                        owner: latestCollection.owner,
+                        sharees: latestCollection.sharees,
+                        publicURLs: discoveredPublicLink
+                            ? latestCollection.publicURLs
+                            : current.publicURLs,
+                    }));
                     setSharingRefresh({ collectionID, status: "ready" });
-                    syncDiscoveredPublicLink(latestCollection);
                 } else if (!cancelled) {
                     setSharingRefresh({ collectionID, status: "error" });
                 }
