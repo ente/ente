@@ -1,1 +1,1 @@
-- Swipe left or right in photo details to browse nearby photos.
+- Swipe between photos in the photo viewer’s Details sheet.
