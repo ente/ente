@@ -292,6 +292,10 @@ pub(crate) struct OrientedRows<'a> {
 }
 
 impl OrientedRows<'_> {
+    pub(crate) fn transposes(&self) -> bool {
+        self.placement.transpose
+    }
+
     pub(crate) fn write(&mut self, first_row: usize, rgb: &[u8]) {
         let pixels = rgb.as_chunks::<3>().0;
         let rows = self.rows;
@@ -312,17 +316,24 @@ impl OrientedRows<'_> {
         }
         let width = self.width;
         let count = pixels.len() / width;
-        for tile in (0..count).step_by(TRANSPOSE_TILE) {
-            let tile_rows = tile..(tile + TRANSPOSE_TILE).min(count);
-            for x in 0..width {
-                let line_index = if self.placement.reverse_rows {
-                    width - 1 - x
+        for start in (0..width).step_by(TRANSPOSE_TILE) {
+            let end = (start + TRANSPOSE_TILE).min(width);
+            let lines = if self.placement.reverse_rows {
+                &mut self.lines[width - end..width - start]
+            } else {
+                &mut self.lines[start..end]
+            };
+            for row in 0..count {
+                let target = local(first_row + row);
+                let source = &pixels[row * width + start..row * width + end];
+                if self.placement.reverse_rows {
+                    for (line, pixel) in lines.iter_mut().rev().zip(source) {
+                        line[target] = *pixel;
+                    }
                 } else {
-                    x
-                };
-                let line = &mut self.lines[line_index];
-                for row in tile_rows.clone() {
-                    line[local(first_row + row)] = pixels[row * width + x];
+                    for (line, pixel) in lines.iter_mut().zip(source) {
+                        line[target] = *pixel;
+                    }
                 }
             }
         }

@@ -14,8 +14,8 @@ use zune_jpeg::{
 };
 
 use super::{
-    DECODER_BYTES, DECODER_BYTES_PER_COLUMN, END_OF_IMAGE, HEADER_PARSING_BYTES, METADATA_COPIES,
-    START_OF_IMAGE, Scan, decode_rows, decoder_options, jpeg_error,
+    DECODER_BYTES, DECODER_BYTES_PER_COLUMN, END_OF_IMAGE, HEADER_PARSING_BYTES, MAX_STRIPE_ROWS,
+    METADATA_COPIES, START_OF_IMAGE, Scan, decode_rows, decoder_options, jpeg_error,
     prescan::{BitPosition, EntropyCoding, RowStart},
     rows_rgb,
 };
@@ -30,6 +30,7 @@ use crate::{
 const MAX_WORKERS: usize = 4;
 const BANDS_PER_WORKER: usize = 2;
 const PRESCANNED_BAND_SHRINK: f64 = 0.83;
+const TRANSPOSED_STRIPE_ROWS: usize = 128;
 const MIN_BAND_PIXELS: u64 = 256 * 1024;
 const PIXELS_PER_SCAN_BYTE: u64 = 8;
 const MIN_BANDED_WORK: u64 = 16 * 1024 * 1024;
@@ -69,7 +70,7 @@ pub(super) fn decode(
         target,
     );
     let affordable =
-        spare_bytes / layout.worker_bytes(&bands, target, profile.map_or(0, <[u8]>::len));
+        spare_bytes / layout.worker_bytes(&bands, output, color, profile.map_or(0, <[u8]>::len));
     let workers = MAX_WORKERS
         .min(bands.len())
         .min(threads)
@@ -244,6 +245,14 @@ fn decode_prescanned_bands(
     decoded.then_some(rgb)
 }
 
+fn stripe_rows(transposes: bool) -> usize {
+    if transposes {
+        TRANSPOSED_STRIPE_ROWS
+    } else {
+        MAX_STRIPE_ROWS
+    }
+}
+
 fn next_job<'a>(ready: &Mutex<Ready<'a>>, available: &Condvar) -> Option<Job<'a>> {
     let mut state = ready.lock().ok()?;
     loop {
@@ -275,17 +284,26 @@ fn decode_band(
             jpeg,
             color,
             &mut IccConverter::new(profile),
+            stripe_rows(output.transposes()),
             |y, rgb| output.write((y - band.rows.start) as usize, rgb),
         );
     }
     let downscaled_rgb = color == ColorSpace::RGB;
     let mut row_converter = IccConverter::new(profile.filter(|_| !downscaled_rgb));
     let mut downsampler = Downsampler::rows(source, target.clone(), band.output.clone())?;
-    decode_band_rows(layout, band, jpeg, color, &mut row_converter, |y, rgb| {
-        for (row, y) in rgb.chunks_exact(row_bytes).zip(y..) {
-            downsampler.push_row(row, y);
-        }
-    })?;
+    decode_band_rows(
+        layout,
+        band,
+        jpeg,
+        color,
+        &mut row_converter,
+        MAX_STRIPE_ROWS,
+        |y, rgb| {
+            for (row, y) in rgb.chunks_exact(row_bytes).zip(y..) {
+                downsampler.push_row(row, y);
+            }
+        },
+    )?;
     let mut pixels = downsampler.finish();
     IccConverter::new(profile.filter(|_| downscaled_rgb)).apply_to_rgb8(&mut pixels);
     output.write(0, &pixels);
@@ -298,6 +316,7 @@ fn decode_band_rows(
     jpeg: &[u8],
     color: ColorSpace,
     converter: &mut IccConverter<'_>,
+    stripe_rows: usize,
     mut sink: impl FnMut(u32, &[u8]),
 ) -> ImageResult<()> {
     let mut decoder = JpegDecoder::new_with_options(ZCursor::new(jpeg), decoder_options());
@@ -309,22 +328,28 @@ fn decode_band_rows(
     let kept = skip..skip + band.rows.len() as u32;
     let mut session = decoder.scanline_output();
     let expected_rows = layout.top(band.intervals.end) - layout.top(band.intervals.start);
-    decode_rows(&mut session, decoded_row_bytes, expected_rows, |y, rows| {
-        let count = (rows.len() / decoded_row_bytes) as u32;
-        let first = y.max(kept.start);
-        let last = (y + count).min(kept.end);
-        if first < last {
-            let rgb = rows_rgb(
-                &mut rows[(first - y) as usize * decoded_row_bytes
-                    ..(last - y) as usize * decoded_row_bytes],
-                width,
-                color,
-                converter,
-            )?;
-            sink(band.rows.start + first - kept.start, &rgb);
-        }
-        Ok(())
-    })
+    decode_rows(
+        &mut session,
+        decoded_row_bytes,
+        expected_rows,
+        stripe_rows,
+        |y, rows| {
+            let count = (rows.len() / decoded_row_bytes) as u32;
+            let first = y.max(kept.start);
+            let last = (y + count).min(kept.end);
+            if first < last {
+                let rgb = rows_rgb(
+                    &mut rows[(first - y) as usize * decoded_row_bytes
+                        ..(last - y) as usize * decoded_row_bytes],
+                    width,
+                    color,
+                    converter,
+                )?;
+                sink(band.rows.start + first - kept.start, &rgb);
+            }
+            Ok(())
+        },
+    )
 }
 
 struct Band {
@@ -551,7 +576,14 @@ impl<'a> RestartLayout<'a> {
         Ok(jpeg)
     }
 
-    fn worker_bytes(&self, bands: &[Band], target: &Dimensions, profile_bytes: usize) -> u64 {
+    fn worker_bytes(
+        &self,
+        bands: &[Band],
+        output: Output<'_>,
+        color: ColorSpace,
+        profile_bytes: usize,
+    ) -> u64 {
+        let target = output.dimensions;
         let largest_band = match &self.boundaries {
             Boundaries::Markers(restarts) => bands
                 .iter()
@@ -569,6 +601,16 @@ impl<'a> RestartLayout<'a> {
             + largest_band
             + END_OF_IMAGE.len() as u64
             + self.downscaling_bytes(bands, target, profile_bytes)
+            + self.extra_stripe_bytes(output, color)
+    }
+
+    fn extra_stripe_bytes(&self, output: Output<'_>, color: ColorSpace) -> u64 {
+        if *output.dimensions != self.dimensions() {
+            return 0;
+        }
+        let rows = stripe_rows(output.placement.transposes()) - MAX_STRIPE_ROWS;
+        let converted_copy = if color == ColorSpace::RGB { 0 } else { 3 };
+        (rows * (color.num_components() + converted_copy)) as u64 * u64::from(self.width)
     }
 
     fn downscaling_bytes(&self, bands: &[Band], target: &Dimensions, profile_bytes: usize) -> u64 {
@@ -700,6 +742,7 @@ mod tests {
             &mut session,
             usize::from(width) * color.num_components(),
             height,
+            MAX_STRIPE_ROWS,
             |_, rows| {
                 rgb.extend_from_slice(&rows_rgb(rows, u32::from(width), color, &mut converter)?);
                 Ok(())
@@ -856,7 +899,9 @@ mod tests {
 
     #[test]
     fn oriented_bands_match_the_oriented_sequential_decode() {
-        for (width, height, rows_per_interval) in [(129, 250, 1), (250, 129, 1), (250, 129, 0)] {
+        for (width, height, rows_per_interval) in
+            [(129, 250, 1), (129, 250, 0), (250, 129, 1), (250, 129, 0)]
+        {
             let bytes = restart_jpeg(
                 width,
                 height,
@@ -1279,7 +1324,7 @@ mod tests {
                     .min((u64::from(LARGE.0) * u64::from(LARGE.1) / MIN_BAND_PIXELS) as usize),
                 &target,
             );
-            let two_workers = 2 * layout.worker_bytes(&bands, &target, 0);
+            let two_workers = 2 * layout.worker_bytes(&bands, upright(&target), ColorSpace::RGB, 0);
             let decode_with = |spare_bytes| {
                 decode(
                     &bytes,
@@ -1304,11 +1349,16 @@ mod tests {
     fn decode_each_band_within_its_allowance(
         layout: &RestartLayout<'_>,
         bands: &[Band],
-        target: &Dimensions,
+        output: Output<'_>,
         profile: Option<&[u8]>,
     ) -> Vec<u8> {
-        let allowance = layout.worker_bytes(bands, target, profile.map_or(0, <[u8]>::len))
-            - HEADER_PARSING_BYTES;
+        let target = output.dimensions;
+        let allowance = layout.worker_bytes(
+            bands,
+            output,
+            ColorSpace::RGB,
+            profile.map_or(0, <[u8]>::len),
+        ) - HEADER_PARSING_BYTES;
         let mut starts = Vec::new();
         if let Boundaries::Prescanned(coding) = &layout.boundaries {
             assert!(
@@ -1319,7 +1369,7 @@ mod tests {
             );
         }
         let mut rgb = vec![0; target.width as usize * target.height as usize * 3];
-        let mut oriented = OrientedOutput::new(&mut rgb, target, upright(target).placement);
+        let mut oriented = OrientedOutput::new(&mut rgb, target, output.placement);
         for band in bands {
             let mut region = oriented.take(band.output.len());
             let budget = MemoryBudget::new(allowance as usize);
@@ -1366,16 +1416,30 @@ mod tests {
             let rgb = sequential(&bytes, 1024, ColorSpace::RGB, None).unwrap();
             for max_side in [1024, 512, 97] {
                 let target = target_dimensions(&source, max_side);
-                assert_eq!(
-                    decode_each_band_within_its_allowance(
-                        &layout,
-                        &layout.bands(3, &target),
-                        &target,
-                        None
-                    ),
-                    downscaled(&rgb, &source, &target),
-                    "every {rows_per_interval} rows, {max_side}"
-                );
+                for orientation in [Orientation::NoTransforms, Orientation::Rotate90] {
+                    let expected = oriented_output(
+                        downscaled(&rgb, &source, &target),
+                        source.clone(),
+                        target.clone(),
+                        orientation,
+                    )
+                    .unwrap()
+                    .image
+                    .rgb;
+                    assert_eq!(
+                        decode_each_band_within_its_allowance(
+                            &layout,
+                            &layout.bands(3, &target),
+                            Output {
+                                dimensions: &target,
+                                placement: Placement::new(orientation),
+                            },
+                            None
+                        ),
+                        expected,
+                        "every {rows_per_interval} rows, {max_side}, {orientation:?}"
+                    );
+                }
             }
         }
     }
@@ -1405,7 +1469,7 @@ mod tests {
         let decoded = decode_each_band_within_its_allowance(
             &layout,
             &layout.bands(4, &source),
-            &source,
+            upright(&source),
             Some(&profile),
         );
         let unconverted = sequential(&bytes, width, ColorSpace::RGB, None).unwrap();
@@ -1421,7 +1485,7 @@ mod tests {
             decode_each_band_within_its_allowance(
                 &layout,
                 &layout.bands(4, &target),
-                &target,
+                upright(&target),
                 Some(&profile)
             ),
             expected
