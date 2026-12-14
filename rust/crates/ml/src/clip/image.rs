@@ -9,14 +9,17 @@ use crate::{
 
 use super::{CLIP_IMAGE_INPUT_SIZE, finish_embedding};
 
+pub(crate) fn prepare_clip_image_input(decoded: &DecodedImage) -> MlResult<PreparedF32Input> {
+    Ok(PreparedF32Input::new(preprocess::preprocess_clip(decoded)?))
+}
+
 pub(crate) fn run_clip_image(
     runtime: &MlRuntimeView<'_>,
-    decoded: &DecodedImage,
+    input: &PreparedF32Input,
 ) -> MlResult<ClipResult> {
-    let input = PreparedF32Input::new(preprocess::preprocess_clip(decoded)?);
     let (shape, output) = runtime.run(Model::ClipImage, |session| {
         session.run_f32(
-            &input,
+            input,
             &[
                 1,
                 3,
