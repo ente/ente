@@ -10,7 +10,8 @@
         "ente-accounts": "*",
         "ente-auth-wasm": "*",
         "ente-base": "*",
-        "otpauth": "9.6.0"
+        "otpauth": "9.6.0",
+        "simple-icons": "14.0.0"
     },
     "devDependencies": {
         "ente-build-config": "*"

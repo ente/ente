@@ -1,4 +1,5 @@
 import { generateOTPs, type Code } from "@/services/code";
+import type { IssuerIcon } from "@/services/icons";
 import { prettyFormatCode } from "@/utils/format";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -11,6 +12,7 @@ import {
     type SxProps,
     type Theme,
 } from "@mui/material";
+import { getLuminance } from "@mui/material/styles";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
 import log from "ente-base/log";
 import { t } from "i18next";
@@ -41,10 +43,15 @@ const avatarColors = [
 
 interface CodeCardProps {
     code: Code;
+    icon?: IssuerIcon;
     timeOffset: number;
 }
 
-export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
+export const CodeCard: React.FC<CodeCardProps> = ({
+    code,
+    icon,
+    timeOffset,
+}) => {
     const [otp, setOTP] = useState("");
     const [nextOTP, setNextOTP] = useState("");
     const [errorMessage, setErrorMessage] = useState("");
@@ -143,7 +150,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                             {code.account?.trim() ?? ""}
                         </Typography>
                     </Stack>
-                    <IssuerAvatar issuer={code.issuer} />
+                    <IssuerAvatar issuer={code.issuer} icon={icon} />
                 </Stack>
                 <Stack
                     direction="row"
@@ -290,7 +297,47 @@ const PinnedBadge: React.FC = () => (
     </>
 );
 
-const IssuerAvatar: React.FC<{ issuer: string }> = ({ issuer }) => {
+const IssuerAvatar: React.FC<{ issuer: string; icon?: IssuerIcon }> = ({
+    issuer,
+    icon,
+}) => {
+    if (icon) {
+        const url = `url("data:image/svg+xml,${encodeURIComponent(icon.svg)}")`;
+        if (!icon.hex)
+            return (
+                <Box
+                    aria-hidden
+                    sx={{ width: 28, height: 28, flexShrink: 0 }}
+                    style={{ background: `${url} center / contain no-repeat` }}
+                />
+            );
+
+        const color = "#" + icon.hex;
+        const rgb = parseInt(icon.hex, 16);
+        const channels = [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
+        const neutral = Math.max(...channels) - Math.min(...channels) <= 3;
+        const luminance = getLuminance(color);
+        return (
+            <Box
+                aria-hidden
+                style={{ mask: `${url} center / contain no-repeat` }}
+                sx={(theme) => ({
+                    width: 28,
+                    height: 28,
+                    flexShrink: 0,
+                    backgroundColor:
+                        neutral && luminance > 0.7 ? "text.primary" : color,
+                    ...theme.applyStyles("dark", {
+                        backgroundColor:
+                            neutral && luminance < 0.05
+                                ? "text.primary"
+                                : color,
+                    }),
+                })}
+            />
+        );
+    }
+
     const title = issuer.trim();
     if (!title) return null;
 

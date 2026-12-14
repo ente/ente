@@ -6,6 +6,7 @@ ENV PATH="/root/.cargo/bin:${PATH}"
 
 WORKDIR /build
 COPY web/ ./web
+COPY mobile/apps/auth/assets/custom-icons/ ./mobile/apps/auth/assets/custom-icons/
 COPY rust/ ./rust
 
 WORKDIR /build/web

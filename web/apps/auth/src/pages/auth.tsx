@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { GetAppPrompt } from "@/components/GetAppPrompt";
 import { masterKeyFromSession } from "@/services/account-keys";
 import type { Code } from "@/services/code";
+import { issuerIcon, loadIssuerIcons, type IssuerIcon } from "@/services/icons";
 import { getAuthCodesAndTimeOffset } from "@/services/remote";
 import { Box, Stack, Typography } from "@mui/material";
 import { sessionExpiredDialogAttributes } from "ente-accounts/components/utils/dialog";
@@ -21,6 +22,7 @@ const Page: React.FC = () => {
 
     const router = useRouter();
     const [codes, setCodes] = useState<Code[]>([]);
+    const [icons, setIcons] = useState<Map<string, IssuerIcon>>();
     const [timeOffset, setTimeOffset] = useState(0);
     const [hasFetched, setHasFetched] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
@@ -48,6 +50,15 @@ const Page: React.FC = () => {
         };
         void fetchCodes();
     }, [router, logout, showMiniDialog]);
+
+    useEffect(() => {
+        if (codes.length && !icons)
+            void loadIssuerIcons()
+                .then(setIcons)
+                .catch((e: unknown) =>
+                    log.error("Failed to load issuer icons", e),
+                );
+    }, [codes, icons]);
 
     const lcSearch = searchTerm.toLowerCase();
     const filteredCodes = codes.filter(
@@ -92,6 +103,7 @@ const Page: React.FC = () => {
                             {filteredCodes.map((code) => (
                                 <CodeCard
                                     key={code.id}
+                                    icon={icons && issuerIcon(icons, code)}
                                     {...{ code, timeOffset }}
                                 />
                             ))}
