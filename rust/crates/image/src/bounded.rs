@@ -143,7 +143,7 @@ fn decode_format<R: BufRead + Seek>(
 }
 
 pub(crate) fn output_buffer(mut reusable: Vec<u8>, length: usize) -> Vec<u8> {
-    if (length..=2 * length).contains(&reusable.capacity()) {
+    if reusable.capacity() == length {
         reusable.resize(length, 0);
         return reusable;
     }

@@ -1369,19 +1369,22 @@ mod tests {
     }
 
     #[test]
-    fn buffers_much_larger_than_the_image_are_not_reused() {
+    fn buffers_of_another_size_are_not_reused() {
         let bytes = plain_64();
         let expected = decode_bounded(ImageInput::Bytes(&bytes), options(6000))
             .unwrap()
             .image
             .rgb;
-        let oversized = vec![0; 3 * expected.len()];
-        let decoded = decode_bounded_reusing(ImageInput::Bytes(&bytes), options(6000), oversized)
-            .unwrap()
-            .image
-            .rgb;
-        assert_eq!(decoded.capacity(), expected.len());
-        assert_eq!(decoded, expected);
+        for capacity in [expected.len() - 1, expected.len() + 1, 2 * expected.len()] {
+            let reusable = Vec::with_capacity(capacity);
+            let decoded =
+                decode_bounded_reusing(ImageInput::Bytes(&bytes), options(6000), reusable)
+                    .unwrap()
+                    .image
+                    .rgb;
+            assert_eq!(decoded.capacity(), expected.len(), "{capacity}");
+            assert_eq!(decoded, expected);
+        }
     }
 
     #[test]

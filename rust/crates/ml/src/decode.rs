@@ -29,7 +29,8 @@ pub(crate) fn decode_image(
     if let Some(decoded) = ente_image::apple_decoder::decode(&input, options) {
         return Ok(decoded);
     }
-    match decode_bounded_reusing(input, options, mem::take(&mut *reusable_rgb())) {
+    let reusable = mem::take(&mut *reusable_rgb());
+    match decode_bounded_reusing(input, options, reusable) {
         Err(ImageError::Decode(reason)) => {
             log::info!("Rust ML bounded decode refused: {subject} reason={reason}");
             let image = match source {
