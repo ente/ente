@@ -732,21 +732,18 @@ fn detect_nchw_to_nhwc(caller_shape: &[i64], model_dims: &[i64]) -> Option<[usiz
     if *c <= 0 || *c > 4 || *h <= 0 || *w <= 0 || *n <= 0 {
         return None;
     }
-    if *c == *h || *c == *w {
-        return None;
-    }
-    let already_matches_nhwc = dims_compatible(*mn, *n)
+    let matches_as_is = dims_compatible(*mn, *n)
         && dims_compatible(*mh, *c)
         && dims_compatible(*mw, *h)
         && dims_compatible(*mc, *w);
-    if already_matches_nhwc && *mc != *c {
-        return None;
-    }
     let matches_transposed = dims_compatible(*mn, *n)
         && dims_compatible(*mh, *h)
         && dims_compatible(*mw, *w)
         && dims_compatible(*mc, *c);
-    if !matches_transposed {
+    // Transpose only when the model's dims rule out the caller's own layout.
+    // When both layouts fit, such as [1, 3, 3, 3], the shape cannot tell them
+    // apart, so leave the input as it is.
+    if !matches_transposed || matches_as_is {
         return None;
     }
     Some([
@@ -987,6 +984,20 @@ mod tests {
             None
         );
         assert_eq!(detect_nchw_to_nhwc(&[1, 77], &[1, 77]), None);
+    }
+
+    #[test]
+    fn nchw_to_nhwc_uses_model_dims_when_channels_match_a_spatial_dim() {
+        assert_eq!(
+            detect_nchw_to_nhwc(&[1, 3, 3, 224], &[1, 3, 224, 3]),
+            Some([1, 3, 3, 224])
+        );
+        assert_eq!(
+            detect_nchw_to_nhwc(&[1, 3, 224, 3], &[1, 224, 3, 3]),
+            Some([1, 3, 224, 3])
+        );
+        assert_eq!(detect_nchw_to_nhwc(&[1, 3, 3, 3], &[1, 3, 3, 3]), None);
+        assert_eq!(detect_nchw_to_nhwc(&[1, 3, 3, 3], &[-1, -1, -1, 3]), None);
     }
 
     #[test]
