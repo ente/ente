@@ -147,11 +147,8 @@ pub fn compute_smart_memories(
             &mut selector,
         )?;
         memories.extend(time_memories);
-        let filler_memories = filler::memories(
-            &unused_photos(&photos, &memories),
-            period,
-            item_limit.unwrap_or(MAX_MEMORY_ITEMS),
-        );
+        let filler_memories =
+            filler::memories(&unused_photos(&photos, &memories), period, &mut selector);
         memories.extend(filler_memories);
         if let Some(specials) = first_period_specials.take() {
             let mut shown_elsewhere = used_file_ids(&memories);
@@ -196,19 +193,15 @@ pub fn compute_simple_memories(request: &MemoriesRequest, period: Period) -> Vec
     let photos = photo::prepare(&request.files);
     let excluded_collection_ids: HashSet<i64> =
         request.excluded_collection_ids.iter().copied().collect();
-    let item_limit = request.item_limit();
-    let mut selector = Selector::new(None, request.seed).with_item_limit(item_limit);
+    let mut selector = Selector::new(None, request.seed).with_item_limit(request.item_limit());
     let mut memories: Vec<Memory> =
         on_this_day::memories(&photos, period, &excluded_collection_ids, &mut selector)
             .into_iter()
             .take(1)
             .filter(|memory| memory.is_shown_at(period))
             .collect();
-    let filler_memories = filler::memories(
-        &unused_photos(&photos, &memories),
-        period,
-        item_limit.unwrap_or(MAX_MEMORY_ITEMS),
-    );
+    let filler_memories =
+        filler::memories(&unused_photos(&photos, &memories), period, &mut selector);
     memories.extend(filler_memories);
     memories
 }
@@ -461,7 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn simple_anniversaries_use_the_limit_for_the_requested_surface() {
+    fn simple_anniversaries_span_the_whole_window_on_each_surface() {
         let mut request = MemoriesRequest {
             files: (0..150)
                 .map(|index| {
@@ -478,12 +471,17 @@ mod tests {
         let memories = compute_simple_memories(&request, period);
 
         assert_eq!(kinds(&memories), [MemoryKind::Filler { years_ago: 6 }]);
-        assert_eq!(memories[0].file_ids, (0..20).collect::<Vec<_>>());
+        let ids = &memories[0].file_ids;
+        assert_eq!(ids.len(), 20);
+        assert!(ids.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(ids[0] < 8 && ids[19] >= 142, "{ids:?}");
 
         request.surface_all = true;
         let memories = compute_simple_memories(&request, period);
         assert_eq!(kinds(&memories), [MemoryKind::Filler { years_ago: 6 }]);
-        assert_eq!(memories[0].file_ids, (0..100).collect::<Vec<_>>());
+        let ids = &memories[0].file_ids;
+        assert_eq!(ids.len(), 100);
+        assert!(ids[0] < 2 && ids[99] >= 148, "{ids:?}");
     }
 
     #[test]
@@ -514,6 +512,36 @@ mod tests {
 
         request.surface_all = true;
         assert_eq!(historical_ids(&request).len(), 36);
+    }
+
+    #[test]
+    fn on_this_day_ranks_photos_within_time_slots_for_each_year() {
+        let mut files = files_on(1, "2022-10-30", 20);
+        files.extend(files_on(21, "2023-10-30", 20));
+        let request = MemoriesRequest {
+            files,
+            ..MemoriesRequest::default()
+        };
+        let ml = with_face_weights((1..=40).map(|id| (id, id as u32)));
+
+        let result =
+            compute_smart_memories(&request, &[period("2026-10-30T09:00:00")], Some(&ml), None)
+                .unwrap();
+
+        let memory = &result.periods[0][0];
+        assert_eq!(memory.kind, MemoryKind::OnThisDay);
+        assert_eq!(memory.file_ids, (2..=40).step_by(2).collect::<Vec<_>>());
+    }
+
+    pub(super) fn with_face_weights(
+        weights: impl IntoIterator<Item = (i64, u32)>,
+    ) -> MlInputs<'static> {
+        static EMPTY: Screenshots = Screenshots(Vec::new());
+        MlInputs {
+            clip: &EMPTY,
+            face_weights: weights.into_iter().collect(),
+            people: PeopleInputs::default(),
+        }
     }
 
     struct Screenshots(Vec<(i64, f32)>);
