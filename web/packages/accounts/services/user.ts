@@ -8,8 +8,10 @@ import {
 } from "ente-accounts/services/accounts-db";
 import { generateSignupKeys as rustGenerateSignupKeys } from "ente-accounts/services/crypto";
 import { generateInteractiveKeyAttributes } from "ente-accounts/services/key-attributes";
+import { appName } from "ente-base/app";
 import { namedError } from "ente-base/error";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
+import log from "ente-base/log";
 import { apiURL } from "ente-base/origins";
 import {
     ensureAuthToken,
@@ -146,10 +148,42 @@ export const putUserKeyAttributes = async (keyAttributes: KeyAttributes) => {
     );
 };
 
-export const sendOTT = (
+export const sendOTT = async (
     email: string,
     purpose: "change" | "signup" | "login" | undefined,
-) => withAccountsClient((client) => sendOTP(client, email, purpose ?? ""));
+) => {
+    await withAccountsClient((client) => sendOTP(client, email, purpose ?? ""));
+    if (purpose === "change" || appName === "space") return;
+    try {
+        sessionStorage.setItem(
+            resendDeadlineKey(email),
+            String(Date.now() + emailCodeResendCooldownSeconds * 1000),
+        );
+    } catch (e) {
+        log.warn("Could not save email code resend deadline", e);
+    }
+};
+
+export const emailCodeResendSeconds = (email: string) => {
+    try {
+        const deadline = Number(
+            sessionStorage.getItem(resendDeadlineKey(email)),
+        );
+        return Number.isFinite(deadline)
+            ? Math.min(
+                  emailCodeResendCooldownSeconds,
+                  Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
+              )
+            : 0;
+    } catch {
+        return 0;
+    }
+};
+
+const emailCodeResendCooldownSeconds = 30;
+
+const resendDeadlineKey = (email: string) =>
+    `emailCodeResendDeadline:${email.trim().toLowerCase()}`;
 
 export interface EmailOrSRPVerificationResponse {
     id: number;

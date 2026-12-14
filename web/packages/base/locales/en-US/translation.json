@@ -27,6 +27,8 @@
     "check_inbox_hint": "Please check your inbox (and spam) to complete verification",
     "verification_code": "Verification code",
     "resend_code": "Resend code",
+    "resend_code_in": "Resend in {{seconds}}s",
+    "email_code_rate_limited": "Too many requests. Please try again later.",
     "verify": "Verify",
     "send_otp": "Send OTP",
     "generic_error": "Something went wrong",
