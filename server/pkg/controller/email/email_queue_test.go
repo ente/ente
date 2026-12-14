@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
@@ -69,10 +70,13 @@ func TestSendOnboardingMails(t *testing.T) {
 	require.Equal(t, welcomeSubject, transport.messages[0].Subject)
 
 	paidID := testutil.InsertUser(t, db, testutil.UserFixture{Email: "paid@example.test", CreationTime: 1})
+	expiry := now + 30*onboardingDay
 	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{
-		UserID: paidID, ProductID: "paid", Storage: 1, ExpiryTime: now + 30*onboardingDay, Attributes: `{"isCancelled":true}`,
+		UserID: paidID, ProductID: "paid", Storage: 1, ExpiryTime: expiry, Attributes: `{"isCancelled":true}`,
 	})
-	job.EnqueueFirstPaymentMails(paidID, now)
+	_, err = db.Exec(`INSERT INTO email_subscriptions(user_id,email_type,subscribed) VALUES ($1,$2,true)`, paidID, ente.ProductMailsEmailType)
+	require.NoError(t, err)
+	job.EnqueueFirstPaymentMails(ente.Subscription{UserID: paidID, PaymentProvider: ente.Stripe, ExpiryTime: expiry}, now)
 
 	due := now + 4*onboardingDay
 	job.SendOnboardingMails(due - 1)
@@ -118,4 +122,37 @@ func TestSendOnboardingMails(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, map[string][]int64{tc.id: {paidID}}, due)
 	}
+
+	renewalDue := expiry - 3*onboardingDay
+	job.SendOnboardingMails(renewalDue - 1)
+	require.Len(t, transport.messages, 2)
+	job.SendOnboardingMails(renewalDue)
+	require.Len(t, transport.messages, 3)
+	require.Equal(t, "paid@example.test", transport.messages[2].To)
+	require.Equal(t, firstRenewalSubject, transport.messages[2].Subject)
+	require.NoError(t, job.EmailQueue.Add(paidID, "first_renewal", renewalDue))
+	job.SendOnboardingMails(renewalDue)
+	require.Len(t, transport.messages, 3)
+
+	payPalExpiry := time.Now().UnixMicro() + 2*onboardingDay
+	_, err = db.Exec(`UPDATE subscriptions SET payment_provider = 'paypal', expiry_time = $2 WHERE user_id = $1`, paidID, payPalExpiry)
+	require.NoError(t, err)
+	job.EnqueuePayPalPlanEndingMail(paidID)
+	job.SendOnboardingMails(payPalExpiry - 3*onboardingDay)
+	require.Len(t, transport.messages, 4)
+	require.Equal(t, payPalPlanEndingSubject, transport.messages[3].Subject)
+	require.Contains(t, transport.messages[3].HTMLBody, "PayPal")
+	job.EnqueuePayPalPlanEndingMail(paidID)
+	job.SendOnboardingMails(payPalExpiry - 2*onboardingDay)
+	require.Len(t, transport.messages, 4)
+
+	nextExpiry := payPalExpiry + 365*onboardingDay
+	job.EnqueuePayPalPlanEndingMail(paidID)
+	_, err = db.Exec(`UPDATE subscriptions SET expiry_time = $2 WHERE user_id = $1`, paidID, nextExpiry)
+	require.NoError(t, err)
+	job.EnqueuePayPalPlanEndingMail(paidID)
+	job.SendOnboardingMails(nextExpiry - 3*onboardingDay - 1)
+	require.Len(t, transport.messages, 4)
+	job.SendOnboardingMails(nextExpiry - 3*onboardingDay)
+	require.Len(t, transport.messages, 5)
 }

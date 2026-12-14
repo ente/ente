@@ -32,6 +32,10 @@ func TestTakeDueOnboardingEmails(t *testing.T) {
 		{8, "customer_hello", "paid", nil, now, now},
 		{9, "family_nudge", "free", nil, now, now + 1},
 		{suspendedUserID, "check_in_auth", "free", nil, now, now + 1},
+		{11, "first_renewal", "paid", &admin, now, now + RenewalLeadTime},
+		{12, "first_renewal", "paid", nil, now, now + 2*RenewalLeadTime},
+		{13, "first_renewal", "paid", nil, now - RenewalLeadTime, now},
+		{14, "paypal_plan_ending", "paid", nil, now, now + RenewalLeadTime},
 	} {
 		testutil.InsertUser(t, db, testutil.UserFixture{UserID: tc.id, Email: fmt.Sprintf("user%d@example.test", tc.id), CreationTime: 1, FamilyAdminID: tc.family})
 		testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: tc.id, ProductID: tc.product, Storage: 1, ExpiryTime: tc.expiry})
@@ -45,7 +49,7 @@ func TestTakeDueOnboardingEmails(t *testing.T) {
 	require.NoError(t, queue.Add(6, "customer_hello", now))
 	got, err := queue.TakeDue(now)
 	require.NoError(t, err)
-	require.Equal(t, map[string][]int64{"check_in_photos": {1}, "customer_hello": {5}, "family_nudge": {6}}, got)
+	require.Equal(t, map[string][]int64{"check_in_photos": {1}, "customer_hello": {5}, "family_nudge": {6}, "first_renewal": {11}}, got)
 	var remaining string
 	require.NoError(t, db.QueryRow(`SELECT string_agg(email, ',' ORDER BY email) FROM email_queue`).Scan(&remaining))
 	require.Equal(t, "check_in_locker,unknown", remaining)

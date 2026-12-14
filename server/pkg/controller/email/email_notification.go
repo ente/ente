@@ -24,9 +24,13 @@ type UserAccessResetter interface {
 }
 
 const (
-	welcomeSubject = "Welcome to Ente"
-	checkInSubject = "How's Ente working for you?"
-	onboardingDay  = 24 * time.MicroSecondsInOneHour
+	welcomeSubject             = "Welcome to Ente"
+	checkInSubject             = "How's Ente working for you?"
+	firstRenewalTemplateID     = "first_renewal"
+	firstRenewalSubject        = "A note before your plan's renewal date"
+	payPalPlanEndingTemplateID = "paypal_plan_ending"
+	payPalPlanEndingSubject    = "Your Ente plan ends soon"
+	onboardingDay              = 24 * time.MicroSecondsInOneHour
 
 	WebAppFirstUploadTemplate    = "web_app_first_upload.html"
 	MobileAppFirstUploadTemplate = "mobile_app_first_upload.html"
@@ -119,18 +123,38 @@ func welcomeMail(clientPackage string) (id string, useWebCopy bool) {
 }
 
 func (c *EmailNotificationController) onboardingMailsEnabled() bool {
-	return !viper.GetBool("internal.silent") && c.SubscriptionSender.Configured(ente.ProductMailsEmailType)
+	return c != nil && c.EmailQueue != nil && !viper.GetBool("internal.silent") &&
+		c.SubscriptionSender.Configured(ente.ProductMailsEmailType)
 }
 
-func (c *EmailNotificationController) EnqueueFirstPaymentMails(userID, now int64) {
+func (c *EmailNotificationController) EnqueueFirstPaymentMails(subscription ente.Subscription, now int64) {
 	if !c.onboardingMailsEnabled() {
 		return
 	}
+	userID := subscription.UserID
 	if err := c.EmailQueue.Add(userID, CustomerHelloTemplateID, now+7*onboardingDay); err != nil {
 		log.WithError(err).WithField("user_id", userID).Error("Could not queue Hello email")
 	}
 	if err := c.EmailQueue.Add(userID, FamilyNudgeTemplateID, now+15*onboardingDay); err != nil {
 		log.WithError(err).WithField("user_id", userID).Error("Could not queue Family email")
+	}
+	if subscription.ExpiryTime <= now {
+		return
+	}
+	switch subscription.PaymentProvider {
+	case ente.Stripe, ente.AppStore, ente.PlayStore:
+		if err := c.EmailQueue.Add(userID, firstRenewalTemplateID, subscription.ExpiryTime-repo.RenewalLeadTime); err != nil {
+			log.WithError(err).WithField("user_id", userID).Error("Could not queue first renewal email")
+		}
+	}
+}
+
+func (c *EmailNotificationController) EnqueuePayPalPlanEndingMail(userID int64) {
+	if !c.onboardingMailsEnabled() {
+		return
+	}
+	if err := c.EmailQueue.SchedulePayPalPlanEnding(userID, time.Microseconds()); err != nil {
+		log.WithError(err).WithField("user_id", userID).Error("Could not queue PayPal plan-ending email")
 	}
 }
 
@@ -152,6 +176,10 @@ func (c *EmailNotificationController) SendOnboardingMails(now int64) {
 			subject = CustomerHelloSubject
 		case FamilyNudgeTemplateID:
 			subject = FamilyNudgeSubject
+		case firstRenewalTemplateID:
+			subject = firstRenewalSubject
+		case payPalPlanEndingTemplateID:
+			subject = payPalPlanEndingSubject
 		}
 		sender.Send(context.Background(), users, ente.ProductMailsEmailType, id, subject, id+".html", nil)
 	}
