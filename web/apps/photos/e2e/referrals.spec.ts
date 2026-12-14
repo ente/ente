@@ -18,9 +18,11 @@ test("changes and claims a referral and shows the server cap", async ({
     await openReferrals(inviter);
     await inviter.getByRole("button", { name: "Change your code" }).click();
     const change = inviter.getByRole("dialog", { name: "Change your code" });
-    await change.getByRole("textbox").fill("invite42");
+    await change.getByRole("textbox").fill("gruß42");
+    const request = inviter.waitForRequest("**/storage-bonus/change-code");
     await change.getByRole("button", { name: "Save" }).click();
-    await expect(inviter.getByText("INVITE42", { exact: true })).toBeVisible();
+    expect((await request).postDataJSON()).toEqual({ code: "GRUSS42" });
+    await expect(inviter.getByText("GRUSS42", { exact: true })).toBeVisible();
 
     const invitee = await browser.newPage({ baseURL });
     try {
@@ -34,7 +36,7 @@ test("changes and claims a referral and shows the server cap", async ({
         await claim.getByRole("textbox").fill("notarealcode");
         await claim.getByRole("button", { name: "Apply code" }).click();
         await expect(claim.getByText("Invalid code")).toBeVisible();
-        await claim.getByRole("textbox").fill(" invite42 ");
+        await claim.getByRole("textbox").fill(" gruss42 ");
         await claim.getByRole("button", { name: "Apply code" }).click();
         await expect(invitee.getByText("10 GB claimed!")).toBeVisible();
         await invitee.getByRole("button", { name: "Details" }).click();

@@ -35,14 +35,11 @@ pub async fn run(
                 !view.is_family_member,
                 "only the family admin can change the referral code"
             );
-            if !view.code.eq_ignore_ascii_case(code.trim()) {
+            let code = code.trim().to_uppercase();
+            if !view.code.eq_ignore_ascii_case(&code) {
                 referrals::change_code(&session, &code).await?;
             }
-            output::action(
-                options.json,
-                &json!({"code": code.trim().to_ascii_uppercase()}),
-                "Referral code saved.",
-            )
+            output::action(options.json, &json!({"code": code}), "Referral code saved.")
         }
         None => show(&session, options.json).await,
     }

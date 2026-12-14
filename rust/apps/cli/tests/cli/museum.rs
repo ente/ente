@@ -141,9 +141,11 @@ fn referrals_show_earned_and_usable_storage() -> TestResult {
             let [inviter, invitee] = &homes;
             let args = ["account", "referrals"];
             let old_code = inviter.json(&args)["code"].as_str().unwrap().to_owned();
-            let change = ["account", "referrals", "change", "  hello42 "];
-            assert_eq!(inviter.json(&change), json!({"code": "HELLO42"}));
-            assert_eq!(inviter.json(&args)["code"], "HELLO42");
+            let change = ["account", "referrals", "change", "  gruß42 "];
+            for _ in 0..2 {
+                assert_eq!(inviter.json(&change), json!({"code": "GRUSS42"}));
+            }
+            assert_eq!(inviter.json(&args)["code"], "GRUSS42");
             assert!(failure(&invitee.run(&change)).contains("unavailable"));
             for code in ["SECOND42", "THIRD42"] {
                 inviter.json(&["account", "referrals", "change", code]);

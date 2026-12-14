@@ -86,7 +86,7 @@ pub enum CodeError {
 }
 
 pub async fn change_code(session: &Session, code: &str) -> Result<(), CodeError> {
-    let code = code.trim().to_ascii_uppercase();
+    let code = code.trim().to_uppercase();
     if !(4..=20).contains(&code.len()) || !code.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
         return Err(CodeError::Invalid);
     }
