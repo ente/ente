@@ -25,7 +25,6 @@ import RemoveCircleOutlinedIcon from "@mui/icons-material/RemoveCircleOutlined";
 import WorkspacesIcon from "@mui/icons-material/Workspaces";
 import {
     Box,
-    Button,
     IconButton,
     InputBase,
     Stack,
@@ -111,7 +110,6 @@ import React, {
 } from "react";
 import { Trans } from "react-i18next";
 import { z } from "zod";
-import { reconcileSharingCollection } from "./sharing-collection";
 
 const RowButtonGroup: React.FC<React.PropsWithChildren> = ({ children }) => {
     const inPanel = !!useContext(SidebarPanelContext);
@@ -309,43 +307,98 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
     const { showLoadingBar, hideLoadingBar } = usePhotosAppContext();
 
     const [collection, setCollection] = useState(collectionProp);
-    const previousCollectionProp = useRef(collectionProp);
-    const refreshedCollectionID = useRef<number | undefined>(undefined);
-    const pendingPublicURLCollectionID = useRef<number | undefined>(undefined);
-    const [sharingRefresh, setSharingRefresh] = useState<{
+    const [participants, setParticipants] = useState<{
         collectionID: number;
-        status: "loading" | "ready" | "error";
+        source: string;
+        owner: Collection["owner"];
+        sharees: Collection["sharees"];
     }>();
-    const [refreshAttempt, setRefreshAttempt] = useState(0);
+    const hasFetchedPublicURLs = useRef(false);
+    const pendingCollection = useRef<
+        { id: number; promise: Promise<Collection> } | undefined
+    >(undefined);
+
+    const participantSource = JSON.stringify([
+        collectionProp.owner,
+        [...collectionProp.sharees].sort((a, b) => a.id - b.id),
+    ]);
+    const currentParticipantSource = useEffectEvent(() => participantSource);
+    const collectionID = collectionProp.id;
+    const collectionType = collectionProp.type;
+    const participantSourceRevision = useRef(0);
+
+    useEffect(() => {
+        participantSourceRevision.current++;
+        setParticipants(undefined);
+    }, [participantSource]);
+
+    useEffect(() => {
+        if (!open || collectionType == "uncategorized") {
+            setParticipants(undefined);
+            return;
+        }
+        let cancelled = false;
+        const sourceRevision = participantSourceRevision.current;
+        const source = currentParticipantSource();
+        const pending = {
+            id: collectionID,
+            promise: getCollectionByID(collectionID),
+        };
+        pendingCollection.current = pending;
+        void pending.promise
+            .then((latest) => {
+                if (
+                    cancelled ||
+                    participantSourceRevision.current != sourceRevision
+                )
+                    return;
+                setParticipants({
+                    collectionID,
+                    source,
+                    owner: latest.owner,
+                    sharees: latest.sharees,
+                });
+            })
+            .catch((e: unknown) =>
+                log.error(
+                    "[CollectionShare] Failed to refresh participants",
+                    e,
+                ),
+            )
+            .finally(() => {
+                if (pendingCollection.current === pending)
+                    pendingCollection.current = undefined;
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [open, collectionID, collectionType]);
+
+    const fetchedParticipants =
+        open &&
+        participants?.collectionID == collection?.id &&
+        participants.source == participantSource
+            ? participants
+            : undefined;
+    const sharingCollection =
+        collection?.id == collectionProp.id
+            ? {
+                  ...collection,
+                  owner: fetchedParticipants?.owner ?? collectionProp.owner,
+                  sharees:
+                      fetchedParticipants?.sharees ?? collectionProp.sharees,
+              }
+            : collection;
 
     // Do not replace fetched public URLs with an older prop snapshot.
     useEffect(() => {
-        const previous = previousCollectionProp.current;
-        previousCollectionProp.current = collectionProp;
-        const pendingPublicURL =
-            open &&
-            pendingPublicURLCollectionID.current == collectionProp?.id &&
-            collectionProp?.publicURLs?.length == 0;
-        if (!pendingPublicURL) {
-            pendingPublicURLCollectionID.current = undefined;
+        if (
+            !hasFetchedPublicURLs.current ||
+            collectionProp?.publicURLs?.length > 0
+        ) {
+            setCollection(collectionProp);
         }
-        setCollection((current) => {
-            const next =
-                open &&
-                refreshedCollectionID.current === collectionProp?.id &&
-                previous &&
-                current
-                    ? reconcileSharingCollection(
-                          previous,
-                          collectionProp,
-                          current,
-                      )
-                    : collectionProp;
-            return pendingPublicURL && current
-                ? { ...next, publicURLs: current.publicURLs }
-                : next;
-        });
-    }, [collectionProp, open]);
+    }, [collectionProp]);
 
     // TODO: Duplicated from CollectionHeader.tsx
     const wrap = useCallback(
@@ -366,10 +419,10 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
         [showLoadingBar, hideLoadingBar, onGenericError, onRemotePull],
     );
 
-    const currentSharee = collection?.sharees.find(
+    const currentSharee = sharingCollection?.sharees.find(
         (sharee) => sharee.id == user.id,
     );
-    const isOwner = user.id == collection?.owner?.id;
+    const isOwner = user.id == sharingCollection?.owner?.id;
     const isAdmin = currentSharee?.role == "ADMIN";
     const canManageParticipants = isOwner || isAdmin;
     const isSharedIncoming = collectionSummary?.type == "sharedIncoming";
@@ -379,87 +432,61 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
         collection?.type != "uncategorized" &&
         (isOwner || (isSharedIncoming && hasPublicLink));
 
+    const hasFetchedForSession = useRef(false);
+
     useEffect(() => {
         if (!open) {
-            pendingPublicURLCollectionID.current = undefined;
-            refreshedCollectionID.current = undefined;
-            setSharingRefresh(undefined);
+            hasFetchedForSession.current = false;
+            hasFetchedPublicURLs.current = false;
+            pendingCollection.current = undefined;
         }
     }, [open]);
 
-    const collectionID = collectionProp?.id;
-    const collectionType = collectionProp?.type;
-    const syncDiscoveredPublicLink = useEffectEvent((latest: Collection) => {
-        const discovered =
-            collectionProp.publicURLs.length == 0 &&
-            latest.publicURLs.length > 0;
-        const shouldSync =
-            discovered &&
-            collectionSummary?.type == "sharedIncoming" &&
-            user.id != collectionProp.owner.id;
-        pendingPublicURLCollectionID.current = shouldSync
-            ? latest.id
-            : undefined;
-        if (shouldSync) {
-            void onRemotePull({ silent: true }).catch((e: unknown) =>
-                log.error("[CollectionShare] Failed to sync public link", e),
-            );
-        }
-        return shouldSync;
-    });
+    // Fetch once per open; the remote pull can retrigger this effect.
     useEffect(() => {
-        if (
-            !open ||
-            collectionID == undefined ||
-            collectionType == "uncategorized"
-        ) {
-            return;
-        }
-        let cancelled = false;
-        setSharingRefresh({ collectionID, status: "loading" });
-        const refresh = async () => {
-            try {
-                const latestCollection = await getCollectionByID(collectionID);
-                if (!cancelled && latestCollection) {
-                    const discoveredPublicLink =
-                        syncDiscoveredPublicLink(latestCollection);
-                    refreshedCollectionID.current = collectionID;
-                    setCollection((current) => ({
-                        ...current,
-                        owner: latestCollection.owner,
-                        sharees: latestCollection.sharees,
-                        publicURLs: discoveredPublicLink
-                            ? latestCollection.publicURLs
-                            : current.publicURLs,
-                    }));
-                    setSharingRefresh({ collectionID, status: "ready" });
-                } else if (!cancelled) {
-                    setSharingRefresh({ collectionID, status: "error" });
-                }
-            } catch (e) {
-                log.error("[CollectionShare] Failed to refresh collection", e);
-                if (!cancelled) {
-                    setSharingRefresh({ collectionID, status: "error" });
+        const refreshCollection = async () => {
+            const shouldFetch =
+                open &&
+                collection &&
+                collection.type != "uncategorized" &&
+                !isOwner &&
+                isSharedIncoming &&
+                !hasPublicLink &&
+                !hasFetchedForSession.current;
+
+            if (shouldFetch) {
+                hasFetchedForSession.current = true;
+                try {
+                    const pending = pendingCollection.current;
+                    const latestCollection = await (pending?.id == collection.id
+                        ? pending.promise
+                        : getCollectionByID(collection.id));
+                    if (latestCollection.publicURLs.length > 0) {
+                        hasFetchedPublicURLs.current = true;
+                        setCollection(latestCollection);
+                        await onRemotePull({ silent: true });
+                    }
+                } catch (e) {
+                    log.error(
+                        "[CollectionShare] Failed to refresh collection for non-owner",
+                        e,
+                    );
                 }
             }
         };
-        void refresh();
-        return () => {
-            cancelled = true;
-        };
-    }, [open, collectionID, collectionType, refreshAttempt]);
+        void refreshCollection();
+    }, [
+        open,
+        isOwner,
+        isSharedIncoming,
+        hasPublicLink,
+        collection,
+        onRemotePull,
+    ]);
 
     if (!collection || !collectionSummary) {
         return <></>;
     }
-
-    const sharingReady =
-        collectionType == "uncategorized" ||
-        (sharingRefresh?.collectionID == collectionID &&
-            sharingRefresh.status == "ready");
-    const sharingError =
-        sharingRefresh?.collectionID == collectionID &&
-        sharingRefresh.status == "error";
 
     return (
         <SidebarDrawer
@@ -487,32 +514,12 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
                         gap: "24px",
                     }}
                 >
-                    {!sharingReady ? (
-                        <Stack role="status" spacing={1}>
-                            <Typography color="text.muted">
-                                {sharingError
-                                    ? t("generic_error")
-                                    : t("loading")}
-                            </Typography>
-                            {sharingError ? (
-                                <Button
-                                    fullWidth
-                                    color="secondary"
-                                    onClick={() =>
-                                        setRefreshAttempt((v) => v + 1)
-                                    }
-                                >
-                                    {t("retry")}
-                                </Button>
-                            ) : null}
-                        </Stack>
-                    ) : null}
-                    {sharingReady && showEmailSection ? (
+                    {showEmailSection ? (
                         <EmailShare
                             onRootClose={onClose}
                             {...{
                                 user,
-                                collection,
+                                collection: sharingCollection,
                                 emailByUserID,
                                 shareSuggestionEmails,
                                 onRemotePull,
@@ -528,9 +535,13 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
                             openManageLink={intent == "manage-link"}
                         />
                     ) : null}
-                    {sharingReady && isSharedIncoming ? (
+                    {isSharedIncoming ? (
                         <SharingDetails
-                            {...{ user, collection, emailByUserID }}
+                            {...{
+                                user,
+                                collection: sharingCollection,
+                                emailByUserID,
+                            }}
                         />
                     ) : null}
                 </Stack>
@@ -1540,7 +1551,11 @@ const ManageEmailShare: React.FC<ManageEmailShareProps> = ({
             <ManageParticipant
                 {...manageParticipantVisibilityProps}
                 {...{ onRootClose, wrap, collection, onRemotePull }}
-                participant={selectedParticipant}
+                participant={
+                    collection.sharees.find(
+                        (sharee) => sharee.id == selectedParticipant?.id,
+                    ) ?? selectedParticipant
+                }
             />
         </>
     );
