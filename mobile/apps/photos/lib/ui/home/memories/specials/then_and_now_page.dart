@@ -53,6 +53,7 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
   int _attempt = 0;
   bool _hasStarted = false;
   bool _isHeld = false;
+  bool _isSharing = false;
   bool _isRouteCurrent = true;
   bool _isAppResumed = true;
   MemoryAudioScope? _memoryAudio;
@@ -68,7 +69,8 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
       _isRouteCurrent &&
       _isAppResumed &&
       _isReady &&
-      !_isHeld;
+      !_isHeld &&
+      !_isSharing;
 
   @override
   void initState() {
@@ -129,7 +131,7 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
       _memoryAudio?.activateMusic(
         widget.memory.id,
         currentItemIsVideo: false,
-        viewerActionPaused: !_isRouteCurrent,
+        viewerActionPaused: !_isRouteCurrent || _isSharing,
       );
     }
     if (!_isPlaying) {
@@ -172,6 +174,15 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
     _sync();
   }
 
+  Future<void> _share() async {
+    _isSharing = true;
+    _sync();
+    await shareSpecialMemoryLink(context, widget.memory);
+    if (!mounted) return;
+    _isSharing = false;
+    _sync();
+  }
+
   void _dragBy(double fraction) {
     _snap.stop();
     final split = (_split.value + fraction).clamp(0.0, 1.0);
@@ -207,6 +218,7 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
   Widget build(BuildContext context) {
     final memory = widget.memory;
     final safePadding = MediaQuery.paddingOf(context);
+    final memoryAudio = MemoryAudioScope.maybeOf(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
     String dateOf(EnteFile file) =>
         DateFormat.yMMMd(locale).format(file.captureDateTime);
@@ -221,13 +233,38 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
             Padding(
               padding: EdgeInsets.fromLTRB(
                 safePadding.left,
-                safePadding.top + kSpecialMemoryPhotoTop + 8,
+                safePadding.top + kSpecialMemoryPhotoTop - 48,
                 safePadding.right,
-                safePadding.bottom + 58,
+                safePadding.bottom + 24,
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _split,
+                      builder: (context, split, _) {
+                        final showsNow = split <= 0.5;
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _DatePill(
+                              dateOf(_then.file),
+                              isActive: !showsNow,
+                              onTap: () => _openDate(_then.file),
+                            ),
+                            _DatePill(
+                              dateOf(_now.file),
+                              isActive: showsNow,
+                              onTap: () => _openDate(_now.file),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Flexible(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -279,31 +316,16 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
                       ),
                     ),
                   ),
-                  const SizedBox(height: 50 - _CompareFrame.gripOverhang),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _split,
-                      builder: (context, split, _) {
-                        final showsNow = split <= 0.5;
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _DatePill(
-                              dateOf(_then.file),
-                              isActive: !showsNow,
-                              onTap: () => _openDate(_then.file),
-                            ),
-                            _DatePill(
-                              dateOf(_now.file),
-                              isActive: showsNow,
-                              onTap: () => _openDate(_now.file),
-                            ),
-                          ],
-                        );
-                      },
+                  if (memoryAudio != null) ...[
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: MemoryAudioMuteButton(memoryAudio),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             )
@@ -312,6 +334,7 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
           SpecialMemoryHeader(
             memoryID: memory.id,
             title: memory.title,
+            onShare: canShareSpecialMemoryLink ? _share : null,
             progress: MemoryProgressIndicator(
               totalSteps: 1,
               currentIndex: 0,
