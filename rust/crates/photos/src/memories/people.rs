@@ -275,11 +275,14 @@ impl<'a> People<'a> {
         } else {
             self.photos(candidate)?
         };
-        let thinned_too_far = matches!(
-            candidate.memory_type,
-            PeopleMemoryType::Spotlight | PeopleMemoryType::DoingSomethingTogether
-        ) && photos.len() < MINIMUM_MEMORY_LENGTH;
-        Ok((!thinned_too_far).then(|| {
+        let minimum = match candidate.memory_type {
+            PeopleMemoryType::LastTimeYouSawThem => MINIMUM_LAST_SEEN_PHOTOS,
+            PeopleMemoryType::Spotlight | PeopleMemoryType::DoingSomethingTogether => {
+                MINIMUM_MEMORY_LENGTH
+            }
+            PeopleMemoryType::YouAndThem => 1,
+        };
+        Ok((photos.len() >= minimum).then(|| {
             Memory::new(
                 candidate.kind(None),
                 &photos,

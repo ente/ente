@@ -148,9 +148,10 @@ mod tests {
     use std::collections::{HashMap, HashSet};
 
     use super::{compute_smart_memories_from_store, load_ml_inputs};
-    use crate::memories::tests::{file, micros};
+    use crate::memories::tests::{file, files_on, period};
     use crate::memories::{
-        MemoriesRequest, MemoryKind, MemoryPerson, Period, TimeMemory, UnnamedCluster,
+        MemoriesRequest, Memory, MemoryKind, MemoryPerson, PeopleMemoryType, TimeMemory,
+        UnnamedCluster,
     };
     use crate::ml_db::{CLIP_EMBEDDING_DIMENSIONS, ClipEmbedding, FaceRow};
     use crate::ml_store::{CLUSTER_CENTROID_DIMENSIONS, Error, FillState, Index, MlStore};
@@ -186,6 +187,14 @@ mod tests {
         }
     }
 
+    fn same_scene(file_id: i64) -> ClipEmbedding {
+        ClipEmbedding {
+            file_id,
+            embedding: vec![0.5; CLIP_EMBEDDING_DIMENSIONS],
+            version: 1,
+        }
+    }
+
     fn library() -> (tempfile::TempDir, MlStore) {
         let directory = tempfile::tempdir().unwrap();
         let store = MlStore::open(directory.path().join("ente.ml.db")).unwrap();
@@ -207,14 +216,57 @@ mod tests {
         db.assign_cluster_to_person("alice", "named").unwrap();
         db.assign_cluster_to_person("carol", "named").unwrap();
         db.assign_cluster_to_person("bob", "hidden").unwrap();
-        store
-            .put_clip(&[ClipEmbedding {
-                file_id: 1,
-                embedding: vec![0.5; CLIP_EMBEDDING_DIMENSIONS],
-                version: 1,
-            }])
-            .unwrap();
+        store.put_clip(&[same_scene(1)]).unwrap();
         (directory, store)
+    }
+
+    fn memories(store: &MlStore, request: &MemoriesRequest) -> Vec<Memory> {
+        let today = period("2026-10-30T09:00:00");
+        compute_smart_memories_from_store(request, &[today], Some(store), None)
+            .unwrap()
+            .periods
+            .remove(0)
+    }
+
+    #[test]
+    fn last_seen_needs_two_distinct_photos() {
+        let (_directory, store) = library();
+        let request = MemoriesRequest {
+            files: files_on(1, "2024-11-02", 2),
+            people: vec![person("alice")],
+            ..MemoriesRequest::default()
+        };
+        let has_last_seen = || {
+            memories(&store, &request).iter().any(|memory| {
+                matches!(&memory.kind, MemoryKind::People(people)
+                    if people.memory_type == PeopleMemoryType::LastTimeYouSawThem)
+            })
+        };
+
+        assert!(has_last_seen());
+        store.put_clip(&[same_scene(2)]).unwrap();
+        assert!(!has_last_seen());
+    }
+
+    #[test]
+    fn on_this_day_keeps_the_sparse_year_when_a_scene_repeats() {
+        let (_directory, store) = library();
+        let mut files = files_on(1, "2021-10-30", 4);
+        files.extend(files_on(5, "2023-10-30", 1));
+        let request = MemoriesRequest {
+            files,
+            ..MemoriesRequest::default()
+        };
+        let on_this_day = || {
+            memories(&store, &request)
+                .into_iter()
+                .find(|memory| memory.kind == MemoryKind::OnThisDay)
+        };
+
+        store.put_clip(&[same_scene(5)]).unwrap();
+        assert_eq!(on_this_day().unwrap().file_ids, [2, 3, 4, 5]);
+        store.put_clip(&[2, 3, 4].map(same_scene)).unwrap();
+        assert!(on_this_day().is_none());
     }
 
     #[test]
@@ -281,15 +333,8 @@ mod tests {
             ],
             ..MemoriesRequest::default()
         };
-        let period = Period {
-            now: micros("2026-10-30T09:00:00"),
-            utc_offset_seconds: 0,
-        };
         let selected = || {
-            compute_smart_memories_from_store(&request, &[period], Some(&store), None)
-                .unwrap()
-                .periods
-                .remove(0)
+            memories(&store, &request)
                 .into_iter()
                 .find(|story| matches!(story.kind, MemoryKind::Time(TimeMemory::Day { .. })))
                 .unwrap()

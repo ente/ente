@@ -5,7 +5,7 @@ use ente_location::Coordinate;
 
 use super::calendar::MICROS_PER_MINUTE;
 use super::input::PhotoSignals;
-use super::photo::{Photo, sort_chronologically};
+use super::photo::{Photo, sort_chronologically, spans_multiple_years};
 use super::rng::Rng;
 use crate::ml_store::Result;
 
@@ -53,10 +53,7 @@ impl<'s> Selector<'s> {
     ) -> Result<Vec<&'p Photo>> {
         sort_chronologically(&mut photos);
         let mut size = self.limit(preferred_size.unwrap_or(DEFAULT_SELECTION_SIZE));
-        let mut groups = if photos
-            .windows(2)
-            .any(|pair| pair[0].date.year != pair[1].date.year)
-        {
+        let mut groups = if spans_multiple_years(&photos) {
             let years = by_year(&photos);
             if preferred_size.is_none() && years.len() * 2 > DEFAULT_SELECTION_SIZE {
                 size = self.limit(years.len() * 3);
@@ -129,13 +126,12 @@ impl<'s> Selector<'s> {
         }
         let mut remaining = size;
         for (index, year) in years.iter_mut().enumerate() {
-            let share = (remaining / (year_count - index)).max(1);
+            let share = remaining.div_ceil(year_count - index).max(1);
             remaining = remaining.saturating_sub(share.min(year.len()));
             let mut buckets = time_buckets(year, share);
             self.rank_groups(&mut buckets);
             *year = round_robin(&buckets).collect();
         }
-        years.reverse();
         self.pick(years, size)
     }
 
