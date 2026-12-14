@@ -138,7 +138,7 @@ pub fn is_screenshot_name(name: &str) -> bool {
         .any(|screenshot| name.contains(screenshot))
 }
 
-pub(crate) fn is_junk_album_name(name: &str) -> bool {
+pub fn is_junk_album_name(name: &str) -> bool {
     let name = name.to_lowercase();
     JUNK_ALBUM_NAMES.iter().any(|junk| name.contains(junk))
 }

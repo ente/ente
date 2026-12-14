@@ -122,31 +122,8 @@ int _galleryOrder(EnteFile a, EnteFile b) {
   return (b.generatedID ?? 0).compareTo(a.generatedID ?? 0);
 }
 
-const _junkAlbumNames = {
-  'screenshot',
-  'whatsapp',
-  'telegram',
-  'download',
-  'facebook',
-  'instagram',
-  'messenger',
-  'twitter',
-  'reddit',
-  'discord',
-  'signal',
-  'viber',
-  'wechat',
-  'line',
-  'meme',
-  'internet',
-  'saved images',
-  'document',
-};
-
-bool isJunkAlbumName(String? name) {
-  final lowercased = name?.toLowerCase();
-  return lowercased != null && _junkAlbumNames.any(lowercased.contains);
-}
+bool isJunkAlbumName(String? name) =>
+    name != null && rust.isJunkAlbumName(name: name.toLowerCase());
 
 Set<String> _screenshotNames(Iterable<String?> names) => {
   for (final name in names.nonNulls.toSet())

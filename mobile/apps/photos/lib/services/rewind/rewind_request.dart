@@ -84,6 +84,12 @@ Future<Map<int, EnteFile>> _localFilesByID() {
 
 Future<List<rust.RewindFile>> _localFiles() async {
   final files = await _localFilesByID();
+  final junkFolders = files.values
+      .map((file) => file.deviceFolder)
+      .nonNulls
+      .toSet()
+      .where(isJunkAlbumName)
+      .toSet();
   return [
     for (final MapEntry(key: id, value: file) in files.entries)
       _rewindFile(
@@ -91,7 +97,7 @@ Future<List<rust.RewindFile>> _localFiles() async {
         file,
         visibility: rust.RewindVisibility.visible,
         isFavourite: false,
-        isJunk: isJunkAlbumName(file.deviceFolder),
+        isJunk: junkFolders.contains(file.deviceFolder),
         isScreenshot: _isScreenshotName(file.deviceFolder),
         sharedAlbumIds: const [],
         likeCount: 0,
