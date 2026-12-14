@@ -10,6 +10,7 @@ import 'package:ente_auth/ente_theme_data.dart';
 import 'package:ente_auth/locale.dart';
 import 'package:ente_auth/services/auth_theme_preferences.dart';
 import 'package:ente_auth/services/authenticator_service.dart';
+import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/services/billing_service.dart';
 import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_auth/services/notification_service.dart';
@@ -161,7 +162,10 @@ Future<void> _runInForeground() async {
         builder: (args) => App(locale: locale, savedThemeMode: savedThemeMode),
         debugShowCheckedModeBanner: false,
         lockScreen: LockScreen(configuration),
-        onLockStateChanged: WatchService.appLockChanged,
+        onLockStateChanged: (locked) {
+          WatchService.appLockChanged(locked);
+          AutoFillService.appLockChanged(locked);
+        },
         locale: locale,
         lightTheme: lightThemeData,
         darkTheme: darkThemeData,
@@ -220,6 +224,21 @@ Future<void> _init() async {
     const HomePage(),
     createAccountsClient: accounts.createAccountsClient,
   );
+  final groups = await AutoFillService.lockKeychainGroups();
+  await LockScreenSettings.instance.init(
+    Configuration.instance,
+    hideAppContentDefault: true,
+    iosKeychainStorage: groups == null
+        ? null
+        : (
+            shared: LockScreenSettings.lockStorage(groupId: groups.shared),
+            unshared: LockScreenSettings.lockStorage(groupId: groups.unshared),
+          ),
+  );
+  if (shouldAllowAuthScreenCapture) {
+    await LockScreenSettings.instance.setHideAppContent(false, persist: false);
+  }
+  AutoFillService.initialize();
   await AuthenticatorService.instance.init();
   await BillingService.instance.init();
   await NotificationService.instance.init();
@@ -227,13 +246,6 @@ Future<void> _init() async {
   await IconUtils.instance.init();
   await AppIconSupport.init();
   await RemoteIconService.instance.init();
-  await LockScreenSettings.instance.init(
-    Configuration.instance,
-    hideAppContentDefault: true,
-  );
-  if (shouldAllowAuthScreenCapture) {
-    await LockScreenSettings.instance.setHideAppContent(false, persist: false);
-  }
   AccountSettings.instance.init(host: Configuration.instance);
   await LocalBackupService.instance.init(
     hasOptedForOfflineMode: Configuration.instance.hasOptedForOfflineMode(),

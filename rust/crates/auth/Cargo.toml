@@ -26,6 +26,7 @@ import = [
 ]
 museum = ["vault"]
 vault = [
+    "dep:hex",
     "dep:url",
     "dep:urlencoding",
     "dep:uuid",

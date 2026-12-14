@@ -1,4 +1,5 @@
 import 'package:ente_auth/events/icons_changed_event.dart';
+import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/utils/debug_build_flags.dart';
@@ -72,6 +73,7 @@ class PreferenceService {
   Future<void> setCodeSortKey(CodeSortKey key) async {
     await _prefs.setInt(kCodeSortKey, key.index);
     WatchService.scheduleRefresh();
+    AutoFillService.scheduleRefresh();
   }
 
   Future<void> setHasShownCoachMark(bool value) {
@@ -186,8 +188,12 @@ class PreferenceService {
   }
 
   void computeAndStoreTimeOffset(int? epochTimeInMicroseconds) {
+    final previous = _prefs.getInt(kLocalTimeOffsetKey);
     if (epochTimeInMicroseconds == null) {
-      _prefs.remove(kLocalTimeOffsetKey);
+      if (previous != null) {
+        _prefs.remove(kLocalTimeOffsetKey);
+        AutoFillService.scheduleRefresh();
+      }
       return;
     }
     int serverEpochTimeInMilliSecond = epochTimeInMicroseconds ~/ 1000;
@@ -195,5 +201,8 @@ class PreferenceService {
     int localEpochOffset =
         serverEpochTimeInMilliSecond - localEpochTimeInMilliSecond;
     _prefs.setInt(kLocalTimeOffsetKey, localEpochOffset);
+    if (previous == null || (localEpochOffset - previous).abs() >= 1000) {
+      AutoFillService.scheduleRefresh();
+    }
   }
 }
