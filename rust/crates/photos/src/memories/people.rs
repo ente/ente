@@ -7,9 +7,9 @@ use super::input::{
 };
 use super::output::{Birthday, Memory, MemoryKind, PeopleActivity, PeopleMemory, PeopleMemoryType};
 use super::photo::{Photo, sort_chronologically};
-use super::selector::{Selector, best_for_person, first_distinct_and_spaced};
+use super::selector::{Selector, best_for_person};
 use super::signals::Signals;
-use super::{MAX_MEMORY_ITEMS, MINIMUM_MEMORY_LENGTH, UPDATE_FREQUENCY_DAYS};
+use super::{MINIMUM_MEMORY_LENGTH, UPDATE_FREQUENCY_DAYS};
 use crate::ml_store::Result;
 
 const ACTIVITY_SIMILARITY: f32 = 0.20;
@@ -32,7 +32,6 @@ pub(super) struct People<'a> {
     unnamed_people: Vec<UnnamedPerson<'a>>,
     uses_unnamed_fallback: bool,
     surface_all: bool,
-    item_limit: usize,
     show_timeout_days: i64,
     shown: &'a [ShownPerson],
     face_counts: &'a HashMap<i64, u32>,
@@ -106,7 +105,6 @@ impl<'a> People<'a> {
             unnamed_people,
             uses_unnamed_fallback: uses_unnamed_fallback(request),
             surface_all: request.surface_all,
-            item_limit: request.item_limit().unwrap_or(MAX_MEMORY_ITEMS),
             shown: &request.shown_people,
             face_counts: &inputs.face_counts,
             signals,
@@ -117,12 +115,12 @@ impl<'a> People<'a> {
         let mut persons: Vec<&Person> = self.persons.iter().collect();
         selector.shuffle(&mut persons);
         if self.surface_all {
-            return self.all_memories(&persons, period);
+            return self.all_memories(&persons, period, selector);
         }
         let mut memories = Vec::new();
         let mut rotation_pool = Vec::with_capacity(persons.len());
         for person in persons {
-            let relevant = self.relevant_memories(person, period)?;
+            let relevant = self.relevant_memories(person, period, selector)?;
             if relevant.is_empty() {
                 rotation_pool.push(person);
             }
@@ -137,25 +135,35 @@ impl<'a> People<'a> {
         Ok(memories)
     }
 
-    fn all_memories(&self, persons: &[&Person], period: Period) -> Result<Vec<Memory>> {
+    fn all_memories(
+        &self,
+        persons: &[&Person],
+        period: Period,
+        selector: &mut Selector,
+    ) -> Result<Vec<Memory>> {
         let today = period.today();
         persons
             .iter()
             .flat_map(|person| person.candidates_by_type(today))
             .flatten()
             .chain(self.unnamed_people.iter().map(UnnamedPerson::candidate))
-            .map(|candidate| self.memory(candidate, period))
+            .map(|candidate| self.memory(candidate, period, selector))
             .filter_map(Result::transpose)
             .collect()
     }
 
-    fn relevant_memories(&self, person: &Person, period: Period) -> Result<Vec<Memory>> {
+    fn relevant_memories(
+        &self,
+        person: &Person,
+        period: Period,
+        selector: &mut Selector,
+    ) -> Result<Vec<Memory>> {
         let today = period.today();
         let mut memories = Vec::new();
         if let Some(last_seen) = person.last_seen(today)
             && is_last_met_anniversary_near(last_seen, today)
         {
-            memories.extend(self.memory(last_seen, period)?);
+            memories.extend(self.memory(last_seen, period, selector)?);
         }
         let birthday = person
             .birth_date
@@ -192,7 +200,7 @@ impl<'a> People<'a> {
                         Some(candidate.memory_type),
                     );
                 if !type_is_cooling_down {
-                    memories.extend(self.memory(candidate, period)?);
+                    memories.extend(self.memory(candidate, period, selector)?);
                 }
                 if memories.len() == ROTATION_MEMORIES_PER_PERSON {
                     break;
@@ -223,7 +231,7 @@ impl<'a> People<'a> {
             }) else {
                 return Ok(None);
             };
-            if let Some(memory) = self.memory(eligible[index].0.candidate(), period)? {
+            if let Some(memory) = self.memory(eligible[index].0.candidate(), period, selector)? {
                 return Ok(Some(memory));
             }
             eligible.remove(index);
@@ -256,8 +264,17 @@ impl<'a> People<'a> {
             .any(|shown| shown.last_time_shown > cutoff)
     }
 
-    fn memory(&self, candidate: Candidate, period: Period) -> Result<Option<Memory>> {
-        let photos = self.photos(candidate)?;
+    fn memory(
+        &self,
+        candidate: Candidate,
+        period: Period,
+        selector: &mut Selector,
+    ) -> Result<Option<Memory>> {
+        let photos = if candidate.memory_type == PeopleMemoryType::LastTimeYouSawThem {
+            selector.distinct_over_time(candidate.photos, MINIMUM_LAST_SEEN_PHOTOS)?
+        } else {
+            self.photos(candidate)?
+        };
         let thinned_too_far = matches!(
             candidate.memory_type,
             PeopleMemoryType::Spotlight | PeopleMemoryType::DoingSomethingTogether
@@ -304,14 +321,6 @@ impl<'a> People<'a> {
     }
 
     fn photos<'c>(&self, candidate: Candidate<'c, 'a>) -> Result<Vec<&'a Photo>> {
-        if candidate.memory_type == PeopleMemoryType::LastTimeYouSawThem {
-            return first_distinct_and_spaced(
-                candidate.photos,
-                MINIMUM_LAST_SEEN_PHOTOS,
-                self.item_limit,
-                self.signals,
-            );
-        }
         let mut photos = best_for_person(candidate.photos.to_vec(), self.signals)?;
         if candidate.is_unnamed_cluster {
             self.move_fewest_faces_to_front(&mut photos);
@@ -754,7 +763,7 @@ mod tests {
     }
 
     #[test]
-    fn home_last_seen_stops_at_twenty_selected_items() {
+    fn home_last_seen_spans_the_whole_encounter() {
         let mut library = Library::new(&["alice"]);
         library.add_photos(&["alice"], 1, "2024-10-30", 40, 2);
         let last_seen_ids = |library: &Library| {
@@ -766,7 +775,13 @@ mod tests {
                 .1
                 .file_ids
         };
-        assert_eq!(last_seen_ids(&library), (1..=20).collect::<Vec<_>>());
+        let ids = last_seen_ids(&library);
+        assert_eq!(ids.len(), 20);
+        for (index, id) in ids.iter().enumerate() {
+            assert_eq!((id - 1) / 2, index as i64, "{ids:?}");
+        }
+        library.request.seed = 42;
+        assert_ne!(ids, last_seen_ids(&library));
 
         library.request.surface_all = true;
         assert_eq!(last_seen_ids(&library), (1..=40).collect::<Vec<_>>());

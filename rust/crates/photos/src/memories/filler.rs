@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 
-use super::UPDATE_FREQUENCY_DAYS;
 use super::calendar::{MICROS_PER_DAY, upcoming_anniversary};
 use super::input::Period;
 use super::output::{Memory, MemoryKind};
 use super::photo::Photo;
+use super::selector::Selector;
+use super::{MAX_MEMORY_ITEMS, UPDATE_FREQUENCY_DAYS};
 
 const MAXIMUM_YEARS_AGO: i32 = 30;
 const MINIMUM_AGE_DAYS: i64 = 364 - UPDATE_FREQUENCY_DAYS;
 
-pub(super) fn memories(photos: &[&Photo], period: Period, item_limit: usize) -> Vec<Memory> {
+pub(super) fn memories(photos: &[&Photo], period: Period, selector: &mut Selector) -> Vec<Memory> {
     let today = period.today();
     let cutoff = period.now - MINIMUM_AGE_DAYS * MICROS_PER_DAY;
     let mut photos_by_years_ago: BTreeMap<i32, Vec<&Photo>> = BTreeMap::new();
@@ -19,12 +20,10 @@ pub(super) fn memories(photos: &[&Photo], period: Period, item_limit: usize) -> 
                 upcoming_anniversary(photo.date, today, UPDATE_FREQUENCY_DAYS)
             && (1..=MAXIMUM_YEARS_AGO).contains(&anniversary.years_ago)
         {
-            let photos = photos_by_years_ago
+            photos_by_years_ago
                 .entry(anniversary.years_ago)
-                .or_default();
-            if photos.len() < item_limit {
-                photos.push(photo);
-            }
+                .or_default()
+                .push(photo);
         }
     }
     photos_by_years_ago
@@ -32,7 +31,7 @@ pub(super) fn memories(photos: &[&Photo], period: Period, item_limit: usize) -> 
         .map(|(years_ago, photos)| {
             Memory::new(
                 MemoryKind::Filler { years_ago },
-                &photos,
+                &selector.sample_over_time(photos, MAX_MEMORY_ITEMS),
                 period.now,
                 period.now + UPDATE_FREQUENCY_DAYS * MICROS_PER_DAY,
             )
@@ -43,9 +42,9 @@ pub(super) fn memories(photos: &[&Photo], period: Period, item_limit: usize) -> 
 #[cfg(test)]
 mod tests {
     use super::memories;
-    use crate::memories::MAX_MEMORY_ITEMS;
     use crate::memories::output::MemoryKind;
     use crate::memories::photo::prepare;
+    use crate::memories::selector::Selector;
     use crate::memories::tests::{file, files_on, micros, period};
 
     #[test]
@@ -64,7 +63,11 @@ mod tests {
         let photos = prepare(&files);
         let photos: Vec<_> = photos.iter().collect();
 
-        let memories = memories(&photos, period("2026-10-29T18:00:00"), MAX_MEMORY_ITEMS);
+        let memories = memories(
+            &photos,
+            period("2026-10-29T18:00:00"),
+            &mut Selector::new(None, 0),
+        );
 
         let groups: Vec<(MemoryKind, Vec<i64>)> = memories
             .iter()

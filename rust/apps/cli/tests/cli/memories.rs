@@ -256,7 +256,7 @@ fn library(server: &mut ServerGuard, trips_key: &Key, files: Vec<Value>) {
 }
 
 #[test]
-fn memory_list_limits_anniversary_cards_to_twenty_files() {
+fn memory_list_samples_twenty_files_across_the_anniversary() {
     let mut server = Server::new();
     let home = TestHome::new();
     home.seed(&server.url());
@@ -276,6 +276,10 @@ fn memory_list_limits_anniversary_cards_to_twenty_files() {
         .find(|memory| memory["type"] == "yearsAgo")
         .unwrap_or_else(|| panic!("{memories:?}"));
     assert_eq!(anniversary["files"].as_array().unwrap().len(), 20);
+    let ids = file_ids(anniversary);
+    assert_eq!(ids.len(), 20);
+    assert!(ids.iter().any(|&id| id <= 10), "{ids:?}");
+    assert!(ids.iter().any(|&id| id > 50), "{ids:?}");
 }
 
 #[test]
