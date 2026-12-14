@@ -7,6 +7,7 @@ import 'package:ente_auth/events/trigger_logout_event.dart';
 import 'package:ente_auth/models/authenticator/entity_result.dart';
 import 'package:ente_auth/models/authenticator/local_auth_entity.dart';
 import 'package:ente_auth/services/authenticated_session.dart';
+import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/src/rust/api/sync_api.dart' as rust;
 import 'package:ente_auth/store/authenticator_db.dart';
@@ -215,6 +216,7 @@ class AuthenticatorService {
       unawaited(_getPqKey());
       return true;
     } on rust.AuthSyncError_Unauthorized {
+      await AutoFillService.clearBeforeLogout();
       if ((await _db.removeSyncedData()) > 0) {
         Bus.instance.fire(CodesUpdatedEvent());
       }

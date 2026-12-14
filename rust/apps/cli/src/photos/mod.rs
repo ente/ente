@@ -47,6 +47,14 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Album {
             command: AlbumCommand::Pending { ref command },
         } => pending::validate(command, options)?,
+        PhotosCommand::File {
+            command: FileCommand::List { ref query, .. },
+            ..
+        } if !query.date().is_valid() => clap::Error::raw(
+            clap::error::ErrorKind::ValueValidation,
+            "--day is out of range for the selected month\n",
+        )
+        .exit(),
         _ => {}
     }
     ensure!(
@@ -384,27 +392,18 @@ async fn file(
             .transpose()?,
         _ => None,
     };
-    let discovered = match (&command, cache) {
-        (
-            FileCommand::List {
-                query:
-                    FileQuery {
-                        discover: Some(category),
-                        ..
-                    },
-                ..
-            },
-            Some(cache),
-        ) => {
-            let scope = replica.file_ids(album_id)?;
-            cache.download(replica, &scope, session, options).await?;
-            let candidates = scope
-                .into_iter()
-                .filter(|id| person_files.as_ref().is_none_or(|ids| ids.contains(id)))
-                .collect();
-            Some(discover::Selection::new(cache, category, &candidates)?)
-        }
-        _ => None,
+    let discovered = if let (FileCommand::List { query, .. }, Some(cache)) = (&command, cache)
+        && let Some(category) = query.discover
+    {
+        let scope = replica.file_ids(album_id)?;
+        cache.download(replica, &scope, session, options).await?;
+        let candidates = scope
+            .into_iter()
+            .filter(|id| person_files.as_ref().is_none_or(|ids| ids.contains(id)))
+            .collect();
+        Some(discover::Selection::new(cache, category, &candidates)?)
+    } else {
+        None
     };
     let placed = match &command {
         FileCommand::List { query, .. } if query.place.is_some() || query.country.is_some() => {
@@ -673,6 +672,7 @@ fn matches(query: &FileQuery, file: &File, photo_time: i64) -> bool {
     (query.types.is_empty() || query.types.iter().any(|&kind| file_kind(kind) == file.kind))
         && query.since.is_none_or(|since| photo_time >= since)
         && query.before.is_none_or(|before| photo_time < before)
+        && query.date().matches(photo_time)
         && (!query.no_location || file.location.is_none())
         && query
             .near

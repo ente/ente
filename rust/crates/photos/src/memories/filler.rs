@@ -6,11 +6,16 @@ use super::output::{Memory, MemoryKind};
 use super::photo::Photo;
 use super::selector::Selector;
 use super::{MAX_MEMORY_ITEMS, UPDATE_FREQUENCY_DAYS};
+use crate::ml_store::Result;
 
 const MAXIMUM_YEARS_AGO: i32 = 30;
 const MINIMUM_AGE_DAYS: i64 = 364 - UPDATE_FREQUENCY_DAYS;
 
-pub(super) fn memories(photos: &[&Photo], period: Period, selector: &mut Selector) -> Vec<Memory> {
+pub(super) fn memories(
+    photos: &[&Photo],
+    period: Period,
+    selector: &mut Selector,
+) -> Result<Vec<Memory>> {
     let today = period.today();
     let cutoff = period.now - MINIMUM_AGE_DAYS * MICROS_PER_DAY;
     let mut photos_by_years_ago: BTreeMap<i32, Vec<&Photo>> = BTreeMap::new();
@@ -29,12 +34,12 @@ pub(super) fn memories(photos: &[&Photo], period: Period, selector: &mut Selecto
     photos_by_years_ago
         .into_iter()
         .map(|(years_ago, photos)| {
-            Memory::new(
+            Ok(Memory::new(
                 MemoryKind::Filler { years_ago },
-                &selector.sample_over_time(photos, MAX_MEMORY_ITEMS),
+                &selector.best_over_time(photos, MAX_MEMORY_ITEMS)?,
                 period.now,
                 period.now + UPDATE_FREQUENCY_DAYS * MICROS_PER_DAY,
-            )
+            ))
         })
         .collect()
 }
@@ -67,7 +72,8 @@ mod tests {
             &photos,
             period("2026-10-29T18:00:00"),
             &mut Selector::new(None, 0),
-        );
+        )
+        .unwrap();
 
         let groups: Vec<(MemoryKind, Vec<i64>)> = memories
             .iter()

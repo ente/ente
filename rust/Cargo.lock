@@ -2435,6 +2435,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ente-auth-autofill-uniffi"
+version = "0.0.0"
+dependencies = [
+ "ente-auth",
+ "ente-lock",
+ "thiserror 2.0.21",
+ "uniffi",
+]
+
+[[package]]
 name = "ente-auth-frb"
 version = "0.0.0"
 dependencies = [
@@ -2856,6 +2866,7 @@ dependencies = [
  "html-escape 0.3.1",
  "image",
  "imageproc",
+ "libloading 0.9.0",
  "log",
  "nalgebra",
  "once_cell",

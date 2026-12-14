@@ -40,17 +40,24 @@ class LockScreenSettings extends ChangeNotifier {
     "should_show_lock_screen",
   ];
 
-  static const _storage = FlutterSecureStorage(
-    iOptions: IOSOptions(
-      accountName: "io.ente.lock",
-      accessibility: KeychainAccessibility.first_unlock_this_device,
-    ),
-    mOptions: MacOsOptions(
-      accountName: "io.ente.lock",
-      accessibility: KeychainAccessibility.first_unlock_this_device,
-    ),
-  );
+  static FlutterSecureStorage lockStorage({String? groupId}) =>
+      FlutterSecureStorage(
+        iOptions: IOSOptions(
+          accountName: "io.ente.lock",
+          groupId: groupId,
+          accessibility: KeychainAccessibility.first_unlock_this_device,
+        ),
+        mOptions: MacOsOptions(
+          accountName: "io.ente.lock",
+          groupId: groupId,
+          accessibility: KeychainAccessibility.first_unlock_this_device,
+        ),
+      );
+
+  static final _defaultStorage = lockStorage();
   static const _legacyStorage = FlutterSecureStorage();
+  FlutterSecureStorage _storage = _defaultStorage;
+  FlutterSecureStorage? _unsharedLockStorage;
 
   final List<Duration> autoLockDurations = const [
     Duration(milliseconds: 650),
@@ -84,11 +91,20 @@ class LockScreenSettings extends ChangeNotifier {
     bool hideAppContentDefault = false,
     String appLogoAsset = 'assets/svg/app-logo.svg',
     double? appLogoHeight,
+    ({FlutterSecureStorage shared, FlutterSecureStorage unshared})?
+    iosKeychainStorage,
   }) async {
     _host = config;
     _hideAppContentDefault = hideAppContentDefault;
     _appLogoAsset = appLogoAsset;
     _appLogoHeight = appLogoHeight;
+    if (iosKeychainStorage != null) {
+      _storage = iosKeychainStorage.shared;
+      _unsharedLockStorage = iosKeychainStorage.unshared;
+    } else {
+      _storage = _defaultStorage;
+      _unsharedLockStorage = null;
+    }
     _preferences = await SharedPreferences.getInstance();
     _loaded = false;
 
@@ -107,7 +123,10 @@ class LockScreenSettings extends ChangeNotifier {
       if (pendingCleanup) await _preferences.remove(_pendingLogoutCleanup);
       return;
     }
-    final config = await _storage.readChecked(key: configKey);
+    String? config = await _storage.readChecked(key: configKey);
+    if (config == null && _unsharedLockStorage != null) {
+      config = await _migrateFromUnsharedGroup();
+    }
     if (config == null) {
       await _removePreference(_legacyCleanupComplete);
       await _migrate();
@@ -132,12 +151,36 @@ class LockScreenSettings extends ChangeNotifier {
     }
   }
 
+  Future<String?> _migrateFromUnsharedGroup() async {
+    final unshared = _unsharedLockStorage!;
+    final config = await unshared.readChecked(key: configKey);
+    if (config == null) return null;
+    try {
+      _host.lockPolicy.readConfig(encoded: config);
+    } on String catch (message) {
+      throw FormatException(message);
+    }
+    final state = await unshared.readChecked(key: stateKey);
+    if (state != null) {
+      _decodeAttempts(state);
+      await _write(stateKey, state);
+    }
+    await _write(configKey, config);
+    await unshared.deleteChecked(key: stateKey);
+    await unshared.deleteChecked(key: configKey);
+    return config;
+  }
+
   Future<void> _loadStoredLock(String config) async {
     try {
       _config = _host.lockPolicy.readConfig(encoded: config);
     } on String catch (message) {
       throw FormatException(message);
     }
+    await _readAttemptsState();
+  }
+
+  Future<void> _readAttemptsState() async {
     final state = await _storage.readChecked(key: stateKey);
     _state = state == null ? _noAttempts : _decodeAttempts(state);
     final until = _state.cooldownUntil;
@@ -154,6 +197,19 @@ class LockScreenSettings extends ChangeNotifier {
       }
     }
   }
+
+  bool get sharesAttempts => _unsharedLockStorage != null;
+
+  Future<void> reloadAttempts() => _withLoadedLock(() async {
+    if (_unsharedLockStorage != null) {
+      await _readAttemptsState();
+    }
+  });
+
+  Future<void> ensurePersisted() => _withLoadedLock(() async {
+    if (_config != null || _host.lockScreenData == null) return;
+    await _setConfig(_host.lockPolicy.withoutSecret(deviceLock: false));
+  });
 
   Future<void> _migrate() async {
     final migration = _host.lockPolicy.migrate(
@@ -247,6 +303,10 @@ class LockScreenSettings extends ChangeNotifier {
   Future<void> _clear() async {
     for (final key in _legacySecureKeys) {
       await _legacyStorage.deleteChecked(key: key);
+    }
+    if (_unsharedLockStorage case final unshared?) {
+      await unshared.deleteChecked(key: stateKey);
+      await unshared.deleteChecked(key: configKey);
     }
     await _storage.deleteChecked(key: stateKey);
     await _storage.deleteChecked(key: configKey);
@@ -383,6 +443,9 @@ class LockScreenSettings extends ChangeNotifier {
       Duration(milliseconds: attemptStatus.remainingMs);
 
   Future<bool> verifySecret(String secret) => _withLoadedLock(() async {
+    if (_unsharedLockStorage != null) {
+      await _readAttemptsState();
+    }
     final attempt = attemptStatus.reservation;
     if (attempt == null) return false;
     // Persist the attempt before hashing so closing the app still counts it.

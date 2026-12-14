@@ -139,9 +139,11 @@ impl Header {
     }
 }
 
+#[cfg(feature = "default")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PublicKey([u8; Self::BYTES]);
 
+#[cfg(feature = "default")]
 impl PublicKey {
     pub const BYTES: usize = 32;
 
@@ -163,9 +165,11 @@ impl PublicKey {
     }
 }
 
+#[cfg(feature = "default")]
 #[derive(ZeroizeOnDrop)]
 pub struct SecretKey([u8; Self::BYTES]);
 
+#[cfg(feature = "default")]
 impl SecretKey {
     pub const BYTES: usize = 32;
 
@@ -199,18 +203,21 @@ impl SecretKey {
     }
 }
 
+#[cfg(feature = "default")]
 impl std::fmt::Debug for SecretKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("SecretKey([REDACTED])")
     }
 }
 
+#[cfg(feature = "default")]
 impl PartialEq for SecretKey {
     fn eq(&self, other: &Self) -> bool {
         self.0.ct_eq(&other.0).into()
     }
 }
 
+#[cfg(feature = "default")]
 impl Eq for SecretKey {}
 
 pub fn random_bytes(len: usize) -> Vec<u8> {
@@ -248,6 +255,7 @@ mod tests {
         assert!(!debug.contains("42"));
     }
 
+    #[cfg(feature = "default")]
     #[test]
     fn test_non_secret_types_reject_wrong_length() {
         assert!(Nonce::try_from_slice(&[0u8; 12]).is_err());
@@ -256,6 +264,7 @@ mod tests {
         assert!(PublicKey::try_from_slice(&[0u8; 31]).is_err());
     }
 
+    #[cfg(feature = "default")]
     #[test]
     fn test_secret_key_from_seed_is_deterministic() {
         let seed = [7u8; 32];

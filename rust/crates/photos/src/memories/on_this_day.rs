@@ -4,11 +4,11 @@ use super::UPDATE_FREQUENCY_DAYS;
 use super::calendar::{MICROS_PER_DAY, upcoming_anniversary};
 use super::input::Period;
 use super::output::{Memory, MemoryKind};
-use super::photo::Photo;
+use super::photo::{Photo, spans_multiple_years};
 use super::selector::Selector;
+use crate::ml_store::Result;
 
 const MINIMUM_PHOTOS: usize = 5;
-const MINIMUM_YEARS: usize = 2;
 const MAXIMUM_PHOTOS: usize = 20;
 const MINIMUM_AGE_DAYS: i64 = 363 - UPDATE_FREQUENCY_DAYS;
 
@@ -17,7 +17,7 @@ pub(super) fn memories(
     period: Period,
     excluded_collection_ids: &HashSet<i64>,
     selector: &mut Selector,
-) -> Vec<Memory> {
+) -> Result<Vec<Memory>> {
     let today = period.today();
     let cutoff = period.start_of(today) - MINIMUM_AGE_DAYS * MICROS_PER_DAY;
     let mut photos_by_day: BTreeMap<i64, Vec<&Photo>> = BTreeMap::new();
@@ -38,27 +38,23 @@ pub(super) fn memories(
                 .push(photo);
         }
     }
-    photos_by_day
-        .into_iter()
-        .filter(|(_, photos)| {
-            photos.len() >= MINIMUM_PHOTOS
-                && photos
-                    .iter()
-                    .map(|photo| photo.date.year)
-                    .collect::<HashSet<_>>()
-                    .len()
-                    >= MINIMUM_YEARS
-        })
-        .map(|(days_from_today, photos)| {
+    let mut memories = Vec::new();
+    for (days_from_today, photos) in photos_by_day {
+        if photos.len() < MINIMUM_PHOTOS || !spans_multiple_years(&photos) {
+            continue;
+        }
+        let selected = selector.sample_across_years(photos, MAXIMUM_PHOTOS)?;
+        if spans_multiple_years(&selected) {
             let day = today.plus_days(days_from_today);
-            Memory::new(
+            memories.push(Memory::new(
                 MemoryKind::OnThisDay,
-                &selector.sample_across_years(photos, MAXIMUM_PHOTOS),
+                &selected,
                 day,
                 day.plus_days(1),
-            )
-        })
-        .collect()
+            ));
+        }
+    }
+    Ok(memories)
 }
 
 #[cfg(test)]
@@ -81,6 +77,7 @@ mod tests {
             &excluded.iter().copied().collect::<HashSet<_>>(),
             &mut Selector::new(None, 1),
         )
+        .unwrap()
     }
 
     #[test]
@@ -136,7 +133,8 @@ mod tests {
                 period,
                 &HashSet::new(),
                 &mut Selector::new(None, 1),
-            );
+            )
+            .unwrap();
 
             assert_eq!(memories.len(), 1);
             assert_eq!(

@@ -10,6 +10,7 @@ import "package:flutter/material.dart";
 import "package:locker/models/info/info_item.dart";
 import "package:locker/services/collections/collections_service.dart";
 import "package:locker/services/configuration.dart";
+import "package:locker/services/feature_flag_service.dart";
 import "package:locker/services/files/download/file_downloader.dart"
     as file_downloader;
 import "package:locker/services/files/offline/offline_file_storage.dart";
@@ -413,11 +414,13 @@ class FileUtil {
         downloadFile(viewerContext, file);
     Future<void> share(BuildContext viewerContext) =>
         FileActions.shareFileLink(viewerContext, file);
+    final ocrEnabled = FeatureFlagService.instance.documentOcrEnabled;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => isPdf
             ? PdfViewerPage(
                 localFile: localFile,
+                ocrEnabled: ocrEnabled,
                 fileName: file.displayName,
                 onOpenExternally: openExternally,
                 onDownload: download,
@@ -425,6 +428,7 @@ class FileUtil {
               )
             : ImageViewerPage(
                 localFile: localFile,
+                ocrEnabled: ocrEnabled,
                 fileName: file.displayName,
                 onOpenExternally: openExternally,
                 onDownload: download,

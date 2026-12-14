@@ -50,7 +50,7 @@ impl<'m> Signals<'m> {
         if self.unit_vectors.borrow().contains_key(&file_id) {
             return Ok(());
         }
-        let vector = self.clip.vector(file_id)?.map(unit);
+        let vector = self.clip.vector(file_id)?.and_then(unit);
         self.unit_vectors.borrow_mut().insert(file_id, vector);
         Ok(())
     }
@@ -82,14 +82,15 @@ fn query(embedding: &TextEmbedding) -> Vec<f32> {
     embedding.iter().copied().map(f32::from).collect()
 }
 
-fn unit(mut vector: Vec<f32>) -> Vec<f32> {
+fn unit(mut vector: Vec<f32>) -> Option<Vec<f32>> {
     let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
-    if norm > 0.0 {
-        for value in &mut vector {
-            *value /= norm;
-        }
+    if norm == 0.0 || !norm.is_finite() {
+        return None;
     }
-    vector
+    for value in &mut vector {
+        *value /= norm;
+    }
+    Some(vector)
 }
 
 #[cfg(test)]
@@ -112,6 +113,8 @@ mod tests {
                 1 => Some(vec![3.0, 4.0]),
                 2 => Some(vec![6.0, 8.0]),
                 3 => Some(vec![4.0, -3.0]),
+                5 => Some(vec![0.0, 0.0]),
+                6 => Some(Vec::new()),
                 _ => None,
             })
         }
@@ -136,5 +139,7 @@ mod tests {
         assert!(similarity(1, 2).is_some_and(|value| (value - 1.0).abs() < 1e-6));
         assert!(similarity(1, 3).is_some_and(|value| value.abs() < 1e-6));
         assert_eq!(similarity(1, 4), None);
+        assert_eq!(similarity(1, 5), None);
+        assert_eq!(similarity(6, 1), None);
     }
 }

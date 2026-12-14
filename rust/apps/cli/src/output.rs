@@ -13,6 +13,7 @@ use ente_location::{CityMatch, CountryGroup};
 use ente_photos::{
     collections::{Collection, Visibility},
     files::File,
+    metadata::megapixels,
     people::Person,
     similar_images::Group,
 };
@@ -853,8 +854,16 @@ pub fn file(file: &FileView) -> Result<()> {
                 .map(|l| format!("{}, {}", l.latitude, l.longitude)),
         ),
         ("Duration", file.duration_seconds.map(|s| format!("{s} s"))),
-        ("Width", file.width.map(|w| w.to_string())),
-        ("Height", file.height.map(|h| h.to_string())),
+        match (file.width.unwrap_or(0), file.height.unwrap_or(0)) {
+            (0, 0) => ("Dimensions", None),
+            (w, 0) => ("Width", Some(w.to_string())),
+            (0, h) => ("Height", Some(h.to_string())),
+            (w, h) => (
+                "Dimensions",
+                megapixels(Some(i64::from(w)), Some(i64::from(h)))
+                    .map(|mp| format!("{w} x {h} ({mp:.1} MP)")),
+            ),
+        },
         (
             "Size",
             file.size_bytes

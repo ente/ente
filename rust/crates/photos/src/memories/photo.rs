@@ -32,6 +32,12 @@ pub(super) fn sort_chronologically(photos: &mut [&Photo]) {
     photos.sort_by_key(|photo| (photo.creation_time, photo.id));
 }
 
+pub(super) fn spans_multiple_years(photos: &[&Photo]) -> bool {
+    photos
+        .windows(2)
+        .any(|pair| pair[0].date.year != pair[1].date.year)
+}
+
 impl Photo {
     fn new(file: &MemoryFile) -> Self {
         Self {

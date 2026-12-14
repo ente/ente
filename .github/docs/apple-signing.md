@@ -161,6 +161,7 @@ Auth:
 
 - `io.ente.auth` -> `Auth App Store`
 - `io.ente.auth.watchkitapp` -> `Auth Watch App Store`
+- `io.ente.auth.autofill` -> `Auth AutoFill App Store`
 
 Locker:
 

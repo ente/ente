@@ -804,6 +804,8 @@ class MLService {
     if (!_canRunMLFunction(function: "Indexing")) return false;
 
     bool rustRuntimePrepared = false;
+    final inFlight = <Future<void>>{};
+    Future<void> drainInFlight() => Future.wait(inFlight.toList());
     try {
       _logger.info('starting image indexing');
       if (allowImageIndexing && localSettings.isMLLocalIndexingEnabled) {
@@ -816,6 +818,7 @@ class MLService {
       Future<void> checkRewind() async {
         if (DateTime.now().isBefore(nextRewindCheck)) return;
         nextRewindCheck = DateTime.now().add(_rewindCheckInterval);
+        await drainInFlight();
         await _addRewindMlCardsOnceIndexed(
           mode,
           control,
@@ -838,6 +841,8 @@ class MLService {
 
       int fileAnalyzedCount = 0;
       int fileAttemptCount = 0;
+      Object? processingError;
+      StackTrace? processingStackTrace;
       final Stopwatch stopwatch = Stopwatch()..start();
 
       bool stopRun = false;
@@ -849,6 +854,7 @@ class MLService {
         }
         if (!allowImageIndexing || !localSettings.isMLLocalIndexingEnabled) {
           if (localSettings.isMLLocalIndexingEnabled) caughtUp = false;
+          await drainInFlight();
           await MLIndexingRuntime.instance.releaseRustRuntime();
           rustRuntimePrepared = false;
           continue;
@@ -872,27 +878,35 @@ class MLService {
             rustRuntimePrepared = true;
           }
         }
-        final futures = <Future<bool>>[];
         final instructions = maxFilesToIndex == null
             ? chunk
             : chunk.take(maxFilesToIndex - fileAttemptCount);
         for (final instruction in instructions) {
+          while (inFlight.length >= fileDownloadMlLimit) {
+            await Future.any(inFlight);
+          }
           if (control.stopRequested) {
             _logRunStopped(control, "between indexing instructions");
             stopRun = true;
             break;
           }
-          futures.add(_processImage(instruction));
+          if (processingError != null) {
+            stopRun = true;
+            break;
+          }
+          final processing = _processImage(instruction).then<void>(
+            (analyzed) {
+              if (analyzed) fileAnalyzedCount++;
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              processingError ??= error;
+              processingStackTrace ??= stackTrace;
+            },
+          );
+          inFlight.add(processing);
+          unawaited(processing.whenComplete(() => inFlight.remove(processing)));
+          fileAttemptCount++;
         }
-        fileAttemptCount += futures.length;
-        // Drain: work that was already started must complete (and commit)
-        // before this run can exit and release the process lock.
-        final awaitedFutures = await Future.wait(futures);
-        final sumFutures = awaitedFutures.fold<int>(
-          0,
-          (previousValue, element) => previousValue + (element ? 1 : 0),
-        );
-        fileAnalyzedCount += sumFutures;
         if (fileAttemptCount == maxFilesToIndex) {
           allowImageIndexing = false;
         }
@@ -904,6 +918,11 @@ class MLService {
           nextRewindCheck = DateTime.now();
         }
         await checkRewind();
+      }
+      await drainInFlight();
+      final error = processingError;
+      if (error != null) {
+        Error.throwWithStackTrace(error, processingStackTrace!);
       }
       if (fileAnalyzedCount > 0) {
         magicCacheService.queueUpdate('fileIndexed');
@@ -926,6 +945,7 @@ class MLService {
       _logger.severe("indexAllImages failed", e, s);
       return false;
     } finally {
+      await drainInFlight();
       await MLIndexingRuntime.instance.releaseRustRuntime();
     }
   }

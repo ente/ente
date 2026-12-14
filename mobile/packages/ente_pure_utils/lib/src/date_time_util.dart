@@ -58,7 +58,6 @@ Map<int, String> _days = {
 };
 
 final currentYear = int.parse(DateTime.now().year.toString());
-const searchStartYear = 1970;
 
 String getMonthAndYear(DateTime dateTime) {
   return "${_months[dateTime.month]!} ${dateTime.year}";
