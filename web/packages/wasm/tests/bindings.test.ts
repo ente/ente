@@ -706,3 +706,133 @@ test("Photos location radius checks and distances match the Rust crate", async (
     ).toBe(true);
     expect(isWithinRadius(equator, equator, 0)).toBe(false);
 });
+
+test("Photos country grouping resolves disputes for the caller's region", async () => {
+    const index = await photos.createCountryIndex(
+        countryGrid([
+            { latitude: 20.5, longitude: 78.5, code: "IN" },
+            { latitude: 46.5, longitude: 2.5, code: "FR" },
+        ]),
+        disputeIndex(),
+    );
+    const coordinates = [
+        { latitude: 20.5, longitude: 78.5 },
+        { latitude: 46.5, longitude: 2.5 },
+        { latitude: 35.5, longitude: 79.5 },
+        { latitude: 20.9, longitude: 78.1 },
+        { latitude: 0.5, longitude: 0.5 },
+        { latitude: 91, longitude: 0 },
+    ];
+    const groups = (region?: string) =>
+        index
+            .groupCountries({ coordinates, ...(region && { region }) })
+            .groups.map(({ code, coordinateIndices }) => [
+                code,
+                Array.from(coordinateIndices),
+            ]);
+    try {
+        expect(groups()).toStrictEqual([
+            ["CN", [2]],
+            ["FR", [1]],
+            ["IN", [0, 3]],
+        ]);
+        expect(groups("IN")).toStrictEqual([
+            ["FR", [1]],
+            ["IN", [0, 2, 3]],
+        ]);
+        expect(groups("CN")).toStrictEqual(groups());
+        expect(() => groups("in")).toThrow("uppercase ASCII letters");
+        await expect(
+            photos.createCountryIndex(new Uint8Array(48), disputeIndex()),
+        ).rejects.toThrow("invalid magic");
+    } finally {
+        index.free();
+    }
+});
+
+const writeHeader = (
+    bytes: Uint8Array,
+    magic: string,
+    u16s: number[],
+    u32s: number[],
+) => {
+    const view = new DataView(bytes.buffer);
+    bytes.set(Buffer.from(magic));
+    u16s.forEach((value, i) => view.setUint16(4 + i * 2, value, true));
+    u32s.forEach((value, i) => view.setUint32(16 + i * 4, value, true));
+    return view;
+};
+
+const countryGrid = (
+    cells: { latitude: number; longitude: number; code: string }[],
+) => {
+    const codes = [...new Set(cells.map(({ code }) => code))];
+    const sorted = cells
+        .map(({ latitude, longitude, code }) => ({
+            index:
+                Math.floor(90 - latitude) * 360 + Math.floor(longitude + 180),
+            code: codes.indexOf(code),
+        }))
+        .sort((a, b) => a.index - b.index);
+    const blockCount = Math.ceil(64800 / 64);
+    const blocks = 48 + codes.length * 2;
+    const offsets = blocks + blockCount * 12;
+    const cellData = offsets + (sorted.length + 1) * 4;
+    const bytes = new Uint8Array(cellData + sorted.length * 3);
+    const view = writeHeader(
+        bytes,
+        "CTRY",
+        [1, 48, 360, 180, codes.length, 64],
+        [
+            64800,
+            blockCount,
+            sorted.length,
+            48,
+            blocks,
+            offsets,
+            cellData,
+            bytes.length,
+        ],
+    );
+    bytes.set(Buffer.from(codes.join("")), 48);
+    sorted.forEach(({ index, code }, i) => {
+        const bit = index % 64;
+        bytes[blocks + Math.floor(index / 64) * 12 + (bit >> 3)]! |=
+            1 << (bit & 7);
+        view.setUint32(offsets + (i + 1) * 4, (i + 1) * 3, true);
+        bytes.set([1, code, 0], cellData + i * 3);
+    });
+    for (let block = 0; block < blockCount; block++)
+        view.setUint32(
+            blocks + block * 12 + 8,
+            sorted.filter(({ index }) => index < block * 64).length,
+            true,
+        );
+    return bytes;
+};
+
+const disputeIndex = () => {
+    const name = Buffer.from("Aksai Chin");
+    const catalog = [
+        ...Buffer.from("INCN"),
+        0,
+        ...[8, 0, ...Buffer.from("AC"), 1, 2, 0, 0, 0, 0, name.length, 0],
+        ...[0, 1],
+        0,
+        ...name,
+    ];
+    const geometry = countryGrid([
+        { latitude: 35.5, longitude: 79.5, code: "AC" },
+    ]);
+    const geometryOffset = 64 + catalog.length;
+    const bytes = new Uint8Array(geometryOffset + geometry.length);
+    writeHeader(
+        bytes,
+        "DSPT",
+        [1, 64, 1, 1, 2, 12],
+        [64, 68, 69, 81, 83, 84, geometryOffset, bytes.length],
+    );
+    bytes.set(catalog, 64);
+    bytes.set(geometry, geometryOffset);
+    return bytes;
+};
