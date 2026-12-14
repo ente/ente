@@ -27,6 +27,7 @@ import "package:photos/ui/components/settings/settings_grouped_card.dart";
 import "package:photos/ui/components/toggle_switch_widget.dart";
 import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/rewind/debug/rewind_gallery_page.dart";
+import "package:photos/ui/settings/debug/clustering_comparison_page.dart";
 import "package:photos/ui/settings/debug/memories_debug_page.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/ml_util.dart";
@@ -238,6 +239,17 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
           trailingIcon: Icons.chevron_right_outlined,
           trailingIconIsMuted: true,
           onTap: () async => _onTriggerClustering(context),
+        ),
+        MenuItemWidgetNew(
+          title: "Compare clustering",
+          leadingIconWidget: _buildIconWidget(
+            context,
+            HugeIcons.strokeRoundedUserGroup,
+          ),
+          trailingIcon: Icons.chevron_right_outlined,
+          trailingIconIsMuted: true,
+          onTap: () async =>
+              routeToPage(context, const ClusteringComparisonPage()),
         ),
         MenuItemWidgetNew(
           title: "ML process lock state",

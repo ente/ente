@@ -84,6 +84,7 @@ pub struct FaceForClustering {
     pub cluster_id: Option<String>,
     pub embedding: Option<Vec<f32>>,
     pub bad: bool,
+    pub ml_version: i64,
 }
 
 const FACE_EMBEDDING_MAX_ROWS: usize = 20000;
@@ -365,7 +366,7 @@ impl MlDb {
         self.read_all(
             r#"
             SELECT faces.face_id, faces.file_id, face_clusters.cluster_id, faces.embedding,
-                faces.score, faces.blur, faces.is_sideways
+                faces.score, faces.blur, faces.is_sideways, faces.ml_version
             FROM faces
             LEFT JOIN face_clusters
                 ON face_clusters.face_id = faces.face_id
@@ -386,6 +387,7 @@ impl MlDb {
                         row.get(5)?,
                         row.get::<_, i64>(6)? == 1,
                     ),
+                    ml_version: row.get(7)?,
                 })
             },
         )
@@ -422,13 +424,6 @@ impl MlDb {
                 pair,
             ),
         }
-    }
-
-    pub fn get_face_ids_scoring_at_least(&self, minimum_score: f64) -> Result<Vec<String>> {
-        self.read_column(
-            "SELECT face_id FROM faces WHERE score >= ? ORDER BY face_id",
-            [minimum_score],
-        )
     }
 
     pub fn get_face_embedding_rows_for_faces(

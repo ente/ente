@@ -1,6 +1,7 @@
 mod clip_scan;
 mod cluster_averages;
 mod clustering;
+mod clustering_preview;
 mod face_distances;
 mod face_graph;
 mod fill;
@@ -25,6 +26,7 @@ pub use cluster_averages::MeanSuggestion;
 pub use clustering::{
     ClusteredBucket, FaceClusteringPlan, FaceClusteringRequest, FaceClusteringRun,
 };
+pub use clustering_preview::{ClusteringPreview, ClusteringPreviewRequest, PreviewClusters};
 pub use ente_vecdb::{KeyMatches, Match, SearchParams, Stats, VecDbError, quantize_i8};
 pub use face_distances::{FaceDistance, MedianQuery, MedianSuggestion, PersonFaces};
 pub use face_graph::{FaceGraph, NO_NEIGHBOUR};
