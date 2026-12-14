@@ -416,7 +416,7 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
             live,
             &live_key,
             1,
-            json!({"caption": "Family dinner"}),
+            json!({"caption": "Family dinner", "w": 1920}),
         )
         .await;
         let (holiday, holiday_key) = upload_fixture(
@@ -434,7 +434,7 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
             holiday,
             &holiday_key,
             1,
-            json!({"editedTime": 1_710_028_800_000_000i64}),
+            json!({"editedTime": 1_710_028_800_000_000i64, "w": 0, "h": 1080}),
         )
         .await;
         export::place(
@@ -472,16 +472,21 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
         }
 
         let view = ["photos", "file", "view", "Beach.jpg"];
-        let text = success(home.run(&view)).stdout;
-        assert!(
-            String::from_utf8_lossy(&text)
-                .lines()
-                .any(|line| line.split_whitespace().eq(["Megapixels", "12.2"]))
-        );
-        let offline = success(home.run(&["--offline", "photos", "file", "view", "Beach.jpg"]));
-        assert_eq!(offline.stdout, text);
-        let video = success(home.run(&["--offline", "photos", "file", "view", "Clip.mp4"]));
-        assert!(!String::from_utf8_lossy(&video.stdout).contains("Megapixels"));
+        let offline = |name: &str| {
+            let output = success(home.run(&["--offline", "photos", "file", "view", name]));
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let text = String::from_utf8(success(home.run(&view)).stdout)?;
+        assert_eq!(offline("Beach.jpg"), text);
+        for (output, label, value) in [
+            (text, "Dimensions", "4032 x 3024 (12.2 MP)"),
+            (offline("Live.heic"), "Width", "1920"),
+            (offline("Holiday.JPG"), "Height", "1080"),
+        ] {
+            let row = output.lines().find_map(|line| line.strip_prefix(label));
+            assert_eq!(row.map(str::trim), Some(value));
+        }
+        assert!(!offline("Clip.mp4").contains("Dimensions"));
         let json = home.json(&view);
         assert_eq!(json["width"], 4032);
         assert_eq!(json["height"], 3024);

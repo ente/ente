@@ -854,13 +854,15 @@ pub fn file(file: &FileView) -> Result<()> {
                 .map(|l| format!("{}, {}", l.latitude, l.longitude)),
         ),
         ("Duration", file.duration_seconds.map(|s| format!("{s} s"))),
-        ("Width", file.width.map(|w| w.to_string())),
-        ("Height", file.height.map(|h| h.to_string())),
-        (
-            "Megapixels",
-            megapixels(file.width.map(i64::from), file.height.map(i64::from))
-                .map(|mp| format!("{mp:.1}")),
-        ),
+        match (file.width.unwrap_or(0), file.height.unwrap_or(0)) {
+            (0, 0) => ("Dimensions", None),
+            (w, 0) => ("Width", Some(w.to_string())),
+            (0, h) => ("Height", Some(h.to_string())),
+            (w, h) => (
+                "Dimensions",
+                megapixels(file.width, file.height).map(|mp| format!("{w} x {h} ({mp:.1} MP)")),
+            ),
+        },
         (
             "Size",
             file.size_bytes
