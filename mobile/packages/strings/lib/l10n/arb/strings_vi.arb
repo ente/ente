@@ -1009,7 +1009,7 @@
     }
   },
   "reviewOwnerRejectionRecovery": "{count, plural, other{Bạn có thể khôi phục những bức ảnh này từ Thùng rác.}}",
-  "reviewAdminRejectionRecovery": "{count, plural, other{Chủ sở hữu album có thể khôi phục ảnh này từ Thùng rác.}}",
+  "reviewAdminRejectionRecovery": "{count, plural, =1{Chủ sở hữu album có thể khôi phục ảnh này từ Thùng rác.} other{Chủ sở hữu album có thể khôi phục những bức ảnh này từ Thùng rác.}}",
   "reviewApprovedPhotosPublishNotice": "{count, plural, other{{count} ảnh đã được duyệt cũng sẽ được đăng tải.}}",
   "reviewOwnerTrashRecovery": "Bạn có thể khôi phục chúng từ Thùng rác trong ứng dụng.",
   "reviewAdminTrashRecovery": "Chủ sở hữu có thể khôi phục chúng từ Thùng rác trong ứng dụng.",
@@ -2024,7 +2024,7 @@
   "@hearUsWhereOptionalTitle": {
     "description": "Title asking how user heard about Ente"
   },
-  "hearUsWhereOtherHint": "Lưu ở đâu",
+  "hearUsWhereOtherHint": "Cho chúng tôi biết từ đâu",
   "@hearUsWhereOtherHint": {
     "description": "Placeholder of the text field for typing where the user heard about Ente"
   },
@@ -2542,13 +2542,13 @@
   "linkDeviceLimitFreePlan": "Gói miễn phí của bạn hỗ trợ tối đa 10 thiết bị trên mỗi liên kết.",
   "linkDeviceLimitPaidPlanRequired": "Cần gói Ente Photos trả phí",
   "linkDeviceLimitRenewPlan": "Gia hạn gói Ente Photos của bạn để thay đổi giới hạn thiết bị này.",
-  "linkDeviceLimitUpgrade": "Cho phép nhiều thiết bị hơn với gói {plan}.",
+  "linkDeviceLimitUpgrade": "Cho phép nhiều thiết bị hơn với {plan} trả phí.",
   "@linkDeviceLimitUpgrade": {
     "placeholders": {
       "plan": {}
     }
   },
-  "linkDeviceLimitUpgradePlan": "Gói Ente Photos",
+  "linkDeviceLimitUpgradePlan": "gói Ente Photos",
   "linkEnabled": "Đã bật",
   "linkExpired": "Hết hạn",
   "linkExpiresOn": "Liên kết sẽ hết hạn vào {expiryTime}",

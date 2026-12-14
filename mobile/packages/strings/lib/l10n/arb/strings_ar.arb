@@ -431,7 +431,7 @@
   "authToInitiateAccountDeletion": "إفتح لحذف حسابك",
   "authToInitiateSignIn": "الرجاء المصادقة لبدء تسجيل الدخول للنسخ الاحتياطي.",
   "authToManageLegacy": "يرجى المصادقة لإدارة جهات الاتصال الموثوقة الخاصة بك.",
-  "authToManageLegacyKit": "تحقق لتعدل المعدات القديمة",
+  "authToManageLegacyKit": "يرجى المصادقة لإدارة حزم استرداد الحساب",
   "authToSetBackupPassword": "يرجي المصادقة لتعيين كلمة مرور النسخة الاحتياطية",
   "authToUpdateBackupPassword": "يرجي المصادقة لتحديث كلمة مرور النسخة الاحتياطية",
   "authToViewPasskey": "يرجى المصادقة لعرض مفتاح المرور الخاص بك.",
@@ -575,7 +575,7 @@
     }
   },
   "cancelRecovery": "إلغاء استرداد الحساب",
-  "cancelRecoveryDesc": "هل أنت متأكد انك تريد إلغاء إسترداد الـ{email} الخاص بالحساب؟",
+  "cancelRecoveryDesc": "هل أنت متأكد من أنك تريد إلغاء استرداد حساب {email}؟",
   "@cancelRecoveryDesc": {
     "description": "Description for cancel recovery confirmation dialog",
     "placeholders": {
@@ -672,17 +672,17 @@
   "clearBackupPassword": "محو كلمة مرور النسخة الاحتياطية",
   "clearCaches": "مسح ذاكرة التخزين المؤقت",
   "clearingTrash": "جارٍ إفراغ سلة المهملات...",
-  "clearSelection": "حذف المختار",
+  "clearSelection": "إلغاء التحديد",
   "clickToInstallOurBestVersionYet": "انقر لتثبيت أفضل إصدار لنا حتى الآن",
   "close": "إغلاق",
-  "closeBy": "غلق",
+  "closeBy": "متقاربة",
   "@closeBy": {
     "description": "Appears in the similar images page, to indicate that the images are close in terms of appearance"
   },
   "closeFamilyConfirmBody": "جميع الأعضاء سيخسرو الوصول إلى التخزين المشترك. هذا لا يمكن إلغاؤه.",
   "closeFamilyConfirmTitle": "غلق الخطة العائلية؟",
   "closeFamilyPlan": "غلق الخطة العائلية",
-  "closest": "أغلق",
+  "closest": "الأقرب",
   "cloudOnly": "حذف المحلي",
   "clusteringProgress": "تقدم التجميع",
   "codeAppliedPageTitle": "تم تطبيق الرمز",
@@ -875,7 +875,7 @@
   "createAlbum": "أنشئ ألبوم",
   "createAlbumActionHint": "اضغط مطولاً لتحديد الصور ثم انقر على '+' لإنشاء ألبوم",
   "createAnEnteAccount": "أنشئ حساب Ente",
-  "createAnotherKit": "أنشئ معدات أخرى",
+  "createAnotherKit": "إنشاء حزمة أخرى",
   "createBackupNow": "أنشئ نسخة احتياطية الآن",
   "createCollaborativeLink": "إنشاء رابط تعاوني",
   "createCollage": "إنشاء كولاج",
@@ -889,8 +889,8 @@
       }
     }
   },
-  "createKit": "إصنع المعدات",
-  "createLegacyKit": "إصنع المعدات القديمة",
+  "createKit": "إنشاء حزمة",
+  "createLegacyKit": "إنشاء حزمة استرداد",
   "createNewTag": "أنشيء وسم جديد",
   "createPublicLink": "إنشاء رابط عام",
   "createStream": "إصنع بث",
@@ -952,9 +952,9 @@
   "deleteAlbumDialog": "هل ترغب أيضًا في حذف الصور (ومقاطع الفيديو) الموجودة في هذا الألبوم من <bold>جميع</bold> الألبومات الأخرى التي هي جزء منها؟",
   "deleteAlbumQuestion": "حذف هذا الألبوم؟",
   "requireApproval": "يتطلب موافقة",
-  "requireApprovalDescription": "صاحب الألبوم والمسؤولين يراجعون الرابط العام المرفوع",
-  "turnOffApprovalQuestion": "إلغاء الموافقة؟",
-  "turnOffApproval": "إيقاف القبول",
+  "requireApprovalDescription": "يراجع مالك الألبوم والمشرفون المرفوعات عبر الرابط العام",
+  "turnOffApprovalQuestion": "إيقاف طلب الموافقة؟",
+  "turnOffApproval": "إيقاف طلب الموافقة",
   "reviewUploads": "مراجعة المرفوعات",
   "approve": "قبول",
   "reject": "رفض",
@@ -963,7 +963,7 @@
   "newUploadsAppearHere": "المرفوعات الجديدة ستظهر هنا.",
   "backToAlbum": "العودة للألبوم",
   "reviewChoices": "راجع الخيارات",
-  "reviewRejections": "التقييمات الرفض",
+  "reviewRejections": "مراجعة المرفوضات",
   "approvingPhotos": "يقبل {count, plural, zero {صفر صورة} one{صورة واحدة} two {صورتين} few {{count} صور} many {{count} صورة} other{{count} صورة}}…",
   "photosApproved": "الصور قبلت",
   "photosRejected": "الصور رفضت",
@@ -1023,7 +1023,7 @@
   "@deleteComment": {
     "description": "Delete comment button label"
   },
-  "deleteCommentConfirmation": "تعليقك \"{comment}\" سيتم حذفه فوريا",
+  "deleteCommentConfirmation": "سيتم حذف تعليقك \"{comment}\" نهائياً",
   "@deleteCommentConfirmation": {
     "description": "Confirmation message when deleting a comment",
     "placeholders": {
@@ -1036,7 +1036,7 @@
   "@deletedComment": {
     "description": "Label for deleted comments"
   },
-  "deletedFromEnte": "حذف من Ente",
+  "deletedFromEnte": "تم الحذف من Ente",
   "deletedItemsStayHereForThirtyDays": "العناصر المحذوفة ستبقى هنا لمدة 30 يوما",
   "deleteDuplicates": "احذف التكرار",
   "deleteEmptyAlbums": "حذف الألبومات الفارغة",

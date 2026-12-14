@@ -1445,7 +1445,7 @@
   },
   "enterAlbumName": "Введите название альбома",
   "enterAnEmailAddress": "Введите адрес электронной почты",
-  "enterAnIssuerOrAccount": "Введите эмитента или номер счета",
+  "enterAnIssuerOrAccount": "Введите эмитента или аккаунт",
   "enterAppLockPassword": "Введите пароль блокировки приложения",
   "@enterAppLockPassword": {
     "description": "Enter App lock password prompt for lock screen"
@@ -1798,7 +1798,7 @@
     }
   },
   "fileSavedToGallery": "Файл сохранён в галерею",
-  "filesCanBeRestoredFromTrash": "{count, plural, one{элемент не был сохранен в резервной копии. Его можно восстановить из корзины.} other{элементов не были скопированы в резервную копию. Их можно восстановить из корзины.}}",
+  "filesCanBeRestoredFromTrash": "{count, plural, one{Элемент не сохранён в резервной копии. Его можно восстановить из корзины.} few{Элементы не сохранены в резервной копии. Их можно восстановить из корзины.} many{Элементы не сохранены в резервной копии. Их можно восстановить из корзины.} other{Элементы не сохранены в резервной копии. Их можно восстановить из корзины.}}",
   "@filesCanBeRestoredFromTrash": {
     "description": "Delete confirmation message for device-only items that will be moved to trash.",
     "placeholders": {
@@ -1819,7 +1819,7 @@
       }
     }
   },
-  "filesInAlbumSafelyOnEnte": "{count, plural, one{элемент в альбоме был скопирован на устройство Ente. Удалите копию с устройства в свободное место, не потеряв её.} other{Всего {formattedNumber} элементы альбома резервно копируются на устройство Ente; удаление копий с устройства позволяет освободить место без их потери.}}",
+  "filesInAlbumSafelyOnEnte": "{count, plural, one{{formattedNumber} элемент в альбоме уже сохранён в облаке Ente. Удалите копию с устройства, чтобы освободить место, не потеряв его.} few{Все {formattedNumber} элемента в альбоме уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.} many{Все {formattedNumber} элементов в альбоме уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.} other{Все {formattedNumber} элемента в альбоме уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.}}",
   "@filesInAlbumSafelyOnEnte": {
     "description": "Explains that device copies for files in an album can be deleted because the files are stored on Ente",
     "placeholders": {
@@ -1863,7 +1863,7 @@
       }
     }
   },
-  "filesSafelyOnEnte": "{count, plural, one{Резервная копия этого элемента сохранена в Ente, удалите копию с устройства, не теряя её.} other{All {formattedNumber} резервные копии элементов сохраняются в Ente, удаляйте копии с устройства, чтобы освободить место, не теряя их.}}",
+  "filesSafelyOnEnte": "{count, plural, one{{formattedNumber} элемент уже сохранён в облаке Ente. Удалите копию с устройства, чтобы освободить место, не потеряв его.} few{Все {formattedNumber} элемента уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.} many{Все {formattedNumber} элементов уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.} other{Все {formattedNumber} элемента уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.}}",
   "@filesSafelyOnEnte": {
     "description": "Explains that device copies can be deleted because the files are stored on Ente",
     "placeholders": {
@@ -3667,7 +3667,7 @@
       }
     }
   },
-  "reviewPickUpAgain": "Забрать снова",
+  "reviewPickUpAgain": "Продолжить",
   "@reviewPickUpAgain": {
     "description": "Caption above the month name on the Review old photos banner when a month is partly reviewed."
   },
