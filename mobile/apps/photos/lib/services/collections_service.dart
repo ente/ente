@@ -425,12 +425,15 @@ class CollectionsService {
   List<Collection> getHiddenCollections({bool includeDefaultHidden = true}) {
     if (includeDefaultHidden) {
       return _collectionIDToCollections.values
-          .where((c) => c.isHidden())
+          .where((c) => !c.isDeleted && c.isHidden())
           .toList();
     } else {
       return _collectionIDToCollections.values
           .where(
-            (c) => c.isHidden() && c.id != cachedDefaultHiddenCollection?.id,
+            (c) =>
+                !c.isDeleted &&
+                c.isHidden() &&
+                c.id != cachedDefaultHiddenCollection?.id,
           )
           .toList();
     }
@@ -438,14 +441,14 @@ class CollectionsService {
 
   Set<int> getHiddenCollectionIds() {
     return _collectionIDToCollections.values
-        .where((c) => c.isHidden())
+        .where((c) => !c.isDeleted && c.isHidden())
         .map((e) => e.id)
         .toSet();
   }
 
   Set<int> archivedOrHiddenCollectionIds() {
     return _collectionIDToCollections.values
-        .where((c) => c.isArchived() || c.isHidden())
+        .where((c) => !c.isDeleted && (c.isArchived() || c.isHidden()))
         .map((e) => e.id)
         .toSet();
   }
