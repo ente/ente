@@ -357,10 +357,10 @@ class FileUploader {
   }
 
   Future<EnteFile> forceUpload(EnteFile file, int collectionID) {
-    final startedUpload = _queue.startedUpload(file.localID!);
-    if (startedUpload != null) {
-      _logger.info("Waiting for started backup upload of ${file.tag}");
-      return startedUpload;
+    final foregroundUpload = _queue.foregroundUpload(file.localID!);
+    if (foregroundUpload != null) {
+      _logger.info("Waiting for foreground backup upload of ${file.tag}");
+      return foregroundUpload;
     }
     return _uploadArtifactLifecycle.runForceUpload(() async {
       final localID = file.localID!;
