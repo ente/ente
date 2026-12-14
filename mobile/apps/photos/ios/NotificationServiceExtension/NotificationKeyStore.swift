@@ -41,7 +41,13 @@ enum NotificationKeyStore {
     }
   }
 
+  static var excludedCollectionIDs: [Int64]? {
+    get { preferences.array(forKey: "\(account).excludedCollectionIDs") as? [Int64] }
+    set { preferences.set(newValue, forKey: "\(account).excludedCollectionIDs") }
+  }
+
   static func clearPreferences() {
+    excludedCollectionIDs = nil
     for key in notificationPreferenceKeys {
       preferences.removeObject(forKey: "\(account).\(key)")
     }
