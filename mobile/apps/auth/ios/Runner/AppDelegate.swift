@@ -10,6 +10,19 @@ import app_links
     if let registrar = registry.registrar(forPlugin: "WatchPlugin") {
       WatchPlugin.register(with: registrar)
     }
+    if let registrar = registry.registrar(forPlugin: "AppIconSupport") {
+      let channel = FlutterMethodChannel(
+        name: "io.ente.auth/app_icon",
+        binaryMessenger: registrar.messenger()
+      )
+      channel.setMethodCallHandler { call, result in
+        if call.method == "supportsAlternateIcons" {
+          result(UIApplication.shared.supportsAlternateIcons)
+        } else {
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
   }
 }
 
