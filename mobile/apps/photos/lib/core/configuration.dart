@@ -311,6 +311,13 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
       _logger.warning("Failed to clear video cache", e);
     }
 
+    try {
+      await deleteDirectoryContents(_thumbnailCacheDirectory);
+      await deleteDirectoryContents(_personFaceThumbnailCacheDirectory);
+    } catch (e) {
+      _logger.warning("Failed to clear thumbnail cache", e);
+    }
+
     await SimilarImagesService.instance.clearCache();
     await IgnoredFilesService.instance.reset();
     unawaited(HomeWidgetService.instance.clearWidget(autoLogout));
