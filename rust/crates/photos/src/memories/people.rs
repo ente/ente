@@ -766,10 +766,10 @@ mod tests {
                 .1
                 .file_ids
         };
-        assert_eq!(last_seen_ids(&library), (1..=40).collect::<Vec<_>>());
-
-        library.request.limit_to_home_gallery_size = true;
         assert_eq!(last_seen_ids(&library), (1..=20).collect::<Vec<_>>());
+
+        library.request.surface_all = true;
+        assert_eq!(last_seen_ids(&library), (1..=40).collect::<Vec<_>>());
     }
 
     #[test]

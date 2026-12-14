@@ -295,7 +295,7 @@ ID        NAME          DATE
 8812301   IMG_0890.jpg  2019-12-09T09:40:13
 ```
 
-`memories list` shows the memories the Ente Photos app would pick for the top of its home screen today: On this day, people, trips, themes such as beaches or sunsets, and earlier weeks, months and years. Each memory lists its files; use `file download` to fetch them. Titles are in English, worded as in the app, such as `Ada is 30!` or `Trip to Lisbon`. Lists show 100 memories; use `--all` or `--limit N` to see more.
+`memories list` shows the memories the Ente Photos app would pick for the top of its home screen today, including On this day, people, trips, themes such as beaches or sunsets, and earlier weeks, months and years. Each memory lists up to 20 files. Use `file download` to fetch them. Titles are in English, worded as in the app, such as `Ada is 30!` or `Trip to Lisbon`. The list shows up to 100 memories by default. Use `--all` or `--limit N` to change how many memories are listed.
 
 The app remembers which memories it has shown you and moves on to others; the CLI keeps no such history, so its picks change once a day instead. It picks the memories the app would show at noon on the current day, so runs on the same day pick the same memories unless your library changes.
 

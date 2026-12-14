@@ -456,7 +456,7 @@ mod tests {
 
     #[test]
     fn simple_anniversaries_use_the_limit_for_the_requested_surface() {
-        let request = MemoriesRequest {
+        let mut request = MemoriesRequest {
             files: (0..150)
                 .map(|index| {
                     file(
@@ -472,15 +472,12 @@ mod tests {
         let memories = compute_simple_memories(&request, period);
 
         assert_eq!(kinds(&memories), [MemoryKind::Filler { years_ago: 6 }]);
-        assert_eq!(memories[0].file_ids, (0..100).collect::<Vec<_>>());
-
-        let home = MemoriesRequest {
-            limit_to_home_gallery_size: true,
-            ..request
-        };
-        let memories = compute_simple_memories(&home, period);
-        assert_eq!(kinds(&memories), [MemoryKind::Filler { years_ago: 6 }]);
         assert_eq!(memories[0].file_ids, (0..20).collect::<Vec<_>>());
+
+        request.surface_all = true;
+        let memories = compute_simple_memories(&request, period);
+        assert_eq!(kinds(&memories), [MemoryKind::Filler { years_ago: 6 }]);
+        assert_eq!(memories[0].file_ids, (0..100).collect::<Vec<_>>());
     }
 
     #[test]
@@ -502,15 +499,15 @@ mod tests {
                 .unwrap()
                 .file_ids
         };
-        assert_eq!(historical_ids(&request).len(), 36);
-
-        request.limit_to_home_gallery_size = true;
         let home_ids = historical_ids(&request);
         assert_eq!(home_ids.len(), 20);
         assert_eq!(
             home_ids.iter().map(|id| id / 10).collect::<HashSet<_>>(),
             (2001..=2012).collect(),
         );
+
+        request.surface_all = true;
+        assert_eq!(historical_ids(&request).len(), 36);
     }
 
     struct Screenshots(Vec<(i64, f32)>);

@@ -1013,6 +1013,7 @@ Examples:
 
 const MEMORIES_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Lists today's memories, as the Ente Photos app picks them for the top of its home screen: On this day, people, trips, themes and earlier years.
+Each memory lists up to 20 files. --limit and --all control how many memories are listed.
 Covers your files and the files others share with you, leaving out hidden and archived files.
 The app remembers which memories it showed you and moves on; the CLI does not, so its picks change once a day instead.
 Runs on the same day pick the same memories unless your library changes.

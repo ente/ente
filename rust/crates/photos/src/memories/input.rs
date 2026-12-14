@@ -37,14 +37,12 @@ pub struct MemoriesRequest {
     pub shows_specials: bool,
     pub surface_all: bool,
     pub local_gallery_mode: bool,
-    pub limit_to_home_gallery_size: bool,
     pub seed: u64,
 }
 
 impl MemoriesRequest {
     pub(super) fn item_limit(&self) -> Option<usize> {
-        self.limit_to_home_gallery_size
-            .then_some(HOME_MEMORY_ITEM_LIMIT)
+        (!self.surface_all).then_some(HOME_MEMORY_ITEM_LIMIT)
     }
 }
 

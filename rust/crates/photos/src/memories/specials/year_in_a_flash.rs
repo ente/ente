@@ -189,12 +189,14 @@ mod tests {
     }
 
     #[test]
-    fn a_past_year_becomes_ninety_frames_spread_over_the_whole_year() {
+    fn surfacing_everything_keeps_ninety_frames_spread_over_the_whole_year() {
         let mut files = every_other_day(2023, 1, 3);
         files.extend(every_other_day(2026, 10_000, 3));
         files.extend((0..60).map(|index| file(20_000 + index, "2022-05-01T10:00:00")));
 
-        let flashes = flashes(&request(files.clone()), None);
+        let mut request = request(files);
+        request.surface_all = true;
+        let flashes = flashes(&request, None);
 
         assert_eq!(flashes.len(), 1);
         let (year, memory) = &flashes[0];
@@ -211,10 +213,7 @@ mod tests {
 
     #[test]
     fn home_flash_keeps_twenty_frames_from_the_start_to_the_end_of_the_year() {
-        let request = MemoriesRequest {
-            limit_to_home_gallery_size: true,
-            ..request(every_other_day(2023, 1, 3))
-        };
+        let request = request(every_other_day(2023, 1, 3));
 
         let (year, memory) = flashes(&request, None).remove(0);
 
@@ -257,9 +256,9 @@ mod tests {
 
         let (_, memory) = flashes(&request(files), Some(&ml)).remove(0);
 
-        let first_half: HashSet<i64> = memory.file_ids[..44].iter().map(|id| id % 3).collect();
-        assert_eq!(first_half, HashSet::from([2]));
-        let second_half = &memory.file_ids[45..];
+        assert_eq!(memory.file_ids.len(), 20);
+        let (first_half, second_half) = memory.file_ids.split_at(10);
+        assert!(first_half.iter().all(|id| id % 3 == 2));
         assert!(second_half.iter().any(|id| id % 3 != 2));
         assert!(
             second_half
