@@ -1,25 +1,28 @@
-import "dart:math";
-
 import "package:ente_components/ente_components.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
 import "package:flutter/material.dart";
-import "package:photos/gateways/storage_bonus/models/storage_bonus.dart";
-import "package:photos/models/user_details.dart";
-import "package:photos/service_locator.dart";
+import "package:photos/services/authenticated_session.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/referrals.dart";
 
 class StorageDetailsScreen extends StatefulWidget {
   final ReferralView referralView;
-  final UserDetails userDetails;
+  final int? storageCap;
 
-  const StorageDetailsScreen(this.referralView, this.userDetails, {super.key});
+  const StorageDetailsScreen(this.referralView, this.storageCap, {super.key});
 
   @override
   State<StorageDetailsScreen> createState() => _StorageDetailsScreenState();
 }
 
 class _StorageDetailsScreenState extends State<StorageDetailsScreen> {
+  late final _details = getReferralDetails(
+    session: authenticatedSession(),
+    earnedStorage: widget.referralView.claimedStorage,
+    storageCap: widget.storageCap,
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.strings;
@@ -27,8 +30,8 @@ class _StorageDetailsScreenState extends State<StorageDetailsScreen> {
     return SettingsPageScaffold(
       title: l10n.referralStats,
       children: [
-        FutureBuilder<BonusDetails>(
-          future: storageBonusService.getBonusDetails(),
+        FutureBuilder<ReferralDetails>(
+          future: _details,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Padding(
@@ -51,7 +54,7 @@ class _StorageDetailsScreenState extends State<StorageDetailsScreen> {
               );
             }
 
-            final BonusDetails data = snapshot.data!;
+            final data = snapshot.requireData;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -82,18 +85,19 @@ class _StorageDetailsScreenState extends State<StorageDetailsScreen> {
                     Expanded(
                       child: _StatCard(
                         value:
-                            "${convertBytesToAbsoluteGBs(widget.referralView.claimedStorage)} GB",
+                            "${convertBytesToAbsoluteGBs(data.earnedStorage)} GB",
                         label: l10n.earned,
                       ),
                     ),
-                    const SizedBox(width: Spacing.lg),
-                    Expanded(
-                      child: _StatCard(
-                        value:
-                            "${convertBytesToAbsoluteGBs(min(widget.referralView.claimedStorage, widget.userDetails.getPlanPlusAddonStorage()))} GB",
-                        label: l10n.usable,
+                    if (data.usableStorage case final usable?) ...[
+                      const SizedBox(width: Spacing.lg),
+                      Expanded(
+                        child: _StatCard(
+                          value: "${convertBytesToAbsoluteGBs(usable)} GB",
+                          label: l10n.usable,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: Spacing.xxl),

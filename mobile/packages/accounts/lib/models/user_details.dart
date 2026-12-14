@@ -104,11 +104,6 @@ class UserDetails {
     return null;
   }
 
-  int getPlanPlusAddonStorage() {
-    return (isPartOfFamily() ? familyData!.storage : subscription.storage) +
-        bonusData!.totalAddOnBonus();
-  }
-
   factory UserDetails.fromMap(Map<String, dynamic> map) {
     return UserDetails(
       map['email'] as String,

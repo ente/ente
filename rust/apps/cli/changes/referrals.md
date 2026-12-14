@@ -1,0 +1,1 @@
+- Added `account referrals` to view bonus storage, change your code and claim a referral.

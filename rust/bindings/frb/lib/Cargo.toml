@@ -8,6 +8,7 @@ contacts = ["dep:ente-contacts"]
 legacy = ["dep:ente-legacy"]
 locker = ["dep:ente-locker"]
 ocr = ["dep:ente-assets", "dep:ente-ml", "dep:log"]
+referrals = []
 
 [dependencies]
 ente-accounts.workspace = true
