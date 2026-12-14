@@ -1,9 +1,4 @@
-use std::str::FromStr;
-
-use chrono::{
-    DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeDelta, TimeZone,
-};
-use ente_photos::calendar::{CalendarDate, CalendarFilter};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeDelta, TimeZone};
 
 const HINT: &str = "use YYYY-MM-DD, YYYY-MM-DDTHH:MM or RFC3339 with a timezone";
 
@@ -38,32 +33,6 @@ fn parse_photo_time_in(input: &str, zone: &impl TimeZone) -> Result<i64, String>
         Err(_) => parse_local(input).ok_or(HINT)?,
     };
     Ok(time.and_utc().timestamp_micros())
-}
-
-pub fn parse_calendar(input: &str) -> Result<CalendarFilter, String> {
-    const FORMAT: &str = "use MM, MM-DD, YYYY, YYYY-MM or YYYY-MM-DD";
-
-    fn number<T: FromStr>(part: &str, width: usize) -> Result<T, &'static str> {
-        if part.len() != width || !part.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(FORMAT);
-        }
-        part.parse().map_err(|_| FORMAT)
-    }
-
-    let mut parts = input.split('-').peekable();
-    let year = parts.next_if(|part| part.len() == 4);
-    let date = CalendarDate {
-        year: year.map(|s| number(s, 4)).transpose()?,
-        month: parts.next().map(|s| number(s, 2)).transpose()?,
-        day: parts.next().map(|s| number(s, 2)).transpose()?,
-    };
-    if parts.next().is_some() {
-        return Err(FORMAT.into());
-    }
-    CalendarFilter::from_query(date, Local::now().year() as u16).ok_or_else(|| {
-        "use a year from 1970 through next year, or a valid month or day from 1900 through 2100"
-            .into()
-    })
 }
 
 fn parse_local(input: &str) -> Option<NaiveDateTime> {

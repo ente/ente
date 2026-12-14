@@ -47,6 +47,14 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Album {
             command: AlbumCommand::Pending { ref command },
         } => pending::validate(command, options)?,
+        PhotosCommand::File {
+            command: FileCommand::List { ref query, .. },
+            ..
+        } if !query.date().is_valid() => clap::Error::raw(
+            clap::error::ErrorKind::ValueValidation,
+            "--day is out of range for the selected month\n",
+        )
+        .exit(),
         _ => {}
     }
     ensure!(
@@ -664,10 +672,7 @@ fn matches(query: &FileQuery, file: &File, photo_time: i64) -> bool {
     (query.types.is_empty() || query.types.iter().any(|&kind| file_kind(kind) == file.kind))
         && query.since.is_none_or(|since| photo_time >= since)
         && query.before.is_none_or(|before| photo_time < before)
-        && query
-            .calendar
-            .as_ref()
-            .is_none_or(|calendar| calendar.contains(photo_time))
+        && query.date().matches(photo_time)
         && (!query.no_location || file.location.is_none())
         && query
             .near
