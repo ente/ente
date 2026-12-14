@@ -744,7 +744,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Nie znaleziono urządzenia",
-  "didYouKnow": "Czy wiedziałeś/aś?",
   "digits": "Cyfry",
   "disableDownloadWarningBody": "Widzowie mogą nadal robić zrzuty ekranu lub zapisywać kopie zdjęć za pomocą programów trzecich",
   "disableDownloadWarningTitle": "Uwaga",
@@ -1540,23 +1539,6 @@
   "loadingGallery": "Ładowanie galerii...",
   "loadingModel": "Pobieranie modeli...",
   "loadingYourPhotos": "Wczytywanie Twoich zdjęć...",
-  "loadMessage1": "Możesz udostępnić swoją subskrypcję swojej rodzinie",
-  "loadMessage3": "Przechowujemy 3 kopie Twoich danych, jedną w podziemnym schronie",
-  "loadMessage4": "Wszystkie nasze aplikacje są otwarto źródłowe",
-  "loadMessage5": "Nasz kod źródłowy i kryptografia zostały poddane zewnętrznemu audytowi",
-  "loadMessage6": "Możesz udostępniać linki do swoich albumów swoim bliskim",
-  "loadMessage7": "Nasze aplikacje mobilne działają w tle, aby zaszyfrować i wykonać kopię zapasową wszystkich nowych zdjęć, które klikniesz",
-  "loadMessage8": "{webUrl} ma zgrabny program do przesyłania",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Używamy Xchacha20Poly1305 do bezpiecznego szyfrowania Twoich danych",
   "localBackupDailyManualCopy": "Tworzy jedną lokalną kopię zapasową dziennie po uruchomieniu aplikacji. Użyj opcji „Utwórz kopię zapasową”, aby uruchomić ręczną kopię zapasową. Kopie zapasowe są przechowywane do 5 plików.",
   "localBackupSidebarTitle": "Lokalna kopia zapasowa",
   "localGallery": "Galeria lokalna",

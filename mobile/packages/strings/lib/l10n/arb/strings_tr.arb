@@ -1081,7 +1081,6 @@
   "devicePickerLimitedAccess": "İzin verdiğiniz fotoğraflar gösteriliyor",
   "devicePickerPermissionHint": "Bu albüme fotoğraf ve video eklemek için ayarlardan erişime izin verin.",
   "devicePickerSelectionChanged": "Seçilen bazı öğeler bulunamadı. Seçiminizi kontrol edip yeniden deneyin.",
-  "didYouKnow": "Biliyor musun?",
   "digits": "Uzunluk",
   "disableBackup": "Yedeklemeyi devre dışı bırak",
   "disableDownloadWarningBody": "Görüntüleyiciler, hala harici araçlar kullanarak ekran görüntüsü alabilir veya fotoğraflarınızın bir kopyasını kaydedebilir. Lütfen bunu göz önünde bulundurunuz",
@@ -2436,31 +2435,6 @@
   "loadingGallery": "Galeri yükleniyor...",
   "loadingModel": "Modeller indiriliyor...",
   "loadingYourPhotos": "Fotoğraflarınız yükleniyor...",
-  "loadMessage1": "Aboneliğinizi ailenizle paylaşabilirsiniz",
-  "loadMessage2": "Şimdiye kadar {memoriesCountInMillions} milyondan fazla anıyı koruduk",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Verilerinizin 3 kopyasını saklıyoruz, biri yer altı serpinti sığınağında",
-  "loadMessage4": "Tüm uygulamalarımız açık kaynaktır",
-  "loadMessage5": "Kaynak kodumuz ve şifrelememiz harici olarak denetlenmiştir",
-  "loadMessage6": "Albümlerinizin bağlantılarını sevdiklerinizle paylaşabilirsiniz",
-  "loadMessage7": "Mobil uygulamalarımız, tıkladığınız yeni fotoğrafları şifrelemek ve yedeklemek için arka planda çalışır",
-  "loadMessage8": "{webUrl}'nun mükemmel bir yükleyicisi var",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Verilerinizi güvenli bir şekilde şifrelemek için Xchacha20Poly1305 kullanıyoruz",
   "localBackupDailyManualCopy": "Uygulamayı her açtığında günde bir yerel yedek oluşturur. Elle yedek almak için “Şimdi yedekle”yi kullan. Yedekler en fazla 5 dosya olarak saklanır.",
   "localBackupSidebarTitle": "Yerel yedekleme",
   "localGallery": "Yerel galeri",
@@ -2921,7 +2895,6 @@
   "offlineFacesBannerSubtitle": "Kişileri etiketlemek ve daha sonra kolayca bulmak için kaydolun.",
   "offlineFacesBannerTitle": "Bu yüzleri kaydetmek ister misiniz?",
   "offlineHomeSignupBannerAction": "Şimdi yedekle",
-  "offlineHomeSignupBannerDescription": "Anılarınızı güvende tutmak için 3 farklı konumda şifreli yedekler.",
   "offlineHomeSignupBannerTitle": "Anılarınızı sonsuza kadar koruyun",
   "offlineKeyUnavailableMessage": "Ente Auth çevrimdışı kodlarınızın anahtarına erişemiyor.",
   "offlineModeWarning": "Yedekleme yapmadan devam etmeyi seçtiniz. Kodlarınızın güvende olduğundan emin olmak için lütfen manuel yedekleme yapın.",

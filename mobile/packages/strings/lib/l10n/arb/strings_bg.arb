@@ -984,7 +984,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Device not found",
-  "didYouKnow": "Did you know?",
   "digits": "Цифри",
   "disableBackup": "Disable backup",
   "disableDownloadWarningBody": "Viewers can still take screenshots or save a copy of your photos using external tools",
@@ -2078,31 +2077,6 @@
   "loadingGallery": "Loading gallery...",
   "loadingModel": "Downloading models...",
   "loadingYourPhotos": "Loading your photos...",
-  "loadMessage1": "You can share your subscription with your family",
-  "loadMessage2": "We have preserved over {memoriesCountInMillions} million memories so far",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "We keep 3 copies of your data, one in an underground fallout shelter",
-  "loadMessage4": "All our apps are open source",
-  "loadMessage5": "Our source code and cryptography have been externally audited",
-  "loadMessage6": "You can share links to your albums with your loved ones",
-  "loadMessage7": "Our mobile apps run in the background to encrypt and backup any new photos you click",
-  "loadMessage8": "{webUrl} has a slick uploader",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "We use Xchacha20Poly1305 to safely encrypt your data",
   "localBackupDailyManualCopy": "Creates one local backup per day when you open the app. Use \"Backup now\" to run a manual backup. Backups are retained up to 5 files.",
   "localBackupSidebarTitle": "Локално резервно копие",
   "localGallery": "Local gallery",
@@ -2498,7 +2472,6 @@
   "offlineFacesBannerSubtitle": "Sign up to tag people and easily find them later.",
   "offlineFacesBannerTitle": "Want to save these faces?",
   "offlineHomeSignupBannerAction": "Back up now",
-  "offlineHomeSignupBannerDescription": "Encrypted backups across 3 locations to keep your memories safe.",
   "offlineHomeSignupBannerTitle": "Protect your memories forever",
   "offlineModeWarning": "Избрахте да продължите без резервни копия. Моля, направете ръчни резервни копия, за да сте сигурни, че Вашите кодове са в безопасност.",
   "offlineNameFaceBannerSubtitle": "Sign up to tag them and easily find their photos later.",

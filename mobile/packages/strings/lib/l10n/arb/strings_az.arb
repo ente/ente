@@ -16,10 +16,6 @@
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
   },
-  "dragToCompare": "Müqayisə etmək üçün sürüşdür",
-  "@dragToCompare": {
-    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
-  },
   "localGalleryPermissionDesc": "Şəkillərinizə daxil olmaq və onları üz tanıma texnologiyası vasitəsilə təşkil etmək üçün icazə verin; bu proses tamamilə cihazınızda həyata keçirilir.",
   "@localGalleryPermissionDesc": {
     "description": "Photo permission explanation shown during Local Gallery onboarding"
@@ -590,7 +586,6 @@
     "description": "Device lock option title"
   },
   "deviceNotFound": "Cihaz tapılmadı",
-  "didYouKnow": "Bilirdinizmi?",
   "disableDownloadWarningBody": "Nəzərə alın ki, izləyicilər hələ də kənar alətlər vasitəsilə fotoşəkillərinizin ekran görüntüsünü götürə və ya surətini yadda saxlaya bilərlər",
   "disableDownloadWarningTitle": "Qeyd edək ki",
   "disableLinkMessage": "Bu, \"{albumName}\" albomuna giriş üçün olan ictimai linki siləcək.",
@@ -1111,23 +1106,6 @@
   "loadingGallery": "Qalereya yüklənir...",
   "loadingModel": "Modellər endirilir...",
   "loadingYourPhotos": "Şəkilləriniz yüklənir...",
-  "loadMessage1": "Abunəliyinizi ailənizlə bölüşə bilərsiniz",
-  "loadMessage3": "Məlumatlarınızın 3 nüsxəsini saxlayırıq, onlardan biri yeraltı sığınacaqdadır",
-  "loadMessage4": "Bütün tətbiqlərimiz açıq mənbəlidir",
-  "loadMessage5": "Mənbə kodumuz və kriptoqrafiyamız kənar auditdən keçib",
-  "loadMessage6": "Albomlarınızın linklərini sevdiklərinizlə bölüşə bilərsiniz",
-  "loadMessage7": "Mobil tətbiqlərimiz çəkdiyiniz hər bir yeni şəkli şifrələmək və yedəkləmək üçün arxa fonda çalışır",
-  "loadMessage8": "{webUrl}-nun rahat yükləyicisi var",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Məlumatlarınızı təhlükəsiz şəkildə şifrələmək üçün Xchacha20Poly1305-dən istifadə edirik",
   "localGallery": "Yerli qalereya",
   "localSyncErrorMessage": "Yerli şəkillərin sinxronizasiyası gözləniləndən çox vaxt apardığı üçün nəsə xəta baş verdi. Zəhmət olmasa, dəstək komandamızla əlaqə saxlayın",
   "location": "Məkan",
