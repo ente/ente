@@ -1,22 +1,42 @@
 {{define "content"}}
-<p>Hi,</p>
-{{if .UseWebCopy}}
-<p>Welcome to Ente Auth. There’s one more step: <a href="https://ente.com/auth/" target="_blank" rel="noopener">get the app</a> and add your codes there. They’ll show up on the website too, encrypted so only you can see them.</p>
-<p>In the app, you can:</p>
-<ul>
-  <li>Scan a QR code, or <a href="https://ente.com/help/auth/migration/" target="_blank" rel="noopener">import</a> from Google Authenticator and other apps</li>
-  <li>Pin the ones you use most</li>
-  <li>Keep your codes in sync on your phone and computer</li>
+<table role="presentation" width="100%" cellspacing="0" style="border: 0">
+  <tr>
+    <td align="center" style="padding: 24px 0">
+      {{if .UseWebCopy}}
+      <img
+        src="https://email-assets.ente.com/welcome-auth-web.png"
+        width="170"
+        alt="Ducky holding up a sign-in code"
+        style="display: block; width: 170px; max-width: 100%; height: auto"
+      />
+      {{else}}
+      <img
+        src="https://email-assets.ente.com/welcome-auth-mobile.png"
+        width="180"
+        alt="Ducky guarding a safe with a shield and spear"
+        style="display: block; width: 180px; max-width: 100%; height: auto"
+      />
+      {{end}}
+    </td>
+  </tr>
+</table>
+<p style="margin: 0 0 18px; color: #555555; font-size: 17px; line-height: 1.55">Hi there,</p>
+<p style="margin: 0 0 18px; color: #555555; font-size: 17px; line-height: 1.55">Welcome to Ente Auth, and thank you for trusting us. Auth keeps your two-factor codes safe and backed up. It's end-to-end encrypted, free and open source.</p>
+<p style="margin: 0 0 18px; color: #555555; font-size: 17px; line-height: 1.55"><strong>Let's get started</strong></p>
+<ul style="margin: 0 0 18px; color: #555555; font-size: 17px; line-height: 1.55">
+  {{if .UseWebCopy}}
+  <li><strong>Get Auth on your phone:</strong> download it for <a href="https://apps.apple.com/us/app/ente-authenticator/id6444121398" target="_blank" rel="noopener">iPhone</a> or <a href="https://play.google.com/store/apps/details?id=io.ente.auth" target="_blank" rel="noopener">Android</a> so your codes are always with you when you sign in.</li>
+  {{end}}
+  <li><strong>Bring your codes over:</strong> <a href="https://ente.com/help/auth/migration/" target="_blank" rel="noopener">import</a> from Google Authenticator, Aegis, 2FAS, Bitwarden and more{{if .UseWebCopy}} in a few clicks{{end}}.</li>
+  <li><strong>Use them everywhere:</strong> your codes sync securely {{if .UseWebCopy}}across your phone, computer and browser{{else}}to all your devices{{end}}.</li>
+  <li><strong>Stay organized:</strong> tag and pin the codes you use most so they're always on top.</li>
+  <li><strong>Share a code safely:</strong> send a link that expires in minutes, without giving away your secret.</li>
 </ul>
-{{else}}
-<p>Welcome to Ente Auth. Your codes are encrypted and backed up, so they’ll be there when you get a new phone.</p>
-<p>Here’s what you can do:</p>
-<ul>
-  <li><a href="https://ente.com/help/auth/migration/" target="_blank" rel="noopener">Import your codes</a> from Google Authenticator and other apps</li>
-  <li>Pin the ones you use most</li>
-  <li>See them on your computer at <a href="https://auth.ente.com/" target="_blank" rel="noopener">auth.ente.com</a></li>
+<p style="margin: 0 0 18px; color: #555555; font-size: 17px; line-height: 1.55"><strong>Explore our other apps</strong></p>
+<ul style="margin: 0 0 18px; color: #555555; font-size: 17px; line-height: 1.55">
+  <li><a href="https://ente.com/" target="_blank" rel="noopener">Ente Photos</a>: end-to-end encrypted storage for your photos and videos</li>
+  <li><a href="https://ente.com/locker/" target="_blank" rel="noopener">Ente Locker</a>: store and organize your important documents</li>
 </ul>
-{{end}}
-<p>Auth is free, thanks to the people who pay for <a href="https://ente.com/" target="_blank" rel="noopener">Ente Photos</a>. Your account works there too, and your first 10 GB is free.</p>
-<p>Glad you’re here,<br />The Ente team</p>
+<p style="margin: 0 0 18px; color: #555555; font-size: 17px; line-height: 1.55">Questions? Write to us at <a href="mailto:support@ente.com">support@ente.com</a>.</p>
+<p style="margin: 0 0 18px; color: #555555; font-size: 17px; line-height: 1.55">Welcome aboard,<br />Team Ente</p>
 {{end}}

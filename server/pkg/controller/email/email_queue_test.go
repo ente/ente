@@ -67,7 +67,7 @@ func TestSendOnboardingMails(t *testing.T) {
 	require.NoError(t, err)
 	job.EnqueueSignupMails(id, "io.ente.auth.web", now)
 	require.Len(t, transport.messages, 1)
-	require.Equal(t, welcomeSubject, transport.messages[0].Subject)
+	require.Equal(t, "Welcome to Ente Auth", transport.messages[0].Subject)
 
 	paidID := testutil.InsertUser(t, db, testutil.UserFixture{Email: "paid@example.test", CreationTime: 1})
 	expiry := now + 30*onboardingDay

@@ -24,7 +24,9 @@ type UserAccessResetter interface {
 }
 
 const (
-	welcomeSubject             = "Welcome to Ente"
+	welcomePhotosSubject       = "Welcome to Ente Photos"
+	welcomeLockerSubject       = "Welcome to Ente Locker"
+	welcomeAuthSubject         = "Welcome to Ente Auth"
 	checkInSubject             = "How's Ente working for you?"
 	firstRenewalTemplateID     = "first_renewal"
 	firstRenewalSubject        = "A note before your plan's renewal date"
@@ -94,7 +96,7 @@ func (c *EmailNotificationController) EnqueueSignupMails(userID int64, clientPac
 	if !c.onboardingMailsEnabled() {
 		return
 	}
-	id, useWebCopy := welcomeMail(clientPackage)
+	id, subject, useWebCopy := welcomeMail(clientPackage)
 	if id == "" {
 		return
 	}
@@ -102,23 +104,23 @@ func (c *EmailNotificationController) EnqueueSignupMails(userID int64, clientPac
 	if err := c.EmailQueue.Add(userID, checkInID, now+4*onboardingDay); err != nil {
 		log.WithError(err).WithField("user_id", userID).Error("Could not queue check-in email")
 	}
-	c.SubscriptionSender.Send(context.Background(), []int64{userID}, ente.ProductMailsEmailType, id, welcomeSubject, id+".html",
+	c.SubscriptionSender.Send(context.Background(), []int64{userID}, ente.ProductMailsEmailType, id, subject, id+".html",
 		map[string]any{"UseWebCopy": useWebCopy})
 }
 
-func welcomeMail(clientPackage string) (id string, useWebCopy bool) {
+func welcomeMail(clientPackage string) (id, subject string, useWebCopy bool) {
 	pkg := clientPackage + "."
 	web := strings.HasSuffix(clientPackage, ".web")
 	desktop := strings.HasSuffix(clientPackage, ".desktop")
 	switch {
 	case strings.HasPrefix(pkg, "io.ente.frame."), strings.HasPrefix(pkg, "io.ente.photos."):
-		return "welcome_photos", web || desktop
+		return "welcome_photos", welcomePhotosSubject, web || desktop
 	case strings.HasPrefix(pkg, "io.ente.auth."):
-		return "welcome_auth", web
+		return "welcome_auth", welcomeAuthSubject, web
 	case strings.HasPrefix(pkg, "io.ente.locker."):
-		return "welcome_locker", web || desktop
+		return "welcome_locker", welcomeLockerSubject, web || desktop
 	default:
-		return "", false
+		return "", "", false
 	}
 }
 
