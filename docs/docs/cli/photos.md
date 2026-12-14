@@ -98,6 +98,8 @@ A file selector is a file ID or an exact name; when several files share a name, 
 
 ```sh
 ente photos file list --type video --since 2024-01-01 --before 2025-01-01
+ente photos file list --year 2024 --month 3 --search beach
+ente photos file list --month 2 --day 29
 ente photos file list --search "beach sunset" --no-location
 ente photos file list --sort size --limit 20
 ente photos file list --type video --min-size 500MB
@@ -105,6 +107,7 @@ ente photos file list --type video --min-size 500MB
 
 - `--type` takes `image`, `video` or `livephoto`; repeat it to include several types.
 - `--since` and `--before` take a date such as `2024-06-01`, a date and time such as `2024-06-01T10:00`, or an RFC 3339 timestamp with a timezone, which is read in your computer's time zone. They compare it with the file's date, shown in the `DATE` column: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone. `--since` includes the given day or time and `--before` excludes it.
+- Use any combination of `--year`, `--month` (1 to 12) and `--day` (1 to 31) to filter by the file's date. For example, `--day 15` matches the 15th of every month.
 - `--search` finds files where every word occurs in either the name or the caption, ignoring case.
 - `--no-location` keeps files without a location.
 - `--min-size` and `--max-size` keep files whose `sizeBytes` is at least or at most the given size. Both accept KB, MB, GB or TB in powers of 1024, such as `500KB`, `100MB` or `1.5GB`. `sizeBytes` is the size of the stored encrypted file, slightly larger than the original. Files with an unknown size are left out.

@@ -549,6 +549,7 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
                 vec!["--since", "2024-01-01", "--before", "2025-01-01"],
                 by_id(vec![clip, holiday]),
             ),
+            (vec!["--year", "2024", "--type", "image"], vec![holiday]),
             (vec!["--search", "JPG sunset"], vec![beach]),
             (vec!["--search", "family dinner"], vec![live]),
             (vec!["--search", "beach dinner"], vec![]),
