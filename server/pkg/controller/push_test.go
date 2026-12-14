@@ -224,7 +224,7 @@ func TestAlbumShareSendsEncryptedAlertToInternalIOS(t *testing.T) {
 		require.NoError(t, err)
 		return string(plaintext)
 	}
-	require.JSONEq(t, `{"eventType":"album_shared","collectionID":1580559962386438}`, decrypt(message.Data["notificationCiphertext"]))
+	require.JSONEq(t, `{"eventType":"album_shared","collectionIDs":[1580559962386438]}`, decrypt(message.Data["notificationCiphertext"]))
 	require.Equal(t, "alert", message.APNS.Headers["apns-push-type"])
 	require.Equal(t, "10", message.APNS.Headers["apns-priority"])
 	require.NotContains(t, message.APNS.Headers, "apns-topic")
@@ -400,7 +400,7 @@ func TestSocialPushEvents(t *testing.T) {
 				require.NoError(t, err)
 				plaintext, err := hpke.Open(key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("ente-push"), ciphertext)
 				require.NoError(t, err)
-				require.JSONEq(t, fmt.Sprintf(`{"eventType":%q,"collectionID":45}`, tc.event), string(plaintext))
+				require.JSONEq(t, fmt.Sprintf(`{"eventType":%q,"collectionIDs":[45]}`, tc.event), string(plaintext))
 			}
 			require.ElementsMatch(t, tc.wantTokens, recipients)
 		})

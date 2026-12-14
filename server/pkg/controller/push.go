@@ -130,15 +130,10 @@ func (c *PushController) notifyEncryptedPush(ctx context.Context, recipients []i
 	if viper.GetBool("internal.silent") || c.fcm == nil || len(recipients) == 0 || len(collectionIDs) == 0 {
 		return
 	}
-	event := map[string]any{"eventType": eventType}
-	if len(collectionIDs) == 1 {
-		event["collectionID"] = collectionIDs[0]
-	} else {
-		event["collectionIDs"] = collectionIDs
-	}
+	event := map[string]any{"eventType": eventType, "collectionIDs": collectionIDs}
 	const maxPushPlaintextBytes = 1536
 	payload, err := json.Marshal(event)
-	if len(collectionIDs) > 1 && len(payload) > maxPushPlaintextBytes {
+	if len(payload) > maxPushPlaintextBytes {
 		event["collectionIDs"] = []int64{}
 		payload, err = json.Marshal(event)
 	}

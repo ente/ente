@@ -62,13 +62,16 @@ final class NotificationService: UNNotificationServiceExtension {
 
 private struct NotificationEvent: Decodable {
   let eventType: String
-  let collectionID: Int64?
   let collectionIDs: [Int64]?
 
   var canShowDetails: Bool {
-    guard let ids = collectionIDs ?? collectionID.map({ [$0] }) else { return true }
-    guard let excluded = NotificationKeyStore.excludedCollectionIDs else { return false }
-    return ids.contains { !excluded.contains($0) }
+    guard let ids = collectionIDs else { return true }
+    guard !ids.isEmpty, let excluded = NotificationKeyStore.excludedCollectionIDs else {
+      return false
+    }
+    if ids.count == 1 { return !excluded.contains(ids[0]) }
+    let excludedIDs = Set(excluded)
+    return ids.contains { !excludedIDs.contains($0) }
   }
 
   static func decrypt(_ ciphertext: String, recipient: NotificationRecipient) -> Self? {
