@@ -189,7 +189,7 @@ mod tests {
         assert!(codes.logged_in());
         let host = autofill_service_host("https://login.github.com/session".into(), true).unwrap();
         assert_eq!(host, "login.github.com");
-        let partition = codes.partition(String::new(), vec![host, "github.com".into()]);
+        let partition = codes.partition(String::new(), vec![host]);
         assert_eq!(partition.suggested.len(), 1);
         assert_eq!(partition.suggested[0].id, "7");
         assert_eq!(partition.others.len(), 1);

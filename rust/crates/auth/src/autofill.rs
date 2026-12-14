@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -187,7 +188,7 @@ pub fn filter_entries<'a, H: AsRef<str>>(
 
     let query = query.trim().to_lowercase();
     let words: Vec<&str> = query.split_whitespace().collect();
-    let mut suggested: Vec<(usize, &'a Entry)> = Vec::new();
+    let mut suggested = Vec::new();
     let mut others = Vec::new();
     for entry in entries {
         let issuer = entry.issuer.to_lowercase();
@@ -199,7 +200,7 @@ pub fn filter_entries<'a, H: AsRef<str>>(
             continue;
         }
         let rank = normalized_domain(&entry.issuer)
-            .and_then(|domain| ranked_hosts.iter().position(|host| *host == domain));
+            .and_then(|domain| host_match_rank(&domain, &ranked_hosts));
         if let Some(rank) = rank {
             suggested.push((rank, entry));
         } else {
@@ -211,6 +212,27 @@ pub fn filter_entries<'a, H: AsRef<str>>(
         suggested.into_iter().map(|(_, entry)| entry).collect(),
         others,
     )
+}
+
+type HostMatchRank = (usize, bool, Reverse<usize>);
+
+fn host_match_rank(domain: &str, ranked_hosts: &[String]) -> Option<HostMatchRank> {
+    ranked_hosts
+        .iter()
+        .enumerate()
+        .filter_map(|(host_idx, host)| {
+            if host == domain {
+                Some((host_idx, false, Reverse(domain.len())))
+            } else if host.len() > domain.len()
+                && host.ends_with(domain)
+                && host.as_bytes()[host.len() - domain.len() - 1] == b'.'
+            {
+                Some((host_idx, true, Reverse(domain.len())))
+            } else {
+                None
+            }
+        })
+        .min()
 }
 
 #[cfg(test)]
@@ -393,8 +415,7 @@ mod tests {
             tags: vec![],
         });
 
-        let (suggested, others) =
-            filter_entries(&snapshot.entries, "", &["login.github.com", "github.com"]);
+        let (suggested, others) = filter_entries(&snapshot.entries, "", &["login.github.com"]);
         assert_eq!(
             suggested.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
             ["4", "1"]
@@ -403,6 +424,13 @@ mod tests {
             others.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
             ["2", "3", "5"]
         );
+
+        let (suggested, others) = filter_entries(&snapshot.entries, "", &["github.com"]);
+        assert_eq!(
+            suggested.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+            ["1"]
+        );
+        assert!(others.iter().any(|e| e.id == "4"));
 
         let (suggested, others) = filter_entries(&snapshot.entries, "", &["git-hub.com"]);
         assert!(suggested.is_empty());
@@ -414,15 +442,34 @@ mod tests {
         let (suggested, _) = filter_entries(&snapshot.entries, "", &["github.io"]);
         assert!(suggested.is_empty());
 
+        let (suggested, _) = filter_entries(&snapshot.entries, "", &["evilgithub.com"]);
+        assert!(suggested.is_empty());
+
+        snapshot.entries.push(Entry {
+            id: "6".into(),
+            issuer: "foo.github.io".into(),
+            account: "tenant@example.com".into(),
+            secret: b"12345678901234567890".to_vec().into(),
+            generator: Generator::Totp {
+                algorithm: Algorithm::Sha1,
+                digits: 6,
+                period: 30,
+            },
+            pinned: false,
+            tags: vec![],
+        });
+        let (suggested, _) = filter_entries(&snapshot.entries, "", &["bar.github.io"]);
+        assert!(suggested.is_empty());
+
         let (suggested, others) =
             filter_entries(&snapshot.entries, "github", &["login.github.com"]);
         assert_eq!(
             suggested.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
-            ["4"]
+            ["4", "1"]
         );
         assert_eq!(
             others.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
-            ["1", "5"]
+            ["5", "6"]
         );
     }
 
