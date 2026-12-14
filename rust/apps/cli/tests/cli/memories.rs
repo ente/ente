@@ -182,7 +182,10 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
             .find(|memory| memory["type"] == "onThisDay")
             .unwrap_or_else(|| panic!("{memories:?}"));
         assert_eq!(on_this_day["title"], "On this day");
-        assert_eq!(file_ids(on_this_day), BTreeSet::from([1, 2, 3, 4, 5]));
+        let ids = file_ids(on_this_day);
+        assert_eq!(ids.len(), 3);
+        assert!(ids.contains(&1) && ids.contains(&2));
+        assert_eq!(ids.range(3..=5).count(), 1);
         let first = &on_this_day["files"][0];
         assert_eq!(
             first["name"],
@@ -202,7 +205,7 @@ fn memory_list_tells_on_this_day_from_visible_files_without_ml() {
     failure(&text);
     let text = String::from_utf8(text.stdout).unwrap();
     if listed_today {
-        assert!(text.contains("On this day (5 files)\nID"), "{text}");
+        assert!(text.contains("On this day (3 files)\nID"), "{text}");
     }
 }
 
@@ -263,7 +266,7 @@ fn memory_list_samples_twenty_files_across_the_anniversary() {
     let key = Key::generate();
     let created = taken_on(years_before(today().succ_opt().unwrap(), 4));
     let files = (1..=60)
-        .map(|id| photo(id, &key, created + id, false))
+        .map(|id| photo(id, &key, created + id * 60_000_000, false))
         .collect();
     library(&mut server, &key, files);
     home.json(&["photos", "file", "list"]);
@@ -320,10 +323,10 @@ fn memories_need_no_machine_learning_data_for_screenshots() {
                 false,
                 &json!({})
             ),
-            photo(3, &trips_key, four_years_ago + 2, false),
+            photo(3, &trips_key, four_years_ago + 60_000_000, false),
             photo(4, &trips_key, eight_years_ago, false),
-            photo(5, &trips_key, eight_years_ago + 1, false),
-            photo(6, &trips_key, eight_years_ago + 2, false),
+            photo(5, &trips_key, eight_years_ago + 60_000_000, false),
+            photo(6, &trips_key, eight_years_ago + 120_000_000, false),
         ]),
         false,
     )

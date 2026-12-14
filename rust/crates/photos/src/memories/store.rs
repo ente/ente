@@ -268,7 +268,7 @@ mod tests {
         let request = MemoriesRequest {
             files: vec![
                 file(1, "2023-10-30T08:00:00"),
-                file(2, "2023-10-30T08:01:00"),
+                file(2, "2023-10-30T08:00:05"),
                 file(3, "2023-10-30T10:00:00"),
                 file(4, "2023-10-30T11:00:00"),
                 file(5, "2023-10-30T12:00:00"),
@@ -296,12 +296,13 @@ mod tests {
                 .file_ids
         };
         let baseline = selected();
-        assert!(baseline.contains(&1) && !baseline.contains(&2));
+        assert_ne!(baseline.contains(&1), baseline.contains(&2));
+        let skipped = if baseline.contains(&1) { 2 } else { 1 };
 
         for score in [0.0, -1.0] {
             store
                 .db()
-                .bulk_insert_faces(&[face_marker(2, score)])
+                .bulk_insert_faces(&[face_marker(skipped, score)])
                 .unwrap();
             assert_eq!(selected(), baseline);
         }

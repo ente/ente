@@ -9,7 +9,7 @@ use super::output::{Birthday, Memory, MemoryKind, PeopleActivity, PeopleMemory, 
 use super::photo::{Photo, sort_chronologically};
 use super::selector::{Selector, best_for_person};
 use super::signals::Signals;
-use super::{MINIMUM_MEMORY_LENGTH, UPDATE_FREQUENCY_DAYS};
+use super::{MAX_MEMORY_ITEMS, MINIMUM_MEMORY_LENGTH, UPDATE_FREQUENCY_DAYS};
 use crate::ml_store::Result;
 
 const ACTIVITY_SIMILARITY: f32 = 0.20;
@@ -271,7 +271,7 @@ impl<'a> People<'a> {
         selector: &mut Selector,
     ) -> Result<Option<Memory>> {
         let photos = if candidate.memory_type == PeopleMemoryType::LastTimeYouSawThem {
-            selector.distinct_over_time(candidate.photos, MINIMUM_LAST_SEEN_PHOTOS)?
+            selector.best_over_time(candidate.photos.to_vec(), MAX_MEMORY_ITEMS)?
         } else {
             self.photos(candidate)?
         };

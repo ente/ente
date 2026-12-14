@@ -61,10 +61,12 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
                 metadata,
             )
             .await;
-            save_ml(&origin, &owner, id, &key, position, &[person]).await;
+            let scene = if position == 1 { 0 } else { position };
+            save_ml(&origin, &owner, id, &key, scene, &[person]).await;
             files.push((id, person));
         }
-        let mut on_this_day = BTreeSet::new();
+        let mut four_years_ago = BTreeSet::new();
+        let mut eight_years_ago = BTreeSet::new();
         for (position, years) in (files.len()..).zip([4, 4, 8, 8, 8]) {
             let taken = years_before(today, years);
             let metadata = json!({"title": format!("{position}.jpg"), "fileType": 0, "creationTime": taken_on(taken)});
@@ -78,7 +80,11 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
             )
             .await;
             save_ml(&origin, &owner, id, &key, position, &[]).await;
-            on_this_day.insert(id);
+            if years == 4 {
+                four_years_ago.insert(id);
+            } else {
+                eight_years_ago.insert(id);
+            }
         }
         let files_of = |person: usize| -> BTreeSet<i64> {
             files
@@ -127,7 +133,15 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
             assert_eq!(file_ids(birthday), files_of(ADA));
             let spotlight = titled(&memories, "Spotlight on yourself");
             assert_eq!(spotlight["type"], "people");
-            assert_eq!(file_ids(spotlight), files_of(ME));
+            let selected = file_ids(spotlight);
+            assert_eq!(selected.len(), 5);
+            assert!(selected.is_subset(&files_of(ME)));
+            assert_ne!(
+                selected.contains(&files[0].0),
+                selected.contains(&files[1].0)
+            );
+            let day = file_ids(titled(&memories, "On this day"));
+            assert_eq!(day, &four_years_ago | &eight_years_ago);
         }
         let offline = home.json(&["--offline", "photos", "memories", "list"]);
         if is_today(today) {
@@ -168,7 +182,10 @@ fn memory_list_tells_birthdays_and_spotlights_against_museum() -> TestResult {
         if is_today(today) {
             let surviving = titled(&without_ml, "On this day");
             assert_eq!(surviving["type"], "onThisDay");
-            assert_eq!(file_ids(surviving), on_this_day);
+            let day = file_ids(surviving);
+            assert_eq!(day.len(), 2);
+            assert_eq!(day.intersection(&four_years_ago).count(), 1);
+            assert_eq!(day.intersection(&eight_years_ago).count(), 1);
             assert_eq!(unindexed, without_ml);
         }
         Ok(())

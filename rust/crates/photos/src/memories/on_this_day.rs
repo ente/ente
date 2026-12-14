@@ -6,6 +6,7 @@ use super::input::Period;
 use super::output::{Memory, MemoryKind};
 use super::photo::Photo;
 use super::selector::Selector;
+use crate::ml_store::Result;
 
 const MINIMUM_PHOTOS: usize = 5;
 const MINIMUM_YEARS: usize = 2;
@@ -17,7 +18,7 @@ pub(super) fn memories(
     period: Period,
     excluded_collection_ids: &HashSet<i64>,
     selector: &mut Selector,
-) -> Vec<Memory> {
+) -> Result<Vec<Memory>> {
     let today = period.today();
     let cutoff = period.start_of(today) - MINIMUM_AGE_DAYS * MICROS_PER_DAY;
     let mut photos_by_day: BTreeMap<i64, Vec<&Photo>> = BTreeMap::new();
@@ -51,12 +52,12 @@ pub(super) fn memories(
         })
         .map(|(days_from_today, photos)| {
             let day = today.plus_days(days_from_today);
-            Memory::new(
+            Ok(Memory::new(
                 MemoryKind::OnThisDay,
-                &selector.sample_across_years(photos, MAXIMUM_PHOTOS),
+                &selector.sample_across_years(photos, MAXIMUM_PHOTOS)?,
                 day,
                 day.plus_days(1),
-            )
+            ))
         })
         .collect()
 }
@@ -81,6 +82,7 @@ mod tests {
             &excluded.iter().copied().collect::<HashSet<_>>(),
             &mut Selector::new(None, 1),
         )
+        .unwrap()
     }
 
     #[test]
@@ -136,7 +138,8 @@ mod tests {
                 period,
                 &HashSet::new(),
                 &mut Selector::new(None, 1),
-            );
+            )
+            .unwrap();
 
             assert_eq!(memories.len(), 1);
             assert_eq!(
