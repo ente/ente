@@ -20,7 +20,7 @@ use zune_jpeg::{
 use crate::{
     BoundedDecodeOptions, BoundedDecodedImage, Dimensions, ImageError, ImageInput, ImageResult,
     bounded::{
-        MAX_SOURCE_PIXELS, OrientedOutput, OrientedRows, Placement, oriented_output,
+        MAX_SOURCE_PIXELS, OrientedOutput, OrientedRows, Placement, oriented_output, output_buffer,
         target_dimensions, too_large,
     },
     color_management::IccConverter,
@@ -74,18 +74,31 @@ struct Scan {
 pub(crate) fn decode(
     input: ImageInput<'_>,
     options: BoundedDecodeOptions,
+    reusable: Vec<u8>,
 ) -> ImageResult<BoundedDecodedImage> {
     match input {
         ImageInput::Bytes(bytes) => {
             let scan = read_scan(bytes)?;
             let end = scan.data_end;
             if bytes[end..].starts_with(END_OF_IMAGE) {
-                return decode_bytes(&bytes[..end + END_OF_IMAGE.len()], &scan, 0, options);
+                return decode_bytes(
+                    &bytes[..end + END_OF_IMAGE.len()],
+                    &scan,
+                    0,
+                    options,
+                    reusable,
+                );
             }
             let mut terminated = input_buffer(end as u64, options.max_memory_bytes)?;
             terminated.extend_from_slice(&bytes[..end]);
             terminated.extend_from_slice(END_OF_IMAGE);
-            decode_bytes(&terminated, &scan, terminated.capacity() as u64, options)
+            decode_bytes(
+                &terminated,
+                &scan,
+                terminated.capacity() as u64,
+                options,
+                reusable,
+            )
         }
         ImageInput::Path(path) => {
             let read_error =
@@ -99,7 +112,7 @@ pub(crate) fn decode(
             let scan = read_scan(&bytes)?;
             bytes.truncate(scan.data_end);
             bytes.extend_from_slice(END_OF_IMAGE);
-            decode_bytes(&bytes, &scan, bytes.capacity() as u64, options)
+            decode_bytes(&bytes, &scan, bytes.capacity() as u64, options, reusable)
         }
     }
 }
@@ -174,6 +187,7 @@ fn decode_bytes(
     scan: &Scan,
     owned_input_bytes: u64,
     options: BoundedDecodeOptions,
+    mut reusable: Vec<u8>,
 ) -> ImageResult<BoundedDecodedImage> {
     let retained_bytes = owned_input_bytes
         .saturating_add(METADATA_COPIES.saturating_mul(scan.header.end as u64))
@@ -236,9 +250,12 @@ fn decode_bytes(
         scan,
         &source,
         band_output,
-        color,
-        profile.as_deref(),
+        bands::Colors {
+            space: color,
+            profile: profile.as_deref(),
+        },
         spare_bytes,
+        &mut reusable,
     ) {
         return Ok(placement.image(rgb, &source, &target));
     }
@@ -252,9 +269,11 @@ fn decode_bytes(
             &source,
             profile.as_deref(),
             placement,
+            reusable,
         )?;
         return Ok(placement.image(rgb, &source, &target));
     }
+    drop(reusable);
     let downscaled_rgb = color == ColorSpace::RGB && target != source;
     let mut row_converter = IccConverter::new(profile.as_deref().filter(|_| !downscaled_rgb));
     let mut output_converter = IccConverter::new(profile.as_deref().filter(|_| downscaled_rgb));
@@ -287,11 +306,16 @@ fn decode_full_size(
     source: &Dimensions,
     profile: Option<&[u8]>,
     placement: Placement,
+    reusable: Vec<u8>,
 ) -> ImageResult<Vec<u8>> {
     let row_bytes = source.width as usize * 3;
     let length = row_bytes * source.height as usize;
-    let mut rgb = vec![0; length];
-    let mut transposed = placement.transposes().then(|| vec![0; length]);
+    let (mut rgb, mut transposed) = if placement.transposes() {
+        let transposed = output_buffer(reusable, length);
+        (vec![0; length], Some(transposed))
+    } else {
+        (output_buffer(reusable, length), None)
+    };
     let mut converter = IccConverter::new(profile);
     let mut rest = rgb.as_mut_slice();
     if converter.is_active() || transposed.is_some() {
@@ -539,7 +563,7 @@ mod tests {
             localized_text, lookup_table, lookup_table_with_inputs, profile_with_tag,
         },
         decode::decode_image_from_bytes,
-        decode_bounded,
+        decode_bounded, decode_bounded_reusing,
         memory_budget::MemoryBudget,
         resample::tests::area_reference,
         test_support::encode_jpeg,
@@ -1323,6 +1347,41 @@ mod tests {
             icc_profile,
             Some(exif),
         )
+    }
+
+    #[test]
+    fn full_size_decodes_fill_every_byte_of_a_reused_buffer() {
+        for bytes in [plain_64(), tall_rotated_jpeg(24, None)] {
+            let expected = decode_bounded(ImageInput::Bytes(&bytes), options(6000))
+                .unwrap()
+                .image
+                .rgb;
+            let reusable = vec![0xa5; expected.len()];
+            let allocation = reusable.as_ptr();
+            let decoded =
+                decode_bounded_reusing(ImageInput::Bytes(&bytes), options(6000), reusable)
+                    .unwrap()
+                    .image
+                    .rgb;
+            assert_eq!(decoded.as_ptr(), allocation);
+            assert_eq!(decoded, expected);
+        }
+    }
+
+    #[test]
+    fn buffers_much_larger_than_the_image_are_not_reused() {
+        let bytes = plain_64();
+        let expected = decode_bounded(ImageInput::Bytes(&bytes), options(6000))
+            .unwrap()
+            .image
+            .rgb;
+        let oversized = vec![0; 3 * expected.len()];
+        let decoded = decode_bounded_reusing(ImageInput::Bytes(&bytes), options(6000), oversized)
+            .unwrap()
+            .image
+            .rgb;
+        assert_eq!(decoded.capacity(), expected.len());
+        assert_eq!(decoded, expected);
     }
 
     #[test]

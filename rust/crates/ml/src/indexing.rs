@@ -6,7 +6,7 @@ use crate::{
         prepare_clip_image_input, run_clip_image, run_clip_text_query,
         tokenize_clip_text as tokenize_clip_text_impl,
     },
-    decode::decode_image,
+    decode::{self, decode_image},
     diagnostics::{AnalysisContext, AnalysisOperation, AnalysisStage, log_public_ml_error},
     error::{MlError, MlResult},
     face::{
@@ -92,6 +92,7 @@ pub fn init_ml_runtime(model_paths: ModelPaths) {
 
 pub fn release_ml_runtime() {
     runtime::release_runtime();
+    decode::release_reusable_rgb();
 }
 
 pub fn release_clip_text_model() {
@@ -193,7 +194,7 @@ fn analyze_prepared_image(
     let pet_input = detector_input.as_ref().filter(|_| run_pets);
 
     operation.set_stage(AnalysisStage::RuntimeSetup);
-    runtime::with_runtime(&model_paths, |runtime| {
+    let result = runtime::with_runtime(&model_paths, |runtime| {
         let faces = if let Some(detector_input) = face_input {
             operation.set_stage(AnalysisStage::FaceDetection);
             let detections = run_face_detection(runtime, detector_input)?;
@@ -299,7 +300,9 @@ fn analyze_prepared_image(
             used_coreml: provider_usage.coreml,
             used_webgpu: provider_usage.webgpu,
         })
-    })
+    });
+    decode::keep_for_reuse(decoded.rgb);
+    result
 }
 
 pub fn run_clip_text(req: RunClipTextRequest) -> MlResult<RunClipTextResult> {
