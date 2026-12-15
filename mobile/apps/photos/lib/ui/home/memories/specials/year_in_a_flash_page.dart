@@ -436,7 +436,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
             subtitle: taken == null
                 ? null
                 : DateFormat.MMMMd(locale).format(taken),
-            onShare: canShareSpecialMemoryLink ? _share : null,
+            onShare: isLocalGalleryMode ? null : _share,
             progress: _MonthProgress(_monthProgress),
           ),
         ],

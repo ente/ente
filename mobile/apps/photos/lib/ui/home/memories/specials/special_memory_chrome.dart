@@ -7,17 +7,14 @@ import "package:ente_components/theme/text_styles.dart" as component;
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
-import "package:photos/core/configuration.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/models/memories/special_memory.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
-import "package:photos/service_locator.dart";
 import "package:photos/services/memory_share_service.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
-import "package:photos/ui/notification/toast.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/share_util.dart";
 
@@ -247,17 +244,10 @@ String specialMemoryTitleHeroTag(String memoryID) {
   return "special-memory-title-$memoryID";
 }
 
-bool get canShareSpecialMemoryLink =>
-    !(isLocalGalleryMode && !Configuration.instance.hasConfiguredAccount());
-
 Future<void> shareSpecialMemoryLink(
   BuildContext context,
   SpecialMemory memory,
 ) async {
-  if (!MemoryShareService.hasUploadedFilesToShare(memory)) {
-    showShortToast(context, context.strings.backUpMemoryPhotosToShare);
-    return;
-  }
   final dialog = createProgressDialog(context, context.strings.creatingLink);
   await dialog.show();
   try {

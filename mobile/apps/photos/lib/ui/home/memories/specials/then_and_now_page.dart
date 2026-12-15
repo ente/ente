@@ -334,7 +334,7 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
           SpecialMemoryHeader(
             memoryID: memory.id,
             title: memory.title,
-            onShare: canShareSpecialMemoryLink ? _share : null,
+            onShare: isLocalGalleryMode ? null : _share,
             progress: MemoryProgressIndicator(
               totalSteps: 1,
               currentIndex: 0,

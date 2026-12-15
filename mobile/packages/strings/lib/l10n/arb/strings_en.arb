@@ -536,10 +536,6 @@
   "backupStatusDescription": "Items that have been backed up will show up here",
   "backupToEnte": "Backup to Ente",
   "backupVideos": "Backup videos",
-  "backUpMemoryPhotosToShare": "Back up the photos in this memory to share it",
-  "@backUpMemoryPhotosToShare": {
-    "description": "Shown when a memory can't be shared as a link because its photos are not backed up yet."
-  },
   "beach": "Sand and sea",
   "birthday": "Birthday",
   "birthdayJoy": "Birthday joy",
