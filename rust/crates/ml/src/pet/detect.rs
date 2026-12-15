@@ -52,7 +52,7 @@ pub(crate) fn run_pet_face_detection(
     runtime.run(Model::PetFaceDetection, |session| {
         session.with_prepared_float_output(
             &input.tensor,
-            &[1, 3, YOLO_INPUT_SIZE as i64, YOLO_INPUT_SIZE as i64],
+            &input.layout.input_shape(YOLO_INPUT_SIZE),
             |output_shape, output_data| {
                 postprocess_pet_face_detections(output_shape, output_data, input)
             },
@@ -154,7 +154,7 @@ pub(crate) fn run_pet_body_detection(
     runtime.run(Model::PetBodyDetection, |session| {
         session.with_prepared_float_output(
             &input.tensor,
-            &[1, 3, YOLO_INPUT_SIZE as i64, YOLO_INPUT_SIZE as i64],
+            &input.layout.input_shape(YOLO_INPUT_SIZE),
             |_output_shape, output_data| postprocess_pet_body_detections(output_data, input),
         )
     })

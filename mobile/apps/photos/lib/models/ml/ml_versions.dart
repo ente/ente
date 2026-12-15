@@ -8,6 +8,7 @@ const petMlVersion = 1;
 const int mlIndexFlagRuntimeRust = 1 << 0;
 const int mlIndexFlagCoreML = 1 << 1;
 const int mlIndexFlagWebGPU = 1 << 2;
+const int mlIndexFlagLiteRT = 1 << 3;
 
 const embeddingFetchLimit = 200;
 final fileDownloadMlLimit = Platform.isIOS ? 5 : 10;

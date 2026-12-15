@@ -59,6 +59,24 @@
       "size": 143057352,
       "sha256": "205a430af825e501c5138e5bb9abea942482a7a4fd4a680e98e47cf0830dce7e"
     },
+    "face_detection_litert": {
+      "file_name": "yolov5s_face_640_640_rawhead.tflite",
+      "url": "https://models-internal.ente.com/yolov5s_face_640_640_rawhead.tflite",
+      "size": 28311208,
+      "sha256": "25d6a169001ff55401cd94a2f375bf2f01ec2a0a1f8cc25dc81d8f9231262e98"
+    },
+    "face_embedding_litert": {
+      "file_name": "mobilefacenet_prelu_fp16w.tflite",
+      "url": "https://models-internal.ente.com/mobilefacenet_prelu_fp16w.tflite",
+      "size": 2665304,
+      "sha256": "4d5150c8f14ddab046b3e3e27fc4963f496ee599324246e860c867a5504fa090"
+    },
+    "clip_image_litert": {
+      "file_name": "mobileclip_s2_image_static_fp16w.tflite",
+      "url": "https://models-internal.ente.com/mobileclip_s2_image_static_fp16w.tflite",
+      "size": 71739320,
+      "sha256": "2d90081000819fa7086b0d966914caf8e0f51f9f178785380d764766d60a0ec0"
+    },
     "clip_text": {
       "file_name": "mobileclip_s2_text_opset18_quant.onnx",
       "url": "https://models.ente.com/mobileclip_s2_text_opset18_quant.onnx",

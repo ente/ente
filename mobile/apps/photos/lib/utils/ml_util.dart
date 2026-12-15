@@ -794,6 +794,7 @@ Future<MLResult> analyzeImageRust({
   required bool runPets,
   required String assetsDir,
   required bool enableWebGpu,
+  required bool useLiteRt,
 }) async {
   try {
     await rust_ml.setMlExecutionConfig(enableWebgpu: enableWebGpu);
@@ -809,6 +810,7 @@ Future<MLResult> analyzeImageRust({
           runClip: runClip,
           runPets: runPets,
           assetsDir: assetsDir,
+          useLitert: useLiteRt,
         ),
       );
     } on rust_ml.RustMlError_ModelDownloadNetwork catch (e) {
@@ -862,7 +864,8 @@ MLResult _mlResult(
     remoteFlags:
         mlIndexFlagRuntimeRust |
         (analysis.usedCoreml() ? mlIndexFlagCoreML : 0) |
-        (analysis.usedWebgpu() ? mlIndexFlagWebGPU : 0),
+        (analysis.usedWebgpu() ? mlIndexFlagWebGPU : 0) |
+        (analysis.usedLitert() ? mlIndexFlagLiteRT : 0),
   );
 
   if (runPets) {

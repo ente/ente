@@ -130,6 +130,8 @@ class FlagService {
 
   bool get continuousML => internalUser;
 
+  bool get liteRtInference => internalUser;
+
   bool get clusteringV2 =>
       internalUser && (_prefs.getBool(_clusteringV2Key) ?? false);
 
