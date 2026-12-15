@@ -20,23 +20,21 @@ export const passkeyVerificationRedirectURL = (
     accountsURL: string,
     passkeySessionID: string,
 ) => {
-    // In the desktop app, window.location.origin is the custom app protocol
-    // origin, which doubles as the deeplink back into the app.
-    const redirect = isExtension
-        ? accountsURL
-        : `${window.location.origin}/passkeys/finish`;
-    // The desktop app's own waiting screen already shows a recovery option, so
-    // it does not ask the accounts app to show one.
-    const recoverOption: Record<string, string> =
-        isDesktop || isExtension
-            ? {}
-            : { recover: `${window.location.origin}/passkeys/recover` };
     const params = new URLSearchParams({
         clientPackage: clientPackageName,
         passkeySessionID,
-        redirect,
-        ...recoverOption,
     });
+    if (isExtension) {
+        params.set("pollOnly", "true");
+    } else {
+        // In the desktop app, window.location.origin is the custom app protocol
+        // origin, which doubles as the deeplink back into the app.
+        const { origin } = window.location;
+        params.set("redirect", `${origin}/passkeys/finish`);
+        // The desktop app's own waiting screen already shows a recovery option, so
+        // it does not ask the accounts app to show one.
+        if (!isDesktop) params.set("recover", `${origin}/passkeys/recover`);
+    }
     const url = httpOrHTTPSURL(accountsURL);
     url.pathname = `${url.pathname.replace(/\/$/, "")}/passkeys/verify`;
     url.search = params.toString();
