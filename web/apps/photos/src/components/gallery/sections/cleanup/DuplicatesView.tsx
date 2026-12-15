@@ -1,4 +1,6 @@
 import { GalleryActionMenu } from "@/components/gallery/GalleryActionMenu";
+import { usePhotosNavigation } from "@/components/gallery/navigation/PhotosNavigationContext";
+import { SectionBackButton } from "@/components/gallery/SectionBackButton";
 import {
     deduceDuplicates,
     removeSelectedDuplicateGroups,
@@ -281,6 +283,7 @@ const Navbar: React.FC<NavbarProps> = ({
     onChangeSortOrder,
     onDeselectAll,
 }) => {
+    const { dismissCleanupView } = usePhotosNavigation();
     const totalSize = duplicateGroups.reduce(
         (sum, group) => sum + group.prunableSize,
         0,
@@ -296,32 +299,38 @@ const Navbar: React.FC<NavbarProps> = ({
                 mb: "24px",
             }}
         >
-            <Stack sx={{ gap: "2px", flex: "1 1 280px" }}>
-                <Typography
-                    component="h1"
-                    sx={{
-                        fontFamily: "'Outfit Variable', sans-serif",
-                        fontSize: "24px",
-                        fontWeight: 600,
-                        lineHeight: "32px",
-                    }}
-                >
-                    {t("duplicates")}
-                </Typography>
-                {duplicateGroups.length > 0 && (
+            <Stack direction="row" sx={{ flex: "1 1 280px", gap: 1 }}>
+                <SectionBackButton
+                    onClick={dismissCleanupView}
+                    disabled={disabled}
+                />
+                <Stack sx={{ gap: "2px" }}>
                     <Typography
+                        component="h1"
                         sx={{
-                            fontSize: "13px",
-                            lineHeight: "19px",
-                            color: "text.muted",
+                            fontFamily: "'Outfit Variable', sans-serif",
+                            fontSize: "24px",
+                            fontWeight: 600,
+                            lineHeight: "32px",
                         }}
                     >
-                        {t("duplicates_summary", {
-                            count: duplicateGroups.length,
-                            size: formattedByteSize(totalSize),
-                        })}
+                        {t("duplicates")}
                     </Typography>
-                )}
+                    {duplicateGroups.length > 0 && (
+                        <Typography
+                            sx={{
+                                fontSize: "13px",
+                                lineHeight: "19px",
+                                color: "text.muted",
+                            }}
+                        >
+                            {t("duplicates_summary", {
+                                count: duplicateGroups.length,
+                                size: formattedByteSize(totalSize),
+                            })}
+                        </Typography>
+                    )}
+                </Stack>
             </Stack>
             {duplicateGroups.length > 0 && (
                 <Stack direction="row" sx={{ alignItems: "center" }}>
