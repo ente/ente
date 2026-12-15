@@ -71,6 +71,7 @@ import {
 } from "styles/colors";
 import { spaceTouchTargetSize } from "styles/touch-targets";
 import { firstNameFrom, formatSpaceDate } from "utils/display";
+import { inviterNotReadyMessage } from "utils/friend-errors";
 import {
     homeFeedEntries,
     homeFeedSeparatorBefore,
@@ -117,6 +118,7 @@ const feedPhotoCaptionTextSx = {
 interface HomeScreenProps {
     feedItems: HomeFeedPost[];
     friendRequestSentToastName?: string;
+    isInviterNotReady?: boolean;
     hasFeedLoadMoreError?: boolean;
     hasMoreFeedItems?: boolean;
     isFeedLoading?: boolean;
@@ -453,6 +455,7 @@ interface FeedItemProps {
 
 interface AddedFriendToastProps {
     message: string;
+    wrap?: boolean;
     onClose?: () => void;
 }
 
@@ -1827,6 +1830,7 @@ const FeedItem: React.FC<FeedItemProps> = ({
 
 const AddedFriendToast: React.FC<AddedFriendToastProps> = ({
     message,
+    wrap,
     onClose,
 }) => (
     <Box
@@ -1879,9 +1883,13 @@ const AddedFriendToast: React.FC<AddedFriendToastProps> = ({
                 sx={{
                     flex: "1 1 auto",
                     minWidth: 0,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    ...(wrap
+                        ? { py: "12px" }
+                        : {
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                          }),
                 }}
             >
                 {message}
@@ -1952,6 +1960,7 @@ const InviteFriendsToast: React.FC<InviteFriendsToastProps> = ({
 export const HomeScreen: React.FC<HomeScreenProps> = ({
     feedItems,
     friendRequestSentToastName,
+    isInviterNotReady,
     hasFeedLoadMoreError = false,
     hasMoreFeedItems = false,
     isFeedLoading = false,
@@ -2830,7 +2839,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 )}
                 {friendRequestSentToastName ? (
                     <AddedFriendToast
-                        message={`Friend request sent to @${friendRequestSentToastName}`}
+                        message={
+                            isInviterNotReady
+                                ? inviterNotReadyMessage(
+                                      friendRequestSentToastName,
+                                  )
+                                : `Friend request sent to @${friendRequestSentToastName}`
+                        }
+                        wrap={isInviterNotReady}
                         onClose={onFriendRequestSentToastClose}
                     />
                 ) : showInviteFriendsToast ? (

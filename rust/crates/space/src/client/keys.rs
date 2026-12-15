@@ -101,7 +101,7 @@ impl AccountSpaceCtx {
         let request = RotateSpaceKeyRequest {
             key_version: current.key_version,
             root_wrapped_space_key: b64::encode(&encrypt_secretbox_payload(
-                self.space_root_key(),
+                self.owner_lock(current.key_version + 1)?.as_bytes(),
                 &next_space_key,
             )?),
             // Keep old posts and profiles readable through the wrapped key
@@ -118,6 +118,7 @@ impl AccountSpaceCtx {
             link_encrypted_space_key: link_rotation.encrypted_space_key,
         };
         let path = format!("/spaces/{space_id}/rotate");
+        self.clear_owned_space_cache()?;
         let response = self
             .api()
             .post(&path)
@@ -127,7 +128,6 @@ impl AccountSpaceCtx {
             .error_for_status()?
             .json::<SpaceKeyResponse>()
             .await?;
-        self.clear_owned_space_cache()?;
         Ok(CreatedSpace {
             space_id: response.space_id,
             space_slug: response.space_slug,

@@ -8,7 +8,7 @@ use crate::transport::{
 };
 
 use mockito::{Matcher, Server};
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn account_api_sends_space_session_token_header() {
@@ -936,6 +936,7 @@ async fn list_owned_spaces_uses_initial_cache() {
         root_wrapped_space_key: "wrapped-key".to_owned(),
         public_key: "public-key".to_owned(),
         encrypted_secret_key: "encrypted-secret-key".to_owned(),
+        pq_encrypted_secret_key: String::new(),
         encrypted_profile: "encrypted-profile".to_owned(),
         key_version: 3,
     };
@@ -992,6 +993,7 @@ async fn newer_key_version_refreshes_initial_owned_cache() {
         ),
         public_key: String::new(),
         encrypted_secret_key: String::new(),
+        pq_encrypted_secret_key: String::new(),
         encrypted_profile: String::new(),
         key_version: 2,
     };
@@ -1079,8 +1081,9 @@ async fn create_post_includes_space_key_version() {
                 json!([{
                     "spaceId": "space_owner_main",
                     "spaceSlug": "owner-main",
-                    "rootWrappedSpaceKey": b64::encode(&encrypt_secretbox_payload(&space_root_key, &space_key).expect("space key wrap")),
+                    "rootWrappedSpaceKey": b64::encode(&encrypt_secretbox_payload(ctx.owner_lock(3).unwrap().as_bytes(), &space_key).expect("space key wrap")),
                     "encryptedProfile": "",
+                    "pqEncryptedSecretKey": "unused",
                     "keyVersion": 3
                 }])
                 .to_string(),
@@ -1116,7 +1119,7 @@ async fn create_post_maps_limit_error() {
         .mock("GET", "/account/space")
         .with_status(200)
         .with_body(owned_space_response(
-            &space_root_key,
+            ctx.owner_lock(3).unwrap().as_bytes(),
             &space_key,
             "space_owner_main",
             "owner-main",
@@ -1769,6 +1772,8 @@ async fn message_actions_use_message_endpoints() {
     let ctx = test_account_ctx_with_space_root_key(&server.url(), space_root_key.clone());
     let (friend_public_key, _) = generate_keypair().expect("valid friend keypair");
 
+    let owned = server.mock("GET", "/account/space").with_body("[]");
+    owned.create_async().await;
     let friends = server
         .mock("GET", "/spaces/space_owner_main/friends")
         .match_header("x-space-session-token", "space-session-token")
@@ -2081,71 +2086,6 @@ async fn get_relationship_uses_relationship_endpoint() {
 
     assert_eq!(response.relationship, "friend");
     relationship.assert_async().await;
-}
-
-#[tokio::test]
-async fn refresh_friend_shares_accepts_empty_server_response() {
-    let mut server = Server::new_async().await;
-    let space_root_key = generate_key();
-    let ctx = test_account_ctx_with_space_root_key(&server.url(), space_root_key.clone());
-    let space_key = generate_key();
-    let (friend_public_key, _) = generate_keypair().expect("valid friend keypair");
-
-    let spaces = server
-            .mock("GET", "/account/space")
-            .match_header("x-space-session-token", "space-session-token")
-            .with_status(200)
-            .with_body(
-                json!([{
-                    "spaceId": "space_owner_main",
-                    "spaceSlug": "owner-main",
-                    "rootWrappedSpaceKey": b64::encode(&encrypt_secretbox_payload(&space_root_key, &space_key).expect("space key wrap")),
-                    "encryptedProfile": "",
-                    "keyVersion": 3
-                }])
-                .to_string(),
-            )
-            .create_async()
-            .await;
-    let friends = server
-        .mock("GET", "/spaces/space_owner_main/friends")
-        .match_header("x-space-session-token", "space-session-token")
-        .with_status(200)
-        .with_body(
-            json!([{
-                "friend": {
-                    "spaceId": "space_viewer",
-                    "spaceSlug": "viewer",
-                    "publicKey": b64::encode(&friend_public_key),
-                    "keyVersion": 2
-                },
-                "shareKeyVersion": 2,
-                "createdAt": "2026-04-16T00:00:00Z"
-            }])
-            .to_string(),
-        )
-        .create_async()
-        .await;
-    let refresh = server
-        .mock("POST", "/spaces/space_owner_main/friends/shares/refresh")
-        .match_header("x-space-session-token", "space-session-token")
-        .match_body(Matcher::AllOf(vec![
-            Matcher::Regex("\"friendSpaceId\":\"space_viewer\"".into()),
-            Matcher::Regex("\"keyVersion\":3".into()),
-        ]))
-        .with_status(200)
-        .create_async()
-        .await;
-
-    let updated = ctx
-        .refresh_friend_shares("space_owner_main")
-        .await
-        .expect("refresh should accept empty response");
-
-    assert_eq!(updated, 1);
-    spaces.assert_async().await;
-    friends.assert_async().await;
-    refresh.assert_async().await;
 }
 
 #[tokio::test]
@@ -2542,4 +2482,481 @@ async fn legacy_pokes_are_hidden_from_threads_previews_and_unread_status() {
         second.assert_async().await;
         status.assert_async().await;
     }
+}
+
+fn owned_space(lock: &[u8], key_version: i32) -> String {
+    owned_space_response(
+        lock,
+        &generate_key(),
+        "space_owner_main",
+        "owner-main",
+        key_version,
+    )
+}
+
+fn friends_with_key_1(count: usize) -> String {
+    let pq_public_key = b64::encode(hpke::SecretKey::generate().public_key().as_bytes());
+    let friend = |index: usize| {
+        json!({
+            "friend": {
+                "spaceId": format!("space_friend_{index}"),
+                "spaceSlug": format!("friend-{index}"),
+                "publicKey": "friend-public-key",
+                "pqPublicKey": pq_public_key,
+                "keyVersion": 1
+            },
+            "shareKeyVersion": 1,
+            "createdAt": "2026-04-16T00:00:00Z"
+        })
+    };
+    json!((0..count).map(friend).collect::<Vec<_>>()).to_string()
+}
+
+#[tokio::test]
+async fn opening_an_upgraded_space_asks_museum_for_nothing() {
+    let mut server = Server::new_async().await;
+    let mut any_request = Vec::new();
+    for method in ["GET", "POST", "PUT"] {
+        let mock = server.mock(method, Matcher::Any).expect(0);
+        any_request.push(mock.create_async().await);
+    }
+    let space_root_key = generate_key();
+    let lock = test_account_ctx_with_space_root_key(&server.url(), space_root_key.clone())
+        .owner_lock(1)
+        .unwrap();
+    let saved = serde_json::from_str(&owned_space(lock.as_bytes(), 1)).unwrap();
+    let ctx = AccountSpaceCtx::open(OpenAccountSpaceCtxInput {
+        base_url: server.url(),
+        space_session_token: Some("space-session-token".to_owned()),
+        space_root_key,
+        initial_owned_spaces: Some(saved),
+        user_agent: None,
+        client_package: None,
+        client_version: None,
+    })
+    .unwrap();
+
+    ctx.upgrade_space_keys().await.unwrap();
+
+    for mock in any_request {
+        mock.assert_async().await;
+    }
+}
+
+#[tokio::test]
+async fn the_friends_list_sends_no_key_when_every_friend_has_the_current_one() {
+    let mut server = Server::new_async().await;
+    let ctx = test_account_ctx(&server.url());
+    let lock = ctx.owner_lock(1).unwrap();
+    let spaces = server
+        .mock("GET", "/account/space")
+        .with_body(owned_space(lock.as_bytes(), 1))
+        .create_async()
+        .await;
+    let friends = server
+        .mock("GET", "/spaces/space_owner_main/friends")
+        .with_body(friends_with_key_1(3))
+        .create_async()
+        .await;
+    let refresh = server
+        .mock("POST", "/spaces/space_owner_main/friends/shares/refresh")
+        .expect(0)
+        .create_async()
+        .await;
+
+    let listed = ctx.list_space_friends("space_owner_main").await.unwrap();
+
+    assert_eq!(listed.len(), 3);
+    spaces.assert_async().await;
+    friends.assert_async().await;
+    refresh.assert_async().await;
+}
+
+#[tokio::test]
+async fn the_friends_list_sends_a_new_key_to_500_friends_at_a_time() {
+    let mut server = Server::new_async().await;
+    let ctx = test_account_ctx(&server.url());
+    let lock = ctx.owner_lock(2).unwrap();
+    server
+        .mock("GET", "/account/space")
+        .with_body(owned_space(lock.as_bytes(), 2))
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/spaces/space_owner_main/friends")
+        .with_body(friends_with_key_1(501))
+        .create_async()
+        .await;
+    let sent = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = sent.clone();
+    let refresh = server
+        .mock("POST", "/spaces/space_owner_main/friends/shares/refresh")
+        .match_body(Matcher::Regex("\"keyVersion\":2".into()))
+        .with_body_from_request(move |request| {
+            let body: serde_json::Value = serde_json::from_slice(request.body().unwrap()).unwrap();
+            let shares = body["shares"].as_array().unwrap().len();
+            counted.store(shares, std::sync::atomic::Ordering::SeqCst);
+            Vec::new()
+        })
+        .create_async()
+        .await;
+
+    let listed = ctx.list_space_friends("space_owner_main").await.unwrap();
+
+    assert_eq!(listed.len(), 501);
+    refresh.assert_async().await;
+    assert_eq!(sent.load(std::sync::atomic::Ordering::SeqCst), 500);
+}
+
+#[tokio::test]
+async fn a_refused_post_is_not_sent_again_when_the_key_has_not_changed() {
+    let mut server = Server::new_async().await;
+    let ctx = test_account_ctx(&server.url());
+    let lock = ctx.owner_lock(3).unwrap();
+    let spaces = server
+        .mock("GET", "/account/space")
+        .with_body(owned_space(lock.as_bytes(), 3))
+        .expect(2)
+        .create_async()
+        .await;
+    let create = server
+        .mock("POST", "/spaces/space_owner_main/posts")
+        .with_status(400)
+        .with_body(json!({ "code": "BAD_REQUEST" }).to_string())
+        .create_async()
+        .await;
+
+    let refused = ctx.create_post("space_owner_main", &[], None, None).await;
+
+    assert!(matches!(refused, Err(Error::Http(_))));
+    spaces.assert_async().await;
+    create.assert_async().await;
+}
+
+#[cfg(feature = "pq-cutoff-preview")]
+#[tokio::test]
+async fn nothing_is_posted_when_the_key_cannot_be_changed_first() {
+    let mut server = Server::new_async().await;
+    let space_root_key = generate_key();
+    let ctx = test_account_ctx_with_space_root_key(&server.url(), space_root_key.clone());
+    server
+        .mock("GET", "/account/space")
+        .with_body(owned_space(&space_root_key, 1))
+        .create_async()
+        .await;
+    let create = server
+        .mock("POST", "/spaces/space_owner_main/posts")
+        .expect(0)
+        .create_async()
+        .await;
+
+    let refused = ctx.create_post("space_owner_main", &[], None, None).await;
+
+    assert!(refused.is_err());
+    create.assert_async().await;
+}
+
+#[cfg(feature = "pq-cutoff-preview")]
+#[tokio::test]
+async fn the_key_change_stands_when_the_new_key_cannot_be_sent_to_friends() {
+    let mut server = Server::new_async().await;
+    let space_root_key = generate_key();
+    let ctx = test_account_ctx_with_space_root_key(&server.url(), space_root_key.clone());
+    let space = json!({ "spaceId": "space_owner_main", "spaceSlug": "owner-main" });
+    let answer = |fields: serde_json::Value| {
+        let mut body = space.clone();
+        body.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        body.to_string()
+    };
+    server
+        .mock("GET", "/account/space")
+        .with_body(owned_space(&space_root_key, 1))
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/spaces/space_owner_main/profile")
+        .with_body(answer(json!({ "version": 1 })))
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/spaces/space_owner_main/link")
+        .with_body(answer(json!({ "active": false })))
+        .create_async()
+        .await;
+    let key_change = server
+        .mock("POST", "/spaces/space_owner_main/rotate")
+        .match_body(Matcher::Regex("\"keyVersion\":1".into()))
+        .with_body(answer(
+            json!({ "rootWrappedSpaceKey": "", "keyVersion": 2 }),
+        ))
+        .create_async()
+        .await;
+    let friends = server
+        .mock("GET", "/spaces/space_owner_main/friends")
+        .with_status(500)
+        .create_async()
+        .await;
+
+    ctx.upgrade_space_keys().await.unwrap();
+
+    key_change.assert_async().await;
+    friends.assert_async().await;
+}
+
+fn feed_post(post_id: i64, space_id: &str, space_key: &[u8], key_version: i32) -> Value {
+    json!({
+        "postId": post_id,
+        "spaceId": space_id,
+        "spaceSlug": "",
+        "author": { "spaceId": space_id, "spaceSlug": "" },
+        "encryptedPostKey": b64::encode(
+            &encrypt_secretbox_payload(space_key, &generate_key()).unwrap()
+        ),
+        "keyVersion": key_version,
+        "objects": [{ "objectKey": "photo" }],
+        "createdAt": "2026-04-16T00:00:00Z",
+        "viewerLiked": false
+    })
+}
+
+fn friend_key(ctx: &AccountSpaceCtx, space_id: &str, space_key: &[u8], key_version: i32) -> Value {
+    let sealed = seal_with_public_key(space_key, &test_public_key(ctx)).unwrap();
+    json!({
+        "friend": "owner",
+        "spaceId": space_id,
+        "spaceSlug": "",
+        "friendSealedSpaceKey": b64::encode(&sealed),
+        "keyVersion": key_version
+    })
+}
+
+async fn feed_answer(server: &mut Server, posts: Vec<Value>) -> mockito::Mock {
+    server
+        .mock("GET", "/spaces/space_owner_main/feed")
+        .with_body(json!({ "items": posts, "nextCursor": "" }).to_string())
+        .create_async()
+        .await
+}
+
+async fn friend_keys_answer(server: &mut Server, keys: Vec<Value>) -> mockito::Mock {
+    server
+        .mock("GET", "/spaces/space_owner_main/friends/shares")
+        .with_body(json!(keys).to_string())
+        .create_async()
+        .await
+}
+
+#[tokio::test]
+async fn a_feed_page_asks_for_each_spaces_old_keys_once_and_keeps_its_order() {
+    let mut server = Server::new_async().await;
+    let root_key = generate_key();
+    let ctx = test_account_ctx_with_space_root_key(&server.url(), root_key.clone());
+    let spaces = ["space_owner_main", "space_friend_a", "space_friend_b"];
+    let old_keys = [generate_key(), generate_key(), generate_key()];
+    let keys = [generate_key(), generate_key(), generate_key()];
+    let own = server
+        .mock("GET", "/account/space")
+        .with_body(owned_space_response(&root_key, &keys[0], spaces[0], "", 2))
+        .create_async()
+        .await;
+    let friend_keys = vec![
+        friend_key(&ctx, spaces[1], &keys[1], 2),
+        friend_key(&ctx, spaces[2], &keys[2], 2),
+    ];
+    let friend_keys = friend_keys_answer(&mut server, friend_keys).await;
+    let mut versions = Vec::new();
+    for index in 0..3 {
+        let wrapped = encrypt_secretbox_payload(&keys[index], &old_keys[index]).unwrap();
+        let path = format!("/spaces/{}/versions", spaces[index]);
+        let mock = server
+            .mock("GET", path.as_str())
+            .match_query(Matcher::Any)
+            .with_body(
+                json!([{ "version": 2, "wrappedPrevKey": b64::encode(&wrapped), "createdAt": "" }])
+                    .to_string(),
+            );
+        versions.push(mock.create_async().await);
+    }
+    let feed = [
+        (1, 1),
+        (0, 1),
+        (2, 1),
+        (1, 2),
+        (0, 2),
+        (1, 1),
+        (2, 1),
+        (0, 1),
+    ]
+    .into_iter()
+    .zip((1..=8).rev())
+    .map(|((space, version), post_id)| {
+        let key = if version == 1 { &old_keys } else { &keys };
+        feed_post(post_id, spaces[space], &key[space], version)
+    })
+    .collect();
+    feed_answer(&mut server, feed).await;
+
+    let page = ctx.list_feed("space_owner_main", None, None).await.unwrap();
+
+    let opened = page.items.iter().filter(|post| post.content.is_ok());
+    assert_eq!(
+        opened.map(|post| post.post_id).collect::<Vec<_>>(),
+        [8, 7, 6, 5, 4, 3, 2, 1]
+    );
+    own.assert_async().await;
+    friend_keys.assert_async().await;
+    for mock in versions {
+        mock.assert_async().await;
+    }
+}
+
+#[tokio::test]
+async fn a_friends_new_key_is_fetched_once_on_a_first_load_and_again_on_a_later_page() {
+    let mut server = Server::new_async().await;
+    let root_key = generate_key();
+    let ctx = test_account_ctx_with_space_root_key(&server.url(), root_key.clone());
+    let (a, b) = ("space_friend_a", "space_friend_b");
+    let (old_a, new_a, old_b, new_b) = (
+        generate_key(),
+        generate_key(),
+        generate_key(),
+        generate_key(),
+    );
+    server
+        .mock("GET", "/account/space")
+        .with_body(owned_space_response(
+            &root_key,
+            &generate_key(),
+            "space_owner_main",
+            "",
+            1,
+        ))
+        .create_async()
+        .await;
+    for (space, old, new) in [(a, &old_a, &new_a), (b, &old_b, &new_b)] {
+        let wrapped = encrypt_secretbox_payload(new, old).unwrap();
+        server
+            .mock("GET", format!("/spaces/{space}/versions").as_str())
+            .match_query(Matcher::Any)
+            .with_body(
+                json!([{ "version": 2, "wrappedPrevKey": b64::encode(&wrapped), "createdAt": "" }])
+                    .to_string(),
+            )
+            .create_async()
+            .await;
+    }
+    let feed = vec![
+        feed_post(4, a, &new_a, 2),
+        feed_post(3, b, &new_b, 2),
+        feed_post(2, a, &old_a, 1),
+        feed_post(1, b, &old_b, 1),
+    ];
+    feed_answer(&mut server, feed).await;
+    let opened = |page: crate::PostPage| {
+        let opened = page.items.into_iter().filter(|post| post.content.is_ok());
+        opened.map(|post| post.post_id).collect::<Vec<_>>()
+    };
+
+    let waiting = vec![
+        friend_key(&ctx, a, &old_a, 1),
+        friend_key(&ctx, b, &old_b, 1),
+    ];
+    let waiting = friend_keys_answer(&mut server, waiting).await;
+    let first_load = ctx.list_feed("space_owner_main", None, None).await.unwrap();
+    assert_eq!(opened(first_load), [2, 1]);
+    waiting.assert_async().await;
+    waiting.remove_async().await;
+
+    let sent = vec![
+        friend_key(&ctx, a, &new_a, 2),
+        friend_key(&ctx, b, &new_b, 2),
+    ];
+    let sent = friend_keys_answer(&mut server, sent).await;
+    let later_page = ctx.list_feed("space_owner_main", None, None).await.unwrap();
+    assert_eq!(opened(later_page), [4, 3, 2, 1]);
+    sent.assert_async().await;
+}
+
+async fn signs_up(server: &mut Server, museum_saves_the_key_pair: bool) -> AccountSpaceCtx {
+    let ctx = test_account_ctx(&server.url());
+    let none_yet = server.mock("GET", "/account/space").with_body("[]");
+    none_yet.create_async().await;
+    ctx.upgrade_space_keys().await.unwrap();
+    server
+        .mock("POST", "/account/space")
+        .with_body_from_request(move |request| {
+            let mut space: Value = serde_json::from_slice(request.body().unwrap()).unwrap();
+            space["spaceId"] = json!("space_owner_main");
+            space["keyVersion"] = json!(1);
+            if !museum_saves_the_key_pair {
+                space["pqEncryptedSecretKey"] = json!("");
+            }
+            space.to_string().into_bytes()
+        })
+        .create_async()
+        .await;
+    ctx.create_space_with_key("owner-main", &generate_key(), b"{}")
+        .await
+        .unwrap();
+    ctx
+}
+
+fn holds_a_pq_secret_key(ctx: &AccountSpaceCtx) -> bool {
+    let identities = cache_lock(&ctx.space_identity_cache, "space identity").unwrap();
+    identities["space_owner_main"].pq_secret_key.is_some()
+}
+
+#[tokio::test]
+async fn a_signup_museum_saved_with_its_key_pair_asks_for_none_at_the_next_key_step() {
+    let mut server = Server::new_async().await;
+    let ctx = signs_up(&mut server, true).await;
+    let add = server.mock("PUT", Matcher::Any).expect(0);
+    let add = add.create_async().await;
+
+    assert!(holds_a_pq_secret_key(&ctx));
+    ctx.upgrade_space_keys().await.unwrap();
+
+    add.assert_async().await;
+}
+
+#[tokio::test]
+async fn a_signup_museum_saved_without_its_key_pair_adds_one_at_the_next_key_step() {
+    let mut server = Server::new_async().await;
+    let ctx = signs_up(&mut server, false).await;
+    let mut saved = ctx.list_owned_spaces().await.unwrap().remove(0);
+    saved.pq_encrypted_secret_key = "saved".to_owned();
+    let add = server
+        .mock("PUT", "/spaces/space_owner_main/pq-key")
+        .with_body(serde_json::to_string(&saved).unwrap())
+        .create_async()
+        .await;
+
+    assert!(!holds_a_pq_secret_key(&ctx));
+    ctx.upgrade_space_keys().await.unwrap();
+
+    add.assert_async().await;
+}
+
+#[tokio::test]
+async fn a_space_the_root_key_cannot_open_is_given_no_key_pair() {
+    let mut server = Server::new_async().await;
+    let mut another_accounts: Value =
+        serde_json::from_str(&owned_space(&generate_key(), 1)).unwrap();
+    another_accounts[0]["pqEncryptedSecretKey"] = json!("");
+    let owned = server
+        .mock("GET", "/account/space")
+        .with_body(another_accounts.to_string());
+    let owned = owned.create_async().await;
+    let add = server
+        .mock("PUT", "/spaces/space_owner_main/pq-key")
+        .expect(0);
+    let add = add.create_async().await;
+    let ctx = test_account_ctx(&server.url());
+
+    assert!(ctx.upgrade_space_keys().await.is_err());
+
+    owned.assert_async().await;
+    add.assert_async().await;
 }

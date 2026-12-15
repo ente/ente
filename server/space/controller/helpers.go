@@ -68,6 +68,7 @@ func toActorResponse(actor spacerepo.SpaceActorRecord, includePrivate bool) mode
 	}
 	resp.SpaceID = actor.SpaceID
 	resp.PublicKey = encodeSpaceField(actor.PublicKey)
+	resp.PQKey = encodeSpaceField(actor.PQKey)
 	resp.KeyVersion = actor.KeyVersion
 	resp.EncryptedProfile = encodeSpaceField(actor.EncryptedProfile)
 	resp.Avatar = toActorAvatarResponse(actor)
@@ -81,6 +82,7 @@ func toSpaceKeyResponse(space *spacerepo.SpaceRecord) *models.SpaceKeyResponse {
 		RootWrappedSpaceKey: encodeSpaceField(space.RootWrappedSpaceKey),
 		PublicKey:           encodeSpaceField(space.PublicKey),
 		EncryptedSecretKey:  encodeSpaceField(space.EncryptedSecretKey),
+		PQEncryptedSecret:   encodeSpaceField(space.PQEncryptedSecret),
 		EncryptedProfile:    encodeSpaceField(space.EncryptedProfile),
 		KeyVersion:          space.CurrentVersion,
 	}
