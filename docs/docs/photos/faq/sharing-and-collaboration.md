@@ -473,6 +473,14 @@ Yes, you have several options:
 
 You can manage these settings by opening the shared album (under the "Shared" tab in the Albums section) and selecting the link you want to modify.
 
+### Can I approve photos before they appear in my collect link album? {#collect-link-approval}
+
+Yes, in the mobile app. Open the album, tap the Share icon, open **Link settings** for the collect link, and turn on **Require approval**. Photos that people add through the link then wait for review instead of appearing in the album right away.
+
+To review them, open the album and tap the shield icon (**Review uploads**). The album owner and admins can approve or reject each upload. Approved photos appear in the album. Rejected photos move to the album owner's Trash.
+
+If you turn off **Require approval**, new uploads appear right away. Uploads still waiting for review stay hidden until you turn approval on again.
+
 ### Can I see who added photos to my collect link? {#collect-link-attribution}
 
 When photos are added via a collect link (by people without Ente accounts), you cannot see specifically who added each photo. The photos will appear in your album without attribution.

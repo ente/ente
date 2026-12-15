@@ -518,9 +518,11 @@ Ente remembers this choice the next time you open a memory on the same device.
 
 ### How do I keep screenshots or chat images out of Memories? {#exclude-from-memories}
 
-You can't choose which albums Memories use, but Memories skip anything you've archived or hidden.
+Memories skip most screenshots automatically, including photos with "screenshot" in the file name and photos in an album or device folder named Screenshots.
 
-- To keep a whole album out, such as Screenshots or WhatsApp Images, archive the album.
+Memories also skip anything you've archived or hidden. You can't choose which albums Memories use, so to keep other photos out, such as chat images:
+
+- To keep a whole album out, such as WhatsApp Images, archive the album.
 - To keep individual photos out, select them and archive them.
 
 Archived photos are also removed from your home timeline, but they still appear in their albums and in search. See [Archive](/photos/features/albums-and-organization/archive) and [Hide vs Archive](/photos/faq/albums-and-organization#hide-vs-archive).

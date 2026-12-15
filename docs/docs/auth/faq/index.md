@@ -208,9 +208,9 @@ Usually, this discrepancy occurs because the time in your browser might be incor
 
 > [!TIP]
 >
-> Newer Ente Auth clients (upcoming 4.4.0+) will automatically try to correct for incorrect system time, so you should be seeing correct codes even if your system time is out of sync. However, this automatic correction will not work if you're using Ente Auth in offline mode.
+> Ente Auth automatically tries to correct for an incorrect system time when it syncs with your account, so codes should be correct even if your device's clock is off. This correction does not work in offline mode.
 >
-> If you've recently changed your system time and the codes are still incorrect, try to refresh / restart the app if needed.
+> If you've recently changed your system time and the codes are still incorrect, try to refresh / restart the app if needed. Also check that your device's date, time and time zone are set correctly.
 
 ### Why may TOTP verification fail with Google Workspace? {#google-workspace-totp-verification}
 
