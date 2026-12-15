@@ -132,6 +132,34 @@ otpauth://totp/bob@example.com?secret=GEZDGNBVGY3TQOJQ&issuer=Example
       expect(codes[4].display.note, 'legacy');
     });
 
+    test('OTP URLs and export JSON keep the same valid AutoFill domains', () {
+      const display = {
+        'websites': [
+          'Login.Example.com.',
+          null,
+          'https://other.example.com',
+          'login.example.com',
+          'example.org',
+        ],
+      };
+      final inputs = [
+        '$validUri&codeDisplay=${Uri.encodeComponent(jsonEncode(display))}',
+        jsonEncode({
+          'items': [
+            {'rawData': validUri, 'display': display},
+          ],
+        }),
+      ];
+      for (final input in inputs) {
+        final code = parsePlainTextImport(input).single;
+        expect(code.display.websites, ['login.example.com', 'example.org']);
+        final saved = Code.fromOTPAuthUrl(
+          jsonDecode(code.toOTPAuthUrlFormat()),
+        );
+        expect(saved.display.websites, code.display.websites);
+      }
+    });
+
     test('separate rich display overrides legacy embedded metadata', () {
       const uri =
           'otpauth://totp/alice?secret=$secret&codeDisplay='

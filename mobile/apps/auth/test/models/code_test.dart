@@ -50,6 +50,19 @@ void main() {
     expect(code.counter, 15);
   });
 
+  test('malformed website metadata leaves the code and its notes readable', () {
+    for (final value in [
+      null,
+      'bad',
+      [null, 42],
+    ]) {
+      final display = CodeDisplay.fromJson({'websites': value, 'note': 'Work'});
+      expect(display.websites, isEmpty);
+      expect(display.note, 'Work');
+      expect(display.toJson(), isNot(contains('websites')));
+    }
+  });
+
   test("validateDisplay", () {
     Code code = Code.fromOTPAuthUrl(
       "otpauth://hotp/testdata@ente.io?secret=ASKZNWOU6SVYAMVS&issuer=GitHub&counter=15",

@@ -103,17 +103,9 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
   private static func serviceHosts(_ identifiers: [ASCredentialServiceIdentifier]) -> [String] {
     var seen = Set<String>()
     var hosts: [String] = []
-    for identifier in identifiers {
-      let isUrl: Bool
-      switch identifier.type {
-      case .URL:
-        isUrl = true
-      case .domain:
-        isUrl = false
-      @unknown default:
-        continue
-      }
-      if let host = autofillServiceHost(serviceIdentifier: identifier.identifier, isUrl: isUrl),
+    for identifier in identifiers where identifier.type == .domain || identifier.type == .URL {
+      if let host = autofillServiceHost(
+        serviceIdentifier: identifier.identifier, isUrl: identifier.type == .URL),
         seen.insert(host).inserted
       {
         hosts.append(host)

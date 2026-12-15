@@ -30,6 +30,12 @@ pub struct Display {
     pub tap_count: i64,
     #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(
+        default,
+        deserialize_with = "crate::autofill::deserialize_websites",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub websites: Vec<String>,
     #[serde(default)]
     pub note: String,
     #[serde(default)]
@@ -742,10 +748,11 @@ mod tests {
         };
         use serde_json::json;
 
-        let plaintext = b"otpauth://totp/alice?secret=MY\ninvalid\n";
+        let uri = "otpauth://totp/alice?secret=MY&codeDisplay=%7B%22websites%22%3A%5B%22example.org%22%5D%7D";
+        let plaintext = format!("{uri}\ninvalid\n");
         let salt = Salt::generate();
         let key = argon::derive_key("password", &salt, argon::Params::MIN).unwrap();
-        let encrypted = blob::encrypt(plaintext, &key).unwrap();
+        let encrypted = blob::encrypt(plaintext.as_bytes(), &key).unwrap();
         let backup = serde_json::to_vec(&json!({
             "version": 1,
             "kdfParams": {
@@ -759,6 +766,7 @@ mod tests {
         .unwrap();
         let batch = decrypt_ente_backup(&backup, "password").unwrap();
         assert_eq!(batch.codes.len(), 1);
+        assert_eq!(batch.codes[0].uri, uri);
         assert_eq!(batch.skipped, 1);
         assert_eq!(
             decrypt_ente_backup(&backup, "wrong").err().unwrap().kind(),

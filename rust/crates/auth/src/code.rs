@@ -30,6 +30,7 @@ pub struct Code {
     pinned: bool,
     pub trashed: bool,
     tags: Vec<String>,
+    websites: Vec<String>,
     secret: Zeroizing<String>,
     algorithm: String,
     digits: String,
@@ -84,6 +85,8 @@ impl Code {
             pinned: Option<bool>,
             trashed: Option<bool>,
             tags: Option<Vec<String>>,
+            #[serde(default, deserialize_with = "crate::autofill::deserialize_websites")]
+            websites: Vec<String>,
         }
         let display = query
             .get("codeDisplay")
@@ -101,6 +104,7 @@ impl Code {
             pinned: display.pinned.unwrap_or(false),
             trashed: display.trashed.unwrap_or(false),
             tags: display.tags.unwrap_or_default(),
+            websites: display.websites,
             secret: Zeroizing::new(query.get("secret").ok_or(Error::InvalidRecord)?.to_string()),
             algorithm: query
                 .get("algorithm")
@@ -188,10 +192,17 @@ fn number(text: &str, default: u32) -> Result<u32> {
 pub fn snapshot<'a>(
     records: impl IntoIterator<Item = (String, &'a str)>,
 ) -> (Snapshot, Vec<String>) {
+    snapshot_with_websites(records, |_, _| {})
+}
+
+pub(crate) fn snapshot_with_websites<'a>(
+    records: impl IntoIterator<Item = (String, &'a str)>,
+    mut add_websites: impl FnMut(String, Vec<String>),
+) -> (Snapshot, Vec<String>) {
     let mut snapshot = Snapshot::default();
     let mut omitted = Vec::new();
     for (id, record) in records {
-        let Ok(code) =
+        let Ok(mut code) =
             crate::record::interpret(record.as_bytes()).and_then(|uri| Code::from_uri(&uri))
         else {
             omitted.push(id);
@@ -200,8 +211,14 @@ pub fn snapshot<'a>(
         if code.trashed {
             continue;
         }
+        let websites = std::mem::take(&mut code.websites);
         match code.entry(&id) {
-            Ok(entry) if entry.validate().is_ok() => snapshot.entries.push(entry),
+            Ok(entry) if entry.validate().is_ok() => {
+                if !websites.is_empty() {
+                    add_websites(id, websites);
+                }
+                snapshot.entries.push(entry);
+            }
             _ => omitted.push(id),
         }
     }
