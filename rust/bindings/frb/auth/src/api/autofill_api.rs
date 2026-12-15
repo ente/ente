@@ -6,6 +6,11 @@ pub fn website_host(input: String) -> Option<String> {
     autofill::website_host(&input)
 }
 
+#[frb(sync)]
+pub fn normalize_domains(domains: Vec<String>) -> Vec<String> {
+    autofill::normalize_domains(domains)
+}
+
 #[derive(Clone)]
 pub struct AutoFillCode {
     pub id: String,

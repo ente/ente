@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:ente_auth/src/rust/api/autofill_api.dart' as autofill;
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 
@@ -85,16 +86,19 @@ class CodeDisplay {
     if (json == null) {
       return CodeDisplay();
     }
+    final sites = json['websites'];
+    final domains = sites is List
+        ? sites.whereType<String>().toList()
+        : const <String>[];
     return CodeDisplay(
       pinned: json['pinned'] ?? false,
       trashed: json['trashed'] ?? false,
       lastUsedAt: json['lastUsedAt'] ?? 0,
       tapCount: json['tapCount'] ?? 0,
       tags: List<String>.from(json['tags'] ?? []),
-      websites: switch (json['websites']) {
-        final List sites => sites.whereType<String>().toSet().toList(),
-        _ => const [],
-      },
+      websites: domains.isEmpty
+          ? const []
+          : autofill.normalizeDomains(domains: domains),
       note: json['note'] ?? '',
       position: json['position'] ?? 0,
       iconSrc: json['iconSrc'] ?? 'ente',

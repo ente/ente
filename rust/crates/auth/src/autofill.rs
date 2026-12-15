@@ -133,14 +133,7 @@ impl Payload {
     }
 
     pub fn partition<H: AsRef<str>>(&self, query: &str, hosts: &[H]) -> (Vec<&Entry>, Vec<&Entry>) {
-        let mut ranked_hosts: Vec<String> = Vec::new();
-        for host in hosts {
-            if let Some(normalized) = normalized_domain(host.as_ref())
-                && !ranked_hosts.contains(&normalized)
-            {
-                ranked_hosts.push(normalized);
-            }
-        }
+        let ranked_hosts = normalize_domains(hosts);
 
         let query = query.trim().to_lowercase();
         let words: Vec<&str> = query.split_whitespace().collect();
@@ -202,18 +195,24 @@ pub fn website_host(input: &str) -> Option<String> {
 pub(crate) fn deserialize_websites<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> std::result::Result<Vec<String>, D::Error> {
-    let value = serde_json::Value::deserialize(deserializer)?;
-    let mut websites = Vec::new();
-    if let serde_json::Value::Array(values) = value {
-        for value in values {
-            if let Some(host) = value.as_str().and_then(normalized_domain)
-                && !websites.contains(&host)
-            {
-                websites.push(host);
-            }
+    let serde_json::Value::Array(values) = serde_json::Value::deserialize(deserializer)? else {
+        return Ok(Vec::new());
+    };
+    Ok(normalize_domains(
+        values.iter().filter_map(serde_json::Value::as_str),
+    ))
+}
+
+pub fn normalize_domains<H: AsRef<str>>(domains: impl IntoIterator<Item = H>) -> Vec<String> {
+    let mut hosts = Vec::new();
+    for domain in domains {
+        if let Some(host) = normalized_domain(domain.as_ref())
+            && !hosts.contains(&host)
+        {
+            hosts.push(host);
         }
     }
-    Ok(websites)
+    hosts
 }
 
 fn normalized_domain(input: &str) -> Option<String> {
