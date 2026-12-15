@@ -69,6 +69,7 @@ type RawOpaqueOptions = *mut OpaqueHandle;
 type RawCompiledModel = *mut OpaqueHandle;
 type RawTensorBuffer = *mut OpaqueHandle;
 type RawTensorBufferRequirements = *mut OpaqueHandle;
+type RawEvent = *mut OpaqueHandle;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -119,13 +120,17 @@ impl LiteRtLayout {
         }
     }
 
-    #[cfg(test)]
     pub(super) fn has_strides(&self) -> bool {
         if cfg!(target_endian = "little") {
             (self.rank_and_flags & 0x80) != 0
         } else {
             ((self.rank_and_flags >> 24) & 1) != 0
         }
+    }
+
+    fn active_strides(&self) -> Option<&[u32]> {
+        self.has_strides()
+            .then(|| &self.strides[..self.rank().min(LITERT_TENSOR_MAX_RANK)])
     }
 
     pub(super) fn dims(&self) -> Vec<i64> {
@@ -452,6 +457,32 @@ struct Symbols {
     unlock_tensor_buffer: unsafe extern "C" fn(RawTensorBuffer) -> i32,
 }
 
+struct AsyncSymbols {
+    run_compiled_model_async: unsafe extern "C" fn(
+        RawCompiledModel,
+        usize,
+        usize,
+        *mut RawTensorBuffer,
+        usize,
+        *mut RawTensorBuffer,
+        *mut bool,
+    ) -> i32,
+    has_tensor_buffer_event: unsafe extern "C" fn(RawTensorBuffer, *mut bool) -> i32,
+    get_tensor_buffer_event: unsafe extern "C" fn(RawTensorBuffer, *mut RawEvent) -> i32,
+    wait_event: unsafe extern "C" fn(RawEvent, i64) -> i32,
+    clear_tensor_buffer_event: unsafe extern "C" fn(RawTensorBuffer) -> i32,
+}
+
+struct SharedBufferSymbols {
+    get_tensor_buffer_type: unsafe extern "C" fn(RawTensorBuffer, *mut c_int) -> i32,
+    get_tensor_buffer_size: unsafe extern "C" fn(RawTensorBuffer, *mut usize) -> i32,
+    get_num_supported_types: unsafe extern "C" fn(RawTensorBufferRequirements, *mut c_int) -> i32,
+    get_supported_type: unsafe extern "C" fn(RawTensorBufferRequirements, c_int, *mut c_int) -> i32,
+    get_required_size: unsafe extern "C" fn(RawTensorBufferRequirements, *mut usize) -> i32,
+    get_required_strides:
+        unsafe extern "C" fn(RawTensorBufferRequirements, *mut c_int, *mut *const u32) -> i32,
+}
+
 #[expect(
     unsafe_code,
     reason = "Resolving LiteRT C symbols from a dynamically loaded library requires raw symbol lookups"
@@ -571,9 +602,90 @@ impl Symbols {
     }
 }
 
+impl AsyncSymbols {
+    #[expect(
+        unsafe_code,
+        reason = "Resolves the optional LiteRT asynchronous execution APIs"
+    )]
+    fn load(library: &Library) -> Result<Self, LiteRtError> {
+        unsafe {
+            Ok(Self {
+                run_compiled_model_async: load_symbol(library, b"LiteRtRunCompiledModelAsync\0")?,
+                has_tensor_buffer_event: load_symbol(library, b"LiteRtHasTensorBufferEvent\0")?,
+                get_tensor_buffer_event: load_symbol(library, b"LiteRtGetTensorBufferEvent\0")?,
+                wait_event: load_symbol(library, b"LiteRtWaitEvent\0")?,
+                clear_tensor_buffer_event: load_symbol(library, b"LiteRtClearTensorBufferEvent\0")?,
+            })
+        }
+    }
+}
+
+impl SharedBufferSymbols {
+    #[expect(
+        unsafe_code,
+        reason = "Resolves the optional LiteRT buffer compatibility APIs"
+    )]
+    fn load(library: &Library) -> Result<Self, LiteRtError> {
+        unsafe {
+            Ok(Self {
+                get_tensor_buffer_type: load_symbol(library, b"LiteRtGetTensorBufferType\0")?,
+                get_tensor_buffer_size: load_symbol(library, b"LiteRtGetTensorBufferSize\0")?,
+                get_num_supported_types: load_symbol(
+                    library,
+                    b"LiteRtGetNumTensorBufferRequirementsSupportedBufferTypes\0",
+                )?,
+                get_supported_type: load_symbol(
+                    library,
+                    b"LiteRtGetTensorBufferRequirementsSupportedTensorBufferType\0",
+                )?,
+                get_required_size: load_symbol(
+                    library,
+                    b"LiteRtGetTensorBufferRequirementsBufferSize\0",
+                )?,
+                get_required_strides: load_symbol(
+                    library,
+                    b"LiteRtGetTensorBufferRequirementsStrides\0",
+                )?,
+            })
+        }
+    }
+
+    #[expect(
+        unsafe_code,
+        reason = "Queries the supported native storage types for a LiteRT input"
+    )]
+    fn supports_buffer_type(
+        &self,
+        requirements: RawTensorBufferRequirements,
+        buffer_type: c_int,
+    ) -> Result<bool, LiteRtError> {
+        let mut count = 0;
+        let status = unsafe { (self.get_num_supported_types)(requirements, &mut count) };
+        check_status(
+            "LiteRtGetNumTensorBufferRequirementsSupportedBufferTypes",
+            status,
+        )?;
+        for index in 0..count {
+            let mut supported_type = 0;
+            let status =
+                unsafe { (self.get_supported_type)(requirements, index, &mut supported_type) };
+            check_status(
+                "LiteRtGetTensorBufferRequirementsSupportedTensorBufferType",
+                status,
+            )?;
+            if supported_type == buffer_type {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
 pub(super) struct LiteRtLibrary {
     symbols: Symbols,
-    _library: ManuallyDrop<Library>,
+    async_symbols: OnceLock<Result<AsyncSymbols, LiteRtError>>,
+    shared_buffer_symbols: OnceLock<Result<SharedBufferSymbols, LiteRtError>>,
+    library: ManuallyDrop<Library>,
 }
 
 impl fmt::Debug for LiteRtLibrary {
@@ -647,7 +759,9 @@ impl LiteRtLibrary {
         let symbols = Symbols::load(&library)?;
         Ok(Self {
             symbols,
-            _library: library,
+            async_symbols: OnceLock::new(),
+            shared_buffer_symbols: OnceLock::new(),
+            library,
         })
     }
 }
@@ -1286,14 +1400,13 @@ impl CompiledModel {
 
     #[expect(
         unsafe_code,
-        reason = "Queries compiled input requirements and creates a managed LiteRtTensorBuffer"
+        reason = "Queries runtime-owned compiled input buffer requirements"
     )]
-    pub(super) fn create_input_buffer(
+    fn input_buffer_requirements(
         &self,
         signature_index: usize,
         input_index: usize,
-        tensor_type: &LiteRtRankedTensorType,
-    ) -> Result<TensorBuffer, LiteRtError> {
+    ) -> Result<RawTensorBufferRequirements, LiteRtError> {
         let symbols = &self.model.env.library.symbols;
         let mut requirements = ptr::null_mut();
         let status = unsafe {
@@ -1305,10 +1418,34 @@ impl CompiledModel {
             )
         };
         check_status("LiteRtGetCompiledModelInputBufferRequirements", status)?;
+        if requirements.is_null() {
+            return Err(LiteRtError::Status {
+                operation: "LiteRtGetCompiledModelInputBufferRequirements",
+                code: STATUS_UNKNOWN,
+            });
+        }
+        Ok(requirements)
+    }
 
+    #[expect(
+        unsafe_code,
+        reason = "Creates a managed LiteRtTensorBuffer for a compiled input"
+    )]
+    pub(super) fn create_input_buffer(
+        &self,
+        signature_index: usize,
+        input_index: usize,
+        tensor_type: &LiteRtRankedTensorType,
+    ) -> Result<TensorBuffer, LiteRtError> {
+        let requirements = self.input_buffer_requirements(signature_index, input_index)?;
         let mut buffer = ptr::null_mut();
         let status = unsafe {
-            (symbols.create_managed_tensor_buffer_from_requirements)(
+            (self
+                .model
+                .env
+                .library
+                .symbols
+                .create_managed_tensor_buffer_from_requirements)(
                 self.model.env.raw,
                 tensor_type,
                 requirements,
@@ -1326,6 +1463,88 @@ impl CompiledModel {
             env: Arc::clone(&self.model.env),
             raw: buffer,
         })
+    }
+
+    #[expect(
+        unsafe_code,
+        reason = "Checks the LiteRT type, capacity, and strides of a shared input"
+    )]
+    pub(super) fn validate_input_buffer(
+        &self,
+        signature_index: usize,
+        input_index: usize,
+        expected_type: &LiteRtRankedTensorType,
+        buffer: &TensorBuffer,
+    ) -> Result<(), LiteRtError> {
+        if !Arc::ptr_eq(&self.model.env, &buffer.env) {
+            return Err(LiteRtError::InvalidInput(format!(
+                "LiteRT input {input_index} buffer belongs to a different environment"
+            )));
+        }
+
+        let actual_type = buffer.tensor_type()?;
+        if actual_type.element_type != expected_type.element_type
+            || actual_type.layout.rank() != expected_type.layout.rank()
+            || actual_type.layout.rank() > LITERT_TENSOR_MAX_RANK
+            || actual_type.layout.dims() != expected_type.layout.dims()
+        {
+            return Err(LiteRtError::InvalidInput(format!(
+                "LiteRT input {input_index} expects {expected_type:?}, got {actual_type:?}"
+            )));
+        }
+
+        let library = &self.model.env.library;
+        let symbols = library
+            .shared_buffer_symbols
+            .get_or_init(|| SharedBufferSymbols::load(&library.library))
+            .as_ref()
+            .map_err(Clone::clone)?;
+        let requirements = self.input_buffer_requirements(signature_index, input_index)?;
+        let mut buffer_type = 0;
+        let status = unsafe { (symbols.get_tensor_buffer_type)(buffer.raw, &mut buffer_type) };
+        check_status("LiteRtGetTensorBufferType", status)?;
+        if !symbols.supports_buffer_type(requirements, buffer_type)? {
+            return Err(LiteRtError::Unsupported(format!(
+                "LiteRT input {input_index} does not support tensor buffer type {buffer_type}"
+            )));
+        }
+
+        let mut buffer_size = 0;
+        let mut required_size = 0;
+        let status = unsafe { (symbols.get_tensor_buffer_size)(buffer.raw, &mut buffer_size) };
+        check_status("LiteRtGetTensorBufferSize", status)?;
+        let status = unsafe { (symbols.get_required_size)(requirements, &mut required_size) };
+        check_status("LiteRtGetTensorBufferRequirementsBufferSize", status)?;
+        if buffer_size < required_size {
+            return Err(LiteRtError::Unsupported(format!(
+                "LiteRT input {input_index} needs {required_size} bytes, got {buffer_size}"
+            )));
+        }
+
+        let mut count = 0;
+        let mut strides = ptr::null();
+        let status =
+            unsafe { (symbols.get_required_strides)(requirements, &mut count, &mut strides) };
+        check_status("LiteRtGetTensorBufferRequirementsStrides", status)?;
+        let required_strides = match usize::try_from(count) {
+            Ok(0) => expected_type.layout.active_strides().unwrap_or_default(),
+            Ok(count) if count <= LITERT_TENSOR_MAX_RANK && !strides.is_null() => unsafe {
+                std::slice::from_raw_parts(strides, count)
+            },
+            _ => {
+                return Err(LiteRtError::Status {
+                    operation: "LiteRtGetTensorBufferRequirementsStrides",
+                    code: STATUS_UNKNOWN,
+                });
+            }
+        };
+        let actual_strides = actual_type.layout.active_strides().unwrap_or_default();
+        if !compatible_strides(actual_strides, required_strides) {
+            return Err(LiteRtError::Unsupported(format!(
+                "LiteRT input {input_index} requires strides {required_strides:?}, got {actual_strides:?}"
+            )));
+        }
+        Ok(())
     }
 
     #[expect(
@@ -1372,20 +1591,43 @@ impl CompiledModel {
         })
     }
 
-    #[expect(
-        unsafe_code,
-        reason = "Executes synchronous inference via LiteRtRunCompiledModel with raw TensorBuffer handle arrays"
-    )]
     pub(super) fn run(
         &mut self,
         signature_index: usize,
         input_buffers: &[TensorBuffer],
         output_buffers: &mut [TensorBuffer],
     ) -> Result<(), LiteRtError> {
-        let mut raw_inputs: Vec<RawTensorBuffer> =
-            input_buffers.iter().map(|buffer| buffer.raw).collect();
-        let mut raw_outputs: Vec<RawTensorBuffer> =
-            output_buffers.iter_mut().map(|buffer| buffer.raw).collect();
+        self.run_sync(signature_index, input_buffers, output_buffers)
+    }
+
+    pub(super) fn run_shared(
+        &mut self,
+        signature_index: usize,
+        input_buffers: &[&TensorBuffer],
+        output_buffers: &mut [&mut TensorBuffer],
+    ) -> Result<(), LiteRtError> {
+        self.run_sync(
+            signature_index,
+            input_buffers.iter().copied(),
+            output_buffers.iter_mut().map(|buffer| &mut **buffer),
+        )
+    }
+
+    #[expect(
+        unsafe_code,
+        reason = "Executes synchronous inference via LiteRtRunCompiledModel with raw TensorBuffer handle arrays"
+    )]
+    fn run_sync<'input, 'output>(
+        &mut self,
+        signature_index: usize,
+        input_buffers: impl IntoIterator<Item = &'input TensorBuffer>,
+        output_buffers: impl IntoIterator<Item = &'output mut TensorBuffer>,
+    ) -> Result<(), LiteRtError> {
+        let mut raw_inputs: Vec<_> = input_buffers.into_iter().map(|buffer| buffer.raw).collect();
+        let mut raw_outputs: Vec<_> = output_buffers
+            .into_iter()
+            .map(|buffer| buffer.raw)
+            .collect();
         let status = unsafe {
             (self.model.env.library.symbols.run_compiled_model)(
                 self.raw,
@@ -1398,6 +1640,118 @@ impl CompiledModel {
         };
         check_status("LiteRtRunCompiledModel", status)
     }
+
+    #[expect(
+        unsafe_code,
+        reason = "Submits asynchronous LiteRT inference with borrowed buffers"
+    )]
+    pub(super) fn run_and_wait(
+        &mut self,
+        signature_index: usize,
+        input_buffers: &[&TensorBuffer],
+        output_buffers: &mut [&mut TensorBuffer],
+    ) -> Result<(), LiteRtError> {
+        if output_buffers.is_empty() {
+            return Err(LiteRtError::InvalidInput(
+                "LiteRT async execution requires an output buffer".into(),
+            ));
+        }
+
+        let library = &self.model.env.library;
+        let symbols = library
+            .async_symbols
+            .get_or_init(|| AsyncSymbols::load(&library.library))
+            .as_ref()
+            .map_err(Clone::clone)?;
+        let mut raw_inputs: Vec<_> = input_buffers.iter().map(|buffer| buffer.raw).collect();
+        let mut raw_outputs: Vec<_> = output_buffers.iter().map(|buffer| buffer.raw).collect();
+        let mut events = OutputEvents {
+            symbols,
+            buffers: output_buffers,
+        };
+        let mut ran_async = false;
+        let status = unsafe {
+            (symbols.run_compiled_model_async)(
+                self.raw,
+                signature_index,
+                raw_inputs.len(),
+                raw_inputs.as_mut_ptr(),
+                raw_outputs.len(),
+                raw_outputs.as_mut_ptr(),
+                &mut ran_async,
+            )
+        };
+        let completion = events.finish();
+        check_status("LiteRtRunCompiledModelAsync", status)?;
+        let had_event = completion?;
+        if !ran_async || !had_event {
+            return Err(LiteRtError::Unsupported(
+                "LiteRT did not provide asynchronous output completion events".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+struct OutputEvents<'borrow, 'buffer> {
+    symbols: &'borrow AsyncSymbols,
+    buffers: &'borrow mut [&'buffer mut TensorBuffer],
+}
+
+impl OutputEvents<'_, '_> {
+    fn finish(&mut self) -> Result<bool, LiteRtError> {
+        let mut completed = false;
+        let mut failure = None;
+        for buffer in std::mem::take(&mut self.buffers) {
+            match self.symbols.wait_and_clear_event(buffer) {
+                Ok(had_event) => completed |= had_event,
+                Err(error) => {
+                    failure.get_or_insert(error);
+                }
+            }
+        }
+        failure.map_or(Ok(completed), Err)
+    }
+}
+
+impl Drop for OutputEvents<'_, '_> {
+    fn drop(&mut self) {
+        let _ = self.finish();
+    }
+}
+
+impl AsyncSymbols {
+    #[expect(
+        unsafe_code,
+        reason = "Waits for and clears the output event owned by a LiteRT buffer"
+    )]
+    fn wait_and_clear_event(&self, buffer: &mut TensorBuffer) -> Result<bool, LiteRtError> {
+        let mut has_event = false;
+        let status = unsafe { (self.has_tensor_buffer_event)(buffer.raw, &mut has_event) };
+        check_status("LiteRtHasTensorBufferEvent", status)?;
+        if !has_event {
+            return Ok(false);
+        }
+
+        let mut event = ptr::null_mut();
+        let status = unsafe { (self.get_tensor_buffer_event)(buffer.raw, &mut event) };
+        check_status("LiteRtGetTensorBufferEvent", status)?;
+        if event.is_null() {
+            return Err(LiteRtError::Status {
+                operation: "LiteRtGetTensorBufferEvent",
+                code: STATUS_UNKNOWN,
+            });
+        }
+        let status = unsafe { (self.wait_event)(event, 30_000) };
+        check_status("LiteRtWaitEvent", status)?;
+        let status = unsafe { (self.clear_tensor_buffer_event)(buffer.raw) };
+        check_status("LiteRtClearTensorBufferEvent", status)?;
+        Ok(true)
+    }
+}
+
+fn compatible_strides(actual: &[u32], required: &[u32]) -> bool {
+    actual == required || actual.iter().chain(required).all(|&stride| stride == 0)
 }
 
 pub(super) struct TensorBuffer {
@@ -1647,6 +2001,15 @@ mod tests {
         LiteRtRankedTensorType, STATUS_COMPILATION, STATUS_INVALID_FLATBUFFER,
         STATUS_RUNTIME_FAILURE, STATUS_UNSUPPORTED, status_description,
     };
+
+    #[test]
+    fn implicit_zero_strides_are_compatible_across_different_ranks() {
+        assert!(super::compatible_strides(&[0; 4], &[0; 2]));
+        assert!(super::compatible_strides(&[], &[0; 2]));
+        assert!(super::compatible_strides(&[12, 3], &[12, 3]));
+        assert!(!super::compatible_strides(&[12, 3], &[12, 0]));
+        assert!(!super::compatible_strides(&[12, 3], &[0; 2]));
+    }
 
     #[test]
     fn layout_bitfield_packs_rank_and_stride_flag() {

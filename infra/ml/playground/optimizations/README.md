@@ -96,3 +96,32 @@ layers, and constant batched matrix multiplications; biases stay FP32. Each
 model is compared with ONNX Runtime on the CPU before it is written, and
 `litert_model_manifest.json` records the hashes, sizes, operators, rewrites, and
 those comparisons. The script reproduces the published models byte for byte.
+
+### Android GPU chunks
+
+The detector runs in 16 stages and the image encoder in 8. Each stage waits
+for the preceding GPU work at its input boundary. MobileFaceNet is small
+enough to run in one pass. The CPU fallback uses the original downloaded files.
+
+Regenerate the plans from the three pinned LiteRT models when a graph changes.
+
+```sh
+uv run --no-project --python 3.12 --with ai-edge-litert==2.4.1 \
+  --with flatbuffers==26.12.11 --with numpy==2.5.5 python \
+  infra/ml/playground/optimizations/litert_chunks.py \
+  --models infra/ml/playground/optimizations/models \
+  --output-dir rust/crates/ml/src/inference/litert/plans
+```
+
+The generator groups elementwise operations with their producers and puts
+weight dequantization next to its consumer. It balances estimated work while
+minimizing the intermediate tensors carried across boundaries. It checks
+a seeded input for exact CPU output equality against the complete graph.
+
+Each compressed JSON file lists the SHA-256 digest of each stage and the
+steps to reconstruct it. Each step writes a FlatBuffer header fragment and
+copies a byte range from the original model at the given offset and length.
+The plans contain no model weights. Android reconstructs missing stages
+under `litert-gpu-cache/chunks` and checks each file before use. This cache
+uses about 100 MB of additional local storage. The ordinary GPU admission
+checks run on the complete chain, using the original model's golden data.

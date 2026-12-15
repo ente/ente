@@ -1,3 +1,4 @@
+mod chunks;
 mod ffi;
 
 use std::{
@@ -287,6 +288,18 @@ fn build_gpu_options_toml(
 }
 
 fn build_session(request: &SessionBuildRequest<'_, LiteRtProvider>) -> MlResult<LiteRtSession> {
+    if request.provider == LiteRtProvider::Gpu
+        && let Some(plan) = chunks::plan(request.model_path)
+    {
+        return chunks::build(request, plan);
+    }
+    let (compiled, inputs, outputs) = compile(request)?;
+    LiteRtSession::from_compiled(compiled, inputs, outputs)
+}
+
+fn compile(
+    request: &SessionBuildRequest<'_, LiteRtProvider>,
+) -> MlResult<(CompiledModel, Vec<TensorSpec>, Vec<TensorSpec>)> {
     let env = shared_environment().map_err(|error| map_build_error(request.model_path, error))?;
     let library = LiteRtLibrary::load_default().map_err(|e| MlError::Runtime(e.to_string()))?;
     let model = Model::from_file(Arc::clone(&env), request.model_path)
@@ -353,12 +366,29 @@ fn build_session(request: &SessionBuildRequest<'_, LiteRtProvider>) -> MlResult<
         }
     }
 
-    LiteRtSession::from_compiled(compiled, inputs, outputs)
+    Ok((compiled, inputs, outputs))
+}
+
+#[derive(Debug)]
+enum Execution {
+    Single(CompiledModel),
+    Chunks(chunks::Chain),
+}
+
+impl Execution {
+    fn single(&mut self) -> Result<&mut CompiledModel, LiteRtError> {
+        match self {
+            Self::Single(compiled) => Ok(compiled),
+            Self::Chunks(_) => Err(LiteRtError::InvalidInput(
+                "Cannot resize a chunked LiteRT model".into(),
+            )),
+        }
+    }
 }
 
 #[derive(Debug)]
 pub(crate) struct LiteRtSession {
-    compiled: CompiledModel,
+    execution: Execution,
     inputs: Vec<TensorSpec>,
     outputs: Vec<TensorSpec>,
     active_input_dims: Option<Vec<Vec<i32>>>,
@@ -374,7 +404,7 @@ impl LiteRtSession {
         outputs: Vec<TensorSpec>,
     ) -> MlResult<Self> {
         let mut session = Self {
-            compiled,
+            execution: Execution::Single(compiled),
             inputs,
             outputs,
             active_input_dims: None,
@@ -382,13 +412,16 @@ impl LiteRtSession {
             output_buffers: Vec::new(),
             output_dims: Vec::new(),
         };
+        let compiled = session
+            .execution
+            .single()
+            .map_err(|error| MlError::Runtime(error.to_string()))?;
         let static_dims: Option<Vec<Vec<i32>>> = session
             .inputs
             .iter()
             .enumerate()
             .map(|(index, spec)| {
-                let dims = session
-                    .compiled
+                let dims = compiled
                     .input_tensor_layout(LITERT_SIGNATURE_INDEX, index)
                     .map(|layout| layout.dims())
                     .unwrap_or_else(|_| spec.dims.clone());
@@ -414,6 +447,7 @@ impl LiteRtSession {
         input_dims: &[Vec<i32>],
         update_allocation: bool,
     ) -> Result<(), LiteRtError> {
+        let compiled = self.execution.single()?;
         let mut next_inputs = Vec::with_capacity(self.inputs.len());
         for (index, (spec, dims)) in self.inputs.iter().zip(input_dims.iter()).enumerate() {
             let layout = LiteRtLayout::from_dims(dims)?;
@@ -422,12 +456,11 @@ impl LiteRtSession {
                 layout,
             };
             let buffer =
-                self.compiled
-                    .create_input_buffer(LITERT_SIGNATURE_INDEX, index, &tensor_type)?;
+                compiled.create_input_buffer(LITERT_SIGNATURE_INDEX, index, &tensor_type)?;
             next_inputs.push(buffer);
         }
 
-        let output_layouts = self.compiled.output_tensor_layouts(
+        let output_layouts = compiled.output_tensor_layouts(
             LITERT_SIGNATURE_INDEX,
             self.outputs.len(),
             update_allocation,
@@ -441,8 +474,7 @@ impl LiteRtSession {
                 layout: *layout,
             };
             let buffer =
-                self.compiled
-                    .create_output_buffer(LITERT_SIGNATURE_INDEX, index, &tensor_type)?;
+                compiled.create_output_buffer(LITERT_SIGNATURE_INDEX, index, &tensor_type)?;
             next_output_dims.push(layout.dims());
             next_outputs.push(buffer);
         }
@@ -472,9 +504,10 @@ impl LiteRtSession {
         // running with stale buffers.
         let previously_allocated = self.active_input_dims.take().is_some();
 
+        let compiled = self.execution.single().map_err(map_run_error)?;
         let current_dims = (0..self.inputs.len())
             .map(|index| {
-                self.compiled
+                compiled
                     .input_tensor_layout(LITERT_SIGNATURE_INDEX, index)
                     .map(|layout| layout.dims())
                     .map_err(map_run_error)
@@ -486,7 +519,7 @@ impl LiteRtSession {
         {
             let desired_i64: Vec<i64> = desired.iter().copied().map(i64::from).collect();
             if desired_i64 != *current {
-                self.compiled
+                compiled
                     .resize_input_tensor(LITERT_SIGNATURE_INDEX, index, desired)
                     .map_err(map_run_error)?;
                 resized = true;
@@ -570,6 +603,21 @@ impl LiteRtSession {
         Ok((shape, data))
     }
 
+    fn invoke(&mut self) -> SessionRunResult<()> {
+        match &mut self.execution {
+            Execution::Single(compiled) => compiled
+                .run(
+                    LITERT_SIGNATURE_INDEX,
+                    &self.input_buffers,
+                    &mut self.output_buffers,
+                )
+                .map_err(map_run_error),
+            Execution::Chunks(chain) => chain
+                .run(&self.input_buffers[0], &mut self.output_buffers[0])
+                .map_err(|error| SessionRunError::retryable(MlError::Runtime(error.to_string()))),
+        }
+    }
+
     fn run_prepared(
         &mut self,
         input: &PreparedF32Input,
@@ -584,13 +632,7 @@ impl LiteRtSession {
         let (dims, nchw_dims) = Self::adapt_input_shape(&self.inputs[0], input_shape)?;
         self.ensure_input_dims(&[dims])?;
         self.write_prepared_f32_input(0, input, nchw_dims)?;
-        self.compiled
-            .run(
-                LITERT_SIGNATURE_INDEX,
-                &self.input_buffers,
-                &mut self.output_buffers,
-            )
-            .map_err(map_run_error)
+        self.invoke()
     }
 }
 
@@ -660,13 +702,7 @@ impl BackendSession for LiteRtSession {
         self.input_buffers[0]
             .write_bytes(&bytes)
             .map_err(map_run_error)?;
-        self.compiled
-            .run(
-                LITERT_SIGNATURE_INDEX,
-                &self.input_buffers,
-                &mut self.output_buffers,
-            )
-            .map_err(map_run_error)?;
+        self.invoke()?;
         self.extract_first_f32_output()
     }
 
@@ -732,13 +768,7 @@ impl BackendSession for LiteRtSession {
                 .map_err(map_run_error)?;
         }
 
-        self.compiled
-            .run(
-                LITERT_SIGNATURE_INDEX,
-                &self.input_buffers,
-                &mut self.output_buffers,
-            )
-            .map_err(map_run_error)?;
+        self.invoke()?;
         self.extract_first_f32_output()
     }
 
@@ -763,13 +793,7 @@ impl BackendSession for LiteRtSession {
         self.input_buffers[0]
             .write_bytes(&bytes)
             .map_err(map_run_error)?;
-        self.compiled
-            .run(
-                LITERT_SIGNATURE_INDEX,
-                &self.input_buffers,
-                &mut self.output_buffers,
-            )
-            .map_err(map_run_error)?;
+        self.invoke()?;
 
         let output_buffer = &self.output_buffers[0];
         let out_element = output_buffer
