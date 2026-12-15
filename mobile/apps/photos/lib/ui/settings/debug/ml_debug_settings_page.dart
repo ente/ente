@@ -204,7 +204,7 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
           ),
         ),
         MenuItemWidgetNew(
-          title: "Graph face clustering",
+          title: "Clustering V2",
           leadingIconWidget: _buildIconWidget(
             context,
             HugeIcons.strokeRoundedUserGroup,
