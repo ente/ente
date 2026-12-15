@@ -1,0 +1,1 @@
+- Added a draggable scrollbar to help you move through long lists of codes.
