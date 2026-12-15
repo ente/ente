@@ -3,17 +3,9 @@ import React, { useRef, useState } from "react";
 import { DevSettingsDialog } from "./DevSettingsDialog";
 
 interface LoginFrameProps extends React.PropsWithChildren {
-    /** Called after the dev settings dialog closes. */
     onHostChanged: () => void;
 }
 
-/**
- * Wraps the login / signup screens, opening dev settings after seven taps on
- * the page background.
- *
- * This is how self-hosters point the web app at their own server. It is
- * disabled on Ente's own domains.
- */
 export function LoginFrame({
     children,
     onHostChanged,

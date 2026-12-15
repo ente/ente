@@ -27,11 +27,6 @@ interface DevSettingsDialogProps {
     onClose: () => void;
 }
 
-/**
- * Lets self-hosters point the web app at their own Museum.
- *
- * The chosen origin is saved in the KV DB under "apiOrigin".
- */
 export function DevSettingsDialog({
     open,
     onClose,
