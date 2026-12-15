@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/ente/museum/ente"
+	"github.com/ente/museum/pkg/utils/crypto"
 	"github.com/ente/museum/space/repo"
 )
 
@@ -52,6 +53,25 @@ func decodeOptionalEncodedSpaceField(field string, value string, maxEncodedBytes
 		return nil, ente.NewBadRequestWithMessage(field + " is too large")
 	}
 	return decoded, nil
+}
+
+func decodeSpacePQKeyPair(public, encryptedSecret string) ([]byte, []byte, error) {
+	key, err := decodeEncodedSpaceField("pqPublicKey", public, maxSpaceEncryptedKeyEncodedBytes, ente.PQPublicKeyLength)
+	if err != nil {
+		return nil, nil, err
+	}
+	if crypto.ValidatePQPublicKey(strings.TrimSpace(public)) != nil {
+		return nil, nil, ente.NewBadRequestWithMessage("invalid pqPublicKey")
+	}
+	const encryptedSecretSize = 24 + 32 + 16
+	secret, err := decodeEncodedSpaceField("pqEncryptedSecretKey", encryptedSecret, maxSpaceEncryptedKeyEncodedBytes, encryptedSecretSize)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(secret) != encryptedSecretSize {
+		return nil, nil, ente.NewBadRequestWithMessage("invalid pqEncryptedSecretKey length")
+	}
+	return key, secret, nil
 }
 
 func decodeOptionalEncodedSpacePointerField(field string, value *string, maxEncodedBytes int, maxDecodedBytes int) ([]byte, error) {

@@ -87,6 +87,7 @@ type SpaceKeyResponse struct {
 	RootWrappedSpaceKey string `json:"rootWrappedSpaceKey"`
 	PublicKey           string `json:"publicKey,omitempty"`
 	EncryptedSecretKey  string `json:"encryptedSecretKey,omitempty"`
+	PQEncryptedSecret   string `json:"pqEncryptedSecretKey,omitempty"`
 	EncryptedProfile    string `json:"encryptedProfile,omitempty"`
 	KeyVersion          int    `json:"keyVersion"`
 }
@@ -166,6 +167,7 @@ type SpaceActorResponse struct {
 	SpaceID          string                 `json:"spaceId,omitempty"`
 	SpaceSlug        string                 `json:"spaceSlug"`
 	PublicKey        string                 `json:"publicKey,omitempty"`
+	PQKey            string                 `json:"pqPublicKey,omitempty"`
 	KeyVersion       int                    `json:"keyVersion,omitempty"`
 	EncryptedProfile string                 `json:"encryptedProfile,omitempty"`
 	Avatar           *ProfileAvatarResponse `json:"avatar,omitempty"`
@@ -231,11 +233,18 @@ type UpdateSpaceProfileResponse struct {
 	Cover  *ProfileCoverResponse  `json:"cover,omitempty"`
 }
 
+type SetSpacePQKeyRequest struct {
+	PQKey             string `json:"pqPublicKey" binding:"required"`
+	PQEncryptedSecret string `json:"pqEncryptedSecretKey" binding:"required"`
+}
+
 type CreateSpaceRequest struct {
 	SpaceSlug           string `json:"spaceSlug" binding:"required"`
 	RootWrappedSpaceKey string `json:"rootWrappedSpaceKey" binding:"required"`
 	PublicKey           string `json:"publicKey" binding:"required"`
 	EncryptedSecretKey  string `json:"encryptedSecretKey" binding:"required"`
+	PQKey               string `json:"pqPublicKey"`
+	PQEncryptedSecret   string `json:"pqEncryptedSecretKey"`
 	EncryptedProfile    string `json:"encryptedProfile"`
 	ReferredBySpaceID   string `json:"referredBySpaceId,omitempty"`
 }
@@ -260,6 +269,7 @@ type SpaceLookupResponse struct {
 	SpaceSlug string `json:"spaceSlug"`
 	Owner     string `json:"owner"`
 	PublicKey string `json:"publicKey,omitempty"`
+	PQKey     string `json:"pqPublicKey,omitempty"`
 }
 
 type SpaceSlugAvailabilityResponse struct {

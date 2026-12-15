@@ -231,6 +231,7 @@ func (c *PostsController) Get(ctx *gin.Context, postID int64, req models.GetPost
 	if err := c.auth.canViewSpace(ctx, viewer, space); err != nil {
 		return nil, err
 	}
+	post.Author.PQKey = space.PQKey
 	return c.postResponse(ctx, post, true)
 }
 

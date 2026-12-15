@@ -20,8 +20,8 @@ const (
 
 	maxSpaceMessageCipherEncodedBytes = 8 * 1024
 	maxSpaceMessageCipherDecodedBytes = 6 * 1024
-	maxSpaceMessageKeyEncodedBytes    = 1024
-	maxSpaceMessageKeyDecodedBytes    = 768
+	maxSpaceMessageKeyEncodedBytes    = 1560
+	maxSpaceMessageKeyDecodedBytes    = 1168
 	spaceMessageIDPrefix              = "wmsg_"
 	spaceMessageIDSuffixLength        = 22
 )
@@ -261,16 +261,16 @@ func (c *MessagesController) messageReactionTarget(ctx context.Context, actorSpa
 }
 
 func (c *MessagesController) SetReaction(ctx context.Context, actorSpace *repo.SpaceRecord, messageID string, req models.SetMessageReactionRequest) (*models.LikeMessageResponse, error) {
-	senderCipher, err := decodeEncodedSpaceField("senderEncryptedReaction", req.SenderEncryptedReaction, 408, 304)
+	senderCipher, err := decodeEncodedSpaceField("senderEncryptedReaction", req.SenderEncryptedReaction, 1856, 1392)
 	if err != nil {
 		return nil, err
 	}
-	recipientCipher, err := decodeEncodedSpaceField("recipientEncryptedReaction", req.RecipientEncryptedReaction, 408, 304)
+	recipientCipher, err := decodeEncodedSpaceField("recipientEncryptedReaction", req.RecipientEncryptedReaction, 1856, 1392)
 	if err != nil {
 		return nil, err
 	}
-	if len(senderCipher) != 304 || len(recipientCipher) != 304 {
-		return nil, ente.NewBadRequestWithMessage("encrypted reactions must be 304 bytes")
+	if len(senderCipher) != len(recipientCipher) || (len(senderCipher) != 304 && len(senderCipher) != 1392) {
+		return nil, ente.NewBadRequestWithMessage("encrypted reactions must be 304 or 1392 bytes")
 	}
 	message, err := c.messageReactionTarget(ctx, actorSpace, messageID)
 	if err != nil {

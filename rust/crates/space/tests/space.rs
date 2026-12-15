@@ -1,6 +1,7 @@
 #![cfg(test)]
 #![cfg(feature = "museum")]
 
+mod pq;
 mod support;
 
 use ente_space::{AccountSpaceCtx, PostPhotoAssetOptions, PostPhotoInput};

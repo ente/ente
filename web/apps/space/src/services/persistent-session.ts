@@ -34,6 +34,7 @@ const OwnedSpace = z.object({
     rootWrappedSpaceKey: z.string(),
     publicKey: z.string().default(""),
     encryptedSecretKey: z.string().default(""),
+    pqEncryptedSecretKey: z.string().default(""),
     encryptedProfile: z.string().default(""),
     keyVersion: z.number(),
 });

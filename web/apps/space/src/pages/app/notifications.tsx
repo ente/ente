@@ -47,7 +47,10 @@ import {
 import { groupSpaceActivities } from "utils/activity-sections";
 import { commentNotificationText } from "utils/comments";
 import { firstNameFrom } from "utils/display";
-import { isFriendRequestCanceledError } from "utils/friend-errors";
+import {
+    friendNotReadyMessage,
+    isFriendRequestCanceledError,
+} from "utils/friend-errors";
 import { notificationGroupKey } from "utils/notifications";
 import { postQuoteErrorState } from "utils/post-quote";
 import { useSpaceRouter } from "utils/route-transitions";
@@ -132,9 +135,10 @@ const NotificationRow: React.FC<{
         } catch (error) {
             log.error("Failed to update friend request", error);
             setRequestError(
-                accept
-                    ? "Couldn't accept request. Try again."
-                    : "Couldn't dismiss request. Try again.",
+                friendNotReadyMessage(error, actor.username) ??
+                    (accept
+                        ? "Couldn't accept request. Try again."
+                        : "Couldn't dismiss request. Try again."),
             );
             setIsRequestPending(false);
         }

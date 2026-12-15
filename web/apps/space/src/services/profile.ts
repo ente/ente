@@ -1,6 +1,7 @@
 import { savedPartialLocalUser } from "ente-accounts/services/accounts-db";
 import { clientPackageName, desktopAppVersion, isDesktop } from "ente-base/app";
 import { isNamedError } from "ente-base/error";
+import log from "ente-base/log";
 import { apiOrigin, apiURL } from "ente-base/origins";
 import {
     openSpaceAccountContext,
@@ -153,7 +154,12 @@ export const ensureCurrentSpaceContext = async () => {
 
     const generation = currentSpaceContextGeneration;
     const promise = openSpaceAccountContext(config.input)
-        .then((ctx) => {
+        .then(async (ctx) => {
+            await ctx
+                .upgradeSpaceKeys()
+                .catch((error: unknown) =>
+                    log.error("Failed to upgrade Space keys", error),
+                );
             if (
                 currentSpaceContextGeneration != generation ||
                 pendingCurrentSpaceContext?.cacheKey != config.cacheKey

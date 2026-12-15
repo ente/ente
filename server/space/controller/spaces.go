@@ -59,6 +59,13 @@ func (c *SpacesController) Create(ctx *gin.Context, req models.CreateSpaceReques
 	if err != nil {
 		return nil, err
 	}
+	var pqKey, pqEncryptedSecret []byte
+	if req.PQKey != "" || req.PQEncryptedSecret != "" {
+		pqKey, pqEncryptedSecret, err = decodeSpacePQKeyPair(req.PQKey, req.PQEncryptedSecret)
+		if err != nil {
+			return nil, err
+		}
+	}
 	encryptedProfile, err := decodeOptionalEncodedSpaceField("encryptedProfile", req.EncryptedProfile, maxSpaceEncryptedProfileEncodedBytes, maxSpaceEncryptedProfileDecodedBytes)
 	if err != nil {
 		return nil, err
@@ -67,11 +74,23 @@ func (c *SpacesController) Create(ctx *gin.Context, req models.CreateSpaceReques
 	if err != nil {
 		return nil, err
 	}
-	space, err := c.SpacesRepo.CreateSpace(ctx, userID, normalizedSlug, rootWrappedSpaceKey, publicKey, encryptedSecretKey, encryptedProfile, referredBySpaceID)
+	space, err := c.SpacesRepo.CreateSpace(ctx, userID, normalizedSlug, rootWrappedSpaceKey, publicKey, encryptedSecretKey, pqKey, pqEncryptedSecret, encryptedProfile, referredBySpaceID)
 	if err != nil {
 		if errors.Is(stacktrace.RootCause(err), repo.ErrSpaceOwnerLimitReached) {
 			return nil, ente.NewConflictError("space limit reached")
 		}
+		return nil, err
+	}
+	return toSpaceKeyResponse(space), nil
+}
+
+func (c *SpacesController) SetPQKey(ctx context.Context, space *repo.SpaceRecord, req models.SetSpacePQKeyRequest) (*models.SpaceKeyResponse, error) {
+	publicKey, encryptedSecretKey, err := decodeSpacePQKeyPair(req.PQKey, req.PQEncryptedSecret)
+	if err != nil {
+		return nil, err
+	}
+	space, err = c.SpacesRepo.SetPQKey(ctx, space.SpaceID, publicKey, encryptedSecretKey)
+	if err != nil {
 		return nil, err
 	}
 	return toSpaceKeyResponse(space), nil
@@ -234,6 +253,7 @@ func (c *SpacesController) LookupBySlug(ctx *gin.Context, spaceSlug string) (*mo
 		SpaceSlug: space.SpaceSlug,
 		Owner:     space.SpaceSlug,
 		PublicKey: encodeSpaceField(space.PublicKey),
+		PQKey:     encodeSpaceField(space.PQKey),
 	}, nil
 }
 

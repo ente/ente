@@ -14,7 +14,7 @@ const MaxSpacesPerOwner = 1
 
 var ErrSpaceOwnerLimitReached = errors.New("space owner limit reached")
 
-func (r *SpacesRepository) CreateSpace(ctx context.Context, ownerID int64, spaceSlug string, rootWrappedSpaceKey, publicKey, encryptedSecretKey, encryptedProfile []byte, referredBySpaceID string) (*SpaceRecord, error) {
+func (r *SpacesRepository) CreateSpace(ctx context.Context, ownerID int64, spaceSlug string, rootWrappedSpaceKey, publicKey, encryptedSecretKey, pqKey, pqEncryptedSecret, encryptedProfile []byte, referredBySpaceID string) (*SpaceRecord, error) {
 	normalizedSpaceSlug, err := ValidateSpaceSlug(spaceSlug)
 	if err != nil {
 		return nil, err
@@ -52,12 +52,14 @@ func (r *SpacesRepository) CreateSpace(ctx context.Context, ownerID int64, space
 			root_wrapped_space_key,
 			public_key,
 			encrypted_secret_key,
+			pq_public_key,
+			pq_encrypted_secret_key,
 			encrypted_profile,
 			current_version,
 			referred_by_space_id
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 1, NULLIF($8, ''))
-	`, spaceID, ownerID, normalizedSpaceSlug, rootWrappedSpaceKey, publicKey, encryptedSecretKey, encryptedProfile, referredBySpaceID); err != nil {
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7::bytea, ''), NULLIF($8::bytea, ''), $9, 1, NULLIF($10, ''))
+	`, spaceID, ownerID, normalizedSpaceSlug, rootWrappedSpaceKey, publicKey, encryptedSecretKey, pqKey, pqEncryptedSecret, encryptedProfile, referredBySpaceID); err != nil {
 		return nil, wrapUnique(err, "space already exists")
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -102,6 +104,17 @@ func (r *SpacesRepository) ListSpacesByOwner(ctx context.Context, ownerID int64)
 		spaces = append(spaces, *rec)
 	}
 	return spaces, stacktrace.Propagate(rows.Err(), "")
+}
+
+func (r *SpacesRepository) SetPQKey(ctx context.Context, spaceID string, publicKey, encryptedSecretKey []byte) (*SpaceRecord, error) {
+	if _, err := r.DB.ExecContext(ctx, `
+		UPDATE spaces
+		SET pq_public_key = $2, pq_encrypted_secret_key = $3
+		WHERE space_id = $1 AND pq_public_key IS NULL
+	`, spaceID, publicKey, encryptedSecretKey); err != nil {
+		return nil, stacktrace.Propagate(err, "")
+	}
+	return r.GetSpaceByID(ctx, spaceID)
 }
 
 func (r *SpacesRepository) GetSpaceByID(ctx context.Context, spaceID string) (*SpaceRecord, error) {
@@ -358,6 +371,8 @@ func spaceRecordScanDest(rec *SpaceRecord) []any {
 		&rec.CurrentVersion,
 		&rec.PublicKey,
 		&rec.EncryptedSecretKey,
+		&rec.PQKey,
+		&rec.PQEncryptedSecret,
 		&rec.ReferredBySpaceID,
 		&rec.AvatarObjectID,
 		&rec.AvatarKeyVersion,

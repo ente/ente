@@ -1,3 +1,4 @@
+import { isNamedError } from "ente-base/error";
 import {
     clearPendingSpaceInvite,
     clearPendingSpaceInviteFriend,
@@ -16,10 +17,17 @@ export const sendPendingSpaceFriendRequest = async () => {
         fullName: "",
         username: pendingInvite.spaceUsername,
     };
-    const status = await requestFriendByUsername(pendingInvite);
+    const notReady = (error: unknown) => {
+        if (!isNamedError(error, "friend_not_ready")) throw error;
+        return "notReady" as const;
+    };
+    const status = await requestFriendByUsername(pendingInvite).catch(notReady);
     clearPendingSpaceInvite();
     clearPendingSpaceInviteFriend();
     clearPendingSpaceInviteIntent();
     if (status == "requested") saveSentSpaceInviteFriend(pendingFriend);
+    if (status == "notReady") {
+        saveSentSpaceInviteFriend({ ...pendingFriend, notReady: true });
+    }
     return true;
 };
