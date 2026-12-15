@@ -1,5 +1,5 @@
 import type { PageFlip } from "page-flip";
-import type { PrintBinding } from "./printProducts";
+import type { PrintBinding } from "./bookFormats";
 
 export function setPreviewPageDensity(
     element: Pick<HTMLElement, "dataset">,

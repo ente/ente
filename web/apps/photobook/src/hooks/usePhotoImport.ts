@@ -3,7 +3,7 @@ import {
     albumImportIssue,
     type AlbumImportIssue,
 } from "@/lib/ente/import-error";
-import { splitImageFiles } from "@/lib/imageFormats";
+import type { AlbumSource, PhotosHandoff } from "@/lib/ente/types";
 import { useRouter } from "next/router";
 import {
     createContext,
@@ -18,11 +18,6 @@ import {
 
 type EnteDialogStage = "closed" | "url" | "password" | "replace";
 
-interface AlbumImportOptions {
-    linkDeviceToken?: string;
-    confirmReplacement?: boolean;
-}
-
 function usePhotoImportSession() {
     const router = useRouter();
     const hasBook = useBookSelector((state) => state.book.pages.length > 0);
@@ -33,7 +28,6 @@ function usePhotoImportSession() {
         processingProgress,
         skippedOnRestore,
         clearSkippedOnRestore,
-        setAppView,
         setDeliveryDestination,
         loading,
     } = useBook(
@@ -43,7 +37,6 @@ function usePhotoImportSession() {
         "processingProgress",
         "skippedOnRestore",
         "clearSkippedOnRestore",
-        "setAppView",
         "setDeliveryDestination",
         "loading",
     );
@@ -53,6 +46,7 @@ function usePhotoImportSession() {
     const [skipped, setSkippedPhotos] = useState<{
         unsupported: string[];
         failed?: string[];
+        unreadableCount?: number;
     }>();
     const clearSkippedPhotos = useCallback(() => {
         setSkippedPhotos(undefined);
@@ -89,10 +83,27 @@ function usePhotoImportSession() {
     const replacementResolverRef = useRef<((replace: boolean) => void) | null>(
         null,
     );
-    const handoffRef = useRef<{
-        url: string;
-        options: AlbumImportOptions;
-    } | null>(null);
+    const handoffRef = useRef<AlbumSource | null>(null);
+    const [launch, setLaunch] = useState<PhotosHandoff>();
+
+    useEffect(() => {
+        const readLaunch = () => {
+            if (window.location.pathname !== "/app") return;
+            const params = new URLSearchParams(window.location.hash.slice(1));
+            const code = params.get("code");
+            const key = params.get("key");
+            if (!code || !key) return;
+            window.history.replaceState(
+                { ...window.history.state, as: "/app" },
+                "",
+                "/app",
+            );
+            setLaunch({ code, key });
+        };
+        readLaunch();
+        window.addEventListener("hashchange", readLaunch);
+        return () => window.removeEventListener("hashchange", readLaunch);
+    }, []);
 
     const beginImport = useCallback(() => {
         if (loading || importingRef.current) return false;
@@ -105,10 +116,9 @@ function usePhotoImportSession() {
         setSkippedPhotos(undefined);
         setEnteError(null);
         setEnteStage("closed");
-        setAppView("edit");
-        void router.push("/app");
+        if (router.pathname !== "/app") void router.push("/app");
         return true;
-    }, [loading, router, setAppView]);
+    }, [loading, router]);
 
     const dismissImport = useCallback(() => {
         if (importingRef.current) return;
@@ -126,7 +136,9 @@ function usePhotoImportSession() {
     }, []);
 
     const closeEnteDialog = useCallback(() => {
-        setEnteUrl(handoffRef.current?.url ?? "");
+        setEnteUrl(
+            typeof handoffRef.current === "string" ? handoffRef.current : "",
+        );
         setEnteStage("closed");
     }, []);
 
@@ -145,9 +157,8 @@ function usePhotoImportSession() {
     );
 
     const importEnteAlbum = useCallback(
-        async (albumUrl: string, options: AlbumImportOptions = {}) => {
-            const url = albumUrl.trim();
-            if (!url) {
+        async (source: AlbumSource) => {
+            if (!source) {
                 setEnteError({
                     message: "Paste the album link first.",
                     canRetry: false,
@@ -155,22 +166,25 @@ function usePhotoImportSession() {
                 return;
             }
             if (!beginImport()) return;
-            setEnteUrl(url);
-            handoffRef.current = { url, options };
+            const fromPhotos = typeof source !== "string";
+            handoffRef.current = source;
             retryFilesRef.current = [];
 
             try {
-                const { prepareEnteAlbum } = await import("@/lib/ente/import");
-                const { credentials, files, skippedPhotos } =
-                    await prepareEnteAlbum(
-                        url,
-                        requestPassword,
-                        options.linkDeviceToken,
-                    );
+                const { openEnteAlbum, listAlbumPhotos } =
+                    await import("@/lib/ente/import");
+                const album = await openEnteAlbum(source, requestPassword);
+                if (fromPhotos) handoffRef.current = album;
+                const { files, skippedPhotos, unreadableCount } =
+                    await listAlbumPhotos(album);
                 setEnteStage("closed");
                 setVerifyingPassword(false);
-                if (!files.length && skippedPhotos.length > 0) {
-                    setSkippedPhotos({ unsupported: skippedPhotos });
+                const skipped = { unsupported: skippedPhotos, unreadableCount };
+                if (
+                    !files.length &&
+                    (skippedPhotos.length || unreadableCount)
+                ) {
+                    setSkippedPhotos(skipped);
                     setImportActive(false);
                     handoffRef.current = null;
                     return;
@@ -179,7 +193,7 @@ function usePhotoImportSession() {
                     throw new Error(
                         "This album has no photos we can import. Add photos to the album, then try again.",
                     );
-                if (hasBook && options.confirmReplacement) {
+                if (hasBook) {
                     const replace = await new Promise<boolean>((resolve) => {
                         replacementResolverRef.current = resolve;
                         setEnteStage("replace");
@@ -190,8 +204,8 @@ function usePhotoImportSession() {
                         return;
                     }
                 }
-                const failed = await addEntePhotos(credentials, files);
-                setSkippedPhotos({ unsupported: skippedPhotos, failed });
+                const failed = await addEntePhotos(album.credentials, files);
+                setSkippedPhotos({ ...skipped, failed });
                 if (failed.length === files.length)
                     throw new Error(
                         "We couldn't prepare any photos from this album.",
@@ -209,7 +223,7 @@ function usePhotoImportSession() {
                     return;
                 }
                 setEnteStage("closed");
-                setEnteError(await albumImportIssue(e));
+                setEnteError(await albumImportIssue(e, fromPhotos));
             } finally {
                 setVerifyingPassword(false);
                 importingRef.current = false;
@@ -225,20 +239,14 @@ function usePhotoImportSession() {
         ],
     );
 
+    useEffect(() => {
+        if (loading || importing || !launch) return;
+        setLaunch(undefined);
+        void importEnteAlbum(launch);
+    }, [loading, importing, launch, importEnteAlbum]);
+
     const handleImportEnte = useCallback(
-        () =>
-            importEnteAlbum(
-                enteUrl,
-                handoffRef.current
-                    ? {
-                          ...handoffRef.current.options,
-                          linkDeviceToken:
-                              handoffRef.current.url === enteUrl.trim()
-                                  ? handoffRef.current.options.linkDeviceToken
-                                  : undefined,
-                      }
-                    : { confirmReplacement: true },
-            ),
+        () => importEnteAlbum(enteUrl.trim()),
         [enteUrl, importEnteAlbum],
     );
 
@@ -270,6 +278,7 @@ function usePhotoImportSession() {
             if (loading || importingRef.current) return;
             const selected = Array.from(files);
             if (selected.length === 0) return;
+            const { splitImageFiles } = await import("@/lib/imageFormats");
             const { supported, unsupported } = splitImageFiles(selected);
             if (supported.length === 0) {
                 dismissImport();
@@ -313,8 +322,10 @@ function usePhotoImportSession() {
     const retryImport = useCallback(() => {
         if (retryFilesRef.current.length > 0)
             return handleFiles(retryFilesRef.current);
-        return handleImportEnte();
-    }, [handleFiles, handleImportEnte]);
+        return handoffRef.current
+            ? importEnteAlbum(handoffRef.current)
+            : undefined;
+    }, [handleFiles, importEnteAlbum]);
 
     const handleDrop = useCallback(
         (e: React.DragEvent) => {
@@ -355,6 +366,7 @@ function usePhotoImportSession() {
         skipped?.unsupported ??
         (router.pathname === "/app" && !importActive ? skippedOnRestore : []);
     const failed = skipped?.failed ?? [];
+    const unreadableCount = skipped?.unreadableCount ?? 0;
     const skippedPhotoNames = [...unsupported, ...failed];
 
     return {
@@ -370,8 +382,8 @@ function usePhotoImportSession() {
         enteError,
         importError,
         skippedPhotoNames,
-        skippedPhotoCount: skippedPhotoNames.length,
-        hasFailedImports: failed.length > 0,
+        skippedPhotoCount: skippedPhotoNames.length + unreadableCount,
+        hasFailedImports: failed.length > 0 || unreadableCount > 0,
         setSkippedPhotos,
         clearSkippedPhotos,
         processingPhotos,
@@ -389,12 +401,12 @@ function usePhotoImportSession() {
         handleDrop,
         handleDragOver,
         handleDragLeave,
-        importActive,
+        importActive: importActive || !!launch,
         importCompleted,
         clearImportCompleted,
         deliveryCheckPending,
         dismissDeliveryCheck,
-        importing: importing || (importActive && importCompleted),
+        importing: !!launch || importing || (importActive && importCompleted),
         dismissImport,
         chooseAnotherAlbum,
         retryImport,

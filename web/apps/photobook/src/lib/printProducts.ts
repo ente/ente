@@ -1,9 +1,12 @@
-import { BOOK_SIZE_MM } from "./bookFormats";
+import { BOOK_SIZE_MM, MAX_PRINT_PAGES, MIN_PRINT_PAGES } from "./bookFormats";
 import { normalizeBookPages } from "./bookPages";
 import type { BookPage } from "./types";
 
-export const MAX_PRINT_PAGES = 100;
-export const MIN_PRINT_PAGES = 24;
+export {
+    MAX_PRINT_PAGES,
+    MIN_PRINT_PAGES,
+    PRINT_BINDING_PRICES,
+} from "./bookFormats";
 export const MAX_SPINE_TITLE_LENGTH = 150;
 export const NO_PHOTOS_ERROR =
     "Place at least one photo on a page of your book.";
@@ -48,11 +51,6 @@ export type PrintBinding = PrintProduct["binding"];
 export const PRINT_BINDINGS: readonly [PrintBinding, ...PrintBinding[]] = [
     "Layflat",
 ];
-
-export const PRINT_BINDING_PRICES: Record<PrintBinding, number> = {
-    Layflat: 99,
-    Softcover: 49,
-};
 
 export function getPrintBindingLabel(binding: PrintBinding) {
     const inches = (BOOK_SIZE_MM / 25.4).toFixed(1);

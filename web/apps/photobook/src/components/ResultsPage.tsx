@@ -1,5 +1,6 @@
 import { useBook } from "@/context/book";
 import { usePhotoImport } from "@/hooks/usePhotoImport";
+import { usePreviews } from "@/hooks/usePreviews";
 import { useSpreads } from "@/hooks/useSpreads";
 import { normalizeBookPages } from "@/lib/bookPages";
 import {
@@ -20,7 +21,7 @@ import {
     type PrintBinding,
     type PrintSelection,
 } from "@/lib/printProducts";
-import { getSpreadLabel } from "@/lib/spreads";
+import { getSpreadLabel, getSpreadPageIndices } from "@/lib/spreads";
 import {
     editorButtonSx,
     editorToolbarButtonSx,
@@ -39,16 +40,18 @@ import {
     useMediaQuery,
 } from "@mui/material";
 import { saveAsFileAndRevokeObjectURL } from "ente-base/utils/web";
+import BookViewer, { type BookViewerHandle } from "ente-photobook/BookViewer";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Layer, Stage } from "react-konva";
 import BookBindingSelect from "./BookBindingSelect";
 import BookHeader from "./BookHeader";
+import BookPageNavigation from "./BookPageNavigation";
 import BookProgressContent from "./BookProgressContent";
 import BookSidebar, {
     type SidebarScrollPositions,
     type SidebarTabsState,
 } from "./BookSidebar";
 import BookTitleInput from "./BookTitleInput";
-import BookViewer, { type BookViewerHandle } from "./BookViewer";
 import CheckoutDialog from "./CheckoutDialog";
 import type { CheckoutProgress } from "./CheckoutProgressContent";
 import CoverTypeDialog from "./CoverTypeDialog";
@@ -61,6 +64,7 @@ import {
     MOBILE_QUERY,
 } from "./editorLayout";
 import { ArrowRightIcon, BookIcon, CheckoutIcon, EditIcon } from "./icons";
+import PageCanvas from "./PageCanvas";
 import PrintValidationDialog, {
     type PrintValidation,
 } from "./PrintValidationDialog";
@@ -134,6 +138,19 @@ function ResultsPage({
     const exportPages = useMemo(() => normalizeBookPages(pages), [pages]);
     const totalPages = pages.length;
     const spreads = useSpreads(totalPages);
+    const nearbyPhotoIds = useMemo(
+        () =>
+            spreads
+                .slice(Math.max(0, spreadIndex - 1), spreadIndex + 2)
+                .flatMap(getSpreadPageIndices)
+                .flatMap((i) =>
+                    pages[i]!.slots.flatMap(({ photoId }) =>
+                        photoId ? [photoId] : [],
+                    ),
+                ),
+        [pages, spreads, spreadIndex],
+    );
+    usePreviews(nearbyPhotoIds);
     const pageLabel = getSpreadLabel(spreads[spreadIndex], totalPages);
     const isAtStart = spreadIndex === 0;
     const isAtEnd = spreadIndex >= spreads.length - 1;
@@ -525,7 +542,40 @@ function ResultsPage({
                     <BookViewer
                         ref={viewerRef}
                         pages={pages}
+                        binding={binding}
                         onSpreadChange={handleSpreadChange}
+                        renderPage={(page, width, height, cover) => (
+                            <Stage
+                                width={width}
+                                height={height}
+                                listening={false}
+                            >
+                                <Layer>
+                                    <PageCanvas
+                                        page={page}
+                                        preview
+                                        pageWidth={width}
+                                        pageHeight={height}
+                                        isFrontCover={cover === "front"}
+                                        isBackCover={cover === "back"}
+                                    />
+                                </Layer>
+                            </Stage>
+                        )}
+                        renderMobileNavigation={(
+                            navigationPages,
+                            index,
+                            select,
+                        ) => (
+                            <BookPageNavigation
+                                pageCount={totalPages}
+                                spreads={navigationPages}
+                                spreadIndex={index}
+                                disabled={!navigationPages.length}
+                                turning={false}
+                                onGoToSpread={select}
+                            />
+                        )}
                     />
                 </Box>
             </Box>

@@ -262,7 +262,10 @@ async function setSavedEnteCover(
                 const request = indexedDB.open("photobook", 1);
                 request.onsuccess = () => {
                     const db = request.result;
-                    const tx = db.transaction("metadata", "readwrite");
+                    const tx = db.transaction(
+                        ["metadata", "photo_blobs"],
+                        "readwrite",
+                    );
                     const store = tx.objectStore("metadata");
                     const read = store.get("photos") as IDBRequest<Photo[]>;
                     read.onsuccess = () => {
@@ -282,6 +285,7 @@ async function setSavedEnteCover(
                                 fileDecryptionHeader: "test",
                             },
                         };
+                        tx.objectStore("photo_blobs").delete(photos[0].id);
                         store.put(photos, "photos");
                     };
                     tx.oncomplete = () => {

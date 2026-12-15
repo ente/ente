@@ -384,15 +384,6 @@ const PageCanvasContent = memo(function PageCanvasContent({
 
     return (
         <>
-            <Rect
-                x={0}
-                y={0}
-                width={pageWidth}
-                height={pageHeight}
-                fill="#ffffff"
-                listening={false}
-            />
-
             {page.slots.map((slot, index) => (
                 <PhotoSlotRenderer
                     key={slot.id}

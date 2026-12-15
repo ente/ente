@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { format } from "./bookFormats";
 import { isBlankPage, normalizeBookPages } from "./bookPages";
 import {
     applyVariant,
     chooseBestVariantKey,
     defaultVariantKeyForCount,
     generateAutoLayout,
-    getLayoutMetrics,
     getMaxAutoLayoutPhotos,
     getMirrorVariant,
     getVariantPreview,
@@ -156,7 +156,9 @@ test("staggered layouts anchor the large photos at the outer edges and inset the
     const [largeTop, smallTop, smallBottom, largeBottom] =
         getVariantPreview("4-staggered");
     assert.ok(largeTop && smallTop && smallBottom && largeBottom);
-    const { left, top, cw, ch, hGap, vGap } = getLayoutMetrics();
+    const [frame] = getVariantPreview("1-moderate");
+    const { x: left, y: top, width: cw, height: ch } = frame!;
+    const { hGap, vGap } = format;
     assertSameBounds(bounds([largeTop, largeBottom]), {
         left,
         top,

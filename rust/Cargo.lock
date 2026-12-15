@@ -2930,6 +2930,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ente-photobook-layout-wasm"
+version = "0.0.0"
+dependencies = [
+ "ente-photobook",
+ "serde",
+ "tsify",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "ente-photobook-wasm"
 version = "0.0.0"
 dependencies = [

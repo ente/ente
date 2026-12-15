@@ -49,13 +49,10 @@ const getMetadata = async <K extends keyof Metadata>(key: K) => {
     return ((await db.get("metadata", key)) as Metadata[K] | undefined) ?? null;
 };
 
-const saveMetadata = async <K extends keyof Metadata>(
-    key: K,
-    value: Metadata[K],
-) => {
+export async function savedOriginalIDs() {
     const db = await photobookDB();
-    await db.put("metadata", value, key);
-};
+    return new Set(await db.getAllKeys("photo_blobs"));
+}
 
 export async function savePhotoBlob(id: string, blob: Blob): Promise<void> {
     const db = await photobookDB();
@@ -87,36 +84,56 @@ export async function getPreview(id: string): Promise<Blob | null> {
     return (await db.get("previews", id)) ?? null;
 }
 
-export const saveBookState = (state: BookState) =>
-    saveMetadata("bookState", state);
-
 export const getBookState = () => getMetadata("bookState");
-
-export const savePhotos = (photos: Photo[]) => saveMetadata("photos", photos);
-
 export const getPhotos = () => getMetadata("photos");
-
-export const saveAppView = (view: AppView) => saveMetadata("appView", view);
-
 export const getAppView = () => getMetadata("appView");
-
-export const saveDeliveryDestination = (
-    destination: DeliveryDestination | null,
-) => saveMetadata("deliveryDestination", destination);
-
 export const getDeliveryDestination = () => getMetadata("deliveryDestination");
 
-export async function clearAll(): Promise<void> {
+export class DraftReplacedError extends Error {}
+
+export async function writeDraft(
+    expectedID: string | undefined,
+    draft: Metadata | null,
+    thumbnails?: { photo: Photo; thumbBlob: Blob }[],
+) {
     const db = await photobookDB();
+    const replace = !!thumbnails || !draft;
     const tx = db.transaction(
-        ["photo_blobs", "thumbnails", "previews", "metadata"],
+        replace
+            ? ["photo_blobs", "thumbnails", "previews", "metadata"]
+            : ["metadata"],
         "readwrite",
     );
-    await Promise.all([
-        tx.objectStore("photo_blobs").clear(),
-        tx.objectStore("thumbnails").clear(),
-        tx.objectStore("previews").clear(),
-        tx.objectStore("metadata").clear(),
-        tx.done,
-    ]);
+    const metadata = tx.objectStore("metadata");
+    const current = (await metadata.get("bookState")) as BookState | undefined;
+    if (current?.draftID !== expectedID)
+        throw new DraftReplacedError(
+            "This photobook was replaced in another tab.",
+        );
+    try {
+        if (replace) {
+            await Promise.all([
+                tx.objectStore("photo_blobs").clear(),
+                tx.objectStore("thumbnails").clear(),
+                tx.objectStore("previews").clear(),
+                metadata.clear(),
+            ]);
+        }
+        if (draft) {
+            await Promise.all([
+                metadata.put(draft.bookState, "bookState"),
+                metadata.put(draft.photos, "photos"),
+                metadata.put(draft.appView, "appView"),
+                metadata.put(draft.deliveryDestination, "deliveryDestination"),
+                ...(thumbnails ?? []).map(({ photo, thumbBlob }) =>
+                    tx.objectStore("thumbnails").put(thumbBlob, photo.id),
+                ),
+            ]);
+        }
+    } catch (error) {
+        tx.abort();
+        await tx.done.catch(() => undefined);
+        throw error;
+    }
+    await tx.done;
 }

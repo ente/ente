@@ -85,7 +85,7 @@ async function send(
                 : "";
             if (token && response.status === 403)
                 throw new UploadSessionExpiredError(
-                    "Upload session expired. Click Checkout to try again.",
+                    "Couldn't upload your photobook. Click Checkout to try again.",
                 );
             throw new Error(
                 detail || `Checkout returned HTTP ${response.status}.`,

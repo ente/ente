@@ -2,6 +2,19 @@ import type { PublicAlbumsCredentials } from "ente-base/http";
 
 export interface EnteCredentials extends PublicAlbumsCredentials {
     downloadOrigin: string;
+    photobookExpiresAt?: number;
+}
+
+export type AlbumSource = string | PhotosHandoff | EnteAlbum;
+
+export interface EnteAlbum {
+    credentials: EnteCredentials;
+    collectionKey: string;
+}
+
+export interface PhotosHandoff {
+    code: string;
+    key: string;
 }
 
 export interface EnteFileDescriptor {

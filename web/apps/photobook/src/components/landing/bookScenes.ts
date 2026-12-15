@@ -10,8 +10,8 @@ const heroPhotoStyles = ["3-left1-right2", "1-moderate"]
 const hingeProfile = [
     { x: -0.5, depth: 0 },
     { x: -0.34, depth: 0 },
-    { x: -0.22, depth: 0.55 },
-    { x: 0.22, depth: 0.55 },
+    { x: -0.22, depth: 0.35 },
+    { x: 0.22, depth: 0.35 },
     { x: 0.34, depth: 0 },
     { x: 0.5, depth: 0 },
 ];
@@ -34,7 +34,7 @@ const heroCoverHinge = hingeProfile
             ? Math.atan2(following.depth - next.depth, following.x - next.x)
             : 0;
         const shade = Math.round(
-            229 - Math.abs(Math.sin(angle)) * 30 + Math.sin(angle) * 6,
+            229 - Math.abs(Math.sin(angle)) * 20 + Math.sin(angle) * 6,
         );
         return `<i class="cover-curve" style="--hx:${point.x.toFixed(5)};--hz:${point.depth.toFixed(5)};--hw:${Math.hypot(dx, dz).toFixed(5)};--ha:${((angle * 180) / Math.PI).toFixed(3)}deg;--hs:${Math.tan((angle - before) / 2).toFixed(5)};--he:${Math.tan((angle - after) / 2).toFixed(5)};--hc:rgb(${shade + 8} ${shade + 3} ${shade - 8})"></i>`;
     })
@@ -63,8 +63,8 @@ export const bookScenes = {
                 <div class="cover-board l"></div>
                 <div class="cover-board r"></div>
                 ${heroCoverHinge}
-                <div class="pg l"></div>
-                <div class="pg r"></div>
+                <div class="pg l" data-spine-edge="right"></div>
+                <div class="pg r" data-spine-edge="left"></div>
             </div>
             <figure class="print" data-order="1" style="--pp:0;${heroPhotoStyles[0]};--x:.1062;--y:.3769;--qx:-.09;--qy:.24;--dw:clamp(125px,min(calc(12.9vw / var(--zf, 1)),calc(19.2svh / var(--zf, 1))),218px);--dwm:30vw;--r:-12.5"><img src="/landing/img/hero/3.avif" alt=""></figure>
             <figure class="print sel" data-order="0" style="--pp:0;${heroPhotoStyles[2]};--x:.7416;--y:.80;--qx:1.08;--qy:.75;--dw:clamp(120px,min(calc(12.3vw / var(--zf, 1)),calc(18.6svh / var(--zf, 1))),208px);--dwm:30vw;--r:-12"><img src="/landing/img/hero/1.avif" alt=""></figure>

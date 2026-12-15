@@ -116,7 +116,7 @@ export default function PhotoImportControls() {
                     onClick: () => handleReplaceBook(true),
                 }}
                 secondary={{
-                    label: "Keep current book",
+                    label: "Continue existing photobook",
                     onClick: () => handleReplaceBook(false),
                 }}
                 onClose={() => handleReplaceBook(false)}

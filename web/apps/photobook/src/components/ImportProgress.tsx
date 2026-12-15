@@ -20,6 +20,9 @@ export default function ImportProgress() {
         chooseAnotherAlbum,
     } = usePhotoImport();
     const canRetry = enteError?.canRetry ?? true;
+    const alternative = enteError?.fromPhotos
+        ? { label: "Close", onClick: dismissImport }
+        : { label: "Try a different album", onClick: chooseAnotherAlbum };
     const retryAt = enteError?.retryAt ?? 0;
     const [now, setNow] = useState(Date.now);
     useEffect(() => {
@@ -107,24 +110,16 @@ export default function ImportProgress() {
                                 importError ||
                                 "Please try again."
                             }
-                            primary={{
-                                label: canRetry
-                                    ? "Try again"
-                                    : "Try a different album",
-                                onClick: () => {
-                                    if (canRetry) void retryImport();
-                                    else chooseAnotherAlbum();
-                                },
-                                disabled: canRetry && now < retryAt,
-                            }}
-                            secondary={
+                            primary={
                                 canRetry
                                     ? {
-                                          label: "Try a different album",
-                                          onClick: chooseAnotherAlbum,
+                                          label: "Try again",
+                                          onClick: () => void retryImport(),
+                                          disabled: now < retryAt,
                                       }
-                                    : undefined
+                                    : alternative
                             }
+                            secondary={canRetry ? alternative : undefined}
                             onClose={dismissImport}
                         />
                     )}

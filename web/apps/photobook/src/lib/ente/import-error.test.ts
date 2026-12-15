@@ -27,9 +27,9 @@ describe("album import recovery", () => {
     ] as const)(
         "chooses recovery for %s %s",
         async (status, code, canRetry) => {
-            await expect(
-                albumImportIssue(httpError(status, code)),
-            ).resolves.toMatchObject({ canRetry });
+            const issue = await albumImportIssue(httpError(status, code));
+            expect(issue.canRetry).toBe(canRetry);
+            expect(issue.message).not.toMatch(/expir/i);
         },
     );
 
@@ -40,6 +40,21 @@ describe("album import recovery", () => {
             ),
         ).resolves.toMatchObject({ canRetry: true });
     });
+
+    test.each([
+        [400, false],
+        [410, false],
+        [401, false],
+        [429, true],
+        [503, true],
+    ] as const)(
+        "chooses recovery for Photos imports on HTTP %s",
+        async (status, canRetry) => {
+            const issue = await albumImportIssue(httpError(status), true);
+            expect(issue).toMatchObject({ canRetry, fromPhotos: true });
+            expect(issue.message).not.toMatch(/expir/i);
+        },
+    );
 
     test("preserves the explanation for a blocked import", async () => {
         await expect(

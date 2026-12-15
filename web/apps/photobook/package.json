@@ -13,14 +13,15 @@
         "ente-base": "*",
         "ente-gallery": "*",
         "ente-media": "*",
+        "ente-photobook": "*",
         "ente-photobook-wasm": "*",
         "jszip": "3.10.2",
         "konva": "9.3.22",
-        "page-flip": "2.0.7",
         "react-konva": "19.3.2"
     },
     "devDependencies": {
         "ente-build-config": "*",
+        "vite-plugin-wasm": "3.6.0",
         "vitest": "5.1.0"
     }
 }

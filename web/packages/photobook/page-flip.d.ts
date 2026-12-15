@@ -42,6 +42,7 @@ declare module "page-flip" {
         getFlipController(): {
             getCalculation(): {
                 getDirection(): number;
+                getFlippingProgress(): number;
                 getBottomClipArea(): ({ x: number; y: number } | null)[];
             } | null;
         };
