@@ -275,7 +275,7 @@ fn analyze_prepared_image(
                 Some(input) => run_face_detection(runtime, input)?,
                 None => Vec::new(),
             };
-            operation.set_stage(AnalysisStage::ClipEmbedding);
+            operation.set_stage(AnalysisStage::FaceAndClipEmbedding);
             let (clip, faces) = rayon::join(
                 move || {
                     clip_input

@@ -3,6 +3,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use once_cell::sync::Lazy;
 
 use crate::{
+    background_priority::{BackgroundPool, run_at_background_priority},
     error::{MlError, MlResult},
     inference::{
         self, ActiveSession, EngineKind, GpuOptions, GpuPrecision, InferenceSession, ProviderUsage,
@@ -158,20 +159,22 @@ impl MlRuntime {
     }
 
     fn preload_litert_models(&self, model_paths: &ModelPaths) {
-        std::thread::scope(|scope| {
-            for model in Model::INDEXING {
-                let path = model_paths.get(model);
-                if EngineKind::for_model_path(path) != EngineKind::LiteRt {
-                    continue;
-                }
-                let runtime = self.model(model);
-                scope.spawn(move || {
-                    let mut session = runtime.lock_session();
-                    if let Err(error) = runtime.configure_locked(&mut session, path).load() {
-                        log::warn!("could not preload {}: {error}", model.namespace());
+        run_at_background_priority(BackgroundPool::Inference, || {
+            rayon::scope(|scope| {
+                for model in Model::INDEXING {
+                    let path = model_paths.get(model);
+                    if EngineKind::for_model_path(path) != EngineKind::LiteRt {
+                        continue;
                     }
-                });
-            }
+                    let runtime = self.model(model);
+                    scope.spawn(move |_| {
+                        let mut session = runtime.lock_session();
+                        if let Err(error) = runtime.configure_locked(&mut session, path).load() {
+                            log::warn!("could not preload {}: {error}", model.namespace());
+                        }
+                    });
+                }
+            });
         });
     }
 
