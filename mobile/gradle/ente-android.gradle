@@ -16,6 +16,7 @@ subprojects { subproject ->
         pluginManager.withPlugin("com.android.library") {
             if (subproject.name == "file_picker") {
                 pluginManager.apply("org.jetbrains.kotlin.android")
+                kotlin.compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
             } else if (subproject.name == "cronet_http") {
                 dependencies.constraints.add("implementation", "org.chromium.net:cronet-embedded:143.7445.0")
             }
@@ -34,6 +35,6 @@ subprojects { subproject ->
         configureAndroid(android)
     }
     pluginManager.withPlugin("org.jetbrains.kotlin.android") {
-        android.kotlinOptions.jvmTarget = jvmTarget
+        kotlin.compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(jvmTarget)
     }
 }
