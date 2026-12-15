@@ -3,12 +3,11 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use super::clustering::{check_distance_threshold, cluster_in_memory, is_clusterable};
+use super::face_graph::FACE_GRAPH_WIDTH;
 use super::{FaceGraph, Index, MlStore, Result};
 use crate::face_clustering::graph::{GraphFace, Quality, regroup};
 use crate::face_clustering::{Face, IncrementalFace};
 use crate::ml_db::FaceForClustering;
-
-const GRAPH_WIDTH: usize = 30;
 
 pub struct ClusteringPreviewRequest {
     pub file_creation_times: HashMap<i64, i64>,
@@ -69,7 +68,7 @@ impl MlStore {
             .map(|face| face.face_id.clone())
             .collect();
         let started = Instant::now();
-        let graph = self.face_graph(face_ids, GRAPH_WIDTH)?;
+        let graph = self.face_graph(face_ids, FACE_GRAPH_WIDTH)?;
         let graph_build = started.elapsed();
         let started = Instant::now();
         let graph_clusters = PreviewClusters {
@@ -155,7 +154,7 @@ fn linear_clusters(
 mod tests {
     use std::collections::HashMap;
 
-    use super::{ClusteringPreviewRequest, GRAPH_WIDTH};
+    use super::{ClusteringPreviewRequest, FACE_GRAPH_WIDTH};
     use crate::ml_store::FaceClusteringRequest;
     use crate::ml_store::tests::{assign, open, seed};
 
@@ -236,7 +235,7 @@ mod tests {
     #[test]
     fn faces_of_files_it_does_not_know_take_no_neighbour_slots() {
         let (_directory, store) = open();
-        let unknown_files = (6..6 + GRAPH_WIDTH as i64).map(|file_id| (file_id, 0.0));
+        let unknown_files = (6..6 + FACE_GRAPH_WIDTH as i64).map(|file_id| (file_id, 0.0));
         let faces: Vec<(i64, f64)> = [(1, -8.0), (2, 8.0)]
             .into_iter()
             .chain(unknown_files)

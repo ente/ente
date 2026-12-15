@@ -213,7 +213,7 @@ impl MlStore {
     fn average_clusters(&self, cluster_ids: &[String]) -> Result<HashMap<String, ClusterMean>> {
         let mut averages: HashMap<String, ClusterAverage> = HashMap::new();
         self.db
-            .for_each_face_embedding_for_clusters(cluster_ids, |cluster_id, embedding| {
+            .for_each_face_embedding_for_clusters(cluster_ids, |cluster_id, _, embedding| {
                 averages.entry(cluster_id).or_default().add(&embedding);
             })?;
         Ok(averages
@@ -630,7 +630,7 @@ mod tests {
         let mut valid = Vec::new();
         store
             .db()
-            .for_each_face_embedding_for_clusters(&ids(&["large"]), |_, embedding| {
+            .for_each_face_embedding_for_clusters(&ids(&["large"]), |_, _, embedding| {
                 valid.extend(crate::ml_store::clustering::clusterable_embedding(
                     &embedding,
                 ));

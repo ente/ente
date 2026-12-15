@@ -95,7 +95,10 @@ class _PersonFaceWidgetState extends State<PersonFaceWidget>
     _peopleChangedSubscription = Bus.instance.on<PeopleChangedEvent>().listen((
       event,
     ) {
-      if (mounted && isPerson && event.person?.remoteID == widget.personId) {
+      if (mounted &&
+          (isPerson
+              ? event.person?.remoteID == widget.personId
+              : event.type == PeopleEventType.regroupedFaces)) {
         setState(() {
           faceCropFuture = _startFaceCropLoad();
         });

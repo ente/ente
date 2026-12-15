@@ -12,6 +12,7 @@ pub enum FillState {
 
 const FILLED: &str = "filled";
 const FILLING: &str = "filling";
+const STALE: &str = "stale";
 
 struct Keys {
     fill: &'static str,
@@ -66,6 +67,17 @@ pub(super) fn mark_filled(db: &MlDb, index: Index) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn stale_entry(index: Index) -> (&'static str, String) {
+    (keys(index).fill, STALE.to_owned())
+}
+
+pub(super) fn clear_stale_entry(db: &MlDb, index: Index) -> Result<()> {
+    if db.get_meta(keys(index).fill)?.as_deref() == Some(STALE) {
+        mark_filled(db, index)?;
+    }
+    Ok(())
+}
+
 pub(super) fn mark_stale(db: &MlDb, index: Index) -> Result<()> {
     let keys = keys(index);
     db.delete_meta(keys.fill)?;
@@ -74,7 +86,7 @@ pub(super) fn mark_stale(db: &MlDb, index: Index) -> Result<()> {
 }
 
 pub(super) fn invalidate_lost_index(db: &MlDb, index: Index, path: &Path) -> Result<()> {
-    if read(db, index)? == FillState::Stale {
+    if db.get_meta(keys(index).fill)?.is_none() {
         return Ok(());
     }
     log::warn!("{}: index files missing, refill required", path.display());

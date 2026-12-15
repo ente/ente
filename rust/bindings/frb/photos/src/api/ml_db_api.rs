@@ -15,7 +15,7 @@ pub use ente_photos::ml_db::{
 use ente_photos::ml_store;
 pub use ente_photos::ml_store::{
     ClipQuery, ClipSimilarity, FaceDistance, FillOutcome, FillState, Index, MeanSuggestion,
-    MedianQuery, MedianSuggestion, PersonFaces, VectorStorage,
+    MedianQuery, MedianSuggestion, PersonFaces, RegroupPolicy, RegroupReason, VectorStorage,
 };
 use ente_photos::similar_images;
 pub use ente_photos::similar_images::{Candidate, Extended, Group};
@@ -332,6 +332,22 @@ pub enum _VectorStorage {
     Compacted,
 }
 
+#[frb(mirror(RegroupPolicy))]
+pub enum _RegroupPolicy {
+    Never,
+    WhenDue,
+    Now,
+}
+
+#[frb(mirror(RegroupReason))]
+pub enum _RegroupReason {
+    FirstRun,
+    Requested,
+    BacklogDone,
+    Growth,
+    Age,
+}
+
 #[frb(mirror(FillOutcome))]
 pub enum _FillOutcome {
     Completed,
@@ -435,6 +451,54 @@ impl From<ml_store::PreviewClusters> for PreviewClusters {
         Self {
             clusters: clusters.clusters,
             elapsed_ms: clusters.elapsed.as_millis() as u32,
+        }
+    }
+}
+
+pub enum GraphClustering {
+    Deferred,
+    UpToDate,
+    Updated {
+        new_faces: u32,
+        joined_existing: u32,
+        new_groups: u32,
+        lone_faces: u32,
+        elapsed_ms: u32,
+    },
+    Regrouped {
+        reason: RegroupReason,
+        faces: u32,
+        groups: u32,
+        lone_faces: u32,
+        kept_ids: u32,
+        moved_faces: u32,
+        graph_build_ms: u32,
+        elapsed_ms: u32,
+    },
+}
+
+impl From<ml_store::GraphClustering> for GraphClustering {
+    fn from(clustering: ml_store::GraphClustering) -> Self {
+        match clustering {
+            ml_store::GraphClustering::Deferred => Self::Deferred,
+            ml_store::GraphClustering::UpToDate => Self::UpToDate,
+            ml_store::GraphClustering::Updated(update) => Self::Updated {
+                new_faces: update.new_faces as u32,
+                joined_existing: update.joined_existing as u32,
+                new_groups: update.new_groups as u32,
+                lone_faces: update.lone_faces as u32,
+                elapsed_ms: update.elapsed.as_millis() as u32,
+            },
+            ml_store::GraphClustering::Regrouped(regroup) => Self::Regrouped {
+                reason: regroup.reason,
+                faces: regroup.faces as u32,
+                groups: regroup.groups as u32,
+                lone_faces: regroup.lone_faces as u32,
+                kept_ids: regroup.kept_ids as u32,
+                moved_faces: regroup.moved_faces as u32,
+                graph_build_ms: regroup.graph_build.as_millis() as u32,
+                elapsed_ms: regroup.elapsed.as_millis() as u32,
+            },
         }
     }
 }
@@ -669,6 +733,22 @@ impl MlStore {
             .inner
             .cluster_next_bucket(&mut run.inner)?
             .map(Into::into))
+    }
+
+    pub fn cluster_faces_by_graph(
+        &self,
+        file_ids: Vec<i64>,
+        regroup: RegroupPolicy,
+        caught_up: Option<bool>,
+        expected_epoch: Option<u64>,
+    ) -> Result<GraphClustering, MlDbError> {
+        let request = ml_store::GraphClusteringRequest {
+            file_ids: file_ids.into_iter().collect(),
+            regroup,
+            caught_up,
+            expected_epoch,
+        };
+        Ok(self.inner.cluster_faces_by_graph(&request)?.into())
     }
 
     pub fn preview_face_clustering(
