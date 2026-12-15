@@ -30,8 +30,9 @@ type FDStatus struct {
 }
 
 type GetFilesData struct {
-	FileIDs []int64         `json:"fileIDs" binding:"required"`
-	Type    ente.ObjectType `json:"type" binding:"required"`
+	AllowPartial bool            `json:"allowPartial"`
+	FileIDs      []int64         `json:"fileIDs" binding:"required"`
+	Type         ente.ObjectType `json:"type" binding:"required"`
 }
 
 func (g *GetFilesData) Validate() error {

@@ -1,0 +1,1 @@
+- On servers that support partial results, Photos keeps downloading machine learning data when a file becomes inaccessible.

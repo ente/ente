@@ -3,7 +3,7 @@
 use ente_core::crypto::Key;
 use ente_photos::ml_carry_over::{self, Carried, CarryOver};
 use ente_photos::ml_commit::{self, Indexed, IndexedFace, Upload};
-use ente_photos::ml_data::{self, HydrateError, Hydrated, MlData, Wanted};
+use ente_photos::ml_data::{self, Hydrated, MlData, Wanted};
 use ente_photos::ml_db::{
     CLIP_EMBEDDING_DIMENSIONS, CLIP_ML_VERSION, ClipEmbedding, FACE_ML_VERSION, FaceRow,
 };
@@ -336,7 +336,7 @@ async fn run(museum: &Museum) -> TestResult {
         .session(museum.endpoint(), "ente-photos-ml-data-e2e")?;
     let (stranger_album, stranger_album_key) =
         photos_fixture::create_album(&stranger, "Elsewhere").await?;
-    let (foreign, _) = photos_fixture::upload_file(
+    let (foreign, foreign_key) = photos_fixture::upload_file(
         &stranger,
         stranger_album,
         &stranger_album_key,
@@ -345,6 +345,42 @@ async fn run(museum: &Museum) -> TestResult {
         None,
     )
     .await?;
+    ml_data::put(
+        &stranger,
+        foreign,
+        &foreign_key,
+        ml_json(foreign, "private").to_string().as_bytes(),
+    )
+    .await?;
+    for payload in [
+        json!({"fileIDs": [indexed, foreign], "type": "mldata"}),
+        json!({"fileIDs": [indexed, foreign], "type": "vid_preview", "allowPartial": true}),
+    ] {
+        let response = session
+            .api
+            .post("/files/data/fetch")
+            .json(&payload)
+            .send()
+            .await?;
+        assert_eq!(response.status(), 403);
+    }
+
+    let write = ml_data::put(&session, foreign, &foreign_key, b"{}").await;
+    assert!(matches!(write, Err(ml_data::Error::Http(error)) if error.status_code() == Some(403)));
+    let single = session
+        .api
+        .get("/files/data/fetch")
+        .query(&[
+            ("fileID", foreign.to_string()),
+            ("type", "mldata".to_owned()),
+        ])
+        .send()
+        .await?;
+    assert_eq!(single.status(), 403);
+
+    let denied = ml_data::fetch(&session, &[foreign, -1]).await?;
+    assert_eq!(denied.failed, [foreign, -1]);
+    assert!(denied.found.is_empty() && denied.missing.is_empty());
     let with_foreign = [
         Wanted {
             file_id: indexed,
@@ -354,20 +390,21 @@ async fn run(museum: &Museum) -> TestResult {
         },
         Wanted {
             file_id: foreign,
-            key: None,
+            key: Some(&foreign_key),
             faces: true,
             clip: true,
         },
     ];
-    let refused = ml_data::hydrate(&session, &fresh, &with_foreign).await;
+    let hydrated = ml_data::hydrate(&session, &fresh, &with_foreign).await?;
     assert!(
         matches!(
-            &refused,
-            Err(HydrateError::Download(ml_data::Error::Http(error)))
-                if error.status_code() == Some(403)
+            hydrated.as_slice(),
+            [(found, Hydrated::Found { .. }), (denied, Hydrated::Unavailable)]
+                if *found == indexed && *denied == foreign
         ),
-        "{refused:?}"
+        "{hydrated:?}"
     );
+    assert!(face_ids(&fresh, foreign)?.is_empty());
     Ok(())
 }
 

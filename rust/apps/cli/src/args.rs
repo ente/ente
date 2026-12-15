@@ -1007,6 +1007,7 @@ pub enum PeopleCommand {
 const DISCOVER_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Lists the Discover categories that have files, with the most files first, as the Discover section of the Ente Photos app groups them.
 Uses the machine learning results the Ente apps saved for your files.
+If the server returns partial results, the CLI saves the available data and reports any missing downloads.
 Covers your own files, including files in hidden albums; files others share with you are not included.
 Some categories leave out videos, as in the app.
 Requires machine learning to be on for your account in the Ente Photos app.

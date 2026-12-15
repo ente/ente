@@ -8,6 +8,7 @@ import (
 type Controller interface {
 	GetCollection(ctx *gin.Context, req *GetCollectionParams) (*GetCollectionResponse, error)
 	VerifyFileOwnership(ctx *gin.Context, req *VerifyFileOwnershipParams) error
+	GetAccessibleFileIDs(ctx *gin.Context, req *CanAccessFileParams) ([]int64, error)
 	CanAccessFile(ctx *gin.Context, req *CanAccessFileParams) error
 }
 

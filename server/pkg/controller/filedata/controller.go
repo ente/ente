@@ -23,6 +23,8 @@ import (
 	"github.com/ente/stacktrace"
 	"github.com/gin-contrib/requestid"
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	log "github.com/sirupsen/logrus"
 	"net/http"
 	"strings"
@@ -38,6 +40,11 @@ type _fetchConfig struct {
 
 var _defaultFetchConfig = _fetchConfig{RetryCount: 3, InitialTimeout: 10 * gTime.Second, MaxTimeout: 30 * gTime.Second}
 var globalFileFetchSemaphore = make(chan struct{}, 400)
+
+var fileDataFetchFailures = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "museum_file_data_fetch_failures_total",
+	Help: "Files returned in errFileIDs by batch fetches, by failure reason.",
+}, []string{"reason"})
 
 type bulkS3MetaFetchResult struct {
 	s3MetaObject fileData.S3FileMetadata
@@ -180,34 +187,51 @@ func (c *Controller) GetFilesData(ctx *gin.Context, req fileData.GetFilesData) (
 	if err := req.Validate(); err != nil {
 		return nil, stacktrace.Propagate(err, "req validation failed")
 	}
-	if err := c._checkMetadataReadOrWritePerm(ctx, userID, req.FileIDs); err != nil {
+	accessible := req.FileIDs
+	errFileIDs := make([]int64, 0)
+	if req.AllowPartial && req.Type == ente.MlData {
+		var err error
+		accessible, err = c.AccessCtrl.GetAccessibleFileIDs(ctx, &access.CanAccessFileParams{
+			ActorUserID: userID,
+			FileIDs:     req.FileIDs,
+		})
+		if err != nil {
+			return nil, stacktrace.Propagate(err, "failed to verify file access")
+		}
+		if len(accessible) != len(req.FileIDs) {
+			errFileIDs = array.FindMissingElementsInSecondList(req.FileIDs, accessible)
+		}
+	} else if err := c._checkMetadataReadOrWritePerm(ctx, userID, req.FileIDs); err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
 
-	doRows, err := c.Repo.GetFilesData(ctx, req.Type, req.FileIDs)
+	doRows, err := c.Repo.GetFilesData(ctx, req.Type, accessible)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
 
 	activeRows := make([]fileData.Row, 0)
 	dbFileIds := make([]int64, 0)
-	errFileIds := make([]int64, 0)
 	for i := range doRows {
 		dbFileIds = append(dbFileIds, doRows[i].FileID)
 		if !doRows[i].IsDeleted {
 			activeRows = append(activeRows, doRows[i])
 		}
 	}
-	pendingIndexFileIds := array.FindMissingElementsInSecondList(req.FileIDs, dbFileIds)
+	pendingIndexFileIds := array.FindMissingElementsInSecondList(accessible, dbFileIds)
 	s3MetaFetchResults, err := c.getS3FileMetadataParallel(ctx, activeRows)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
 	fetchedEmbeddings := make([]fileData.Entity, 0)
 
+	if len(errFileIDs) > 0 {
+		fileDataFetchFailures.WithLabelValues("access").Add(float64(len(errFileIDs)))
+	}
 	for _, obj := range s3MetaFetchResults {
 		if obj.err != nil {
-			errFileIds = append(errFileIds, obj.dbEntry.FileID)
+			fileDataFetchFailures.WithLabelValues("storage").Inc()
+			errFileIDs = append(errFileIDs, obj.dbEntry.FileID)
 		} else {
 			fetchedEmbeddings = append(fetchedEmbeddings, fileData.Entity{
 				FileID:           obj.dbEntry.FileID,
@@ -222,7 +246,7 @@ func (c *Controller) GetFilesData(ctx *gin.Context, req fileData.GetFilesData) (
 	return &fileData.GetFilesDataResponse{
 		Data:                fetchedEmbeddings,
 		PendingIndexFileIDs: pendingIndexFileIds,
-		ErrFileIDs:          errFileIds,
+		ErrFileIDs:          errFileIDs,
 	}, nil
 }
 

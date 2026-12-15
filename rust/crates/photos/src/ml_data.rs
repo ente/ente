@@ -167,7 +167,7 @@ async fn request(session: &Session, file_ids: &[i64]) -> std::result::Result<Fet
     let response: Response = session
         .api
         .post("/files/data/fetch")
-        .json(&json!({ "fileIDs": file_ids, "type": DATA_TYPE }))
+        .json(&json!({ "fileIDs": file_ids, "type": DATA_TYPE, "allowPartial": true }))
         .send()
         .await?
         .error_for_code()
@@ -1274,7 +1274,7 @@ pub(crate) mod tests {
         let fetch = server
             .mock("POST", "/files/data/fetch")
             .match_body(Matcher::Json(
-                json!({"fileIDs": [1, 2, 3, 4, 5], "type": "mldata"}),
+                json!({"fileIDs": [1, 2, 3, 4, 5], "type": "mldata", "allowPartial": true}),
             ))
             .with_header("content-type", "application/json")
             .with_body(
@@ -1347,7 +1347,7 @@ pub(crate) mod tests {
         let fetch = server
             .mock("POST", "/files/data/fetch")
             .match_body(Matcher::Json(
-                json!({"fileIDs": [1, 2, 3, 4, 5, 6, 7, 8, 9], "type": "mldata"}),
+                json!({"fileIDs": [1, 2, 3, 4, 5, 6, 7, 8, 9], "type": "mldata", "allowPartial": true}),
             ))
             .with_header("content-type", "application/json")
             .with_body(
@@ -1497,7 +1497,7 @@ pub(crate) mod tests {
         let full = server
             .mock("POST", "/files/data/fetch")
             .match_body(Matcher::Json(
-                json!({"fileIDs": distinct, "type": "mldata"}),
+                json!({"fileIDs": distinct, "type": "mldata", "allowPartial": true}),
             ))
             .with_header("content-type", "application/json")
             .with_body(
@@ -1519,7 +1519,9 @@ pub(crate) mod tests {
             .await;
         let nulls = server
             .mock("POST", "/files/data/fetch")
-            .match_body(Matcher::Json(json!({"fileIDs": [5], "type": "mldata"})))
+            .match_body(Matcher::Json(
+                json!({"fileIDs": [5], "type": "mldata", "allowPartial": true}),
+            ))
             .with_header("content-type", "application/json")
             .with_body(
                 json!({"data": null, "pendingIndexFileIDs": null, "errFileIDs": null}).to_string(),

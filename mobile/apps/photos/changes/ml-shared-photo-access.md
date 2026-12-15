@@ -1,0 +1,1 @@
+- Fixed face and image indexing getting stuck after losing access to a shared photo.

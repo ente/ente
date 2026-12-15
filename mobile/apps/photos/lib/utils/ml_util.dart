@@ -6,12 +6,9 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/services.dart" show PlatformException;
 import "package:logging/logging.dart";
 import "package:photos/core/configuration.dart";
-import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/db/offline_files_db.dart";
-import "package:photos/events/files_updated_event.dart";
-import "package:photos/events/local_photos_updated_event.dart";
 import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
@@ -37,7 +34,6 @@ import "package:photos/utils/file_key.dart";
 import "package:photos/utils/network_util.dart";
 
 final _logger = Logger("MlUtil");
-const _kMlStaleCleanupMaxIds = 5;
 
 enum MLMode { enteGallery, localGallery }
 
@@ -175,8 +171,23 @@ Future<IndexStatus> getIndexStatus() async {
 Future<({List<UploadedFileRow> visible, List<UploadedFileRow> hidden})>
 _getIndexableFileRows() async {
   final rows = await FilesDB.instance.getUploadedFileRows();
-  final hiddenCollectionIDs = CollectionsService.instance
-      .getHiddenCollectionIds();
+  final collections = CollectionsService.instance;
+  return selectIndexableFileRows(
+    rows,
+    activeCollectionIDs: collections
+        .getActiveCollections()
+        .map((c) => c.id)
+        .toSet(),
+    hiddenCollectionIDs: collections.getHiddenCollectionIds(),
+  );
+}
+
+({List<UploadedFileRow> visible, List<UploadedFileRow> hidden})
+selectIndexableFileRows(
+  List<UploadedFileRow> rows, {
+  required Set<int> activeCollectionIDs,
+  required Set<int> hiddenCollectionIDs,
+}) {
   final hiddenRows = [
     for (final row in rows)
       if (hiddenCollectionIDs.contains(row.collectionID)) row,
@@ -187,9 +198,10 @@ _getIndexableFileRows() async {
   return (
     visible: [
       for (final row in rows)
-        if (!hiddenFileIDs.contains(row.uploadedFileID) &&
-            visibleFileIDs.add(row.uploadedFileID) &&
-            row.fileType != FileType.other)
+        if (activeCollectionIDs.contains(row.collectionID) &&
+            !hiddenFileIDs.contains(row.uploadedFileID) &&
+            row.fileType != FileType.other &&
+            visibleFileIDs.add(row.uploadedFileID))
           row,
     ],
     hidden: [
@@ -486,7 +498,7 @@ Stream<List<FileMLInstruction>> fetchEmbeddingsAndInstructions(
     }
     final hydratedInstructions = await hydrateRemoteMLDataForInstructions(
       chunk,
-      mlDataDB: mlDataDB,
+      hydrate: mlDataDB.hydrate,
     );
     if (control?.stopRequested ?? false) return;
     final pendingInstructions = await carryOverLocalGalleryMLData(
@@ -550,7 +562,7 @@ Future<RemoteMLHydrationSummary> hydrateOwnedRemoteMLData({
     final clipPendingBefore = chunk.where((i) => i.shouldRunClip).length;
     final pendingAfterHydration = await hydrateRemoteMLDataForInstructions(
       chunk,
-      mlDataDB: mlDataDB,
+      hydrate: mlDataDB.hydrate,
     );
     hydratedFaces +=
         facePendingBefore - chunk.where((i) => i.shouldRunFaces).length;
@@ -567,119 +579,43 @@ Future<RemoteMLHydrationSummary> hydrateOwnedRemoteMLData({
   );
 }
 
-bool _isRecoverableMlFetchForbidden(Object error) =>
-    error is rust_db.MlDbError_Forbidden;
-
-Future<List<rust_db.HydratedFile>> _hydrate(
-  Iterable<FileMLInstruction> instructions,
-  MLDataDB mlDataDB,
-) => mlDataDB.hydrate([
-  for (final instruction in instructions)
-    rust_db.HydrationRequest(
-      fileId: instruction.file.uploadedFileID!,
-      key: _fileKeyOrNull(instruction.file),
-      faces: instruction.shouldRunFaces,
-      clip: instruction.shouldRunClip,
-    ),
-]);
-
-Uint8List? _fileKeyOrNull(EnteFile file) {
-  try {
-    return getFileKey(file);
-  } catch (e) {
-    _logger.warning(
-      "No file key for ML hydration of ${file.uploadedFileID}",
-      e,
-    );
-    return null;
-  }
-}
-
-Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
-  Map<int, FileMLInstruction> pendingIndex,
-  MLDataDB mlDataDB,
-) async {
-  final batchIds = pendingIndex.keys.toSet();
-  try {
-    return await _hydrate(pendingIndex.values, mlDataDB);
-  } catch (e) {
-    if (!_isRecoverableMlFetchForbidden(e)) rethrow;
-
-    await CollectionsService.instance.sync();
-    final suspects = <int>{};
-    for (final id in batchIds) {
-      final collectionIds = await FilesDB.instance.getAllCollectionIDsOfFile(
-        id,
-      );
-      final hasAccess = collectionIds.any((cid) {
-        final c = CollectionsService.instance.getCollectionByID(cid);
-        return c != null && !c.isDeleted;
-      });
-      if (!hasAccess) suspects.add(id);
-    }
-    _logger.info(
-      "ML stale recovery: ${suspects.length}/${batchIds.length} suspects",
-    );
-    if (suspects.isEmpty) rethrow;
-    if (suspects.length > _kMlStaleCleanupMaxIds) {
-      _logger.severe(
-        "ML stale recovery aborted: ${suspects.length} suspects exceeds cap $_kMlStaleCleanupMaxIds",
-      );
-      rethrow;
-    }
-
-    final confirmed = <int>{};
-    for (final id in suspects) {
-      try {
-        await _hydrate([pendingIndex[id]!], mlDataDB);
-      } catch (e) {
-        if (!_isRecoverableMlFetchForbidden(e)) rethrow;
-        confirmed.add(id);
-      }
-    }
-    if (confirmed.isEmpty) rethrow;
-
-    final staleFiles = confirmed
-        .map((id) => pendingIndex.remove(id)?.file)
-        .whereType<EnteFile>()
-        .toList();
-    await FilesDB.instance.deleteMultipleUploadedFiles(confirmed.toList());
-    Bus.instance.fire(
-      LocalPhotosUpdatedEvent(
-        staleFiles,
-        type: EventType.deletedFromRemote,
-        source: "mlStaleFileCleanup",
-      ),
-    );
-    _logger.info(
-      "Pruned ${confirmed.length} stale ML IDs, retrying ${pendingIndex.length}",
-    );
-    if (pendingIndex.isEmpty) return [];
-    return _hydrate(pendingIndex.values, mlDataDB);
-  }
-}
-
 Future<List<FileMLInstruction>> hydrateRemoteMLDataForInstructions(
   List<FileMLInstruction> instructions, {
-  required MLDataDB mlDataDB,
+  required Future<List<rust_db.HydratedFile>> Function(
+    List<rust_db.HydrationRequest>,
+  )
+  hydrate,
+  Uint8List Function(EnteFile) fileKey = getFileKey,
 }) async {
-  if (instructions.isEmpty) {
-    return <FileMLInstruction>[];
-  }
-  final Map<int, FileMLInstruction> pendingIndex = {};
+  final pendingIndex = <int, FileMLInstruction>{};
+  final requests = <rust_db.HydrationRequest>[];
   for (final instruction in instructions) {
-    if (instruction.isLocalGallery) {
+    if (instruction.isLocalGallery) continue;
+    final file = instruction.file;
+    final id = file.uploadedFileID!;
+    if (pendingIndex.containsKey(id)) continue;
+    final Uint8List key;
+    try {
+      key = fileKey(file);
+    } catch (e) {
+      _logger.warning("No file key for ML hydration of $id", e);
       continue;
     }
-    pendingIndex[instruction.file.uploadedFileID!] = instruction;
+    pendingIndex[id] = instruction;
+    requests.add(
+      rust_db.HydrationRequest(
+        fileId: id,
+        key: key,
+        faces: instruction.shouldRunFaces,
+        clip: instruction.shouldRunClip,
+      ),
+    );
   }
-  if (pendingIndex.isEmpty) {
-    return instructions.where((instruction) => instruction.pendingML).toList();
+  if (requests.isEmpty) {
+    return instructions.where((i) => i.isLocalGallery && i.pendingML).toList();
   }
-  _logger.info("fetching embeddings for ${pendingIndex.length} files");
-  final hydrated = flagService.mLHydrationStaleFileRecovery
-      ? await _hydrateWithStaleFileRecovery(pendingIndex, mlDataDB)
-      : await _hydrate(pendingIndex.values, mlDataDB);
+  _logger.info("fetching embeddings for ${requests.length} files");
+  final hydrated = await hydrate(requests);
   int found = 0;
   int absent = 0;
   int unavailable = 0;

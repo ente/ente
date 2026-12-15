@@ -554,6 +554,26 @@ func (repo *FileRepository) GetOwnerToFileCountMap(ctx context.Context, fileIDs 
 	return result, stacktrace.Propagate(rows.Err(), "failed to read file owner counts")
 }
 
+func (repo *FileRepository) GetAccessibleFileIDs(ctx context.Context, actorUserID int64, fileIDs []int64) ([]int64, error) {
+	rows, err := repo.DB.QueryContext(ctx, `
+		SELECT f.file_id FROM files f
+		WHERE f.file_id = ANY($1)
+			AND (f.owner_id = $2 OR EXISTS (
+				SELECT 1 FROM collection_files cf
+				JOIN collection_shares cs ON cs.collection_id = cf.collection_id
+				WHERE cf.file_id = f.file_id
+					AND NOT cf.is_deleted
+					AND cf.action IS DISTINCT FROM $3
+					AND cf.moderation_status IS DISTINCT FROM $4
+					AND NOT cs.is_deleted
+					AND (cs.to_user_id = $2 OR cs.from_user_id = $2)
+			))`, pq.Array(fileIDs), actorUserID, ente.ActionRemove, ente.ModerationPending)
+	if err != nil {
+		return nil, stacktrace.Propagate(err, "")
+	}
+	return convertRowsToFileId(rows)
+}
+
 func (repo *FileRepository) GetOwnerToFileIDsMap(ctx context.Context, fileIDs []int64) (map[int64][]int64, error) {
 	rows, err := repo.DB.QueryContext(ctx, `SELECT owner_id, file_id FROM files WHERE file_id = ANY($1)`,
 		pq.Array(fileIDs))

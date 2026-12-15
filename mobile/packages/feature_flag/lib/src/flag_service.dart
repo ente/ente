@@ -126,8 +126,6 @@ class FlagService {
 
   bool get syncRecoveryDiagnostics => internalUser;
 
-  bool get mLHydrationStaleFileRecovery => internalUser;
-
   bool get continuousML => internalUser;
 
   bool get clusteringV2 =>

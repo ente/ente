@@ -109,7 +109,7 @@ pub(super) fn fetch(server: &mut Server, file_ids: &[i64], response: Value) -> M
     server
         .mock("POST", "/files/data/fetch")
         .match_body(Matcher::Json(
-            json!({"fileIDs": file_ids, "type": "mldata"}),
+            json!({"fileIDs": file_ids, "type": "mldata", "allowPartial": true}),
         ))
         .with_body(response.to_string())
         .expect(1)
@@ -334,7 +334,9 @@ fn an_emptied_discover_store_is_downloaded_again() {
     let first = statuses(&mut server, 0, &[status(1, 1, false)], 2);
     let download = server
         .mock("POST", "/files/data/fetch")
-        .match_body(Matcher::Json(json!({"fileIDs": [1], "type": "mldata"})))
+        .match_body(Matcher::Json(
+            json!({"fileIDs": [1], "type": "mldata", "allowPartial": true}),
+        ))
         .with_body(json!({"data": [sealed(1, &key, &matching_only("Receipts"))]}).to_string())
         .expect(2)
         .create();
@@ -467,7 +469,9 @@ fn downloads_retry_unreadable_data_and_report_only_the_selected_files() {
 
     let failing_fetch = server
         .mock("POST", "/files/data/fetch")
-        .match_body(Matcher::Json(json!({"fileIDs": [2, 4], "type": "mldata"})))
+        .match_body(Matcher::Json(
+            json!({"fileIDs": [2, 4], "type": "mldata", "allowPartial": true}),
+        ))
         .with_status(400)
         .expect(2)
         .create();
@@ -945,7 +949,9 @@ fn selected_files_are_fetched_apart_from_other_albums() {
     );
     let outside = server
         .mock("POST", "/files/data/fetch")
-        .match_body(Matcher::Json(json!({"fileIDs": [2], "type": "mldata"})))
+        .match_body(Matcher::Json(
+            json!({"fileIDs": [2], "type": "mldata", "allowPartial": true}),
+        ))
         .with_status(400)
         .expect(1)
         .create();

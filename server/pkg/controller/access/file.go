@@ -29,43 +29,21 @@ func (c controllerImpl) VerifyFileOwnership(ctx *gin.Context, req *VerifyFileOwn
 	})
 	return c.FileRepo.VerifyFileOwner(ctx, req.FileIDs, ownerID, logger)
 }
-func (c controllerImpl) CanAccessFile(ctx *gin.Context, req *CanAccessFileParams) error {
+
+func (c controllerImpl) GetAccessibleFileIDs(ctx *gin.Context, req *CanAccessFileParams) ([]int64, error) {
 	if enteArray.ContainsDuplicateInInt64Array(req.FileIDs) {
-		return stacktrace.Propagate(ente.ErrBadRequest, "duplicate fileIDs")
+		return nil, stacktrace.Propagate(ente.ErrBadRequest, "duplicate fileIDs")
 	}
+	return c.FileRepo.GetAccessibleFileIDs(ctx, req.ActorUserID, req.FileIDs)
+}
 
-	ownerToFilesMap, err := c.FileRepo.GetOwnerToFileIDsMap(ctx, req.FileIDs)
+func (c controllerImpl) CanAccessFile(ctx *gin.Context, req *CanAccessFileParams) error {
+	accessible, err := c.GetAccessibleFileIDs(ctx, req)
 	if err != nil {
-		return stacktrace.Propagate(err, "failed to get owner to fileIDs map")
+		return stacktrace.Propagate(err, "failed to verify file access")
 	}
-	fileCount := 0
-	for _, fileIDs := range ownerToFilesMap {
-		fileCount += len(fileIDs)
-	}
-	if fileCount != len(req.FileIDs) {
+	if len(accessible) != len(req.FileIDs) {
 		return stacktrace.Propagate(ente.ErrPermissionDenied, "could not verify access to all files")
-	}
-
-	var sharedCollections []int64
-	for owner, fileIDs := range ownerToFilesMap {
-		if owner == req.ActorUserID {
-			continue
-		}
-
-		if sharedCollections == nil {
-			sharedCollections, err = c.CollectionRepo.GetCollectionsSharedWithOrByUser(req.ActorUserID)
-			if err != nil {
-				return stacktrace.Propagate(err, "failed to get shared collections")
-			}
-		}
-		if existsErr := c.CollectionRepo.DoAllFilesExistInGivenCollections(fileIDs, sharedCollections); existsErr != nil {
-			log.WithFields(log.Fields{
-				"req_id":            requestid.Get(ctx),
-				"sharedCollections": sharedCollections,
-				"fileIDs":           fileIDs,
-			}).WithError(existsErr).Error("access check failed")
-			return stacktrace.Propagate(ente.ErrPermissionDenied, "access denied")
-		}
 	}
 	return nil
 }
