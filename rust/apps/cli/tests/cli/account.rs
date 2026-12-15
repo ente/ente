@@ -1079,7 +1079,7 @@ fn referrals_use_only_the_cap_reported_by_museum() {
             .with_body(account.to_string())
             .expect(2)
             .create();
-        let args = ["account", "referrals"];
+        let args = ["account", "referral", "view"];
         let mut expected = json!({"code": "EXAMPLE", "isEnabled": false, "enableApplyCode": false,
             "refCount": 4, "refUpgradeCount": 2,
             "hasAppliedCode": true, "earnedBytes": 15 * GB});
@@ -1123,17 +1123,21 @@ fn family_members_cannot_change_the_shared_referral_code() {
         .create();
     assert!(
         failure(&home.run(&[
-            "account",
-            "referrals",
-            "change",
-            "NEWCODE",
-            "--app",
-            "locker"
+            "account", "referral", "change", "NEWCODE", "--yes", "--app", "locker"
         ]))
         .contains("only the family admin")
     );
     view.assert();
     change.assert();
+}
+
+#[test]
+fn referral_changes_need_confirmation_without_prompts() {
+    let home = TestHome::new();
+    for verb in ["change", "claim"] {
+        let error = failure(&home.run(&["account", "referral", verb, "NEWCODE", "--no-input"]));
+        assert!(error.contains("supply --yes"), "{error}");
+    }
 }
 
 #[test]

@@ -1447,12 +1447,8 @@ JSON fields: account (the fields of account view), remoteLogout (boolean), and a
         #[command(subcommand)]
         command: TotpCommand,
     },
-    #[command(
-        about = "Show your referral code, status and bonus storage",
-        after_long_help = "Includes referral counts and claim eligibility. When available, shows usable storage and, for code owners, remaining changes.
-With --json, storage is in bytes."
-    )]
-    Referrals {
+    #[command(about = "Manage your referrals")]
+    Referral {
         #[command(flatten)]
         selector: AccountSelector,
         #[arg(
@@ -1463,7 +1459,7 @@ With --json, storage is in bytes."
         )]
         app: Option<App>,
         #[command(subcommand)]
-        command: Option<ReferralCommand>,
+        command: ReferralCommand,
     },
     #[command(
         about = "Manage your family plan",
@@ -1674,20 +1670,34 @@ Examples:
 #[derive(Subcommand)]
 pub enum ReferralCommand {
     #[command(
+        about = "Show your referral code, status and bonus storage",
+        after_long_help = "Includes referral counts and claim eligibility. When available, shows usable storage and, for code owners, remaining changes.
+With --json, storage is in bytes."
+    )]
+    View,
+    #[command(
         about = "Change your referral code (4 to 20 letters or digits)",
-        after_long_help = "Only the family admin can change a shared code. With --json, returns code."
+        after_long_help = "Only the family admin can change a shared code. Changes are limited; account referral view shows how many are left.
+Asks for confirmation; --no-input requires --yes.
+With --json, returns code."
     )]
     Change {
         #[arg(help = "New referral code")]
         code: String,
+        #[arg(long, help = "Approve this change without prompting")]
+        yes: bool,
     },
     #[command(
         about = "Apply another person's referral code to your account",
-        after_long_help = "With --json, returns claimed."
+        after_long_help = "Applying a code cannot be undone.
+Asks for confirmation; --no-input requires --yes.
+With --json, returns claimed."
     )]
     Claim {
         #[arg(help = "Referral code you received")]
         code: String,
+        #[arg(long, help = "Approve this change without prompting")]
+        yes: bool,
     },
 }
 
@@ -1977,7 +1987,7 @@ mod tests {
                 "ente admin ",
                 "ente account totp ",
                 "ente account family ",
-                "ente account referrals ",
+                "ente account referral ",
                 "ente account session ",
                 "ente account email-mfa ",
                 "ente account change-email",

@@ -125,9 +125,9 @@ On a paid plan, this starts a family and emails Bob an invite; up to five other 
 
 ## Manage referrals
 
-Run `ente account referrals` to see your code, referral counts and earned storage. It shows whether referrals are enabled and whether you can claim a code. Usable storage and remaining code changes appear when available.
+Run `ente account referral view` to see your code, referral counts and earned storage. It shows whether referrals are enabled and whether you can claim a code. Usable storage and remaining code changes appear when available.
 
-Use `ente account referrals change CODE` to set your code or `ente account referrals claim CODE` to apply someone else’s. Only the family admin can change a shared code. With `--json`, change returns `code` and claim returns `claimed`.
+Use `ente account referral change CODE` to set your code or `ente account referral claim CODE` to apply someone else’s. Code changes are limited and a claim cannot be undone, so both ask for confirmation unless given `--yes`. Only the family admin can change a shared code. With `--json`, change returns `code` and claim returns `claimed`.
 
 ## Show your verification ID
 
@@ -180,7 +180,7 @@ Prints `Logged out of Ente Auth for "alice@example.com".` Without `--app`, the C
 | `change-email`                                              | `account` (the updated account, with the fields of `view`)                                                                        |
 | `session list`                                              | `id`, `device`, `userAgent`, `ip`, `current`, `createdAt`, `lastUsedAt`                                                           |
 | `session revoke`                                            | `app`, `session` (the revoked session, with the fields of `session list`)                                                         |
-| `referrals`                                                 | `code`, `isEnabled`, `enableApplyCode`, `refCount`, `refUpgradeCount`, `hasAppliedCode`, `earnedBytes`                            |
+| `referral view`                                             | `code`, `isEnabled`, `enableApplyCode`, `refCount`, `refUpgradeCount`, `hasAppliedCode`, `earnedBytes`                            |
 | `family view`                                               | `storageBytes`, `usedBytes`, `expiresAt`, `members` (`id`, `email`, `status`, `admin`, `usedBytes`, nullable `storageLimitBytes`) |
 | `family leave`                                              | `left`                                                                                                                            |
 
