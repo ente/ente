@@ -2,6 +2,8 @@ package collections
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -119,52 +121,41 @@ func (c *CollectionController) GetCollection(ctx *gin.Context, userID int64, cID
 
 func (c *CollectionController) GetFile(ctx *gin.Context, collectionID int64, fileID int64, includePending bool) (*ente.File, error) {
 	userID := auth.GetUserID(ctx.Request.Header)
+	resp, err := c.AccessCtrl.GetCollection(ctx, &access.GetCollectionParams{
+		CollectionID: collectionID,
+		ActorUserID:  userID,
+	})
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, ente.ErrNotFound) {
+		return nil, stacktrace.Propagate(ente.ErrCollectionNotAccessible, "")
+	}
+	if err != nil {
+		return nil, stacktrace.Propagate(err, "")
+	}
+
 	files, err := c.CollectionRepo.GetFile(collectionID, fileID)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
 	if len(files) == 0 {
-		return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
-	}
-	collection, err := c.getCollectionForApp(ctx, collectionID)
-	if err != nil {
-		return nil, err
+		return nil, stacktrace.Propagate(ente.ErrFileNotAvailable, "")
 	}
 
 	file := files[0]
+	if file.IsDeleted || file.Metadata.EncryptedData == "-" {
+		return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
+	}
 	if file.OwnerID != userID {
-		cIDs, err := c.CollectionRepo.GetCollectionIDsSharedWithUser(userID)
-		if err != nil {
-			return nil, stacktrace.Propagate(err, "")
-		}
-		if !slices.Contains(cIDs, collectionID) {
-			return nil, stacktrace.Propagate(ente.ErrPermissionDenied, "")
-		}
 		if file.Action != nil && (*file.Action == ente.ActionRemove || *file.Action == ente.ActionDeleteSuggested) {
-			return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
+			return nil, stacktrace.Propagate(ente.ErrFileNotAvailable, "")
 		}
 		file.MagicMetadata = nil
 		file.Action = nil
 		file.ActionUserID = nil
 	}
-	if file.IsDeleted {
-		return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
-	}
 	if !isPendingUpload(file) {
 		file.ModerationStatus, file.AnonUserID = nil, nil
-		return &file, nil
-	}
-	if !includePending {
-		return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
-	}
-	if collection.Owner.ID != userID {
-		role, err := c.CollectionRepo.GetCollectionShareeRole(collectionID, userID)
-		if err != nil {
-			return nil, stacktrace.Propagate(err, "")
-		}
-		if !canModerate(*role) {
-			return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
-		}
+	} else if !includePending || !canModerate(*resp.Role) {
+		return nil, stacktrace.Propagate(ente.ErrFileNotAvailable, "")
 	}
 	return &file, nil
 }

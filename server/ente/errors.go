@@ -155,9 +155,21 @@ var ErrCollectionNotEmpty = ApiError{
 	Message:        "The collection is not empty",
 }
 
+var ErrCollectionNotAccessible = &ApiError{
+	Code:           "COLLECTION_NOT_ACCESSIBLE",
+	HttpStatusCode: http.StatusForbidden,
+	Message:        "Collection is not accessible",
+}
+
+var ErrFileNotAvailable = &ApiError{
+	Code:           "FILE_NOT_AVAILABLE",
+	HttpStatusCode: http.StatusNotFound,
+	Message:        "File is not available",
+}
+
 var ErrFileNotFoundInAlbum = ApiError{
 	Code:           FileNotFoundInAlbum,
-	HttpStatusCode: http.StatusNotFound,
+	HttpStatusCode: http.StatusGone,
 	Message:        "File is either deleted or moved to different collection",
 }
 

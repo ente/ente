@@ -8,8 +8,10 @@ import (
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/ente/cast"
 	"github.com/ente/museum/pkg/controller/access"
+	"github.com/ente/museum/pkg/repo"
 	"github.com/ente/museum/pkg/utils/auth"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGetCollectionPointResponsesForViewer(t *testing.T) {
@@ -86,6 +88,19 @@ func TestGetCollectionPointResponsesForViewer(t *testing.T) {
 	}
 }
 
+func TestGetFileWithStaleMembership(t *testing.T) {
+	db, collectionRepo, ownerID, _ := setupCollectionShareTest(t)
+	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
+	fileID := addShareTestOwnerFile(t, db, collectionID, ownerID)
+	files := &repo.FileRepository{DB: db}
+	require.NoError(t, files.DropFilesMetadata(t.Context(), []int64{fileID}))
+
+	controller := newBatchShareTestController(db, collectionRepo)
+	file, err := controller.GetFile(newBatchShareTestContext(ownerID), collectionID, fileID, false)
+	require.ErrorIs(t, err, &ente.ErrFileNotFoundInAlbum)
+	require.Nil(t, file)
+}
+
 func TestGetFileForViewer(t *testing.T) {
 	db, collectionRepo, ownerID, shareeID := setupCollectionShareTest(t)
 	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
@@ -100,7 +115,7 @@ func TestGetFileForViewer(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	controller := &CollectionController{CollectionRepo: collectionRepo}
+	controller := newBatchShareTestController(db, collectionRepo)
 	ownerFile, err := controller.GetFile(newBatchShareTestContext(ownerID), collectionID, fileID, false)
 	if err != nil {
 		t.Fatal(err)
@@ -143,8 +158,8 @@ func TestGetFileForViewer(t *testing.T) {
 		}
 
 		viewerFile, err := controller.GetFile(newBatchShareTestContext(shareeID), collectionID, fileID, false)
-		if viewerFile != nil || !errors.Is(err, &ente.ErrFileNotFoundInAlbum) {
-			t.Fatalf("viewer lookup with action %q = (%+v, %v), want file not found", action, viewerFile, err)
+		if viewerFile != nil || !errors.Is(err, ente.ErrFileNotAvailable) {
+			t.Fatalf("viewer lookup with action %q = (%+v, %v), want file unavailable", action, viewerFile, err)
 		}
 	}
 }
