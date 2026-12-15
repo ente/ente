@@ -22,14 +22,15 @@ public struct EmailVerificationFields: View {
 
     public var body: some View {
         VStack(spacing: EnteSpacing.sm) {
-            Text("We have sent a code to \(email)")
+            Text(Strings.weHaveSentCode(email: email))
                 .foregroundStyle(palette.text)
-            Text("Check your inbox and spam folder")
+            Text(Strings.checkInboxAndSpamFolder)
                 .foregroundStyle(palette.mutedText)
-            VerificationCodeField("Verification code", code: $code, error: error)
+            VerificationCodeField(Strings.verificationCode, code: $code, error: error)
                 .padding(.top, 24)
             ActionButton(
-                resendInSeconds > 0 ? "Resend in \(resendInSeconds)s" : "Resend code",
+                resendInSeconds > 0
+                    ? Strings.resendCodeInSeconds(seconds: resendInSeconds) : Strings.resendCode,
                 variant: .link, size: .small, action: onResend
             )
             .disabled(resendInSeconds > 0)

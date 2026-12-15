@@ -3,9 +3,9 @@ public enum PasswordStrength: Sendable {
 
     var message: String {
         switch self {
-        case .weak: "Weak"
-        case .moderate: "Moderate"
-        case .strong: "Strong password"
+        case .weak: Strings.weakStrength
+        case .moderate: Strings.moderateStrength
+        case .strong: Strings.strongPassword
         }
     }
 }

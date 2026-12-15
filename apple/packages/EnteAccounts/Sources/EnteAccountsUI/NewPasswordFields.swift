@@ -7,6 +7,7 @@ public struct NewPasswordFields: View {
     @Binding private var confirmation: String
     private let strength: PasswordStrength?
     private let onSubmit: () -> Void
+    @FocusState private var confirmationFocused: Bool
     @State private var showStrength = false
     @State private var showMatch = false
 
@@ -24,9 +25,11 @@ public struct NewPasswordFields: View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: EnteSpacing.sm) {
                 PasswordField(
-                    "Password", text: $password, required: true, placeholder: "Password",
+                    Strings.password, text: $password, required: true,
+                    placeholder: Strings.password,
                     state: showStrength && strength == .strong ? .success : .normal,
-                    contentType: .newPassword)
+                    contentType: .newPassword, returnKeyType: .next,
+                    onSubmit: { confirmationFocused = true })
                 if showStrength, let strength {
                     Text(strength.message)
                         .font(EnteTypography.mini)
@@ -34,12 +37,14 @@ public struct NewPasswordFields: View {
                 }
             }
             PasswordField(
-                "Confirm password", text: $confirmation, required: true,
-                placeholder: "Confirm password",
+                Strings.confirmPassword, text: $confirmation, required: true,
+                placeholder: Strings.confirmPassword,
                 message: confirmationMessage,
                 state: confirmationMessage == nil
                     ? .normal : password == confirmation ? .success : .error,
-                contentType: .newPassword, onSubmit: onSubmit)
+                contentType: .newPassword, onSubmit: onSubmit
+            )
+            .focused($confirmationFocused)
         }
         .task(id: password) {
             showStrength = false
@@ -61,6 +66,6 @@ public struct NewPasswordFields: View {
 
     private var confirmationMessage: String? {
         guard showMatch, !password.isEmpty else { return nil }
-        return password == confirmation ? "Passwords match" : "Passwords do not match"
+        return password == confirmation ? Strings.passwordsMatch : Strings.passwordsDontMatch
     }
 }

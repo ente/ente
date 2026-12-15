@@ -1,7 +1,7 @@
 package io.ente.accounts.ui
 
 public enum class PasswordStrength(internal val message: String) {
-    Weak("Weak"),
-    Moderate("Moderate"),
-    Strong("Strong password"),
+    Weak(Strings.weakStrength),
+    Moderate(Strings.moderateStrength),
+    Strong(Strings.strongPassword),
 }

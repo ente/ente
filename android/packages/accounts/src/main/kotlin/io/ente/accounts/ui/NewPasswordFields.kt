@@ -41,9 +41,9 @@ public fun NewPasswordFields(
             PasswordField(
                 password,
                 onPasswordChange,
-                label = "Password",
+                label = Strings.password,
                 required = true,
-                placeholder = "Password",
+                placeholder = Strings.password,
                 newPassword = true,
                 enabled = enabled,
                 state =
@@ -64,14 +64,14 @@ public fun NewPasswordFields(
         PasswordField(
             confirmation,
             onConfirmationChange,
-            label = "Confirm password",
+            label = Strings.confirmPassword,
             required = true,
-            placeholder = "Confirm password",
+            placeholder = Strings.confirmPassword,
             newPassword = true,
             enabled = enabled,
             message =
                 if (!showMatch) null
-                else if (matches) "Passwords match" else "Passwords do not match",
+                else if (matches) Strings.passwordsMatch else Strings.passwordsDontMatch,
             state =
                 if (!showMatch) InputState.Normal
                 else if (matches) InputState.Success else InputState.Error,

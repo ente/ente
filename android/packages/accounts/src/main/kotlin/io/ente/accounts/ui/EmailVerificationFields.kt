@@ -38,19 +38,19 @@ public fun EmailVerificationFields(
         verticalArrangement = Arrangement.spacedBy(EnteSpacing.sm),
     ) {
         Text(
-            "We have sent a code to $email",
+            Strings.weHaveSentCode(email),
             style = EnteTypography.body,
             color = palette.text,
             textAlign = TextAlign.Center,
         )
         Text(
-            "Check your inbox and spam folder",
+            Strings.checkInboxAndSpamFolder,
             style = EnteTypography.body,
             color = palette.mutedText,
             textAlign = TextAlign.Center,
         )
         VerificationCodeField(
-            "Verification code",
+            Strings.verificationCode,
             code,
             onCodeChange,
             modifier = Modifier.padding(top = 24.dp),
@@ -59,7 +59,8 @@ public fun EmailVerificationFields(
             keyboardActions = KeyboardActions(onDone = { onSubmit() }),
         )
         ActionButton(
-            if (resendInSeconds > 0) "Resend in ${resendInSeconds}s" else "Resend code",
+            if (resendInSeconds > 0) Strings.resendCodeInSeconds(resendInSeconds)
+            else Strings.resendCode,
             onResend,
             modifier = Modifier.align(Alignment.End),
             variant = ActionVariant.Link,
