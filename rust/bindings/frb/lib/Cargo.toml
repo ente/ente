@@ -23,6 +23,7 @@ ente-ml = { workspace = true, optional = true }
 flutter_rust_bridge.workspace = true
 hex.workspace = true
 log = { workspace = true, optional = true }
+serde_json.workspace = true
 
 [lints]
 workspace = true

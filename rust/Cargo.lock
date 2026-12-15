@@ -2708,6 +2708,7 @@ dependencies = [
  "flutter_rust_bridge",
  "hex",
  "log",
+ "serde_json",
 ]
 
 [[package]]
