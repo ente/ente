@@ -1,1 +1,1 @@
-- You can now review guest uploads before they appear in a shared album.
+- Added "Require approval" for guest uploads via public album links.
