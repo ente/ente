@@ -1,6 +1,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
+use ente_core::{Session, http::Api};
+use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::{
     AccountsClient, Result,
@@ -85,18 +86,17 @@ pub fn free_storage(
 
 impl AccountsClient {
     pub async fn account_details(&self) -> Result<AccountDetails> {
-        fetch(&self.api, true).await
+        fetch(&self.api).await
     }
 }
 
-pub async fn get(session: &ente_core::Session) -> Result<AccountDetails> {
-    fetch(&session.api, false).await
+pub async fn get(session: &Session) -> Result<AccountDetails> {
+    fetch(&session.api).await
 }
 
-async fn fetch(api: &ente_core::http::Api, memory_count: bool) -> Result<AccountDetails> {
+pub(crate) async fn fetch<T: DeserializeOwned>(api: &Api) -> Result<T> {
     Ok(api
         .get("/users/details/v2")
-        .query(&[("memoryCount", memory_count)])
         .send()
         .await?
         .error_for_code()
@@ -198,10 +198,6 @@ mod tests {
         let mut server = Server::new_async().await;
         let details = server
             .mock("GET", "/users/details/v2")
-            .match_query(mockito::Matcher::UrlEncoded(
-                "memoryCount".into(),
-                "true".into(),
-            ))
             .match_header("x-auth-token", "token")
             .with_body(
                 serde_json::to_string(
