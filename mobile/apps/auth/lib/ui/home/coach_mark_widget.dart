@@ -41,6 +41,7 @@ class CoachMarkWidget extends StatelessWidget {
                       borderRadius: BorderRadius.circular(Radii.sheet),
                     ),
                     child: SingleChildScrollView(
+                      primary: false,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [

@@ -925,6 +925,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
               Spacing.xl + bottomPadding,
             ),
             child: SingleChildScrollView(
+              primary: false,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1528,7 +1529,10 @@ class _HomePageState extends State<HomePage> with RouteAware {
                                 borderRadius: BorderRadius.circular(34),
                                 clipBehavior: Clip.antiAlias,
                                 child: Padding(
-                                  padding: const EdgeInsets.all(24),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 24,
+                                  ),
                                   child: _getBody(wide, columns),
                                 ),
                               ),
@@ -1894,9 +1898,10 @@ class _HomePageState extends State<HomePage> with RouteAware {
             builder: (context, controller) => SingleChildScrollView(
               controller: controller,
               scrollDirection: Axis.horizontal,
-              padding: wide
-                  ? EdgeInsets.zero
-                  : const EdgeInsetsDirectional.only(start: 16, end: 8),
+              padding: EdgeInsetsDirectional.only(
+                start: 16,
+                end: wide ? 16 : 8,
+              ),
               child: Row(spacing: wide ? 16 : 8, children: chips),
             ),
           ),
@@ -1945,7 +1950,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
         crossAxisCount: columns,
         mainAxisSpacing: gap,
         crossAxisSpacing: gap,
-        padding: EdgeInsets.fromLTRB(wide ? 0 : 16, 0, wide ? 0 : 16, bottom),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, bottom),
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: _filteredCodes.length + (hasErrors ? 1 : 0),
         itemBuilder: (context, index) {
@@ -1963,6 +1968,9 @@ class _HomePageState extends State<HomePage> with RouteAware {
           );
         },
       );
+      if (PlatformDetector.isMobile()) {
+        grid = Scrollbar(interactive: true, child: grid);
+      }
     }
     if (PlatformDetector.isDesktop() && columns > 1) {
       grid = GestureDetector(
