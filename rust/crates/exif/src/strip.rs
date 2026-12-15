@@ -12,6 +12,7 @@ const PNG_SIGNATURE: [u8; 8] = *b"\x89PNG\r\n\x1a\n";
 const COPY_BUF_SIZE: usize = 64 * 1024;
 const VP8X_FLAG_EXIF: u8 = 0x08;
 const VP8X_FLAG_XMP: u8 = 0x04;
+const MAX_ICC_PROFILE_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct StripReport {
@@ -42,6 +43,17 @@ pub fn strip<R: Read + Seek, W: Write>(
         SupportedFormat::Jpeg => strip_jpeg(input, output, total_len),
         SupportedFormat::Png => strip_png(input, output, total_len),
         SupportedFormat::Webp => strip_webp(input, output, total_len),
+    }
+}
+
+pub fn strip_extension(path: &Path) -> Result<Option<&'static str>, Error> {
+    let mut reader = BufReader::new(File::open(path)?);
+    match detect_supported_format(&mut reader) {
+        Ok((SupportedFormat::Jpeg, _)) => Ok(Some(".jpg")),
+        Ok((SupportedFormat::Png, _)) => Ok(Some(".png")),
+        Ok((SupportedFormat::Webp, _)) => Ok(Some(".webp")),
+        Err(Error::Unsupported(_)) => Ok(None),
+        Err(e) => Err(e),
     }
 }
 
@@ -183,6 +195,7 @@ fn strip_jpeg<R: Read + Seek, W: Write>(
     }
 
     let orientation = metadata.orientation().filter(|o| (2..=8).contains(o));
+    let keep_icc = validate_jpeg_icc_segments(input, &layout.pieces).is_ok();
     let mut report = StripReport {
         format: Format::Jpeg,
         motion_video_removed: metadata.motion_video.is_some(),
@@ -230,7 +243,9 @@ fn strip_jpeg<R: Read + Seek, W: Write>(
                             report.xmp_removed = true;
                         }
                     }
-                    0xe2 if has_prefix(input, payload_offset, payload_len, ICC_HEADER)? => {
+                    0xe2 if keep_icc
+                        && has_prefix(input, payload_offset, payload_len, ICC_HEADER)? =>
+                    {
                         write_pending_exif(output, &mut pending_exif)?;
                         copy_range(input, output, seg_start, seg_total, &mut buf)?;
                     }
@@ -462,6 +477,80 @@ fn verify_jpeg_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resu
         }
     }
 
+    validate_jpeg_icc_segments(source, &layout.pieces)?;
+    Ok(())
+}
+
+fn validate_jpeg_icc_segments<R: Read + Seek>(
+    source: &mut R,
+    pieces: &[JpegPiece],
+) -> Result<(), Error> {
+    let mut saw_sos = false;
+    let mut expected_count: Option<u8> = None;
+    let mut chunks: Vec<Option<(u64, usize)>> = Vec::new();
+    let mut total_bytes = 0usize;
+
+    for piece in pieces {
+        match *piece {
+            JpegPiece::Scan { .. } => saw_sos = true,
+            JpegPiece::Segment {
+                marker: 0xe2,
+                payload_offset,
+                payload_len,
+            } if has_prefix(source, payload_offset, payload_len, ICC_HEADER)? => {
+                if saw_sos {
+                    return Err(Error::Malformed("ICC profile after SOS"));
+                }
+                if payload_len <= 14 {
+                    return Err(Error::Malformed("malformed JPEG ICC chunk"));
+                }
+                let [seq, count] = read_exact_array::<2, _>(source, payload_offset + 12)?;
+                if seq == 0 || count == 0 || seq > count {
+                    return Err(Error::Malformed("invalid JPEG ICC chunk sequence"));
+                }
+                match expected_count {
+                    None => {
+                        expected_count = Some(count);
+                        chunks.resize(usize::from(count), None);
+                    }
+                    Some(prev) if prev != count => {
+                        return Err(Error::Malformed("inconsistent JPEG ICC chunk count"));
+                    }
+                    _ => {}
+                }
+                let slot = &mut chunks[usize::from(seq - 1)];
+                if slot.is_some() {
+                    return Err(Error::Malformed("duplicate JPEG ICC chunk"));
+                }
+                let data_len = payload_len - 14;
+                total_bytes = total_bytes
+                    .checked_add(data_len)
+                    .filter(|&n| n <= MAX_ICC_PROFILE_BYTES)
+                    .ok_or(Error::Limit("JPEG ICC profile"))?;
+                *slot = Some((payload_offset + 14, data_len));
+            }
+            _ => {}
+        }
+    }
+
+    if chunks.is_empty() {
+        return Ok(());
+    }
+
+    let mut icc = Vec::with_capacity(total_bytes);
+    for chunk in chunks {
+        let Some((offset, len)) = chunk else {
+            return Err(Error::Malformed("missing JPEG ICC chunk"));
+        };
+        source.seek(SeekFrom::Start(offset))?;
+        let start = icc.len();
+        icc.resize(start + len, 0);
+        source.read_exact(&mut icc[start..])?;
+    }
+
+    if icc.len() < 128 || be32(&icc[0..4]) as usize != icc.len() || &icc[36..40] != b"acsp" {
+        return Err(Error::Malformed("malformed JPEG ICC profile"));
+    }
     Ok(())
 }
 
@@ -686,6 +775,9 @@ fn strip_webp<R: Read + Seek, W: Write>(
                 body_size += 18;
             }
             _ if is_allowed_webp_chunk(chunk.kind) => {
+                if &chunk.kind == b"ANMF" {
+                    verify_webp_anmf_subchunks(input, offset + 8, chunk.len)?;
+                }
                 chunks.push(WebpChunk::Copy {
                     offset,
                     total: chunk.total,
@@ -740,8 +832,35 @@ fn verify_webp_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resu
             if flags & (VP8X_FLAG_EXIF | VP8X_FLAG_XMP) != 0 {
                 return Err(Error::Malformed("remaining WebP VP8X metadata flag"));
             }
+        } else if &chunk.kind == b"ANMF" {
+            verify_webp_anmf_subchunks(source, offset + 8, chunk.len)?;
         }
         offset += chunk.total;
+    }
+    Ok(())
+}
+
+fn verify_webp_anmf_subchunks<R: Read + Seek>(
+    source: &mut R,
+    payload_offset: u64,
+    payload_len: u64,
+) -> Result<(), Error> {
+    if payload_len < 16 {
+        return Err(Error::Malformed("WebP ANMF header"));
+    }
+    let mut sub_offset = payload_offset + 16;
+    let sub_end = payload_offset + payload_len;
+    let mut saw_bitstream = false;
+    while sub_offset < sub_end {
+        let sub = read_webp_chunk_header(source, sub_offset, sub_end)?;
+        if !matches!(&sub.kind, b"ALPH" | b"VP8 " | b"VP8L") {
+            return Err(Error::Malformed("disallowed WebP ANMF subchunk"));
+        }
+        saw_bitstream |= matches!(&sub.kind, b"VP8 " | b"VP8L");
+        sub_offset += sub.total;
+    }
+    if !saw_bitstream {
+        return Err(Error::Malformed("empty WebP ANMF frame"));
     }
     Ok(())
 }

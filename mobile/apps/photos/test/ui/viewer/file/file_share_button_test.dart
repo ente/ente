@@ -14,7 +14,7 @@ const _sheetKey = ValueKey("file-share-sheet");
 const _optionsSheetKey = ValueKey("share-options-sheet");
 const _linkKey = ValueKey("file-share-link");
 const _withoutMetadataKey = ValueKey("share-mode-without-metadata");
-const _smallerKey = ValueKey("share-mode-smaller");
+const _originalKey = ValueKey("share-mode-original");
 const _saveDefaultKey = ValueKey("share-mode-save-default");
 const _saveDefaultRowKey = ValueKey("share-mode-save-default-row");
 
@@ -240,11 +240,10 @@ void main() {
         find.text("Long-press Share to change this later."),
         findsOneWidget,
       );
+      expect(find.byKey(const ValueKey("share-mode-smaller")), findsNothing);
       expect(find.byKey(_linkKey), findsOneWidget);
       final subtitle = tester.widget<Text>(
-        find.text(
-          "Full resolution. Removes location, dates and camera details.",
-        ),
+        find.text("Removes location, dates and camera details."),
       );
       expect(subtitle.maxLines, isNull);
       expect(subtitle.overflow, isNull);
@@ -276,11 +275,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(_saveDefaultKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(_smallerKey));
+    await tester.tap(find.byKey(_originalKey));
     await tester.pumpAndSettle();
 
     expect(savedDefault, isNull);
-    expect(sentModes, [ShareMode.smaller]);
+    expect(sentModes, [ShareMode.original]);
   });
 
   testWidgets("dismissing share options sheet does nothing and saves nothing", (
@@ -310,7 +309,7 @@ void main() {
   testWidgets(
     "saved default shares directly on tap and opens options on long press",
     (tester) async {
-      ShareMode? savedDefault = ShareMode.smaller;
+      ShareMode? savedDefault = ShareMode.withoutMetadata;
       final sentModes = <ShareMode>[];
       await _pumpShareButton(
         tester,
@@ -325,13 +324,47 @@ void main() {
       await tester.tap(find.byType(FileShareButton));
       await tester.pumpAndSettle();
       expect(find.byKey(_optionsSheetKey), findsNothing);
-      expect(sentModes, [ShareMode.smaller]);
+      expect(sentModes, [ShareMode.withoutMetadata]);
 
       await tester.longPress(find.byType(FileShareButton));
       await tester.pumpAndSettle();
       expect(find.byKey(_optionsSheetKey), findsOneWidget);
       expect(find.text("Default"), findsOneWidget);
       expect(find.text("Recommended"), findsNothing);
+    },
+  );
+
+  testWidgets(
+    "saved default keeps Send a copy and Send link sheet on tap for linkable files",
+    (tester) async {
+      final sentModes = <ShareMode>[];
+      var linksSent = 0;
+      await _pumpShareButton(
+        tester,
+        shareOptionsEnabled: true,
+        canSendLink: true,
+        getDefaultShareMode: () => ShareMode.withoutMetadata,
+        onSendFile: sentModes.add,
+        onSendLink: () => linksSent++,
+      );
+
+      await tester.tap(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheetKey), findsOneWidget);
+      expect(find.text("Without metadata"), findsOneWidget);
+      await tester.tap(find.text("Send a copy"));
+      await tester.pumpAndSettle();
+      expect(sentModes, [ShareMode.withoutMetadata]);
+
+      await tester.tap(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(_linkKey));
+      await tester.pumpAndSettle();
+      expect(linksSent, 1);
+
+      await tester.longPress(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_optionsSheetKey), findsOneWidget);
     },
   );
 

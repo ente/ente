@@ -28,11 +28,10 @@ Future<void> share(
   Rect? shareOriginRect,
   ShareMode mode = ShareMode.original,
 }) async {
-  if (mode != ShareMode.original) {
-    await sharePrepared(
+  if (mode == ShareMode.withoutMetadata) {
+    await shareWithoutMetadata(
       context,
       files,
-      mode: mode,
       shareOriginRect:
           shareOriginRect ?? shareButtonRect(context, shareButtonKey),
     );

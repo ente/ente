@@ -531,8 +531,6 @@ class NativeVideoEditor {
     int? rotateDegrees,
     Rect? cropRect,
     double speed = 1.0,
-    int? maxHeight,
-    int? videoBitrate,
     void Function(double progress)? onProgress,
   }) async {
     _ensureInputPathExists(inputPath);
@@ -551,16 +549,6 @@ class NativeVideoEditor {
     }
     if (!speed.isFinite || speed <= 0) {
       throw ArgumentError.value(speed, 'speed');
-    }
-    if (maxHeight != null && maxHeight <= 0) {
-      throw ArgumentError.value(maxHeight, 'maxHeight', 'is not positive');
-    }
-    if (videoBitrate != null && videoBitrate <= 0) {
-      throw ArgumentError.value(
-        videoBitrate,
-        'videoBitrate',
-        'is not positive',
-      );
     }
     if (cropRect != null &&
         (!cropRect.left.isFinite ||
@@ -587,8 +575,6 @@ class NativeVideoEditor {
       },
       'rotateDegrees': ?rotateDegrees,
       'speed': speed,
-      'maxHeight': ?maxHeight,
-      'videoBitrate': ?videoBitrate,
       if (cropRect != null) ...{
         'cropX': cropRect.left.toInt(),
         'cropY': cropRect.top.toInt(),

@@ -25,13 +25,18 @@ void main() {
     },
   );
 
-  test("unknown persisted share mode value is treated as unset", () async {
-    SharedPreferences.setMockInitialValues({
-      "share_mode_default_v1": "future_mode",
-    });
-    final prefs = await SharedPreferences.getInstance();
-    final settings = LocalSettings(prefs);
+  test(
+    "unknown or removed persisted share mode values are treated as unset",
+    () async {
+      for (final value in ["future_mode", "smaller"]) {
+        SharedPreferences.setMockInitialValues({
+          "share_mode_default_v1": value,
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final settings = LocalSettings(prefs);
 
-    expect(settings.getShareModeDefault(), isNull);
-  });
+        expect(settings.getShareModeDefault(), isNull);
+      }
+    },
+  );
 }

@@ -1,6 +1,7 @@
 use super::common::*;
 use ente_exif::{
-    Error, Format, Ifd, Mode, StripReport, namespace, strip, strip_file, verify_clean,
+    Error, Format, Ifd, Mode, StripReport, namespace, strip, strip_extension, strip_file,
+    verify_clean,
 };
 use std::fs;
 use std::io::Cursor;
@@ -49,6 +50,14 @@ fn webp_chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
     .concat()
 }
 
+fn valid_icc_profile(size: usize) -> Vec<u8> {
+    let mut profile = vec![0u8; size.max(128)];
+    let total = profile.len() as u32;
+    profile[0..4].copy_from_slice(&total.to_be_bytes());
+    profile[36..40].copy_from_slice(b"acsp");
+    profile
+}
+
 #[test]
 fn jpeg_strips_metadata_and_keeps_orientation_and_icc() {
     let rational = |n: u32, d: u32| [n.to_le_bytes(), d.to_le_bytes()].concat();
@@ -91,7 +100,7 @@ fn jpeg_strips_metadata_and_keeps_orientation_and_icc() {
         false,
     );
 
-    let icc_payload = [b"ICC_PROFILE\0\x01\x01".as_slice(), b"dummy-icc-data"].concat();
+    let icc_payload = [b"ICC_PROFILE\0\x01\x01".as_slice(), &valid_icc_profile(128)].concat();
     let iptc = b"Photoshop 3.0\08BIM\x04\x04\0\0\0\0\0\x08\x1c\x02\x78\0\x03Sky";
     let packet = xmp(
         r#"<e:DateTimeOriginal>2025-05-10T12:34:56Z</e:DateTimeOriginal><d:description>Secret caption</d:description>"#,
@@ -180,7 +189,7 @@ fn jpeg_ultra_hdr_drops_gain_map_mpf_and_xmp_and_keeps_orientation_and_icc() {
         gain_map.len()
     );
 
-    let icc_payload = [b"ICC_PROFILE\0\x01\x01".as_slice(), b"dummy-icc-data"].concat();
+    let icc_payload = [b"ICC_PROFILE\0\x01\x01".as_slice(), &valid_icc_profile(128)].concat();
     let exif_seg = segment(0xe1, &[b"Exif\0\0".as_slice(), &primary_exif].concat());
     let xmp_seg = segment(
         0xe1,
@@ -311,7 +320,7 @@ fn jpeg_padded_ff_metadata_and_icc_segments_are_handled() {
         false,
     );
     let exif_seg = segment(0xe1, &[b"Exif\0\0".as_slice(), &exif].concat());
-    let icc_payload = [b"ICC_PROFILE\0\x01\x01".as_slice(), b"dummy-icc"].concat();
+    let icc_payload = [b"ICC_PROFILE\0\x01\x01".as_slice(), &valid_icc_profile(128)].concat();
     let icc_seg = segment(0xe2, &icc_payload);
     let com_seg = segment(0xfe, b"padded-comment");
 
@@ -711,7 +720,7 @@ fn strip_file_ultra_hdr_drops_gain_map_and_keeps_orientation_and_icc() {
     let gain_map = jpeg(&[], "");
     let icc = segment(
         0xe2,
-        &[b"ICC_PROFILE\0\x01\x01".as_slice(), b"icc"].concat(),
+        &[b"ICC_PROFILE\0\x01\x01".as_slice(), &valid_icc_profile(128)].concat(),
     );
     let orient = tiff(&[(0x112, 3, 1, vec![6, 0])], false);
     let hdr_xmp = xmp(
@@ -799,4 +808,112 @@ fn jpeg_keeps_canonical_adobe_app14_and_strips_noncanonical() {
     let (stripped_noncanonical, _) = strip_bytes(&with_noncanonical).unwrap();
     verify_clean(&mut Cursor::new(&stripped_noncanonical)).unwrap();
     assert!(!stripped_noncanonical.windows(5).any(|w| w == b"Adobe"));
+}
+
+#[test]
+fn jpeg_icc_validates_multichunk_and_drops_malformed_payloads() {
+    let bare = jpeg(&[], "");
+    let profile = valid_icc_profile(200);
+    let (part1, part2) = profile.split_at(100);
+    let chunk1 = [b"ICC_PROFILE\0\x01\x02".as_slice(), part1].concat();
+    let chunk2 = [b"ICC_PROFILE\0\x02\x02".as_slice(), part2].concat();
+    let with_multichunk_icc = [
+        vec![0xff, 0xd8],
+        segment(0xe2, &chunk1),
+        segment(0xe2, &chunk2),
+        bare[2..].to_vec(),
+    ]
+    .concat();
+    let (cleaned, _) = strip_bytes(&with_multichunk_icc).unwrap();
+    verify_clean(&mut Cursor::new(&cleaned)).unwrap();
+    assert!(cleaned.windows(chunk1.len()).any(|w| w == chunk1));
+    assert!(cleaned.windows(chunk2.len()).any(|w| w == chunk2));
+
+    let mut smuggled = valid_icc_profile(128);
+    smuggled.extend_from_slice(b"secret-trailer");
+    let bad_icc_cases = [
+        [b"ICC_PROFILE\0\x01\x01".as_slice(), &smuggled].concat(),
+        [b"ICC_PROFILE\0\x01\x01".as_slice(), b"fake-icc"].concat(),
+        [b"ICC_PROFILE\0\x01\x02".as_slice(), part1].concat(),
+    ];
+    for bad_payload in bad_icc_cases {
+        let with_bad = [
+            vec![0xff, 0xd8],
+            segment(0xe2, &bad_payload),
+            bare[2..].to_vec(),
+        ]
+        .concat();
+        assert!(verify_clean(&mut Cursor::new(&with_bad)).is_err());
+
+        let (stripped, _) = strip_bytes(&with_bad).unwrap();
+        verify_clean(&mut Cursor::new(&stripped)).unwrap();
+        assert!(!stripped.windows(12).any(|w| w == b"ICC_PROFILE\0"));
+    }
+}
+
+#[test]
+fn webp_anmf_allows_frame_bitstreams_and_rejects_nested_metadata_chunks() {
+    let frame_header = [0u8; 16];
+    let vp8l = webp_chunk(*b"VP8L", &[0x2f, 0, 0, 0, 0, 0, 0, 0]);
+    let valid_anmf = [frame_header.as_slice(), &vp8l].concat();
+    let mut vp8x = [0u8; 10];
+    vp8x[0] = 0x02;
+    let valid_body = [
+        b"WEBP".to_vec(),
+        webp_chunk(*b"VP8X", &vp8x),
+        webp_chunk(*b"ANIM", &[0; 6]),
+        webp_chunk(*b"ANMF", &valid_anmf),
+    ]
+    .concat();
+    let valid_webp = [
+        b"RIFF".to_vec(),
+        (valid_body.len() as u32).to_le_bytes().to_vec(),
+        valid_body,
+    ]
+    .concat();
+    let (cleaned, _) = strip_bytes(&valid_webp).unwrap();
+    verify_clean(&mut Cursor::new(&cleaned)).unwrap();
+
+    for nested_bad in [
+        webp_chunk(*b"EXIF", b"hidden-exif"),
+        webp_chunk(*b"XMP ", b"hidden-xmp"),
+        webp_chunk(*b"PRVT", b"hidden-prvt"),
+    ] {
+        let bad_anmf = [frame_header.as_slice(), &vp8l, &nested_bad].concat();
+        let bad_body = [
+            b"WEBP".to_vec(),
+            webp_chunk(*b"VP8X", &vp8x),
+            webp_chunk(*b"ANIM", &[0; 6]),
+            webp_chunk(*b"ANMF", &bad_anmf),
+        ]
+        .concat();
+        let bad_webp = [
+            b"RIFF".to_vec(),
+            (bad_body.len() as u32).to_le_bytes().to_vec(),
+            bad_body,
+        ]
+        .concat();
+        assert!(strip_bytes(&bad_webp).is_err());
+        assert!(verify_clean(&mut Cursor::new(&bad_webp)).is_err());
+    }
+}
+
+#[test]
+fn strip_extension_detects_supported_and_unsupported_formats() {
+    let dir = tempdir().unwrap();
+    let jpg_path = dir.path().join("photo.bin");
+    fs::write(&jpg_path, jpeg(&[], "")).unwrap();
+    assert_eq!(strip_extension(&jpg_path).unwrap(), Some(".jpg"));
+
+    let png_path = dir.path().join("image.bin");
+    fs::write(&png_path, b"\x89PNG\r\n\x1a\nxxxx").unwrap();
+    assert_eq!(strip_extension(&png_path).unwrap(), Some(".png"));
+
+    let webp_path = dir.path().join("image.webp");
+    fs::write(&webp_path, b"RIFF\x04\0\0\0WEBP").unwrap();
+    assert_eq!(strip_extension(&webp_path).unwrap(), Some(".webp"));
+
+    let gif_path = dir.path().join("anim.gif");
+    fs::write(&gif_path, b"GIF89a\x01\0\x01\0\0\0\0;").unwrap();
+    assert_eq!(strip_extension(&gif_path).unwrap(), None);
 }

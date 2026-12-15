@@ -56,7 +56,6 @@ enum DeletePreference {
 
 enum ShareMode {
   withoutMetadata("without_metadata"),
-  smaller("smaller"),
   original("original");
 
   const ShareMode(this._serializedValue);
@@ -66,7 +65,6 @@ enum ShareMode {
   static ShareMode? _fromSerializedValue(String? value) {
     return switch (value) {
       "without_metadata" => withoutMetadata,
-      "smaller" => smaller,
       "original" => original,
       _ => null,
     };

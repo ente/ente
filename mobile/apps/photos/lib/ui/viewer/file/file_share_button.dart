@@ -101,7 +101,9 @@ class _FileShareButtonState extends State<FileShareButton> {
         return;
       }
 
-      final action = await _showLegacyFileShareSheet();
+      final action = await _showLegacyFileShareSheet(
+        defaultMode: widget.shareOptionsEnabled ? mode : null,
+      );
       if (!mounted) return;
       switch (action) {
         case _FileShareAction.file:
@@ -151,12 +153,14 @@ class _FileShareButtonState extends State<FileShareButton> {
     }
   }
 
-  Future<_FileShareAction?> _showLegacyFileShareSheet() async {
+  Future<_FileShareAction?> _showLegacyFileShareSheet({
+    ShareMode? defaultMode,
+  }) async {
     final action = await showBottomSheetComponent<_FileShareAction>(
       context: context,
       builder: (sheetContext) {
         _route = ModalRoute.of<_FileShareAction>(sheetContext);
-        return const _FileShareSheet();
+        return _FileShareSheet(defaultMode: defaultMode);
       },
     );
     // UIKit sharing must wait until the sheet's overlay has been removed.
@@ -167,7 +171,9 @@ class _FileShareButtonState extends State<FileShareButton> {
 }
 
 class _FileShareSheet extends StatelessWidget {
-  const _FileShareSheet();
+  const _FileShareSheet({this.defaultMode});
+
+  final ShareMode? defaultMode;
 
   @override
   Widget build(BuildContext context) {
@@ -176,6 +182,12 @@ class _FileShareSheet extends StatelessWidget {
         Navigator.of(context).pop(action);
       }
     }
+
+    final copySubtitle = switch (defaultMode) {
+      ShareMode.withoutMetadata => pendingTranslation("Without metadata"),
+      ShareMode.original => pendingTranslation("Original"),
+      null => context.strings.sendFileToAnotherApp,
+    };
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -192,7 +204,7 @@ class _FileShareSheet extends StatelessWidget {
                 ShareMenuItem(
                   key: const ValueKey("file-share-file"),
                   title: context.strings.sendACopy,
-                  subtitle: context.strings.sendFileToAnotherApp,
+                  subtitle: copySubtitle,
                   leading: sharePlatformGlyph(context, size: IconSizes.small),
                   onTap: () => select(_FileShareAction.file),
                 ),

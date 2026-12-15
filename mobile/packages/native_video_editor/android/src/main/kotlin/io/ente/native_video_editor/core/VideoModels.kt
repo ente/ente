@@ -77,9 +77,7 @@ data class VideoEditRequest(
     val trimEndMs: Long?,
     val rotateDegrees: Int?,
     val crop: VideoCrop?,
-    val speed: Float,
-    val maxHeight: Int? = null,
-    val videoBitrate: Int? = null
+    val speed: Float
 ) {
     init {
         require(inputPath.isNotBlank() && outputPath.isNotBlank()) { "Missing video path" }
@@ -93,8 +91,6 @@ data class VideoEditRequest(
             "Invalid rotation"
         }
         require(speed.isFinite() && speed > 0f) { "Invalid speed" }
-        require(maxHeight == null || maxHeight > 0) { "Invalid maxHeight" }
-        require(videoBitrate == null || videoBitrate > 0) { "Invalid videoBitrate" }
     }
 }
 

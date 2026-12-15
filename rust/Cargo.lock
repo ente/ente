@@ -2998,7 +2998,6 @@ dependencies = [
  "ente-assets",
  "ente-cast",
  "ente-core",
- "ente-exif",
  "ente-frb-lib",
  "ente-frb-log",
  "ente-image",

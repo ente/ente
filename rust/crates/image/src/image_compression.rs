@@ -1,4 +1,8 @@
-use std::{fs, io::Cursor, path::Path};
+use std::{
+    fs,
+    io::Cursor,
+    path::{Path, PathBuf},
+};
 
 use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
@@ -33,6 +37,35 @@ pub fn compress_image_bytes_to_jpeg(
 ) -> ImageResult<Vec<u8>> {
     let decoded = decode_image_from_bytes(image_bytes)?;
     compress_decoded_to_jpeg(&decoded, max_long_edge, quality)
+}
+
+pub fn prepare_photo_without_metadata(
+    input: &Path,
+    output_dir: &Path,
+    stem: &str,
+    jpeg_quality: u8,
+) -> ImageResult<PathBuf> {
+    if stem.is_empty() || stem == "." || stem == ".." || stem.contains('/') || stem.contains('\\') {
+        return Err(ImageError::Postprocess(
+            "invalid output file stem".to_string(),
+        ));
+    }
+
+    if let Some(ext) = ente_exif::strip_extension(input).map_err(|e| {
+        ImageError::Decode(format!(
+            "failed to inspect input image '{}': {e}",
+            input.display()
+        ))
+    })? {
+        let output = output_dir.join(format!("{stem}{ext}"));
+        ente_exif::strip_file(input, &output)
+            .map_err(|e| ImageError::Postprocess(format!("failed to strip metadata: {e}")))?;
+        return Ok(output);
+    }
+
+    let output = output_dir.join(format!("{stem}.jpg"));
+    convert_file_to_jpeg(input, &output, None, jpeg_quality)?;
+    Ok(output)
 }
 
 pub fn convert_file_to_jpeg(
@@ -272,7 +305,8 @@ mod tests {
 
     use super::{
         EncodedImageFormat, FACE_THUMBNAIL_JPEG_QUALITY, compress_image_bytes_to_jpeg,
-        convert_file_to_jpeg, convert_to_jpeg_bytes, encode_rgb, target_dimensions,
+        convert_file_to_jpeg, convert_to_jpeg_bytes, encode_rgb, prepare_photo_without_metadata,
+        target_dimensions,
     };
     use crate::decode::decode_image_from_bytes;
 
@@ -563,5 +597,29 @@ mod tests {
                 .contains("input and output paths must differ")
         );
         assert_eq!(fs::read(&file).unwrap(), original);
+    }
+
+    #[test]
+    fn prepare_photo_without_metadata_strips_png_losslessly_and_converts_static_gif() {
+        let dir = tempdir().unwrap();
+        let out_dir = dir.path().join("out");
+        fs::create_dir_all(&out_dir).unwrap();
+
+        let png_in = dir.path().join("photo.png");
+        fs::write(&png_in, png_bytes(16, 12)).unwrap();
+        let png_out = prepare_photo_without_metadata(&png_in, &out_dir, "Photo 1", 92).unwrap();
+        assert_eq!(png_out, out_dir.join("Photo 1.png"));
+        ente_exif::verify_clean(&mut Cursor::new(fs::read(&png_out).unwrap())).unwrap();
+
+        let gif_in = dir.path().join("still.gif");
+        fs::write(&gif_in, minimal_gif(1, Some(b"<x:xmpmeta/>"))).unwrap();
+        let gif_out = prepare_photo_without_metadata(&gif_in, &out_dir, "Photo 2", 92).unwrap();
+        assert_eq!(gif_out, out_dir.join("Photo 2.jpg"));
+        let gif_bytes = fs::read(&gif_out).unwrap();
+        ente_exif::verify_clean(&mut Cursor::new(&gif_bytes)).unwrap();
+        assert!(!gif_bytes.windows(9).any(|w| w == b"x:xmpmeta"));
+
+        let err = prepare_photo_without_metadata(&png_in, &out_dir, "../bad", 92).unwrap_err();
+        assert!(err.to_string().contains("invalid output file stem"));
     }
 }

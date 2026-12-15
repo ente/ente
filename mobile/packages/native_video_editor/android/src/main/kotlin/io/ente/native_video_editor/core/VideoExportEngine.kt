@@ -42,8 +42,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
-import kotlin.math.max
-import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 @UnstableApi
@@ -68,19 +66,8 @@ class VideoExportEngine(
                 requestedEndUs = request.trimEndMs?.times(1_000L)
             )
             val mediaItem = buildMediaItem(inputFile, clipRange)
-            val hasCompressionTarget = request.maxHeight != null || request.videoBitrate != null
-            val videoInfo = if (request.crop != null || hasCompressionTarget) {
-                metadataReader.read(inputFile.path)
-            } else {
-                null
-            }
-            val effects = buildVideoEffects(
-                videoInfo = videoInfo,
-                crop = request.crop,
-                rotateDegrees = request.rotateDegrees,
-                maxHeight = request.maxHeight,
-                forcePresentation = request.videoBitrate != null
-            )
+            val videoInfo = request.crop?.let { metadataReader.read(inputFile.path) }
+            val effects = buildVideoEffects(videoInfo, request.crop, request.rotateDegrees)
             val audioProcessors = if (request.speed != 1f) {
                 listOf(SonicAudioProcessor().apply { setPitch(1f / request.speed) })
             } else {
@@ -96,33 +83,21 @@ class VideoExportEngine(
             }.build()
             @Suppress("DEPRECATION")
             val sequence = EditedMediaItemSequence.Builder(listOf(editedMediaItem)).build()
-            val compositionBuilder = Composition.Builder(listOf(sequence))
-            if (hasCompressionTarget) {
-                compositionBuilder.setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
-            }
-            val composition = compositionBuilder.build()
+            val composition = Composition.Builder(listOf(sequence)).build()
 
-            val transcodeVideo = effects.isNotEmpty() || request.speed != 1f || hasCompressionTarget
-            val effectiveVideoBitrate = request.videoBitrate?.let { requestedBitrate ->
-                val sourceBitrate = videoInfo?.bitrate
-                if (sourceBitrate != null && sourceBitrate > 0 && sourceBitrate < requestedBitrate.toLong()) {
-                    sourceBitrate.toInt()
-                } else {
-                    requestedBitrate
-                }
-            }
             val exportResult = withContext(Dispatchers.Main) {
                 export(
                     composition = composition,
                     outputPath = outputFile.path,
-                    transcodeVideo = transcodeVideo,
-                    optimizeTrim = request.trimStartMs != null && !transcodeVideo,
+                    transcodeVideo = effects.isNotEmpty() || request.speed != 1f,
+                    optimizeTrim = request.trimStartMs != null &&
+                        effects.isEmpty() &&
+                        request.speed == 1f,
                     maxDurationUs = if (request.speed != 1f) {
                         ((clipRange.endUs - clipRange.startUs) / request.speed.toDouble()).roundToLong()
                     } else {
                         null
                     },
-                    videoBitrate = effectiveVideoBitrate,
                     onProgress = onProgress
                 )
             }
@@ -218,9 +193,7 @@ class VideoExportEngine(
     private fun buildVideoEffects(
         videoInfo: VideoMetadata?,
         crop: VideoCrop?,
-        rotateDegrees: Int?,
-        maxHeight: Int? = null,
-        forcePresentation: Boolean = false
+        rotateDegrees: Int?
     ): List<Effect> = buildList {
         val cropSize = crop?.let {
             val video = requireNotNull(videoInfo)
@@ -253,35 +226,8 @@ class VideoExportEngine(
             )
         }
 
-        val swapsDimensions = rotateDegrees == 90 || rotateDegrees == 270
-        if (maxHeight != null || forcePresentation) {
-            val sourceWidth = cropSize?.width ?: requireNotNull(videoInfo).displayWidth
-            val sourceHeight = cropSize?.height ?: requireNotNull(videoInfo).displayHeight
-            require(sourceWidth > 0 && sourceHeight > 0) {
-                "Video dimensions are unavailable"
-            }
-            val orientedWidth = if (swapsDimensions) sourceHeight else sourceWidth
-            val orientedHeight = if (swapsDimensions) sourceWidth else sourceHeight
-            val shortSide = minOf(orientedWidth, orientedHeight)
-            val scale = if (maxHeight != null && shortSide > maxHeight) {
-                maxHeight.toDouble() / shortSide
-            } else {
-                1.0
-            }
-            val targetWidth = evenDimension((orientedWidth * scale).roundToInt())
-            val targetHeight = evenDimension((orientedHeight * scale).roundToInt())
-            add(
-                Presentation.createForWidthAndHeight(
-                    targetWidth,
-                    targetHeight,
-                    if (cropSize != null) {
-                        Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-                    } else {
-                        Presentation.LAYOUT_SCALE_TO_FIT
-                    }
-                )
-            )
-        } else if (cropSize != null) {
+        if (cropSize != null) {
+            val swapsDimensions = rotateDegrees == 90 || rotateDegrees == 270
             add(
                 Presentation.createForWidthAndHeight(
                     if (swapsDimensions) cropSize.height else cropSize.width,
@@ -291,8 +237,6 @@ class VideoExportEngine(
             )
         }
     }
-
-    private fun evenDimension(value: Int): Int = max(2, (value / 2) * 2)
 
     @androidx.annotation.OptIn(markerClass = [ExperimentalApi::class])
     private suspend fun export(

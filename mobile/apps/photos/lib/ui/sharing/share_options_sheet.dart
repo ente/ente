@@ -136,21 +136,11 @@ class _ShareOptionsSheetState extends State<ShareOptionsSheet> {
                       key: const ValueKey("share-mode-without-metadata"),
                       title: pendingTranslation("Without metadata"),
                       subtitle: pendingTranslation(
-                        "Full resolution. Removes location, dates and camera details.",
+                        "Removes location, dates and camera details.",
                       ),
                       badge: _tagFor(ShareMode.withoutMetadata),
                       icon: HugeIcons.strokeRoundedLocationOffline01,
                       onTap: () => _selectMode(ShareMode.withoutMetadata),
-                    ),
-                    _ShareModeRow(
-                      key: const ValueKey("share-mode-smaller"),
-                      title: pendingTranslation("Smaller"),
-                      subtitle: pendingTranslation(
-                        "2048 px JPEG photos and 720p videos. Metadata removed.",
-                      ),
-                      badge: _tagFor(ShareMode.smaller),
-                      icon: HugeIcons.strokeRoundedSquareArrowShrink01,
-                      onTap: () => _selectMode(ShareMode.smaller),
                     ),
                     _ShareModeRow(
                       key: const ValueKey("share-mode-original"),

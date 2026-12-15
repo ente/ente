@@ -29,7 +29,7 @@ pub use metadata::{Location, Metadata, StructuredMetadata};
 pub use motion::VideoRange;
 pub use photo::CaptureDateTime;
 pub use read::{Error, Issue, Limits, Statistics};
-pub use strip::{StripReport, strip, strip_file, verify_clean};
+pub use strip::{StripReport, strip, strip_extension, strip_file, verify_clean};
 pub use tags::{Ifd, Rational, Tag, Value};
 pub use text::TextEncoding;
 pub use xmp::{Property, XmpNode, XmpStructure, namespace};

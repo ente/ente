@@ -480,9 +480,7 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
             trimEndMs = call.argument<Number>("trimEndMs")?.toLong(),
             rotateDegrees = call.argument<Int>("rotateDegrees"),
             crop = crop,
-            speed = call.argument<Number>("speed")?.toFloat() ?: 1f,
-            maxHeight = call.argument<Number>("maxHeight")?.toInt(),
-            videoBitrate = call.argument<Number>("videoBitrate")?.toInt()
+            speed = call.argument<Number>("speed")?.toFloat() ?: 1f
         )
     }.getOrNull()
 
