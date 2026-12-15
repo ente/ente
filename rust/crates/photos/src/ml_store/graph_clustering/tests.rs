@@ -17,7 +17,7 @@ fn request(
     GraphClusteringRequest {
         file_ids: file_ids.into_iter().collect(),
         regroup,
-        caught_up: true,
+        caught_up: Some(true),
         expected_epoch: None,
     }
 }
@@ -280,7 +280,7 @@ fn growth_and_a_finished_backlog_bring_the_next_regroup() {
     let (_directory, store) = open();
     two_people(&store);
     let mut mid_backlog = request(1..=6, RegroupPolicy::WhenDue);
-    mid_backlog.caught_up = false;
+    mid_backlog.caught_up = Some(false);
     regrouped(&store, &mid_backlog);
     add(&store, &[(6, 3.0)]);
 
@@ -482,7 +482,7 @@ fn updates_place_new_faces_as_an_update_over_every_unnamed_face_would() {
     let everything = GraphClusteringRequest {
         file_ids,
         regroup: RegroupPolicy::WhenDue,
-        caught_up: true,
+        caught_up: Some(true),
         expected_epoch: None,
     };
     regrouped(&store, &everything);
@@ -760,4 +760,22 @@ fn summaries_count_cluster_members_left_out_of_a_run() {
     assert_eq!(regroup.faces, 5);
     assert_eq!(clusters(&store)[&first], [1, 2, 3, 6]);
     assert_eq!(summary_of(&store, &first).1, 4);
+}
+
+#[test]
+fn a_regroup_that_does_not_know_the_backlog_keeps_the_known_state() {
+    let (_directory, store) = open();
+    two_people(&store);
+    regrouped(&store, &request(1..=5, RegroupPolicy::WhenDue));
+    let mut requested = request(1..=6, RegroupPolicy::Now);
+    requested.caught_up = None;
+
+    regrouped(&store, &requested);
+    assert_eq!(
+        meta(&store, "clustering.regrouped_caught_up").as_deref(),
+        Some("1")
+    );
+    add(&store, &[(6, 3.0)]);
+    let update = updated(&store, &request(1..=6, RegroupPolicy::WhenDue));
+    assert_eq!(update.new_faces, 1);
 }

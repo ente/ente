@@ -22,7 +22,7 @@ class GraphFaceClustering {
 
   Future<bool> cluster({
     required rust.RegroupPolicy regroup,
-    required bool caughtUp,
+    required bool? caughtUp,
     required MlRunControl control,
     required Future<Iterable<int>> Function() loadFileIDs,
   }) async {

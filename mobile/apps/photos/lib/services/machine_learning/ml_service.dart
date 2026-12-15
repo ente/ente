@@ -601,7 +601,7 @@ class MLService {
         _logger.info(
           "There are $unclusteredFacesCount unclustered faces, doing clustering first",
         );
-        await _clusterAllImages(control: control);
+        await _clusterAllImages(control: control, caughtUp: false);
       }
       if (control.stopRequested) {
         _logRunStopped(control, "after initial clustering");
@@ -964,7 +964,9 @@ class MLService {
     try {
       if ((await _dbForMode(mode).getUnclusteredFaceCount()) > 0) {
         await beforeClustering();
-        if (!await _clusterAllImages(control: control)) return;
+        if (!await _clusterAllImages(control: control, caughtUp: false)) {
+          return;
+        }
       }
       if (control.stopRequested) return;
       await PersonService.instance.sync();
@@ -981,8 +983,7 @@ class MLService {
     final attempt = await _runExclusiveWithControl(
       MlOperation.clustering,
       control,
-      () =>
-          _clusterAllImages(force: force, control: control, syncPersons: true),
+      () => _clusterAllImages(force: force, control: control),
     );
     if (attempt != MlLockAttempt.ran) {
       _logger.info(
@@ -1002,7 +1003,6 @@ class MLService {
         force: true,
         control: control,
         regroupNow: true,
-        syncPersons: true,
       ),
     );
     if (attempt != MlLockAttempt.ran) {
@@ -1016,9 +1016,8 @@ class MLService {
   Future<bool> _clusterAllImages({
     required MlRunControl control,
     bool force = false,
-    bool caughtUp = false,
+    bool? caughtUp,
     bool regroupNow = false,
-    bool syncPersons = false,
   }) async {
     assert(MlProcessLock.instance.isBusy, "ml funnel must be held");
     if (control.stopRequested) {
@@ -1033,9 +1032,6 @@ class MLService {
 
     try {
       if (flagService.clusteringV2) {
-        if (syncPersons && !isLocalGalleryMode) {
-          await PersonService.instance.sync();
-        }
         return await _clusterFacesByGraph(
               control: control,
               caughtUp: caughtUp,
@@ -1098,7 +1094,7 @@ class MLService {
 
   Future<bool> _clusterFacesByGraph({
     required MlRunControl control,
-    required bool caughtUp,
+    required bool? caughtUp,
     required bool regroupNow,
   }) async {
     final regroup = regroupNow
@@ -1113,6 +1109,9 @@ class MLService {
       if (regroup == RegroupPolicy.never &&
           await mlDataDB.getUnclusteredFaceCount() == 0) {
         return true;
+      }
+      if (!isLocalGalleryMode) {
+        await PersonService.instance.sync();
       }
       return await GraphFaceClustering(mlDataDB).cluster(
         regroup: regroup,

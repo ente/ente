@@ -47,6 +47,10 @@ impl Schedule {
         }))
     }
 
+    pub(super) fn regrouped_caught_up(&self) -> bool {
+        self.regrouped_caught_up
+    }
+
     pub(super) fn due(
         &self,
         new_faces: usize,

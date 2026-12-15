@@ -739,7 +739,7 @@ impl MlStore {
         &self,
         file_ids: Vec<i64>,
         regroup: RegroupPolicy,
-        caught_up: bool,
+        caught_up: Option<bool>,
         expected_epoch: Option<u64>,
     ) -> Result<GraphClustering, MlDbError> {
         let request = ml_store::GraphClusteringRequest {

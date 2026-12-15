@@ -30,7 +30,7 @@ pub enum RegroupPolicy {
 pub struct GraphClusteringRequest {
     pub file_ids: HashSet<i64>,
     pub regroup: RegroupPolicy,
-    pub caught_up: bool,
+    pub caught_up: Option<bool>,
     pub expected_epoch: Option<u64>,
 }
 
@@ -105,25 +105,32 @@ impl MlStore {
         let Some(schedule) = Schedule::load(&self.db)? else {
             return match request.regroup {
                 RegroupPolicy::Never => Ok(GraphClustering::Deferred),
-                RegroupPolicy::WhenDue | RegroupPolicy::Now => self
-                    .regroup_faces(request, RegroupReason::FirstRun, now_ms, epoch)
-                    .map(GraphClustering::Regrouped),
+                RegroupPolicy::WhenDue | RegroupPolicy::Now => {
+                    let caught_up = request.caught_up.unwrap_or(false);
+                    self.regroup_faces(request, RegroupReason::FirstRun, caught_up, now_ms, epoch)
+                        .map(GraphClustering::Regrouped)
+                }
             };
         };
+        let caught_up = request
+            .caught_up
+            .unwrap_or_else(|| schedule.regrouped_caught_up());
         if request.regroup == RegroupPolicy::Now {
             return self
-                .regroup_faces(request, RegroupReason::Requested, now_ms, epoch)
+                .regroup_faces(request, RegroupReason::Requested, caught_up, now_ms, epoch)
                 .map(GraphClustering::Regrouped);
         }
         let unclustered = self.db.get_unclustered_faces_for_clustering()?;
         let new_faces = self.known_faces(unclustered, &request.file_ids, epoch)?;
         let due = match request.regroup {
-            RegroupPolicy::WhenDue => schedule.due(new_faces.len(), request.caught_up, now_ms),
+            RegroupPolicy::WhenDue => {
+                schedule.due(new_faces.len(), request.caught_up == Some(true), now_ms)
+            }
             RegroupPolicy::Never | RegroupPolicy::Now => None,
         };
         match due {
             Some(reason) => self
-                .regroup_faces(request, reason, now_ms, epoch)
+                .regroup_faces(request, reason, caught_up, now_ms, epoch)
                 .map(GraphClustering::Regrouped),
             None => self.update_faces(request, schedule, new_faces, epoch),
         }
@@ -133,6 +140,7 @@ impl MlStore {
         &self,
         request: &GraphClusteringRequest,
         reason: RegroupReason,
+        caught_up: bool,
         now_ms: i64,
         epoch: u64,
     ) -> Result<GraphRegroup> {
@@ -180,7 +188,7 @@ impl MlStore {
         let residuals = self.residual_members(&faces, &stored_sizes)?;
         let mut write = regroup_write(&faces, &groups, &ids, &stored_sizes, &residuals);
         let moved_faces = write.assignments.len();
-        write.meta = after_regroup(faces.len(), now_ms, request.caught_up);
+        write.meta = after_regroup(faces.len(), now_ms, caught_up);
         self.write_clustering_if_epoch_matches(epoch, write)?;
         Ok(GraphRegroup {
             reason,
