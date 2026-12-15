@@ -47,9 +47,7 @@ Future<void> openReferralScreen(
 
 Future<Tuple2<ReferralView, UserDetails>> _fetchReferralData() async {
   UserDetails? cachedUserDetails = UserService.instance.getCachedUserDetails();
-  cachedUserDetails ??= await UserService.instance.getUserDetailsV2(
-    memoryCount: false,
-  );
+  cachedUserDetails ??= await UserService.instance.getUserDetails();
   final referralView = await getReferralView(session: authenticatedSession());
   return Tuple2(referralView, cachedUserDetails);
 }

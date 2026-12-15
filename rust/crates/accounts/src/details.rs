@@ -1,6 +1,9 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ente_core::{Session, http::Api};
+use ente_core::{
+    Session,
+    http::{Api, SuccessResponse},
+};
 use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::{
@@ -88,6 +91,10 @@ impl AccountsClient {
     pub async fn account_details(&self) -> Result<AccountDetails> {
         fetch(&self.api).await
     }
+
+    pub async fn account_details_json(&self) -> Result<String> {
+        Ok(request(&self.api).await?.text().await?)
+    }
 }
 
 pub async fn get(session: &Session) -> Result<AccountDetails> {
@@ -95,13 +102,15 @@ pub async fn get(session: &Session) -> Result<AccountDetails> {
 }
 
 pub(crate) async fn fetch<T: DeserializeOwned>(api: &Api) -> Result<T> {
+    Ok(request(api).await?.json().await?)
+}
+
+async fn request(api: &Api) -> Result<SuccessResponse> {
     Ok(api
         .get("/users/details/v2")
         .send()
         .await?
         .error_for_code()
-        .await?
-        .json()
         .await?)
 }
 

@@ -179,37 +179,25 @@ class UserService {
     }
   }
 
-  Future<UserDetails> getUserDetailsV2({
-    bool memoryCount = false,
-    bool shouldCache = true,
-  }) async {
+  Future<UserDetails> getUserDetails() async {
+    final String json;
     try {
-      final response = await _enteDio.get(
-        "/users/details/v2",
-        queryParameters: {"memoryCount": memoryCount},
+      json = await _withAccountsClient(
+        (client) => client.accountDetailsJson(token: _config.getToken()!),
       );
-      final userDetails = UserDetails.fromMap(response.data);
-      if (shouldCache) {
-        await _preferences.setString(keyUserDetails, userDetails.toJson());
-        if (userDetails.profileData != null) {
-          await _preferences.setBool(
-            kIsEmailMFAEnabled,
-            userDetails.profileData!.isEmailMFAEnabled,
-          );
-        }
-        if (userDetails.email != _config.getEmail()) {
-          await setEmail(userDetails.email);
-        }
-      }
-      return userDetails;
-    } catch (e) {
-      _logger.warning("Failed to fetch", e);
-      if (e is DioException && e.response?.statusCode == 401) {
-        throw UnauthorizedError();
-      } else {
-        rethrow;
-      }
+    } on AccountsError_SessionInvalid {
+      throw UnauthorizedError();
     }
+    final userDetails = UserDetails.fromJson(json);
+    await _preferences.setString(keyUserDetails, userDetails.toJson());
+    final profile = userDetails.profileData;
+    if (profile != null) {
+      await _preferences.setBool(kIsEmailMFAEnabled, profile.isEmailMFAEnabled);
+    }
+    if (userDetails.email != _config.getEmail()) {
+      await setEmail(userDetails.email);
+    }
+    return userDetails;
   }
 
   UserDetails? getCachedUserDetails() {

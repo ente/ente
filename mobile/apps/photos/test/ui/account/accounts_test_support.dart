@@ -12,9 +12,15 @@ import "package:photos/services/account/user_service.dart";
 import "package:photos/src/rust/frb_generated.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
-Future<void> initializeAccountsTest(FakeAccountsClient client) async {
+Future<void> initializeAccountsTest(
+  FakeAccountsClient client, {
+  Map<String, Object> initialPreferences = const {},
+}) async {
   EntePhotosRust.initMock(api: _FakePhotosRustApi(client));
-  SharedPreferences.setMockInitialValues({"email": "person@example.com"});
+  SharedPreferences.setMockInitialValues({
+    Configuration.emailKey: "person@example.com",
+    ...initialPreferences,
+  });
   final preferences = await SharedPreferences.getInstance();
   final dio = Dio(
     BaseOptions(headers: {HttpHeaders.userAgentHeader: "Photos"}),
