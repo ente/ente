@@ -114,40 +114,41 @@ impl MlDb {
 #[cfg(test)]
 mod tests {
     use crate::db::Connection;
-    use crate::ml_db::MlDb;
     use crate::ml_db::tests::open;
 
     #[test]
-    fn vacuum_succeeds_while_a_reader_blocks_the_checkpoint() {
+    fn vacuum_shrinks_the_file_once_a_blocking_reader_is_done() {
         let (directory, db) = open();
-        let free_pages = |db: &MlDb| -> i64 {
-            db.db
-                .read(|connection| {
-                    connection.pragma_query_value("freelist_count", |row| Ok(row.get(0)?))
-                })
-                .unwrap()
-        };
+        let path = directory.path().join("ente.ml.db");
+        let file_size = || std::fs::metadata(&path).unwrap().len();
         db.db
             .write(|connection| {
                 connection.pragma_update("busy_timeout", 0)?;
                 connection.execute_batch(
-                    "CREATE TABLE filler (value BLOB);
-                     INSERT INTO filler
-                       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50)
+                    "CREATE TABLE kept (value BLOB);
+                     CREATE TABLE dropped (value BLOB);
+                     INSERT INTO kept
+                       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1200)
                        SELECT randomblob(4000) FROM n;
-                     DROP TABLE filler;",
-                )
+                     INSERT INTO dropped
+                       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+                       SELECT randomblob(4000) FROM n;
+                     DROP TABLE dropped;",
+                )?;
+                connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
             })
             .unwrap();
-        assert!(free_pages(&db) > 0);
-        let reader = Connection::open(directory.path().join("ente.ml.db")).unwrap();
+        let full_size = file_size();
+        let reader = Connection::open(&path).unwrap();
         reader
             .execute_batch("BEGIN; SELECT count(*) FROM faces;")
             .unwrap();
 
         db.vacuum().unwrap();
+        assert_eq!(file_size(), full_size);
 
-        assert_eq!(free_pages(&db), 0);
         reader.execute_batch("COMMIT;").unwrap();
+        db.set_meta("after_vacuum", "1").unwrap();
+        assert!(file_size() < full_size / 2);
     }
 }
