@@ -82,7 +82,7 @@ These controls are available whether Ente plays the original video or a streamab
 
 - Open `Settings > Backup > Backup status` to see processing status
 
-    ![Mobile: home with Settings menu (three bars) highlighted, then Backup, then Backup status, then the Backup status page](https://docs-assets.ente.com/screenshots/phone-settings-backup-status-path-nc.png){width=560px}
+    ![Mobile: home with Settings menu (three bars) highlighted, then Backup, then Backup status, then the Backup status page](https://docs-assets.ente.com/screenshots/phone-settings-backup-status-path-v1372.png){width=560px}
 
 - Processed videos show a green play button
 - Tap processed videos to see a `Play stream` button
