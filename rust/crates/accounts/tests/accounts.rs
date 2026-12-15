@@ -523,6 +523,7 @@ async fn run_security_settings(museum: &Museum) -> TestResult {
         change_email(&session, &account.email, HARDCODED_OTT).await,
         Err(Error::SessionInvalid)
     ));
+    client.logout().await?;
     Ok(())
 }
 
