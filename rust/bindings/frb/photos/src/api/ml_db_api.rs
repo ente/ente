@@ -93,7 +93,7 @@ impl From<ml_commit::Error> for MlDbError {
 
 pub struct HydrationRequest {
     pub file_id: i64,
-    pub key: Option<Vec<u8>>,
+    pub key: Vec<u8>,
     pub faces: bool,
     pub clip: bool,
 }
@@ -589,7 +589,7 @@ impl MlStore {
     ) -> Result<Vec<HydratedFile>, MlDbError> {
         let keys = files
             .iter()
-            .map(|file| file.key.as_deref().map(Key::try_from_slice).transpose())
+            .map(|file| Key::try_from_slice(&file.key))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| MlDbError::Other {
                 message: ente_core::error::chain(&error),
@@ -599,7 +599,7 @@ impl MlStore {
             .zip(&keys)
             .map(|(file, key)| ml_data::Wanted {
                 file_id: file.file_id,
-                key: key.as_ref(),
+                key,
                 faces: file.faces,
                 clip: file.clip,
             })

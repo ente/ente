@@ -96,13 +96,13 @@ async fn run(museum: &Museum) -> TestResult {
     let wanted = [
         Wanted {
             file_id: indexed,
-            key: Some(&indexed_key),
+            key: &indexed_key,
             faces: true,
             clip: true,
         },
         Wanted {
             file_id: pending,
-            key: Some(&pending_key),
+            key: &pending_key,
             faces: true,
             clip: true,
         },
@@ -169,7 +169,7 @@ async fn run(museum: &Museum) -> TestResult {
         &other,
         &[Wanted {
             file_id: pending,
-            key: Some(&pending_key),
+            key: &pending_key,
             faces: true,
             clip: true,
         }],
@@ -215,7 +215,7 @@ async fn run(museum: &Museum) -> TestResult {
     .await?;
     let wanted = [Wanted {
         file_id: clip_later,
-        key: Some(&clip_later_key),
+        key: &clip_later_key,
         faces: true,
         clip: true,
     }];
@@ -314,7 +314,7 @@ async fn run(museum: &Museum) -> TestResult {
         &carried_store,
         &[Wanted {
             file_id: carried,
-            key: Some(&carried_key),
+            key: &carried_key,
             faces: true,
             clip: true,
         }],
@@ -384,13 +384,13 @@ async fn run(museum: &Museum) -> TestResult {
     let with_foreign = [
         Wanted {
             file_id: indexed,
-            key: Some(&indexed_key),
+            key: &indexed_key,
             faces: true,
             clip: true,
         },
         Wanted {
             file_id: foreign,
-            key: Some(&foreign_key),
+            key: &foreign_key,
             faces: true,
             clip: true,
         },

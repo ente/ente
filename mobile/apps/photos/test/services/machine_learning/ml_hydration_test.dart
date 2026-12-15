@@ -30,7 +30,7 @@ void main() {
   );
 
   test(
-    'only available files with missing ML data need local indexing',
+    'a skipped file can be indexed when a later batch supplies its key',
     () async {
       final files = [
         for (var id = 1; id <= 3; id++)
@@ -41,6 +41,13 @@ void main() {
             shouldRunClip: true,
           ),
       ];
+      final skipped = await hydrateRemoteMLDataForInstructions(
+        [files.last],
+        fileKey: (_) => throw StateError('missing key'),
+        hydrate: (_) => fail('Nothing to fetch'),
+      );
+      expect(skipped, isEmpty);
+
       final pending = await hydrateRemoteMLDataForInstructions(
         files,
         fileKey: (file) {
@@ -57,12 +64,6 @@ void main() {
       );
       expect(pending, [files.last]);
       expect(files.where((i) => i.remoteMLStateKnown), [files.last]);
-      final skipped = await hydrateRemoteMLDataForInstructions(
-        [files.first],
-        fileKey: (_) => throw StateError('missing key'),
-        hydrate: (_) => fail('Nothing to fetch'),
-      );
-      expect(skipped, isEmpty);
     },
   );
 }
