@@ -10,10 +10,13 @@ import "package:flutter/services.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
+import "package:photos/models/memories/special_memory.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
-import "package:photos/ui/home/memories/memory_music_session.dart";
+import "package:photos/services/memory_share_service.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
+import "package:photos/utils/dialog_util.dart";
+import "package:photos/utils/share_util.dart";
 
 const kSpecialMemoryPhotoTop = 144.0;
 const kSpecialMemoryPhotoAspectRatio = 4 / 5;
@@ -241,17 +244,39 @@ String specialMemoryTitleHeroTag(String memoryID) {
   return "special-memory-title-$memoryID";
 }
 
+Future<void> shareSpecialMemoryLink(
+  BuildContext context,
+  SpecialMemory memory,
+) async {
+  final dialog = createProgressDialog(context, context.strings.creatingLink);
+  await dialog.show();
+  try {
+    final (url, _) = await MemoryShareService.instance
+        .getOrCreateSpecialMemoryLink(memory: memory, title: memory.title);
+    await dialog.hide();
+    if (!context.mounted) return;
+    await shareText(formatMemoryShareText(memory.title, url), context: context);
+  } catch (e) {
+    await dialog.hide();
+    if (context.mounted) {
+      await showGenericErrorBottomSheet(context: context, error: e);
+    }
+  }
+}
+
 class SpecialMemoryHeader extends StatelessWidget {
   final String memoryID;
   final String title;
   final String? subtitle;
   final Widget progress;
+  final VoidCallback? onShare;
 
   const SpecialMemoryHeader({
     required this.memoryID,
     required this.title,
     required this.progress,
     this.subtitle,
+    this.onShare,
     super.key,
   });
 
@@ -259,7 +284,7 @@ class SpecialMemoryHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final safePadding = MediaQuery.paddingOf(context);
     final subtitle = this.subtitle;
-    final memoryAudio = MemoryAudioScope.maybeOf(context);
+    final onShare = this.onShare;
     return Stack(
       children: [
         IgnorePointer(
@@ -343,17 +368,12 @@ class SpecialMemoryHeader extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (memoryAudio != null)
+                      if (onShare != null)
                         _HeaderButton(
-                          tooltip: memoryAudio.isMusicMuted
-                              ? context.strings.unmuteAudio
-                              : context.strings.muteAudio,
-                          icon: memoryAudio.isMusicMuted
-                              ? HugeIcons.strokeRoundedVolumeOff
-                              : HugeIcons.strokeRoundedVolumeHigh,
-                          iconSize: 20,
-                          onPressed: () =>
-                              unawaited(memoryAudio.toggleMusicMuted()),
+                          tooltip: context.strings.shareLink,
+                          icon: HugeIcons.strokeRoundedShare08,
+                          iconSize: 24,
+                          onPressed: onShare,
                         ),
                     ],
                   ),

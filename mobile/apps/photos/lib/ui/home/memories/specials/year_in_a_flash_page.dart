@@ -51,6 +51,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
   int _shown = -1;
   int? _photoFrame;
   bool _isHeld = false;
+  bool _isSharing = false;
   bool _isFinished = false;
   bool _isRouteCurrent = true;
   bool _isAppResumed = true;
@@ -65,7 +66,11 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
   final Set<Memory> _preloaded = {};
 
   bool get _isRunning =>
-      widget.isActive && _isRouteCurrent && _isAppResumed && !_isHeld;
+      widget.isActive &&
+      _isRouteCurrent &&
+      _isAppResumed &&
+      !_isHeld &&
+      !_isSharing;
 
   bool get _hasFailed => _unavailable.length == _frames.length;
 
@@ -126,7 +131,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
       _memoryAudio?.activateMusic(
         widget.memory.id,
         currentItemIsVideo: false,
-        viewerActionPaused: !_isRouteCurrent,
+        viewerActionPaused: !_isRouteCurrent || _isSharing,
       );
     }
     if (!_isRunning) {
@@ -336,6 +341,15 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
     _sync();
   }
 
+  Future<void> _share() async {
+    _isSharing = true;
+    _sync();
+    await shareSpecialMemoryLink(context, widget.memory);
+    if (!mounted) return;
+    _isSharing = false;
+    _sync();
+  }
+
   List<double> get _monthProgress {
     final totals = List.filled(DateTime.monthsPerYear, 0);
     final shown = List.filled(DateTime.monthsPerYear, 0);
@@ -356,6 +370,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
   Widget build(BuildContext context) {
     final memory = widget.memory;
     final safePadding = MediaQuery.paddingOf(context);
+    final memoryAudio = MemoryAudioScope.maybeOf(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
     final taken = _shown < 0 ? null : _frames[_shown].file.captureDateTime;
     return SpecialMemoryGestures(
@@ -391,6 +406,12 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
                         _MonthLabel(
                           DateFormat.MMMM(locale).format(taken).toUpperCase(),
                         ),
+                      if (memoryAudio != null)
+                        Positioned(
+                          left: 2,
+                          bottom: 2,
+                          child: MemoryAudioMuteButton(memoryAudio),
+                        ),
                     ],
                   ),
                 ),
@@ -415,6 +436,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
             subtitle: taken == null
                 ? null
                 : DateFormat.MMMMd(locale).format(taken),
+            onShare: isLocalGalleryMode ? null : _share,
             progress: _MonthProgress(_monthProgress),
           ),
         ],
