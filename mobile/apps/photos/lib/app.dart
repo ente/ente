@@ -2,6 +2,7 @@ import "dart:async";
 import 'dart:io';
 
 import 'package:adaptive_theme/adaptive_theme.dart';
+import "package:ente_background_manager/ente_background_manager.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import 'package:flutter/material.dart';
@@ -30,7 +31,6 @@ import "package:photos/ui/picker/external_media_picker_page.dart";
 import 'package:photos/ui/tabs/home_widget.dart';
 import "package:photos/ui/viewer/actions/file_viewer.dart";
 import "package:photos/utils/background_tasks.dart";
-import "package:photos/utils/face/face_thumbnail_cache.dart";
 import "package:photos/utils/intent_util.dart";
 
 class EnteApp extends StatefulWidget {
@@ -287,6 +287,7 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
       if (_wasPaused) {
         _wasPaused = false;
         unawaited(_reloadCachesUpdatedInBackground(lastAppOpenTime));
+        unawaited(_refreshFaceCoversAfterBackgroundRun(lastAppOpenTime));
         memoriesCacheService.onAppOpened();
       }
       SyncService.instance.sync();
@@ -305,16 +306,20 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _refreshFaceCoversAfterBackgroundRun(
+    int lastAppOpenTimeInMicroseconds,
+  ) async {
+    await BackgroundManager.stopActiveRun().catchError((Object _) {});
+    await GraphFaceClustering.refreshCoversIfRegroupedSince(
+      lastAppOpenTimeInMicroseconds,
+    );
+  }
+
   Future<void> _reloadCachesUpdatedInBackground(
     int lastAppOpenTimeInMicroseconds,
   ) async {
     await ServiceLocator.instance.prefs.reload();
     unawaited(rewindService.refresh());
-    if (GraphFaceClustering.lastRegroupTimeInMicroseconds >
-        lastAppOpenTimeInMicroseconds) {
-      clearCachedFaceIDsForPersonsAndClusters();
-      Bus.instance.fire(PeopleChangedEvent());
-    }
 
     final futures = <Future<void>>[];
     if (magicCacheService.lastMagicCacheUpdateTimeInMicroseconds >

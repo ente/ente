@@ -13,8 +13,20 @@ class GraphFaceClustering {
   static final Logger _logger = Logger("GraphFaceClustering");
   static const _regroupedAtKey = "graph_face_clustering.regrouped_at";
 
-  static int get lastRegroupTimeInMicroseconds =>
-      ServiceLocator.instance.prefs.getInt(_regroupedAtKey) ?? 0;
+  static Future<void> refreshCoversIfRegroupedSince(
+    int timeInMicroseconds,
+  ) async {
+    final prefs = ServiceLocator.instance.prefs;
+    await prefs.reload();
+    if ((prefs.getInt(_regroupedAtKey) ?? 0) > timeInMicroseconds) {
+      _refreshCovers();
+    }
+  }
+
+  static void _refreshCovers() {
+    clearCachedFaceIDsForPersonsAndClusters();
+    Bus.instance.fire(PeopleChangedEvent(type: PeopleEventType.regroupedFaces));
+  }
 
   final MLDataDB _mlDataDB;
 
@@ -87,11 +99,12 @@ class GraphFaceClustering {
           "graph $graphBuildMs ms: $groups groups, $loneFaces alone, "
           "$keptIds ids kept, $movedFaces faces moved",
         );
-        clearCachedFaceIDsForPersonsAndClusters();
         await ServiceLocator.instance.prefs.setInt(
           _regroupedAtKey,
           DateTime.now().microsecondsSinceEpoch,
         );
+        _refreshCovers();
+        return true;
     }
     Bus.instance.fire(PeopleChangedEvent());
     return true;
