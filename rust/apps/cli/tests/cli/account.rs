@@ -196,7 +196,7 @@ async fn creation_retry_preserves_keys_and_recovers_after_an_accepted_upload() {
         .await;
     let attrs = srp_attributes(&mut server, signup, false).await;
     let details = server
-        .mock("GET", "/users/details/v2?memoryCount=false")
+        .mock("GET", "/users/details/v2")
         .with_status(403)
         .create_async()
         .await;
@@ -209,7 +209,7 @@ async fn creation_retry_preserves_keys_and_recovers_after_an_accepted_upload() {
     details.assert_async().await;
     details.remove_async().await;
     server
-        .mock("GET", "/users/details/v2?memoryCount=false")
+        .mock("GET", "/users/details/v2")
         .with_body(r#"{"email":"new@example.org"}"#)
         .create_async()
         .await;
@@ -389,7 +389,7 @@ async fn interactive_passkey_completion_saves_the_verified_account() {
         );
     }
     let details = server
-        .mock("GET", "/users/details/v2?memoryCount=false")
+        .mock("GET", "/users/details/v2")
         .match_header(
             "x-auth-token",
             b64::encode_url_safe(b"passkey-token").as_str(),
@@ -463,7 +463,7 @@ pub(super) async fn mock_email_login(
         .create_async()
         .await;
     server
-        .mock("GET", "/users/details/v2?memoryCount=false")
+        .mock("GET", "/users/details/v2")
         .with_body(r#"{"email":"new@example.org"}"#)
         .create_async()
         .await;
@@ -1075,7 +1075,7 @@ fn referrals_use_only_the_cap_reported_by_museum() {
             account["referralStorageCap"] = json!(cap);
         }
         let details = server
-            .mock("GET", "/users/details/v2?memoryCount=false")
+            .mock("GET", "/users/details/v2")
             .with_body(account.to_string())
             .expect(2)
             .create();
@@ -1143,7 +1143,6 @@ fn usage_reads_account_details_with_the_saved_login() {
     home.seed(&server.url());
     let details = server
         .mock("GET", "/users/details/v2")
-        .match_query(Matcher::UrlEncoded("memoryCount".into(), "true".into()))
         .match_header("x-client-package", "io.ente.photos")
         .match_header("x-auth-token", b64::encode_url_safe(&[0xfb, 0xef]).as_str())
         .with_body(details_body(Value::Null))
@@ -1181,7 +1180,6 @@ fn family_usage_reports_the_admin_plan_and_the_member_limit() {
     body["subscription"]["expiryTime"] = json!(1);
     let details = server
         .mock("GET", "/users/details/v2")
-        .match_query(Matcher::Any)
         .with_body(body.to_string())
         .expect(2)
         .create();
@@ -1232,7 +1230,6 @@ fn family_usage_free_space_respects_both_quotas() {
         ]});
         let details = server
             .mock("GET", "/users/details/v2")
-            .match_query(Matcher::Any)
             .with_body(details_body(family))
             .expect(2)
             .create();
@@ -1258,7 +1255,6 @@ fn usage_counts_photos_files_and_needs_a_photos_login() {
     let home = TestHome::new();
     let details = server
         .mock("GET", "/users/details/v2")
-        .match_query(Matcher::Any)
         .match_header("x-client-package", "io.ente.photos")
         .match_header("x-auth-token", b64::encode_url_safe(&[0xfb, 0xef]).as_str())
         .with_body(details_body(Value::Null))
@@ -1301,7 +1297,6 @@ fn usage_reports_server_errors_and_refuses_offline_or_missing_accounts() {
     assert!(failure(&home.run(&["photos", "usage", "--account", "nobody"])).contains("nobody"));
     let details = server
         .mock("GET", "/users/details/v2")
-        .match_query(Matcher::Any)
         .with_status(503)
         .with_body("maintenance")
         .expect(1)
@@ -1322,7 +1317,6 @@ fn usage_marks_an_expired_plan() {
     body["subscription"]["expiryTime"] = json!(1_767_225_600_000_000i64);
     let details = server
         .mock("GET", "/users/details/v2")
-        .match_query(Matcher::Any)
         .with_body(body.to_string())
         .expect(2)
         .create();

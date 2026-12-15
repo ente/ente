@@ -7,6 +7,7 @@ use ente_core::{
 
 use crate::{
     auth::{self, SrpSession},
+    details,
     error::{Error, Result},
     models::{
         AccountsTokenResponse, AuthResponse, CompleteSrpSetupRequest, CompleteSrpSetupResponse,
@@ -128,16 +129,7 @@ impl AccountsClient {
             email: String,
         }
 
-        let details: Details = self
-            .api
-            .get("/users/details/v2")
-            .query(&[("memoryCount", false)])
-            .send()
-            .await?
-            .error_for_code()
-            .await?
-            .json()
-            .await?;
+        let details: Details = details::fetch(&self.api).await?;
         Ok(details.email)
     }
 
@@ -659,10 +651,6 @@ mod tests {
         ] {
             let request = server
                 .mock("GET", "/users/details/v2")
-                .match_query(mockito::Matcher::UrlEncoded(
-                    "memoryCount".into(),
-                    "false".into(),
-                ))
                 .match_header("x-auth-token", auth)
                 .match_header("x-client-package", "io.ente.photos")
                 .match_header("x-client-version", "1.0.0")
