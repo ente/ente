@@ -20,6 +20,7 @@ const (
 	maxSpaceAssetMetadataDecodedBytes    = 6 * 1024
 	maxSpacePostObjects                  = repo.MaxPostObjects
 	maxSpaceFriendSharesPerRefresh       = 500
+	maxSpaceKeyVersions                  = 10
 	maxSpaceObjectKeyBytes               = 512
 	maxSpaceLinkKDFSaltEncodedBytes      = 128
 	maxSpaceLinkKDFSaltDecodedBytes      = 64
