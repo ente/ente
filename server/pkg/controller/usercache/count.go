@@ -9,39 +9,36 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-func (c *Controller) GetUserFileCountWithCache(userID int64, app ente.App) (int64, error) {
-	_, photos, locker, err := c.UsageRepo.GetStoredFileCounts(context.Background(), userID)
-	if err != nil {
-		return 0, stacktrace.Propagate(err, "")
+func (c *Controller) GetUsageAndFileCount(ctx context.Context, userID int64, app ente.App) (int64, int64, error) {
+	if app != ente.Photos && app != ente.Locker {
+		return 0, 0, ente.ErrInvalidApp
 	}
-	count := int64(-1)
-	switch app {
-	case ente.Photos:
-		count = photos
-	case ente.Locker:
+	usage, photos, locker, err := c.UsageRepo.GetStoredFileCounts(ctx, userID)
+	if err != nil {
+		return 0, 0, stacktrace.Propagate(err, "")
+	}
+	count := photos
+	if app == ente.Locker {
 		count = locker
 	}
 	if count >= 0 {
-		return count, nil
+		return usage, count, nil
 	}
-	if (app == ente.Photos || app == ente.Locker) && c.UsageRepo.QueueFileCountInitialization != nil {
+	if c.UsageRepo.QueueFileCountInitialization != nil {
 		c.UsageRepo.QueueFileCountInitialization(userID)
 	}
-	if count, ok := c.UserCache.GetFileCount(userID, app); ok {
+	if cached, ok := c.UserCache.GetFileCount(userID, app); ok {
 		// Cache hit, update the cache asynchronously
 		go func() {
-			_, _ = c.getUserCountAndUpdateCache(userID, app, count)
+			_, _ = c.getUserCountAndUpdateCache(userID, app, usage, cached)
 		}()
-		return count.Count, nil
+		return usage, cached.Count, nil
 	}
-	return c.getUserCountAndUpdateCache(userID, app, nil)
+	count, err = c.getUserCountAndUpdateCache(userID, app, usage, nil)
+	return usage, count, err
 }
 
-func (c *Controller) getUserCountAndUpdateCache(userID int64, app ente.App, oldCache *cache.FileCountCache) (int64, error) {
-	usage, err := c.UsageRepo.GetUsage(userID)
-	if err != nil {
-		return 0, stacktrace.Propagate(err, "")
-	}
+func (c *Controller) getUserCountAndUpdateCache(userID int64, app ente.App, usage int64, oldCache *cache.FileCountCache) (int64, error) {
 	trashUpdatedAt, err := c.TrashRepo.GetTrashUpdatedAt(userID)
 	if err != nil {
 		return 0, stacktrace.Propagate(err, "")

@@ -263,6 +263,15 @@ func InsertUsage(t *testing.T, db *sql.DB, userID int64, storageConsumed int64) 
 	}
 }
 
+func InsertUsageWithFileCounts(t *testing.T, db *sql.DB, userID, storage, photos, locker int64) {
+	t.Helper()
+	_, err := db.Exec(`INSERT INTO usage(user_id, storage_consumed, photos_file_count, locker_file_count)
+		VALUES ($1, $2, $3, $4)`, userID, storage, photos, locker)
+	if err != nil {
+		t.Fatalf("failed to insert usage for user %d: %v", userID, err)
+	}
+}
+
 func InsertSubscription(t *testing.T, db *sql.DB, fixture SubscriptionFixture) {
 	t.Helper()
 	if fixture.UserID == 0 {
