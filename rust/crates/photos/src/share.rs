@@ -142,7 +142,31 @@ pub fn detect_video_container_extension(
     Ok(None)
 }
 
-/// Returns descriptions naming only failing keys or paths, never their values.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn video_strip_ffmpeg_args(input: &Path, output: &Path) -> Vec<String> {
+    vec![
+        "-y".to_string(),
+        "-i".to_string(),
+        input.to_string_lossy().into_owned(),
+        "-map".to_string(),
+        "0:V:0".to_string(),
+        "-map".to_string(),
+        "0:a?".to_string(),
+        "-c".to_string(),
+        "copy".to_string(),
+        "-map_metadata".to_string(),
+        "-1".to_string(),
+        "-map_chapters".to_string(),
+        "-1".to_string(),
+        "-metadata:s".to_string(),
+        "encoder=".to_string(),
+        "-fflags".to_string(),
+        "+bitexact".to_string(),
+        output.to_string_lossy().into_owned(),
+    ]
+}
+
+// Returns descriptions naming only failing keys or paths, never their values.
 pub fn video_metadata_violations(probe_json: &str) -> Vec<String> {
     let Ok(Value::Object(root)) = serde_json::from_str::<Value>(probe_json) else {
         return vec!["invalid probe".to_string()];
@@ -713,5 +737,34 @@ mod tests {
         let mkv = dir.path().join("clip.mkv");
         fs::write(&mkv, b"\x1a\x45\xdf\xa3mkv-header").unwrap();
         assert_eq!(detect_video_container_extension(&mkv, None).unwrap(), None);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn video_strip_ffmpeg_args_builds_expected_command() {
+        let args = video_strip_ffmpeg_args(Path::new("/tmp/in.mp4"), Path::new("/tmp/out.mp4"));
+        assert_eq!(
+            args,
+            vec![
+                "-y",
+                "-i",
+                "/tmp/in.mp4",
+                "-map",
+                "0:V:0",
+                "-map",
+                "0:a?",
+                "-c",
+                "copy",
+                "-map_metadata",
+                "-1",
+                "-map_chapters",
+                "-1",
+                "-metadata:s",
+                "encoder=",
+                "-fflags",
+                "+bitexact",
+                "/tmp/out.mp4",
+            ]
+        );
     }
 }

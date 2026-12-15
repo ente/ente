@@ -25,6 +25,10 @@ pub fn detect_video_container_extension(
         .map_err(|e| e.to_string())
 }
 
+pub fn video_strip_ffmpeg_args(input_path: String, output_path: String) -> Vec<String> {
+    ente_photos::share::video_strip_ffmpeg_args(Path::new(&input_path), Path::new(&output_path))
+}
+
 pub fn video_metadata_violations(probe_json: String) -> Vec<String> {
     ente_photos::share::video_metadata_violations(&probe_json)
 }

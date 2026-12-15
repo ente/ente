@@ -397,7 +397,14 @@ fn png_strips_metadata_chunks_and_fails_closed_on_non_1_orientation() {
     let bytes = [
         b"\x89PNG\r\n\x1a\n".to_vec(),
         png_chunk(*b"IHDR", &ihdr),
-        png_chunk(*b"iCCP", b"sRGB\0\0compressed-icc"),
+        png_chunk(
+            *b"iCCP",
+            &[
+                b"sRGB\0\0".as_slice(),
+                &miniz_oxide::deflate::compress_to_vec_zlib(&valid_icc_profile(128), 6),
+            ]
+            .concat(),
+        ),
         png_chunk(*b"cICP", &[1, 13, 0, 1]),
         png_chunk(*b"mDCV", &[0; 24]),
         png_chunk(*b"mDCv", &[0; 24]),
@@ -473,7 +480,7 @@ fn webp_strips_exif_xmp_and_updates_riff_size_and_vp8x_flags() {
     let body = [
         b"WEBP".to_vec(),
         webp_chunk(*b"VP8X", &vp8x),
-        webp_chunk(*b"ICCP", b"icc-profile"),
+        webp_chunk(*b"ICCP", &valid_icc_profile(128)),
         webp_chunk(*b"VP8 ", &[0, 0, 0, 0x9d, 1, 0x2a, 4, 0, 4, 0]),
         webp_chunk(*b"EXIF", &exif),
         webp_chunk(*b"XMP ", packet.as_bytes()),
@@ -916,4 +923,59 @@ fn strip_extension_detects_supported_and_unsupported_formats() {
     let gif_path = dir.path().join("anim.gif");
     fs::write(&gif_path, b"GIF89a\x01\0\x01\0\0\0\0;").unwrap();
     assert_eq!(strip_extension(&gif_path).unwrap(), None);
+}
+
+#[test]
+fn png_and_webp_drop_malformed_icc_profiles_and_verify_clean_rejects_them() {
+    let ihdr = [0, 0, 0, 4, 0, 0, 0, 4, 8, 2, 0, 0, 0];
+    let mut smuggled_icc = valid_icc_profile(128);
+    smuggled_icc.extend_from_slice(b"secret-trailer");
+    let compressed_smuggled = [
+        b"sRGB\0\0".as_slice(),
+        &miniz_oxide::deflate::compress_to_vec_zlib(&smuggled_icc, 6),
+    ]
+    .concat();
+
+    for bad_iccp in [
+        b"sRGB\0\0not-zlib".as_slice(),
+        compressed_smuggled.as_slice(),
+    ] {
+        let png = [
+            b"\x89PNG\r\n\x1a\n".to_vec(),
+            png_chunk(*b"IHDR", &ihdr),
+            png_chunk(*b"iCCP", bad_iccp),
+            png_chunk(*b"IDAT", &[1, 2, 3, 4]),
+            png_chunk(*b"IEND", &[]),
+        ]
+        .concat();
+        assert!(verify_clean(&mut Cursor::new(&png)).is_err());
+
+        let (cleaned, _) = strip_bytes(&png).unwrap();
+        verify_clean(&mut Cursor::new(&cleaned)).unwrap();
+        assert!(!cleaned.windows(4).any(|w| w == b"iCCP"));
+    }
+
+    let mut vp8x = [0u8; 10];
+    vp8x[0] = 0x20;
+    for bad_iccp in [b"fake-icc".as_slice(), smuggled_icc.as_slice()] {
+        let body = [
+            b"WEBP".to_vec(),
+            webp_chunk(*b"VP8X", &vp8x),
+            webp_chunk(*b"ICCP", bad_iccp),
+            webp_chunk(*b"VP8 ", &[0, 0, 0, 0x9d, 1, 0x2a, 4, 0, 4, 0]),
+        ]
+        .concat();
+        let webp = [
+            b"RIFF".to_vec(),
+            (body.len() as u32).to_le_bytes().to_vec(),
+            body,
+        ]
+        .concat();
+        assert!(verify_clean(&mut Cursor::new(&webp)).is_err());
+
+        let (cleaned, _) = strip_bytes(&webp).unwrap();
+        verify_clean(&mut Cursor::new(&cleaned)).unwrap();
+        assert!(!cleaned.windows(4).any(|w| w == b"ICCP"));
+        assert_eq!(cleaned[20] & 0x20, 0);
+    }
 }

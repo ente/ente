@@ -10,6 +10,7 @@ const EXIF_HEADER: [u8; 6] = *b"Exif\0\0";
 const ICC_HEADER: [u8; 12] = *b"ICC_PROFILE\0";
 const PNG_SIGNATURE: [u8; 8] = *b"\x89PNG\r\n\x1a\n";
 const COPY_BUF_SIZE: usize = 64 * 1024;
+const VP8X_FLAG_ICCP: u8 = 0x20;
 const VP8X_FLAG_EXIF: u8 = 0x08;
 const VP8X_FLAG_XMP: u8 = 0x04;
 const MAX_ICC_PROFILE_BYTES: usize = 4 * 1024 * 1024;
@@ -548,8 +549,58 @@ fn validate_jpeg_icc_segments<R: Read + Seek>(
         source.read_exact(&mut icc[start..])?;
     }
 
-    if icc.len() < 128 || be32(&icc[0..4]) as usize != icc.len() || &icc[36..40] != b"acsp" {
+    if !is_valid_icc_profile(&icc) {
         return Err(Error::Malformed("malformed JPEG ICC profile"));
+    }
+    Ok(())
+}
+
+fn is_valid_icc_profile(icc: &[u8]) -> bool {
+    icc.len() >= 128 && be32(&icc[0..4]) as usize == icc.len() && &icc[36..40] == b"acsp"
+}
+
+fn validate_png_iccp_chunk<R: Read + Seek>(
+    source: &mut R,
+    payload_offset: u64,
+    payload_len: u64,
+) -> Result<(), Error> {
+    if payload_len < 3 || payload_len > MAX_ICC_PROFILE_BYTES as u64 {
+        return Err(Error::Malformed("malformed PNG ICC profile"));
+    }
+    let mut payload = vec![0u8; payload_len as usize];
+    source.seek(SeekFrom::Start(payload_offset))?;
+    source.read_exact(&mut payload)?;
+
+    let Some(nul) = payload.iter().position(|&b| b == 0) else {
+        return Err(Error::Malformed("malformed PNG ICC profile"));
+    };
+    if nul == 0 || nul > 79 || nul + 2 >= payload.len() || payload[nul + 1] != 0 {
+        return Err(Error::Malformed("malformed PNG ICC profile"));
+    }
+    let icc = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(
+        &payload[nul + 2..],
+        MAX_ICC_PROFILE_BYTES,
+    )
+    .map_err(|_| Error::Malformed("malformed PNG ICC profile"))?;
+    if !is_valid_icc_profile(&icc) {
+        return Err(Error::Malformed("malformed PNG ICC profile"));
+    }
+    Ok(())
+}
+
+fn validate_webp_iccp_chunk<R: Read + Seek>(
+    source: &mut R,
+    payload_offset: u64,
+    payload_len: u64,
+) -> Result<(), Error> {
+    if payload_len < 128 || payload_len > MAX_ICC_PROFILE_BYTES as u64 {
+        return Err(Error::Malformed("malformed WebP ICC profile"));
+    }
+    let mut icc = vec![0u8; payload_len as usize];
+    source.seek(SeekFrom::Start(payload_offset))?;
+    source.read_exact(&mut icc)?;
+    if !is_valid_icc_profile(&icc) {
+        return Err(Error::Malformed("malformed WebP ICC profile"));
     }
     Ok(())
 }
@@ -655,6 +706,11 @@ fn strip_png<R: Read + Seek, W: Write>(
                 saw_iend = true;
                 break;
             }
+            b"iCCP" => {
+                if validate_png_iccp_chunk(input, offset + 8, chunk.len).is_ok() {
+                    chunks.push((offset, chunk.total));
+                }
+            }
             _ if is_allowed_png_chunk(chunk.kind) => {
                 chunks.push((offset, chunk.total));
             }
@@ -685,6 +741,9 @@ fn verify_png_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resul
         let chunk = read_png_chunk_header(source, offset, total_len)?;
         if !is_allowed_png_chunk(chunk.kind) {
             return Err(Error::Malformed("disallowed PNG chunk"));
+        }
+        if &chunk.kind == b"iCCP" {
+            validate_png_iccp_chunk(source, offset + 8, chunk.len)?;
         }
         offset += chunk.total;
         if &chunk.kind == b"IEND" {
@@ -755,6 +814,7 @@ fn strip_webp<R: Read + Seek, W: Write>(
     let mut body_size = 4u64;
     let mut offset = 12u64;
     let mut exif_ranges = Vec::new();
+    let mut kept_iccp = false;
 
     while offset < riff_end {
         let chunk = read_webp_chunk_header(input, offset, riff_end)?;
@@ -774,6 +834,16 @@ fn strip_webp<R: Read + Seek, W: Write>(
                 chunks.push(WebpChunk::Vp8x(data));
                 body_size += 18;
             }
+            b"ICCP" => {
+                if validate_webp_iccp_chunk(input, offset + 8, chunk.len).is_ok() {
+                    kept_iccp = true;
+                    chunks.push(WebpChunk::Copy {
+                        offset,
+                        total: chunk.total,
+                    });
+                    body_size += chunk.total;
+                }
+            }
             _ if is_allowed_webp_chunk(chunk.kind) => {
                 if &chunk.kind == b"ANMF" {
                     verify_webp_anmf_subchunks(input, offset + 8, chunk.len)?;
@@ -791,6 +861,14 @@ fn strip_webp<R: Read + Seek, W: Write>(
 
     if has_issue_in_ranges(&metadata, &exif_ranges) {
         return Err(Error::Malformed("unparseable WebP EXIF"));
+    }
+
+    if !kept_iccp {
+        for chunk in &mut chunks {
+            if let WebpChunk::Vp8x(data) = chunk {
+                data[0] &= !VP8X_FLAG_ICCP;
+            }
+        }
     }
 
     let riff_size = u32::try_from(body_size).map_err(|_| Error::Limit("RIFF size"))?;
@@ -834,6 +912,8 @@ fn verify_webp_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resu
             }
         } else if &chunk.kind == b"ANMF" {
             verify_webp_anmf_subchunks(source, offset + 8, chunk.len)?;
+        } else if &chunk.kind == b"ICCP" {
+            validate_webp_iccp_chunk(source, offset + 8, chunk.len)?;
         }
         offset += chunk.total;
     }

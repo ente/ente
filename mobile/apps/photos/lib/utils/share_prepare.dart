@@ -31,29 +31,13 @@ Future<List<String>> videoMetadataViolationsForFile(String path) async {
   return share_api.videoMetadataViolations(probeJson: jsonEncode(probed));
 }
 
-List<String> videoStripFfmpegCommand({
+Future<List<String>> videoStripFfmpegCommand({
   required String inputPath,
   required String outputPath,
-}) => <String>[
-  "-y",
-  "-i",
-  inputPath,
-  "-map",
-  "0:V:0",
-  "-map",
-  "0:a?",
-  "-c",
-  "copy",
-  "-map_metadata",
-  "-1",
-  "-map_chapters",
-  "-1",
-  "-metadata:s",
-  "encoder=",
-  "-fflags",
-  "+bitexact",
-  outputPath,
-];
+}) => share_api.videoStripFfmpegArgs(
+  inputPath: inputPath,
+  outputPath: outputPath,
+);
 
 Future<void> cleanupStaleShareCleanBatches() async {
   try {
@@ -310,10 +294,11 @@ class _SharePrepareSession {
     required String inputPath,
     required String outputPath,
   }) async {
-    final command = videoStripFfmpegCommand(
+    final command = await videoStripFfmpegCommand(
       inputPath: inputPath,
       outputPath: outputPath,
     );
+    if (_cancelled) return null;
 
     var verified = false;
     try {

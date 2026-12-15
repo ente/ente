@@ -75,7 +75,9 @@ void main() {
       );
 
       final stripMp4 = await FfmpegService.instance
-          .start(videoStripFfmpegCommand(inputPath: inMp4, outputPath: outMp4))
+          .start(
+            await videoStripFfmpegCommand(inputPath: inMp4, outputPath: outMp4),
+          )
           .completed;
       expect(stripMp4.isSuccess, isTrue, reason: stripMp4.output);
       expect(await videoMetadataViolationsForFile(outMp4), isEmpty);
@@ -133,7 +135,9 @@ void main() {
       );
 
       final stripMov = await FfmpegService.instance
-          .start(videoStripFfmpegCommand(inputPath: inMov, outputPath: outMov))
+          .start(
+            await videoStripFfmpegCommand(inputPath: inMov, outputPath: outMov),
+          )
           .completed;
       expect(stripMov.isSuccess, isTrue, reason: stripMov.output);
       expect(await videoMetadataViolationsForFile(outMov), isEmpty);
