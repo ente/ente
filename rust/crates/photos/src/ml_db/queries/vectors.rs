@@ -5,7 +5,7 @@ use crate::ml_db::vector_encoding::{
     VectorPrecision, clip_has_precision, decode_clip_vector, decode_vector, encode_clip_vector,
     encode_vector, has_precision,
 };
-use crate::ml_db::{Error, MlDb, Result};
+use crate::ml_db::{MlDb, Result};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum VectorTable {
@@ -103,17 +103,10 @@ impl MlDb {
     }
 
     pub(crate) fn vacuum(&self) -> Result<()> {
-        let checkpoint_blocked = self.db.write(|connection| {
+        self.db.write(|connection| {
             connection.execute_batch("VACUUM")?;
-            connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
-                Ok(row.get::<_, i64>(0)? != 0)
-            })
+            connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
         })?;
-        if checkpoint_blocked {
-            return Err(Error::Invalid(
-                "a reader blocked the WAL checkpoint after VACUUM".into(),
-            ));
-        }
         Ok(())
     }
 }
@@ -121,22 +114,40 @@ impl MlDb {
 #[cfg(test)]
 mod tests {
     use crate::db::Connection;
+    use crate::ml_db::MlDb;
     use crate::ml_db::tests::open;
 
     #[test]
-    fn vacuum_fails_while_a_reader_blocks_the_checkpoint() {
+    fn vacuum_succeeds_while_a_reader_blocks_the_checkpoint() {
         let (directory, db) = open();
+        let free_pages = |db: &MlDb| -> i64 {
+            db.db
+                .read(|connection| {
+                    connection.pragma_query_value("freelist_count", |row| Ok(row.get(0)?))
+                })
+                .unwrap()
+        };
         db.db
-            .write(|connection| connection.pragma_update("busy_timeout", 0))
+            .write(|connection| {
+                connection.pragma_update("busy_timeout", 0)?;
+                connection.execute_batch(
+                    "CREATE TABLE filler (value BLOB);
+                     INSERT INTO filler
+                       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50)
+                       SELECT randomblob(4000) FROM n;
+                     DROP TABLE filler;",
+                )
+            })
             .unwrap();
+        assert!(free_pages(&db) > 0);
         let reader = Connection::open(directory.path().join("ente.ml.db")).unwrap();
         reader
             .execute_batch("BEGIN; SELECT count(*) FROM faces;")
             .unwrap();
 
-        assert!(db.vacuum().is_err());
-
-        reader.execute_batch("COMMIT;").unwrap();
         db.vacuum().unwrap();
+
+        assert_eq!(free_pages(&db), 0);
+        reader.execute_batch("COMMIT;").unwrap();
     }
 }
