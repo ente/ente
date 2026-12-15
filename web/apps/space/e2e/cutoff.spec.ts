@@ -61,6 +61,7 @@ test("Bob catches up in the same tab when Alice receives his PQ key", async ({
         alice.getByText(`Ask @${b.username} to open Space, then try again.`),
     ).toBeVisible();
     await expect(draft).toHaveValue("New message");
+    await button(alice, "Dismiss error").click();
     await leaveConversation(alice);
     expect(await post(alice, "After the switch")).toBe(2);
 

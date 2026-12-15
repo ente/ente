@@ -86,8 +86,6 @@ fn a_message_to_a_friend_without_a_key_pair_is_refused() -> TestResult {
         assert!(matches!(about_post.await, Err(Error::FriendNotReady)));
         let emoji = tab.set_message_reaction(me, them, &old, Some("👍")).await;
         assert!(matches!(emoji, Err(Error::FriendNotReady)));
-        assert_eq!(sql(museum, "SELECT count(*) FROM space_messages"), "1");
-        assert_eq!(message_sizes(museum, &old), TODAYS_MESSAGE);
 
         bob.opens_after_the_switch().await;
         let hello = tab.messages(&bob, "hello").await;

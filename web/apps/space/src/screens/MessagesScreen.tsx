@@ -1882,7 +1882,12 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
     };
 
     const reactToMessage = (message: SpaceMessage, emoji: string) => {
-        if (!canInteract || isCurrentProfileMessage(message, profile)) return;
+        if (
+            !selectedFriend ||
+            !canInteract ||
+            isCurrentProfileMessage(message, profile)
+        )
+            return;
         closeMessageActions();
         setActionError(undefined);
         const current = messageByID.get(message.id) ?? message;
@@ -1898,7 +1903,7 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
             .catch((error: unknown) => {
                 log.error("Failed to update message reaction", error);
                 setActionError(
-                    friendNotReadyMessage(error, message.sender.username) ??
+                    friendNotReadyMessage(error, selectedFriend.username) ??
                         "Couldn’t update your reaction. Try again.",
                 );
             });
@@ -2133,7 +2138,11 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
                             color={dangerColor}
                         />
                     }
-                    message={actionError}
+                    message={
+                        <Box sx={{ py: "6px", whiteSpace: "normal" }}>
+                            {actionError}
+                        </Box>
+                    }
                     onClose={() => setActionError(undefined)}
                     zIndex={1600}
                 />
