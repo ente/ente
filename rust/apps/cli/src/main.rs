@@ -124,10 +124,13 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Photos { selector, command } => {
             photos::run(command, selector.account.as_deref(), &options).await
         }
-        Command::Locker {
-            selector,
-            command: LockerCommand::Api(args),
-        } => api::run(App::Locker, args, selector.account.as_deref(), &options).await,
+        Command::Locker { selector, command } => {
+            let selected = selector.account.as_deref();
+            match command {
+                LockerCommand::Usage => usage::locker(selected, &options).await,
+                LockerCommand::Api(args) => api::run(App::Locker, args, selected, &options).await,
+            }
+        }
         Command::Auth { selector, command } => {
             auth::run(command, selector.account.as_deref(), &options).await
         }

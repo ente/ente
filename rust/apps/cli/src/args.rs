@@ -575,6 +575,13 @@ pub struct PhotosExportArgs {
 
 #[derive(Subcommand)]
 pub enum LockerCommand {
+    #[command(
+        about = "Show Locker usage and limits",
+        after_long_help = "Requires a Locker login and network access.
+On a family plan, see your own usage alongside the shared totals and limits.
+Use --json for exact byte counts and remaining capacity."
+    )]
+    Usage,
     #[command(about = "Make an authenticated API request", after_help = API_HELP)]
     Api(ApiArgs),
 }

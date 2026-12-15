@@ -163,9 +163,7 @@ class _SecuritySettingsPageState extends State<SecuritySettingsPage> {
       return null;
     }
     try {
-      final details = await UserService.instance.getUserDetailsV2(
-        memoryCount: false,
-      );
+      final details = await UserService.instance.getUserDetails();
       return details.profileData?.isTwoFactorEnabled;
     } catch (e, s) {
       _logger.warning("failed to refresh security details", e, s);

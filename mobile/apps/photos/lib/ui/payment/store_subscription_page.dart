@@ -308,9 +308,7 @@ class _StoreSubscriptionPageState extends State<StoreSubscriptionPage> {
 
   Future<void> _fetchSubData() async {
     try {
-      final userDetails = await _userService.getUserDetailsV2(
-        memoryCount: false,
-      );
+      final userDetails = await _userService.getUserDetails();
       _userDetails = userDetails;
       _currentSubscription = userDetails.subscription;
 
@@ -454,9 +452,7 @@ class _StoreSubscriptionPageState extends State<StoreSubscriptionPage> {
             onTap: () async {
               late final UserDetails userDetails;
               try {
-                userDetails = await _userService.getUserDetailsV2(
-                  memoryCount: false,
-                );
+                userDetails = await _userService.getUserDetails();
               } catch (error) {
                 if (!context.mounted) {
                   return;

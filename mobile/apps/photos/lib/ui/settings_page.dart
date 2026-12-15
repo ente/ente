@@ -334,9 +334,7 @@ class _SettingsBody extends StatelessWidget {
           onTap: () async {
             late final UserDetails userDetails;
             try {
-              userDetails = await UserService.instance.getUserDetailsV2(
-                memoryCount: false,
-              );
+              userDetails = await UserService.instance.getUserDetails();
             } catch (error) {
               if (!context.mounted) {
                 return;

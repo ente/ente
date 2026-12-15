@@ -5,7 +5,7 @@ use chrono::{DateTime, SecondsFormat};
 use dialoguer::console::{Alignment, measure_text_width, pad_str};
 use ente_accounts::{
     admin::{Subscription, User, UserDetails},
-    details::AccountDetails,
+    details::{AccountDetails, LockerUsage},
     family::{Family, Member, MemberStatus},
     sessions::ActiveSession,
 };
@@ -916,6 +916,28 @@ pub fn admin_user(details: &UserDetails, as_json: bool) -> Result<()> {
         fields.push(("Subscription", "unavailable".into()));
     }
     write_fields(&fields)
+}
+
+pub fn locker_usage(usage: &LockerUsage, as_json: bool) -> Result<()> {
+    if as_json {
+        return json(usage);
+    }
+    let files = format!("{} / {}", usage.used_file_count, usage.file_limit);
+    let storage = format!(
+        "{} / {}",
+        size(usage.used_storage),
+        size(usage.storage_limit)
+    );
+    if usage.is_family {
+        write_fields(&[
+            ("Your files", usage.user_file_count.to_string()),
+            ("Your storage", size(usage.user_storage)),
+            ("Family files", files),
+            ("Family storage", storage),
+        ])
+    } else {
+        write_fields(&[("Files", files), ("Storage", storage)])
+    }
 }
 
 pub fn usage(details: &AccountDetails, as_json: bool) -> Result<()> {

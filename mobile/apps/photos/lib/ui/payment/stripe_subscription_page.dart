@@ -59,9 +59,7 @@ class _StripeSubscriptionPageState extends State<StripeSubscriptionPage> {
   String? _selectedPlanProductID;
 
   Future<void> _fetchSub() async {
-    return _userService.getUserDetailsV2(memoryCount: false).then((
-      userDetails,
-    ) async {
+    return _userService.getUserDetails().then((userDetails) async {
       _userDetails = userDetails;
       _currentSubscription = userDetails.subscription;
 
@@ -290,9 +288,7 @@ class _StripeSubscriptionPageState extends State<StripeSubscriptionPage> {
             onTap: () async {
               late final UserDetails userDetails;
               try {
-                userDetails = await _userService.getUserDetailsV2(
-                  memoryCount: false,
-                );
+                userDetails = await _userService.getUserDetails();
               } catch (error) {
                 if (!context.mounted) {
                   return;

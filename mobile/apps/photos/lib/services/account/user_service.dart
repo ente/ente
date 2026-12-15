@@ -250,38 +250,30 @@ class UserService {
     return null;
   }
 
-  Future<UserDetails> getUserDetailsV2({
-    bool memoryCount = true,
-    bool shouldCache = true,
-  }) async {
+  Future<UserDetails> getUserDetails() async {
     _logger.info("Fetching user details");
-    final bool previousEmailMFAStatus = hasEmailMFAEnabled();
-    final previousTwoFactorStatus = hasEnabledTwoFactor();
-    final userDetails = await _gateway.getUserDetails(memoryCount: memoryCount);
-    if (shouldCache) {
-      await _preferences.setString(keyUserDetails, userDetails.toJson());
-      bool hasSecurityStatusChanged = false;
-      final profileData = userDetails.profileData;
-      if (profileData != null) {
-        final bool currentEmailMFAStatus = profileData.isEmailMFAEnabled;
-        await _preferences.setBool(kIsEmailMFAEnabled, currentEmailMFAStatus);
-        hasSecurityStatusChanged =
-            hasSecurityStatusChanged ||
-            previousEmailMFAStatus != currentEmailMFAStatus;
-        final currentTwoFactorStatus = profileData.isTwoFactorEnabled;
-        if (currentTwoFactorStatus != null) {
-          await _setTwoFactor(currentTwoFactorStatus);
-          hasSecurityStatusChanged =
-              hasSecurityStatusChanged ||
-              previousTwoFactorStatus != currentTwoFactorStatus;
-        }
+    final json = await _withAccountsClient(
+      (client) => client.accountDetailsJson(token: _config.getToken()!),
+    );
+    final userDetails = UserDetails.fromJson(json);
+    await _preferences.setString(keyUserDetails, userDetails.toJson());
+
+    final profile = userDetails.profileData;
+    if (profile != null) {
+      final twoFactor = profile.isTwoFactorEnabled;
+      final changed =
+          hasEmailMFAEnabled() != profile.isEmailMFAEnabled ||
+          (twoFactor != null && hasEnabledTwoFactor() != twoFactor);
+      await _preferences.setBool(kIsEmailMFAEnabled, profile.isEmailMFAEnabled);
+      if (twoFactor != null) {
+        await _setTwoFactor(twoFactor);
       }
-      if (hasSecurityStatusChanged) {
+      if (changed) {
         Bus.instance.fire(UserDetailsChangedEvent());
       }
-      if (userDetails.email != _config.getEmail()) {
-        await setEmail(userDetails.email);
-      }
+    }
+    if (userDetails.email != _config.getEmail()) {
+      await setEmail(userDetails.email);
     }
     return userDetails;
   }

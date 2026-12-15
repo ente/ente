@@ -1,7 +1,6 @@
 import "package:dio/dio.dart";
 import "package:photos/core/network/endpoint_config.dart";
 import "package:photos/gateways/users/models/set_recovery_key_request.dart";
-import "package:photos/models/user_details.dart";
 
 typedef PublicKeys = ({String publicKey, String? pqPublicKey});
 
@@ -59,14 +58,6 @@ class UsersGateway {
           pqPublicKey: pqValues?[index] as String?,
         ),
     ];
-  }
-
-  Future<UserDetails> getUserDetails({bool memoryCount = true}) async {
-    final response = await _enteDio.get(
-      "/users/details/v2",
-      queryParameters: {"memoryCount": memoryCount},
-    );
-    return UserDetails.fromMap(response.data);
   }
 
   Future<void> logout() async {

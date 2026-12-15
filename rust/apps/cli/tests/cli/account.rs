@@ -1141,6 +1141,49 @@ fn referral_changes_need_confirmation_without_prompts() {
 }
 
 #[test]
+fn locker_usage_shows_personal_and_family_limits_with_the_locker_login() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    assert!(failure(&home.run(&["locker", "usage"])).contains("not logged into Ente Locker"));
+    seed_sessions(
+        &home,
+        &server.url(),
+        json!({"photos": {"token": [1]}, "locker": {"token": [2]}}),
+    );
+    assert!(
+        failure(&home.run(&["locker", "usage", "--offline"])).contains("requires network access")
+    );
+
+    for (family, files, storage, expected) in [
+        (false, 25, GB, "Files    25 / 1000\nStorage  1 GB / 10 GB\n"),
+        (
+            true,
+            120,
+            5 * GB / 2,
+            "Your files      25\nYour storage    1 GB\nFamily files    120 / 1000\nFamily storage  2.5 GB / 10 GB\n",
+        ),
+    ] {
+        let usage = json!({
+            "isPaid": true, "isFamily": family, "userFileCount": 25, "userStorage": GB,
+            "usedFileCount": files, "fileLimit": 1000, "remainingFileCount": 1000 - files,
+            "usedStorage": storage, "storageLimit": 10 * GB, "remainingStorage": 10 * GB - storage,
+        });
+        let request = server
+            .mock("GET", "/users/locker-usage")
+            .match_header("x-client-package", "io.ente.locker")
+            .match_header("x-auth-token", b64::encode_url_safe(&[2]).as_str())
+            .with_body(usage.to_string())
+            .expect(2)
+            .create();
+        assert_eq!(home.json(&["locker", "usage"]), usage);
+        let plain = success(home.run(&["locker", "usage"]));
+        assert_eq!(String::from_utf8(plain.stdout).unwrap(), expected);
+        request.assert();
+    }
+}
+
+#[test]
 fn usage_reads_account_details_with_the_saved_login() {
     let mut server = mockito::Server::new();
     let home = TestHome::new();
