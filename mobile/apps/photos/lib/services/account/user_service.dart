@@ -2,6 +2,7 @@ import 'dart:async';
 import "dart:io";
 
 import 'package:dio/dio.dart';
+import 'package:ente_account_settings/account_settings.dart';
 import "package:ente_base/models/accounts.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -505,7 +506,12 @@ class UserService {
     final dialog = createProgressDialog(context, context.strings.pleaseWait);
     await dialog.show();
     try {
-      await _gateway.changeEmail(email: email, ott: ott);
+      final userID = _config.getUserID();
+      await AccountSettings.instance.host.changeEmail(email, ott);
+      if (_config.getUserID() != userID || _config.getToken() == null) {
+        await dialog.hide();
+        return;
+      }
       await setEmail(email);
       await dialog.hide();
       if (context.mounted) {
@@ -516,33 +522,15 @@ class UserService {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
       Bus.instance.fire(UserDetailsChangedEvent());
-    } on DioException catch (e) {
-      await dialog.hide();
-      if (e.response != null && e.response!.statusCode == 403) {
-        if (!context.mounted) return;
-        await showAlertBottomSheet(
-          context,
-          title: context.strings.oops,
-          message: context.strings.thisEmailIsAlreadyInUse,
-          assetPath: 'assets/warning-grey.png',
-        );
-      } else {
-        if (!context.mounted) return;
-        await showAlertBottomSheet(
-          context,
-          title: context.strings.incorrectCode,
-          message: context.strings.authenticationFailedPleaseTryAgain,
-          assetPath: 'assets/warning-grey.png',
-        );
-      }
     } catch (e) {
       await dialog.hide();
       _logger.warning(e);
       if (!context.mounted) return;
+      final (title, message) = changeEmailError(context, e);
       await showAlertBottomSheet(
         context,
-        title: context.strings.oops,
-        message: context.strings.verificationFailedPleaseTryAgain,
+        title: title,
+        message: message,
         assetPath: 'assets/warning-grey.png',
       );
     }
