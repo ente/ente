@@ -222,7 +222,9 @@ When this option is enabled, the link becomes a "collect link". All photos added
 
 Learn more in the [Collaboration guide](/photos/features/sharing-and-collaboration/collaboration).
 
-![Allow adding photos toggle row highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-link-settings-allow-adding-callout.png){width=320px}
+**Require approval:** On mobile, turn on **Require approval** in `Link settings` to review photos added through the link before they appear in the album. The album owner and admins review these uploads. Learn how in [Reviewing guest uploads](/photos/features/sharing-and-collaboration/collaboration#reviewing-guest-uploads).
+
+![Allow adding photos and Require approval toggle rows each highlighted separately in Link settings on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-link-settings-collect-approval-v1372-callout.png){width=320px}
 
 ### Custom domains
 

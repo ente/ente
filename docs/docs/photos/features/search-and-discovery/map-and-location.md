@@ -46,7 +46,12 @@ Open `Settings > Preferences` and turn **Map** on or off.
 
 1. Tap the search icon at the bottom right
 2. Tap the globe icon (Your map) in the location section
-3. Explore your photos on the map
+3. Explore your photos on the map:
+    - Pull up the sheet at the bottom to see the photos in view
+    - Tap **Your map** to open the places list and jump to a country or place
+    - If there are no photos in view, tap **Go** to jump to the nearest photos
+
+![Mobile: map with the photos in view pulled up, then the places list, then an empty area showing the nearest photos with Go on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-map-explore-v1372.png){width=560px}
 
 **On web/desktop:**
 
