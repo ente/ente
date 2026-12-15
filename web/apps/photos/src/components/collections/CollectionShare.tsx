@@ -324,7 +324,6 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
     ]);
     const currentParticipantSource = useEffectEvent(() => participantSource);
     const collectionID = collectionProp.id;
-    const collectionType = collectionProp.type;
     const participantSourceRevision = useRef(0);
 
     useEffect(() => {
@@ -333,7 +332,7 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
     }, [participantSource]);
 
     useEffect(() => {
-        if (!open || collectionType == "uncategorized") {
+        if (!open) {
             setParticipants(undefined);
             return;
         }
@@ -372,7 +371,7 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
         return () => {
             cancelled = true;
         };
-    }, [open, collectionID, collectionType]);
+    }, [open, collectionID]);
 
     const fetchedParticipants =
         open &&

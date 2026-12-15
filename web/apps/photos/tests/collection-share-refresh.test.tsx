@@ -101,10 +101,11 @@ const renderSharing = (
     onRemotePull = () => Promise.resolve(),
     open = true,
     sharees: Collection["sharees"] = [{ id: 2, role: "VIEWER" }],
+    type: Collection["type"] = "album",
 ) => {
     const collection = {
         id: 42,
-        type: "album",
+        type,
         owner: { id: 1 },
         sharees,
         publicURLs: [],
@@ -148,6 +149,21 @@ test("does not refresh while the sharing drawer is closed", () => {
     renderSharing(1, undefined, false);
     for (const effect of effects) effect();
     expect(refresh).not.toHaveBeenCalled();
+});
+
+test("refreshes participants in a shared uncategorized album", async () => {
+    const onRemotePull = vi.fn(() => Promise.resolve());
+    const sharees = [{ id: 2, email: "new@example.com", role: "VIEWER" }];
+    refresh.mockResolvedValue({ owner: { id: 1 }, sharees, publicURLs: [{}] });
+    renderSharing(2, onRemotePull, true, sharees, "uncategorized");
+    for (const effect of effects) effect();
+    await Promise.resolve();
+    expect(participantUpdates.at(-1)).toMatchObject({
+        collectionID: 42,
+        sharees,
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(onRemotePull).not.toHaveBeenCalled();
 });
 
 test("participant ordering does not change the source snapshot", async () => {
