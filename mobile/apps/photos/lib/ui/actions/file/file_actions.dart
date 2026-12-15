@@ -15,6 +15,7 @@ import 'package:photos/module/metadata/panorama.dart';
 import "package:photos/service_locator.dart";
 import "package:photos/services/app_lifecycle_service.dart";
 import "package:photos/ui/notification/toast.dart";
+import "package:photos/ui/viewer/file/details_sheet_pager.dart";
 import 'package:photos/ui/viewer/file/file_details_widget.dart';
 import "package:photos/utils/delete_file_util.dart";
 import "package:photos/utils/device_info.dart";
@@ -117,6 +118,9 @@ Future<void> showDetailsSheet(BuildContext context, EnteFile file) async {
   if (file.canEditMetaInfo && file.isPanorama() == null) {
     guardedCheckPanorama(file).ignore();
   }
+  final pager = DetailsSheetPager.maybeOf(context);
+  final viewerFiles = List.of(pager?.files ?? const <EnteFile>[]);
+  final viewerIndex = viewerFiles.indexWhere((f) => identical(f, file));
   Bus.instance.fire(
     DetailsSheetEvent(
       localID: file.localID,
@@ -128,7 +132,13 @@ Future<void> showDetailsSheet(BuildContext context, EnteFile file) async {
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => _DraggableDetailsSheet(file: file),
+    builder: (_) => viewerIndex < 0
+        ? _DraggableDetailsSheet(files: [file], initialIndex: 0)
+        : _DraggableDetailsSheet(
+            files: viewerFiles,
+            initialIndex: viewerIndex,
+            onFileChanged: pager?.onFileChanged,
+          ),
   );
   Bus.instance.fire(
     DetailsSheetEvent(
@@ -140,8 +150,15 @@ Future<void> showDetailsSheet(BuildContext context, EnteFile file) async {
 }
 
 class _DraggableDetailsSheet extends StatefulWidget {
-  final EnteFile file;
-  const _DraggableDetailsSheet({required this.file});
+  final List<EnteFile> files;
+  final int initialIndex;
+  final ValueChanged<EnteFile>? onFileChanged;
+
+  const _DraggableDetailsSheet({
+    required this.files,
+    required this.initialIndex,
+    this.onFileChanged,
+  });
 
   @override
   State<_DraggableDetailsSheet> createState() => _DraggableDetailsSheetState();
@@ -149,6 +166,7 @@ class _DraggableDetailsSheet extends StatefulWidget {
 
 class _DraggableDetailsSheetState extends State<_DraggableDetailsSheet> {
   final _sheetController = DraggableScrollableController();
+  late final _pageController = PageController(initialPage: widget.initialIndex);
   bool _isExpanded = false;
 
   @override
@@ -161,6 +179,7 @@ class _DraggableDetailsSheetState extends State<_DraggableDetailsSheet> {
   void dispose() {
     _sheetController.removeListener(_onSheetSizeChanged);
     _sheetController.dispose();
+    _pageController.dispose();
     super.dispose();
   }
 
@@ -177,6 +196,7 @@ class _DraggableDetailsSheetState extends State<_DraggableDetailsSheet> {
   Widget build(BuildContext context) {
     final isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 60;
     final disableSnap = isKeyboardOpen || _isExpanded;
+    final canSwipe = widget.files.length > 1 && !isKeyboardOpen;
     return DraggableScrollableSheet(
       controller: _sheetController,
       initialChildSize: disableSnap ? 0.95 : 0.75,
@@ -193,9 +213,16 @@ class _DraggableDetailsSheetState extends State<_DraggableDetailsSheet> {
             top: Radius.circular(Radii.bottomSheet),
           ),
         ),
-        child: FileDetailsWidget(
-          widget.file,
-          scrollController: scrollController,
+        child: PageView.builder(
+          controller: _pageController,
+          physics: canSwipe ? null : const NeverScrollableScrollPhysics(),
+          itemCount: widget.files.length,
+          onPageChanged: (index) =>
+              widget.onFileChanged?.call(widget.files[index]),
+          itemBuilder: (context, index) => FileDetailsWidget(
+            widget.files[index],
+            scrollController: scrollController,
+          ),
         ),
       ),
     );
