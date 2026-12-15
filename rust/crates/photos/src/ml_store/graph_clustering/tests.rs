@@ -168,6 +168,10 @@ fn without_a_full_run_the_first_regroup_waits() {
     );
     assert!(groups(&store).is_empty());
     assert_eq!(meta(&store, CLUSTERING_VERSION_KEY), None);
+
+    let first = regrouped(&store, &request(1..=5, RegroupPolicy::WhenDue));
+    assert_eq!(first.reason, RegroupReason::FirstRun);
+    assert_eq!(groups(&store), [vec![1, 2, 3], vec![4, 5]]);
 }
 
 #[test]
@@ -597,6 +601,7 @@ fn a_first_run_keeps_no_old_id_whose_faces_were_partly_left_out() {
     assert_eq!(first.kept_ids, 0);
     assert_ne!(cluster_of(&store, 1), "mixed");
     assert_eq!(cluster_of(&store, 3), "mixed");
+    assert_eq!(summary_of(&store, "mixed").1, 1);
     assert_eq!(
         clustered(&store, &request(1..=3, RegroupPolicy::WhenDue)),
         GraphClustering::UpToDate
@@ -738,4 +743,21 @@ fn clustering_during_an_unfinished_centroid_rebuild_restarts_it() {
     );
     assert!(every_summary_has_a_centroid(&store));
     assert!(centroid_drift(&store, &first) < 1e-3);
+}
+
+#[test]
+fn summaries_count_cluster_members_left_out_of_a_run() {
+    let (_directory, store) = open();
+    two_people(&store);
+    regrouped(&store, &request(1..=5, RegroupPolicy::WhenDue));
+    let first = cluster_of(&store, 1);
+    add(&store, &[(6, 3.0)]);
+
+    updated(&store, &request([1, 3, 4, 5, 6], RegroupPolicy::Never));
+    assert_eq!(summary_of(&store, &first).1, 4);
+
+    let regroup = regrouped(&store, &request([1, 3, 4, 5, 6], RegroupPolicy::Now));
+    assert_eq!(regroup.faces, 5);
+    assert_eq!(clusters(&store)[&first], [1, 2, 3, 6]);
+    assert_eq!(summary_of(&store, &first).1, 4);
 }

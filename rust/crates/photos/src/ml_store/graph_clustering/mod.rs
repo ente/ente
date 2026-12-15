@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub use schedule::RegroupReason;
 
-use super::clustering::{is_clusterable, summaries};
+use super::clustering::{clusterable_embedding, is_clusterable, summaries};
 use super::face_graph::FACE_GRAPH_WIDTH;
 use super::{Error, FillState, Index, MlStore, Result};
 use crate::face_clustering::graph::{
@@ -177,7 +177,8 @@ impl MlStore {
             Carryover::MostFaces
         };
         let ids = group_ids(&groups, &old_ids, &stored_sizes, carryover);
-        let mut write = regroup_write(&faces, &groups, &ids, &stored_sizes);
+        let residuals = self.residual_members(&faces, &stored_sizes)?;
+        let mut write = regroup_write(&faces, &groups, &ids, &stored_sizes, &residuals);
         let moved_faces = write.assignments.len();
         write.meta = after_regroup(faces.len(), now_ms, request.caught_up);
         self.write_clustering_if_epoch_matches(epoch, write)?;
@@ -318,15 +319,16 @@ impl MlStore {
         }
         let new_groups = new_group_sizes.values().filter(|&&size| size > 1).count();
         let lone_faces = new_group_sizes.len() - new_groups;
-        let touched: HashSet<&str> = placed.values().map(String::as_str).collect();
-        let mut sums: HashMap<&str, ClusterSum> = HashMap::new();
-        for face in &faces {
-            let cluster_id = face
-                .cluster_id
-                .as_deref()
-                .or_else(|| placed.get(&face.face_id).map(String::as_str));
-            if let Some(cluster_id) = cluster_id.filter(|id| touched.contains(id)) {
-                sums.entry(cluster_id)
+        let joined: BTreeSet<String> = placed
+            .values()
+            .filter(|cluster_id| keys.contains_key(cluster_id.as_str()))
+            .cloned()
+            .collect();
+        let joined: Vec<String> = joined.into_iter().collect();
+        let mut sums = self.stored_members(&joined, &HashSet::new())?;
+        for face in faces.iter().filter(|face| face.cluster_id.is_none()) {
+            if let Some(cluster_id) = placed.get(&face.face_id) {
+                sums.entry(cluster_id.clone())
                     .or_default()
                     .add(face.embedding.as_deref().unwrap_or_default());
             }
@@ -370,6 +372,45 @@ impl MlStore {
         self.delete_unclustered_faces_if_epoch_matches(epoch, &missing_files)?;
         Ok(known)
     }
+
+    fn residual_members(
+        &self,
+        faces: &[FaceForClustering],
+        stored_sizes: &HashMap<String, usize>,
+    ) -> Result<HashMap<String, ClusterSum>> {
+        let mut in_run: HashMap<&str, usize> = HashMap::new();
+        for cluster_id in faces.iter().filter_map(|face| face.cluster_id.as_deref()) {
+            *in_run.entry(cluster_id).or_default() += 1;
+        }
+        let partial: Vec<String> = in_run
+            .into_iter()
+            .filter(|&(cluster_id, faces)| {
+                stored_sizes
+                    .get(cluster_id)
+                    .is_some_and(|&stored| stored > faces)
+            })
+            .map(|(cluster_id, _)| cluster_id.to_owned())
+            .collect();
+        let run_faces: HashSet<&str> = faces.iter().map(|face| face.face_id.as_str()).collect();
+        self.stored_members(&partial, &run_faces)
+    }
+
+    fn stored_members(
+        &self,
+        cluster_ids: &[String],
+        except: &HashSet<&str>,
+    ) -> Result<HashMap<String, ClusterSum>> {
+        let mut sums: HashMap<String, ClusterSum> = HashMap::new();
+        self.db.for_each_face_embedding_for_clusters(
+            cluster_ids,
+            |cluster_id, face_id, embedding| {
+                if !except.contains(face_id.as_str()) {
+                    sums.entry(cluster_id).or_default().add_stored(&embedding);
+                }
+            },
+        )?;
+        Ok(sums)
+    }
 }
 
 struct Rows(Vec<Vec<(usize, f32)>>);
@@ -380,38 +421,46 @@ impl Neighbours for Rows {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct ClusterSum {
     sum: Vec<f32>,
+    embeddings: usize,
     faces: usize,
 }
 
 impl ClusterSum {
     fn add(&mut self, embedding: &[f32]) {
-        if self.faces == 0 {
+        if self.embeddings == 0 {
             self.sum = embedding.to_vec();
         } else {
             for (total, value) in self.sum.iter_mut().zip(embedding) {
                 *total += value;
             }
         }
+        self.embeddings += 1;
         self.faces += 1;
+    }
+
+    fn add_stored(&mut self, embedding: &[u8]) {
+        match clusterable_embedding(embedding) {
+            Some(embedding) => self.add(&embedding),
+            None => self.faces += 1,
+        }
     }
 }
 
-fn means(sums: HashMap<&str, ClusterSum>) -> HashMap<String, ClusterMean> {
+fn means(sums: HashMap<String, ClusterSum>) -> HashMap<String, ClusterMean> {
     sums.into_iter()
+        .filter(|(_, sum)| sum.embeddings > 0)
         .filter_map(|(cluster_id, sum)| {
-            let mean = normalized_mean_from_sum(sum.sum, sum.faces);
-            is_clusterable(&mean).then(|| {
-                (
-                    cluster_id.to_owned(),
-                    ClusterMean {
-                        mean,
-                        count: sum.faces,
-                    },
-                )
-            })
+            let mean = normalized_mean_from_sum(sum.sum, sum.embeddings);
+            is_clusterable(&mean).then_some((
+                cluster_id,
+                ClusterMean {
+                    mean,
+                    count: sum.faces,
+                },
+            ))
         })
         .collect()
 }
@@ -455,13 +504,10 @@ fn regroup_write(
     groups: &[Vec<usize>],
     ids: &[GroupId],
     stored_sizes: &HashMap<String, usize>,
+    residuals: &HashMap<String, ClusterSum>,
 ) -> ClusteringWrite {
-    let old_ids: HashSet<&str> = faces
-        .iter()
-        .filter_map(|face| face.cluster_id.as_deref())
-        .collect();
     let mut write = ClusteringWrite::default();
-    let mut sums: HashMap<&str, ClusterSum> = HashMap::new();
+    let mut sums: HashMap<String, ClusterSum> = HashMap::new();
     for (group, GroupId { id, kept }) in groups.iter().zip(ids) {
         let unchanged = *kept
             && stored_sizes.get(id) == Some(&group.len())
@@ -474,7 +520,11 @@ fn regroup_write(
         if *kept {
             write.stale_covers.push(id.clone());
         }
-        let sum = sums.entry(id.as_str()).or_default();
+        let mut sum = residuals
+            .get(id)
+            .filter(|_| *kept)
+            .cloned()
+            .unwrap_or_default();
         for &face in group {
             sum.add(faces[face].embedding.as_deref().unwrap_or_default());
             if faces[face].cluster_id.as_deref() != Some(id.as_str()) {
@@ -483,20 +533,27 @@ fn regroup_write(
                     .insert(faces[face].face_id.clone(), id.clone());
             }
         }
+        sums.insert(id.clone(), sum);
     }
-    write.summaries = summaries(&means(sums));
     let kept: HashSet<&str> = ids
         .iter()
         .filter(|id| id.kept)
         .map(|id| id.id.as_str())
         .collect();
-    let mut removed: Vec<String> = old_ids
-        .into_iter()
+    let left: BTreeSet<&str> = faces
+        .iter()
+        .filter_map(|face| face.cluster_id.as_deref())
         .filter(|id| !kept.contains(id))
-        .map(str::to_owned)
         .collect();
-    removed.sort();
-    write.stale_covers.extend(removed.iter().cloned());
-    write.removed_summaries = removed;
+    for id in left {
+        write.stale_covers.push(id.to_owned());
+        match residuals.get(id) {
+            Some(residual) => {
+                sums.insert(id.to_owned(), residual.clone());
+            }
+            None => write.removed_summaries.push(id.to_owned()),
+        }
+    }
+    write.summaries = summaries(&means(sums));
     write
 }
