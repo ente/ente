@@ -6,13 +6,10 @@ import { clearExtensionUnlock, isExtensionPopup } from "./extension";
 
 export const authLogout = async () => {
     clearAuthenticatedSession();
-    if (isExtension) {
-        try {
-            await clearExtensionUnlock();
-        } catch (error) {
-            log.error("Failed to clear the extension unlock", error);
-        }
-    }
+    if (isExtension)
+        await clearExtensionUnlock().catch((error: unknown) =>
+            log.error("Failed to clear the extension unlock", error),
+        );
     await accountLogout();
     if (isExtensionPopup()) {
         window.location.reload();

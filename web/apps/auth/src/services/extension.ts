@@ -50,5 +50,5 @@ export const extensionMasterKey = async () => {
     return typeof masterKey === "string" ? masterKey : undefined;
 };
 
-export const clearExtensionUnlock = () =>
+export const clearExtensionUnlock = async () =>
     chrome.storage.session.remove("masterKey");
