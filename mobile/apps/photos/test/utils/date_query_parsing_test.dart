@@ -1,5 +1,5 @@
+import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/services/date_parse_service.dart';
-import 'package:test/test.dart';
 
 void main() {
   final parse = DateParseService.instance.parse;
