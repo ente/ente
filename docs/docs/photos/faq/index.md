@@ -275,6 +275,7 @@ Jump to a category:
 - [Can I import Google Takeout on my phone or on the web?](/photos/faq/migration#takeout-desktop-only)
 - [How much Ente storage do I need when importing my Google Photos Takeout?](/photos/faq/migration#google-takeout-storage)
 - [I imported Google Takeout, but the same photos are on my Android phone. How do I avoid uploading them again?](/photos/faq/migration#takeout-android-existing-photos)
+- [Why are some files skipped as "Hidden file"?](/photos/faq/migration#skipped-hidden-file)
 
 ## Search and Discovery
 
@@ -556,6 +557,7 @@ Jump to a category:
 - [Video streaming isn't working correctly, what should I do?](/photos/faq/advanced-features#stream-issues)
 - [Why is Streamable videos stuck just below 100%?](/photos/faq/advanced-features#stream-progress-stuck)
 - [Why does a video look lower quality than the original?](/photos/faq/advanced-features#video-lower-quality)
+- [Can I watch a video in picture in picture?](/photos/faq/advanced-features#video-picture-in-picture)
 - [How does Cast work?](/photos/faq/advanced-features#how-does-cast-work)
 - [Can I use Ente as a photo frame on a tablet or TV?](/photos/faq/advanced-features#photo-frame)
 - [Can I change how long each photo stays on the TV when casting?](/photos/faq/advanced-features#cast-slide-timing)
@@ -604,6 +606,7 @@ Jump to a category:
 - [Do collected photos count against my storage?](/photos/faq/sharing-and-collaboration#collect-storage)
 - [Can I set limits on public links?](/photos/faq/sharing-and-collaboration#link-limits)
 - [Can I stop people from adding more photos to a collect link?](/photos/faq/sharing-and-collaboration#disable-collect-link)
+- [Can I approve photos before they appear in my collect link album?](/photos/faq/sharing-and-collaboration#collect-link-approval)
 - [Can I see who added photos to my collect link?](/photos/faq/sharing-and-collaboration#collect-link-attribution)
 
 ### Public Link Features

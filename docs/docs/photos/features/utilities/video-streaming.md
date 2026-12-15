@@ -94,6 +94,10 @@ These controls are available whether Ente plays the original video or a streamab
 - The quality selector shows "Auto" when playing a stream
 - To play the original file, click the gear icon, choose **Quality**, then **Original**
 
+## Picture in picture on mobile
+
+Open a video, tap the three dots in the top right corner and select **Picture in picture**. The video keeps playing in a small window when you close the viewer or switch to another app. Pinch the window to resize it. The option appears only on devices that support picture in picture. This works with original videos and streamable versions.
+
 ## Storage implications
 
 **While this feature is in beta**, streams do not count against your storage quota.
@@ -106,6 +110,7 @@ This may change in the future. If it does, we will provide an option to choose:
 
 ## Related FAQs
 
+- [Can I watch a video in picture in picture?](/photos/faq/advanced-features#video-picture-in-picture)
 - [What is video streaming technically?](/photos/faq/advanced-features#what-is-a-stream)
 - [Will streams consume my storage?](/photos/faq/advanced-features#stream-storage)
 - [How do I report issues?](/photos/faq/advanced-features#stream-issues)
