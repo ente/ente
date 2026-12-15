@@ -1,6 +1,7 @@
 mod devices;
 mod friends;
 mod history;
+#[cfg(not(feature = "pq-cutoff-preview"))]
 mod messages;
 mod museum;
 mod reading;

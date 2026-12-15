@@ -147,11 +147,12 @@ fn is_emoji_sequence(emoji: &str) -> bool {
 mod tests {
     use super::*;
     use crate::crypto::{generate_keypair, open_with_keypair, seal_with_public_key};
-    use ente_core::b64;
 
+    #[cfg(not(feature = "pq-cutoff-preview"))]
     #[tokio::test]
     async fn reaction_endpoint_encrypts_for_both_participants_and_removes() {
         use super::super::test_support::{test_account_ctx, test_public_key};
+        use ente_core::b64;
         use mockito::Server;
         use serde_json::json;
         use std::sync::{Arc, Mutex};
