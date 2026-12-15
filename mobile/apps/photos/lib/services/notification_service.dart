@@ -35,6 +35,7 @@ class NotificationService {
   final _logger = Logger("NotificationService");
   void Function(NotificationResponse notificationResponse)?
   _onNotificationTapped;
+  NotificationResponse? _pendingResponse;
   bool _pluginInitialized = false;
   bool _launchDetailsHandled = false;
 
@@ -93,7 +94,12 @@ class NotificationService {
   ) async {
     _onNotificationTapped = onNotificationTapped;
     await _ensurePluginInitialized();
-    await _handleLaunchDetailsIfNeeded();
+    final launchResponse = await _takeLaunchResponse();
+    final response = _pendingResponse ?? launchResponse;
+    _pendingResponse = null;
+    if (response != null) {
+      onNotificationTapped(response);
+    }
   }
 
   Future<void> initializeForBackground() async {
@@ -127,25 +133,25 @@ class NotificationService {
       _onNotificationTapped!(response);
       return;
     }
-    _logger.warning(
-      "Notification response received before handler was set; ignoring.",
+    _logger.info(
+      "Notification response received before handler was set; keeping it.",
     );
+    _pendingResponse = response;
   }
 
-  Future<void> _handleLaunchDetailsIfNeeded() async {
-    if (_launchDetailsHandled) return;
+  Future<NotificationResponse?> _takeLaunchResponse() async {
+    if (_launchDetailsHandled) return null;
     final launchDetailsStopwatch = Stopwatch()..start();
     final launchDetails = await _notificationsPlugin
         .getNotificationAppLaunchDetails();
     _logger.info(
       "getNotificationAppLaunchDetails took ${launchDetailsStopwatch.elapsedMilliseconds}ms",
     );
-    if (launchDetails != null &&
-        launchDetails.didNotificationLaunchApp &&
-        launchDetails.notificationResponse != null) {
-      _onNotificationTapped?.call(launchDetails.notificationResponse!);
-    }
     _launchDetailsHandled = true;
+    if (launchDetails == null || !launchDetails.didNotificationLaunchApp) {
+      return null;
+    }
+    return launchDetails.notificationResponse;
   }
 
   Future<void> initTimezones() async {
