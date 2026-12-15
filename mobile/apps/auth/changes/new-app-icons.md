@@ -1,0 +1,1 @@
+- Updated the app icons to the new e design, and the Shield icon now supports themed icons on Android.
