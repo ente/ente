@@ -638,8 +638,7 @@ class MemoryShareService {
       if (memory is ThenAndNowMemory && files.length < 2) {
         throw Exception("Both Then & now photos must be uploaded to share");
       }
-      final details = {'format': memory.format, ...memory.details};
-      final memoryHash = _getMemoryHash(files, details: details);
+      final memoryHash = _getMemoryHash(files, format: memory.format);
       final existingShare = await _findMemoryShareByHash(memoryHash);
       if (existingShare != null &&
           Uri.parse(existingShare.url).fragment.isNotEmpty) {
@@ -648,7 +647,7 @@ class MemoryShareService {
       return await _createMemoryLink(
         files: files,
         title: title,
-        details: details,
+        details: {'format': memory.format, ...memory.details},
         memoryHash: memoryHash,
       );
     } catch (e, s) {
@@ -810,7 +809,7 @@ class MemoryShareService {
     _memoryShareByHashCache.removeWhere((_, share) => share.id == shareID);
   }
 
-  String _getMemoryHash(List<EnteFile> files, {Map<String, dynamic>? details}) {
+  String _getMemoryHash(List<EnteFile> files, {String? format}) {
     final uploadedFileIDs = files
         .map((file) => file.uploadedFileID)
         .whereType<int>()
@@ -819,7 +818,7 @@ class MemoryShareService {
       throw Exception("No uploaded files to share");
     }
     final hashInput = [
-      if (details != null) jsonEncode(details),
+      ?format,
       "${uploadedFileIDs.length}:${uploadedFileIDs.join(',')}",
     ].join(':');
     return sha256.convert(utf8.encode(hashInput)).toString();
