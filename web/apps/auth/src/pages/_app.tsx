@@ -1,5 +1,8 @@
 import { authPageConfig } from "@/auth-page-config";
-import { shareExtensionUnlock } from "@/services/extension";
+import {
+    isExtensionLogoutPending,
+    shareExtensionUnlock,
+} from "@/services/extension";
 import { authLogout } from "@/services/logout";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/outfit";
@@ -27,12 +30,13 @@ import { logStartupBanner } from "ente-base/log-web";
 import { t } from "i18next";
 import type { AppProps } from "next/app";
 import { useRouter } from "next/router";
-import React, { useCallback, useEffect, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 const App: React.FC<AppProps> = ({ Component, pageProps }) => {
     useSetupLogs();
 
     const isI18nReady = useSetupI18n();
+    const [extensionReady, setExtensionReady] = useState(!isExtension);
     const isChangingRoute = useIsRouteChangeInProgress();
     const { showMiniDialog, miniDialogProps } = useAttributedMiniDialog();
 
@@ -74,6 +78,16 @@ const App: React.FC<AppProps> = ({ Component, pageProps }) => {
         [logout, showMiniDialog],
     );
 
+    useEffect(() => {
+        if (!isExtension) return;
+        void isExtensionLogoutPending()
+            .then(async (pending) => {
+                if (pending) await authLogout();
+                else setExtensionReady(true);
+            })
+            .catch(baseContext.onGenericError);
+    }, [baseContext]);
+
     const title = isI18nReady ? t("title_auth") : staticAppTitle;
 
     return (
@@ -84,7 +98,7 @@ const App: React.FC<AppProps> = ({ Component, pageProps }) => {
 
             <BaseContext value={baseContext}>
                 <AuthPageProvider value={authPageConfig}>
-                    {!isI18nReady ? (
+                    {!isI18nReady || !extensionReady ? (
                         <LoadingIndicator />
                     ) : (
                         <>
