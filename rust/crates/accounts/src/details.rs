@@ -55,6 +55,21 @@ pub struct LockerFamilyUsage {
     pub family_file_count: i64,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockerUsage {
+    pub is_paid: bool,
+    pub is_family: bool,
+    pub used_file_count: i64,
+    pub file_limit: i64,
+    pub remaining_file_count: i64,
+    pub used_storage: i64,
+    pub storage_limit: i64,
+    pub remaining_storage: i64,
+    pub user_file_count: i64,
+    pub user_storage: i64,
+}
+
 impl AccountDetails {
     pub fn plan_active(&self) -> bool {
         let now = SystemTime::now()
@@ -121,6 +136,18 @@ pub fn free_storage(
 impl AccountsClient {
     pub async fn account_details(&self) -> Result<AccountDetails> {
         fetch(&self.api).await
+    }
+
+    pub async fn locker_usage(&self) -> Result<LockerUsage> {
+        Ok(self
+            .api
+            .get("/users/locker-usage")
+            .send()
+            .await?
+            .error_for_code()
+            .await?
+            .json()
+            .await?)
     }
 }
 
