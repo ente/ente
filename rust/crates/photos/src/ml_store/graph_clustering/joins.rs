@@ -9,6 +9,17 @@ use crate::ml_store::clustering::{is_clusterable, summaries};
 use crate::ml_store::face_graph::FACE_GRAPH_WIDTH;
 use crate::ml_store::{MlStore, Result};
 
+pub(super) struct JoinGroup<'a> {
+    pub(super) faces: &'a [usize],
+    pub(super) moves_cluster: Option<&'a str>,
+}
+
+struct Candidate<'a> {
+    faces: Vec<&'a FaceForClustering>,
+    rejected_for: HashSet<usize>,
+    photos: HashSet<i64>,
+}
+
 pub(super) struct PersonJoins {
     targets: JoinTargets,
     cluster_ids: Vec<String>,
@@ -114,15 +125,24 @@ impl MlStore {
         &self,
         request: &GraphClusteringRequest,
         faces: &[FaceForClustering],
-        groups: &[Vec<usize>],
+        groups: &[JoinGroup<'_>],
     ) -> Result<Vec<Option<String>>> {
-        let Some(joins) = self.person_joins(&request.rejected_faces)? else {
+        let Some(mut joins) = self.person_joins(&request.rejected_faces)? else {
             return Ok(vec![None; groups.len()]);
         };
-        let candidates: Vec<Vec<&FaceForClustering>> = groups
-            .iter()
-            .map(|group| group.iter().map(|&face| &faces[face]).collect())
-            .collect();
+        let mut candidates = Vec::with_capacity(groups.len());
+        for group in groups {
+            let mut moving: Vec<String> = group
+                .faces
+                .iter()
+                .map(|&face| faces[face].face_id.clone())
+                .collect();
+            if let Some(cluster_id) = group.moves_cluster {
+                moving.extend(self.db.get_face_ids_for_cluster(cluster_id)?);
+            }
+            let group_faces = group.faces.iter().map(|&face| &faces[face]).collect();
+            candidates.push(joins.candidate(group_faces, &moving));
+        }
         joins.decide(self, &candidates)
     }
 
@@ -155,22 +175,40 @@ impl MlStore {
 }
 
 impl PersonJoins {
-    pub(super) fn decide(
-        &self,
+    fn candidate<'a>(&self, faces: Vec<&'a FaceForClustering>, moving: &[String]) -> Candidate<'a> {
+        Candidate {
+            faces,
+            rejected_for: moving
+                .iter()
+                .filter_map(|face_id| self.rejected_for.get(face_id))
+                .flatten()
+                .copied()
+                .collect(),
+            photos: moving
+                .iter()
+                .filter_map(|face_id| try_file_id_from_face_id(face_id))
+                .collect(),
+        }
+    }
+
+    fn decide(
+        &mut self,
         store: &MlStore,
-        candidates: &[Vec<&FaceForClustering>],
+        candidates: &[Candidate<'_>],
     ) -> Result<Vec<Option<String>>> {
-        let proposals: Vec<Option<JoinProposal>> =
-            candidates.iter().map(|faces| self.propose(faces)).collect();
+        let proposals: Vec<Option<JoinProposal>> = candidates
+            .iter()
+            .map(|candidate| self.propose(candidate))
+            .collect();
         let queries: Vec<String> = proposals
             .iter()
             .zip(candidates)
-            .filter_map(|(proposal, faces)| Some((proposal.as_ref()?, faces)))
-            .flat_map(|(proposal, faces)| {
+            .filter_map(|(proposal, candidate)| Some((proposal.as_ref()?, candidate)))
+            .flat_map(|(proposal, candidate)| {
                 proposal
                     .good_faces
                     .iter()
-                    .map(|&face| faces[face].face_id.clone())
+                    .map(|&face| candidate.faces[face].face_id.clone())
             })
             .collect();
         if queries.is_empty() {
@@ -183,37 +221,41 @@ impl PersonJoins {
             .map(|&anchor| self.known_ids[anchor].clone())
             .collect();
         let found = store.face_neighbours_among(&queries, &anchors, FACE_GRAPH_WIDTH)?;
-        Ok(proposals
-            .into_iter()
-            .zip(candidates)
-            .map(|(proposal, faces)| {
-                let proposal = proposal?;
+        let mut targets = Vec::with_capacity(candidates.len());
+        for (proposal, candidate) in proposals.into_iter().zip(candidates) {
+            let accepted = proposal.filter(|proposal| {
                 let links = proposal
                     .good_faces
                     .iter()
-                    .filter_map(|&face| found.get(&faces[face].face_id))
+                    .filter_map(|&face| found.get(&candidate.faces[face].face_id))
                     .flatten()
                     .filter_map(|(face_id, similarity)| {
                         Some((*self.known_positions.get(face_id)?, *similarity))
                     });
                 self.targets
-                    .confirm(proposal.join, links)
-                    .then(|| self.cluster_ids[proposal.join.cluster].clone())
-            })
-            .collect())
+                    .photos_allow(proposal.join.person, &candidate.photos)
+                    && self.targets.confirm(proposal.join, links)
+            });
+            if let Some(proposal) = &accepted {
+                for &photo in &candidate.photos {
+                    self.targets.add_photo(proposal.join.person, photo);
+                }
+            }
+            targets.push(accepted.map(|proposal| self.cluster_ids[proposal.join.cluster].clone()));
+        }
+        Ok(targets)
     }
 
-    fn propose(&self, faces: &[&FaceForClustering]) -> Option<JoinProposal> {
-        let graph_faces: Vec<GraphFace<'_>> = faces.iter().map(|face| graph_face(face)).collect();
-        let rejected_for: HashSet<usize> = faces
+    fn propose(&self, candidate: &Candidate<'_>) -> Option<JoinProposal> {
+        let graph_faces: Vec<GraphFace<'_>> = candidate
+            .faces
             .iter()
-            .filter_map(|face| self.rejected_for.get(&face.face_id))
-            .flatten()
-            .copied()
+            .map(|face| graph_face(face))
             .collect();
         self.targets.propose(&JoinCandidate {
             faces: &graph_faces,
-            rejected_for: &rejected_for,
+            rejected_for: &candidate.rejected_for,
+            photos: &candidate.photos,
         })
     }
 }

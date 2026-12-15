@@ -925,3 +925,46 @@ fn ungrouping_a_person_returns_their_own_faces_to_unnamed_clustering() {
     assert_eq!(groups(&store), [vec![1, 2, 3, 4], vec![5, 6], vec![8, 9]]);
     assert_ne!(cluster_of(&store, 1), "alice-cluster");
 }
+
+#[test]
+fn two_faces_of_one_photo_never_both_join_a_person_in_one_run() {
+    let (_directory, store) = open();
+    alice(&store);
+    seed(&store, &[(5, 1.0), (6, 3.0), (7, 5.0)]);
+    store
+        .db()
+        .bulk_insert_faces(&[FaceRow {
+            face_id: "7_1".to_owned(),
+            ..face(7, 2.0)
+        }])
+        .unwrap();
+
+    let regroup = regrouped(&store, &request(1..=7, RegroupPolicy::WhenDue));
+
+    assert_eq!(regroup.person_joins, 1);
+    let alice_photos = &clusters(&store)["alice-cluster"];
+    assert_eq!(alice_photos.iter().filter(|&&photo| photo == 7).count(), 1);
+}
+
+#[test]
+fn a_cluster_with_a_rejected_face_left_out_of_the_run_stays_unnamed() {
+    let (_directory, store) = open();
+    alice(&store);
+    seed(&store, &[(8, 90.0), (9, 92.0)]);
+    regrouped(&store, &request(1..=9, RegroupPolicy::WhenDue));
+    add(&store, &[(5, 1.0), (6, 3.0), (12, 2.0)]);
+    assign(&store, &[(5, "loose"), (6, "loose"), (12, "loose")]);
+    add(&store, &[(7, 5.0)]);
+    let mut rejecting = request(1..=9, RegroupPolicy::Never);
+    rejecting
+        .rejected_faces
+        .insert("alice".to_owned(), vec!["12_0".to_owned()]);
+
+    let update = updated(&store, &rejecting);
+
+    assert_eq!(update.person_joins, 0);
+    assert_eq!(
+        groups(&store),
+        [vec![1, 2, 3, 4], vec![5, 6, 7, 12], vec![8, 9]]
+    );
+}

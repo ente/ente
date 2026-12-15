@@ -432,9 +432,11 @@ fn joined_rejecting(
     }));
     let targets = JoinTargets::new(&known);
     let faces: Vec<GraphFace<'_>> = candidate.iter().map(graph_face).collect();
+    let photos: HashSet<i64> = candidate.iter().map(|face| face.file_id).collect();
     let proposal = targets.propose(&JoinCandidate {
         faces: &faces,
         rejected_for,
+        photos: &photos,
     })?;
     let mut links = Vec::new();
     for &face in &proposal.good_faces {

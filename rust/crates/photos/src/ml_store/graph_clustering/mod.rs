@@ -7,6 +7,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use joins::JoinGroup;
 pub use schedule::RegroupReason;
 
 use super::clustering::{clusterable_embedding, is_clusterable, summaries};
@@ -183,7 +184,14 @@ impl MlStore {
         let mut groups = Vec::new();
         let mut joined = Vec::new();
         let candidates: Vec<Vec<usize>> = groups_of(&labels);
-        let targets = self.person_targets(request, &faces, &candidates)?;
+        let join_groups: Vec<JoinGroup<'_>> = candidates
+            .iter()
+            .map(|faces| JoinGroup {
+                faces,
+                moves_cluster: None,
+            })
+            .collect();
+        let targets = self.person_targets(request, &faces, &join_groups)?;
         for (group, target) in candidates.into_iter().zip(targets) {
             match target {
                 Some(cluster_id) => joined.push((group, cluster_id)),
@@ -357,7 +365,13 @@ impl MlStore {
                 members.entry(cluster_id).or_default().push(position);
             }
         }
-        let groups: Vec<Vec<usize>> = members.values().cloned().collect();
+        let groups: Vec<JoinGroup<'_>> = members
+            .iter()
+            .map(|(cluster_id, positions)| JoinGroup {
+                faces: positions,
+                moves_cluster: keys.contains_key(cluster_id).then_some(*cluster_id),
+            })
+            .collect();
         let targets = self.person_targets(request, &faces, &groups)?;
         let folded: BTreeMap<String, String> = members
             .keys()

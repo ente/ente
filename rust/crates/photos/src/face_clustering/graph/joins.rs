@@ -26,6 +26,7 @@ pub struct KnownFace<'a> {
 pub struct JoinCandidate<'a> {
     pub faces: &'a [GraphFace<'a>],
     pub rejected_for: &'a HashSet<usize>,
+    pub photos: &'a HashSet<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,20 +142,23 @@ impl JoinTargets {
         }
         let (target, margin) = best?;
         let person = target.join.person;
-        if margin < 0.0 || candidate.rejected_for.contains(&person) {
-            return None;
-        }
-        let photos: HashSet<i64> = candidate.faces.iter().map(|face| face.file_id).collect();
-        let shared = self.photos.get(&person).map_or(0, |known| {
-            photos.iter().filter(|photo| known.contains(photo)).count()
-        });
-        if shared as f64 > MAX_SHARED_PHOTO_FRACTION * photos.len() as f64 {
+        if margin < 0.0
+            || candidate.rejected_for.contains(&person)
+            || !self.photos_allow(person, candidate.photos)
+        {
             return None;
         }
         Some(JoinProposal {
             join: target.join,
             good_faces,
         })
+    }
+
+    pub fn photos_allow(&self, person: usize, photos: &HashSet<i64>) -> bool {
+        let shared = self.photos.get(&person).map_or(0, |known| {
+            photos.iter().filter(|photo| known.contains(photo)).count()
+        });
+        shared as f64 <= MAX_SHARED_PHOTO_FRACTION * photos.len() as f64
     }
 
     pub fn confirm(&self, join: Join, links: impl IntoIterator<Item = (usize, f32)>) -> bool {
