@@ -25,6 +25,9 @@ func TestGetUsageAndFileCountUsesStoredCountOrQueuesInitialization(t *testing.T)
 		TrashRepo: &repo.TrashRepository{DB: db},
 		UserCache: userCache,
 	}
+	if _, _, err := controller.GetUsageAndFileCount(t.Context(), userID, ente.Auth); err != ente.ErrInvalidApp {
+		t.Fatalf("Auth count error = %v, want %v", err, ente.ErrInvalidApp)
+	}
 	_, count, err := controller.GetUsageAndFileCount(t.Context(), userID, ente.Photos)
 	if err != nil || count != 9 || queued != 0 {
 		t.Fatalf("ready count = (%d, %v), queued %d; want (9, nil), queued 0", count, err, queued)

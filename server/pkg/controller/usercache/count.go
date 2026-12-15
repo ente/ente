@@ -10,6 +10,9 @@ import (
 )
 
 func (c *Controller) GetUsageAndFileCount(ctx context.Context, userID int64, app ente.App) (int64, int64, error) {
+	if app != ente.Photos && app != ente.Locker {
+		return 0, 0, ente.ErrInvalidApp
+	}
 	usage, photos, locker, err := c.UsageRepo.GetStoredFileCounts(ctx, userID)
 	if err != nil {
 		return 0, 0, stacktrace.Propagate(err, "")
