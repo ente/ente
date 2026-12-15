@@ -215,6 +215,66 @@ fn code_reads_refresh_select_and_render_without_a_backup() {
 }
 
 #[test]
+fn website_filter_matches_saved_hosts_within_the_same_site() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    seed(&home, &server.url());
+    let key = Key::generate();
+    let _key_request = key_response(&mut server, &key);
+    let code = |id, name: &str, websites: &[&str]| {
+        let record = json!({
+            "rawData": format!("otpauth://totp/{name}?secret=MY"),
+            "display": {"websites": websites},
+        });
+        entity(id, 10, &record, &key)
+    };
+    let _page = page(
+        &mut server,
+        0,
+        vec![
+            code(
+                1,
+                "Work:alice",
+                &["Site.GitHub.io.", "co.uk", "example.org"],
+            ),
+            code(2, "Work:bob", &["login.site.github.io", "amazonaws.com"]),
+            code(3, "site.github.io:other", &[]),
+        ],
+    );
+    let url = "https://LOGIN.site.github.io/signin";
+    let list = home.json(&["auth", "code", "list", "--website", url]);
+    assert_eq!(list.as_array().unwrap().len(), 2);
+    assert_eq!(
+        list[0]["websites"],
+        json!(["site.github.io", "example.org"])
+    );
+    let view = home.json(&["auth", "code", "view", "alice", "--offline"]);
+    assert_eq!(view["websites"], list[0]["websites"]);
+
+    let filter = |host: &str, query: &str| {
+        home.json(&[
+            "auth",
+            "code",
+            "list",
+            "--offline",
+            "--website",
+            host,
+            "--search",
+            query,
+        ])
+    };
+    assert_eq!(filter("site.github.io", "Work"), json!([list[0]]));
+    assert_eq!(filter("login.site.github.io", "bob"), json!([list[1]]));
+    assert_eq!(filter("other.github.io", "Work"), json!([]));
+    assert_eq!(
+        filter("demo.s3.amazonaws.com", &Uuid::from_u128(2).to_string()),
+        json!([])
+    );
+    let invalid = home.run(&["auth", "code", "list", "--website", "github.io"]);
+    assert!(failure(&invalid).contains("enter a website"));
+}
+
+#[test]
 fn unreadable_codes_block_text_selection_but_not_ids_or_list_limits() {
     let mut server = Server::new();
     let home = TestHome::new();

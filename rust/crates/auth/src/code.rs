@@ -27,10 +27,10 @@ pub struct Code {
     pub issuer: String,
     pub account_name: String,
     pub kind: Kind,
+    pub websites: Vec<String>,
     pinned: bool,
     pub trashed: bool,
     tags: Vec<String>,
-    websites: Vec<String>,
     secret: Zeroizing<String>,
     algorithm: String,
     digits: String,
@@ -131,6 +131,12 @@ impl Code {
             || query
                 .split_whitespace()
                 .all(|word| issuer.contains(word) || account.contains(word))
+    }
+
+    pub fn matches_website(&self, host: &str) -> bool {
+        self.websites
+            .iter()
+            .any(|domain| crate::autofill::host_matches(domain, host))
     }
 
     pub fn generate(&self, time: u64) -> Result<(String, u64)> {

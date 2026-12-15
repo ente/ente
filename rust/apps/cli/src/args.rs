@@ -339,8 +339,9 @@ pub enum CodeCommand {
     #[command(
         after_long_help = "Refreshes Auth data first; --offline uses previously synced data.
 Search matches an ID, a displayed name, or words across issuer and account name, ignoring case.
+--website matches a saved AutoFill website or its subdomains.
 Codes in Trash are not listed.
-JSON fields: id, name, issuer, accountName, type (totp, hotp or steam)."
+JSON includes id, name, issuer, accountName, type (totp, hotp or steam) and websites when set."
     )]
     List {
         #[arg(
@@ -350,6 +351,13 @@ JSON fields: id, name, issuer, accountName, type (totp, hotp or steam)."
             value_parser = nonempty_query
         )]
         search: Option<String>,
+        #[arg(
+            long,
+            value_name = "HOST",
+            help = "Filter by AutoFill website (host or URL)",
+            value_parser = website_host
+        )]
+        website: Option<String>,
         #[command(flatten)]
         list: ListArgs,
     },
@@ -361,7 +369,7 @@ Matching ignores case, and every search word must occur in either field.
 Several matches fail and list candidates; narrow the search or use an ID.
 Quote queries containing spaces.
 A code in Trash must be restored in Ente Auth first.
-JSON fields: id, name, issuer, accountName, type, otp, validUntil (UTC).
+JSON includes id, name, issuer, accountName, type, otp, validUntil (UTC) and websites when set.
 HOTP values are not supported yet.
 TOTP accounts can use a single-character Base32 secret.
 Codes use your computer's clock. Make sure its date and time are correct.
@@ -377,6 +385,10 @@ Examples:
         )]
         code: String,
     },
+}
+
+fn website_host(input: &str) -> Result<String, &'static str> {
+    ente_auth::autofill::website_host(input).ok_or("enter a website such as example.com")
 }
 
 fn nonempty_query(query: &str) -> Result<String, String> {
