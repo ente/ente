@@ -26,6 +26,35 @@ const _shareCleanDirName = "share_clean";
 const _shareCleanMaxAge = Duration(hours: 1);
 const _fullSizeJpegQuality = 92;
 
+Future<List<String>> videoMetadataViolationsForFile(String path) async {
+  final probed = await FfmpegService.instance.probeRaw(path);
+  return share_api.videoMetadataViolations(probeJson: jsonEncode(probed));
+}
+
+List<String> videoStripFfmpegCommand({
+  required String inputPath,
+  required String outputPath,
+}) => <String>[
+  "-y",
+  "-i",
+  inputPath,
+  "-map",
+  "0:V:0",
+  "-map",
+  "0:a?",
+  "-c",
+  "copy",
+  "-map_metadata",
+  "-1",
+  "-map_chapters",
+  "-1",
+  "-metadata:s",
+  "encoder=",
+  "-fflags",
+  "+bitexact",
+  outputPath,
+];
+
 Future<void> cleanupStaleShareCleanBatches() async {
   try {
     final tempDir = await getTemporaryDirectory();
@@ -281,26 +310,10 @@ class _SharePrepareSession {
     required String inputPath,
     required String outputPath,
   }) async {
-    final command = <String>[
-      "-y",
-      "-i",
-      inputPath,
-      "-map",
-      "0:V:0",
-      "-map",
-      "0:a?",
-      "-c",
-      "copy",
-      "-map_metadata",
-      "-1",
-      "-map_chapters",
-      "-1",
-      "-metadata:s",
-      "encoder=",
-      "-fflags",
-      "+bitexact",
-      outputPath,
-    ];
+    final command = videoStripFfmpegCommand(
+      inputPath: inputPath,
+      outputPath: outputPath,
+    );
 
     var verified = false;
     try {
@@ -317,11 +330,8 @@ class _SharePrepareSession {
   }
 
   Future<bool> _verifyVideoMetadata(String path) async {
-    final probed = await FfmpegService.instance.probeRaw(path);
+    final violations = await videoMetadataViolationsForFile(path);
     if (_cancelled) return false;
-    final violations = await share_api.videoMetadataViolations(
-      probeJson: jsonEncode(probed),
-    );
     if (violations.isNotEmpty) {
       _logger.warning(
         "Stripped video failed ffprobe metadata check: ${violations.join(', ')}",

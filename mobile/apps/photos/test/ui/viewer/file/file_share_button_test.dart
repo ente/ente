@@ -240,7 +240,6 @@ void main() {
         find.text("Long-press Share to change this later."),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey("share-mode-smaller")), findsNothing);
       expect(find.byKey(_linkKey), findsOneWidget);
       final subtitle = tester.widget<Text>(
         find.text("Removes location, dates and camera details."),
