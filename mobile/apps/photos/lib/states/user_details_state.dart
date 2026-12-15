@@ -57,10 +57,7 @@ class UserDetailsStateWidgetState extends State<UserDetailsStateWidget> {
 
   void _fetchUserDetails() async {
     if (isLocalGalleryMode) return;
-    _userDetails = await UserService.instance.getUserDetailsV2(
-      memoryCount: true,
-      shouldCache: true,
-    );
+    _userDetails = await UserService.instance.getUserDetails();
     _isCached = false;
     if (mounted) {
       setState(() {});

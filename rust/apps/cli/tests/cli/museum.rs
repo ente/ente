@@ -215,6 +215,11 @@ fn usage_reports_server_figures_and_plan_expiry() -> TestResult {
             assert!(used >= original.len() as i64, "{usage}");
             assert_eq!(total, 10 * GB + bonus);
             assert_eq!(usage["freeBytes"], total - used);
+            login(&home, "locker", &email, &[]);
+            let locker = home.json(&["locker", "usage"]);
+            assert_eq!(locker["usedFileCount"], 0);
+            assert_eq!(locker["usedStorage"], 0);
+            assert_eq!(locker["remainingFileCount"], locker["fileLimit"]);
             museum.execute_sql(&format!(
                 "UPDATE subscriptions SET expiry_time = 1 WHERE user_id = {}",
                 owner.user_id

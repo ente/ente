@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::{Error, Result};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Family {
     pub members: Vec<Member>,
@@ -14,10 +14,12 @@ pub struct Family {
     pub admin_bonus: i64,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Member {
     pub id: Uuid,
+    #[serde(rename = "userID")]
+    pub user_id: Option<i64>,
     pub email: String,
     pub status: MemberStatus,
     pub usage: i64,

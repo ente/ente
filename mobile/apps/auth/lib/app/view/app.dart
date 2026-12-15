@@ -80,7 +80,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       }
     });
     _signedInEvent = Bus.instance.on<SignedInEvent>().listen((event) {
-      UserService.instance.getUserDetailsV2().ignore();
+      UserService.instance.getUserDetails().ignore();
       if (mounted) {
         setState(() {});
       }

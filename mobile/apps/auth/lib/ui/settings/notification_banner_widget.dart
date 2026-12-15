@@ -1,13 +1,13 @@
 import 'package:ente_accounts/models/user_details.dart';
-import 'package:ente_accounts/services/user_service.dart';
-import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/ui/components/banner_widget.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
 
 class NotificationBannerWidget extends StatelessWidget {
-  const NotificationBannerWidget({super.key});
+  const NotificationBannerWidget({required this.userDetails, super.key});
+
+  final Future<UserDetails>? userDetails;
 
   static const _showDiscountOffer = false;
 
@@ -23,9 +23,9 @@ class NotificationBannerWidget extends StatelessWidget {
     final l10n = context.strings;
     final rateSubText = l10n.rateUs;
 
-    if (Configuration.instance.hasConfiguredAccount()) {
+    if (userDetails != null) {
       return FutureBuilder<UserDetails>(
-        future: UserService.instance.getUserDetailsV2(),
+        future: userDetails,
         builder: (context, snapshot) {
           if (snapshot.hasData) {
             final userDetails = snapshot.data;

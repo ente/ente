@@ -591,7 +591,7 @@ class LibrarySharingService implements LibrarySharingRepository {
   ) async {
     UserDetails userDetails;
     try {
-      userDetails = await _userService.getUserDetailsV2(memoryCount: false);
+      userDetails = await _userService.getUserDetails();
     } catch (refreshError, refreshStackTrace) {
       _logger.warning(
         'Could not refresh family details after automatic share rejection for '
