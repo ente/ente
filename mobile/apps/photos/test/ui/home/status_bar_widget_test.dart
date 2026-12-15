@@ -14,7 +14,9 @@ import "package:photos/db/files_db.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/events/collection_updated_event.dart";
 import "package:photos/events/file_uploaded_event.dart";
+import "package:photos/events/files_updated_event.dart";
 import "package:photos/events/force_reload_home_gallery_event.dart";
+import "package:photos/events/local_photos_updated_event.dart";
 import "package:photos/events/sync_status_update_event.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
@@ -198,6 +200,13 @@ void main() {
       expect(image, matcher);
     }
 
+    Future<void> setVisibility(int visibility) => database((db) async {
+      final row = (await db.getUploadedFile(1, 1))!
+        ..mMdEncodedJson = jsonEncode({"visibility": visibility})
+        ..mMdVersion = 1;
+      await db.update(row);
+    });
+
     final changed = CollectionUpdatedEvent(3, [], "sync");
     await database((db) => db.clearTable());
     await show(tester, const SyncStatusWidget());
@@ -209,11 +218,29 @@ void main() {
 
     await database((db) => db.insertMultiple([file(1, 3)]));
     await expectPhoto(findsOneWidget, after: changed);
+    await setVisibility(archiveVisibility);
+    await expectPhoto(
+      findsNothing,
+      after: LocalPhotosUpdatedEvent(
+        [file(1, 1)],
+        type: EventType.archived,
+        source: "vizChange",
+      ),
+    );
+    await setVisibility(visibleVisibility);
+    await expectPhoto(findsOneWidget, after: changed);
     await database((db) => db.deleteFilesFromCollection(3, [1]));
     await expectPhoto(findsOneWidget, after: changed);
 
     await database((db) => db.insertMultiple([file(1, 2)]));
     await expectPhoto(findsNothing, after: changed);
+    await database((db) => db.deleteFilesFromCollection(2, [1]));
+    await expectPhoto(findsOneWidget, after: changed);
+    await database((db) => db.insertMultiple([file(1, 2)]));
+    await expectPhoto(
+      findsNothing,
+      after: CollectionUpdatedEvent(2, [file(1, 2)], "fileUpload"),
+    );
     await database((db) => db.deleteFilesFromCollection(2, [1]));
     await expectPhoto(findsOneWidget, after: changed);
 
@@ -228,14 +255,12 @@ void main() {
       (archiveVisibility, findsNothing),
       (visibleVisibility, findsOneWidget),
     ]) {
-      await database((db) async {
-        final row = (await db.getAnyUploadedFile(1))!
-          ..mMdEncodedJson = jsonEncode({"visibility": visibility})
-          ..mMdVersion = 1;
-        await db.update(row);
-      });
+      await setVisibility(visibility);
       await expectPhoto(photoShown, after: changed);
     }
+
+    await upload(file(5, 4));
+    await expectPhoto(findsOneWidget);
 
     await database(
       (db) => db.insertMultiple([archivedAlbumPhoto, file(3, 1), file(4, 1)]),
@@ -279,6 +304,15 @@ void main() {
       findsOneWidget,
       after: ForceReloadHomeGalleryEvent("largeBackupStandbyEnded"),
     );
+    Bus.instance.fire(FileUploadedEvent(photo, thumbnail: thumbnail));
+    await tester.pump();
+    standby.setStandbyScreenActive(true);
+    await expectPhoto(findsNothing);
+    standby.setStandbyScreenActive(false);
+    await expectPhoto(
+      findsOneWidget,
+      after: ForceReloadHomeGalleryEvent("largeBackupStandbyEnded"),
+    );
 
     await expectPhoto(findsNothing, after: syncing);
     await expectPhoto(findsOneWidget, after: completed());
@@ -286,6 +320,18 @@ void main() {
     await database((db) => db.clearTable());
     await expectPhoto(findsNothing, after: changed);
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+  });
+
+  test("the album copies of an upload are found through an index", () async {
+    final db = await FilesDB.instance.sqliteAsyncDB;
+    final plan = await db.getAll(
+      "EXPLAIN QUERY PLAN ${FilesDB.uploadedFileInCollectionsQuery([1, 2, 3])}",
+      [1],
+    );
+    expect(
+      plan.single["detail"],
+      allOf(startsWith("SEARCH"), contains("cid_uid")),
+    );
   });
 
   testWidgets("a narrow app bar fits long captions and returns to the logo", (

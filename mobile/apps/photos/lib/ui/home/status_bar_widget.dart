@@ -23,6 +23,7 @@ import 'package:photos/models/file/file.dart';
 import 'package:photos/models/home_tab.dart';
 import 'package:photos/models/metadata/common_keys.dart';
 import "package:photos/service_locator.dart";
+import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/filter/db_filters.dart';
 import "package:photos/services/sync/large_backup_session_tracker.dart";
 import 'package:photos/services/sync/sync_service.dart';
@@ -292,13 +293,23 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
               event is FilesUpdatedEvent ||
               event is ForceReloadHomeGalleryEvent,
         )
-        .listen((_) {
-          if (_latestUpload != null) {
+        .listen((event) {
+          final latest = _latestUpload;
+          if (latest != null && !_isUploadOfAnotherFile(event, latest.file)) {
             _checkHomeGallery().ignore();
           }
         });
     _event = SyncService.instance.getLastSyncStatusEvent();
     super.initState();
+  }
+
+  bool _isUploadOfAnotherFile(Event event, EnteFile latest) {
+    return event is FilesUpdatedEvent &&
+        (event.source == "uploadCompleted" || event.source == "fileUpload") &&
+        event.updatedFiles.isNotEmpty &&
+        event.updatedFiles.every(
+          (file) => file.uploadedFileID != latest.uploadedFileID,
+        );
   }
 
   Future<void> _checkHomeGallery() async {
@@ -316,7 +327,8 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
         final onHomeGallery =
             latest != null &&
                 !largeBackupSession.isStandbyScreenActive &&
-                await _isOnHomeGallery(latest.file)
+                await _isOnHomeGallery(latest.file) &&
+                !largeBackupSession.isStandbyScreenActive
             ? latest
             : null;
         if (mounted && !identical(onHomeGallery, _homeGalleryUpload)) {
@@ -335,13 +347,18 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
     if (uploadedFileID == null) {
       return false;
     }
-    final albumCopies = await FilesDB.instance.getAllRowsForUploadedFileIDs([
-      uploadedFileID,
-    ]);
+    final albumCopies = await FilesDB.instance
+        .getUploadedFileInCollections(uploadedFileID, {
+          ...CollectionsService.instance.collectionIDToCollections.keys,
+          ?upload.collectionID,
+        });
+    if (albumCopies.any(
+      (copy) => copy.magicMetadata.visibility != visibleVisibility,
+    )) {
+      return false;
+    }
     final shown = await applyDBFilters(
-      albumCopies
-          .where((copy) => copy.magicMetadata.visibility == visibleVisibility)
-          .toList(),
+      albumCopies,
       HomeGalleryWidget.filterOptions(
         hideSharedItems: localSettings.hideSharedItemsFromHomeGallery,
       ),

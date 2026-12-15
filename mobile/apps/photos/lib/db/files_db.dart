@@ -607,6 +607,25 @@ class FilesDB with SqlDbBase {
     return convertToFiles(results)[0];
   }
 
+  @visibleForTesting
+  static String uploadedFileInCollectionsQuery(Iterable<int> collectionIDs) =>
+      'SELECT * FROM $filesTable '
+      'WHERE $columnCollectionID IN (${collectionIDs.join(',')}) '
+      'AND $columnUploadedFileID = ? '
+      'AND $columnCollectionID != -1 AND $columnUploadedFileID != -1';
+
+  Future<List<EnteFile>> getUploadedFileInCollections(
+    int uploadedID,
+    Iterable<int> collectionIDs,
+  ) async {
+    final db = await instance.sqliteAsyncDB;
+    final results = await db.getAll(
+      uploadedFileInCollectionsQuery(collectionIDs),
+      [uploadedID],
+    );
+    return convertToFiles(results);
+  }
+
   Future<EnteFile?> getAnyUploadedFile(int uploadedID) async {
     final db = await instance.sqliteAsyncDB;
     final results = await db.getAll(
