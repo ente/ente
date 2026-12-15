@@ -390,17 +390,21 @@ impl AccountsClient {
 
     pub async fn logout(&self) -> Result<()> {
         let body = serde_json::json!({});
-        Ok(http::retry(|| async {
+        let response = http::retry(|| async {
             self.api
                 .post("/users/logout")
                 .json(&body)
                 .send()
                 .await?
                 .error_for_code()
-                .await?;
-            Ok(())
+                .await
         })
-        .await?)
+        .await;
+        match response {
+            Ok(_) => Ok(()),
+            Err(error) if error.status_code() == Some(401) => Ok(()),
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub async fn get_two_factor_status(&self) -> Result<bool> {
