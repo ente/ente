@@ -141,7 +141,10 @@ otpauth://totp/bob@example.com?secret=GEZDGNBVGY3TQOJQ&issuer=Example
           'items': [
             {
               'rawData': uri,
-              'display': {'note': 'separate'},
+              'display': {
+                'note': 'separate',
+                'websites': ['Login.Example.com', null, 'login.example.com'],
+              },
             },
           ],
         }),
@@ -149,6 +152,7 @@ otpauth://totp/bob@example.com?secret=GEZDGNBVGY3TQOJQ&issuer=Example
 
       expect(codes.single.rawData, uri);
       expect(codes.single.display.note, 'separate');
+      expect(codes.single.display.websites, ['login.example.com']);
     });
 
     test('preserves display properties from the rich fixture', () async {

@@ -93,8 +93,8 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
               padding: const EdgeInsets.all(Spacing.lg),
               child: Text(
                 pendingTranslation(
-                  "For one-tap suggestions above the keyboard, set an entry's Issuer to the site's domain "
-                  "(for example, github.com). Entries with plain names are available in the AutoFill picker.\n\n"
+                  "To suggest a code above the keyboard, edit the code, tap AutoFill suggestions and add a website. "
+                  "If you leave the list empty, Auth uses the issuer when it’s a domain like github.com.\n\n"
                   "AutoFill follows your Ente App Lock setting, requires a device passcode, and supports TOTP and Steam codes.",
                 ),
                 style: TextStyles.body.copyWith(color: colors.textLight),

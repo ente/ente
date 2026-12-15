@@ -25,6 +25,7 @@ class CodeDisplay {
   final int tapCount;
   String note;
   final List<String> tags;
+  final List<String> websites;
   int position;
   String iconSrc;
   String iconID;
@@ -35,6 +36,7 @@ class CodeDisplay {
     this.lastUsedAt = 0,
     this.tapCount = 0,
     this.tags = const [],
+    this.websites = const [],
     this.note = '',
     this.position = 0,
     this.iconSrc = '',
@@ -49,6 +51,7 @@ class CodeDisplay {
     int? lastUsedAt,
     int? tapCount,
     List<String>? tags,
+    List<String>? websites,
     String? note,
     int? position,
     String? iconSrc,
@@ -70,6 +73,7 @@ class CodeDisplay {
       lastUsedAt: updatedLastUsedAt,
       tapCount: updatedTapCount,
       tags: updatedTags,
+      websites: websites ?? this.websites,
       note: updatedNote,
       position: updatedPosition,
       iconSrc: updatedIconSrc,
@@ -87,6 +91,10 @@ class CodeDisplay {
       lastUsedAt: json['lastUsedAt'] ?? 0,
       tapCount: json['tapCount'] ?? 0,
       tags: List<String>.from(json['tags'] ?? []),
+      websites: switch (json['websites']) {
+        final List sites => sites.whereType<String>().toSet().toList(),
+        _ => const [],
+      },
       note: json['note'] ?? '',
       position: json['position'] ?? 0,
       iconSrc: json['iconSrc'] ?? 'ente',
@@ -128,6 +136,7 @@ class CodeDisplay {
       'lastUsedAt': lastUsedAt,
       'tapCount': tapCount,
       'tags': tags,
+      if (websites.isNotEmpty) 'websites': websites,
       'note': note,
       'position': position,
       'iconSrc': iconSrc,
@@ -145,7 +154,8 @@ class CodeDisplay {
         other.lastUsedAt == lastUsedAt &&
         other.tapCount == tapCount &&
         other.note == note &&
-        listEquals(other.tags, tags);
+        listEquals(other.tags, tags) &&
+        listEquals(other.websites, websites);
   }
 
   @override
@@ -155,6 +165,7 @@ class CodeDisplay {
         lastUsedAt.hashCode ^
         tapCount.hashCode ^
         note.hashCode ^
-        tags.hashCode;
+        Object.hashAll(tags) ^
+        Object.hashAll(websites);
   }
 }

@@ -1,4 +1,10 @@
 use ente_auth::autofill;
+use flutter_rust_bridge::frb;
+
+#[frb(sync)]
+pub fn website_host(input: String) -> Option<String> {
+    autofill::website_host(&input)
+}
 
 #[derive(Clone)]
 pub struct AutoFillCode {

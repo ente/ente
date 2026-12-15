@@ -154,6 +154,38 @@ void main() {
     },
   );
 
+  test('publishes saved websites and clears them after removal', () async {
+    final original = totpCode(id: 7, issuer: 'Example', account: 'alice');
+    final edited = original.copyWith(
+      display: original.display.copyWith(
+        websites: ['example.com', 'login.example.org'],
+      ),
+    );
+    final saved = Code.fromOTPAuthUrl(jsonDecode(edited.toOTPAuthUrlFormat()))
+      ..generatedID = original.generatedID;
+    var code = saved.copyWith(display: saved.display.copyWith(pinned: true));
+    AutoFillService.loadCodesOverride = () async => [code];
+    AutoFillService.initialize();
+    AutoFillService.appLockChanged(false);
+    await (nextPublish = Completer<void>()).future;
+
+    Map lastPublish() =>
+        calls.lastWhere((call) => call.method == 'publish').args! as Map;
+    final identities = (lastPublish()['identities'] as List).cast<Map>();
+    expect(identities.map((i) => i['domain']), [
+      'example.com',
+      'login.example.org',
+    ]);
+    expect(identities.first['id'], identities.last['id']);
+    expect(identities.first['label'], 'alice');
+
+    code = code.copyWith(display: code.display.copyWith(websites: []));
+    expect(code.display.toJson(), isNot(contains('websites')));
+    Bus.instance.fire(CodesUpdatedEvent());
+    await (nextPublish = Completer<void>()).future;
+    expect(lastPublish()['identities'], isEmpty);
+  });
+
   test(
     'collapses duplicate domains and hides account labels while app lock is enabled',
     () async {
