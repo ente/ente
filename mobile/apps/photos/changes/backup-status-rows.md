@@ -1,1 +1,0 @@
-- Redesigned the rows in Backup status to show each file's progress, failure or completion more clearly.

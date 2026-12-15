@@ -1,6 +1,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
+use ente_core::{Session, http::Api};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
     AccountsClient, Result,
@@ -8,15 +9,65 @@ use crate::{
     family::{Family, Member},
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountDetails {
     pub email: String,
     pub usage: i64,
     pub file_count: Option<i64>,
+    pub referral_storage_cap: Option<i64>,
     pub storage_bonus: i64,
     pub subscription: Subscription,
     pub family_data: Option<Family>,
+    pub profile_data: Option<ProfileData>,
+    pub bonus_data: Option<BonusData>,
+    pub locker_family_usage: Option<LockerFamilyUsage>,
+    pub shared_collections_count: Option<i64>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileData {
+    #[serde(rename = "isEmailMFAEnabled")]
+    pub is_email_mfa_enabled: bool,
+    pub is_two_factor_enabled: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BonusData {
+    pub storage_bonuses: Option<Vec<StorageBonus>>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageBonus {
+    pub storage: i64,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub valid_till: i64,
+    pub is_revoked: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockerFamilyUsage {
+    pub family_file_count: i64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockerUsage {
+    pub is_paid: bool,
+    pub is_family: bool,
+    pub used_file_count: i64,
+    pub file_limit: i64,
+    pub remaining_file_count: i64,
+    pub used_storage: i64,
+    pub storage_limit: i64,
+    pub remaining_storage: i64,
+    pub user_file_count: i64,
+    pub user_storage: i64,
 }
 
 impl AccountDetails {
@@ -59,21 +110,38 @@ impl AccountDetails {
     }
 
     pub fn free_storage(&self) -> i64 {
-        let free = self.total_storage() - self.family().map_or(self.usage, Family::usage);
-        match self.family_member().and_then(|member| member.storage_limit) {
-            Some(limit) => free.min(limit - self.usage),
-            None => free,
-        }
-        .max(0)
+        free_storage(
+            self.total_storage(),
+            self.family().map_or(self.usage, Family::usage),
+            self.usage,
+            self.family_member().and_then(|member| member.storage_limit),
+        )
     }
+}
+
+pub fn free_storage(
+    total_storage: i64,
+    used_storage: i64,
+    user_usage: i64,
+    member_limit: Option<i64>,
+) -> i64 {
+    let free = total_storage - used_storage;
+    match member_limit {
+        Some(limit) => free.min(limit - user_usage),
+        None => free,
+    }
+    .max(0)
 }
 
 impl AccountsClient {
     pub async fn account_details(&self) -> Result<AccountDetails> {
+        fetch(&self.api).await
+    }
+
+    pub async fn locker_usage(&self) -> Result<LockerUsage> {
         Ok(self
             .api
-            .get("/users/details/v2")
-            .query(&[("memoryCount", true)])
+            .get("/users/locker-usage")
             .send()
             .await?
             .error_for_code()
@@ -81,6 +149,21 @@ impl AccountsClient {
             .json()
             .await?)
     }
+}
+
+pub async fn get(session: &Session) -> Result<AccountDetails> {
+    fetch(&session.api).await
+}
+
+pub(crate) async fn fetch<T: DeserializeOwned>(api: &Api) -> Result<T> {
+    Ok(api
+        .get("/users/details/v2")
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?)
 }
 
 #[cfg(test)]
@@ -140,6 +223,11 @@ mod tests {
     }
 
     #[test]
+    fn member_cannot_use_more_space_than_the_family_has_left() {
+        assert_eq!(free_storage(100 * GB, 99 * GB, 10 * GB, Some(20 * GB)), GB);
+    }
+
+    #[test]
     fn an_empty_family_and_a_missing_file_count_are_not_errors() {
         let details = details(
             json!({"familyData": {"storage": 0, "expiryTime": 0, "adminBonus": 0, "members": []}, "fileCount": null,
@@ -171,10 +259,6 @@ mod tests {
         let mut server = Server::new_async().await;
         let details = server
             .mock("GET", "/users/details/v2")
-            .match_query(mockito::Matcher::UrlEncoded(
-                "memoryCount".into(),
-                "true".into(),
-            ))
             .match_header("x-auth-token", "token")
             .with_body(
                 serde_json::to_string(

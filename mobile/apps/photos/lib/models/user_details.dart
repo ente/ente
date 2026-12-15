@@ -1,9 +1,10 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:collection/collection.dart';
 import "package:photos/gateways/billing/models/subscription.dart";
 import "package:photos/gateways/storage_bonus/models/bonus.dart";
+import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart'
+    as accounts;
 
 enum FamilyMemberStatus {
   self("SELF"),
@@ -32,6 +33,7 @@ class UserDetails {
   final int usage;
   final int fileCount;
   final int storageBonus;
+  final int? referralStorageCap;
   final int sharedCollectionsCount;
   final Subscription subscription;
   final FamilyData? familyData;
@@ -47,8 +49,9 @@ class UserDetails {
     this.subscription,
     this.familyData,
     this.profileData,
-    this.bonusData,
-  );
+    this.bonusData, {
+    this.referralStorageCap,
+  });
 
   bool isPartOfFamily() {
     return familyData?.members?.isNotEmpty ?? false;
@@ -90,13 +93,12 @@ class UserDetails {
     return isPartOfFamily() ? familyData!.getTotalUsage() : usage;
   }
 
-  int getFreeStorage() {
-    final int? memberLimit = familyMemberStorageLimit();
-    if (memberLimit != null) {
-      return max(memberLimit - usage, 0);
-    }
-    return max(getTotalStorage() - getFamilyOrPersonalUsage(), 0);
-  }
+  int getFreeStorage() => accounts.freeStorage(
+    totalStorage: getTotalStorage(),
+    usedStorage: getFamilyOrPersonalUsage(),
+    userUsage: usage,
+    memberLimit: familyMemberStorageLimit(),
+  );
 
   int getTotalStorage() {
     return (isPartOfFamily() ? familyData!.storage : subscription.storage) +
@@ -111,11 +113,6 @@ class UserDetails {
     return null;
   }
 
-  int getPlanPlusAddonStorage() {
-    return (isPartOfFamily() ? familyData!.storage : subscription.storage) +
-        bonusData!.totalAddOnBonus();
-  }
-
   factory UserDetails.fromMap(Map<String, dynamic> map) {
     final profileData = map['profileData'];
     return UserDetails(
@@ -128,6 +125,7 @@ class UserDetails {
       map['familyData'] != null ? FamilyData.fromMap(map['familyData']) : null,
       profileData == null ? null : ProfileData.fromJson(profileData),
       BonusData.fromJson(map['bonusData']),
+      referralStorageCap: map['referralStorageCap'] as int?,
     );
   }
 
@@ -137,6 +135,7 @@ class UserDetails {
       'usage': usage,
       'fileCount': fileCount,
       'storageBonus': storageBonus,
+      if (referralStorageCap != null) 'referralStorageCap': referralStorageCap,
       'sharedCollectionsCount': sharedCollectionsCount,
       'subscription': subscription.toMap(),
       'familyData': familyData?.toMap(),

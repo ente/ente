@@ -17,20 +17,26 @@ type ObjectCopiesRepository struct {
 	nextReplicationDestination atomic.Uint32
 }
 
-func (repo *ObjectCopiesRepository) GetAndLockUnreplicatedObject(ctx context.Context) (*ente.ObjectCopies, error) {
+func (repo *ObjectCopiesRepository) GetAndLockUnreplicatedObject(ctx context.Context, includeScaleway bool) (*ente.ObjectCopies, error) {
 	tx, err := repo.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
 
-	destinations := [...]struct {
+	type destination struct {
 		column    string
 		predicate string
-	}{
+	}
+	destinations := []destination{
 		{column: "b2", predicate: "b2 IS NULL AND want_b2 = true"},
 		{column: "wasabi", predicate: "wasabi IS NULL AND want_wasabi = true"},
-		{column: "scw", predicate: "scw IS NULL AND want_scw = true"},
+	}
+	if includeScaleway {
+		destinations = append(destinations, destination{
+			column:    "scw",
+			predicate: "scw IS NULL AND want_scw = true",
+		})
 	}
 	start := (repo.nextReplicationDestination.Add(1) - 1) % uint32(len(destinations))
 	for i := range destinations {

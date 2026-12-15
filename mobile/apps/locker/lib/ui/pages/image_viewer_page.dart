@@ -5,6 +5,9 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
+import "package:locker/services/ocr/document_ocr.dart";
+import "package:locker/ui/viewer/copy_recognized_text.dart";
+import "package:locker/ui/viewer/document_text_selection.dart";
 import "package:logging/logging.dart";
 
 typedef ImageViewerAction = Future<void> Function(BuildContext);
@@ -13,6 +16,7 @@ class ImageViewerPage extends StatefulWidget {
   const ImageViewerPage({
     super.key,
     required this.localFile,
+    required this.ocrEnabled,
     required this.fileName,
     required this.onOpenExternally,
     this.onDownload,
@@ -20,6 +24,7 @@ class ImageViewerPage extends StatefulWidget {
   });
 
   final File localFile;
+  final bool ocrEnabled;
   final String fileName;
   final ImageViewerAction onOpenExternally;
   final ImageViewerAction? onDownload;
@@ -36,6 +41,7 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
   static const _maxDimension = 3072;
 
   final _transformation = TransformationController();
+  late final DocumentOcr? _ocr = widget.ocrEnabled ? DocumentOcr() : null;
   late final ImageProvider _image = ResizeImage(
     FileImage(widget.localFile),
     width: _maxDimension,
@@ -48,7 +54,18 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
   Size _viewport = Size.zero;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_failed) {
+        _ocr?.preloadWhenOpened(ModalRoute.of(context)?.animation);
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    _ocr?.dispose();
     _transformation.dispose();
     unawaited(_image.evict());
     super.dispose();
@@ -79,6 +96,12 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
       ..scaleByDouble(scale, scale, 1, 1);
   }
 
+  void _toggleToolbar() => setState(() => _toolbarVisible = !_toolbarVisible);
+
+  void _hideToolbar() {
+    if (_toolbarVisible) setState(() => _toolbarVisible = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final canHideToolbar =
@@ -94,24 +117,31 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
           onShare: widget.onShare,
           onDownload: widget.onDownload,
           onOpenExternally: widget.onOpenExternally,
+          onCopyText: _failed || _ocr == null
+              ? null
+              : (context) => copyRecognizedText(
+                  context,
+                  () => _ocr.recognizeImageText(widget.localFile.path),
+                ),
         ),
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onTap: canHideToolbar
-              ? () => setState(() => _toolbarVisible = !_toolbarVisible)
-              : null,
+          onTap: canHideToolbar ? _toggleToolbar : null,
           onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
           onDoubleTap: _failed ? null : _toggleZoom,
           child: _failed
               ? _ErrorMessage(onOpenExternally: widget.onOpenExternally)
-              : _buildImage(),
+              : _buildImage(canHideToolbar),
         ),
       ),
     );
   }
 
-  Widget _buildImage() {
+  Widget _buildImage(bool canHideToolbar) {
+    final topInset =
+        MediaQuery.viewPaddingOf(context).top +
+        (canHideToolbar ? 0 : kToolbarHeight);
     return LayoutBuilder(
       builder: (context, constraints) {
         if (_viewport != Size.zero && _viewport != constraints.biggest) {
@@ -120,36 +150,49 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
           });
         }
         _viewport = constraints.biggest;
+        final image = Image(
+          image: _image,
+          width: _viewport.width,
+          height: _viewport.height,
+          fit: BoxFit.contain,
+          semanticLabel: widget.fileName,
+          frameBuilder: (context, child, frame, loadedSynchronously) {
+            if (loadedSynchronously) return child;
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                if (frame == null) const LoadingComponent(),
+                AnimatedOpacity(
+                  opacity: frame == null ? 0 : 1,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOut,
+                  child: child,
+                ),
+              ],
+            );
+          },
+          errorBuilder: (context, error, stack) {
+            _markFailed(error, stack);
+            return const SizedBox.shrink();
+          },
+        );
+        final ocr = _ocr;
         return InteractiveViewer(
           transformationController: _transformation,
           minScale: 1,
           maxScale: _maxScale,
-          child: Image(
-            image: _image,
-            width: _viewport.width,
-            height: _viewport.height,
-            fit: BoxFit.contain,
-            semanticLabel: widget.fileName,
-            frameBuilder: (context, child, frame, loadedSynchronously) {
-              if (loadedSynchronously) return child;
-              return Stack(
-                alignment: Alignment.center,
-                children: [
-                  if (frame == null) const LoadingComponent(),
-                  AnimatedOpacity(
-                    opacity: frame == null ? 0 : 1,
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOut,
-                    child: child,
-                  ),
-                ],
-              );
-            },
-            errorBuilder: (context, error, stack) {
-              _markFailed(error, stack);
-              return const SizedBox.shrink();
-            },
-          ),
+          child: ocr == null
+              ? image
+              : DocumentTextSelection(
+                  transformation: _transformation,
+                  viewport: _viewport,
+                  recognize: () =>
+                      ocr.recognizeImageText(widget.localFile.path),
+                  onTap: canHideToolbar ? _toggleToolbar : null,
+                  onLongPressSelection: canHideToolbar ? _hideToolbar : null,
+                  topInset: topInset,
+                  child: image,
+                ),
         );
       },
     );
@@ -202,6 +245,7 @@ class _Toolbar extends StatelessWidget implements PreferredSizeWidget {
     required this.onOpenExternally,
     this.onShare,
     this.onDownload,
+    this.onCopyText,
   });
 
   final bool visible;
@@ -209,6 +253,7 @@ class _Toolbar extends StatelessWidget implements PreferredSizeWidget {
   final ImageViewerAction onOpenExternally;
   final ImageViewerAction? onShare;
   final ImageViewerAction? onDownload;
+  final ImageViewerAction? onCopyText;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -292,6 +337,8 @@ class _Toolbar extends StatelessWidget implements PreferredSizeWidget {
     final action = await showEntePopupMenu<ImageViewerAction>(
       context: context,
       options: [
+        if (onCopyText != null)
+          EntePopupMenuOption(value: onCopyText!, label: l10n.copyText),
         if (onDownload != null)
           EntePopupMenuOption(value: onDownload!, label: l10n.download),
         EntePopupMenuOption(

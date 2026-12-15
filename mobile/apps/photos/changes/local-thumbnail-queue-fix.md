@@ -1,1 +1,0 @@
-- Fixed local photo thumbnails and face crops occasionally staying blank when requested simultaneously.

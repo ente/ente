@@ -5,7 +5,7 @@ use ente_core::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Error, KeyAttributes, Result, auth, client, signup};
+use crate::{Error, KeyAttributes, Result, auth, client, details, signup};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct EmailMfaStatus {
@@ -22,16 +22,7 @@ pub async fn get_email_mfa_status(session: &Session) -> Result<EmailMfaStatus> {
         profile_data: EmailMfaStatus,
     }
 
-    let details: Details = session
-        .api
-        .get("/users/details/v2")
-        .query(&[("memoryCount", false)])
-        .send()
-        .await?
-        .error_for_code()
-        .await?
-        .json()
-        .await?;
+    let details: Details = details::fetch(&session.api).await?;
     Ok(details.profile_data)
 }
 
@@ -144,6 +135,7 @@ mod tests {
             Key::generate(),
             Key::generate(),
             SecretKey::generate(),
+            None,
         )
         .unwrap()
     }
@@ -153,7 +145,6 @@ mod tests {
         let mut server = Server::new_async().await;
         let details = server
             .mock("GET", "/users/details/v2")
-            .match_query(Matcher::UrlEncoded("memoryCount".into(), "false".into()))
             .match_header("x-auth-token", "token")
             .with_body(
                 json!({"email": "a@example.org", "profileData": {"isEmailMFAEnabled": true,

@@ -1,0 +1,1 @@
+- Fixed an issue where Photos tried to schedule memory reminders when notifications were turned off.

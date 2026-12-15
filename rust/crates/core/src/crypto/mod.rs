@@ -2,12 +2,10 @@ mod error;
 #[cfg(feature = "default")]
 mod keypair;
 mod secret;
-#[cfg(feature = "default")]
 mod types;
 
 #[cfg(feature = "default")]
 pub mod aead;
-#[cfg(feature = "default")]
 pub mod argon;
 #[cfg(feature = "default")]
 pub mod blob;
@@ -25,8 +23,9 @@ pub mod stream;
 
 pub use error::{Error, Result};
 pub use secret::{SecretString, SecretVec};
+pub use types::{Header, Key, Nonce, Salt, random_bytes};
 #[cfg(feature = "default")]
-pub use types::{Header, Key, Nonce, PublicKey, Salt, SecretKey, random_bytes};
+pub use types::{PublicKey, SecretKey};
 
 pub(crate) fn fill_random(buf: &mut [u8]) {
     #[expect(

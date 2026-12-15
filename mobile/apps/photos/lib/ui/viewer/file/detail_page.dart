@@ -37,6 +37,7 @@ import 'package:photos/ui/notification/toast.dart';
 import "package:photos/ui/social/widgets/file_social_overlay.dart";
 import "package:photos/ui/tools/editor/image_editor/image_editor_page.dart";
 import "package:photos/ui/tools/editor/video_editor_page.dart";
+import "package:photos/ui/viewer/file/details_sheet_pager.dart";
 import "package:photos/ui/viewer/file/file_app_bar.dart";
 import "package:photos/ui/viewer/file/file_bottom_bar.dart";
 import "package:photos/ui/viewer/file/file_viewer_filmstrip_coordinator.dart";
@@ -356,322 +357,342 @@ class _BodyState extends State<_Body> {
           _files!.length.toString() +
           " files .",
     );
-    return PopScope(
-      canPop: !isGuestView,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) {
-          final file = _selectedFile;
-          if (file != null) widget.config.onDismissed?.call(file);
-          return;
-        }
-        if (isGuestView) {
-          final authenticated = await _requestAuthentication();
-          if (authenticated) {
-            Bus.instance.fire(GuestViewEvent(false, false));
-            await localSettings.setOnGuestView(false);
+    return DetailsSheetPager(
+      files: swipeLocked ? [selectedFile] : _files!,
+      onFileChanged: _showFileFromDetailsSheet,
+      child: PopScope(
+        canPop: !isGuestView,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) {
+            final file = _selectedFile;
+            if (file != null) widget.config.onDismissed?.call(file);
+            return;
           }
-        }
-      },
-      child: Scaffold(
-        extendBody: widget.bottomBar != null,
-        bottomNavigationBar: widget.bottomBar,
-        appBar: PreferredSize(
-          preferredSize: const Size.fromHeight(80),
-          child: ValueListenableBuilder<int?>(
-            valueListenable: _filmstripCoordinator.previewIndex,
-            builder: (context, previewIndex, child) =>
-                AbsorbPointer(absorbing: previewIndex != null, child: child),
-            child: ValueListenableBuilder(
-              builder: (BuildContext context, int selectedIndex, _) {
-                if (widget.config.mode == DetailPageMode.selection) {
-                  final onBack = widget.config.onBackPressed;
-                  return AppBar(
-                    backgroundColor: context.componentColors.backgroundBase,
-                    foregroundColor: context.componentColors.textBase,
-                    elevation: 0,
-                    centerTitle: true,
-                    leading: onBack == null
-                        ? IconButton(
-                            icon: const Icon(Icons.close),
-                            tooltip: context.strings.close,
-                            onPressed: () => Navigator.of(context).pop(),
-                          )
-                        : BackButton(onPressed: () => onBack(context)),
-                    title: Text(
-                      widget.config.selectionLimit == null
-                          ? context.strings.selectedCount(count: _files!.length)
-                          : context.strings.selectedCountWithLimit(
-                              count: _files!.length,
-                              limit: widget.config.selectionLimit!,
-                            ),
-                      style: TextStyles.body.copyWith(
-                        color: context.componentColors.textBase,
-                      ),
-                    ),
-                    actions: [
-                      IconButton(
-                        tooltip: context.strings.remove,
-                        icon: HugeIcon(
-                          icon: HugeIcons.strokeRoundedDelete02,
-                          size: IconSizes.medium,
+          if (isGuestView) {
+            final authenticated = await _requestAuthentication();
+            if (authenticated) {
+              Bus.instance.fire(GuestViewEvent(false, false));
+              await localSettings.setOnGuestView(false);
+            }
+          }
+        },
+        child: Scaffold(
+          extendBody: widget.bottomBar != null,
+          bottomNavigationBar: widget.bottomBar,
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(80),
+            child: ValueListenableBuilder<int?>(
+              valueListenable: _filmstripCoordinator.previewIndex,
+              builder: (context, previewIndex, child) =>
+                  AbsorbPointer(absorbing: previewIndex != null, child: child),
+              child: ValueListenableBuilder(
+                builder: (BuildContext context, int selectedIndex, _) {
+                  if (widget.config.mode == DetailPageMode.selection) {
+                    final onBack = widget.config.onBackPressed;
+                    return AppBar(
+                      backgroundColor: context.componentColors.backgroundBase,
+                      foregroundColor: context.componentColors.textBase,
+                      elevation: 0,
+                      centerTitle: true,
+                      leading: onBack == null
+                          ? IconButton(
+                              icon: const Icon(Icons.close),
+                              tooltip: context.strings.close,
+                              onPressed: () => Navigator.of(context).pop(),
+                            )
+                          : BackButton(onPressed: () => onBack(context)),
+                      title: Text(
+                        widget.config.selectionLimit == null
+                            ? context.strings.selectedCount(
+                                count: _files!.length,
+                              )
+                            : context.strings.selectedCountWithLimit(
+                                count: _files!.length,
+                                limit: widget.config.selectionLimit!,
+                              ),
+                        style: TextStyles.body.copyWith(
                           color: context.componentColors.textBase,
                         ),
-                        onPressed: () {
-                          final file = _files![selectedIndex];
-                          widget.config.onSelectionRemoved?.call(file);
-                          unawaited(_onFileRemoved(file));
-                        },
                       ),
-                    ],
-                  );
-                }
-                return FileAppBar(
-                  _files![selectedIndex],
-                  _onFileRemoved,
-                  _onEditFileRequested,
-                  enableFullScreenNotifier: InheritedDetailPageState.of(
-                    context,
-                  ).enableFullScreenNotifier,
-                  galleryType: widget.config.galleryType,
-                  mode: widget.config.mode,
-                  showEditAction: widget.config.showEditAction,
-                  onBackPressed: widget.config.onBackPressed,
-                  playbackSpeed: _playbackSpeed,
-                  streamChangeController: _videoStreamChangeControllerFor(
-                    _files![selectedIndex],
-                  ),
-                  pipController: _videoPipControllerFor(_files![selectedIndex]),
-                );
-              },
-              valueListenable: _selectedIndexNotifier,
-            ),
-          ),
-        ),
-        extendBodyBehindAppBar: true,
-        resizeToAvoidBottomInset: false,
-        backgroundColor: Colors.black,
-        body: Center(
-          child: Stack(
-            children: [
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final physicalViewport =
-                      constraints.biggest *
-                      MediaQuery.devicePixelRatioOf(context);
-                  if (physicalViewport != _jpegViewport) {
-                    _jpegViewport = physicalViewport;
-                    scheduleMicrotask(_warmAdjacentJpegs);
-                  }
-                  return NotificationListener<ScrollEndNotification>(
-                    onNotification: (event) {
-                      if (event.depth == 0) {
-                        scheduleMicrotask(_warmAdjacentJpegs);
-                      }
-                      return false;
-                    },
-                    child: _buildPageView(),
-                  );
-                },
-              ),
-              if (widget.config.mode == DetailPageMode.full)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: max(
-                    MediaQuery.paddingOf(context).bottom,
-                    MediaQuery.systemGestureInsetsOf(context).bottom,
-                  ),
-                  child: const AbsorbPointer(child: SizedBox.expand()),
-                ),
-              if (MediaQuery.systemGestureInsetsOf(context).left > 0)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: MediaQuery.systemGestureInsetsOf(context).left,
-                  child: const AbsorbPointer(child: SizedBox.expand()),
-                ),
-              if (MediaQuery.systemGestureInsetsOf(context).right > 0)
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: MediaQuery.systemGestureInsetsOf(context).right,
-                  child: const AbsorbPointer(child: SizedBox.expand()),
-                ),
-              // Keep viewer controls above OCR so their real hit boxes, rather
-              // than approximated screen insets, decide which gestures they own.
-              ValueListenableBuilder(
-                valueListenable: _selectedIndexNotifier,
-                builder: (BuildContext context, int selectedIndex, _) {
-                  if (widget.config.mode != DetailPageMode.full) {
-                    return const SizedBox.shrink();
-                  }
-                  if (flagService.ocrOverlayEnabled) {
-                    final file = _files![selectedIndex];
-                    return InlineTextDetection(
-                      file: file,
-                      controller: _inlineTextDetectionController,
-                      isGuestView: isGuestView,
-                      getFinalStill: () => identical(_selectedFile, file)
-                          ? _renderedFiles[file.tag]
-                          : null,
-                      onLongPressSelection: _enterFullScreenForSelectedText,
+                      actions: [
+                        IconButton(
+                          tooltip: context.strings.remove,
+                          icon: HugeIcon(
+                            icon: HugeIcons.strokeRoundedDelete02,
+                            size: IconSizes.medium,
+                            color: context.componentColors.textBase,
+                          ),
+                          onPressed: () {
+                            final file = _files![selectedIndex];
+                            widget.config.onSelectionRemoved?.call(file);
+                            unawaited(_onFileRemoved(file));
+                          },
+                        ),
+                      ],
                     );
                   }
-                  return const SizedBox.shrink();
-                },
-              ),
-              ValueListenableBuilder(
-                builder: (BuildContext context, int selectedIndex, _) {
-                  final file = _files![selectedIndex];
-                  final fullScreenNotifier = InheritedDetailPageState.of(
-                    context,
-                  ).enableFullScreenNotifier;
-                  return _GalleryFileViewerBottomOverlay(
-                    file: file,
+                  return FileAppBar(
+                    _files![selectedIndex],
+                    _onFileRemoved,
+                    _onEditFileRequested,
+                    enableFullScreenNotifier: InheritedDetailPageState.of(
+                      context,
+                    ).enableFullScreenNotifier,
+                    galleryType: widget.config.galleryType,
                     mode: widget.config.mode,
-                    isGuestView: isGuestView,
-                    hasFilmstrip: _shouldShowFilmstrip,
-                    filmstripLayout: _filmstripLayout,
-                    enableFullScreenNotifier: fullScreenNotifier,
+                    showEditAction: widget.config.showEditAction,
+                    onBackPressed: widget.config.onBackPressed,
+                    playbackSpeed: _playbackSpeed,
+                    streamChangeController: _videoStreamChangeControllerFor(
+                      _files![selectedIndex],
+                    ),
+                    pipController: _videoPipControllerFor(
+                      _files![selectedIndex],
+                    ),
                   );
                 },
                 valueListenable: _selectedIndexNotifier,
               ),
-              ValueListenableBuilder(
-                valueListenable: _selectedIndexNotifier,
-                builder: (BuildContext context, int selectedIndex, _) {
-                  return _GallerySocialOverlay(
-                    file: _files![selectedIndex],
-                    mode: widget.config.mode,
-                    isGuestView: isGuestView,
-                    hasFilmstrip: _shouldShowFilmstrip,
-                    filmstripLayout: _filmstripLayout,
-                  );
-                },
-              ),
-              if (_qrHelper != null)
-                ValueListenableBuilder(
-                  valueListenable: _selectedIndexNotifier,
-                  builder: (BuildContext context, int selectedIndex, _) {
-                    if (widget.config.mode != DetailPageMode.full ||
-                        isGuestView ||
-                        _files![selectedIndex].isTrash) {
-                      return const SizedBox.shrink();
+            ),
+          ),
+          extendBodyBehindAppBar: true,
+          resizeToAvoidBottomInset: false,
+          backgroundColor: Colors.black,
+          body: Center(
+            child: Stack(
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final physicalViewport =
+                        constraints.biggest *
+                        MediaQuery.devicePixelRatioOf(context);
+                    if (physicalViewport != _jpegViewport) {
+                      _jpegViewport = physicalViewport;
+                      scheduleMicrotask(_warmAdjacentJpegs);
                     }
-                    return ValueListenableBuilder(
-                      valueListenable: _qrHelper!.qrDetectionsNotifier,
-                      builder: (context, result, _) {
-                        final file = _files![selectedIndex];
-                        return QrCodeHighlightOverlay(
-                          detections: result?.forFile(file) ?? const [],
-                          file: file,
-                        );
+                    return NotificationListener<ScrollEndNotification>(
+                      onNotification: (event) {
+                        if (event.depth == 0) {
+                          scheduleMicrotask(_warmAdjacentJpegs);
+                        }
+                        return false;
                       },
+                      child: _buildPageView(),
                     );
                   },
                 ),
-              ValueListenableBuilder(
-                valueListenable: _selectedIndexNotifier,
-                builder: (BuildContext context, int selectedIndex, _) {
-                  if (_files![selectedIndex].isPanorama() == true) {
-                    return ValueListenableBuilder(
-                      valueListenable: InheritedDetailPageState.of(
-                        context,
-                      ).enableFullScreenNotifier,
-                      builder: (context, value, child) {
-                        return IgnorePointer(
-                          ignoring: value,
-                          child: AnimatedOpacity(
-                            duration: const Duration(milliseconds: 200),
-                            opacity: !value ? 1.0 : 0.0,
-                            child: Align(
-                              alignment: Alignment.center,
-                              child: Tooltip(
-                                message: context.strings.panorama,
-                                child: IconButton(
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: const Color(0xAA252525),
-                                    fixedSize: const Size(44, 44),
-                                  ),
-                                  icon: SvgPicture.asset(
-                                    "assets/icons/panorama.svg",
-                                    width: 24,
-                                    height: 24,
-                                    colorFilter: const ColorFilter.mode(
-                                      Colors.white,
-                                      BlendMode.srcIn,
-                                    ),
-                                  ),
-                                  onPressed: () async {
-                                    await openPanoramaViewerPage(
-                                      _files![selectedIndex],
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  }
-                  return const SizedBox();
-                },
-              ),
-              if (_shouldShowFilmstrip)
-                GalleryFileViewerFilmstripPreviewLayer(
-                  files: _files!,
-                  previewIndex: _filmstripCoordinator.previewIndex,
-                ),
-              if (widget.config.mode == DetailPageMode.full && !isGuestView)
-                ValueListenableBuilder<int?>(
-                  valueListenable: _filmstripCoordinator.previewIndex,
-                  builder: (context, previewIndex, child) => AbsorbPointer(
-                    // The toolbar stays visible, but must not act on the old
-                    // committed file while another file is being previewed.
-                    absorbing: previewIndex != null,
-                    child: child,
+                if (widget.config.mode == DetailPageMode.full)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: max(
+                      MediaQuery.paddingOf(context).bottom,
+                      MediaQuery.systemGestureInsetsOf(context).bottom,
+                    ),
+                    child: const AbsorbPointer(child: SizedBox.expand()),
                   ),
-                  child: ValueListenableBuilder(
+                if (MediaQuery.systemGestureInsetsOf(context).left > 0)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: MediaQuery.systemGestureInsetsOf(context).left,
+                    child: const AbsorbPointer(child: SizedBox.expand()),
+                  ),
+                if (MediaQuery.systemGestureInsetsOf(context).right > 0)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: MediaQuery.systemGestureInsetsOf(context).right,
+                    child: const AbsorbPointer(child: SizedBox.expand()),
+                  ),
+                // Keep viewer controls above OCR so their real hit boxes, rather
+                // than approximated screen insets, decide which gestures they own.
+                ValueListenableBuilder(
+                  valueListenable: _selectedIndexNotifier,
+                  builder: (BuildContext context, int selectedIndex, _) {
+                    if (widget.config.mode != DetailPageMode.full) {
+                      return const SizedBox.shrink();
+                    }
+                    if (flagService.ocrOverlayEnabled) {
+                      final file = _files![selectedIndex];
+                      return InlineTextDetection(
+                        file: file,
+                        controller: _inlineTextDetectionController,
+                        isGuestView: isGuestView,
+                        getFinalStill: () => identical(_selectedFile, file)
+                            ? _renderedFiles[file.tag]
+                            : null,
+                        onLongPressSelection: _enterFullScreenForSelectedText,
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  },
+                ),
+                ValueListenableBuilder(
+                  builder: (BuildContext context, int selectedIndex, _) {
+                    final file = _files![selectedIndex];
+                    final fullScreenNotifier = InheritedDetailPageState.of(
+                      context,
+                    ).enableFullScreenNotifier;
+                    return _GalleryFileViewerBottomOverlay(
+                      file: file,
+                      mode: widget.config.mode,
+                      isGuestView: isGuestView,
+                      hasFilmstrip: _shouldShowFilmstrip,
+                      filmstripLayout: _filmstripLayout,
+                      enableFullScreenNotifier: fullScreenNotifier,
+                    );
+                  },
+                  valueListenable: _selectedIndexNotifier,
+                ),
+                ValueListenableBuilder(
+                  valueListenable: _selectedIndexNotifier,
+                  builder: (BuildContext context, int selectedIndex, _) {
+                    return _GallerySocialOverlay(
+                      file: _files![selectedIndex],
+                      mode: widget.config.mode,
+                      isGuestView: isGuestView,
+                      hasFilmstrip: _shouldShowFilmstrip,
+                      filmstripLayout: _filmstripLayout,
+                    );
+                  },
+                ),
+                if (_qrHelper != null)
+                  ValueListenableBuilder(
                     valueListenable: _selectedIndexNotifier,
                     builder: (BuildContext context, int selectedIndex, _) {
-                      return FileBottomBar(
-                        _files![selectedIndex],
-                        onFileRemoved: _onFileRemoved,
-                        userID: Configuration.instance.getUserID(),
-                        enableFullScreenNotifier: InheritedDetailPageState.of(
-                          context,
-                        ).enableFullScreenNotifier,
-                        isLocalOnlyContext: widget.config.isLocalOnlyContext,
+                      if (widget.config.mode != DetailPageMode.full ||
+                          isGuestView ||
+                          _files![selectedIndex].isTrash) {
+                        return const SizedBox.shrink();
+                      }
+                      return ValueListenableBuilder(
+                        valueListenable: _qrHelper!.qrDetectionsNotifier,
+                        builder: (context, result, _) {
+                          final file = _files![selectedIndex];
+                          return QrCodeHighlightOverlay(
+                            detections: result?.forFile(file) ?? const [],
+                            file: file,
+                          );
+                        },
                       );
                     },
                   ),
-                ),
-              if (_shouldShowFilmstrip)
                 ValueListenableBuilder(
                   valueListenable: _selectedIndexNotifier,
                   builder: (BuildContext context, int selectedIndex, _) {
-                    return GalleryFileViewerFilmstripOverlay(
-                      files: _files!,
-                      selectedIndex: selectedIndex,
-                      bottomControlsHeight: widget.bottomBar == null
-                          ? _galleryBottomBarHeight
-                          : 0,
-                      findChildIndexCallback: _findChildIndex,
-                      enableFullScreenNotifier: InheritedDetailPageState.of(
-                        context,
-                      ).enableFullScreenNotifier,
-                      layout: _filmstripLayout,
-                      onEvent: _filmstripCoordinator.handleEvent,
-                    );
+                    if (_files![selectedIndex].isPanorama() == true) {
+                      return ValueListenableBuilder(
+                        valueListenable: InheritedDetailPageState.of(
+                          context,
+                        ).enableFullScreenNotifier,
+                        builder: (context, value, child) {
+                          return IgnorePointer(
+                            ignoring: value,
+                            child: AnimatedOpacity(
+                              duration: const Duration(milliseconds: 200),
+                              opacity: !value ? 1.0 : 0.0,
+                              child: Align(
+                                alignment: Alignment.center,
+                                child: Tooltip(
+                                  message: context.strings.panorama,
+                                  child: IconButton(
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: const Color(0xAA252525),
+                                      fixedSize: const Size(44, 44),
+                                    ),
+                                    icon: SvgPicture.asset(
+                                      "assets/icons/panorama.svg",
+                                      width: 24,
+                                      height: 24,
+                                      colorFilter: const ColorFilter.mode(
+                                        Colors.white,
+                                        BlendMode.srcIn,
+                                      ),
+                                    ),
+                                    onPressed: () async {
+                                      await openPanoramaViewerPage(
+                                        _files![selectedIndex],
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    }
+                    return const SizedBox();
                   },
                 ),
-            ],
+                if (_shouldShowFilmstrip)
+                  GalleryFileViewerFilmstripPreviewLayer(
+                    files: _files!,
+                    previewIndex: _filmstripCoordinator.previewIndex,
+                  ),
+                if (widget.config.mode == DetailPageMode.full && !isGuestView)
+                  ValueListenableBuilder<int?>(
+                    valueListenable: _filmstripCoordinator.previewIndex,
+                    builder: (context, previewIndex, child) => AbsorbPointer(
+                      // The toolbar stays visible, but must not act on the old
+                      // committed file while another file is being previewed.
+                      absorbing: previewIndex != null,
+                      child: child,
+                    ),
+                    child: ValueListenableBuilder(
+                      valueListenable: _selectedIndexNotifier,
+                      builder: (BuildContext context, int selectedIndex, _) {
+                        return FileBottomBar(
+                          _files![selectedIndex],
+                          onFileRemoved: _onFileRemoved,
+                          userID: Configuration.instance.getUserID(),
+                          enableFullScreenNotifier: InheritedDetailPageState.of(
+                            context,
+                          ).enableFullScreenNotifier,
+                          isLocalOnlyContext: widget.config.isLocalOnlyContext,
+                        );
+                      },
+                    ),
+                  ),
+                if (_shouldShowFilmstrip)
+                  ValueListenableBuilder(
+                    valueListenable: _selectedIndexNotifier,
+                    builder: (BuildContext context, int selectedIndex, _) {
+                      return GalleryFileViewerFilmstripOverlay(
+                        files: _files!,
+                        selectedIndex: selectedIndex,
+                        bottomControlsHeight: widget.bottomBar == null
+                            ? _galleryBottomBarHeight
+                            : 0,
+                        findChildIndexCallback: _findChildIndex,
+                        enableFullScreenNotifier: InheritedDetailPageState.of(
+                          context,
+                        ).enableFullScreenNotifier,
+                        layout: _filmstripLayout,
+                        onEvent: _filmstripCoordinator.handleEvent,
+                      );
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  void _showFileFromDetailsSheet(EnteFile file) {
+    final index = _indexOfFile(file);
+    if (index < 0 || !_pageController.hasClients) return;
+    unawaited(
+      _pageController.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeInOut,
       ),
     );
   }

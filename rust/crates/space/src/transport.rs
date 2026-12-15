@@ -15,6 +15,8 @@ pub struct CreateSpaceRequest {
     pub root_wrapped_space_key: String,
     pub public_key: String,
     pub encrypted_secret_key: String,
+    pub pq_public_key: String,
+    pub pq_encrypted_secret_key: String,
     pub encrypted_profile: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub referred_by_space_id: Option<String>,
@@ -30,6 +32,8 @@ pub struct SpaceKeyResponse {
     pub public_key: String,
     #[serde(default)]
     pub encrypted_secret_key: String,
+    #[serde(default)]
+    pub pq_encrypted_secret_key: String,
     #[serde(default)]
     pub encrypted_profile: String,
     pub key_version: i32,
@@ -270,6 +274,8 @@ pub struct SpaceActorResponse {
     pub space_slug: String,
     #[serde(default)]
     pub public_key: String,
+    #[serde(default)]
+    pub pq_public_key: String,
     #[serde(default)]
     pub key_version: i32,
     #[serde(default)]
@@ -672,6 +678,8 @@ pub struct SpaceLookupResponse {
     pub owner: String,
     #[serde(default)]
     pub public_key: String,
+    #[serde(default)]
+    pub pq_public_key: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,9 +1,10 @@
 import type { LockerCollectionParticipant } from "@/types";
-import { getPublicKey } from "ente-accounts/services/user";
+import { getPublicKeys } from "ente-accounts/services/user";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import { apiURL } from "ente-base/origins";
-import { boxSeal } from "ente-locker-wasm";
+import { sealCollectionKey } from "ente-locker-wasm";
 import { z } from "zod";
+import { ensureAuthenticatedSession } from "./authenticated-session";
 import {
     getCollectionRecord,
     updateCollectionShareesInCache,
@@ -12,7 +13,7 @@ import {
     RemoteCollectionUserSchema,
     toLockerCollectionParticipant,
 } from "./remote-types";
-import { decryptCollectionKey } from "./sync/decrypt";
+import { openCollectionKeyForRecord } from "./sync/decrypt";
 
 const RemoteShareesResponse = z.object({
     sharees: z.array(RemoteCollectionUserSchema),
@@ -45,9 +46,17 @@ export const shareCollection = async (
         throw new Error(`Collection ${collectionID} not in cache`);
     }
 
-    const collectionKey = await decryptCollectionKey(collectionRecord);
-    const publicKey = await getPublicKey(email);
-    const encryptedKey = await boxSeal(collectionKey, publicKey);
+    const session = await ensureAuthenticatedSession();
+    const { publicKey, pqPublicKey } = await getPublicKeys(email);
+    const sealedKey = await sealCollectionKey(
+        session,
+        collectionID,
+        await openCollectionKeyForRecord(session, collectionRecord),
+        collectionRecord.encryptedName,
+        collectionRecord.nameDecryptionNonce,
+        publicKey,
+        pqPublicKey,
+    );
 
     const res = await fetch(await apiURL("/collections/share"), {
         method: "POST",
@@ -59,7 +68,7 @@ export const shareCollection = async (
             collectionID,
             email,
             role: "VIEWER",
-            encryptedKey,
+            ...sealedKey,
         }),
     });
     ensureOk(res);

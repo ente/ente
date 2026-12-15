@@ -50,7 +50,9 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 const commands: [string, string[]][] = [
     ...appServersFor(selected).map((name): [string, string[]] => [
         process.execPath,
-        [npmCLI, "run", `build:${name}`],
+        name === "space"
+            ? ["e2e/build-space.ts"]
+            : [npmCLI, "run", `build:${name}`],
     ]),
     [
         process.execPath,

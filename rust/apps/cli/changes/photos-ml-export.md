@@ -1,1 +1,0 @@
-- Export the faces, people and, optionally, embeddings the Ente apps found in your photos with `photos ml export`, as JSON Lines for you or your agents to work with.

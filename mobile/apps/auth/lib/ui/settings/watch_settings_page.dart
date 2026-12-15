@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ente_auth/models/watch/state.dart';
 import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dart';
+import 'package:ente_auth/ui/settings/watch_omitted_accounts.dart';
 import 'package:ente_auth/utils/toast_util.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_lock_screen/local_authentication_service.dart';
@@ -90,18 +91,9 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
               style: TextStyles.body.copyWith(color: warningColor),
             ),
           ],
-          if (service.omittedCount > 0 && state.canPublish) ...[
+          if (state.canPublish && service.omittedCodes.isNotEmpty) ...[
             const SizedBox(height: Spacing.md),
-            Text(
-              service.omittedCount == 1
-                  ? pendingTranslation(
-                      "1 account couldn't be added to your watch.",
-                    )
-                  : pendingTranslation(
-                      "${service.omittedCount} accounts couldn't be added to your watch.",
-                    ),
-              style: TextStyles.body.copyWith(color: colors.textLight),
-            ),
+            WatchOmittedAccounts(accounts: service.omittedCodes),
           ],
           if (state.phase == WatchPhase.failed ||
               state.phase == WatchPhase.ambiguous) ...[

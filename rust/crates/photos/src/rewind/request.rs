@@ -3,29 +3,8 @@ use std::collections::HashSet;
 use super::input::{RewindFile, RewindFileType, RewindLocation, RewindPerson, RewindVisibility};
 use crate::collections::{Collection, Kind as AlbumKind, Visibility};
 use crate::files::{File, Kind as FileKind};
+use crate::memories::{SCREENSHOT_ALBUM_NAME, is_junk_album_name, normalized_email};
 use crate::people::Person;
-
-const SCREENSHOT_NAME: &str = "screenshot";
-const JUNK_ALBUM_NAMES: [&str; 18] = [
-    SCREENSHOT_NAME,
-    "whatsapp",
-    "telegram",
-    "download",
-    "facebook",
-    "instagram",
-    "messenger",
-    "twitter",
-    "reddit",
-    "discord",
-    "signal",
-    "viber",
-    "wechat",
-    "line",
-    "meme",
-    "internet",
-    "saved images",
-    "document",
-];
 
 pub struct RewindAlbums {
     user_id: i64,
@@ -64,11 +43,11 @@ impl RewindAlbums {
                 (&mut roles.archived, archived),
                 (
                     &mut roles.junk,
-                    listed && !archived && JUNK_ALBUM_NAMES.iter().any(|junk| name.contains(junk)),
+                    listed && !archived && is_junk_album_name(&album.name),
                 ),
                 (
                     &mut roles.screenshots,
-                    listed && name.contains(SCREENSHOT_NAME),
+                    listed && name.contains(SCREENSHOT_ALBUM_NAME),
                 ),
                 (
                     &mut roles.shared,
@@ -90,14 +69,13 @@ impl RewindAlbums {
         &self,
         file: &File,
         album_ids: &[i64],
-        utc_offset_seconds: i32,
+        local_time: i64,
     ) -> Option<RewindFile> {
         let in_any = |albums: &HashSet<i64>| album_ids.iter().any(|id| albums.contains(id));
         (file.owner_id == self.user_id).then(|| RewindFile {
             id: file.id,
             creation_time: file.created_at_micros,
-            local_date_time: file.date_time.clone(),
-            utc_offset_seconds,
+            local_time,
             file_type: match file.kind {
                 FileKind::Image => RewindFileType::Image,
                 FileKind::Video => RewindFileType::Video,
@@ -153,11 +131,6 @@ pub fn rewind_people<'a>(
         })
         .collect();
     (people, me)
-}
-
-fn normalized_email(email: &str) -> Option<String> {
-    let email = email.trim();
-    (!email.is_empty()).then(|| email.to_lowercase())
 }
 
 #[cfg(test)]
@@ -216,6 +189,7 @@ mod tests {
             hidden,
             hidden_from_memories,
             email: email.map(str::to_owned),
+            birth_date: None,
             clusters: Vec::new(),
             rejected_face_ids: Vec::new(),
             manually_assigned: Vec::new(),
@@ -343,12 +317,11 @@ mod tests {
             longitude: 4.89,
         });
         assert_eq!(
-            albums.rewind_file(&video, &[], 3600),
+            albums.rewind_file(&video, &[], 30),
             Some(RewindFile {
                 id: 2,
                 creation_time: 20,
-                local_date_time: Some("2026-05-03T10:00:00".to_owned()),
-                utc_offset_seconds: 3600,
+                local_time: 30,
                 file_type: RewindFileType::Video,
                 location: Some(RewindLocation {
                     latitude: 52.37,

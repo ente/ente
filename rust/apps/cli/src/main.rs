@@ -15,6 +15,7 @@ mod output;
 mod password;
 mod paste;
 mod photos;
+mod referrals;
 mod sizes;
 mod usage;
 mod vault;
@@ -26,10 +27,7 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::FromArgMatches;
-use ente_core::{
-    b64,
-    crypto::{Key, SecretKey},
-};
+use ente_core::{b64, crypto::Key};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use zeroize::Zeroizing;
@@ -126,10 +124,13 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Photos { selector, command } => {
             photos::run(command, selector.account.as_deref(), &options).await
         }
-        Command::Locker {
-            selector,
-            command: LockerCommand::Api(args),
-        } => api::run(App::Locker, args, selector.account.as_deref(), &options).await,
+        Command::Locker { selector, command } => {
+            let selected = selector.account.as_deref();
+            match command {
+                LockerCommand::Usage => usage::locker(selected, &options).await,
+                LockerCommand::Api(args) => api::run(App::Locker, args, selected, &options).await,
+            }
+        }
         Command::Auth { selector, command } => {
             auth::run(command, selector.account.as_deref(), &options).await
         }
@@ -197,6 +198,11 @@ async fn account_command(command: AccountCommand, options: &Options) -> Result<(
             app,
             command,
         } => account::session(command, selector.account.as_deref(), app, options).await,
+        AccountCommand::Referral {
+            selector,
+            app,
+            command,
+        } => referrals::run(command, selector.account.as_deref(), app, options).await,
         AccountCommand::Family {
             selector,
             app,
@@ -223,8 +229,13 @@ async fn account_command(command: AccountCommand, options: &Options) -> Result<(
         AccountCommand::VerificationId { name } => {
             let state = State::load()?;
             let account = &state.accounts[state.resolve(name.as_deref())?];
-            let public_key = SecretKey::try_from_slice(&account.identity.secret_key)?.public_key();
-            let id = ente_accounts::auth::verification_id(public_key.as_bytes())?;
+            let app = *account
+                .sessions
+                .keys()
+                .next()
+                .context("account has no saved session")?;
+            let session = api::session(account, app, !options.offline).await?;
+            let id = ente_accounts::pq::own_verification_id(&session)?;
             if options.json {
                 output::json(&json!({"verificationId": id}))
             } else {

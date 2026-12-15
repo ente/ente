@@ -1,1 +1,0 @@
-- (i) Memories videos that start with a photo can show their title and capture date over the first photo before fading the text away. Photo transitions are smoother and less pixelated.

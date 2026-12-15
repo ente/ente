@@ -1,6 +1,7 @@
 #![cfg(feature = "museum")]
 
 use ente_core::crypto::Key;
+use ente_photos::ml_carry_over::{self, Carried, CarryOver};
 use ente_photos::ml_commit::{self, Indexed, IndexedFace, Upload};
 use ente_photos::ml_data::{self, HydrateError, Hydrated, MlData, Wanted};
 use ente_photos::ml_db::{
@@ -258,6 +259,77 @@ async fn run(museum: &Museum) -> TestResult {
         rows(&refreshed, clip_later)?,
         rows(&committing, clip_later)?
     );
+
+    let (carried, carried_key) =
+        photos_fixture::upload_file(&session, album, &album_key, b"carried", "carried.jpg", None)
+            .await?;
+    let local_gallery_directory = tempfile::tempdir()?;
+    let local_gallery = MlStore::open(local_gallery_directory.path().join("ente.ml.offline.db"))?;
+    local_gallery.db().bulk_insert_faces(&[FaceRow {
+        file_id: 5,
+        face_id: "5_31415_27182_77777_66666".to_owned(),
+        detection_json: r#"{"box":{"xMin":0.1,"yMin":0.2,"width":0.3,"height":0.4},"landmarks":[{"x":0.3,"y":0.3},{"x":0.7,"y":0.3},{"x":0.5,"y":0.5},{"x":0.35,"y":0.7},{"x":0.65,"y":0.7}]}"#.to_owned(),
+        embedding: vec![0.07; 192],
+        score: 0.81,
+        blur: 123.4,
+        is_sideways: false,
+        image_height: 3024,
+        image_width: 4032,
+        ml_version: FACE_ML_VERSION,
+    }])?;
+    local_gallery.db().insert_clip_rows(&[ClipEmbedding {
+        file_id: 5,
+        embedding: vec![0.03; CLIP_EMBEDDING_DIMENSIONS],
+        version: CLIP_ML_VERSION,
+    }])?;
+    let outcome = ml_carry_over::carry_over(
+        &session,
+        &committing,
+        &local_gallery,
+        &CarryOver {
+            local_id: 5,
+            file_id: carried,
+            key: &carried_key,
+            faces: true,
+            clip: true,
+            existing: None,
+        },
+        "ente-photos-ml-carry-over-e2e",
+    )
+    .await?;
+    assert!(
+        matches!(
+            outcome,
+            Carried::Stored {
+                faces: true,
+                clip: true
+            }
+        ),
+        "{outcome:?}"
+    );
+    let carried_directory = tempfile::tempdir()?;
+    let carried_store = MlStore::open(carried_directory.path().join("ente.ml.db"))?;
+    ml_data::hydrate(
+        &session,
+        &carried_store,
+        &[Wanted {
+            file_id: carried,
+            key: Some(&carried_key),
+            faces: true,
+            clip: true,
+        }],
+    )
+    .await?;
+    let (faces, clips) = rows(&carried_store, carried)?;
+    assert_eq!(
+        faces
+            .iter()
+            .map(|face| face.face_id.as_str())
+            .collect::<Vec<_>>(),
+        [format!("{carried}_31415_27182_77777_66666")]
+    );
+    assert_eq!(clips.len(), 1);
+    assert_eq!(rows(&carried_store, carried)?, rows(&committing, carried)?);
 
     let stranger = account_fixture::create_account(museum.endpoint(), "ml-data-stranger")
         .await?

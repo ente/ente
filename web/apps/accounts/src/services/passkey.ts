@@ -350,11 +350,16 @@ const authenticatorAssertionResponse = (credential: Credential) => {
 export const passkeyAuthenticationSuccessRedirectURL = async (
     redirectURL: URL,
     passkeySessionID: string,
-    twoFactorAuthorizationResponse: TwoFactorAuthorizationResponse,
+    {
+        pqEncryptedToken,
+        keyAttributes: { pqKeyAttributes, ...keyAttributes },
+        ...response
+    }: TwoFactorAuthorizationResponse,
 ) => {
+    // TODO: Remove `response` once apps that read it are no longer supported.
     const encodedResponse = await toB64URLSafeNoPadding(
         new TextEncoder().encode(
-            JSON.stringify(twoFactorAuthorizationResponse),
+            JSON.stringify({ ...response, keyAttributes }),
         ),
     );
     redirectURL.searchParams.set("passkeySessionID", passkeySessionID);

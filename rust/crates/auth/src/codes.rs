@@ -101,7 +101,7 @@ impl Snapshot {
         entry.generator.code(&entry.secret, unix_seconds).ok()
     }
 
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         let mut ids = HashSet::with_capacity(self.entries.len());
         for entry in &self.entries {
             entry.validate()?;

@@ -243,7 +243,6 @@
   },
   "linkHasExpired": "ลิงก์หมดอายุแล้ว",
   "loadingExifData": "กำลังโหลดข้อมูล EXIF...",
-  "loadMessage9": "เราใช้ Xchacha20Poly1305 เพื่อเข้ารหัสข้อมูลของคุณอย่างปลอดภัย",
   "logInLabel": "เข้าสู่ระบบ",
   "@logInLabel": {
     "description": "Log in button label"

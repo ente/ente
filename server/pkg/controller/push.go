@@ -110,24 +110,35 @@ func (c *PushController) AddToken(userID int64, sessionTokenHash []byte, token e
 	return stacktrace.Propagate(c.PushRepo.AddToken(userID, sessionTokenHash, token), "")
 }
 
-func (c *PushController) NotifyAlbumShare(ctx context.Context, recipients []int64) {
-	c.notifyEncryptedPush(ctx, recipients, []byte(`{"eventType":"album_shared"}`))
+func (c *PushController) NotifyAlbumShare(ctx context.Context, recipients, collectionIDs []int64) {
+	c.notifyEncryptedPush(ctx, recipients, "album_shared", collectionIDs...)
 }
 
-func (c *PushController) NotifyFileLike(ctx context.Context, recipients []int64) {
-	c.notifyEncryptedPush(ctx, recipients, []byte(`{"eventType":"file_liked"}`))
+func (c *PushController) NotifyFileLike(ctx context.Context, recipients []int64, collectionID int64) {
+	c.notifyEncryptedPush(ctx, recipients, "file_liked", collectionID)
 }
 
-func (c *PushController) NotifyFileComment(ctx context.Context, recipients []int64) {
-	c.notifyEncryptedPush(ctx, recipients, []byte(`{"eventType":"file_commented"}`))
+func (c *PushController) NotifyFileComment(ctx context.Context, recipients []int64, collectionID int64) {
+	c.notifyEncryptedPush(ctx, recipients, "file_commented", collectionID)
 }
 
-func (c *PushController) NotifyCommentReply(ctx context.Context, recipientID int64) {
-	c.notifyEncryptedPush(ctx, []int64{recipientID}, []byte(`{"eventType":"comment_replied"}`))
+func (c *PushController) NotifyCommentReply(ctx context.Context, recipientID, collectionID int64) {
+	c.notifyEncryptedPush(ctx, []int64{recipientID}, "comment_replied", collectionID)
 }
 
-func (c *PushController) notifyEncryptedPush(ctx context.Context, recipients []int64, payload []byte) {
-	if viper.GetBool("internal.silent") || c.fcm == nil || len(recipients) == 0 {
+func (c *PushController) notifyEncryptedPush(ctx context.Context, recipients []int64, eventType string, collectionIDs ...int64) {
+	if viper.GetBool("internal.silent") || c.fcm == nil || len(recipients) == 0 || len(collectionIDs) == 0 {
+		return
+	}
+	event := map[string]any{"eventType": eventType, "collectionIDs": collectionIDs}
+	const maxPushPlaintextBytes = 1536
+	payload, err := json.Marshal(event)
+	if len(payload) > maxPushPlaintextBytes {
+		event["collectionIDs"] = []int64{}
+		payload, err = json.Marshal(event)
+	}
+	if err != nil {
+		log.WithError(err).Warn("failed to encode encrypted push event")
 		return
 	}
 	ctx = context.WithoutCancel(ctx)

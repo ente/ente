@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"database/sql"
 	"testing"
 	"time"
@@ -114,9 +115,6 @@ func TestPhotoUploadFileLimitSkipsUninitializedCounts(t *testing.T) {
 	controller, db, userID := setupPhotoUploadLimitTest(t)
 	_, err := db.Exec(`UPDATE usage SET photos_file_count = NULL, locker_file_count = NULL WHERE user_id = $1`, userID)
 	require.NoError(t, err)
-	controller.UsageCtrl.UsageRepo.QueueFileCountInitialization = func(int64) {
-		t.Fatal("upload eligibility should not initialize file counts")
-	}
 	require.NoError(t, controller.ValidateUploadEligibility(t.Context(), userID, ente.Photos))
 }
 
@@ -191,6 +189,20 @@ func TestPhotoUploadFileLimitAllowsCachedOverflow(t *testing.T) {
 	_, err = db.Exec(`UPDATE usage SET photos_file_count = 49999 WHERE user_id = $1`, userID)
 	require.NoError(t, err)
 	require.NoError(t, controller.ValidateUploadEligibility(t.Context(), userID, ente.Photos))
+}
+
+func TestUploadUsageRefreshSurvivesRequestCancellation(t *testing.T) {
+	controller, _, userID := setupPhotoUploadLimitTest(t)
+	usage := controller.UsageCtrl
+	usage.uploadURLResultCache = map[int64]bool{userID: true}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.NoError(t, usage.CanIssueUploadURLs(ctx, userID, nil, ente.Photos))
+	require.Eventually(t, func() bool {
+		usage.mu.Lock()
+		defer usage.mu.Unlock()
+		return usage.UploadResultCache[userID] && usage.uploadURLResultCache[userID]
+	}, 5*time.Second, 10*time.Millisecond)
 }
 
 func TestPhotoUploadQuotaFailureClearsRegistrationCache(t *testing.T) {

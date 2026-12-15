@@ -29,7 +29,8 @@ type KitRow struct {
 	// Base64(secretbox nonce || MAC || ciphertext) of the user's recovery key.
 	EncryptedRecoveryBlob string
 	// Base64(X25519 public key) derived deterministically from the kit secret.
-	AuthPublicKey string
+	AuthPublicKey   string
+	PQAuthPublicKey string
 	// Base64(secretbox nonce || MAC || ciphertext) of owner-only part names and
 	// stored share payloads used for listing and downloading cards again.
 	EncryptedOwnerBlob string
@@ -85,7 +86,7 @@ func (r *Repository) CreateKitWithLimit(
 
 func (r *Repository) ListKits(ctx context.Context, userID int64) ([]KitRow, error) {
 	rows, err := r.DB.QueryContext(ctx, `
-		SELECT id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, auth_public_key,
+		SELECT id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, COALESCE(auth_public_key, ''), COALESCE(pq_auth_public_key, ''),
 		       encrypted_owner_blob,
 		       is_deleted, created_at, updated_at, deleted_at
 		FROM legacy_kit
@@ -109,7 +110,7 @@ func (r *Repository) ListKits(ctx context.Context, userID int64) ([]KitRow, erro
 
 func (r *Repository) GetKitForOwner(ctx context.Context, userID int64, kitID uuid.UUID) (*KitRow, error) {
 	row := r.DB.QueryRowContext(ctx, `
-		SELECT id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, auth_public_key,
+		SELECT id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, COALESCE(auth_public_key, ''), COALESCE(pq_auth_public_key, ''),
 		       encrypted_owner_blob,
 		       is_deleted, created_at, updated_at, deleted_at
 		FROM legacy_kit
@@ -119,7 +120,7 @@ func (r *Repository) GetKitForOwner(ctx context.Context, userID int64, kitID uui
 
 func (r *Repository) GetKitByID(ctx context.Context, kitID uuid.UUID) (*KitRow, error) {
 	row := r.DB.QueryRowContext(ctx, `
-		SELECT id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, auth_public_key,
+		SELECT id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, COALESCE(auth_public_key, ''), COALESCE(pq_auth_public_key, ''),
 		       encrypted_owner_blob,
 		       is_deleted, created_at, updated_at, deleted_at
 		FROM legacy_kit
@@ -553,10 +554,10 @@ func insertKit(ctx context.Context, exec execer, userID int64, req ente.CreateLe
 	_, err := exec.ExecContext(ctx, `
 			INSERT INTO legacy_kit(
 				id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, auth_public_key,
-				encrypted_owner_blob
-			) VALUES($1, $2, $3, $4, $5, $6, $7)`,
+				pq_auth_public_key, encrypted_owner_blob
+			) VALUES($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8)`,
 		req.ID, userID, req.Variant, *req.NoticePeriodInHours, req.EncryptedRecoveryBlob,
-		req.AuthPublicKey, req.EncryptedOwnerBlob,
+		req.AuthPublicKey, req.PQAuthPublicKey, req.EncryptedOwnerBlob,
 	)
 	if err != nil {
 		return stacktrace.Propagate(err, "failed to create legacy kit")
@@ -578,7 +579,7 @@ func lockUserRow(ctx context.Context, tx *sql.Tx, userID int64) error {
 
 func getKitByIDForUpdate(ctx context.Context, tx *sql.Tx, kitID uuid.UUID) (*KitRow, error) {
 	row := tx.QueryRowContext(ctx, `
-		SELECT id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, auth_public_key,
+		SELECT id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, COALESCE(auth_public_key, ''), COALESCE(pq_auth_public_key, ''),
 		       encrypted_owner_blob,
 		       is_deleted, created_at, updated_at, deleted_at
 		FROM legacy_kit
@@ -589,7 +590,7 @@ func getKitByIDForUpdate(ctx context.Context, tx *sql.Tx, kitID uuid.UUID) (*Kit
 
 func getKitForOwnerByIDForUpdate(ctx context.Context, tx *sql.Tx, userID int64, kitID uuid.UUID) (*KitRow, error) {
 	row := tx.QueryRowContext(ctx, `
-		SELECT id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, auth_public_key,
+		SELECT id, user_id, variant, notice_period_in_hrs, encrypted_recovery_blob, COALESCE(auth_public_key, ''), COALESCE(pq_auth_public_key, ''),
 		       encrypted_owner_blob,
 		       is_deleted, created_at, updated_at, deleted_at
 		FROM legacy_kit
@@ -731,6 +732,7 @@ func scanKit(scanner interface {
 		&row.NoticePeriodInHrs,
 		&row.EncryptedRecoveryBlob,
 		&row.AuthPublicKey,
+		&row.PQAuthPublicKey,
 		&row.EncryptedOwnerBlob,
 		&row.IsDeleted,
 		&row.CreatedAt,

@@ -41,7 +41,7 @@ func TestObjectCopiesReplicationQueue(t *testing.T) {
 				VALUES ('replication-queue', $1, $2, $3, $4, true, true, $5)`, tc.b2, tc.wasabi, tc.scw, tc.wantB2, tc.lastAttempt)
 			require.NoError(t, err)
 			repository := &ObjectCopiesRepository{DB: db}
-			copies, err := repository.GetAndLockUnreplicatedObject(t.Context())
+			copies, err := repository.GetAndLockUnreplicatedObject(t.Context(), true)
 			if !tc.selected {
 				require.ErrorIs(t, err, sql.ErrNoRows)
 				return
@@ -50,7 +50,7 @@ func TestObjectCopiesReplicationQueue(t *testing.T) {
 			require.Equal(t, &ente.ObjectCopies{ObjectKey: "replication-queue", B2: tc.b2, Wasabi: tc.wasabi, SCW: tc.scw,
 				WantB2: tc.wantB2, WantWasabi: true, WantSCW: true}, copies)
 			for range 3 {
-				_, err = repository.GetAndLockUnreplicatedObject(t.Context())
+				_, err = repository.GetAndLockUnreplicatedObject(t.Context(), true)
 				require.ErrorIs(t, err, sql.ErrNoRows)
 			}
 		})
@@ -94,7 +94,7 @@ func TestObjectCopiesResetReplication(t *testing.T) {
 
 				repository := &ObjectCopiesRepository{DB: db}
 				require.NoError(t, repository.ResetReplication(objectKey, tc.sourceIsB2, tc.wantScaleway))
-				copies, err := repository.GetAndLockUnreplicatedObject(t.Context())
+				copies, err := repository.GetAndLockUnreplicatedObject(t.Context(), true)
 				require.NoError(t, err)
 				require.Equal(t, objectKey, copies.ObjectKey)
 				require.True(t, copies.WantB2)
@@ -204,7 +204,7 @@ func TestObjectCopiesPruningFailureRollsBackCompletion(t *testing.T) {
 	})
 	repository := &ObjectCopiesRepository{DB: db}
 	require.ErrorContains(t, repository.MarkObjectReplicatedB2(objectKey), "replication pruning failed")
-	copies, err := repository.GetAndLockUnreplicatedObject(t.Context())
+	copies, err := repository.GetAndLockUnreplicatedObject(t.Context(), true)
 	require.NoError(t, err)
 	require.Equal(t, objectKey, copies.ObjectKey)
 	require.Nil(t, copies.B2)
@@ -226,7 +226,7 @@ func TestObjectCopiesReplicationDestinationRotation(t *testing.T) {
 
 	for range 2 {
 		for _, key := range []string{"b2", "wasabi", "scw"} {
-			copies, err := repository.GetAndLockUnreplicatedObject(t.Context())
+			copies, err := repository.GetAndLockUnreplicatedObject(t.Context(), true)
 			require.NoError(t, err)
 			require.Equal(t, key, copies.ObjectKey)
 			_, err = db.Exec(`UPDATE object_copies SET last_attempt = 0`)
@@ -248,14 +248,14 @@ func TestObjectCopiesReplicationSkipsLockedObjects(t *testing.T) {
 	defer cancel()
 	repository := &ObjectCopiesRepository{DB: db}
 	for _, key := range []string{"wasabi", "scw"} {
-		copies, err := repository.GetAndLockUnreplicatedObject(ctx)
+		copies, err := repository.GetAndLockUnreplicatedObject(ctx, true)
 		require.NoError(t, err)
 		require.Equal(t, key, copies.ObjectKey)
 	}
-	_, err = repository.GetAndLockUnreplicatedObject(ctx)
+	_, err = repository.GetAndLockUnreplicatedObject(ctx, true)
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	require.NoError(t, tx.Rollback())
-	copies, err := repository.GetAndLockUnreplicatedObject(ctx)
+	copies, err := repository.GetAndLockUnreplicatedObject(ctx, true)
 	require.NoError(t, err)
 	require.Equal(t, "b2", copies.ObjectKey)
 }
@@ -279,7 +279,7 @@ func TestObjectCopiesReplicationConcurrentClaims(t *testing.T) {
 	for i := range workers {
 		go func() {
 			<-start
-			copies, err := repositories[i%len(repositories)].GetAndLockUnreplicatedObject(ctx)
+			copies, err := repositories[i%len(repositories)].GetAndLockUnreplicatedObject(ctx, true)
 			results <- result{copies: copies, err: err}
 		}()
 	}
@@ -319,4 +319,75 @@ func insertReplicationQueueObjects(t *testing.T, db *sql.DB) {
 func replicationTimestamp() *int64 {
 	timestamp := int64(1)
 	return &timestamp
+}
+
+func TestObjectCopiesReplicationWithoutScaleway(t *testing.T) {
+	t.Run("ignores pending scw-only row unless includeScaleway is true", func(t *testing.T) {
+		db := setupFileUsageTest(t)
+		ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "no-scw-queue@example.com", CreationTime: 1})
+		fileID := insertObjectTestFile(t, db, ownerID)
+		insertObjectTestKey(t, db, fileID, ente.FILE, "scw-pending", 100, []string{"b2-eu-cen", "wasabi-eu-central-2-v3"})
+		_, err := db.Exec(`INSERT INTO object_copies (object_key, b2, wasabi, scw, want_b2, want_wasabi, want_scw, last_attempt)
+			VALUES ('scw-pending', 1, 1, NULL, true, true, true, 0)`)
+		require.NoError(t, err)
+
+		repository := &ObjectCopiesRepository{DB: db}
+		_, err = repository.GetAndLockUnreplicatedObject(t.Context(), false)
+		require.ErrorIs(t, err, sql.ErrNoRows)
+
+		copies, err := repository.GetAndLockUnreplicatedObject(t.Context(), true)
+		require.NoError(t, err)
+		require.Equal(t, "scw-pending", copies.ObjectKey)
+		require.True(t, copies.WantSCW)
+		require.Nil(t, copies.SCW)
+	})
+
+	t.Run("replicates hot copy and preserves want_scw when scw disabled", func(t *testing.T) {
+		db := setupFileUsageTest(t)
+		ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "preserve-scw@example.com", CreationTime: 1})
+		fileID := insertObjectTestFile(t, db, ownerID)
+		insertObjectTestKey(t, db, fileID, ente.FILE, "preserve-scw", 100, []string{"b2-eu-cen"})
+		_, err := db.Exec(`INSERT INTO object_copies (object_key, b2, wasabi, scw, want_b2, want_wasabi, want_scw, last_attempt)
+			VALUES ('preserve-scw', 1, NULL, NULL, true, true, true, 0)`)
+		require.NoError(t, err)
+
+		repository := &ObjectCopiesRepository{DB: db}
+		copies, err := repository.GetAndLockUnreplicatedObject(t.Context(), false)
+		require.NoError(t, err)
+		require.Equal(t, "preserve-scw", copies.ObjectKey)
+
+		require.NoError(t, repository.MarkObjectReplicatedWasabi("preserve-scw"))
+
+		var wasabi, scw sql.NullInt64
+		var wantSCW bool
+		require.NoError(t, db.QueryRow(`SELECT wasabi, scw, want_scw FROM object_copies WHERE object_key = 'preserve-scw'`).Scan(&wasabi, &scw, &wantSCW))
+		require.True(t, wasabi.Valid)
+		require.False(t, scw.Valid)
+		require.True(t, wantSCW)
+
+		_, err = db.Exec(`UPDATE object_copies SET last_attempt = 0 WHERE object_key = 'preserve-scw'`)
+		require.NoError(t, err)
+		_, err = repository.GetAndLockUnreplicatedObject(t.Context(), false)
+		require.ErrorIs(t, err, sql.ErrNoRows)
+
+		copies, err = repository.GetAndLockUnreplicatedObject(t.Context(), true)
+		require.NoError(t, err)
+		require.Equal(t, "preserve-scw", copies.ObjectKey)
+	})
+
+	t.Run("rotates only across hot destinations when includeScaleway is false", func(t *testing.T) {
+		db := setupFileUsageTest(t)
+		insertReplicationQueueObjects(t, db)
+		repository := &ObjectCopiesRepository{DB: db}
+
+		for range 2 {
+			for _, key := range []string{"b2", "wasabi"} {
+				copies, err := repository.GetAndLockUnreplicatedObject(t.Context(), false)
+				require.NoError(t, err)
+				require.Equal(t, key, copies.ObjectKey)
+				_, err = db.Exec(`UPDATE object_copies SET last_attempt = 0`)
+				require.NoError(t, err)
+			}
+		}
+	})
 }

@@ -4,7 +4,6 @@ edition.workspace = true
 
 [features]
 default = [
-    "dep:argon2",
     "dep:blake2b_simd",
     "dep:bytes",
     "dep:chacha20poly1305",
@@ -12,6 +11,7 @@ default = [
     "dep:crypto_secretstream",
     "dep:futures-core",
     "dep:gloo-timers",
+    "dep:hkdf",
     "dep:libc",
     "dep:log",
     "dep:md-5",
@@ -27,13 +27,14 @@ default = [
 ]
 
 [dependencies]
-argon2 = { workspace = true, optional = true }
+argon2.workspace = true
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 blake2b_simd = { version = "1.0.5", optional = true }
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["zeroize"], optional = true }
 crypto_secretbox = { version = "0.1.0", default-features = false, features = ["alloc", "salsa20"], optional = true }
 crypto_secretstream = { version = "=0.2.0", optional = true }
 getrandom.workspace = true
+hkdf = { workspace = true, optional = true }
 hmac.workspace = true
 hpke = { version = "0.15.1", default-features = false, features = ["alloc", "chacha", "getrandom", "mlkem", "x25519"] }
 log = { workspace = true, optional = true }

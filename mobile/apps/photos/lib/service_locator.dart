@@ -31,6 +31,7 @@ import "package:photos/services/entity_service.dart";
 import "package:photos/services/filedata/filedata_service.dart";
 import "package:photos/services/library_sharing_service.dart";
 import "package:photos/services/library_sharing_store.dart";
+import "package:photos/services/local_date_time_backfill.dart";
 import "package:photos/services/location_service.dart";
 import "package:photos/services/machine_learning/compute_controller.dart";
 import "package:photos/services/machine_learning/ml_decryption_record_store.dart";
@@ -43,7 +44,6 @@ import "package:photos/services/permission/service.dart";
 import "package:photos/services/rewind/rewind_service.dart";
 import "package:photos/services/rituals/rituals_service.dart";
 import "package:photos/services/smart_albums_service.dart";
-import "package:photos/services/storage_bonus_service.dart";
 import "package:photos/services/sync/trash_sync_service.dart";
 import "package:photos/services/update_service.dart";
 import "package:photos/services/wake_lock_service.dart";
@@ -171,13 +171,10 @@ BackupPreferenceService get backupPreferenceService {
   return _backupPreferenceService!;
 }
 
-StorageBonusService? _storageBonusService;
-StorageBonusService get storageBonusService {
-  _storageBonusService ??= StorageBonusService(
-    ServiceLocator.instance.prefs,
-    ServiceLocator.instance.enteDio,
-  );
-  return _storageBonusService!;
+LocalDateTimeBackfill? _localDateTimeBackfill;
+LocalDateTimeBackfill get localDateTimeBackfill {
+  _localDateTimeBackfill ??= LocalDateTimeBackfill();
+  return _localDateTimeBackfill!;
 }
 
 UpdateService? _updateService;
@@ -252,7 +249,7 @@ BillingService get billingService {
 
 ComputeController? _computeController;
 ComputeController get computeController {
-  _computeController ??= ComputeController(localSettings);
+  _computeController ??= ComputeController();
   return _computeController!;
 }
 

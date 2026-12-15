@@ -75,6 +75,16 @@ fn family_plan_across_accounts() -> TestResult {
             accept(museum, origin, &id).await?;
             let joined = member_home.json(&view);
             assert_eq!(find(&joined, &member_email)["status"], "member");
+            let referrals = ["account", "referral", "view"];
+            assert_eq!(
+                admin_home.json(&referrals)["remainingCodeChangeAttempts"],
+                3
+            );
+            let member_report = member_home.json(&referrals);
+            assert!(member_report.get("remainingCodeChangeAttempts").is_none());
+            let member_text = String::from_utf8(success(member_home.run(&referrals)).stdout)?;
+            assert!(member_text.contains("Code changes    Admin only"));
+            assert!(!member_text.contains("Changes left"));
             let plain = String::from_utf8(success(member_home.run(&view)).stdout)?;
             assert!(plain.contains("Storage  200 GB\n"), "{plain}");
             assert!(

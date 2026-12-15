@@ -1,6 +1,8 @@
 use crate::todo::Refusal;
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
+use regex::{Regex, RegexSet};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -151,10 +153,17 @@ pub(crate) fn turn_tools<B: Backend>(
 ) -> Result<TurnTools> {
     let messages = snapshot.messages();
     let (request, applied) = request_text(db, db.reader(), messages, user_text)?;
+    if applied {
+        return Ok(TurnTools {
+            applied,
+            ..Default::default()
+        });
+    }
     Ok(TurnTools {
-        tools: (!applied).then(|| tool::request(db, snapshot.todos(), request, zone)),
+        tools: Some(tool::request(db, snapshot.todos(), request, zone)),
         history: history(db, messages)?,
-        current_override: (!applied && request != user_text).then(|| request.to_owned()),
+        current_override: (request != user_text).then(|| request.to_owned()),
+        applied,
     })
 }
 
@@ -186,6 +195,14 @@ pub fn finish_reply<B: Backend>(
     finish_reply_inner(db, snapshot, text, attachments, tools, &|_, _| true, zone)
 }
 
+fn is_applied_retry<B: Backend>(db: &ChatDb<B>, snapshot: &ConversationSnapshot) -> Result<bool> {
+    let user_text = snapshot
+        .messages()
+        .last()
+        .map_or("", |message| message.text.as_str());
+    request_text(db, db.reader(), snapshot.messages(), user_text).map(|(_, applied)| applied)
+}
+
 pub(crate) fn finish_reply_inner<B: Backend>(
     db: &ChatDb<B>,
     snapshot: &ConversationSnapshot,
@@ -195,16 +212,26 @@ pub(crate) fn finish_reply_inner<B: Backend>(
     can_finish: &dyn Fn(&ToolOutcome, i64) -> bool,
     zone: &impl chrono::TimeZone,
 ) -> Result<FinishedReply> {
-    let user_text = snapshot
-        .messages()
-        .last()
-        .map_or("", |message| message.text.as_str());
-    let (_, applied) = request_text(db, db.reader(), snapshot.messages(), user_text)?;
-    if applied || tools.is_some_and(|tools| !tools.calls.is_empty()) {
-        let finished = apply_tool_calls(db, snapshot, tools, text, can_finish, zone)?;
-        db.tools_changed();
-        return Ok(finished);
+    if is_applied_retry(db, snapshot)? || tools.is_some_and(|tools| !tools.calls.is_empty()) {
+        return apply_tool_calls(db, snapshot, tools, text, can_finish, false, zone);
     }
+    finish_plain_reply(db, snapshot, text, attachments)
+}
+
+pub(crate) fn finish_applied_retry<B: Backend>(
+    db: &ChatDb<B>,
+    snapshot: &ConversationSnapshot,
+    zone: &impl chrono::TimeZone,
+) -> Result<FinishedReply> {
+    apply_tool_calls(db, snapshot, None, "", &|_, _| true, true, zone)
+}
+
+pub(crate) fn finish_plain_reply<B: Backend>(
+    db: &ChatDb<B>,
+    snapshot: &ConversationSnapshot,
+    text: &str,
+    attachments: Vec<AttachmentMeta>,
+) -> Result<FinishedReply> {
     let message = db.insert_message_guarded(
         snapshot.session_uuid(),
         "other",
@@ -225,6 +252,7 @@ fn apply_tool_calls<B: Backend>(
     tools: Option<&ToolOutcome>,
     reply_text: &str,
     can_finish: &dyn Fn(&ToolOutcome, i64) -> bool,
+    require_applied: bool,
     zone: &impl chrono::TimeZone,
 ) -> Result<FinishedReply> {
     let created_at = db.now_us();
@@ -233,18 +261,12 @@ fn apply_tool_calls<B: Backend>(
         .last()
         .filter(|message| message.sender == Sender::SelfUser)
         .ok_or_else(|| Error::UnsupportedOperation("Tool calls need a user message".into()))?;
-    let shown = snapshot
-        .messages()
-        .iter()
-        .rev()
-        .find(|message| message.sender == Sender::Other)
-        .map(|reply| db.turn::<_, TurnRecord>(db.reader(), reply.uuid))
-        .transpose()?
-        .flatten()
-        .map(|turn| turn.todo.shown)
-        .unwrap_or_default();
     let (message, state) = db.commit_tool_turn(snapshot, request, created_at, |tx| {
         if tools.is_some_and(|outcome| !can_finish(outcome, created_at / 1000)) {
+            return Err(Error::ConversationChanged);
+        }
+        let (user_text, applied) = request_text(db, tx, snapshot.messages(), &request.text)?;
+        if require_applied && !applied {
             return Err(Error::ConversationChanged);
         }
         for (_, earlier) in db.turns_by_source::<_, TurnRecord>(tx, request.uuid)? {
@@ -253,7 +275,6 @@ fn apply_tool_calls<B: Backend>(
             }
         }
         withdraw_offers(db, tx, request.uuid)?;
-        let (user_text, applied) = request_text(db, tx, snapshot.messages(), &request.text)?;
         let (calls, mut text, todo) = if applied {
             (
                 Vec::new(),
@@ -261,14 +282,43 @@ fn apply_tool_calls<B: Backend>(
                 TodoTurnData::default(),
             )
         } else {
+            let calls = tools.map_or(&[][..], |tools| &tools.calls);
+            let shown = recent_list(db, tx, snapshot.messages(), created_at / 1000)?;
+            let mut standing_saves = Vec::new();
+            if tool::needs_save_history(calls, user_text, &request.text) {
+                for reply in snapshot
+                    .messages()
+                    .iter()
+                    .rev()
+                    .filter(|message| message.sender == Sender::Other)
+                {
+                    if let Some(prior) = db.turn::<_, TurnRecord>(tx, reply.uuid)? {
+                        standing_saves = tool::standing_saves(
+                            db,
+                            tx,
+                            (&prior.calls, &prior.todo, reply.created_at / 1000),
+                            zone,
+                        )?;
+                        break;
+                    }
+                }
+            }
             tool::apply(
                 db,
                 tx,
-                tools.map_or(&[], |tools| &tools.calls),
-                (snapshot.todos(), user_text),
-                shown,
-                (created_at / 1000, zone),
-                tools.and_then(|tools| tools.call_probability),
+                &crate::todo::PlanInput {
+                    calls,
+                    user_text,
+                    typed_text: &request.text,
+                    standing_saves: &standing_saves,
+                    shown: &shown.ids,
+                    shown_sure: shown.sure,
+                    shown_at_ms: shown.at_ms,
+                    now_ms: created_at / 1000,
+                    zone,
+                    call_probability: tools.and_then(|tools| tools.call_probability),
+                },
+                snapshot.todos(),
             )?
         };
         if !calls.is_empty()
@@ -278,14 +328,77 @@ fn apply_tool_calls<B: Backend>(
             text.push_str("\n\n");
             text.push_str(reply_text.trim());
         }
+        if !calls.is_empty()
+            && let Some(notice) = tools.and_then(|tools| {
+                crate::todo::action_limit_notice(tools.calls.len(), &request.text)
+            })
+        {
+            text.push_str("\n\n");
+            text.push_str(notice);
+        }
         let record = TurnRecord::new(request.uuid, calls, todo);
-        let state = state(db, tx, &record)?;
+        let state = state(db, tx, &record, None)?;
         Ok((text, record, state))
     })?;
+    db.tools_changed();
     Ok(FinishedReply {
         message,
         tool_turn: Some(state),
     })
+}
+
+#[derive(Default)]
+struct RecentList {
+    ids: Vec<Uuid>,
+    at_ms: Option<i64>,
+    sure: bool,
+}
+
+static NUMBERED_ITEMS: LazyLock<RegexSet> = LazyLock::new(|| {
+    RegexSet::new([
+        r"(?:^|\s)(?:1[.)]|\(1\))(?:\s|$)",
+        r"(?:^|\s)(?:2[.)]|\(2\))(?:\s|$)",
+    ])
+    .unwrap_or_else(|error| panic!("Invalid numbered item patterns ({error})"))
+});
+static BULLET_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*[-*+•][ \t]+")
+        .unwrap_or_else(|error| panic!("Invalid bullet line pattern ({error})"))
+});
+
+fn recent_list<B: Backend, T: BackendTx>(
+    db: &ChatDb<B>,
+    tx: &T,
+    messages: &[Message],
+    now_ms: i64,
+) -> Result<RecentList> {
+    const MINUTE_MS: i64 = 60_000;
+    let mut bullets = false;
+    for (gap, reply) in messages
+        .iter()
+        .rev()
+        .filter(|message| message.sender == Sender::Other)
+        .take(9)
+        .enumerate()
+    {
+        if let Some(turn) = db.turn::<_, TurnRecord>(tx, reply.uuid)? {
+            let at = turn.todo.shown_at_ms.unwrap_or(reply.created_at / 1000);
+            let age = now_ms.saturating_sub(at);
+            if turn.todo.shown.is_empty() || age > 24 * 60 * MINUTE_MS {
+                break;
+            }
+            return Ok(RecentList {
+                ids: turn.todo.shown,
+                at_ms: Some(at),
+                sure: gap <= 3 && age <= 30 * MINUTE_MS && !bullets,
+            });
+        }
+        if NUMBERED_ITEMS.matches(&reply.text).iter().count() == 2 {
+            break;
+        }
+        bullets |= BULLET_LINE.is_match(&reply.text);
+    }
+    Ok(RecentList::default())
 }
 
 pub(crate) fn withdraw_offers<B: Backend, T: BackendTx>(
@@ -312,11 +425,12 @@ pub fn confirm<B: Backend>(db: &ChatDb<B>, reply: Uuid) -> Result<ToolTurnState>
             .ok_or_else(|| no_turn(reply))?;
         match record.offer {
             None => return Err(Refusal::NothingOffered.into()),
-            Some(Offer::Confirmed) => return Ok((Ok(state(db, tx, &record)?), false)),
+            Some(Offer::Confirmed) => return Ok((Ok(state(db, tx, &record, Some(reply))?), false)),
             Some(Offer::Withdrawn) => return Ok((Err(Refusal::OfferStale.into()), false)),
             Some(Offer::Pending) => {}
         }
-        let stands = tool::confirm(db, tx, &mut record.todo, now)?;
+        let stands =
+            !offer_expired(db, tx, Some(reply))? && tool::confirm(db, tx, &mut record.todo, now)?;
         record.offer = Some(if stands {
             Offer::Confirmed
         } else {
@@ -325,7 +439,7 @@ pub fn confirm<B: Backend>(db: &ChatDb<B>, reply: Uuid) -> Result<ToolTurnState>
         db.put_turn(tx, reply, record.source_id, &record)?;
         db.reply_edited(tx, reply)?;
         let confirmed = if stands {
-            Ok(state(db, tx, &record)?)
+            Ok(state(db, tx, &record, Some(reply))?)
         } else {
             Err(Refusal::OfferStale.into())
         };
@@ -344,7 +458,7 @@ pub fn undo<B: Backend>(db: &ChatDb<B>, reply: Uuid) -> Result<ToolTurnState> {
             .turn::<_, TurnRecord>(tx, reply)?
             .ok_or_else(|| no_turn(reply))?;
         if record.undone.is_some() {
-            return Ok((state(db, tx, &record)?, false));
+            return Ok((state(db, tx, &record, Some(reply))?, false));
         }
         if !record.changed() {
             return Err(Refusal::NothingChanged.into());
@@ -356,9 +470,12 @@ pub fn undo<B: Backend>(db: &ChatDb<B>, reply: Uuid) -> Result<ToolTurnState> {
         record.undone = Some(Undone {
             kept_edits: reverted < record.todo.changes.len(),
         });
+        if record.pending() {
+            record.offer = Some(Offer::Withdrawn);
+        }
         db.put_turn(tx, reply, record.source_id, &record)?;
         db.reply_edited(tx, reply)?;
-        Ok((state(db, tx, &record)?, true))
+        Ok((state(db, tx, &record, Some(reply))?, true))
     })?;
     if changed {
         db.tools_changed();
@@ -370,10 +487,22 @@ fn undoable<B: Backend, T: BackendTx>(db: &ChatDb<B>, tx: &T, record: &TurnRecor
     Ok(record.live() && tool::changes_stand(db, tx, &record.todo)?)
 }
 
+fn offer_expired<B: Backend, T: BackendTx>(
+    db: &ChatDb<B>,
+    tx: &T,
+    reply: Option<Uuid>,
+) -> Result<bool> {
+    match reply {
+        Some(reply) => Ok(db.users_answered_after(tx, reply)? >= 2),
+        None => Ok(false),
+    }
+}
+
 fn state<B: Backend, T: BackendTx>(
     db: &ChatDb<B>,
     tx: &T,
     record: &TurnRecord,
+    reply: Option<Uuid>,
 ) -> Result<ToolTurnState> {
     let undo = match record.undone {
         _ if !record.changed() => Undo::None,
@@ -384,7 +513,11 @@ fn state<B: Backend, T: BackendTx>(
     };
     let confirm = match record.offer {
         None | Some(Offer::Confirmed) => Confirm::None,
-        Some(Offer::Pending) if tool::offer_stands(db, tx, &record.todo)? => Confirm::Offered,
+        Some(Offer::Pending)
+            if !offer_expired(db, tx, reply)? && tool::offer_stands(db, tx, &record.todo)? =>
+        {
+            Confirm::Offered
+        }
         Some(Offer::Pending | Offer::Withdrawn) => Confirm::Stale,
     };
     Ok(ToolTurnState {
@@ -397,7 +530,7 @@ fn state<B: Backend, T: BackendTx>(
 pub fn states<B: Backend>(db: &ChatDb<B>, session: Uuid) -> Result<HashMap<Uuid, ToolTurnState>> {
     db.session_turns::<TurnRecord>(session)?
         .into_iter()
-        .map(|(reply, record)| Ok((reply, state(db, db.reader(), &record)?)))
+        .map(|(reply, record)| Ok((reply, state(db, db.reader(), &record, Some(reply))?)))
         .collect()
 }
 
@@ -420,6 +553,7 @@ pub fn history<B: Backend>(
                 kept_edits: record.undone.is_some_and(|undone| undone.kept_edits),
                 calls: record.calls,
                 responses: record.todo.responses,
+                asked: record.todo.asked,
             };
             (reply, history)
         })
@@ -456,6 +590,13 @@ mod tests {
             r#"{"confirmed":true,"withdrawn":true,"todo":{"proposed":[{"before":null,"after":null}]}}"#,
         );
         assert_eq!(both.offer, Some(Offer::Confirmed));
+        assert!(both.todo.asked.is_empty());
+        let mixed = stored(r#"{"todo":{"asked":[1],"proposed":[{"before":null,"after":null}]}}"#);
+        assert_eq!(mixed.todo.asked, [1]);
+        assert_eq!(
+            stored(&serde_json::to_string(&mixed).unwrap()).todo.asked,
+            [1]
+        );
     }
 }
 

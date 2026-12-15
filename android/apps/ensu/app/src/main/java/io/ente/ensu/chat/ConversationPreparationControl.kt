@@ -7,6 +7,11 @@ internal class ConversationPreparationControl(preparation: ConversationPreparati
     private var preparation: ConversationPreparation? = preparation
 
     @Synchronized
+    fun stop() {
+        preparation?.stop()
+    }
+
+    @Synchronized
     fun cancel() {
         preparation?.cancel()
     }

@@ -848,7 +848,9 @@ class MemoriesCacheService {
       }
       final minimalFilesFromUploaded = await FilesDB.instance.getFilesFromIDs(
         minimalUploadedIDs.toList(),
+        dedupeByUploadId: true,
         collectionsToIgnore: SearchService.instance.ignoreCollections(),
+        localDateTimeOrder: true,
       );
       final uploadedIdToFile = <int, EnteFile>{};
       for (final file in minimalFilesFromUploaded) {
@@ -1664,6 +1666,16 @@ class MemoriesCacheService {
   Future<void> _scheduleMemoryNotifications(
     List<SmartMemory> allMemories,
   ) async {
+    if (!localSettings.isOnThisDayNotificationsEnabled &&
+        !localSettings.birthdayNotificationsEnabled) {
+      return;
+    }
+    try {
+      if (!await NotificationService.instance.hasGrantedPermissions()) return;
+    } catch (e, s) {
+      _logger.severe("Failed to check memory notification permission", e, s);
+      return;
+    }
     await _scheduleOnThisDayNotifications(allMemories);
     await _scheduleBirthdayNotifications(allMemories);
   }

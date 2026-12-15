@@ -51,7 +51,10 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  Future<void> pumpViewer(WidgetTester tester) async {
+  Future<void> pumpViewer(
+    WidgetTester tester, {
+    bool ocrEnabled = false,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: ComponentTheme.lightTheme(app: ComponentApp.locker),
@@ -59,6 +62,7 @@ void main() {
         supportedLocales: const [Locale("en")],
         home: PdfViewerPage(
           localFile: File("/tmp/sample.pdf"),
+          ocrEnabled: ocrEnabled,
           fileName: "sample.pdf",
           onOpenExternally: (_) async => openedExternally++,
         ),
@@ -73,6 +77,32 @@ void main() {
     await tester.tapAt(position);
     await tester.pumpAndSettle();
   }
+
+  for (final enabled in [false, true]) {
+    testWidgets("PDF copy action follows OCR flag (enabled: $enabled)", (
+      tester,
+    ) async {
+      await pumpViewer(tester, ocrEnabled: enabled);
+      await tester.tap(find.byTooltip("More"));
+      await tester.pumpAndSettle();
+      expect(find.text("Open in another app"), findsOneWidget);
+      expect(
+        find.text("Copy page text"),
+        enabled ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
+  testWidgets("holding a PDF page with OCR off does not render it again", (
+    tester,
+  ) async {
+    await pumpViewer(tester);
+    expect(calls.where((call) => call.method == "render"), hasLength(1));
+    await tester.longPressAt(tester.getCenter(find.byType(InteractiveViewer)));
+    await tester.pumpAndSettle();
+    expect(calls.where((call) => call.method == "render"), hasLength(1));
+    expect(find.text("Copy"), findsNothing);
+  });
 
   testWidgets("a PDF with no pages shows the error state", (tester) async {
     pageCount = 0;

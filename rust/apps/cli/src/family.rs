@@ -37,7 +37,7 @@ pub async fn run(
     }
     let state = State::load()?;
     let account = &state.accounts[state.resolve(selected)?];
-    let session = api::session(account, account.app(app)?)?;
+    let session = api::session(account, account.app(app)?, !options.offline).await?;
     match command {
         FamilyCommand::View => {}
         FamilyCommand::Create => family::create(&session)
@@ -166,7 +166,7 @@ fn admin_only(error: Error) -> anyhow::Error {
     }
 }
 
-fn confirm(prompt: &str, yes: bool) -> Result<()> {
+pub fn confirm(prompt: &str, yes: bool) -> Result<()> {
     if !yes {
         let accepted = Confirm::new()
             .with_prompt(prompt)

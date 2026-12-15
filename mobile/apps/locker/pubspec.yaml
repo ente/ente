@@ -63,6 +63,8 @@ dependencies:
     path: ../../packages/ui
   ente_utils:
     path: ../../packages/utils
+  ente_vision:
+    path: ../../packages/ente_vision
   fast_base58: 0.2.1
   file_picker: 11.0.3
   file_saver: 0.3.1

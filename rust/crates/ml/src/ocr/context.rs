@@ -1,7 +1,4 @@
-use ort::session::{Session, SessionInputValue};
-use ort::value::{Tensor, TensorRef};
-
-use crate::onnx::{SessionRunError, SessionRunResult};
+use crate::inference::{BackendSession, NamedInput, SessionRunResult};
 
 #[derive(Clone)]
 pub(super) struct SharedValues(std::sync::Arc<Vec<f32>>);
@@ -37,25 +34,20 @@ impl Input {
 }
 
 pub(super) fn infer(
-    session: &mut Session,
+    session: &mut impl BackendSession,
     inputs: &[Input],
 ) -> SessionRunResult<(Vec<i64>, Vec<f32>)> {
-    let tensors: Result<Vec<_>, _> = inputs
+    let named: Vec<NamedInput<'_>> = inputs
         .iter()
         .map(|input| {
             if input.name.starts_with("path_") {
-                return Tensor::from_array((input.shape.clone(), vec![input.values[0] != 0.0]))
-                    .map(|tensor| (input.name.as_str(), SessionInputValue::from(tensor)));
+                NamedInput::bool_scalar(&input.name, &input.shape, input.values[0] != 0.0)
+            } else {
+                NamedInput::f32(&input.name, &input.shape, &input.values)
             }
-            TensorRef::from_array_view((input.shape.as_slice(), input.values.as_slice()))
-                .map(|tensor| (input.name.as_str(), SessionInputValue::from(tensor)))
         })
         .collect();
-    let tensors = tensors?;
-    let result = session.run(tensors);
-    let outputs = result.map_err(SessionRunError::from_inference_error)?;
-    let (shape, values) = outputs[0].try_extract_tensor::<f32>()?;
-    Ok((shape.to_vec(), values.to_vec()))
+    session.run_named_f32(&named)
 }
 
 pub(super) fn detector(raw: &[f32], height: usize, width: usize) -> Vec<Input> {

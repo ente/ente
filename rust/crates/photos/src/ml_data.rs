@@ -1190,6 +1190,7 @@ pub(crate) mod tests {
             Key::generate(),
             Key::generate(),
             SecretKey::generate(),
+            None,
         )
         .unwrap()
     }

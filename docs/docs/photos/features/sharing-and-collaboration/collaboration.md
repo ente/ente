@@ -211,6 +211,20 @@ When someone adds a photo via a collect link:
 
 ![Mobile: Share icon, then Create collaborative link, then Link settings with Allow adding photos highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-collect-link-settings-steps-nc.png){width=560px}
 
+### Reviewing guest uploads
+
+If **Require approval** is on for a collect link, photos added through the link wait for review before they appear in the album.
+
+**On mobile:**
+
+1. Open the album
+2. Tap the **Review uploads** (shield) icon at the top
+3. Select the pending photos to approve or reject them
+
+![Review uploads screen with two pending guest uploads on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-review-uploads-v1372.png){width=320px}
+
+If you turn approval off, new uploads appear right away. Uploads still waiting for review stay hidden until you turn approval on again.
+
 ## Comparison
 
 | Feature                            | Collaborative Albums                  | Collect Links                         |

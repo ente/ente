@@ -3,21 +3,25 @@ import "dart:async" show Timer, unawaited;
 import "package:flutter/foundation.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/cache/lru_map.dart";
+import "package:photos/core/errors.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/clip_vector_db.dart";
 import "package:photos/db/ml/db.dart";
-import "package:photos/db/ml/rust_db.dart";
 import "package:photos/db/offline_files_db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
-import "package:photos/services/machine_learning/ml_computer.dart";
+import "package:photos/services/machine_learning/ml_exceptions.dart";
+import "package:photos/services/machine_learning/ml_model_download_service.dart";
 import "package:photos/services/machine_learning/semantic_search/clip_similarity_scan.dart";
 import "package:photos/services/machine_learning/semantic_search/query_result.dart";
+import "package:photos/services/machine_learning/webgpu_execution_policy.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust;
+import "package:photos/src/rust/api/ml_indexing_api.dart" as rust_ml;
+import "package:photos/utils/network_util.dart";
 import "package:shared_preferences/shared_preferences.dart";
+import "package:synchronized/synchronized.dart";
 
 class SemanticSearchService {
   static final _logger = Logger("SemanticSearchService");
@@ -28,7 +32,7 @@ class SemanticSearchService {
 
   final LRUMap<String, List<double>> _queryEmbeddingCache = LRUMap(20);
   static const kMinimumSimilarityThreshold = 0.175;
-  IMLDataDB<int> get _mlDataDB =>
+  MLDataDB get _mlDataDB =>
       isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance;
   ClipVectorDB get _vectorDB => isLocalGalleryMode
       ? ClipVectorDB.localGalleryInstance
@@ -39,6 +43,7 @@ class SemanticSearchService {
   Future<void>? _textModelRelease;
   Timer? _textModelUnloadTimer;
   int _pendingTextEncodes = 0;
+  final _textEncodeLock = Lock();
   static const _textModelIdleTimeout = Duration(minutes: 2);
 
   static const Duration _vectorDbMigrationDelay = Duration(seconds: 10);
@@ -247,11 +252,8 @@ class SemanticSearchService {
   Future<Map<String, List<int>>> getMatchingFileIDsForCommonQueries(
     Map<String, double> queryToScore,
   ) async {
-    final mlDataDB = isLocalGalleryMode
-        ? RustMLDataDB.localGalleryInstance
-        : RustMLDataDB.instance;
     final queries = queryToScore.keys.toList(growable: false);
-    final matches = await (await mlDataDB.store).discoverMatches(
+    final matches = await (await _mlDataDB.store).discoverMatches(
       queries: [
         for (final query in queries)
           rust.DiscoverQuery(
@@ -281,7 +283,7 @@ class SemanticSearchService {
     _logger.info("Initializing ClipText");
     try {
       await _textModelRelease;
-      await MLComputer.instance.warmUpClipTextEncoder();
+      await _encodeText("warm up text encoder");
       _textModelIsLoaded = true;
       _scheduleTextModelUnload();
       _logger.info("Clip text model loaded");
@@ -301,9 +303,18 @@ class SemanticSearchService {
     _textModelUnloadTimer = null;
     if (!_textModelIsLoaded) return;
     _textModelIsLoaded = false;
-    _textModelRelease = MLComputer.instance
-        .releaseClipTextEncoder()
-        .whenComplete(() => _textModelRelease = null);
+    _textModelRelease = _releaseTextModel().whenComplete(
+      () => _textModelRelease = null,
+    );
+  }
+
+  Future<void> _releaseTextModel() async {
+    try {
+      await rust_ml.releaseClipTextModel();
+      _logger.info("Released clip text model");
+    } catch (e, s) {
+      _logger.warning("Could not release clip text model", e, s);
+    }
   }
 
   Future<List<double>> _getTextEmbedding(String query) async {
@@ -315,13 +326,65 @@ class SemanticSearchService {
     _pendingTextEncodes++;
     _textModelUnloadTimer?.cancel();
     try {
-      final textEmbedding = await MLComputer.instance.runClipText(query);
+      final textEmbedding = await _encodeText(query);
       _textModelIsLoaded = true;
       _queryEmbeddingCache.put(query, textEmbedding);
       return textEmbedding;
     } finally {
       _pendingTextEncodes--;
       if (_textModelIsLoaded) _scheduleTextModelUnload();
+    }
+  }
+
+  Future<List<double>> _encodeText(String text) async {
+    try {
+      final assetsDir = await MLModelDownloadService.instance
+          .getAssetsDirectory();
+      final hasModel = await rust_ml.isClipTextDownloaded(
+        assetsDir: assetsDir,
+        includeVocab: false,
+      );
+      if (!hasModel && !(isLocalGalleryMode || await canUseHighBandwidth())) {
+        throw WiFiUnavailableError(
+          "Could not download clip text model because high bandwidth "
+          "connectivity is unavailable",
+        );
+      }
+      final enableWebGpu = await webGpuExecutionPolicy.isEligible();
+      return await _textEncodeLock.synchronized(
+        () => _runClipText(text, assetsDir, enableWebGpu),
+      );
+    } on WiFiUnavailableError catch (e, s) {
+      _logger.warning(
+        "Could not run clip text because model is unavailable",
+        e,
+        s,
+      );
+      rethrow;
+    } on RustCorruptModelException catch (e) {
+      _logger.severe("Rust ML reported a corrupt model at ${e.modelPath}");
+      rethrow;
+    } catch (e, s) {
+      _logger.severe("Could not run clip text", e, s);
+      rethrow;
+    }
+  }
+
+  Future<List<double>> _runClipText(
+    String text,
+    String assetsDir,
+    bool enableWebGpu,
+  ) async {
+    await rust_ml.setMlExecutionConfig(enableWebgpu: enableWebGpu);
+    try {
+      final result = await rust_ml.runClipTextRust(
+        req: rust_ml.RunClipTextRequest(text: text, assetsDir: assetsDir),
+      );
+      return List<double>.from(result.embedding, growable: false);
+    } on rust_ml.RustMlError_CorruptModel catch (e) {
+      throw RustCorruptModelException(e.message);
+    } on rust_ml.RustMlError_ModelDownloadNetwork catch (e) {
+      throw ModelDownloadNetworkException(e.message);
     }
   }
 

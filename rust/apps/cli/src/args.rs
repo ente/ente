@@ -7,6 +7,7 @@ use clap::{
 use clap_complete::Shell;
 use ente_location::Coordinate;
 use ente_photos::{
+    calendar::CalendarDate,
     discover::{CATEGORIES, Category},
     similar_images::{DEFAULT_DISTANCE, DISTANCE_RANGE},
 };
@@ -49,7 +50,6 @@ pub fn command() -> clap::Command {
 fn help_command(command: &clap::Command) -> clap::Command {
     clap::Command::new(command.get_name().to_owned())
         .about(command.get_about().cloned().unwrap_or_default())
-        .aliases(command.get_all_aliases().map(str::to_owned))
         .hide(command.is_hide_set())
         .display_order(command.get_display_order())
         .disable_help_subcommand(true)
@@ -150,7 +150,7 @@ Examples:
   ente feedback --input feedback.txt --json"
     )]
     Feedback(FeedbackArgs),
-    #[command(about = "Manage Ente accounts", alias = "accounts")]
+    #[command(about = "Manage Ente accounts")]
     Account {
         #[command(subcommand)]
         command: AccountCommand,
@@ -339,8 +339,9 @@ pub enum CodeCommand {
     #[command(
         after_long_help = "Refreshes Auth data first; --offline uses previously synced data.
 Search matches an ID, a displayed name, or words across issuer and account name, ignoring case.
+--website matches a saved AutoFill website or its subdomains.
 Codes in Trash are not listed.
-JSON fields: id, name, issuer, accountName, type (totp, hotp or steam)."
+JSON includes id, name, issuer, accountName, type (totp, hotp or steam) and websites when set."
     )]
     List {
         #[arg(
@@ -350,6 +351,13 @@ JSON fields: id, name, issuer, accountName, type (totp, hotp or steam)."
             value_parser = nonempty_query
         )]
         search: Option<String>,
+        #[arg(
+            long,
+            value_name = "HOST",
+            help = "Filter by AutoFill website (host or URL)",
+            value_parser = website_host
+        )]
+        website: Option<String>,
         #[command(flatten)]
         list: ListArgs,
     },
@@ -361,8 +369,9 @@ Matching ignores case, and every search word must occur in either field.
 Several matches fail and list candidates; narrow the search or use an ID.
 Quote queries containing spaces.
 A code in Trash must be restored in Ente Auth first.
-JSON fields: id, name, issuer, accountName, type, otp, validUntil (UTC).
+JSON includes id, name, issuer, accountName, type, otp, validUntil (UTC) and websites when set.
 HOTP values are not supported yet.
+TOTP accounts can use a single-character Base32 secret.
 Codes use your computer's clock. Make sure its date and time are correct.
 
 Examples:
@@ -376,6 +385,10 @@ Examples:
         )]
         code: String,
     },
+}
+
+fn website_host(input: &str) -> Result<String, &'static str> {
+    ente_auth::autofill::website_host(input).ok_or("enter a website such as example.com")
 }
 
 fn nonempty_query(query: &str) -> Result<String, String> {
@@ -434,13 +447,10 @@ family is null outside a family; otherwise it contains usedBytes, storageBytes a
 Each member has id, email, status (admin, member or invited), admin, usedBytes and storageLimitBytes (null without a cap)."
     )]
     Usage,
-    #[command(
-        about = "Find and remove exact duplicate files",
-        visible_alias = "duplicates"
-    )]
-    Duplicate {
+    #[command(about = "Find and remove exact duplicate files")]
+    Duplicates {
         #[command(subcommand)]
-        command: DuplicateCommand,
+        command: DuplicatesCommand,
     },
     #[command(about = "Manage albums")]
     Album {
@@ -459,8 +469,8 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         #[command(subcommand)]
         command: FileCommand,
     },
-    #[command(about = "See the people in your photos", visible_alias = "people")]
-    Person {
+    #[command(about = "See the people in your photos")]
+    People {
         #[arg(
             long,
             global = true,
@@ -469,7 +479,7 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         )]
         album: Option<String>,
         #[command(subcommand)]
-        command: PersonCommand,
+        command: PeopleCommand,
     },
     #[command(about = "See where your files were taken")]
     Place {
@@ -518,6 +528,11 @@ Each member has id, email, status (admin, member or invited), admin, usedBytes a
         album: Option<String>,
         #[command(subcommand)]
         command: MlCommand,
+    },
+    #[command(about = "See today's memories, as the Ente Photos app picks them")]
+    Memories {
+        #[command(subcommand)]
+        command: MemoriesCommand,
     },
     #[command(about = "Summarize a year of your photos, as Ente Rewind does")]
     #[command(after_long_help = REWIND_HELP)]
@@ -572,6 +587,13 @@ pub struct PhotosExportArgs {
 
 #[derive(Subcommand)]
 pub enum LockerCommand {
+    #[command(
+        about = "Show Locker usage and limits",
+        after_long_help = "Requires a Locker login and network access.
+On a family plan, see your own usage alongside the shared totals and limits.
+Use --json for exact byte counts and remaining capacity."
+    )]
+    Usage,
     #[command(about = "Make an authenticated API request", after_help = API_HELP)]
     Api(ApiArgs),
 }
@@ -673,6 +695,11 @@ pub enum AlbumCommand {
         #[arg(help = "Album ID or exact name")]
         album: String,
     },
+    #[command(about = "Review uploads waiting for approval in an album")]
+    Pending {
+        #[command(subcommand)]
+        command: PendingCommand,
+    },
 }
 
 const FILE_HELP: &str = "Refreshes file metadata first; --offline reads previously synced data.
@@ -683,7 +710,7 @@ createdAt, updatedAt (RFC3339 timestamp strings).
 Nullable fields: modifiedAt (RFC3339 string); location ({latitude, longitude}, numbers);
 caption, hash, dateTime, offsetTime, visibility (strings); durationSeconds, width, height, sizeBytes (integers).
 dateTime and offsetTime retain the stored metadata strings. sizeBytes is the stored size reported by the server.
-A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone. --since, --before, --sort date and the DATE column use it.
+A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone. The date filters, --sort date and the DATE column use it.
 hash comes from Ente's stored metadata. For Live Photos, it can contain the image and video hashes separated by a colon.";
 
 #[derive(Subcommand)]
@@ -692,7 +719,7 @@ pub enum FileCommand {
     #[command(after_long_help = FILE_HELP)]
     List {
         #[command(flatten)]
-        query: FileQuery,
+        query: Box<FileQuery>,
         #[command(flatten)]
         list: ListArgs,
     },
@@ -732,13 +759,13 @@ Removal reclaimableBytes is the total for all selected groups.
 With --dry-run, trashIds are planned; otherwise they were moved to trash. Preview and progress go to stderr.
 
 Examples:
-  ente photos duplicate list
-  ente photos duplicate remove
-  ente photos duplicate remove 1580559962386999 --dry-run
-  ente photos duplicate remove 1580559962386999 --yes --no-input --json";
+  ente photos duplicates list
+  ente photos duplicates remove
+  ente photos duplicates remove 1580559962386999 --dry-run
+  ente photos duplicates remove 1580559962386999 --yes --no-input --json";
 
 #[derive(Subcommand)]
-pub enum DuplicateCommand {
+pub enum DuplicatesCommand {
     #[command(about = "List duplicate groups and the copies to keep or trash", after_long_help = DUPLICATES_HELP)]
     List(ListArgs),
     #[command(about = "Select duplicate groups and move extra copies to trash", after_long_help = DUPLICATES_HELP)]
@@ -746,7 +773,7 @@ pub enum DuplicateCommand {
         #[arg(
             value_name = "GROUP",
             conflicts_with = "all",
-            help = "Group IDs from duplicate list; omit to select interactively"
+            help = "Group IDs from duplicates list; omit to select interactively"
         )]
         groups: Vec<i64>,
         #[arg(
@@ -759,6 +786,59 @@ pub enum DuplicateCommand {
         #[arg(long, help = "Approve this change without prompting")]
         yes: bool,
     },
+}
+
+const PENDING_HELP: &str = "Reviews the files that guests added through a public link with Require approval on, as Review uploads in the Ente Photos app does.
+Only the album's owner and admins can review; in other albums the list is empty.
+Reads the current uploads from the server each time; requires network access. The album is an ID or exact name.
+List shows the newest upload first. Approved files join the album for everyone. Rejected files stay out of it and move to the album owner's trash.
+Pass file IDs or --all, or omit both to select with space and enter.
+Without --dry-run, approve and reject ask for confirmation; --yes approves it and --no-input only disables prompts.
+An upload that cannot be decrypted is reported on stderr with its ID and makes list exit with an error; review it by ID.
+List JSON: an array with the fields of file list; albumIds contains the album being reviewed.
+Approve and reject JSON: dryRun, action (approve or reject), albumId and fileIds. All IDs are strings.
+fileIds are the selected uploads. The selection goes to stderr.
+
+Examples:
+  ente photos album pending list Holidays
+  ente photos album pending approve Holidays
+  ente photos album pending approve Holidays 1580559962386999 --dry-run
+  ente photos album pending reject Holidays 1580559962386999 --yes --no-input --json";
+
+#[derive(Subcommand)]
+pub enum PendingCommand {
+    #[command(about = "List the uploads waiting for approval, newest first", after_long_help = PENDING_HELP)]
+    List {
+        #[arg(help = "Album ID or exact name")]
+        album: String,
+        #[command(flatten)]
+        list: ListArgs,
+    },
+    #[command(about = "Add pending uploads to the album", after_long_help = PENDING_HELP)]
+    Approve(PendingReviewArgs),
+    #[command(about = "Keep pending uploads out of the album", after_long_help = PENDING_HELP)]
+    Reject(PendingReviewArgs),
+}
+
+#[derive(Args)]
+pub struct PendingReviewArgs {
+    #[arg(help = "Album ID or exact name")]
+    pub album: String,
+    #[arg(
+        value_name = "FILE",
+        conflicts_with = "all",
+        help = "File IDs from pending list; omit to select interactively"
+    )]
+    pub files: Vec<i64>,
+    #[arg(
+        long,
+        help = "Select every upload waiting for approval, including those beyond the list limit"
+    )]
+    pub all: bool,
+    #[arg(long, help = "Show the selected uploads without changing them")]
+    pub dry_run: bool,
+    #[arg(long, help = "Approve this change without prompting")]
+    pub yes: bool,
 }
 
 #[derive(Args)]
@@ -786,6 +866,24 @@ pub struct FileQuery {
         long_help = "Include files dated before this date or time. Accepts a date such as 2024-06-01, a date and time such as 2024-06-01T10:00, or RFC3339 with a timezone, which is read in this computer's time zone. Compares the file's date."
     )]
     pub before: Option<i64>,
+    #[arg(
+        long,
+        value_parser = clap::value_parser!(u16).range(1..=9999),
+        help = "Include files from this year, e.g. 2024"
+    )]
+    pub year: Option<u16>,
+    #[arg(
+        long,
+        value_parser = clap::value_parser!(u8).range(1..=12),
+        help = "Include files from this month of the year (1 to 12)"
+    )]
+    pub month: Option<u8>,
+    #[arg(
+        long,
+        value_parser = clap::value_parser!(u8).range(1..=31),
+        help = "Include files from this day of the month (1 to 31)"
+    )]
+    pub day: Option<u8>,
     #[arg(
         long,
         value_name = "TEXT",
@@ -816,7 +914,7 @@ pub struct FileQuery {
         long,
         value_name = "PERSON",
         help = "Include files of a person, given by ID or exact name",
-        long_help = "Include files of the person with this ID or exact name, as `person list` shows them; hidden people can be selected too. Requires machine learning to be on for your account; see `person list --help`."
+        long_help = "Include files of the person with this ID or exact name, as `people list` shows them; hidden people can be selected too. Requires machine learning to be on for your account; see `people list --help`."
     )]
     pub person: Option<String>,
     #[arg(
@@ -876,6 +974,16 @@ pub struct FileQuery {
     pub reverse: bool,
 }
 
+impl FileQuery {
+    pub fn date(&self) -> CalendarDate {
+        CalendarDate {
+            year: self.year,
+            month: self.month,
+            day: self.day,
+        }
+    }
+}
+
 const PLACE_HELP: &str = "Refreshes file metadata first; --offline reads previously synced data.
 Groups files by their location and lists the most files first. Files without a location,
 or whose location matches no city (or with --countries, no country), are not counted.
@@ -897,33 +1005,30 @@ pub enum PlaceCommand {
     },
 }
 
-const PERSON_HELP: &str = "Refreshes people and file metadata first; --offline reads previously synced data.
+const PERSON_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Lists the people saved in Ente Photos with the most files first, including hidden and ignored people.
-Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and machine learning data synced to this device are removed.
+Requires machine learning to be on for your account in the Ente Photos app.
 A person's files are the photos and videos you assigned to them in Ente Photos, including files in hidden albums.
 People with none of their files in the selected albums are left out.
 With --json, returns an array. Fields: id, name (strings); hidden (boolean); fileCount (integer).
 
 Examples:
-  ente photos person list
+  ente photos people list
   ente photos file list --person \"Ada Lovelace\"";
 
 #[derive(Subcommand)]
-pub enum PersonCommand {
+pub enum PeopleCommand {
     #[command(about = "List people and how many files each one is in")]
     #[command(after_long_help = PERSON_HELP)]
     List(ListArgs),
 }
 
-const DISCOVER_HELP: &str = "Refreshes machine learning data and file metadata first; --offline reads previously synced data.
+const DISCOVER_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Lists the Discover categories that have files, with the most files first, as the Discover section of the Ente Photos app groups them.
-Uses the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
+Uses the machine learning results the Ente apps saved for your files.
 Covers your own files, including files in hidden albums; files others share with you are not included.
 Some categories leave out videos, as in the app.
-Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and machine learning data synced to this device are removed.
-Files whose machine learning data could not be downloaded make the list incomplete; later runs try them again.
+Requires machine learning to be on for your account in the Ente Photos app.
 With --json, returns an array. Fields: name (string); fileCount (integer).
 
 Examples:
@@ -937,33 +1042,55 @@ pub enum DiscoverCommand {
     List(ListArgs),
 }
 
-const SIMILAR_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
+const SIMILAR_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Groups photos that look alike, as Similar images in the Ente Photos app does.
-Uses the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
+Uses the machine learning results the Ente apps saved for your files.
 Covers your own photos, not videos, and leaves out any photo that is in a hidden album, as the app does.
 Near-identical copies are grouped first, whoever is in them. Then each remaining photo, newest first, is grouped with the photos
 within --threshold of it that show the same people. Each photo is compared with its 100 closest matches among the photos covered.
 A group's distance is the largest distance from the photo it was formed around, and its tier comes from that distance:
 close up to 0.001, similar up to 0.02, related above that.
 Files in a group are listed favorites first, then largest first.
-Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and machine learning data synced to this device are removed.
-Files whose machine learning data could not be downloaded make the list incomplete; later runs try them again.
+Requires machine learning to be on for your account in the Ente Photos app.
 With --json, returns an array of groups. Fields: tier (close, similar or related); distance (number); sizeBytes (integer); files (array).
-Each file has id, name, createdAt (strings); sizeBytes (integer, null when unknown); favorite (boolean).
+Each file has id, name, createdAt (strings); dateTime (string, null when not recorded); sizeBytes (integer, null when unknown); favorite (boolean).
 
 Examples:
   ente photos similar list
   ente photos similar list --threshold 0.02 --sort date";
 
-const REWIND_HELP: &str = "Refreshes file metadata, people and machine learning data first; --offline reads previously synced data.
+const MEMORIES_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
+Lists today's memories, as the Ente Photos app picks them for the top of its home screen: On this day, people, trips, themes and earlier years.
+Each memory lists up to 20 files. --limit and --all control how many memories are listed.
+Covers your files and the files others share with you, leaving out hidden and archived files.
+The app remembers which memories it showed you and moves on; the CLI does not, so its picks change once a day instead.
+Runs on the same day pick the same memories unless your library changes.
+A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone.
+People and theme memories use the machine learning results the Ente apps saved for your own files.
+When machine learning is off for your account, those memories are left out.
+Trips use the location data that `place list` downloads on first use to tell homes, countries and cities apart.
+With --json, returns an array of memories. Fields: title, type (strings); files (array).
+type is onThisDay, people, trip, theme, time or yearsAgo.
+Each file has id, name, createdAt (strings); dateTime (string, null when not recorded).
+
+Examples:
+  ente photos memories list
+  ente photos memories list --json";
+
+#[derive(Subcommand)]
+pub enum MemoriesCommand {
+    #[command(about = "List today's memories and their files")]
+    #[command(after_long_help = MEMORIES_HELP)]
+    List(ListArgs),
+}
+
+const REWIND_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Reports the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, for one year of your own files.
 A file's date is dateTime when recorded, otherwise createdAt in this computer's time zone.
 A chapter appears only when the year has enough photos for it, as in the app. Picks leave out hidden and archived files.
-Color, the people chapters and some badges use the machine learning results the Ente apps saved for your files; the CLI does not analyze files itself.
-When machine learning is off for your account, those chapters are left out, and the people and machine learning data synced to this device are removed.
+Color, the people chapters and some badges use the machine learning results the Ente apps saved for your files.
+When machine learning is off for your account, those chapters are left out.
 Places and tour use the location data that `place list` downloads on first use.
-Data that could not be read or downloaded makes the report incomplete; later runs try again.
 With --json, returns an object. Fields: year (integer); mlCoveragePercent (integer, null without machine learning data); chapters (object).
 mlCoveragePercent is the percentage of the year's photos and videos that have both face and CLIP results.
 Each chapter is null when it does not appear. IDs, names and dates (YYYY-MM-DD) are strings; counts and percents are integers; fileIds lists picks, best first.
@@ -1036,15 +1163,13 @@ pub enum SimilarSort {
     Count,
 }
 
-const ML_EXPORT_HELP: &str = "Refreshes machine learning data, people and file metadata first; --offline reads previously synced data.
+const ML_EXPORT_HELP: &str = "Refreshes Photos data first; --offline reads previously synced data.
 Writes the machine learning results the Ente apps saved for your files to stdout as JSON Lines, one line per file, ordered by file ID.
-The CLI does not analyze files itself. Covers your own files, including files in hidden albums; files others share with you are not included.
+Covers your own files, including files in hidden albums; files others share with you are not included.
 A file has a line when it has face or CLIP results or people assigned to it.
-Requires machine learning to be on for your account in the Ente Photos app;
-when it is off, the people and machine learning data synced to this device are removed.
-Files whose machine learning data could not be read or downloaded make the export incomplete; later runs try them again.
+Requires machine learning to be on for your account in the Ente Photos app.
 Each line has fileId (string); people (array); faces (array, null when the file has no usable face results).
-A person has id, name (strings); hidden (boolean), as in `person list`. people lists the named people assigned to the file.
+A person has id, name (strings); hidden (boolean), as in `people list`. people lists the named people assigned to the file.
 A face has faceId (string); person (null without a named person); box (x, y, width, height); landmarks (array of x, y); score, blur (numbers).
 Box and landmark coordinates are fractions of the image width and height.
 With --embeddings, each face also has embedding, and each line has clip, an object with embedding, or null without CLIP results.
@@ -1341,6 +1466,20 @@ JSON fields: account (the fields of account view), remoteLogout (boolean), and a
         #[command(subcommand)]
         command: TotpCommand,
     },
+    #[command(about = "Manage your referrals")]
+    Referral {
+        #[command(flatten)]
+        selector: AccountSelector,
+        #[arg(
+            long,
+            global = true,
+            value_enum,
+            help = "Saved app login; defaults to the only app, otherwise Photos"
+        )]
+        app: Option<App>,
+        #[command(subcommand)]
+        command: ReferralCommand,
+    },
     #[command(
         about = "Manage your family plan",
         after_long_help = FAMILY_HELP
@@ -1402,7 +1541,8 @@ With --json, returns {\"recoveryKey\":\"...\"}."
     },
     #[command(
         about = "Print your 24-word verification ID",
-        after_long_help = "Prints the words derived from this account's public key, without network access.
+        after_long_help = "Prints the words derived from this account's public keys.
+With --offline, uses the keys already saved on this device.
 People you share with see the same words for you in the Ente apps.
 With --json, returns {\"verificationId\":\"...\"}."
     )]
@@ -1545,6 +1685,40 @@ Examples:
   ente account family member add bob@example.com
   ente account family member set-limit bob@example.com --storage 100GB
   ente account family member remove bob@example.com --yes";
+
+#[derive(Subcommand)]
+pub enum ReferralCommand {
+    #[command(
+        about = "Show your referral code, status and bonus storage",
+        after_long_help = "Includes referral counts and claim eligibility. When available, shows usable storage and, for code owners, remaining changes.
+With --json, storage is in bytes."
+    )]
+    View,
+    #[command(
+        about = "Change your referral code (4 to 20 letters or digits)",
+        after_long_help = "Only the family admin can change a shared code. Changes are limited; account referral view shows how many are left.
+Asks for confirmation; --no-input requires --yes.
+With --json, returns code."
+    )]
+    Change {
+        #[arg(help = "New referral code")]
+        code: String,
+        #[arg(long, help = "Approve this change without prompting")]
+        yes: bool,
+    },
+    #[command(
+        about = "Apply another person's referral code to your account",
+        after_long_help = "Applying a code cannot be undone.
+Asks for confirmation; --no-input requires --yes.
+With --json, returns claimed."
+    )]
+    Claim {
+        #[arg(help = "Referral code you received")]
+        code: String,
+        #[arg(long, help = "Approve this change without prompting")]
+        yes: bool,
+    },
+}
 
 #[derive(Subcommand)]
 pub enum FamilyCommand {
@@ -1832,6 +2006,7 @@ mod tests {
                 "ente admin ",
                 "ente account totp ",
                 "ente account family ",
+                "ente account referral ",
                 "ente account session ",
                 "ente account email-mfa ",
                 "ente account change-email",

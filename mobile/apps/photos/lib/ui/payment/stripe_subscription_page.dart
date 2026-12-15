@@ -59,9 +59,7 @@ class _StripeSubscriptionPageState extends State<StripeSubscriptionPage> {
   String? _selectedPlanProductID;
 
   Future<void> _fetchSub() async {
-    return _userService.getUserDetailsV2(memoryCount: false).then((
-      userDetails,
-    ) async {
+    return _userService.getUserDetails().then((userDetails) async {
       _userDetails = userDetails;
       _currentSubscription = userDetails.subscription;
 
@@ -214,7 +212,7 @@ class _StripeSubscriptionPageState extends State<StripeSubscriptionPage> {
         const SizedBox(height: Spacing.md),
         SubscriptionPlanList(children: _getStripePlanWidgets()),
         const SizedBox(height: Spacing.lg),
-        const SubFaqWidget(),
+        const SubscriptionHelpCard(),
       ],
     );
   }
@@ -237,6 +235,10 @@ class _StripeSubscriptionPageState extends State<StripeSubscriptionPage> {
 
   Widget _buildPlans() {
     final widgets = <Widget>[];
+    const helpCard = Padding(
+      padding: EdgeInsets.symmetric(vertical: Spacing.xs),
+      child: SubscriptionHelpCard(),
+    );
 
     widgets.add(
       Padding(
@@ -271,12 +273,7 @@ class _StripeSubscriptionPageState extends State<StripeSubscriptionPage> {
     }
 
     if (_currentSubscription!.productID == freeProductID) {
-      widgets.add(
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: Spacing.xs),
-          child: SubFaqWidget(),
-        ),
-      );
+      widgets.add(helpCard);
       if (!widget.isOnboarding) {
         widgets.add(const SizedBox(height: 8));
       }
@@ -291,9 +288,7 @@ class _StripeSubscriptionPageState extends State<StripeSubscriptionPage> {
             onTap: () async {
               late final UserDetails userDetails;
               try {
-                userDetails = await _userService.getUserDetailsV2(
-                  memoryCount: false,
-                );
+                userDetails = await _userService.getUserDetails();
               } catch (error) {
                 if (!context.mounted) {
                   return;
@@ -323,19 +318,14 @@ class _StripeSubscriptionPageState extends State<StripeSubscriptionPage> {
       widgets.add(
         Padding(
           padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
-          child: NavigationCardComponent(
-            title: context.strings.managePaymentMethod,
-            leading: HugeIcon(
-              icon: HugeIcons.strokeRoundedCreditCard,
-              size: NavigationCardComponent.leadingSize,
-              color: context.componentColors.textLight,
-            ),
+          child: SubscriptionPaymentMethodCard(
             onTap: () async {
               _redirectToPaymentPortal();
             },
           ),
         ),
       );
+      widgets.add(helpCard);
     }
 
     if (_hasActiveSubscription && _isStripeSubscriber) {

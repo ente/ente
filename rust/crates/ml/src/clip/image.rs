@@ -1,23 +1,26 @@
 use crate::{
     error::MlResult,
+    inference::{BackendSession, PreparedF32Input},
     models::Model,
-    onnx, preprocess,
+    preprocess,
     runtime::MlRuntimeView,
     types::{ClipResult, DecodedImage},
 };
 
 use super::{CLIP_IMAGE_INPUT_SIZE, finish_embedding};
 
+pub(crate) fn prepare_clip_image_input(decoded: &DecodedImage) -> MlResult<PreparedF32Input> {
+    Ok(PreparedF32Input::new(preprocess::preprocess_clip(decoded)?))
+}
+
 pub(crate) fn run_clip_image(
     runtime: &MlRuntimeView<'_>,
-    decoded: &DecodedImage,
+    input: &PreparedF32Input,
 ) -> MlResult<ClipResult> {
-    let input = onnx::PreparedF32Input::new(preprocess::preprocess_clip(decoded)?);
     let (shape, output) = runtime.run(Model::ClipImage, |session| {
-        onnx::run_f32(
-            session,
-            &input,
-            [
+        session.run_f32(
+            input,
+            &[
                 1,
                 3,
                 CLIP_IMAGE_INPUT_SIZE as i64,

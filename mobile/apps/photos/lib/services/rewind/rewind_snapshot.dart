@@ -2,7 +2,7 @@ import "dart:io";
 
 import "package:path/path.dart" as path;
 import "package:photos/core/configuration.dart";
-import "package:photos/db/ml/rust_db.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/rewind/rewind_request.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" show MlStore;
@@ -38,7 +38,7 @@ Future<File> exportRewindBadgeSignals() async {
 Future<MlStore?> _rewindMlStore() async {
   if (!rewindUsesMl) return null;
   final db = isLocalGalleryMode
-      ? RustMLDataDB.localGalleryInstance
-      : RustMLDataDB.instance;
+      ? MLDataDB.localGalleryInstance
+      : MLDataDB.instance;
   return db.store;
 }

@@ -104,40 +104,38 @@ func TestValidateCollectionName(t *testing.T) {
 }
 
 func TestValidateSealedCollectionKey(t *testing.T) {
+	classical := b64OfLen(ente.ClassicalSealedKeyLength)
+	pq := b64OfLen(ente.PQSealedKeyLength)
 	tests := []struct {
-		name    string
-		keyLen  int
-		wantErr bool
+		name      string
+		classical string
+		pq        string
+		wantErr   bool
 	}{
-		{
-			name:   "accepts sealed collection key",
-			keyLen: sealedCollectionKeyLen,
-		},
-		{
-			name:    "rejects sealed box for 33 byte plaintext key",
-			keyLen:  sealedCollectionKeyLen + 1,
-			wantErr: true,
-		},
-		{
-			name:    "rejects short sealed key",
-			keyLen:  sealedCollectionKeyLen - 1,
-			wantErr: true,
-		},
+		{name: "accepts classical alone", classical: classical},
+		{name: "accepts PQ alone", pq: pq},
+		{name: "accepts both", classical: classical, pq: pq},
+		{name: "rejects neither", wantErr: true},
+		{name: "rejects sealed box for 33 byte plaintext key", classical: b64OfLen(ente.ClassicalSealedKeyLength + 1), wantErr: true},
+		{name: "rejects short sealed key", classical: b64OfLen(ente.ClassicalSealedKeyLength - 1), wantErr: true},
+		{name: "rejects long PQ key", pq: b64OfLen(ente.PQSealedKeyLength + 1), wantErr: true},
+		{name: "rejects classical key in the PQ field", pq: classical, wantErr: true},
+		{name: "rejects bad classical beside good PQ", classical: "!", pq: pq, wantErr: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateSealedCollectionKey(b64OfLen(tt.keyLen))
+			err := ente.ValidateSealedKeys(tt.classical, tt.pq)
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("validateSealedCollectionKey() error = %v, wantErr %v", err, tt.wantErr)
+				t.Fatalf("ValidateSealedKeys() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
 	}
 }
 
 func TestValidateCollectionKeyRejectsInvalidBase64(t *testing.T) {
-	if err := validateSealedCollectionKey(strings.Repeat("!", len(b64OfLen(sealedCollectionKeyLen)))); err == nil {
-		t.Fatal("validateSealedCollectionKey() error = nil, want error")
+	if err := ente.ValidateSealedKeys(strings.Repeat("!", len(b64OfLen(ente.ClassicalSealedKeyLength))), ""); err == nil {
+		t.Fatal("ValidateSealedKeys() error = nil, want error")
 	}
 	if err := validateOwnedCollectionKey(strings.Repeat("!", len(b64OfLen(encryptedCollectionKeyLen))), b64OfLen(secretboxNonceBytes)); err == nil {
 		t.Fatal("validateOwnedCollectionKey() encryptedKey error = nil, want error")
@@ -170,14 +168,14 @@ func TestCollectionControllerRejectsInvalidCollectionKeysBeforeRepoAccess(t *tes
 	if _, err := controller.Share(ctx, ente.AlterShareRequest{
 		CollectionID: 1,
 		Email:        "sharee@example.com",
-		EncryptedKey: b64OfLen(sealedCollectionKeyLen + 1),
+		EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength + 1),
 	}); err == nil {
 		t.Fatal("Share() error = nil, want invalid key error")
 	}
 
 	if err := controller.JoinViaLink(ctx, ente.JoinCollectionViaLinkRequest{
 		CollectionID: 1,
-		EncryptedKey: b64OfLen(sealedCollectionKeyLen + 1),
+		EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength + 1),
 	}); err == nil {
 		t.Fatal("JoinViaLink() error = nil, want invalid key error")
 	}

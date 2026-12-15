@@ -123,6 +123,18 @@ ente account family member add bob@example.com
 
 On a paid plan, this starts a family and emails Bob an invite; up to five other accounts can join and share its storage. `ente account family view` shows members, usage and IDs. `ente account family member set-limit bob@example.com --storage 100GB` caps what a member can use (`--no-limit` removes the cap), `ente account family member remove bob@example.com` removes a member or cancels an invite, and a member leaves with `ente account family leave`; both ask for confirmation unless given `--yes`.
 
+## Check Locker usage
+
+Run `ente account login --app locker` to sign in, then `ente locker usage` to see your file count, storage use and limits. On a family plan, the command shows your own usage alongside the shared totals and limits.
+
+With `--json`, `userFileCount` and `userStorage` are yours. `usedFileCount` and `usedStorage` count toward the plan limits. `remainingFileCount` and `remainingStorage` show how much you can still add. Storage values are in bytes.
+
+## Manage referrals
+
+Run `ente account referral view` to see your code, referral counts and earned storage. It shows whether referrals are enabled and whether you can claim a code. Usable storage and remaining code changes appear when available.
+
+Use `ente account referral change CODE` to set your code or `ente account referral claim CODE` to apply someone else’s. Code changes are limited and a claim cannot be undone, so both ask for confirmation unless given `--yes`. Only the family admin can change a shared code. With `--json`, change returns `code` and claim returns `claimed`.
+
 ## Show your verification ID
 
 ```sh
@@ -174,8 +186,11 @@ Prints `Logged out of Ente Auth for "alice@example.com".` Without `--app`, the C
 | `change-email`                                              | `account` (the updated account, with the fields of `view`)                                                                        |
 | `session list`                                              | `id`, `device`, `userAgent`, `ip`, `current`, `createdAt`, `lastUsedAt`                                                           |
 | `session revoke`                                            | `app`, `session` (the revoked session, with the fields of `session list`)                                                         |
+| `referral view`                                             | `code`, `isEnabled`, `enableApplyCode`, `refCount`, `refUpgradeCount`, `hasAppliedCode`, `earnedBytes`                            |
 | `family view`                                               | `storageBytes`, `usedBytes`, `expiresAt`, `members` (`id`, `email`, `status`, `admin`, `usedBytes`, nullable `storageLimitBytes`) |
 | `family leave`                                              | `left`                                                                                                                            |
+
+`remainingCodeChangeAttempts` appears only for code owners when the server reports a count, including zero. `usableBytes` is optional.
 
 `family create` and the `family member` commands return the same object as `family view`. A member's `status` is `admin`, `member` or `invited`.
 

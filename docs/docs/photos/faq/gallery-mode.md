@@ -57,6 +57,14 @@ No. Favorites is an Ente cloud album and requires an account. In gallery mode, y
 
 You can share individual photos to other apps using the standard share sheet (share button in the viewer). However, Ente's album sharing, collaborative albums, and public links require an account.
 
+### Can I archive or hide photos in gallery mode? {#offline-archive-hide}
+
+No. Archive and Hide are part of your Ente library, so they need an account. In gallery mode you can browse and view the photos on your device, but you cannot archive or hide them. Learn more about [what works in gallery mode](/photos/getting-started/gallery-mode).
+
+### Why are my home widgets empty in gallery mode? {#offline-widgets}
+
+The Albums and People home widgets need an account. In gallery mode there are no Ente albums or synced people to choose from, so the album picker stays empty. Sign up to use them. Your device photos stay on your device; see [Will I lose my photos or ML data when I sign up?](#data-preserved-on-signup).
+
 ## Signing Up {#signing-up}
 
 ### How do I create an account from gallery mode? {#create-account-from-offline}

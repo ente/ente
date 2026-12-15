@@ -1,1 +1,0 @@
-- Summarize a year of your photos with `photos rewind`, which reports the statistics and photo picks behind Ente Rewind for you or your agents to build a recap from.

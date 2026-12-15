@@ -83,6 +83,12 @@ Skipped items are listed separately with a reason and are not presented as retry
 
 You can also select or drag and drop the same folder or files again. Ente skips items already uploaded to the target album and processes the rest. Learn more in [Import from Local Hard Disk](/photos/migration/from-local-hard-disk).
 
+### Why are some files skipped as "Hidden file"? {#skipped-hidden-file}
+
+During an upload or Google Takeout import on desktop or web, Ente skips files whose names begin with a dot and lists them under **Skipped** as **Hidden file**. Many are `._` metadata files created by macOS. These do not contain your photos. If the skipped file is a photo, rename it without the leading dot and upload it again.
+
+The label refers to the file name. It does not mean the photo was hidden or archived in Google Photos or Ente.
+
 ### Why does my google takeout upload fail?
 
 This usually occurs due to a network connectivity issue:

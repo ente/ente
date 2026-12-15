@@ -4,11 +4,11 @@ use super::UPDATE_FREQUENCY_DAYS;
 use super::calendar::{MICROS_PER_DAY, upcoming_anniversary};
 use super::input::Period;
 use super::output::{Memory, MemoryKind};
-use super::photo::Photo;
+use super::photo::{Photo, spans_multiple_years};
 use super::selector::Selector;
+use crate::ml_store::Result;
 
 const MINIMUM_PHOTOS: usize = 5;
-const MINIMUM_YEARS: usize = 2;
 const MAXIMUM_PHOTOS: usize = 20;
 const MINIMUM_AGE_DAYS: i64 = 363 - UPDATE_FREQUENCY_DAYS;
 
@@ -17,7 +17,7 @@ pub(super) fn memories(
     period: Period,
     excluded_collection_ids: &HashSet<i64>,
     selector: &mut Selector,
-) -> Vec<Memory> {
+) -> Result<Vec<Memory>> {
     let today = period.today();
     let cutoff = period.start_of(today) - MINIMUM_AGE_DAYS * MICROS_PER_DAY;
     let mut photos_by_day: BTreeMap<i64, Vec<&Photo>> = BTreeMap::new();
@@ -38,27 +38,23 @@ pub(super) fn memories(
                 .push(photo);
         }
     }
-    photos_by_day
-        .into_iter()
-        .filter(|(_, photos)| {
-            photos.len() >= MINIMUM_PHOTOS
-                && photos
-                    .iter()
-                    .map(|photo| photo.date.year)
-                    .collect::<HashSet<_>>()
-                    .len()
-                    >= MINIMUM_YEARS
-        })
-        .map(|(days_from_today, photos)| {
+    let mut memories = Vec::new();
+    for (days_from_today, photos) in photos_by_day {
+        if photos.len() < MINIMUM_PHOTOS || !spans_multiple_years(&photos) {
+            continue;
+        }
+        let selected = selector.sample_across_years(photos, MAXIMUM_PHOTOS)?;
+        if spans_multiple_years(&selected) {
             let day = today.plus_days(days_from_today);
-            Memory::new(
+            memories.push(Memory::new(
                 MemoryKind::OnThisDay,
-                &selector.sample_across_years(photos, MAXIMUM_PHOTOS),
+                &selected,
                 day,
                 day.plus_days(1),
-            )
-        })
-        .collect()
+            ));
+        }
+    }
+    Ok(memories)
 }
 
 #[cfg(test)]
@@ -70,7 +66,7 @@ mod tests {
     use crate::memories::output::{Memory, MemoryKind};
     use crate::memories::photo::prepare;
     use crate::memories::selector::Selector;
-    use crate::memories::tests::{files_on, period};
+    use crate::memories::tests::{files_on, micros, period};
     use crate::memories::{LocalDate, MemoryBoundary};
 
     fn on_this_day(files: &[MemoryFile], now: &str, excluded: &[i64]) -> Vec<Memory> {
@@ -81,6 +77,7 @@ mod tests {
             &excluded.iter().copied().collect::<HashSet<_>>(),
             &mut Selector::new(None, 1),
         )
+        .unwrap()
     }
 
     #[test]
@@ -113,6 +110,7 @@ mod tests {
         for (index, file) in files.iter_mut().enumerate() {
             let year = if index < 3 { 2021 } else { 2023 };
             file.local_date_time = Some(format!("{year}-10-29T08:00:00"));
+            file.local_time = micros(&format!("{year}-10-29T08:00:00"));
         }
 
         assert!(on_this_day(&files, "2026-10-29T08:00:00", &[]).is_empty());
@@ -135,7 +133,8 @@ mod tests {
                 period,
                 &HashSet::new(),
                 &mut Selector::new(None, 1),
-            );
+            )
+            .unwrap();
 
             assert_eq!(memories.len(), 1);
             assert_eq!(
@@ -157,6 +156,20 @@ mod tests {
 
         assert!(on_this_day(&files, "2026-10-29T08:00:00", &[7]).is_empty());
         assert_eq!(on_this_day(&files, "2026-10-29T08:00:00", &[]).len(), 1);
+    }
+
+    #[test]
+    fn a_sparse_year_leaves_room_for_the_other_years() {
+        let mut files = files_on(1, "2021-10-29", 30);
+        files.extend(files_on(101, "2022-10-29", 30));
+        files.extend(files_on(201, "2023-10-29", 1));
+
+        let memories = on_this_day(&files, "2026-10-29T08:00:00", &[]);
+
+        let ids = &memories[0].file_ids;
+        assert_eq!(ids.len(), 20);
+        assert_eq!(ids.last(), Some(&201));
+        assert!((9..=10).contains(&ids.iter().filter(|&&id| id < 100).count()));
     }
 
     #[test]

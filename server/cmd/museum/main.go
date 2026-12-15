@@ -116,7 +116,7 @@ func main() {
 
 	viper.SetDefault("apps.public-albums", "https://albums.ente.com")
 	viper.SetDefault("apps.embed-albums", "https://embed.ente.com")
-	viper.SetDefault("apps.photobooks", "https://photobooks.ente.com")
+	viper.SetDefault("apps.photobook", "https://photobook.ente.com")
 	viper.SetDefault("apps.custom-domain.cname", "my.ente.com")
 	viper.SetDefault("apps.public-locker", "https://share.ente.com")
 	viper.SetDefault("apps.public-paste", "https://paste.ente.com")
@@ -215,6 +215,7 @@ func main() {
 	fileDataRepo := &fileDataRepo.Repository{DB: db, ObjectCleanupRepo: objectCleanupRepo}
 	familyRepo := &repo.FamilyRepository{DB: db}
 	trashRepo := &repo.TrashRepository{DB: db, ObjectRepo: objectRepo, FileRepo: fileRepo, QueueRepo: queueRepo, FileLinkRepo: fileLinkRepo}
+	usageRepo.TrashRepo = trashRepo
 	collectionLinkRepo := public.NewCollectionLinkRepository(db, viper.GetString("apps.public-albums"))
 	memoryShareRepo := repo.NewMemoryShareRepository(db)
 
@@ -270,14 +271,9 @@ func main() {
 		NotificationHistoryRepo: notificationHistoryRepo,
 		SubscriptionSender:      subscriptionSender,
 	}
-	fileCountInitializer := controller.NewFileCountInitializer(usageRepo, trashRepo, lockController)
-	usageRepo.QueueFileCountInitialization = fileCountInitializer.Enqueue
-	go fileCountInitializer.Run()
-
 	userCache := cache2.NewUserCache()
 	userCacheCtrl := &usercache.Controller{UserCache: userCache, FileRepo: fileRepo,
-		UsageRepo: usageRepo, TrashRepo: trashRepo,
-		StoreBonusRepo: storagBonusRepo}
+		UsageRepo: usageRepo, StoreBonusRepo: storagBonusRepo}
 	offerController := offer.NewOfferController(*userRepo, discordController, storagBonusRepo, userCacheCtrl)
 	plans := billing.GetPlans()
 	defaultPlan := billing.GetDefaultPlans(plans)
@@ -527,6 +523,7 @@ func main() {
 		FileController: fileController,
 		FileLinkRepo:   fileLinkRepo,
 		FileRepo:       fileRepo,
+		UserRepo:       userRepo,
 		JwtSecret:      jwtSecretBytes,
 	}
 	pasteCtrl := &publicCtrl.PasteController{
@@ -772,6 +769,8 @@ func main() {
 	publicAPI.POST("/users/srp/verify-session", userHandler.VerifySRPSession)
 	publicAPI.POST("/users/srp/create-session", userHandler.CreateSRPSession)
 	privateAPI.PUT("/users/recovery-key", userHandler.SetRecoveryKey)
+	privateAPI.GET("/users/pq-key", userHandler.GetPQKey)
+	privateAPI.PUT("/users/pq-key", userHandler.SetPQKey)
 	privateAPI.GET("/users/public-key", userHandler.GetPublicKey)
 	privateAPI.POST("/users/public-keys", userHandler.GetPublicKeys)
 	privateAPI.GET("/users/session-validity/v2", userHandler.GetSessionValidityV2)
@@ -1073,7 +1072,6 @@ func main() {
 	adminAPI.POST("/emails-from-hashes", adminHandler.GetEmailsFromHashes)
 	adminAPI.PUT("/user/subscription", adminHandler.UpdateSubscription)
 	adminAPI.POST("/collection/repair-deleted-share", adminHandler.RepairDeletedCollectionShare)
-	adminAPI.POST("/user/init-file-counts", adminHandler.InitializeFileCounts)
 	adminAPI.POST("/user/bonus", adminHandler.UpdateBonus)
 
 	userEntityController := &userEntityCtrl.Controller{Repo: userEntityRepo}
@@ -1490,7 +1488,7 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 		embeddingCtrl.CleanupDeletedEmbeddings()
 	})
 
-	schedule(c, "@every 17m", func() {
+	schedule(c, "@every 127s", func() {
 		trashController.DropFileMetadataCron()
 	})
 

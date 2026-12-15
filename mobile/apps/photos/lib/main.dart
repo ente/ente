@@ -198,6 +198,9 @@ Future<void> _runInForeground(
         savedThemeMode: _themeMode(savedThemeMode),
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(localDateTimeBackfill.scheduleIfNeeded());
+    });
     if (isPickerStartup) {
       return;
     }
@@ -421,6 +424,8 @@ Future<void> _runMinimally(
             maxFilesToIndex: BgTaskUtils.isRefreshTask(taskId) ? 100 : null,
             control: mlRunControl,
             lockWait: mlLockWait,
+            allowFaceRegroup:
+                Platform.isAndroid && BgTaskUtils.isProcessingTask(taskId),
           );
           _logger.info("[BG TASK] ML run disposition: ${disposition.name}");
         } finally {

@@ -29,7 +29,11 @@ vi.mock("ente-base/token", () => ({ savedAuthToken: vi.fn() }));
 vi.mock("ente-base/log", () => ({
     default: { info: vi.fn(), error: vi.fn() },
 }));
-vi.mock("ente-photos-wasm", () => ({ generateKey, openSession }));
+vi.mock("ente-photos-wasm", () => ({
+    generateKey,
+    openSession,
+    requestPqKey: vi.fn(),
+}));
 vi.mock("ente-accounts/services/user", () => ({
     ensureLocalUser: () => ({ id: 1 }),
     ensureSavedKeyAttributes: () => ({
@@ -67,8 +71,8 @@ vi.mock("ente-new/photos/services/ml", () => ({
     logoutML: vi.fn(),
 }));
 vi.mock("ente-new/photos/services/collection", () => ({
-    bindCollectionKeyOpener: vi.fn(),
-    unbindCollectionKeyOpener: vi.fn(),
+    bindCollectionSession: vi.fn(),
+    unbindCollectionSession: vi.fn(),
 }));
 vi.mock("ente-new/photos/services/search", () => ({ logoutSearch: vi.fn() }));
 vi.mock("ente-new/photos/services/settings", () => ({

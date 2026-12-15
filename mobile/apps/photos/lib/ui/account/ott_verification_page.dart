@@ -1,5 +1,6 @@
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
+import 'package:ente_ui/components/buttons/resend_code_button.dart';
 import 'package:flutter/material.dart';
 import 'package:photos/services/account/user_service.dart';
 import "package:photos/ui/account/onboarding_page_scaffold.dart";
@@ -184,14 +185,14 @@ class _OTTVerificationPageState extends State<OTTVerificationPage> {
 
   Widget _buildResendCodeButton() {
     final colors = context.componentColors;
-    return TextButton(
+    return ResendCodeButton(
+      email: widget.email,
       style: TextButton.styleFrom(
         foregroundColor: colors.primary,
         padding: const EdgeInsets.symmetric(vertical: 14),
         textStyle: TextStyles.bodyLink,
       ),
       onPressed: _isSubmitting || _isResendingCode ? null : _resendCode,
-      child: Text(context.strings.resendCode),
     );
   }
 

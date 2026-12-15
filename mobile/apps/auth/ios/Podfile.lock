@@ -40,6 +40,7 @@ PODS:
   - DKPhotoGallery/Resource (0.0.19):
     - SDWebImage
     - SwiftyGif
+  - ente_auth_autofill_uniffi (0.1.0)
   - ente_auth_frb (0.0.1):
     - Flutter
   - ente_auth_watch_uniffi (0.1.0)
@@ -134,6 +135,7 @@ DEPENDENCIES:
   - backup_exclusion (from `.symlinks/plugins/backup_exclusion/ios`)
   - connectivity_plus (from `.symlinks/plugins/connectivity_plus/ios`)
   - device_info_plus (from `.symlinks/plugins/device_info_plus/ios`)
+  - ente_auth_autofill_uniffi (from `AutoFillRust`)
   - ente_auth_frb (from `.symlinks/plugins/ente_auth_frb/ios`)
   - ente_auth_watch_uniffi (from `AuthWatchRust`)
   - ente_mail (from `.symlinks/plugins/ente_mail/ios`)
@@ -182,6 +184,8 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/connectivity_plus/ios"
   device_info_plus:
     :path: ".symlinks/plugins/device_info_plus/ios"
+  ente_auth_autofill_uniffi:
+    :path: AutoFillRust
   ente_auth_frb:
     :path: ".symlinks/plugins/ente_auth_frb/ios"
   ente_auth_watch_uniffi:
@@ -245,6 +249,7 @@ SPEC CHECKSUMS:
   device_info_plus: 21fcca2080fbcd348be798aa36c3e5ed849eefbe
   DKImagePickerController: 946cec48c7873164274ecc4624d19e3da4c1ef3c
   DKPhotoGallery: b3834fecb755ee09a593d7c9e389d8b5d6deed60
+  ente_auth_autofill_uniffi: b38a8b0a052495e5d68ce36ad68dbf8fc1014b27
   ente_auth_frb: 2f9fe254c3faed407bda0b0fbb89d810a291411e
   ente_auth_watch_uniffi: c1a4606790754266ef69cc60ba3cfc76006395c9
   ente_mail: f0569c7ea17e8324ef28f36a93c49fa1f3de724f
@@ -277,6 +282,6 @@ SPEC CHECKSUMS:
   ua_client_hints: 64dff09b3f846e425fc1a8d174f264a64c5b76c6
   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
 
-PODFILE CHECKSUM: 81615373cdaa7fdc53c01da30137929e07f0bb54
+PODFILE CHECKSUM: f19e4ef20ddea8ee1cd76e63f719360af0251a21
 
 COCOAPODS: 1.17.0

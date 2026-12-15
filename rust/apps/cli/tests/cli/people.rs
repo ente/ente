@@ -84,8 +84,8 @@ fn people_sync_restarts_an_unfinished_first_sync_and_then_resumes_from_its_curso
     let full = page(&mut server, 0, &deleted, 2);
     let cut_off = failing_page(&mut server, 499);
 
-    failure(&home.run(&["photos", "person", "list"]));
-    assert!(failure(&home.run(&["--offline", "photos", "person", "list"])).contains(not_synced));
+    failure(&home.run(&["photos", "people", "list"]));
+    assert!(failure(&home.run(&["--offline", "photos", "people", "list"])).contains(not_synced));
     cut_off.assert();
     cut_off.remove();
     let rest = page(&mut server, 499, &[deleted[499].clone(), ada, unnamed], 1);
@@ -97,7 +97,7 @@ fn people_sync_restarts_an_unfinished_first_sync_and_then_resumes_from_its_curso
             json!([])
         );
     }
-    assert_eq!(home.json(&["photos", "person", "list"]), json!([]));
+    assert_eq!(home.json(&["photos", "people", "list"]), json!([]));
     for selector in ["Ada", ""] {
         assert_eq!(
             home.json(&["--offline", "photos", "file", "list", "--person", selector]),
@@ -113,15 +113,15 @@ fn people_sync_restarts_an_unfinished_first_sync_and_then_resumes_from_its_curso
 
     let later = page(&mut server, 600, &tombstones(601..=1100), 1);
     let later_cut_off = failing_page(&mut server, 1099);
-    failure(&home.run(&["photos", "person", "list"]));
+    failure(&home.run(&["photos", "people", "list"]));
     assert_eq!(
-        home.json(&["--offline", "photos", "person", "list"]),
+        home.json(&["--offline", "photos", "people", "list"]),
         json!([])
     );
     later_cut_off.assert();
     later_cut_off.remove();
     let resumed = page(&mut server, 1099, &[], 1);
-    assert_eq!(home.json(&["photos", "person", "list"]), json!([]));
+    assert_eq!(home.json(&["photos", "people", "list"]), json!([]));
 
     albums.assert();
     consent.assert();
@@ -197,10 +197,10 @@ fn revoked_consent_purges_people_before_refreshing_albums() {
     ];
     let diff = page(&mut server, 0, &rows, 1);
 
-    let error = failure(&home.run(&["photos", "person", "list"]));
+    let error = failure(&home.run(&["photos", "people", "list"]));
     assert!(error.contains("person bad\\u{1b}[31m:"), "{error}");
     assert!(!error.contains('\u{1b}'), "{error}");
-    assert!(error.contains("person list is incomplete"), "{error}");
+    assert!(error.contains("people list is incomplete"), "{error}");
     let error = failure(&home.run(&["--offline", "photos", "file", "list", "--person", "Ada"]));
     assert!(error.contains("  ada\\nbis  \"Ada\""), "{error}");
     let error = failure(&home.run(&[
@@ -228,7 +228,7 @@ fn revoked_consent_purges_people_before_refreshing_albums() {
         .create();
     let revoked = consent(&mut server, false, 2);
     for command in [
-        &["photos", "person", "list"][..],
+        &["photos", "people", "list"][..],
         &["photos", "file", "list", "--person", "ada"],
     ] {
         assert!(
@@ -237,7 +237,7 @@ fn revoked_consent_purges_people_before_refreshing_albums() {
         );
     }
     assert!(
-        failure(&home.run(&["--offline", "photos", "person", "list"]))
+        failure(&home.run(&["--offline", "photos", "people", "list"]))
             .contains("no local people data; run the command online first")
     );
     failing_albums.assert();

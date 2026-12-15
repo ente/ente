@@ -2,10 +2,12 @@ use ente_core::b64;
 use ente_core::{
     crypto::SecretVec,
     http::{self, Api, ApiConfig, Auth, Http},
+    pq,
 };
 
 use crate::{
     auth::{self, SrpSession},
+    details,
     error::{Error, Result},
     models::{
         AccountsTokenResponse, AuthResponse, CompleteSrpSetupRequest, CompleteSrpSetupResponse,
@@ -127,16 +129,7 @@ impl AccountsClient {
             email: String,
         }
 
-        let details: Details = self
-            .api
-            .get("/users/details/v2")
-            .query(&[("memoryCount", false)])
-            .send()
-            .await?
-            .error_for_code()
-            .await?
-            .json()
-            .await?;
+        let details: Details = details::fetch(&self.api).await?;
         Ok(details.email)
     }
 
@@ -239,6 +232,7 @@ impl AccountsClient {
         Ok(self
             .api
             .post("/users/srp/verify-session")
+            .query(pq::MARKER)
             .json(&request)
             .send()
             .await?
@@ -289,6 +283,7 @@ impl AccountsClient {
                 _ if purpose == "change" && error.status_code() == Some(403) => {
                     Error::EmailAlreadyInUse
                 }
+                _ if error.status_code() == Some(429) => Error::EmailVerificationRateLimited,
                 _ => error.into(),
             })?;
         Ok(())
@@ -308,6 +303,7 @@ impl AccountsClient {
         Ok(self
             .api
             .post("/users/verify-email")
+            .query(pq::MARKER)
             .json(&request)
             .send()
             .await?
@@ -386,17 +382,21 @@ impl AccountsClient {
 
     pub async fn logout(&self) -> Result<()> {
         let body = serde_json::json!({});
-        Ok(http::retry(|| async {
+        let response = http::retry(|| async {
             self.api
                 .post("/users/logout")
                 .json(&body)
                 .send()
                 .await?
                 .error_for_code()
-                .await?;
-            Ok(())
+                .await
         })
-        .await?)
+        .await;
+        match response {
+            Ok(_) => Ok(()),
+            Err(error) if error.status_code() == Some(401) => Ok(()),
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub async fn get_two_factor_status(&self) -> Result<bool> {
@@ -454,6 +454,18 @@ impl AccountsClient {
         .await?)
     }
 
+    pub async fn set_source(&self, source: &str) -> Result<()> {
+        let body = serde_json::json!({ "source": source });
+        self.api
+            .put("/users/source")
+            .json(&body)
+            .send()
+            .await?
+            .error_for_code()
+            .await?;
+        Ok(())
+    }
+
     pub async fn verify_totp(&self, session_id: &str, code: &str) -> Result<AuthResponse> {
         let request = VerifyTotpRequest {
             session_id: session_id.to_string(),
@@ -462,6 +474,7 @@ impl AccountsClient {
         Ok(self
             .api
             .post("/users/two-factor/verify")
+            .query(pq::MARKER)
             .json(&request)
             .send()
             .await?
@@ -520,6 +533,7 @@ impl AccountsClient {
         Ok(self
             .api
             .post("/users/two-factor/remove")
+            .query(pq::MARKER)
             .json(request)
             .send()
             .await?
@@ -570,6 +584,7 @@ impl AccountsClient {
             self.api
                 .get("/users/two-factor/passkeys/get-token")
                 .query(&query)
+                .query(pq::MARKER)
                 .send()
                 .await?
                 .error_for_code()
@@ -636,10 +651,6 @@ mod tests {
         ] {
             let request = server
                 .mock("GET", "/users/details/v2")
-                .match_query(mockito::Matcher::UrlEncoded(
-                    "memoryCount".into(),
-                    "false".into(),
-                ))
                 .match_header("x-auth-token", auth)
                 .match_header("x-client-package", "io.ente.photos")
                 .match_header("x-client-version", "1.0.0")
@@ -649,6 +660,29 @@ mod tests {
                 .await;
             assert_eq!(client.client_package(), "io.ente.photos");
             assert_eq!(client.email().await.unwrap(), "user@example.org");
+            request.assert_async().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn set_source_sends_the_answer_once() {
+        for (status, is_saved) in [(200, true), (400, false), (429, false), (503, false)] {
+            let mut server = Server::new_async().await;
+            let request = server
+                .mock("PUT", "/users/source")
+                .match_header("x-auth-token", "tok")
+                .match_body(mockito::Matcher::Json(
+                    serde_json::json!({"source": "A podcast"}),
+                ))
+                .with_status(status)
+                .expect(1)
+                .create_async()
+                .await;
+            let saved = make_client(server.url())
+                .with_auth_token("tok".into())
+                .set_source("A podcast")
+                .await;
+            assert_eq!(saved.is_ok(), is_saved, "status {status}");
             request.assert_async().await;
         }
     }
@@ -675,6 +709,7 @@ mod tests {
                 Some(Error::SignupIncomplete),
             ),
             ("change", 403, "", Some(Error::EmailAlreadyInUse)),
+            ("login", 429, "", Some(Error::EmailVerificationRateLimited)),
             ("signup", 403, "", None),
             ("login", 404, "UNEXPECTED", None),
             ("login", 500, "USER_NOT_REGISTERED", None),
@@ -710,7 +745,7 @@ mod tests {
     async fn verify_srp_session_does_not_retry_on_server_error() {
         let mut server = Server::new_async().await;
         let verify = server
-            .mock("POST", "/users/srp/verify-session")
+            .mock("POST", "/users/srp/verify-session?pq=true")
             .with_status(500)
             .with_body("temporary failure")
             .expect(1)
@@ -731,7 +766,7 @@ mod tests {
     async fn verify_srp_session_maps_expired_session() {
         let mut server = Server::new_async().await;
         let verify = server
-            .mock("POST", "/users/srp/verify-session")
+            .mock("POST", "/users/srp/verify-session?pq=true")
             .with_status(410)
             .with_header("content-type", "application/json")
             .with_body(r#"{"code":"SESSION_EXPIRED"}"#)
@@ -753,7 +788,7 @@ mod tests {
     async fn verify_srp_session_rejects_passkey_response_without_accounts_url() {
         let mut server = Server::new_async().await;
         let verify = server
-            .mock("POST", "/users/srp/verify-session")
+            .mock("POST", "/users/srp/verify-session?pq=true")
             .with_status(200)
             .with_header("content-type", "application/json")
             .with_body(r#"{"id":1,"passkeySessionID":"passkey-session"}"#)
@@ -775,7 +810,7 @@ mod tests {
     async fn verify_email_does_not_retry_on_too_many_requests() {
         let mut server = Server::new_async().await;
         let verify = server
-            .mock("POST", "/users/verify-email")
+            .mock("POST", "/users/verify-email?pq=true")
             .with_status(429)
             .with_body("rate limited")
             .expect(1)

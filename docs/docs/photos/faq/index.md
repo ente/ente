@@ -275,6 +275,7 @@ Jump to a category:
 - [Can I import Google Takeout on my phone or on the web?](/photos/faq/migration#takeout-desktop-only)
 - [How much Ente storage do I need when importing my Google Photos Takeout?](/photos/faq/migration#google-takeout-storage)
 - [I imported Google Takeout, but the same photos are on my Android phone. How do I avoid uploading them again?](/photos/faq/migration#takeout-android-existing-photos)
+- [Why are some files skipped as "Hidden file"?](/photos/faq/migration#skipped-hidden-file)
 
 ## Search and Discovery
 
@@ -317,6 +318,7 @@ Jump to a category:
 - [Why does Machine Learning stay just below 100%?](/photos/faq/search-and-discovery#ml-stuck-below-100)
 - [Why does Machine Learning say processing is paused?](/photos/faq/search-and-discovery#ml-indexing-paused)
 - [Will I lose my faces and search results if I turn machine learning off?](/photos/faq/search-and-discovery#ml-turn-back-on)
+- [How do I remove the machine learning banner, or turn off AI features?](/photos/faq/search-and-discovery#ml-banner-dismiss)
 - [Why does my desktop app show different unnamed people than my phone?](/photos/faq/search-and-discovery#unnamed-people-differ)
 
 ### Magic Search
@@ -492,8 +494,11 @@ Jump to a category:
 - [Why is ML stuck on Windows (or models never download)?](/photos/faq/troubleshooting#windows-ml-stuck)
 - [Why aren't my watch folders syncing?](/photos/faq/troubleshooting#watch-folders-troubleshooting)
 - [Can I upload from a network drive (NAS)?](/photos/faq/troubleshooting#nas)
+- [Why can't the Windows desktop app see the folders on my phone?](/photos/faq/troubleshooting#upload-from-phone-usb)
 - [Can I safely close the desktop app while it's uploading?](/photos/faq/troubleshooting#close-during-upload)
+- [Does the desktop app stop if I close its window?](/photos/faq/troubleshooting#desktop-keeps-running)
 - [How do I stop an upload that's in progress on desktop or web?](/photos/faq/troubleshooting#stop-upload)
+- [Why are files I add during an upload skipped on desktop or web?](/photos/faq/troubleshooting#add-files-during-upload)
 
 ### Platform-Specific Issues
 
@@ -552,6 +557,7 @@ Jump to a category:
 - [Video streaming isn't working correctly, what should I do?](/photos/faq/advanced-features#stream-issues)
 - [Why is Streamable videos stuck just below 100%?](/photos/faq/advanced-features#stream-progress-stuck)
 - [Why does a video look lower quality than the original?](/photos/faq/advanced-features#video-lower-quality)
+- [Can I watch a video in picture in picture?](/photos/faq/advanced-features#video-picture-in-picture)
 - [How does Cast work?](/photos/faq/advanced-features#how-does-cast-work)
 - [Can I use Ente as a photo frame on a tablet or TV?](/photos/faq/advanced-features#photo-frame)
 - [Can I change how long each photo stays on the TV when casting?](/photos/faq/advanced-features#cast-slide-timing)
@@ -600,6 +606,7 @@ Jump to a category:
 - [Do collected photos count against my storage?](/photos/faq/sharing-and-collaboration#collect-storage)
 - [Can I set limits on public links?](/photos/faq/sharing-and-collaboration#link-limits)
 - [Can I stop people from adding more photos to a collect link?](/photos/faq/sharing-and-collaboration#disable-collect-link)
+- [Can I approve photos before they appear in my collect link album?](/photos/faq/sharing-and-collaboration#collect-link-approval)
 - [Can I see who added photos to my collect link?](/photos/faq/sharing-and-collaboration#collect-link-attribution)
 
 ### Public Link Features

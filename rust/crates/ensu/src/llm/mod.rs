@@ -1,3 +1,4 @@
+mod cache;
 mod context;
 mod embed;
 mod event;

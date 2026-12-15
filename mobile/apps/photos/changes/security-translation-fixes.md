@@ -1,1 +1,0 @@
-- Corrected translations that misdescribed subscriptions, sharing, hidden photos, account recovery, and sign-in in several languages.

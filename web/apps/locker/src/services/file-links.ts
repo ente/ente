@@ -1,8 +1,9 @@
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import { apiURL } from "ente-base/origins";
 import { openFileLinkSecret, prepareFileLink } from "ente-locker-wasm";
+import { nullToUndefined } from "ente-utils/transform";
 import { z } from "zod";
-import { ensureAuthenticatedSession } from "./authenticated-session";
+import { ensureAuthenticatedSessionWithPqKey } from "./authenticated-session";
 import { getEncryptedFileRecord } from "./locker-cache";
 import { decryptFileKeyForRecord } from "./sync/decrypt";
 
@@ -25,7 +26,9 @@ const RemoteFileShareLink = z.object({
     kdfNonce: z.string().nullish(),
     kdfMemLimit: z.number().nullish(),
     kdfOpsLimit: z.number().nullish(),
-    encryptedShareKey: z.string().nullish(),
+    encryptedShareKey: z.string().nullish().transform(nullToUndefined),
+    pqEncryptedShareKey: z.string().nullish().transform(nullToUndefined),
+    pqWrappedEncryptedShareKey: z.string().nullish().transform(nullToUndefined),
 });
 
 interface LockerFileShareLink {
@@ -46,22 +49,37 @@ export const getOrCreateLockerFileShareLink = async (
     }
 
     const fileKey = await decryptFileKeyForRecord(fileRecord);
-    const session = await ensureAuthenticatedSession();
-    const payload = await prepareFileLink(session, fileKey);
+    const session = await ensureAuthenticatedSessionWithPqKey();
+    const payload = await prepareFileLink(session, fileID, fileKey);
 
-    const res = await fetch(await apiURL("/files/share-url"), {
-        method: "POST",
-        headers: {
-            ...(await authenticatedRequestHeaders()),
-            "Content-Type": "application/json",
+    const res = await fetch(
+        await apiURL(
+            "/files/share-url",
+            session.acceptsPq ? { pq: true } : undefined,
+        ),
+        {
+            method: "POST",
+            headers: {
+                ...(await authenticatedRequestHeaders()),
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                fileID,
+                app: "locker",
+                ...payload.metadata,
+            }),
         },
-        body: JSON.stringify({ fileID, app: "locker", ...payload.metadata }),
-    });
+    );
     ensureOk(res);
 
     const link = RemoteFileShareLink.parse(await res.json());
-    const secret = link.encryptedShareKey
-        ? await openFileLinkSecret(session, link.encryptedShareKey)
+    const sealed = {
+        encryptedShareKey: link.encryptedShareKey,
+        pqEncryptedShareKey: link.pqEncryptedShareKey,
+        pqWrappedEncryptedShareKey: link.pqWrappedEncryptedShareKey,
+    };
+    const secret = Object.values(sealed).some(Boolean)
+        ? await openFileLinkSecret(session, fileID, sealed)
         : payload.secret;
 
     return {

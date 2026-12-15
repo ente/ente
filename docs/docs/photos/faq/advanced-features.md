@@ -202,6 +202,10 @@ If a video hasn't had a stream generated yet, the browser may start downloading 
 
 To avoid this, ensure video streaming is enabled so that streamable versions are generated for your videos. Learn more in the [Video Streaming feature guide](/photos/features/utilities/video-streaming).
 
+### Can I watch a video in picture in picture? {#video-picture-in-picture}
+
+Yes, in the mobile apps. Open the video, tap the three dots in the top right corner and select **Picture in picture**. The video keeps playing in a small window from the same position, even after you close the viewer or switch to another app. Pinch the picture in picture window to resize it. The option appears only on devices that support picture in picture.
+
 ### How does Cast work? {#how-does-cast-work}
 
 Ente Cast lets you play slideshow albums on Chromecast TVs or any internet-connected large screen. You can pair using auto-pair (Chromium browsers with Chromecast) or PIN pairing (works with any device). You can also manage multiple active cast sessions and disconnect screens you are no longer using.

@@ -9,15 +9,18 @@ use std::path::Path;
 use crate::db::{self, Connection, Database, OpenOptions};
 
 pub use queries::clip::{CLIP_EMBEDDING_DIMENSIONS, CLIP_ML_VERSION, ClipEmbedding, ClipRow};
+pub(crate) use queries::clusters::ClusteringWrite;
 pub use queries::clusters::{ClusterCentroidRow, ClusterSummary};
 pub(crate) use queries::faces::try_file_id_from_face_id;
 pub use queries::faces::{
-    FACE_ML_VERSION, FaceBox, FaceDetection, FaceForClustering, FaceRow, FaceWithoutEmbedding,
-    Landmark,
+    FACE_EMBEDDING_DIMENSIONS, FACE_ML_VERSION, FaceBox, FaceDetection, FaceForClustering, FaceRow,
+    FaceWithoutEmbedding, Landmark,
 };
 pub use queries::filedata::{FdStatus, PreviewInfo};
 pub use queries::persons::PersonToClusterIdToFaceIds;
 pub use queries::pets::PET_ML_VERSION;
+pub(crate) use queries::vectors::VectorTable;
+pub use vector_encoding::VectorPrecision;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -33,6 +36,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 pub struct MlDb {
     db: Database,
+    precision: VectorPrecision,
 }
 
 const CLEAR_NON_PET_TABLES: [&str; 8] = [
@@ -76,7 +80,16 @@ impl MlDb {
                     migrations::migrate(connection, &schema::MIGRATION_SCRIPTS)
                 },
             )?,
+            precision: VectorPrecision::Float32,
         })
+    }
+
+    pub fn with_vector_precision(self, precision: VectorPrecision) -> Self {
+        Self { precision, ..self }
+    }
+
+    pub fn vector_precision(&self) -> VectorPrecision {
+        self.precision
     }
 
     pub fn sync_every_commit(&self) -> Result<()> {

@@ -489,11 +489,7 @@ Future<bool> _fitsInFreeStorage(File video) async {
   if (await _isOverQuota()) return false;
   final userDetails = await _latestUserDetails();
   if (userDetails == null) return true;
-  final sharedHeadroom = max(
-    userDetails.getTotalStorage() - userDetails.getFamilyOrPersonalUsage(),
-    0,
-  );
-  final freeStorage = min(userDetails.getFreeStorage(), sharedHeadroom);
+  final freeStorage = userDetails.getFreeStorage();
   return await video.length() <= freeStorage + FileUploader.k20MBStorageBuffer;
 }
 
@@ -512,7 +508,7 @@ Future<bool> _isOverQuota() async {
 
 Future<UserDetails?> _latestUserDetails() async {
   try {
-    return await UserService.instance.getUserDetailsV2().timeout(
+    return await UserService.instance.getUserDetails().timeout(
       _saveCheckTimeout,
     );
   } catch (_) {

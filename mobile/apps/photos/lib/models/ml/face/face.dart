@@ -14,7 +14,6 @@ class Face {
   final double score;
   final double blur;
 
-  FileInfo? fileInfo;
   final int fileID;
 
   bool get isBlurry => blur < kLaplacianHardThreshold;
@@ -29,9 +28,8 @@ class Face {
     this.embedding,
     this.score,
     this.detection,
-    this.blur, {
-    this.fileInfo,
-  });
+    this.blur,
+  );
 
   factory Face.empty(int fileID, {bool error = false}) {
     return Face(
@@ -43,14 +41,4 @@ class Face {
       0.0,
     );
   }
-
-  // Keep toJson minimal and in sync with desktop. Derive fields such as fileID
-  // from the serialized values.
-  Map<String, dynamic> toJson() => {
-    'faceID': faceID,
-    'embedding': embedding,
-    'detection': detection.toJson(),
-    'score': score,
-    'blur': blur,
-  };
 }

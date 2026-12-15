@@ -35,6 +35,16 @@ final class NotificationKeyPlugin: NSObject, FlutterPlugin {
           NotificationKeyStore.clearPreferences()
           try NotificationKeyStore.clear()
           response = nil
+        case "setExcludedCollectionIDs":
+          guard let userID = arguments["userID"] as? Int64,
+            let ids = arguments["collectionIDs"] as? [Int64]
+          else {
+            throw NotificationKeyStore.StoreError.invalidRecord
+          }
+          if UserDefaults.standard.object(forKey: "flutter.user_id") as? Int64 == userID {
+            NotificationKeyStore.excludedCollectionIDs = ids
+          }
+          response = nil
         case "sharePreferences":
           NotificationKeyStore.sharePreferences()
           response = nil

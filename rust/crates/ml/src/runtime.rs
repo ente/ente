@@ -7,8 +7,8 @@ use once_cell::sync::Lazy;
 
 use crate::{
     error::{MlError, MlResult},
+    inference::{self, ActiveSession, InferenceSession, ProviderUsage, SessionRunResult},
     models::{Model, ModelPaths},
-    onnx,
 };
 
 #[cfg(test)]
@@ -22,13 +22,13 @@ struct ModelRuntimeSnapshot {
 #[derive(Debug)]
 struct ModelRuntime {
     model: Model,
-    session: Mutex<Option<onnx::OnnxSession>>,
+    session: Mutex<Option<InferenceSession>>,
 }
 
 pub(crate) struct MlRuntimeView<'a> {
     runtime: &'a MlRuntime,
     model_paths: &'a ModelPaths,
-    provider_usage: Cell<onnx::ProviderUsage>,
+    provider_usage: Cell<ProviderUsage>,
 }
 
 impl ModelRuntime {
@@ -39,7 +39,7 @@ impl ModelRuntime {
         }
     }
 
-    fn lock_session(&self) -> MutexGuard<'_, Option<onnx::OnnxSession>> {
+    fn lock_session(&self) -> MutexGuard<'_, Option<InferenceSession>> {
         match self.session.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
@@ -91,8 +91,8 @@ impl ModelRuntime {
     fn run<T>(
         &self,
         path: &str,
-        operation: impl FnMut(&mut onnx::SessionHandle) -> onnx::SessionRunResult<T>,
-    ) -> MlResult<(T, onnx::ProviderUsage)> {
+        operation: impl FnMut(&mut ActiveSession<'_>) -> SessionRunResult<T>,
+    ) -> MlResult<(T, ProviderUsage)> {
         if path.trim().is_empty() {
             return Err(MlError::InvalidRequest(self.model.missing_path_error()));
         }
@@ -103,11 +103,11 @@ impl ModelRuntime {
 
     fn configure_locked<'a>(
         &self,
-        session: &'a mut Option<onnx::OnnxSession>,
+        session: &'a mut Option<InferenceSession>,
         path: &str,
-    ) -> &'a mut onnx::OnnxSession {
+    ) -> &'a mut InferenceSession {
         let new_session = || {
-            onnx::OnnxSession::new(
+            InferenceSession::new(
                 path,
                 self.model.namespace(),
                 default_execution_mode(self.model),
@@ -165,14 +165,14 @@ impl MlRuntime {
 }
 
 impl<'a> MlRuntimeView<'a> {
-    pub(crate) fn provider_usage(&self) -> onnx::ProviderUsage {
+    pub(crate) fn provider_usage(&self) -> ProviderUsage {
         self.provider_usage.get()
     }
 
     pub(crate) fn run<T>(
         &self,
         model: Model,
-        operation: impl FnMut(&mut onnx::SessionHandle) -> onnx::SessionRunResult<T>,
+        operation: impl FnMut(&mut ActiveSession<'_>) -> SessionRunResult<T>,
     ) -> MlResult<T> {
         let (value, provider_usage) = self
             .runtime
@@ -184,20 +184,20 @@ impl<'a> MlRuntimeView<'a> {
     }
 }
 
-fn default_execution_mode(model: Model) -> onnx::ExecutionMode {
+fn default_execution_mode(model: Model) -> inference::ExecutionMode {
     match model {
         Model::FaceDetection | Model::FaceEmbedding | Model::ClipImage => {
-            onnx::ExecutionMode::GpuPreferred
+            inference::ExecutionMode::GpuPreferred
         }
         // Accelerators heavily partition the quantized CLIP text graph.
-        Model::ClipText => onnx::ExecutionMode::CpuOnly,
+        Model::ClipText => inference::ExecutionMode::CpuOnly,
         // Pet models have device-specific FP16 failures.
         Model::PetFaceDetection
         | Model::PetFaceEmbeddingDog
         | Model::PetFaceEmbeddingCat
         | Model::PetBodyDetection
         | Model::PetBodyEmbeddingDog
-        | Model::PetBodyEmbeddingCat => onnx::ExecutionMode::CpuOnly,
+        | Model::PetBodyEmbeddingCat => inference::ExecutionMode::CpuOnly,
     }
 }
 
@@ -214,7 +214,7 @@ pub(crate) fn with_runtime<R>(
     let runtime_view = MlRuntimeView {
         runtime: &GLOBAL_RUNTIME,
         model_paths,
-        provider_usage: Cell::new(onnx::ProviderUsage::default()),
+        provider_usage: Cell::new(ProviderUsage::default()),
     };
     func(&runtime_view)
 }

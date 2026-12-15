@@ -8,7 +8,8 @@ use std::{
 
 use ente_core::{
     b64,
-    crypto::{Header, Key, blob},
+    crypto::{Header, Key, blob, hpke},
+    pq::KeyAttributes,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -53,7 +54,7 @@ fn migration_hints_respect_command_and_argument_boundaries() {
     for (args, suggestion) in [
         ("export", "photos export DIR"),
         ("--offline account --json add", "account login --app"),
-        ("accounts --no-input get-token", "account token --app"),
+        ("account --no-input get-token", "account token --app"),
         (
             "auth decrypt in.json out.txt",
             "auth decrypt INPUT --output OUTPUT",
@@ -143,7 +144,7 @@ fn reads_do_not_initialize_storage() {
             vec![],
             vec!["help"],
             vec!["photos", "file", "view"],
-            vec!["accounts", "login"],
+            vec!["account", "login"],
         ] {
             let mut topic = vec!["help"];
             topic.extend(&commands);
@@ -196,14 +197,14 @@ fn reads_do_not_initialize_storage() {
             assert!(missing_app.stdout.is_empty());
         }
         let output = home
-            .command(&["accounts", "list"])
+            .command(&["account", "list"])
             .env("ENTE_CLI_HOME", &path)
             .output()
             .unwrap();
         assert_eq!(success(output).stdout, b"No accounts on this device.\n");
         for args in [
-            vec!["accounts", "list", "--json"],
-            vec!["accounts", "view", "--account", "missing"],
+            vec!["account", "list", "--json"],
+            vec!["account", "view", "--account", "missing"],
             vec!["account", "token", "--app", "photos"],
             vec!["photos", "album", "list"],
             vec!["photos", "album", "view", "missing"],
@@ -827,7 +828,7 @@ fn account_updates_preserve_identity_and_selection() {
     });
     assert_eq!(home.json(&["account", "list"]), json!([account]));
     assert_eq!(
-        home.json(&["accounts", "view", "--account", "fixture"]),
+        home.json(&["account", "view", "--account", "fixture"]),
         account
     );
     assert_eq!(home.json(&["account", "view"]), account);
@@ -1125,7 +1126,11 @@ impl TestHome {
                 "origin": origin, "user_id": 9007199254740993i64,
                 "identity": {
                     "master_key": vec![0u8; 32], "recovery_key": vec![0u8; 32],
-                    "secret_key": vec![0u8; 32]
+                    "secret_key": vec![0u8; 32],
+                    "pq_key_attributes": KeyAttributes::lock(
+                        &hpke::SecretKey::generate(),
+                        &Key::try_from_slice(&[0; 32]).unwrap(),
+                    )
                 },
                 "sessions": {"photos": {"token": [0xfb, 0xef]}}
             }]
@@ -1203,6 +1208,8 @@ mod files;
 
 mod duplicates;
 
+mod memories;
+
 mod ml_export;
 
 #[cfg(feature = "museum")]
@@ -1212,6 +1219,8 @@ mod mail;
 mod museum;
 
 mod paste;
+
+mod pending;
 
 mod people;
 

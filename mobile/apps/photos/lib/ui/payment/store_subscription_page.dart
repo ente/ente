@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import "package:ente_components/ente_components.dart";
-import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import 'package:ente_ui/components/loading_widget.dart';
@@ -277,7 +276,7 @@ class _StoreSubscriptionPageState extends State<StoreSubscriptionPage> {
               : _getMobilePlanWidgets(),
         ),
         const SizedBox(height: Spacing.lg),
-        const SubFaqWidget(),
+        const SubscriptionHelpCard(),
       ],
     );
   }
@@ -309,9 +308,7 @@ class _StoreSubscriptionPageState extends State<StoreSubscriptionPage> {
 
   Future<void> _fetchSubData() async {
     try {
-      final userDetails = await _userService.getUserDetailsV2(
-        memoryCount: false,
-      );
+      final userDetails = await _userService.getUserDetails();
       _userDetails = userDetails;
       _currentSubscription = userDetails.subscription;
 
@@ -427,13 +424,7 @@ class _StoreSubscriptionPageState extends State<StoreSubscriptionPage> {
         widgets.add(
           Padding(
             padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
-            child: NavigationCardComponent(
-              title: context.strings.managePaymentMethod,
-              leading: HugeIcon(
-                icon: HugeIcons.strokeRoundedCreditCard,
-                size: NavigationCardComponent.leadingSize,
-                color: context.componentColors.textLight,
-              ),
+            child: SubscriptionPaymentMethodCard(
               onTap: () async {
                 _onPlatformRestrictedPaymentDetailsClick();
               },
@@ -446,7 +437,7 @@ class _StoreSubscriptionPageState extends State<StoreSubscriptionPage> {
     widgets.add(
       const Padding(
         padding: EdgeInsets.symmetric(vertical: Spacing.xs),
-        child: SubFaqWidget(),
+        child: SubscriptionHelpCard(),
       ),
     );
 
@@ -461,9 +452,7 @@ class _StoreSubscriptionPageState extends State<StoreSubscriptionPage> {
             onTap: () async {
               late final UserDetails userDetails;
               try {
-                userDetails = await _userService.getUserDetailsV2(
-                  memoryCount: false,
-                );
+                userDetails = await _userService.getUserDetails();
               } catch (error) {
                 if (!context.mounted) {
                   return;

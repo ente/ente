@@ -13,8 +13,8 @@ import (
 )
 
 type CommentPushNotifier interface {
-	NotifyFileComment(ctx context.Context, recipients []int64)
-	NotifyCommentReply(ctx context.Context, recipientID int64)
+	NotifyFileComment(ctx context.Context, recipients []int64, collectionID int64)
+	NotifyCommentReply(ctx context.Context, recipientID, collectionID int64)
 }
 
 type CommentsController struct {
@@ -153,7 +153,7 @@ func (c *CommentsController) notifyCommentReply(ctx *gin.Context, comment social
 	}); err != nil {
 		return
 	}
-	go c.PushCtrl.NotifyCommentReply(ctx.Request.Context(), recipientID)
+	go c.PushCtrl.NotifyCommentReply(ctx.Request.Context(), recipientID, comment.CollectionID)
 }
 
 func (c *CommentsController) Diff(ctx *gin.Context, req CommentDiffRequest) ([]socialentity.Comment, bool, error) {

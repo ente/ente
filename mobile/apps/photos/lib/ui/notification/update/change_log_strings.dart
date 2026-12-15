@@ -1,929 +1,770 @@
-import 'dart:ui';
+import "dart:ui";
 
 class ChangeLogStrings {
-  final List<ChangeLogEntryStrings> entries;
+  const ChangeLogStrings({
+    required this.tapToContinue,
+    required this.takeALook,
+    required this.giftStorage,
+    required this.signUp,
+    required this.more,
+    required this.summary,
+    required this.map,
+    required this.pictureInPicture,
+    required this.approval,
+    required this.sharedUploads,
+    required this.freeUpSpace,
+    required this.backupStatus,
+    required this.subscriptionHelp,
+  });
 
-  const ChangeLogStrings({required this.entries});
+  final String tapToContinue;
+  final String takeALook;
+  final String giftStorage;
+  final String signUp;
+  final String more;
+  final String summary;
+  final (String, String) map;
+  final (String, String) pictureInPicture;
+  final (String, String) approval;
+  final (String, String) sharedUploads;
+  final (String, String) freeUpSpace;
+  final (String, String) backupStatus;
+  final (String, String) subscriptionHelp;
 
-  static ChangeLogStrings? maybeForLocale(
-    Locale locale, {
-    bool isLocalGallery = false,
-    required bool isAndroid,
-  }) {
-    final key = locale.countryCode != null && locale.countryCode!.isNotEmpty
-        ? '${locale.languageCode}_${locale.countryCode}'
+  static ChangeLogStrings of(Locale locale) {
+    final country = locale.countryCode;
+    final key = country != null && country.isNotEmpty
+        ? "${locale.languageCode}_$country"
         : locale.languageCode;
-    final strings =
-        _translations[key] ??
+    return _translations[key] ??
         _translations[locale.languageCode] ??
-        _translations['en'];
-
-    if (strings == null) {
-      return null;
-    }
-
-    return strings.forAudience(
-      isLocalGallery: isLocalGallery,
-      isAndroid: isAndroid,
-    );
+        _translations["en"]!;
   }
-
-  ChangeLogStrings? forAudience({
-    bool isLocalGallery = false,
-    required bool isAndroid,
-  }) {
-    final visibleEntries = entries
-        .where((entry) => !entry.isAndroidOnly || isAndroid)
-        .where((entry) => !entry.isIOSOnly || !isAndroid)
-        .where(
-          (entry) =>
-              isLocalGallery ? !entry.isOnlineOnly : !entry.isLocalGalleryOnly,
-        )
-        .toList(growable: false);
-    return visibleEntries.isEmpty
-        ? null
-        : ChangeLogStrings(entries: visibleEntries);
-  }
-
-  static bool hasContentForLocale(
-    Locale locale, {
-    bool isLocalGallery = false,
-    required bool isAndroid,
-  }) {
-    return maybeForLocale(
-          locale,
-          isLocalGallery: isLocalGallery,
-          isAndroid: isAndroid,
-        ) !=
-        null;
-  }
-
-  static const Map<String, ChangeLogStrings> _translations = {
-    'en': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Review old photos, reclaim space',
-          description:
-              'Swipe through your gallery and mark photos you no longer want for deletion.\n\nFind it in Settings → Free up space → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Revamped photo picker',
-          description:
-              'When attaching photos or videos in another app using Ente as the photo picker, you can now explore your gallery, search your library, and browse albums.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Sort albums by filename',
-          description: 'Sort photos and videos in your albums by filename.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Now in Indonesian and Swedish',
-          description: 'You can now use Ente Photos in Indonesian or Swedish.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'More reliable backups',
-          description:
-              'We fixed a few edge cases where backups could stall or fail.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'And more!',
-          description:
-              'Quicker photo editor opening, more reliable crops in Original mode, and fewer repeat trip memories.',
-        ),
-      ],
-    ),
-    'ca': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Revisa fotos antigues i recupera espai',
-          description:
-              'Fes lliscar les fotos de la galeria i marca per suprimir les que ja no vulguis.\n\nHo trobaràs a Configuració → Allibera espai → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Selector de fotos renovat',
-          description:
-              'Quan adjuntis fotos o vídeos en una altra aplicació fent servir Ente com a selector de fotos, ara podràs explorar la galeria, cercar a la biblioteca i navegar pels àlbums.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Ordena els àlbums per nom de fitxer',
-          description:
-              'Ordena les fotos i els vídeos dels àlbums per nom de fitxer.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Ara en indonesi i suec',
-          description: 'Ara pots fer servir Ente Photos en indonesi o en suec.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Còpies de seguretat més fiables',
-          description:
-              'Hem corregit alguns casos poc habituals en què les còpies de seguretat es podien encallar o fallar.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'I més coses!',
-          description:
-              'L’editor de fotos s’obre més de pressa, el retall en mode Original és més fiable i els records de viatges es repeteixen menys.',
-        ),
-      ],
-    ),
-    'cs': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Projděte si staré fotky a uvolněte místo',
-          description:
-              'Procházejte fotky v galerii posouváním a označte ke smazání ty, které už nechcete.\n\nTuto funkci najdete v nabídce Nastavení → Uvolnit místo → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Přepracovaný výběr fotek',
-          description:
-              'Když v jiné aplikaci přikládáte fotky nebo videa pomocí výběru v Ente, můžete teď procházet galerii, vyhledávat v knihovně a prohlížet alba.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Řazení alb podle názvu souboru',
-          description: 'Seřaďte fotky a videa v albech podle názvu souboru.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Nově v indonéštině a švédštině',
-          description:
-              'Ente Photos můžete teď používat v indonéštině nebo švédštině.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Spolehlivější zálohování',
-          description:
-              'Opravili jsme několik ojedinělých případů, kdy se zálohování mohlo zaseknout nebo selhat.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'A další novinky!',
-          description:
-              'Editor fotek se otevírá rychleji, ořez v režimu Original je spolehlivější a vzpomínky na výlety se méně často opakují.',
-        ),
-      ],
-    ),
-    'de': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Alte Fotos durchsehen und Platz schaffen',
-          description:
-              'Wische durch deine Galerie und markiere Fotos, die du nicht mehr behalten möchtest, zum Löschen.\n\nDu findest die Funktion unter Einstellungen → Speicherplatz freigeben → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Überarbeitete Fotoauswahl',
-          description:
-              'Wenn du Fotos oder Videos in einer anderen App anhängst und Ente zur Fotoauswahl verwendest, kannst du jetzt deine Galerie erkunden, deine Mediathek durchsuchen und in Alben stöbern.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Alben nach Dateiname sortieren',
-          description:
-              'Sortiere Fotos und Videos in deinen Alben nach Dateiname.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Jetzt auf Indonesisch und Schwedisch',
-          description:
-              'Du kannst Ente Photos jetzt auf Indonesisch oder Schwedisch nutzen.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Zuverlässigere Datensicherung',
-          description:
-              'Wir haben einige seltene Fälle behoben, in denen die Datensicherung hängen bleiben oder fehlschlagen konnte.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Und mehr!',
-          description:
-              'Der Fotoeditor öffnet sich schneller, das Zuschneiden im Modus Original funktioniert zuverlässiger, und Reiseerinnerungen wiederholen sich seltener.',
-        ),
-      ],
-    ),
-    'es': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Revisa fotos antiguas y recupera espacio',
-          description:
-              'Desliza para recorrer tu galería y marca para eliminar las fotos que ya no quieras conservar.\n\nEncuentra esta función en Configuración → Liberar espacio → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Selector de fotos renovado',
-          description:
-              'Cuando adjuntes fotos o vídeos en otra aplicación usando Ente como selector de fotos, ahora puedes explorar tu galería, buscar en tu biblioteca y recorrer tus álbumes.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Ordena los álbumes por nombre de archivo',
-          description:
-              'Ordena las fotos y los vídeos de tus álbumes por nombre de archivo.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Ahora en indonesio y sueco',
-          description: 'Ya puedes usar Ente Photos en indonesio o sueco.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Copias de seguridad más fiables',
-          description:
-              'Hemos corregido algunos casos poco habituales en los que las copias de seguridad podían atascarse o fallar.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '¡Y más!',
-          description:
-              'El editor de fotos se abre más rápido, el recorte en modo Original es más fiable y hay menos recuerdos de viajes repetidos.',
-        ),
-      ],
-    ),
-    'fr': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Triez vos anciennes photos et libérez de l’espace',
-          description:
-              'Faites défiler votre galerie d’un geste et marquez les photos que vous ne souhaitez plus garder pour les supprimer.\n\nRetrouvez cette fonction dans Paramètres → Libérer de l\'espace → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Sélecteur de photos repensé',
-          description:
-              'Lorsque vous joignez des photos ou des vidéos dans une autre application en utilisant Ente comme sélecteur de photos, vous pouvez désormais explorer votre galerie, faire des recherches dans votre photothèque et parcourir vos albums.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Tri des albums par nom de fichier',
-          description:
-              'Triez les photos et vidéos de vos albums par nom de fichier.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Désormais en indonésien et en suédois',
-          description:
-              'Vous pouvez désormais utiliser Ente Photos en indonésien ou en suédois.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Sauvegardes plus fiables',
-          description:
-              'Nous avons corrigé quelques cas rares où les sauvegardes pouvaient se bloquer ou échouer.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Et plus encore !',
-          description:
-              'L’éditeur photo s’ouvre plus vite, le recadrage en mode Original est plus fiable et les souvenirs de voyage se répètent moins.',
-        ),
-      ],
-    ),
-    'id': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Tinjau foto lama dan kosongkan ruang',
-          description:
-              'Geser untuk menelusuri galeri dan tandai foto yang tidak ingin Anda simpan lagi untuk dihapus.\n\nTemukan fitur ini di Pengaturan → Bersihkan ruang → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Pemilih foto yang diperbarui',
-          description:
-              'Saat melampirkan foto atau video di aplikasi lain dengan Ente sebagai pemilih foto, Anda kini bisa menjelajahi galeri, mencari di pustaka, dan menelusuri album.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Urutkan album berdasarkan nama file',
-          description:
-              'Urutkan foto dan video di album Anda berdasarkan nama file.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Kini dalam bahasa Indonesia dan Swedia',
-          description:
-              'Kini Anda bisa menggunakan Ente Photos dalam bahasa Indonesia atau Swedia.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Pencadangan yang lebih andal',
-          description:
-              'Kami memperbaiki beberapa kasus yang jarang terjadi saat pencadangan bisa macet atau gagal.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Dan masih banyak lagi!',
-          description:
-              'Editor foto terbuka lebih cepat, pemotongan dalam mode Original lebih andal, dan kenangan perjalanan yang sama lebih jarang muncul.',
-        ),
-      ],
-    ),
-    'it': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Rivedi le vecchie foto e libera spazio',
-          description:
-              'Scorri la galleria e contrassegna per l’eliminazione le foto che non vuoi più tenere.\n\nTrovi questa funzione in Impostazioni → Libera spazio → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Selettore di foto rinnovato',
-          description:
-              'Quando alleghi foto o video in un’altra app usando Ente come selettore di foto, ora puoi esplorare la galleria, cercare nella tua raccolta e sfogliare gli album.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Ordina gli album per nome del file',
-          description:
-              'Ordina le foto e i video dei tuoi album per nome del file.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Ora in indonesiano e svedese',
-          description:
-              'Ora puoi usare Ente Photos in indonesiano o in svedese.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Backup più affidabili',
-          description:
-              'Abbiamo risolto alcuni casi poco comuni in cui i backup potevano bloccarsi o non riuscire.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'E altro ancora!',
-          description:
-              'L’editor di foto si apre più rapidamente, il ritaglio in modalità Original è più affidabile e i ricordi di viaggio si ripetono meno spesso.',
-        ),
-      ],
-    ),
-    'ja': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: '昔の写真を見直して空き容量を増やす',
-          description:
-              'ギャラリーをスワイプしながら、不要になった写真に削除のマークを付けられます。\n\nこの機能は「設定 → スペースを解放する → Old photos」から利用できます。',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '写真の選択画面を刷新',
-          description:
-              '他のアプリで Ente を写真の選択画面として使い、写真や動画を添付するときに、ギャラリーを見たり、ライブラリを検索したり、アルバムを閲覧したりできるようになりました。',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'アルバム内をファイル名で並べ替え',
-          description: 'アルバム内の写真や動画をファイル名で並べ替えられます。',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'インドネシア語とスウェーデン語に対応',
-          description: 'Ente Photos をインドネシア語またはスウェーデン語で利用できるようになりました。',
-        ),
-        ChangeLogEntryStrings(
-          title: 'より安定したバックアップ',
-          description: 'まれにバックアップが途中で止まったり失敗したりする問題を修正しました。',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'その他の改善',
-          description:
-              '写真エディターがより速く開き、Original モードでより安定して切り抜けるようになり、同じ旅行の思い出が表示される頻度も減りました。',
-        ),
-      ],
-    ),
-    'ko': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: '오래된 사진을 정리하고 공간 확보',
-          description:
-              '갤러리를 스와이프하면서 더 이상 보관하고 싶지 않은 사진을 삭제 대상으로 표시할 수 있어요.\n\n이 기능은 설정 → 공간 확보 → Old photos에서 찾을 수 있어요.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '새로워진 사진 선택기',
-          description:
-              '다른 앱에서 Ente를 사진 선택기로 사용해 사진이나 동영상을 첨부할 때, 이제 갤러리를 둘러보고 라이브러리에서 검색하고 앨범을 살펴볼 수 있어요.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '앨범을 파일 이름으로 정렬',
-          description: '앨범에 있는 사진과 동영상을 파일 이름으로 정렬할 수 있어요.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '이제 인도네시아어와 스웨덴어로',
-          description: '이제 Ente Photos를 인도네시아어 또는 스웨덴어로 사용할 수 있어요.',
-        ),
-        ChangeLogEntryStrings(
-          title: '더 안정적인 백업',
-          description: '드물게 백업이 멈추거나 실패할 수 있던 문제를 수정했어요.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '그 밖의 개선 사항',
-          description:
-              '사진 편집기가 더 빨리 열리고, Original 모드에서 더 안정적으로 자를 수 있으며, 같은 여행 추억이 반복해서 표시되는 일이 줄었어요.',
-        ),
-      ],
-    ),
-    'nl': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Bekijk oude foto’s en maak ruimte vrij',
-          description:
-              'Veeg door je galerij en markeer foto’s die je niet meer wilt bewaren om ze later te verwijderen.\n\nJe vindt deze functie onder Instellingen → Ruimte vrijmaken → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Vernieuwde fotokiezer',
-          description:
-              'Als je in een andere app foto’s of video’s bijvoegt met Ente als fotokiezer, kun je nu je galerij bekijken, in je bibliotheek zoeken en door albums bladeren.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Sorteer albums op bestandsnaam',
-          description:
-              'Sorteer foto’s en video’s in je albums op bestandsnaam.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Nu in het Indonesisch en Zweeds',
-          description:
-              'Je kunt Ente Photos nu in het Indonesisch of Zweeds gebruiken.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Betrouwbaardere back-ups',
-          description:
-              'We hebben enkele uitzonderlijke gevallen verholpen waarin back-ups konden vastlopen of mislukken.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'En meer!',
-          description:
-              'De foto-editor opent sneller, bijsnijden in de modus Original werkt betrouwbaarder en reisherinneringen worden minder vaak herhaald.',
-        ),
-      ],
-    ),
-    'no': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Se gjennom gamle bilder og frigjør lagringsplass',
-          description:
-              'Sveip gjennom galleriet og merk uønskede bilder for sletting.\n\nDu finner funksjonen under Settings → Frigjør lagringsplass → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Fornyet bildevelger',
-          description:
-              'Når du legger ved bilder eller videoer i en annen app med Ente som bildevelger, kan du nå utforske galleriet, søke i biblioteket og bla gjennom albumene dine.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Sorter album etter filnavn',
-          description:
-              'Sorter bilder og videoer i albumene dine etter filnavn.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Nå på indonesisk og svensk',
-          description:
-              'Du kan nå bruke Ente Photos på indonesisk eller svensk.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Mer pålitelig sikkerhetskopiering',
-          description:
-              'Vi har rettet noen sjeldne tilfeller der sikkerhetskopieringen kunne stoppe opp eller mislykkes.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Og mer!',
-          description:
-              'Bilderedigeringen åpnes raskere, beskjæring i Original-modus fungerer mer pålitelig, og reiseminner gjentas sjeldnere.',
-        ),
-      ],
-    ),
-    'pl': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Przejrzyj stare zdjęcia i zwolnij miejsce',
-          description:
-              'Przeglądaj galerię, przesuwając palcem, i oznacz do usunięcia zdjęcia, których nie chcesz już przechowywać.\n\nTę funkcję znajdziesz w menu Ustawienia → Zwolnij miejsce → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Odnowiony wybór zdjęć',
-          description:
-              'Gdy dołączasz zdjęcia lub filmy w innej aplikacji, używając Ente do ich wyboru, możesz teraz przeglądać galerię, wyszukiwać w bibliotece i przeglądać zawartość albumów.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Sortuj albumy według nazwy pliku',
-          description: 'Sortuj zdjęcia i filmy w albumach według nazwy pliku.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Teraz po indonezyjsku i szwedzku',
-          description:
-              'Możesz teraz korzystać z Ente Photos po indonezyjsku lub szwedzku.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Bardziej niezawodne kopie zapasowe',
-          description:
-              'Naprawiliśmy kilka rzadkich przypadków, w których tworzenie kopii zapasowej mogło się zatrzymać lub nie powieść.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'I więcej!',
-          description:
-              'Edytor zdjęć otwiera się szybciej, kadrowanie w trybie Original działa pewniej, a wspomnienia z podróży rzadziej się powtarzają.',
-        ),
-      ],
-    ),
-    'pt_BR': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Revise fotos antigas e libere espaço',
-          description:
-              'Deslize pela galeria e marque para exclusão as fotos que você não quer mais guardar.\n\nEncontre esse recurso em Opções → Liberar espaço → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Seletor de fotos renovado',
-          description:
-              'Ao anexar fotos ou vídeos em outro app usando o Ente como seletor de fotos, você agora pode explorar a galeria, buscar na biblioteca e navegar pelos álbuns.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Ordene álbuns por nome do arquivo',
-          description:
-              'Ordene fotos e vídeos dos seus álbuns por nome do arquivo.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Agora em indonésio e sueco',
-          description:
-              'Agora você pode usar o Ente Photos em indonésio ou sueco.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Backups mais confiáveis',
-          description:
-              'Corrigimos alguns casos raros em que os backups podiam travar ou falhar.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'E mais!',
-          description:
-              'O editor de fotos abre mais rápido, o recorte no modo Original é mais confiável e as memórias de viagens se repetem menos.',
-        ),
-      ],
-    ),
-    'pt_PT': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Reveja fotos antigas e liberte espaço',
-          description:
-              'Deslize pela galeria e marque para apagar as fotos que já não quer guardar.\n\nEncontre esta funcionalidade em Settings → Libertar espaço → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Seletor de fotos renovado',
-          description:
-              'Ao anexar fotos ou vídeos noutra aplicação com o Ente como seletor de fotos, pode agora explorar a galeria, pesquisar na biblioteca e navegar pelos álbuns.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Ordene álbuns por nome de ficheiro',
-          description:
-              'Ordene as fotos e os vídeos dos seus álbuns por nome de ficheiro.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Agora em indonésio e sueco',
-          description: 'Já pode usar o Ente Photos em indonésio ou sueco.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Cópias de segurança mais fiáveis',
-          description:
-              'Corrigimos alguns casos raros em que as cópias de segurança podiam ficar bloqueadas ou falhar.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'E muito mais!',
-          description:
-              'O editor de fotos abre mais depressa, o recorte no modo Original é mais fiável e as memórias de viagens repetem-se menos.',
-        ),
-      ],
-    ),
-    'ro': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Revizuiește fotografiile vechi și eliberează spațiu',
-          description:
-              'Glisează prin galerie și marchează pentru ștergere fotografiile pe care nu mai vrei să le păstrezi.\n\nGăsești funcția în Setări → Eliberați spațiu → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Selector de fotografii refăcut',
-          description:
-              'Când atașezi fotografii sau videoclipuri în altă aplicație folosind Ente ca selector de fotografii, acum poți explora galeria, căuta în bibliotecă și răsfoi albumele.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Sortează albumele după numele fișierului',
-          description:
-              'Sortează fotografiile și videoclipurile din albume după numele fișierului.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Acum în indoneziană și suedeză',
-          description:
-              'Acum poți folosi Ente Photos în indoneziană sau suedeză.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Copii de rezervă mai fiabile',
-          description:
-              'Am remediat câteva cazuri rare în care crearea copiilor de rezervă se putea bloca sau putea eșua.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Și alte îmbunătățiri!',
-          description:
-              'Editorul foto se deschide mai repede, decuparea în modul Original este mai fiabilă, iar amintirile din călătorii se repetă mai rar.',
-        ),
-      ],
-    ),
-    'ru': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Просмотрите старые фото и освободите место',
-          description:
-              'Листайте галерею и отмечайте для удаления фотографии, которые больше не хотите хранить.\n\nЭта функция находится в разделе Настройки → Освободить место → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Обновлённое окно выбора фотографий',
-          description:
-              'Когда вы прикрепляете фото или видео в другом приложении через окно выбора фотографий Ente, теперь можно просматривать галерею, искать в медиатеке и открывать альбомы.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Сортировка альбомов по имени файла',
-          description: 'Сортируйте фото и видео в альбомах по имени файла.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Теперь на индонезийском и шведском',
-          description:
-              'Теперь Ente Photos можно использовать на индонезийском или шведском.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Более надёжное резервное копирование',
-          description:
-              'Мы исправили несколько редких случаев, когда резервное копирование могло зависнуть или завершиться ошибкой.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'И не только!',
-          description:
-              'Фоторедактор открывается быстрее, обрезка в режиме Original работает надёжнее, а воспоминания о поездках реже повторяются.',
-        ),
-      ],
-    ),
-    'sv': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Gå igenom gamla foton och frigör utrymme',
-          description:
-              'Svep igenom galleriet och markera oönskade foton för radering.\n\nDu hittar funktionen under Inställningar → Frigör utrymme → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Omarbetad fotoväljare',
-          description:
-              'När du bifogar foton eller videor i en annan app med Ente som fotoväljare kan du nu utforska galleriet, söka i biblioteket och bläddra i album.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Sortera album efter filnamn',
-          description: 'Sortera foton och videor i dina album efter filnamn.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Nu på indonesiska och svenska',
-          description:
-              'Du kan nu använda Ente Photos på indonesiska eller svenska.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Mer tillförlitliga säkerhetskopior',
-          description:
-              'Vi har åtgärdat några ovanliga fall där säkerhetskopieringen kunde fastna eller misslyckas.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Och mer!',
-          description:
-              'Fotoredigeraren öppnas snabbare, beskärning i Original-läget är mer tillförlitlig och reseminnen upprepas mer sällan.',
-        ),
-      ],
-    ),
-    'tr': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Eski fotoğrafları gözden geçirin ve yer açın',
-          description:
-              'Galerinizde kaydırarak gezinin ve artık saklamak istemediğiniz fotoğrafları silmek üzere işaretleyin.\n\nBu özelliği Ayarlar → Boş alan → Old photos bölümünde bulabilirsiniz.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Yenilenen fotoğraf seçici',
-          description:
-              'Başka bir uygulamada Ente’yi fotoğraf seçici olarak kullanıp fotoğraf veya video eklerken artık galerinizi keşfedebilir, arşivinizde arama yapabilir ve albümlerinize göz atabilirsiniz.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Albümleri dosya adına göre sıralayın',
-          description:
-              'Albümlerinizdeki fotoğraf ve videoları dosya adına göre sıralayın.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Artık Endonezce ve İsveççe',
-          description:
-              'Artık Ente Photos’u Endonezce veya İsveççe kullanabilirsiniz.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Daha güvenilir yedekleme',
-          description:
-              'Yedeklemenin takılabildiği veya başarısız olabildiği bazı nadir durumları düzelttik.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Ve daha fazlası!',
-          description:
-              'Fotoğraf düzenleyici daha hızlı açılıyor, Original modunda kırpma daha güvenilir çalışıyor ve gezi anıları daha az tekrarlanıyor.',
-        ),
-      ],
-    ),
-    'uk': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Перегляньте старі фото та звільніть місце',
-          description:
-              'Гортайте галерею та позначайте для видалення фото, які більше не хочете зберігати.\n\nЦя функція доступна в розділі Налаштування → Звільнити місце → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Оновлене вікно вибору фото',
-          description:
-              'Коли ви додаєте фото чи відео в іншому застосунку, використовуючи Ente для вибору фото, тепер можна гортати галерею, шукати в медіатеці та переглядати альбоми.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Сортування альбомів за назвою файлу',
-          description: 'Сортуйте фото й відео в альбомах за назвою файлу.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Тепер індонезійською та шведською',
-          description:
-              'Тепер Ente Photos можна використовувати індонезійською або шведською.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Надійніше резервне копіювання',
-          description:
-              'Ми виправили кілька рідкісних випадків, коли резервне копіювання могло зависнути або завершитися помилкою.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'І не тільки!',
-          description:
-              'Редактор фото відкривається швидше, обрізання в режимі Original працює надійніше, а спогади про подорожі рідше повторюються.',
-        ),
-      ],
-    ),
-    'vi': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: 'Xem lại ảnh cũ và giải phóng dung lượng',
-          description:
-              'Vuốt để xem thư viện và đánh dấu xóa những ảnh bạn không muốn giữ nữa.\n\nBạn có thể mở tính năng này trong Cài đặt → Giải phóng dung lượng → Old photos.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Trình chọn ảnh được làm mới',
-          description:
-              'Khi dùng Ente làm trình chọn ảnh để đính kèm ảnh hoặc video trong ứng dụng khác, giờ đây bạn có thể khám phá bộ sưu tập ảnh, tìm kiếm trong thư viện và duyệt album.',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Sắp xếp album theo tên tệp',
-          description: 'Sắp xếp ảnh và video trong album theo tên tệp.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Đã có tiếng Indonesia và tiếng Thụy Điển',
-          description:
-              'Giờ đây bạn có thể dùng Ente Photos bằng tiếng Indonesia hoặc tiếng Thụy Điển.',
-        ),
-        ChangeLogEntryStrings(
-          title: 'Sao lưu ổn định hơn',
-          description:
-              'Chúng tôi đã khắc phục một số trường hợp hiếm gặp khiến quá trình sao lưu có thể bị treo hoặc thất bại.',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: 'Và còn nữa!',
-          description:
-              'Trình chỉnh sửa ảnh mở nhanh hơn, cắt ảnh ở chế độ Original ổn định hơn và kỷ niệm chuyến đi ít bị lặp lại hơn.',
-        ),
-      ],
-    ),
-    'zh_CN': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: '整理旧照片，释放空间',
-          description:
-              '滑动浏览图库，将不想再保留的照片标记为待删除。\n\n在「设置 → 释放空间 → Old photos」中即可找到此功能。',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '全新设计的照片选择器',
-          description: '在其他应用中使用 Ente 作为照片选择器添加照片或视频时，现在可以浏览图库、搜索照片库和查看相册。',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '按文件名排序相册',
-          description: '按文件名对相册里的照片和视频排序。',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '现已支持印度尼西亚语和瑞典语',
-          description: '现在可以使用印度尼西亚语或瑞典语版的 Ente Photos。',
-        ),
-        ChangeLogEntryStrings(
-          title: '备份更可靠',
-          description: '我们修复了少数可能导致备份卡住或失败的情况。',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '还有更多！',
-          description: '照片编辑器打开得更快，Original 模式下的裁剪更可靠，旅行回忆的重复显示也更少了。',
-        ),
-      ],
-    ),
-    'zh_TW': ChangeLogStrings(
-      entries: [
-        ChangeLogEntryStrings(
-          title: '整理舊照片，釋放空間',
-          description:
-              '滑動瀏覽圖片庫，將不想再保留的照片標記為待刪除。\n\n你可以在「設定 → 釋放空間 → Old photos」找到這項功能。',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '重新設計的照片選擇器',
-          description: '在其他應用程式中使用 Ente 作為照片選擇器附加照片或影片時，現在可以探索圖片庫、搜尋媒體庫和瀏覽相簿。',
-          isAndroidOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '依檔名排序相簿',
-          description: '依檔名排序相簿裡的照片和影片。',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '現已支援印尼語和瑞典語',
-          description: '現在可以使用印尼語或瑞典語版的 Ente Photos。',
-        ),
-        ChangeLogEntryStrings(
-          title: '備份更可靠',
-          description: '我們修正了少數可能導致備份卡住或失敗的情況。',
-          isOnlineOnly: true,
-        ),
-        ChangeLogEntryStrings(
-          title: '還有更多！',
-          description: '照片編輯器開啟得更快，Original 模式下的裁切更可靠，旅行回憶也更少重複出現。',
-        ),
-      ],
-    ),
-  };
 }
 
-class ChangeLogEntryStrings {
-  final String title;
-  final String description;
-  final bool isOnlineOnly;
-  final bool isLocalGalleryOnly;
-  final bool isAndroidOnly;
-  final bool isIOSOnly;
-
-  const ChangeLogEntryStrings({
-    required this.title,
-    required this.description,
-    this.isOnlineOnly = false,
-    this.isLocalGalleryOnly = false,
-    this.isAndroidOnly = false,
-    this.isIOSOnly = false,
-  }) : assert(!(isOnlineOnly && isLocalGalleryOnly)),
-       assert(!(isAndroidOnly && isIOSOnly));
-}
+const _translations = {
+  "en": ChangeLogStrings(
+    giftStorage: "Gift free storage",
+    signUp: "Sign up for Ente",
+    tapToContinue: "Tap to continue",
+    takeALook: "Take a look",
+    more: "Also in this update",
+    summary:
+        "Explore your map by place, watch videos in picture in picture, and more.",
+    map: (
+      "Explore your map",
+      "Jump to any country or city and see the photos you took there.",
+    ),
+    pictureInPicture: (
+      "Picture in picture",
+      "Keep a video playing while you use other apps.",
+    ),
+    approval: (
+      "Review guest uploads",
+      "Approve or reject public link uploads before others see them.",
+    ),
+    sharedUploads: (
+      "Shared album uploads",
+      "See progress as your photos are added.",
+    ),
+    freeUpSpace: ("Free up space", "Clearing backed-up photos is faster."),
+    backupStatus: ("Backup status", "A clearer view of each upload."),
+    subscriptionHelp: ("Subscription help", "Answers about plans and billing."),
+  ),
+  "ca": ChangeLogStrings(
+    giftStorage: "Regala emmagatzematge gratuït",
+    signUp: "Registra't a Ente",
+    tapToContinue: "Toca per continuar",
+    takeALook: "Fes-hi un cop d'ull",
+    more: "També en aquesta actualització",
+    summary:
+        "Explora el teu mapa per llocs, mira vídeos en imatge sobre imatge i molt més.",
+    map: (
+      "Explora el teu mapa",
+      "Salta a qualsevol país o ciutat i mira les fotos que hi vas fer.",
+    ),
+    pictureInPicture: (
+      "Imatge sobre imatge",
+      "Continua veient un vídeo mentre fas servir altres aplicacions.",
+    ),
+    approval: (
+      "Revisa les pujades dels convidats",
+      "Aprova o rebutja les pujades fetes amb l'enllaç públic abans que les vegin els altres.",
+    ),
+    sharedUploads: (
+      "Pujades a àlbums compartits",
+      "Segueix el progrés mentre s'afegeixen les fotos.",
+    ),
+    freeUpSpace: (
+      "Allibera espai",
+      "Esborrar les fotos amb còpia de seguretat és més ràpid.",
+    ),
+    backupStatus: (
+      "Estat de la còpia de seguretat",
+      "Una vista més clara de cada pujada.",
+    ),
+    subscriptionHelp: (
+      "Ajuda amb la subscripció",
+      "Respostes sobre plans i facturació.",
+    ),
+  ),
+  "cs": ChangeLogStrings(
+    giftStorage: "Darujte úložiště zdarma",
+    signUp: "Zaregistrujte se do Ente",
+    tapToContinue: "Klepnutím pokračujte",
+    takeALook: "Podívejte se",
+    more: "Také v této aktualizaci",
+    summary:
+        "Prozkoumejte mapu podle míst, sledujte videa v režimu obraz v obraze a mnoho dalšího.",
+    map: (
+      "Prozkoumejte svou mapu",
+      "Přejděte na libovolnou zemi či město a prohlédněte si tamní fotky.",
+    ),
+    pictureInPicture: (
+      "Obraz v obraze",
+      "Nechte video hrát, zatímco používáte jiné aplikace.",
+    ),
+    approval: (
+      "Kontrolujte soubory od hostů",
+      "Schvalte nebo odmítněte soubory nahrané přes veřejný odkaz, než je uvidí ostatní.",
+    ),
+    sharedUploads: (
+      "Nahrávání do sdílených alb",
+      "Sledujte průběh přidávání fotek.",
+    ),
+    freeUpSpace: (
+      "Uvolnit místo",
+      "Odstranění zálohovaných fotek je rychlejší.",
+    ),
+    backupStatus: (
+      "Stav zálohování",
+      "Přehlednější zobrazení každého nahrávání.",
+    ),
+    subscriptionHelp: (
+      "Nápověda k předplatnému",
+      "Odpovědi k tarifům a platbám.",
+    ),
+  ),
+  "de": ChangeLogStrings(
+    giftStorage: "Gratis-Speicher verschenken",
+    signUp: "Bei Ente registrieren",
+    tapToContinue: "Zum Fortfahren antippen",
+    takeALook: "Ansehen",
+    more: "Außerdem in diesem Update",
+    summary:
+        "Entdecke deine Karte nach Orten, schau Videos im Bild-im-Bild-Modus und mehr.",
+    map: (
+      "Entdecke deine Karte",
+      "Springe direkt zu einem Land oder einer Stadt und sieh dir deine Fotos von dort an.",
+    ),
+    pictureInPicture: (
+      "Bild im Bild",
+      "Lass ein Video weiterlaufen, während du andere Apps nutzt.",
+    ),
+    approval: (
+      "Gast-Uploads überprüfen",
+      "Gib Uploads über den öffentlichen Link frei oder lehne sie ab, bevor andere sie sehen.",
+    ),
+    sharedUploads: (
+      "Uploads in geteilten Alben",
+      "Sieh den Fortschritt beim Hinzufügen deiner Fotos.",
+    ),
+    freeUpSpace: (
+      "Speicherplatz freigeben",
+      "Gesicherte Fotos werden schneller entfernt.",
+    ),
+    backupStatus: ("Sicherungsstatus", "Ein klarerer Blick auf jeden Upload."),
+    subscriptionHelp: (
+      "Hilfe zum Abonnement",
+      "Antworten zu Tarifen und Abrechnung.",
+    ),
+  ),
+  "es": ChangeLogStrings(
+    giftStorage: "Regala almacenamiento gratis",
+    signUp: "Regístrate en Ente",
+    tapToContinue: "Toca para continuar",
+    takeALook: "Echa un vistazo",
+    more: "También en esta actualización",
+    summary:
+        "Explora tu mapa por lugares, mira vídeos en imagen en imagen y mucho más.",
+    map: (
+      "Explora tu mapa",
+      "Salta a cualquier país o ciudad y mira las fotos que hiciste allí.",
+    ),
+    pictureInPicture: (
+      "Imagen en imagen",
+      "Sigue viendo un vídeo mientras usas otras apps.",
+    ),
+    approval: (
+      "Revisa las subidas de invitados",
+      "Aprueba o rechaza las subidas hechas con el enlace público antes de que otros las vean.",
+    ),
+    sharedUploads: (
+      "Subidas a álbumes compartidos",
+      "Sigue el progreso mientras se añaden tus fotos.",
+    ),
+    freeUpSpace: (
+      "Liberar espacio",
+      "Borrar las fotos con copia de seguridad es más rápido.",
+    ),
+    backupStatus: (
+      "Estado de la copia de seguridad",
+      "Una vista más clara de cada subida.",
+    ),
+    subscriptionHelp: (
+      "Ayuda con la suscripción",
+      "Respuestas sobre planes y facturación.",
+    ),
+  ),
+  "fr": ChangeLogStrings(
+    giftStorage: "Offrez du stockage gratuit",
+    signUp: "Inscrivez-vous à Ente",
+    tapToContinue: "Appuyez pour continuer",
+    takeALook: "Jetez un œil",
+    more: "Aussi dans cette mise à jour",
+    summary:
+        "Explorez votre carte par lieu, regardez vos vidéos en image dans l’image, et plus encore.",
+    map: (
+      "Explorez votre carte",
+      "Accédez au pays ou à la ville de votre choix et voyez les photos que vous y avez prises.",
+    ),
+    pictureInPicture: (
+      "Image dans l’image",
+      "Gardez une vidéo à l’écran pendant que vous utilisez d’autres applis.",
+    ),
+    approval: (
+      "Vérifiez les ajouts des invités",
+      "Approuvez ou refusez les ajouts faits via le lien public avant que les autres les voient.",
+    ),
+    sharedUploads: (
+      "Ajouts aux albums partagés",
+      "Suivez la progression de l’ajout de vos photos.",
+    ),
+    freeUpSpace: (
+      "Libérer de l’espace",
+      "Supprimer les photos sauvegardées est plus rapide.",
+    ),
+    backupStatus: (
+      "État de la sauvegarde",
+      "Une vue plus claire de chaque envoi.",
+    ),
+    subscriptionHelp: (
+      "Aide sur l’abonnement",
+      "Des réponses sur les forfaits et la facturation.",
+    ),
+  ),
+  "id": ChangeLogStrings(
+    giftStorage: "Hadiahkan penyimpanan gratis",
+    signUp: "Daftar ke Ente",
+    tapToContinue: "Ketuk untuk melanjutkan",
+    takeALook: "Coba lihat",
+    more: "Juga di pembaruan ini",
+    summary:
+        "Jelajahi peta berdasarkan tempat, tonton video dalam mode gambar dalam gambar, dan lainnya.",
+    map: (
+      "Jelajahi peta kamu",
+      "Lompat ke negara atau kota mana pun dan lihat foto yang kamu ambil di sana.",
+    ),
+    pictureInPicture: (
+      "Gambar dalam gambar",
+      "Biarkan video tetap diputar saat kamu memakai aplikasi lain.",
+    ),
+    approval: (
+      "Tinjau unggahan tamu",
+      "Setujui atau tolak unggahan dari tautan publik sebelum dilihat orang lain.",
+    ),
+    sharedUploads: (
+      "Unggahan album bersama",
+      "Lihat progres saat fotomu ditambahkan.",
+    ),
+    freeUpSpace: (
+      "Bersihkan ruang",
+      "Menghapus foto yang sudah dicadangkan kini lebih cepat.",
+    ),
+    backupStatus: (
+      "Status pencadangan",
+      "Tampilan tiap unggahan yang lebih jelas.",
+    ),
+    subscriptionHelp: (
+      "Bantuan langganan",
+      "Jawaban seputar paket dan tagihan.",
+    ),
+  ),
+  "it": ChangeLogStrings(
+    giftStorage: "Regala spazio gratuito",
+    signUp: "Iscriviti a Ente",
+    tapToContinue: "Tocca per continuare",
+    takeALook: "Dai un’occhiata",
+    more: "Anche in questo aggiornamento",
+    summary:
+        "Esplora la tua mappa per luogo, guarda i video in Picture in picture e altro ancora.",
+    map: (
+      "Esplora la tua mappa",
+      "Passa a qualsiasi paese o città e guarda le foto che hai scattato lì.",
+    ),
+    pictureInPicture: (
+      "Picture in picture",
+      "Continua a guardare un video mentre usi altre app.",
+    ),
+    approval: (
+      "Controlla i caricamenti degli ospiti",
+      "Approva o rifiuta i caricamenti dal link pubblico prima che gli altri li vedano.",
+    ),
+    sharedUploads: (
+      "Caricamenti negli album condivisi",
+      "Segui l’avanzamento mentre le foto vengono aggiunte.",
+    ),
+    freeUpSpace: (
+      "Libera spazio",
+      "Rimuovere le foto già salvate è più veloce.",
+    ),
+    backupStatus: ("Stato backup", "Una vista più chiara di ogni caricamento."),
+    subscriptionHelp: (
+      "Aiuto sull’abbonamento",
+      "Risposte su piani e fatturazione.",
+    ),
+  ),
+  "ja": ChangeLogStrings(
+    giftStorage: "無料ストレージを贈る",
+    signUp: "Enteに登録",
+    tapToContinue: "タップして続行",
+    takeALook: "見てみる",
+    more: "今回のアップデートではほかにも",
+    summary: "地図を場所ごとに探索したり、ピクチャ・イン・ピクチャで動画を見たりできるようになりました。",
+    map: ("あなたの地図を探索", "国や都市を選んで、そこで撮った写真を見られます。"),
+    pictureInPicture: ("ピクチャ・イン・ピクチャ", "ほかのアプリを使いながら動画を再生できます。"),
+    approval: ("ゲストのアップロードを確認", "公開リンクからのアップロードを、ほかの人に表示される前に承認または拒否できます。"),
+    sharedUploads: ("共有アルバムへのアップロード", "写真の追加状況を確認できます。"),
+    freeUpSpace: ("スペースを解放する", "バックアップ済みの写真をより速く削除できます。"),
+    backupStatus: ("バックアップの状態", "各アップロードがより分かりやすくなりました。"),
+    subscriptionHelp: ("サブスクリプションのヘルプ", "プランと請求についての回答です。"),
+  ),
+  "ko": ChangeLogStrings(
+    giftStorage: "무료 저장 공간 선물하기",
+    signUp: "Ente 가입하기",
+    tapToContinue: "계속하려면 누르세요",
+    takeALook: "살펴보기",
+    more: "이번 업데이트의 다른 소식",
+    summary: "장소별로 지도를 둘러보고, 화면 속 화면으로 동영상을 보는 등 새로운 기능을 만나 보세요.",
+    map: ("내 지도 둘러보기", "원하는 나라나 도시로 이동해 그곳에서 찍은 사진을 확인하세요."),
+    pictureInPicture: ("화면 속 화면", "다른 앱을 쓰는 동안에도 동영상을 계속 재생할 수 있어요."),
+    approval: ("게스트 업로드 검토", "공개 링크로 올라온 항목을 다른 사람이 보기 전에 승인하거나 거절하세요."),
+    sharedUploads: ("공유 앨범 업로드", "사진이 추가되는 진행 상황을 볼 수 있어요."),
+    freeUpSpace: ("공간 확보", "백업된 사진을 더 빨리 지울 수 있어요."),
+    backupStatus: ("백업 상태", "각 업로드 상태를 한눈에 보기 쉬워졌어요."),
+    subscriptionHelp: ("구독 도움말", "요금제와 결제에 대한 안내예요."),
+  ),
+  "nl": ChangeLogStrings(
+    giftStorage: "Geef gratis opslag cadeau",
+    signUp: "Registreer bij Ente",
+    tapToContinue: "Tik om door te gaan",
+    takeALook: "Neem een kijkje",
+    more: "Ook in deze update",
+    summary:
+        "Verken je kaart per plek, kijk video's in beeld-in-beeld en meer.",
+    map: (
+      "Verken je kaart",
+      "Spring naar een land of stad naar keuze en bekijk de foto's die je daar hebt gemaakt.",
+    ),
+    pictureInPicture: (
+      "Beeld-in-beeld",
+      "Laat een video doorspelen terwijl je andere apps gebruikt.",
+    ),
+    approval: (
+      "Controleer uploads van gasten",
+      "Keur uploads via de openbare link goed of af voordat anderen ze zien.",
+    ),
+    sharedUploads: (
+      "Uploads naar gedeelde albums",
+      "Zie de voortgang terwijl je foto's worden toegevoegd.",
+    ),
+    freeUpSpace: (
+      "Ruimte vrijmaken",
+      "Geback-upte foto's verwijderen gaat sneller.",
+    ),
+    backupStatus: ("Back-up status", "Een duidelijker beeld van elke upload."),
+    subscriptionHelp: (
+      "Hulp bij je abonnement",
+      "Antwoorden over abonnementen en betaling.",
+    ),
+  ),
+  "no": ChangeLogStrings(
+    giftStorage: "Gi bort gratis lagring",
+    signUp: "Registrer deg hos Ente",
+    tapToContinue: "Trykk for å fortsette",
+    takeALook: "Ta en titt",
+    more: "Også i denne oppdateringen",
+    summary:
+        "Utforsk kartet ditt etter sted, se videoer i bilde-i-bilde og mer.",
+    map: (
+      "Utforsk kartet ditt",
+      "Hopp til et land eller en by, og se bildene du tok der.",
+    ),
+    pictureInPicture: (
+      "Bilde-i-bilde",
+      "La en video fortsette å spille mens du bruker andre apper.",
+    ),
+    approval: (
+      "Se gjennom opplastinger fra gjester",
+      "Godkjenn eller avvis opplastinger via offentlig lenke før andre ser dem.",
+    ),
+    sharedUploads: (
+      "Opplastinger til delte album",
+      "Se fremdriften mens bildene dine legges til.",
+    ),
+    freeUpSpace: (
+      "Frigjør lagringsplass",
+      "Det går raskere å fjerne sikkerhetskopierte bilder.",
+    ),
+    backupStatus: (
+      "Status for sikkerhetskopi",
+      "En tydeligere oversikt over hver opplasting.",
+    ),
+    subscriptionHelp: ("Hjelp med abonnement", "Svar om planer og betaling."),
+  ),
+  "pl": ChangeLogStrings(
+    giftStorage: "Podaruj darmową przestrzeń",
+    signUp: "Zarejestruj się w Ente",
+    tapToContinue: "Naciśnij, aby kontynuować",
+    takeALook: "Rzuć okiem",
+    more: "Także w tej aktualizacji",
+    summary:
+        "Odkrywaj mapę według miejsc, oglądaj filmy w trybie obraz w obrazie i nie tylko.",
+    map: (
+      "Odkrywaj swoją mapę",
+      "Przejdź do dowolnego kraju lub miasta i zobacz zrobione tam zdjęcia.",
+    ),
+    pictureInPicture: (
+      "Obraz w obrazie",
+      "Oglądaj film dalej, korzystając z innych aplikacji.",
+    ),
+    approval: (
+      "Sprawdzaj zdjęcia od gości",
+      "Zatwierdzaj lub odrzucaj pliki przesłane przez publiczny link, zanim zobaczą je inni.",
+    ),
+    sharedUploads: (
+      "Przesyłanie do udostępnionych albumów",
+      "Zobacz postęp dodawania Twoich zdjęć.",
+    ),
+    freeUpSpace: (
+      "Zwolnij miejsce",
+      "Usuwanie zdjęć z kopią zapasową jest szybsze.",
+    ),
+    backupStatus: (
+      "Status kopii zapasowej",
+      "Czytelniejszy widok każdego przesyłania.",
+    ),
+    subscriptionHelp: (
+      "Pomoc dotycząca subskrypcji",
+      "Odpowiedzi na temat planów i płatności.",
+    ),
+  ),
+  "pt_BR": ChangeLogStrings(
+    giftStorage: "Dê armazenamento grátis",
+    signUp: "Cadastre-se no Ente",
+    tapToContinue: "Toque para continuar",
+    takeALook: "Dê uma olhada",
+    more: "Também nesta atualização",
+    summary:
+        "Explore seu mapa por lugar, assista a vídeos em picture in picture e muito mais.",
+    map: (
+      "Explore seu mapa",
+      "Vá direto a qualquer país ou cidade e veja as fotos que você tirou lá.",
+    ),
+    pictureInPicture: (
+      "Picture in picture",
+      "Mantenha um vídeo tocando enquanto usa outros apps.",
+    ),
+    approval: (
+      "Revise envios de convidados",
+      "Aprove ou rejeite envios feitos pelo link público antes que outras pessoas vejam.",
+    ),
+    sharedUploads: (
+      "Envios para álbuns compartilhados",
+      "Veja o progresso enquanto suas fotos são adicionadas.",
+    ),
+    freeUpSpace: (
+      "Liberar espaço",
+      "Remover fotos já salvas ficou mais rápido.",
+    ),
+    backupStatus: ("Estado do backup", "Uma visão mais clara de cada envio."),
+    subscriptionHelp: (
+      "Ajuda com a assinatura",
+      "Respostas sobre planos e cobrança.",
+    ),
+  ),
+  "pt_PT": ChangeLogStrings(
+    giftStorage: "Ofereça armazenamento grátis",
+    signUp: "Registe-se no Ente",
+    tapToContinue: "Toque para continuar",
+    takeALook: "Dê uma vista de olhos",
+    more: "Também nesta atualização",
+    summary:
+        "Explore o seu mapa por local, veja vídeos em picture in picture e muito mais.",
+    map: (
+      "Explore o seu mapa",
+      "Vá diretamente a qualquer país ou cidade e veja as fotos que tirou lá.",
+    ),
+    pictureInPicture: (
+      "Picture in picture",
+      "Mantenha um vídeo a reproduzir enquanto usa outras apps.",
+    ),
+    approval: (
+      "Reveja envios de convidados",
+      "Aprove ou rejeite envios feitos pela ligação pública antes de outras pessoas os verem.",
+    ),
+    sharedUploads: (
+      "Envios para álbuns partilhados",
+      "Veja o progresso enquanto as suas fotos são adicionadas.",
+    ),
+    freeUpSpace: (
+      "Libertar espaço",
+      "Remover fotos já guardadas é mais rápido.",
+    ),
+    backupStatus: (
+      "Status da cópia de segurança",
+      "Uma vista mais clara de cada envio.",
+    ),
+    subscriptionHelp: (
+      "Ajuda com a subscrição",
+      "Respostas sobre planos e faturação.",
+    ),
+  ),
+  "ro": ChangeLogStrings(
+    giftStorage: "Oferiți spațiu gratuit",
+    signUp: "Înregistrați-vă la Ente",
+    tapToContinue: "Atingeți pentru a continua",
+    takeALook: "Aruncați o privire",
+    more: "Tot în această actualizare",
+    summary:
+        "Explorați harta după loc, urmăriți videoclipuri în picture in picture și multe altele.",
+    map: (
+      "Explorați harta",
+      "Treceți direct la orice țară sau oraș și vedeți fotografiile făcute acolo.",
+    ),
+    pictureInPicture: (
+      "Picture in picture",
+      "Lăsați un videoclip să ruleze în timp ce folosiți alte aplicații.",
+    ),
+    approval: (
+      "Verificați încărcările invitaților",
+      "Aprobați sau respingeți încărcările prin linkul public înainte ca alții să le vadă.",
+    ),
+    sharedUploads: (
+      "Încărcări în albume partajate",
+      "Vedeți progresul în timp ce fotografiile sunt adăugate.",
+    ),
+    freeUpSpace: (
+      "Eliberați spațiu",
+      "Ștergerea fotografiilor salvate este mai rapidă.",
+    ),
+    backupStatus: (
+      "Stare copie de rezervă",
+      "O imagine mai clară a fiecărei încărcări.",
+    ),
+    subscriptionHelp: (
+      "Ajutor pentru abonament",
+      "Răspunsuri despre planuri și facturare.",
+    ),
+  ),
+  "ru": ChangeLogStrings(
+    giftStorage: "Подарить бесплатное хранилище",
+    signUp: "Зарегистрироваться в Ente",
+    tapToContinue: "Нажмите, чтобы продолжить",
+    takeALook: "Посмотреть",
+    more: "Также в этом обновлении",
+    summary:
+        "Исследуйте карту по местам, смотрите видео в режиме «картинка в картинке» и не только.",
+    map: (
+      "Исследуйте свою карту",
+      "Переходите к любой стране или городу и смотрите снятые там фото.",
+    ),
+    pictureInPicture: (
+      "Картинка в картинке",
+      "Видео продолжает воспроизводиться, пока вы пользуетесь другими приложениями.",
+    ),
+    approval: (
+      "Проверяйте загрузки гостей",
+      "Одобряйте или отклоняйте загрузки по публичной ссылке, прежде чем их увидят другие.",
+    ),
+    sharedUploads: (
+      "Загрузки в общие альбомы",
+      "Следите за ходом добавления ваших фото.",
+    ),
+    freeUpSpace: (
+      "Освободить место",
+      "Удаление сохранённых фото стало быстрее.",
+    ),
+    backupStatus: (
+      "Статус резервного копирования",
+      "Более понятный вид каждой загрузки.",
+    ),
+    subscriptionHelp: ("Помощь с подпиской", "Ответы о тарифах и оплате."),
+  ),
+  "sv": ChangeLogStrings(
+    giftStorage: "Ge bort gratis lagring",
+    signUp: "Registrera dig hos Ente",
+    tapToContinue: "Tryck för att fortsätta",
+    takeALook: "Ta en titt",
+    more: "Också i den här uppdateringen",
+    summary:
+        "Utforska din karta efter plats, titta på videor i bild-i-bild och mer.",
+    map: (
+      "Utforska din karta",
+      "Hoppa till ett land eller en stad och se fotona du tog där.",
+    ),
+    pictureInPicture: (
+      "Bild-i-bild",
+      "Låt en video fortsätta spelas medan du använder andra appar.",
+    ),
+    approval: (
+      "Granska gästers uppladdningar",
+      "Godkänn eller avvisa uppladdningar via offentlig länk innan andra ser dem.",
+    ),
+    sharedUploads: (
+      "Uppladdningar till delade album",
+      "Se förloppet medan dina foton läggs till.",
+    ),
+    freeUpSpace: (
+      "Frigör utrymme",
+      "Det går snabbare att ta bort säkerhetskopierade foton.",
+    ),
+    backupStatus: (
+      "Säkerhetskopieringsstatus",
+      "En tydligare bild av varje uppladdning.",
+    ),
+    subscriptionHelp: ("Hjälp med abonnemang", "Svar om planer och betalning."),
+  ),
+  "tr": ChangeLogStrings(
+    giftStorage: "Ücretsiz depolama hediye edin",
+    signUp: "Ente'ye kaydolun",
+    tapToContinue: "Devam etmek için dokunun",
+    takeALook: "Göz atın",
+    more: "Bu güncellemede ayrıca",
+    summary:
+        "Haritanızı yere göre keşfedin, videoları resim içinde resim modunda izleyin ve daha fazlası.",
+    map: (
+      "Haritanızı keşfedin",
+      "Dilediğiniz ülkeye veya şehre gidin ve orada çektiğiniz fotoğrafları görün.",
+    ),
+    pictureInPicture: (
+      "Resim içinde resim",
+      "Başka uygulamaları kullanırken videonuz oynatılmaya devam etsin.",
+    ),
+    approval: (
+      "Misafir yüklemelerini inceleyin",
+      "Herkese açık bağlantıyla yüklenenleri başkaları görmeden önce onaylayın veya reddedin.",
+    ),
+    sharedUploads: (
+      "Paylaşılan albüm yüklemeleri",
+      "Fotoğraflarınız eklenirken ilerlemeyi görün.",
+    ),
+    freeUpSpace: (
+      "Cihaz alanını boşaltın",
+      "Yedeklenen fotoğrafları silmek artık daha hızlı.",
+    ),
+    backupStatus: ("Yedekleme durumu", "Her yüklemenin daha net görünümü."),
+    subscriptionHelp: (
+      "Abonelik yardımı",
+      "Planlar ve faturalandırma hakkında yanıtlar.",
+    ),
+  ),
+  "uk": ChangeLogStrings(
+    giftStorage: "Подарувати безплатне сховище",
+    signUp: "Зареєструватися в Ente",
+    tapToContinue: "Натисніть, щоб продовжити",
+    takeALook: "Переглянути",
+    more: "Також у цьому оновленні",
+    summary:
+        "Досліджуйте мапу за місцями, дивіться відео в режимі «картинка в картинці» та багато іншого.",
+    map: (
+      "Досліджуйте свою мапу",
+      "Переходьте до будь-якої країни чи міста й переглядайте зроблені там фото.",
+    ),
+    pictureInPicture: (
+      "Картинка в картинці",
+      "Відео продовжує відтворюватися, поки ви користуєтеся іншими застосунками.",
+    ),
+    approval: (
+      "Перевіряйте завантаження гостей",
+      "Схвалюйте або відхиляйте завантаження за публічним посиланням, перш ніж їх побачать інші.",
+    ),
+    sharedUploads: (
+      "Завантаження до спільних альбомів",
+      "Стежте за перебігом додавання ваших фото.",
+    ),
+    freeUpSpace: (
+      "Звільнити місце",
+      "Видалення збережених фото стало швидшим.",
+    ),
+    backupStatus: (
+      "Стан резервного копіювання",
+      "Зрозуміліший вигляд кожного завантаження.",
+    ),
+    subscriptionHelp: (
+      "Допомога з передплатою",
+      "Відповіді про тарифи й оплату.",
+    ),
+  ),
+  "vi": ChangeLogStrings(
+    giftStorage: "Tặng dung lượng miễn phí",
+    signUp: "Đăng ký Ente",
+    tapToContinue: "Nhấn để tiếp tục",
+    takeALook: "Xem thử",
+    more: "Cũng có trong bản cập nhật này",
+    summary:
+        "Khám phá bản đồ theo địa điểm, xem video ở chế độ hình trong hình và nhiều hơn nữa.",
+    map: (
+      "Khám phá bản đồ của bạn",
+      "Chuyển đến bất kỳ quốc gia hay thành phố nào và xem ảnh bạn đã chụp ở đó.",
+    ),
+    pictureInPicture: (
+      "Hình trong hình",
+      "Tiếp tục phát video khi bạn dùng ứng dụng khác.",
+    ),
+    approval: (
+      "Xem lại ảnh khách tải lên",
+      "Chấp nhận hoặc từ chối ảnh tải lên qua liên kết công khai trước khi người khác nhìn thấy.",
+    ),
+    sharedUploads: (
+      "Tải lên album chia sẻ",
+      "Xem tiến trình khi ảnh của bạn được thêm vào.",
+    ),
+    freeUpSpace: ("Giải phóng dung lượng", "Xóa ảnh đã sao lưu nhanh hơn."),
+    backupStatus: ("Trạng thái sao lưu", "Xem từng lượt tải lên rõ ràng hơn."),
+    subscriptionHelp: (
+      "Trợ giúp về gói đăng ký",
+      "Giải đáp về gói và thanh toán.",
+    ),
+  ),
+  "zh_CN": ChangeLogStrings(
+    giftStorage: "赠送免费存储空间",
+    signUp: "注册 Ente",
+    tapToContinue: "点击继续",
+    takeALook: "去看看",
+    more: "本次更新还有",
+    summary: "按地点探索地图，以画中画观看视频，还有更多新功能。",
+    map: ("探索您的地图", "前往任意国家或城市，查看您在那里拍摄的照片。"),
+    pictureInPicture: ("画中画", "使用其他应用时继续播放视频。"),
+    approval: ("审核访客上传", "在其他人看到之前，批准或拒绝通过公开链接上传的内容。"),
+    sharedUploads: ("共享相册上传", "查看照片的添加进度。"),
+    freeUpSpace: ("释放空间", "清理已备份照片的速度更快。"),
+    backupStatus: ("备份状态", "更清晰地查看每项上传。"),
+    subscriptionHelp: ("订阅帮助", "有关方案和账单的解答。"),
+  ),
+  "zh_TW": ChangeLogStrings(
+    giftStorage: "贈送免費儲存空間",
+    signUp: "註冊 Ente",
+    tapToContinue: "輕點繼續",
+    takeALook: "去看看",
+    more: "本次更新還有",
+    summary: "依地點探索地圖，以子母畫面觀看影片，還有更多新功能。",
+    map: ("探索您的地圖", "前往任何國家或城市，查看您在那裡拍攝的照片。"),
+    pictureInPicture: ("子母畫面", "使用其他應用程式時繼續播放影片。"),
+    approval: ("審核訪客上傳", "在其他人看到之前，核准或拒絕透過公開連結上傳的內容。"),
+    sharedUploads: ("共享相簿上傳", "查看照片的加入進度。"),
+    freeUpSpace: ("釋放空間", "清理已備份照片的速度更快。"),
+    backupStatus: ("備份狀態", "更清楚地查看每項上傳。"),
+    subscriptionHelp: ("訂閱說明", "有關方案和帳單的解答。"),
+  ),
+};

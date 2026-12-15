@@ -1,0 +1,1 @@
+- Updated the app icon to the new e design.

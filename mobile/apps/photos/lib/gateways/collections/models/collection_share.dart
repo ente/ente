@@ -1,3 +1,5 @@
+import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
+
 enum CollectionShareSource { manual, automatic }
 
 enum CollectionShareStatus {
@@ -25,17 +27,18 @@ enum CollectionShareStatus {
 class BulkCollectionShareItem {
   const BulkCollectionShareItem({
     required this.collectionID,
-    required this.encryptedKey,
+    required this.sealedKey,
     required this.role,
   });
 
   final int collectionID;
-  final String encryptedKey;
+  final SealedCollectionKey sealedKey;
   final String role;
 
   Map<String, dynamic> toJson() => {
     'collectionID': collectionID,
-    'encryptedKey': encryptedKey,
+    'encryptedKey': ?sealedKey.encryptedKey,
+    'pqEncryptedKey': ?sealedKey.pqEncryptedKey,
     'role': role,
   };
 }

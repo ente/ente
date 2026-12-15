@@ -410,7 +410,7 @@ fn account_replica_is_encrypted_and_available_offline() {
     fs::remove_file(&lock_path).unwrap();
     assert_eq!(home.json(&["photos", "file", "list", "--offline"]), files);
     assert!(lock_path.is_file());
-    home.json(&["accounts", "rename", "fixture", "renamed"]);
+    home.json(&["account", "rename", "fixture", "renamed"]);
     assert_eq!(
         home.json(&[
             "photos",
@@ -453,7 +453,7 @@ fn account_replica_is_encrypted_and_available_offline() {
     );
     assert!(!other_directory.join("data.db").exists());
     home.json(&[
-        "accounts",
+        "account",
         "logout",
         "--account",
         "renamed",
@@ -660,7 +660,7 @@ fn file_lists_handle_size_and_date_boundaries() {
             file(
                 5,
                 json!({"title": "Larger.jpg", "fileType": 0, "creationTime": 1_262_304_000_000_000i64}),
-                json!({}),
+                json!({"dateTime": "1968-02-29T00:00:00"}),
                 Some(1127),
             ),
         ]),
@@ -690,6 +690,16 @@ fn file_lists_handle_size_and_date_boundaries() {
         (vec!["--since", "2024-06-01T00:00:00Z"], vec![2, 3]),
         (vec!["--before", "2024-06-01T00:00:00Z"], vec![1, 4, 5]),
         (vec!["--since", "2024-03-10T00:00:00Z"], vec![2, 3, 4]),
+        (vec!["--year", "1968"], vec![5]),
+        (vec!["--day", "1"], vec![2, 3]),
+        (vec!["--year", "2024", "--day", "1"], vec![2]),
+        (vec!["--month", "2", "--day", "29"], vec![5]),
+        (vec!["--month", "2", "--since", "1970-01-01"], vec![]),
+        (
+            vec!["--year", "2024", "--month", "3", "--search", "jpg"],
+            vec![4],
+        ),
+        (vec!["--search", "beach", "--month", "3"], vec![]),
         (vec!["--no-location"], vec![2, 3, 4, 5]),
         (vec!["--near", "60,3", "--radius", "60"], vec![1]),
         (vec!["--near", "60,3", "--radius", "50"], vec![]),
@@ -729,6 +739,13 @@ fn file_lists_handle_size_and_date_boundaries() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("1.1 KB (1126 bytes)"));
     for (args, message) in [
         (vec!["--search", "  "], "supply search text"),
+        (vec!["--month", "13"], "--month"),
+        (vec!["--day", "32"], "--day"),
+        (vec!["--month", "4", "--day", "31"], "--day"),
+        (
+            vec!["--year", "2023", "--month", "2", "--day", "29"],
+            "--day",
+        ),
         (vec!["--near", "1,2"], "--radius <KM>"),
         (vec!["--radius", "5"], "--near <LAT,LON>"),
         (vec!["--near", "1 2", "--radius", "5"], "use LAT,LON"),
@@ -743,6 +760,7 @@ fn file_lists_handle_size_and_date_boundaries() {
         let mut command = vec!["--offline", "photos", "file", "list"];
         command.extend(args);
         let output = home.run(&command);
+        assert_eq!(output.status.code(), Some(2), "{command:?}");
         assert!(failure(&output).contains(message), "{command:?}");
     }
 }
@@ -901,6 +919,13 @@ fn file_dates_follow_the_photos_own_clock() {
         assert_eq!(ids("UTC", &["--since", "2024-06-01"]), [1]);
         assert_eq!(ids("UTC", &["--before", "2024-06-01"]), [2, 3]);
         assert_eq!(ids("Asia/Kolkata", &["--since", "2024-06-01"]), [1, 3]);
+        let june_first = ["--month", "6", "--day", "1"];
+        assert_eq!(ids("UTC", &june_first), [1]);
+        assert_eq!(ids("Asia/Kolkata", &june_first), [1, 3]);
+        assert_eq!(
+            ids("UTC", &["--year", "2024", "--month", "5", "--day", "31"]),
+            [2, 3]
+        );
         assert_eq!(ids("UTC", &["--since", "2024-05-31T21:00"]), [1, 2]);
         let instant = ["--since", "2024-05-31T20:00:00Z"];
         assert_eq!(ids("UTC", &instant), [1, 2, 3]);

@@ -1,3 +1,5 @@
+import "dart:io";
+
 import "package:ente_strings/ente_strings.dart";
 import 'package:flutter/material.dart';
 import 'package:photos/core/event_bus.dart';
@@ -102,27 +104,38 @@ class _LargeFilesPagePageState extends State<LargeFilesPagePage> {
       initialFiles: null,
       albumName: context.strings.viewLargeFiles,
     );
-    return GalleryBoundariesProvider(
-      child: GalleryFilesState(
-        child: Scaffold(
-          appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(100.0),
-            child: _LargeFilesAppBar(
-              currentFilter: _currentFilter,
-              onFilterChanged: _onFilterChanged,
+    return PopScope(
+      canPop: Platform.isIOS,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (widget._selectedFiles.files.isEmpty) {
+          Navigator.of(context).pop();
+          return;
+        }
+        widget._selectedFiles.clearAll();
+      },
+      child: GalleryBoundariesProvider(
+        child: GalleryFilesState(
+          child: Scaffold(
+            appBar: PreferredSize(
+              preferredSize: const Size.fromHeight(100.0),
+              child: _LargeFilesAppBar(
+                currentFilter: _currentFilter,
+                onFilterChanged: _onFilterChanged,
+              ),
             ),
-          ),
-          body: SelectionState(
-            selectedFiles: widget._selectedFiles,
-            child: Stack(
-              alignment: Alignment.bottomCenter,
-              children: [
-                gallery,
-                FileSelectionOverlayBar(
-                  widget.overlayType,
-                  widget._selectedFiles,
-                ),
-              ],
+            body: SelectionState(
+              selectedFiles: widget._selectedFiles,
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  gallery,
+                  FileSelectionOverlayBar(
+                    widget.overlayType,
+                    widget._selectedFiles,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

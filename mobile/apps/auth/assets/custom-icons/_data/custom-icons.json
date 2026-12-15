@@ -191,6 +191,12 @@
       "title": "Aternos",
       "slug": "aternos"
     },
+	{
+      "title": "audiofire"
+    },
+    {
+      "title": "audiohub"
+    },
     {
       "title": "Autenti",
       "slug": "autenti"
@@ -441,6 +447,14 @@
     },
     {
       "title": "Buenbit"
+    },
+    {
+      "title": "Bugcrowd",
+      "slug": "bugcrowd",
+      "altNames": [
+        "bugcrowd.com",
+        "login.hackers.bugcrowd.com"
+      ]
     },
     {
       "title": "Bugzilla"
@@ -1196,6 +1210,15 @@
       ]
     },
     {
+      "title": "Grok Build",
+      "slug": "grokbuild",
+      "hex": "000000",
+      "altNames": [
+        "Cursor",
+        "Cursor AI"
+      ]
+    },
+    {
       "title": "Guideline"
     },
     {
@@ -1314,6 +1337,16 @@
     {
       "title": "ID.me",
       "slug": "id_me"
+    },
+    {
+      "title": "IDCiber",
+      "slug": "idciber",
+      "altNames": [
+        "IDCiber Membros",
+        "idciber.org",
+        "Instituto de Defesa Cibernetica",
+        "Instituto de Defesa Cibernética"
+      ]
     },
     {
       "title": "IDrive",
@@ -2181,6 +2214,9 @@
       "title": "Perkbox",
       "slug": "perkbox"
     },
+	{
+      "title": "PiKVM"
+    },
     {
       "title": "Pingvin Share"
     },
@@ -2300,6 +2336,15 @@
       "title": "PSNProfiles",
       "slug": "psnprofiles",
       "hex": "000000"
+    },
+    {
+      "title": "PUC Minas",
+      "slug": "pucminas",
+      "altNames": [
+        "PUC Minas Canvas",
+        "pucminas.br",
+        "pucminas.edu.br"
+      ]
     },
     {
       "title": "Pufferfish Host",
@@ -2447,6 +2492,9 @@
     {
       "title": "Rockstar Games",
       "slug": "rockstar_games"
+    },
+	{
+      "title": "roombeats"
     },
     {
       "title": "Rose-Hulman Institute of Technology",
@@ -2669,6 +2717,14 @@
       "title": "Surfshark"
     },
     {
+      "title": "Sync.com",
+      "slug": "synccom",
+      "hex": "00ADEF",
+      "altNames": [
+        "Sync"
+      ]
+    },
+    {
       "title": "Synology DSM",
       "slug": "synology_dsm"
     },
@@ -2723,6 +2779,13 @@
       "title": "Tello",
       "altNames": [
         "Tello Mobile"
+      ]
+    },
+    {
+      "title": "Telnyx",
+      "hex": "000000",
+      "altNames": [
+        "Telnyx Mission Control"
       ]
     },
     {
@@ -3017,6 +3080,13 @@
       "slug": "venice_ai",
       "altNames": [
         "Venice.ai"
+      ]
+    },
+    {
+      "title": "Verifact",
+      "slug": "verifact",
+      "altNames": [
+        "verifact.com.br"
       ]
     },
     {

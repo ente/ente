@@ -6,7 +6,6 @@ import 'package:ente_ui/components/buttons/button_widget.dart';
 import 'package:ente_ui/components/buttons/models/button_result.dart';
 import 'package:ente_ui/components/buttons/models/button_type.dart';
 import 'package:flutter/material.dart';
-import 'package:modal_bottom_sheet/modal_bottom_sheet.dart';
 
 const _loadingSurfaceDelay = Duration(milliseconds: 300);
 const _successDisplayDuration = Duration(seconds: 1);
@@ -86,9 +85,7 @@ Duration _popDelay(ButtonWidget button, Duration elapsed) {
 
 void _popWithResult(BuildContext context, ButtonResult result) {
   final route = ModalRoute.of(context);
-  if (route != null &&
-      route.isCurrent &&
-      (route is PopupRoute || route is ModalSheetRoute)) {
+  if (route != null && route.isCurrent && route is PopupRoute) {
     Navigator.of(context).pop(result);
   }
 }

@@ -52,6 +52,7 @@ const uploadFixture = async (
                 ]).toString("base64"),
                 publicKey: "",
                 encryptedSecretKey: "",
+                pqEncryptedSecretKey: "unused",
                 encryptedProfile: "",
                 keyVersion: 1,
             },

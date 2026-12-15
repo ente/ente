@@ -1,6 +1,6 @@
 use crate::accounts::AccountsError;
-use ente_accounts::auth;
-use ente_core::b64;
+use crate::session::Session;
+use ente_accounts::{auth, pq};
 use flutter_rust_bridge::frb;
 
 #[frb(sync)]
@@ -11,8 +11,14 @@ pub fn recovery_key_to_mnemonic(recovery_key_hex: String) -> Result<String, Acco
 }
 
 #[frb(sync)]
-pub fn verification_id(public_key: String) -> Result<String, AccountsError> {
-    let public_key = b64::decode(&public_key)
-        .map_err(|e| ente_accounts::Error::Decode(format!("public_key: {e}")))?;
-    auth::verification_id(&public_key).map_err(Into::into)
+pub fn verification_id(
+    public_key: String,
+    pq_public_key: Option<String>,
+) -> Result<String, AccountsError> {
+    pq::verification_id(&public_key, pq_public_key.as_deref()).map_err(Into::into)
+}
+
+#[frb(sync)]
+pub fn own_verification_id(session: &Session) -> Result<String, AccountsError> {
+    pq::own_verification_id(session.as_ref()).map_err(Into::into)
 }

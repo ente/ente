@@ -63,7 +63,7 @@ class _EditTagsPageState extends State<EditTagsPage> {
     return Scaffold(
       backgroundColor: context.componentColors.backgroundBase,
       body: AppBarComponent(
-        title: pendingTranslation("Edit tags"),
+        title: context.strings.editTags,
         controller: _scrollController,
         slivers: [
           SliverSafeArea(

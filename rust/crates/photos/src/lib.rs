@@ -1,3 +1,4 @@
+pub mod calendar;
 pub mod collections;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod db;
@@ -11,6 +12,8 @@ pub mod location;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod memories;
 pub mod metadata;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ml_carry_over;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ml_commit;
 #[cfg(not(target_arch = "wasm32"))]

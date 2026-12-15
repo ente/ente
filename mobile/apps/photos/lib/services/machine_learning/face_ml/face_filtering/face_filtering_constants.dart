@@ -7,7 +7,6 @@ const kMinFaceDetectionScore = 0.5;
 const kMinimumFaceShowScore = 0.75;
 
 const kMinimumQualityFaceScore = 0.80;
-const kHighQualityFaceScore = 0.90;
 
 const kMinimumClusterSizeSearchResult = 10;
 

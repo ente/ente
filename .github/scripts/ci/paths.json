@@ -15,6 +15,7 @@
         "rust/crates/ensu-crypto/**",
         "rust/crates/image/**",
         "rust/crates/live-photo/**",
+        "rust/crates/lock/**",
         "rust/tools/codegen/**"
     ],
     "apple-lint": [
@@ -33,6 +34,7 @@
         "rust/crates/ensu-crypto/**",
         "rust/crates/image/**",
         "rust/crates/live-photo/**",
+        "rust/crates/lock/**",
         "rust/tools/codegen/**"
     ],
     "auth-watch-rust": [
@@ -89,6 +91,13 @@
         ".github/workflows/infra-lint-staff.yml",
         "infra/staff/**"
     ],
+    "locker-e2e": [
+        ".github/actions/setup-flutter/**",
+        ".github/workflows/locker-build.yml",
+        ".github/workflows/mobile-e2e.yml",
+        "mobile/mobile-tests/locker/**",
+        "rust/crates/test-support/**"
+    ],
     "mobile-lint": [
         ".github/actions/restore-frb-outputs/**",
         ".github/actions/restore-rust-target/**",
@@ -99,6 +108,7 @@
         "rust/Cargo.lock",
         "rust/Cargo.toml",
         "rust/bindings/frb/**",
+        "rust/bindings/uniffi/auth-autofill/**",
         "rust/bindings/uniffi/auth-watch/**",
         "rust/crates/accounts/**",
         "rust/crates/assets/**",
@@ -186,6 +196,7 @@
         "rust/bindings/wasm/locker/**",
         "rust/bindings/wasm/photos/**",
         "rust/bindings/wasm/prelogin/**",
+        "rust/bindings/wasm/space/**",
         "rust/crates/accounts/**",
         "rust/crates/assets/**",
         "rust/crates/cast/**",
@@ -197,6 +208,7 @@
         "rust/crates/location/**",
         "rust/crates/locker/**",
         "rust/crates/photos/**",
+        "rust/crates/space/**",
         "rust/crates/test-support/**",
         "rust/crates/vecdb/**",
         "server/**",

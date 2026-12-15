@@ -2,63 +2,61 @@ package usercache
 
 import (
 	"context"
+	"errors"
 
 	"github.com/ente/museum/ente"
-	"github.com/ente/museum/ente/cache"
+	"github.com/ente/museum/pkg/repo"
 	"github.com/ente/stacktrace"
 	"github.com/sirupsen/logrus"
 )
 
-func (c *Controller) GetUserFileCountWithCache(userID int64, app ente.App) (int64, error) {
-	_, photos, locker, err := c.UsageRepo.GetStoredFileCounts(context.Background(), userID)
+func (c *Controller) GetUsageAndFileCount(ctx context.Context, userID int64, app ente.App) (int64, int64, error) {
+	if app != ente.Photos && app != ente.Locker {
+		return 0, 0, ente.ErrInvalidApp
+	}
+	usage, count, ok, err := c.getStoredUsageAndFileCount(ctx, userID, app)
 	if err != nil {
-		return 0, stacktrace.Propagate(err, "")
+		return 0, 0, stacktrace.Propagate(err, "")
 	}
-	count := int64(-1)
-	switch app {
-	case ente.Photos:
-		count = photos
-	case ente.Locker:
-		count = locker
+	if ok {
+		return usage, count, nil
 	}
-	if count >= 0 {
-		return count, nil
+
+	initialized, initErr := c.UsageRepo.InitializeFileCountsWithCleanup(ctx, userID)
+	if errors.Is(initErr, repo.ErrFileCountIneligible) {
+		logrus.WithError(initErr).WithField("user_id", userID).Warn("File count initialization ineligible")
+	} else if initErr != nil {
+		logrus.WithError(initErr).WithField("user_id", userID).Error("Failed to initialize file counts")
+	} else if initialized {
+		logrus.WithField("user_id", userID).Info("Initialized file counts")
 	}
-	if (app == ente.Photos || app == ente.Locker) && c.UsageRepo.QueueFileCountInitialization != nil {
-		c.UsageRepo.QueueFileCountInitialization(userID)
+
+	usage, count, ok, err = c.getStoredUsageAndFileCount(ctx, userID, app)
+	if err != nil {
+		return 0, 0, stacktrace.Propagate(err, "")
 	}
-	if count, ok := c.UserCache.GetFileCount(userID, app); ok {
-		// Cache hit, update the cache asynchronously
-		go func() {
-			_, _ = c.getUserCountAndUpdateCache(userID, app, count)
-		}()
-		return count.Count, nil
+	if ok {
+		return usage, count, nil
 	}
-	return c.getUserCountAndUpdateCache(userID, app, nil)
+
+	count, err = c.FileRepo.GetFileCountForUser(userID, app)
+	if err != nil {
+		return 0, 0, stacktrace.Propagate(err, "")
+	}
+	return usage, count, nil
 }
 
-func (c *Controller) getUserCountAndUpdateCache(userID int64, app ente.App, oldCache *cache.FileCountCache) (int64, error) {
-	usage, err := c.UsageRepo.GetUsage(userID)
+func (c *Controller) getStoredUsageAndFileCount(ctx context.Context, userID int64, app ente.App) (int64, int64, bool, error) {
+	usage, photos, locker, err := c.UsageRepo.GetStoredFileCounts(ctx, userID)
 	if err != nil {
-		return 0, stacktrace.Propagate(err, "")
+		return 0, 0, false, err
 	}
-	trashUpdatedAt, err := c.TrashRepo.GetTrashUpdatedAt(userID)
-	if err != nil {
-		return 0, stacktrace.Propagate(err, "")
+	switch app {
+	case ente.Photos:
+		return usage, photos, photos >= 0, nil
+	case ente.Locker:
+		return usage, locker, locker >= 0, nil
+	default:
+		return 0, 0, false, nil
 	}
-	if oldCache != nil && oldCache.Usage == usage && oldCache.TrashUpdatedAt == trashUpdatedAt && app != ente.Locker {
-		logrus.Debugf("Cache hit for user %d", userID)
-		return oldCache.Count, nil
-	}
-	count, err := c.FileRepo.GetFileCountForUser(userID, app)
-	if err != nil {
-		return 0, stacktrace.Propagate(err, "")
-	}
-	cntCache := &cache.FileCountCache{
-		Count:          count,
-		Usage:          usage,
-		TrashUpdatedAt: trashUpdatedAt,
-	}
-	c.UserCache.SetFileCount(userID, cntCache, app)
-	return count, nil
 }

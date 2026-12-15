@@ -8,7 +8,7 @@ abstract class AccountSettingsHost {
   Future<String> getDeleteChallenge();
 
   Future<void> deleteAccount({
-    required String encryptedChallenge,
+    required String challenge,
     required String reason,
     String? feedback,
   });

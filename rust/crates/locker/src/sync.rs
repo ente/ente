@@ -417,6 +417,7 @@ mod tests {
             Key::generate(),
             Key::generate(),
             SecretKey::generate(),
+            None,
         )
         .map_err(ente_collections::Error::from)?)
     }

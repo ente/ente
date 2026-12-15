@@ -413,7 +413,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "ઉપકરણ મળ્યું નથી",
-  "didYouKnow": "શું તમને ખબર છે?",
   "digits": "અંકો",
   "disableBackup": "બેકઅપ નિષ્ક્રિય કરો",
   "disableDownloadWarningBody": "જોનારાઓ હજુ પણ બાહ્ય સાધનોનો ઉપયોગ કરીને તમારા ફોટાના સ્ક્રીનશોટ લઈ શકે છે અથવા તેની નકલ સાચવી શકે છે",

@@ -9,12 +9,14 @@ class SortCodeMenuWidget extends StatelessWidget {
     super.key,
     required this.currentKey,
     required this.onSelected,
-    this.iconColor,
+    this.onEditTags,
+    this.inToolbar = false,
   });
 
   final CodeSortKey currentKey;
   final void Function(CodeSortKey) onSelected;
-  final Color? iconColor;
+  final VoidCallback? onEditTags;
+  final bool inToolbar;
 
   static final List<CodeSortKey> _menuOrder = [
     ...CodeSortKey.values.where((key) => key != CodeSortKey.manual),
@@ -27,20 +29,27 @@ class SortCodeMenuWidget extends StatelessWidget {
     return Semantics(
       label: l10n.editOrder,
       identifier: 'auth_sort_codes',
-      child: IconButtonComponent(
-        variant: IconButtonComponentVariant.unfilled,
-        shouldSurfaceExecutionStates: false,
+      child: IconButton(
+        style: IconButton.styleFrom(
+          backgroundColor:
+              inToolbar || Theme.of(context).brightness == Brightness.dark
+              ? context.componentColors.fillLight
+              : context.componentColors.backgroundBase,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Radii.md),
+          ),
+        ),
         tooltip: l10n.editOrder,
         icon: SvgPicture.asset(
           'assets/svg/filter-icon.svg',
           width: IconSizes.medium,
           height: IconSizes.medium,
           colorFilter: ColorFilter.mode(
-            iconColor ?? context.componentColors.textBase,
+            context.componentColors.textBase,
             BlendMode.srcIn,
           ),
         ),
-        onTap: () => _showSortOptions(context),
+        onPressed: () => _showSortOptions(context),
       ),
     );
   }
@@ -57,6 +66,18 @@ class SortCodeMenuWidget extends StatelessWidget {
           content: MenuGroupComponent(
             showDividers: true,
             items: [
+              if (onEditTags != null)
+                Semantics(
+                  identifier: 'auth_edit_tags',
+                  child: MenuComponent(
+                    title: l10n.editTags,
+                    leading: const Icon(Icons.reorder),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      onEditTags!();
+                    },
+                  ),
+                ),
               for (final key in _menuOrder)
                 MenuComponent(
                   title: _labelFor(l10n, key),

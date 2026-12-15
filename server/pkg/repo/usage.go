@@ -7,12 +7,13 @@ import (
 
 	"github.com/ente/stacktrace"
 	"github.com/lib/pq"
+	"github.com/sirupsen/logrus"
 )
 
 type UsageRepository struct {
-	DB                           *sql.DB
-	UserRepo                     *UserRepository
-	QueueFileCountInitialization func(int64)
+	DB        *sql.DB
+	UserRepo  *UserRepository
+	TrashRepo *TrashRepository
 }
 
 type LockerUsage struct {
@@ -167,32 +168,49 @@ func (repo *UsageRepository) getLockerUsage(ctx context.Context, userIDs []int64
 		if err := rows.Err(); err != nil {
 			return nil, stacktrace.Propagate(err, "")
 		}
-		if repo.QueueFileCountInitialization != nil {
-			for _, userID := range uninitializedUserIDs {
-				repo.QueueFileCountInitialization(userID)
-			}
-		}
-
 		if len(uninitializedUserIDs) > 0 {
-			rows, err = repo.DB.QueryContext(ctx, `SELECT c.owner_id, COUNT(DISTINCT cf.file_id)
-				FROM collections AS c
-				JOIN collection_files AS cf ON c.collection_id = cf.collection_id
-				WHERE c.app = 'locker' AND c.owner_id = ANY($1)
-					AND cf.f_owner_id = c.owner_id AND cf.is_deleted = FALSE
-				GROUP BY c.owner_id`, pq.Array(uninitializedUserIDs))
-			if err != nil {
-				return nil, stacktrace.Propagate(err, "")
+			remainingUninitialized := make([]int64, 0, len(uninitializedUserIDs))
+			for _, userID := range uninitializedUserIDs {
+				initialized, initErr := repo.InitializeFileCountsWithCleanup(ctx, userID)
+				if errors.Is(initErr, ErrFileCountIneligible) {
+					logrus.WithError(initErr).WithField("user_id", userID).Warn("File count initialization ineligible")
+				} else if initErr != nil {
+					logrus.WithError(initErr).WithField("user_id", userID).Error("Failed to initialize file counts")
+				} else if initialized {
+					logrus.WithField("user_id", userID).Info("Initialized file counts")
+				}
+				_, _, locker, readErr := repo.GetStoredFileCounts(ctx, userID)
+				if readErr != nil {
+					return nil, stacktrace.Propagate(readErr, "")
+				}
+				if locker >= 0 {
+					userMap[userID].FileCount = locker
+				} else {
+					remainingUninitialized = append(remainingUninitialized, userID)
+				}
 			}
-			defer rows.Close()
-			for rows.Next() {
-				var userID, fileCount int64
-				if err := rows.Scan(&userID, &fileCount); err != nil {
+
+			if len(remainingUninitialized) > 0 {
+				rows, err = repo.DB.QueryContext(ctx, `SELECT c.owner_id, COUNT(DISTINCT cf.file_id)
+					FROM collections AS c
+					JOIN collection_files AS cf ON c.collection_id = cf.collection_id
+					WHERE c.app = 'locker' AND c.owner_id = ANY($1)
+						AND cf.f_owner_id = c.owner_id AND cf.is_deleted = FALSE
+					GROUP BY c.owner_id`, pq.Array(remainingUninitialized))
+				if err != nil {
 					return nil, stacktrace.Propagate(err, "")
 				}
-				userMap[userID].FileCount = fileCount
-			}
-			if err := rows.Err(); err != nil {
-				return nil, stacktrace.Propagate(err, "")
+				defer rows.Close()
+				for rows.Next() {
+					var userID, fileCount int64
+					if err := rows.Scan(&userID, &fileCount); err != nil {
+						return nil, stacktrace.Propagate(err, "")
+					}
+					userMap[userID].FileCount = fileCount
+				}
+				if err := rows.Err(); err != nil {
+					return nil, stacktrace.Propagate(err, "")
+				}
 			}
 		}
 	}

@@ -53,6 +53,7 @@ pub struct Person {
     pub hidden: bool,
     pub hidden_from_memories: bool,
     pub email: Option<String>,
+    pub birth_date: Option<String>,
     pub clusters: Vec<Cluster>,
     pub rejected_face_ids: Vec<String>,
     pub manually_assigned: Vec<i64>,
@@ -75,6 +76,7 @@ impl Person {
             name,
             hidden_from_memories: wire.hide_from_memories.unwrap_or_default(),
             email: wire.email,
+            birth_date: wire.birth_date,
             clusters: wire.assigned,
             rejected_face_ids: wire.rejected_face_ids.unwrap_or_default(),
             manually_assigned: wire.manually_assigned,
@@ -206,6 +208,8 @@ struct WirePerson {
     #[serde(rename = "hideFromMemories")]
     hide_from_memories: Option<bool>,
     email: Option<String>,
+    #[serde(default, rename = "birthDate", deserialize_with = "deserialize_text")]
+    birth_date: Option<String>,
     #[serde(default, deserialize_with = "deserialize_clusters")]
     assigned: Vec<Cluster>,
     #[serde(rename = "rejectedFaceIDs")]
@@ -229,6 +233,15 @@ fn deserialize_clusters<'de, D: Deserializer<'de>>(
         .filter(Value::is_object)
         .map(|entry| Cluster::deserialize(entry).map_err(D::Error::custom))
         .collect()
+}
+
+fn deserialize_text<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<String>, D::Error> {
+    Ok(match Value::deserialize(deserializer)? {
+        Value::String(text) => Some(text),
+        _ => None,
+    })
 }
 
 fn deserialize_file_ids<'de, D: Deserializer<'de>>(
@@ -426,6 +439,7 @@ mod tests {
             "isHidden": true,
             "hideFromMemories": true,
             "email": "ada@example.org",
+            "birthDate": "1990-05-17",
             "assigned": [{"id": "c1", "faces": ["10_a", "11_b"]}],
             "rejectedFaceIDs": ["11_b"],
             "manuallyAssigned": [12],
@@ -439,6 +453,7 @@ mod tests {
                 hidden: true,
                 hidden_from_memories: true,
                 email: Some("ada@example.org".to_owned()),
+                birth_date: Some("1990-05-17".to_owned()),
                 clusters: vec![Cluster {
                     id: "c1".to_owned(),
                     face_ids: vec!["10_a".to_owned(), "11_b".to_owned()],
@@ -453,7 +468,7 @@ mod tests {
     fn missing_and_null_fields_take_their_defaults() {
         for value in [
             json!({}),
-            json!({"name": null, "isHidden": null, "hideFromMemories": null, "email": null, "assigned": null, "rejectedFaceIDs": null, "manuallyAssigned": null}),
+            json!({"name": null, "isHidden": null, "hideFromMemories": null, "email": null, "birthDate": null, "assigned": null, "rejectedFaceIDs": null, "manuallyAssigned": null}),
         ] {
             assert_eq!(
                 person(value),
@@ -462,6 +477,7 @@ mod tests {
                     hidden: true,
                     hidden_from_memories: false,
                     email: None,
+                    birth_date: None,
                     clusters: Vec::new(),
                     rejected_face_ids: Vec::new(),
                     manually_assigned: Vec::new(),
@@ -475,9 +491,11 @@ mod tests {
         let parsed = person(json!({
             "assigned": [{"id": "c1", "faces": ["1_a"]}, "stray", 7, null],
             "manuallyAssigned": [3, "4", " 5 ", "six", true, null, 6.5],
+            "birthDate": 19900517,
         }));
         assert_eq!(parsed.clusters.len(), 1);
         assert_eq!(parsed.manually_assigned, [3, 4, 5]);
+        assert_eq!(parsed.birth_date, None);
         for assigned in [json!({"id": "c1"}), json!("c1"), json!(3)] {
             assert!(person(json!({"assigned": assigned})).clusters.is_empty());
         }

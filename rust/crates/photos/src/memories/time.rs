@@ -388,6 +388,7 @@ mod tests {
         let mut files = files_on(1, "2015-10-30", 2);
         for file in &mut files {
             file.local_date_time = Some("2026-10-30T10:00:00".to_owned());
+            file.local_time = micros("2026-10-30T10:00:00");
         }
 
         assert!(time_memories(&files, "2026-10-29T09:00:00").is_empty());

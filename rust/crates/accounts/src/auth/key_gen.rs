@@ -1,5 +1,6 @@
 use ente_core::b64;
-use ente_core::crypto::{self, Key, SecretString, SecretVec, argon, kdf, secretbox};
+use ente_core::crypto::{self, Key, SecretString, SecretVec, argon, hpke, kdf, secretbox};
+use ente_core::pq;
 
 use super::{KeyAttributes, KeyGenResult, PrivateKeyAttributes, decrypt_secret_key};
 use crate::error::{Error, Result};
@@ -67,6 +68,10 @@ pub fn generate_keys_with_strength(
         master_key_decryption_nonce: Some(nonce_master_recovery),
         recovery_key_encrypted_with_master_key: Some(enc_recovery_with_master),
         recovery_key_decryption_nonce: Some(nonce_recovery_master),
+        pq_key_attributes: Some(pq::KeyAttributes::lock(
+            &hpke::SecretKey::generate(),
+            &master_key,
+        )),
     };
 
     let private_key_attributes = PrivateKeyAttributes {
@@ -128,6 +133,7 @@ pub fn generate_key_attributes_for_new_password_with_strength(
             .recovery_key_encrypted_with_master_key
             .clone(),
         recovery_key_decryption_nonce: existing_attributes.recovery_key_decryption_nonce.clone(),
+        pq_key_attributes: existing_attributes.pq_key_attributes.clone(),
     };
 
     Ok((key_attributes, login_key))

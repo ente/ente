@@ -233,6 +233,7 @@ Future<List<EnteFile>> getFilteredFiles(
         dedupeByUploadId: true,
         collectionsToIgnore: CollectionsService.instance
             .getHiddenCollectionIds(),
+        localDateTimeOrder: true,
       );
     }
   } catch (e) {

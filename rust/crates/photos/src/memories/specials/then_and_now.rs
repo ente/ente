@@ -14,7 +14,7 @@ const SPOT_RADIUS_KM: f64 = 0.1;
 const MINIMUM_YEARS_APART: i32 = 2;
 const SAME_SCENE_SIMILARITY: f32 = 0.85;
 const SAME_PHOTO_SIMILARITY: f32 = 0.97;
-const PHOTOS_PER_VISIT: usize = 3;
+const PHOTOS_PER_VISIT: usize = 20;
 const VISITS_PER_END: usize = 6;
 const SCORE_PER_YEAR_APART: f64 = 0.01;
 const MAXIMUM_SCORED_YEARS: i32 = 10;
@@ -57,7 +57,11 @@ pub(super) fn pairs<'p>(
     signals: &dyn PhotoSignals,
 ) -> Result<Vec<Pair<'p>>> {
     let mut pairs = Vec::new();
-    for spot in cluster_by_location(located.iter().copied(), SPOT_RADIUS_KM) {
+    let candidates = located
+        .iter()
+        .copied()
+        .filter(|member| is_candidate(member.photo));
+    for spot in cluster_by_location(candidates, SPOT_RADIUS_KM) {
         pairs.extend(best_pair(&spot.members, signals)?);
     }
     pairs.sort_by(|a: &Pair, b: &Pair| {
@@ -137,6 +141,10 @@ fn visits<'p>(members: &[Located<'p>], signals: &dyn PhotoSignals) -> Vec<Vec<&'
         .collect()
 }
 
+fn is_candidate(photo: &Photo) -> bool {
+    !photo.shared && !photo.is_video
+}
+
 fn is_same_spot(then: &Photo, now: &Photo) -> bool {
     then.location
         .zip(now.location)
@@ -151,6 +159,7 @@ fn score(similarity: f32, years_apart: i32) -> f64 {
 mod tests {
     use std::collections::HashMap;
 
+    use super::PHOTOS_PER_VISIT;
     use crate::memories::calendar::MICROS_PER_DAY;
     use crate::memories::specials::tests::{Clip, NOW};
     use crate::memories::tests::{located_file, micros, period};
@@ -180,6 +189,22 @@ mod tests {
         fn photo(mut self, id: i64, date_time: &str, place: (f64, f64), degrees: f32) -> Self {
             self.files.push(located_file(id, micros(date_time), place));
             self.clip.show(id, degrees);
+            self
+        }
+
+        fn with_faces(mut self, weight: u32) -> Self {
+            let id = self.files.last().unwrap().id;
+            self.face_weights.insert(id, weight);
+            self
+        }
+
+        fn shared(mut self) -> Self {
+            self.files.last_mut().unwrap().shared = true;
+            self
+        }
+
+        fn video(mut self) -> Self {
+            self.files.last_mut().unwrap().is_video = true;
             self
         }
 
@@ -322,6 +347,53 @@ mod tests {
         library.face_weights = HashMap::from([(11, 1), (12, 10)]);
 
         assert_eq!(library.pairs(), [[1, 3], [11, 12]]);
+    }
+
+    #[test]
+    fn every_photo_of_a_visit_is_compared_up_to_a_cap() {
+        let busy_day = |other_photos: usize| {
+            (0..other_photos).fold(Library::new(), |library, index| {
+                library
+                    .photo(
+                        100 + index as i64,
+                        &format!("2019-07-14T{:02}:{:02}:00", 8 + index / 60, index % 60),
+                        BEACH,
+                        100.0,
+                    )
+                    .with_faces(10)
+            })
+        };
+        let with_revisit = |library: Library| {
+            library.photo(1, "2019-07-14T18:00:00", BEACH, 0.0).photo(
+                2,
+                "2025-08-02T11:00:00",
+                BEACH,
+                20.0,
+            )
+        };
+
+        assert_eq!(with_revisit(busy_day(3)).pairs(), [[1, 2]]);
+        assert_eq!(
+            with_revisit(busy_day(PHOTOS_PER_VISIT - 1)).pairs(),
+            [[1, 2]]
+        );
+        assert_eq!(
+            with_revisit(busy_day(PHOTOS_PER_VISIT)).pairs(),
+            Vec::<Vec<i64>>::new()
+        );
+    }
+
+    #[test]
+    fn only_your_own_photos_pair_even_when_others_match_better() {
+        let library = Library::new()
+            .photo(1, "2019-07-14T15:00:00", BEACH, 0.0)
+            .photo(2, "2025-08-02T11:00:00", BEACH, 25.0)
+            .photo(3, "2025-08-02T12:00:00", BEACH, 15.0)
+            .shared()
+            .photo(4, "2019-07-14T16:00:00", BEACH, 40.0)
+            .video();
+
+        assert_eq!(library.pairs(), [[1, 2]]);
     }
 
     #[test]

@@ -70,6 +70,8 @@ type SpaceRecord struct {
 	RootWrappedSpaceKey []byte
 	PublicKey           []byte
 	EncryptedSecretKey  []byte
+	PQKey               []byte
+	PQEncryptedSecret   []byte
 	EncryptedProfile    []byte
 	CurrentVersion      int
 	ReferredBySpaceID   sql.NullString
@@ -195,6 +197,7 @@ type SpaceActorRecord struct {
 	SpaceID          string
 	SpaceSlug        string
 	PublicKey        []byte
+	PQKey            []byte
 	KeyVersion       int
 	EncryptedProfile []byte
 	AvatarObjectID   sql.NullString

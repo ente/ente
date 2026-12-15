@@ -37,9 +37,12 @@ pub(crate) struct AnalysisContext {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AnalysisStage {
     ValidateRequest,
-    RuntimeSetup,
+    QueuedForDecode,
     DecodeImage,
     YoloPreprocess,
+    ClipPreprocess,
+    QueuedForInference,
+    RuntimeSetup,
     FaceDetection,
     FaceAlignment,
     FaceEmbedding,
@@ -57,9 +60,12 @@ impl AnalysisStage {
     fn label(self) -> &'static str {
         match self {
             Self::ValidateRequest => "validate_request",
-            Self::RuntimeSetup => "runtime_setup",
+            Self::QueuedForDecode => "queued_for_decode",
             Self::DecodeImage => "decode_image",
             Self::YoloPreprocess => "yolo_preprocess",
+            Self::ClipPreprocess => "clip_preprocess",
+            Self::QueuedForInference => "queued_for_inference",
+            Self::RuntimeSetup => "runtime_setup",
             Self::FaceDetection => "face_detection",
             Self::FaceAlignment => "face_alignment",
             Self::FaceEmbedding => "face_embedding",

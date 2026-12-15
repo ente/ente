@@ -1,3 +1,4 @@
+import 'package:ente_components/theme/colors.dart' as component_colors;
 import "package:ente_ui/theme/theme_config.dart";
 import 'package:flutter/material.dart';
 
@@ -7,14 +8,7 @@ class EnteColorScheme extends ThemeExtension<EnteColorScheme> {
     Brightness brightness = Brightness.light,
   }) {
     final appColors = switch (app) {
-      EnteApp.auth => (
-        primary700: const Color(0xFF722ED1),
-        primary500: const Color(0xFF8F33D6),
-        primary400: const Color(0xFF7A29C1),
-        primary300: const Color(0xFF984DF4),
-        gradientButtonBgColor: const Color(0xFF722ED1),
-        gradientButtonBgColors: const [Color(0xFF722ED1), Color(0xFF8F33D6)],
-      ),
+      EnteApp.auth => null,
       EnteApp.locker => (
         primary700: const Color.fromRGBO(16, 113, 255, 1),
         primary500: const Color.fromARGB(255, 102, 178, 255),
@@ -39,6 +33,41 @@ class EnteColorScheme extends ThemeExtension<EnteColorScheme> {
       ),
     };
 
+    if (appColors == null) {
+      final authTokens = component_colors.ColorTokens.forApp(
+        component_colors.ComponentApp.auth,
+        brightness: brightness,
+      );
+      final scheme = brightness == Brightness.light
+          ? EnteColorScheme.light
+          : EnteColorScheme.dark;
+      final base = scheme(
+        primary700: authTokens.primary,
+        primary500: authTokens.primary,
+        primary400: authTokens.primaryDark,
+        primary300: authTokens.primaryDarker,
+        iconButtonColor: authTokens.primary,
+        gradientButtonBgColor: authTokens.primary,
+        gradientButtonBgColors: [authTokens.primary, authTokens.primaryDark],
+      );
+      return base.copyWith(
+        backgroundBase: authTokens.backgroundBase,
+        backgroundElevated: authTokens.fillLight,
+        backgroundElevated2: authTokens.fillLight,
+        backdropBase: authTokens.fillLight,
+        warning700: authTokens.warning,
+        warning800: authTokens.warningDark,
+        warning500: authTokens.warning,
+        warning400: authTokens.warningDark,
+        caution500: authTokens.caution,
+        fabForegroundColor: authTokens.textReverse,
+        fabBackgroundColor: authTokens.fillBase,
+        codeCardBackgroundColor: brightness == Brightness.light
+            ? authTokens.backgroundBase
+            : authTokens.fillLight,
+        primaryColor: authTokens.primary,
+      );
+    }
     return brightness == Brightness.light
         ? EnteColorScheme.light(
             primary700: appColors.primary700,

@@ -1,3 +1,7 @@
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 use super::Todo;
 
 const IGNORED: &[&str] = &[
@@ -26,7 +30,7 @@ const IGNORED: &[&str] = &[
     "list",
 ];
 
-fn words(text: &str) -> Vec<String> {
+pub(super) fn words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -68,6 +72,181 @@ fn same_word(a: &str, b: &str) -> bool {
     }
     let shared = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
     shared >= 4 && shared + 3 >= a.chars().count().max(b.chars().count())
+}
+
+static BACKING_WORD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[\p{Alphabetic}\p{M}\p{Number}]+")
+        .unwrap_or_else(|error| panic!("Invalid backing word pattern ({error})"))
+});
+static UNSEGMENTED_SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[\p{Hiragana}\p{Katakana}\p{Han}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]")
+        .unwrap_or_else(|error| panic!("Invalid script pattern ({error})"))
+});
+
+fn short_stem_matches(a: &str, b: &str) -> bool {
+    let (short, long) = if a.chars().count() <= b.chars().count() {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let stem = if short.chars().count() >= 4 {
+        short.strip_suffix('e').unwrap_or(short)
+    } else {
+        short
+    };
+    let letters = stem.chars().count();
+    letters >= 3
+        && long
+            .strip_prefix(stem)
+            .is_some_and(|suffix| suffix.chars().count() <= 3)
+}
+
+fn backs_unsegmented_word(word: &str, text: &str) -> bool {
+    let letters: Vec<_> = word.chars().collect();
+    let [first, ..] = letters.as_slice() else {
+        return false;
+    };
+    if letters.len() == 1 {
+        return text.contains(*first);
+    }
+    let mut bigram = String::with_capacity(8);
+    let matched = letters
+        .windows(2)
+        .filter(|pair| {
+            bigram.clear();
+            bigram.extend(pair.iter());
+            text.contains(bigram.as_str())
+        })
+        .count();
+    matched * 3 >= (letters.len() - 1) * 2
+}
+
+pub(super) fn backs_title(title: &str, texts: &[&str]) -> bool {
+    let title = title.to_lowercase();
+    let all: Vec<_> = BACKING_WORD
+        .find_iter(&title)
+        .map(|word| word.as_str())
+        .collect();
+    let content: Vec<_> = all
+        .iter()
+        .copied()
+        .filter(|word| !is_ignored(word) && !FILLER.contains(word))
+        .collect();
+    let words = if content.is_empty() { &all } else { &content };
+    let said: Vec<_> = texts.iter().map(|text| text.to_lowercase()).collect();
+    let said_words: Vec<_> = said
+        .iter()
+        .flat_map(|text| BACKING_WORD.find_iter(text).map(|word| word.as_str()))
+        .collect();
+    !words.is_empty()
+        && words.iter().all(|word| {
+            if UNSEGMENTED_SCRIPT.is_match(word) {
+                said.iter().any(|text| backs_unsegmented_word(word, text))
+            } else {
+                said_words
+                    .iter()
+                    .any(|other| same_word(word, other) || short_stem_matches(word, other))
+            }
+        })
+}
+
+fn without_time_words(words: &[String]) -> Vec<&str> {
+    words
+        .iter()
+        .map(String::as_str)
+        .filter(|word| !super::timing::is_time_word(word))
+        .collect()
+}
+
+fn matches_word(word: &str, words: &[String]) -> bool {
+    words.iter().any(|other| same_word(word, other))
+}
+
+fn completion_score<'a>(
+    title: &str,
+    text: &str,
+    said: &[String],
+    said_without_time: &[&'a str],
+) -> (u8, Vec<&'a str>) {
+    let title_words = content_words(title);
+    let level = if !title_words.is_empty()
+        && title_words.iter().all(|word| matches_word(word, said))
+        && super::refine::says_task_numbers(title, text)
+    {
+        2
+    } else {
+        u8::from(super::refine::names_task(title, text))
+    };
+    let hits = said_without_time
+        .iter()
+        .copied()
+        .filter(|word| matches_word(word, &title_words))
+        .collect();
+    (level, hits)
+}
+
+pub(super) fn completion_rivals(
+    picked: &Todo,
+    todos: &[Todo],
+    user_text: &str,
+    without_save_titles: &str,
+) -> (bool, Vec<Todo>) {
+    let said = content_words(user_text);
+    let other_said = content_words(without_save_titles);
+    let said_without_time = without_time_words(&said);
+    let other_said_without_time = without_time_words(&other_said);
+    let (level, hits) = completion_score(&picked.title, user_text, &said, &said_without_time);
+    let rivals = todos
+        .iter()
+        .filter(|other| other.is_open() && other.id != picked.id)
+        .filter(|other| {
+            let (other_level, other_hits) = completion_score(
+                &other.title,
+                without_save_titles,
+                &other_said,
+                &other_said_without_time,
+            );
+            if level == 0 {
+                return !other_hits.is_empty();
+            }
+            let overlap = other_hits.iter().any(|word| hits.contains(word));
+            let strict_subset = other_hits.iter().all(|word| hits.contains(word))
+                && hits.iter().any(|word| !other_hits.contains(word));
+            overlap && other_level >= level && !strict_subset
+        })
+        .cloned()
+        .collect();
+    (level > 0, rivals)
+}
+
+pub(super) fn names_shown_task(
+    picked: &Todo,
+    todos: &[Todo],
+    initial_todo_count: usize,
+    shown: &[uuid::Uuid],
+    text: &str,
+) -> bool {
+    if !shown.contains(&picked.id) {
+        return false;
+    }
+    let said = content_words(text);
+    let said = without_time_words(&said);
+    let title = content_words(&picked.title);
+    if !said.iter().all(|word| matches_word(word, &title)) {
+        return false;
+    }
+    let other_titles: Vec<_> = todos
+        .iter()
+        .filter(|todo| todo.id != picked.id && shown.contains(&todo.id))
+        .flat_map(|todo| content_words(&todo.title))
+        .collect();
+    said.iter()
+        .any(|word| !super::refine::is_position_word(word) && !matches_word(word, &other_titles))
+        && !todos[..initial_todo_count]
+            .iter()
+            .filter(|todo| todo.is_open() && !shown.contains(&todo.id))
+            .flat_map(|todo| content_words(&todo.title))
+            .any(|word| said.iter().any(|said| same_word(said, &word)))
 }
 
 pub(crate) fn mentions_task(title: &str, text: &str, skip: &dyn Fn(&str) -> bool) -> bool {
@@ -125,6 +304,21 @@ pub fn asks_again(text: &str) -> bool {
     let words = words(text);
     words.iter().all(|word| RETRY.contains(&word.as_str()))
         && words.iter().any(|word| word == "again" || word == "retry")
+}
+
+pub(super) fn asks_for_repeat(text: &str) -> bool {
+    if asks_again(text) {
+        return false;
+    }
+    let words = words(text);
+    words
+        .iter()
+        .any(|word| matches!(word.as_str(), "another" | "again" | "twice"))
+        || words.windows(2).any(|pair| pair == ["one", "more"])
+}
+
+pub(super) fn save_key(title: &str, due_at_ms: Option<i64>) -> (Vec<String>, Option<i64>) {
+    (words(title), due_at_ms)
 }
 
 pub(crate) fn is_ignored(word: &str) -> bool {
@@ -230,7 +424,7 @@ pub(super) fn command_clauses<'a>(text: &'a str, todos: &[Todo]) -> Vec<CommandC
                 .zip(span)
                 .all(|(word, (_, _, token))| word == token)
             {
-                named.push(span[0].0..span[span.len() - 1].1);
+                named.push((span[0].0..span[span.len() - 1].1, todo.is_open()));
             }
         }
     }
@@ -241,12 +435,12 @@ pub(super) fn command_clauses<'a>(text: &'a str, todos: &[Todo]) -> Vec<CommandC
         };
         let clause = &text[start..end];
         let in_title = clause.to_ascii_lowercase().find(command).is_some_and(|at| {
-            named.iter().any(|range| {
+            named.iter().any(|(range, open)| {
                 range.start < start
                     && range.end >= start + at + command.len()
                     && (range.end >= end
                         || (content_words(&text[range.end..end]).is_empty()
-                            && !super::timing::mentions_time(&text[range.end..end])))
+                            && (*open || !super::timing::mentions_time(&text[range.end..end]))))
             })
         });
         parsed.push(CommandClause {
@@ -256,6 +450,139 @@ pub(super) fn command_clauses<'a>(text: &'a str, todos: &[Todo]) -> Vec<CommandC
         });
     }
     parsed
+}
+
+pub(super) fn fragment_of_named_task(title: &str, text: &str, todos: &[Todo]) -> bool {
+    let fragment = words(title);
+    if fragment.is_empty() {
+        return false;
+    }
+    let said = words(text);
+    todos.iter().filter(|todo| todo.is_open()).any(|todo| {
+        let name = words(&todo.title);
+        fragment.iter().all(|word| name.contains(word))
+            && name.iter().any(|word| !fragment.contains(word))
+            && said.windows(name.len()).any(|span| span == name)
+    })
+}
+
+static ITEM_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*(?:[-*+•]|[0-9]+[.)]|\([0-9]+\))[ \t]+\S")
+        .unwrap_or_else(|error| panic!("Invalid item line pattern ({error})"))
+});
+static ITEM_SEPARATOR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)[,;\r\n、，&]|\b(?:and|then)\b")
+        .unwrap_or_else(|error| panic!("Invalid item separator pattern ({error})"))
+});
+
+pub(super) fn item_count(text: &str) -> usize {
+    let lines = ITEM_LINE.find_iter(text).count();
+    if lines >= 2 {
+        return lines;
+    }
+    ITEM_SEPARATOR
+        .split(text)
+        .filter(|item| !item.trim().is_empty())
+        .count()
+}
+
+pub(super) enum SaveVeto {
+    PastReport,
+    OtherPersonsTask,
+}
+
+pub(super) fn save_veto(text: &str) -> Option<SaveVeto> {
+    let text = text.to_lowercase().replace('’', "'");
+    let text = text.trim().trim_end_matches(['.', '?', '!']);
+    let words: Vec<_> = text
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .map(|word| word.trim_matches('\''))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let has = |options: &[&str]| words.iter().any(|word| options.contains(word));
+    let has_phrase = |phrases: &[&[&str]]| {
+        phrases
+            .iter()
+            .any(|phrase| words.windows(phrase.len()).any(|span| span == *phrase))
+    };
+
+    const PAST_VERBS: &[&str] = &[
+        "bought",
+        "called",
+        "paid",
+        "sent",
+        "did",
+        "finished",
+        "went",
+        "emailed",
+        "booked",
+        "ordered",
+        "picked",
+        "cleaned",
+        "fixed",
+        "made",
+        "took",
+        "talked",
+        "renewed",
+        "cancelled",
+    ];
+    let subject = match words.as_slice() {
+        ["yesterday", rest @ ..] => rest,
+        _ => &words,
+    };
+    let clause_text = text.strip_prefix("yesterday,").unwrap_or(text);
+    if matches!(subject.first(), Some(&("i" | "i've")))
+        && (has(&["yesterday", "already", "ago"])
+            || words.windows(2).any(|pair| {
+                pair[0] == "last"
+                    && (matches!(pair[1], "night" | "week" | "month" | "year" | "weekend")
+                        || super::timing::weekday(pair[1]).is_some())
+            })
+            || subject.get(1).is_some_and(|word| PAST_VERBS.contains(word)))
+        && !clause_text.contains(['.', '?', '!', ';', ',', '\n', '\r'])
+        && !has(&["and", "then", "also", "plus", "but"])
+        && !has(&["add", "remind", "need", "must", "should", "gotta"])
+        && !has_phrase(&[&["have", "to"], &["got", "to"], &["want", "to"]])
+        && !has(&[
+            "forgot", "meant", "missed", "not", "never", "didn't", "didnt", "haven't", "havent",
+            "couldn't", "couldnt",
+        ])
+        && !has(&[
+            "will", "i'll", "going", "gonna", "tomorrow", "tonight", "later", "next",
+        ])
+    {
+        return Some(SaveVeto::PastReport);
+    }
+
+    const RELATIONS: &[&str] = &[
+        "wife",
+        "husband",
+        "mom",
+        "dad",
+        "sister",
+        "brother",
+        "son",
+        "daughter",
+        "friend",
+        "flatmate",
+        "colleague",
+        "boss",
+    ];
+    let obligation = |words: &[&str]| match words {
+        ["has" | "needs", "to", verb, ..] | ["must" | "should", verb, ..] => *verb != "be",
+        _ => false,
+    };
+    if let ["my" | "our", relation, rest @ ..] = words.as_slice()
+        && RELATIONS.contains(relation)
+        && !words
+            .iter()
+            .any(|word| matches!(word.split('\'').next(), Some("i" | "me" | "we")))
+        && !has(&["add", "remind"])
+        && (obligation(rest) || rest.get(1..).is_some_and(obligation))
+    {
+        return Some(SaveVeto::OtherPersonsTask);
+    }
+    None
 }
 
 pub(crate) fn unsupported_task_change(text: &str, todos: &[Todo]) -> bool {
@@ -377,6 +704,31 @@ pub(crate) fn find_tasks<'a>(todos: &[&'a Todo], query: &str) -> Vec<&'a Todo> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn titles_are_backed_by_the_users_words() {
+        for (title, text) in [
+            ("Buy milk", "I'm buying milk"),
+            ("Make a reservation", "I plan on making a reservation"),
+            ("Check in", "I need to check in"),
+            ("Do it now", "Please do it now"),
+            ("买牛奶", "请提醒我买牛奶"),
+            ("米", "お米を買う"),
+            ("ซื้อนม", "ช่วยเตือนให้ซื้อนมด้วย"),
+            ("बिजली का बिल", "बिजली का बिल भरना है"),
+        ] {
+            assert!(backs_title(title, &[text]), "{title:?} from {text:?}");
+        }
+        for (title, text) in [
+            ("Buy pasta", "what's a good recipe for pasta?"),
+            ("Call client 21", "call client 2"),
+            ("Check in", "check the mail"),
+            ("买牛奶", "牛和奶分开"),
+            ("米", "水を買う"),
+        ] {
+            assert!(!backs_title(title, &[text]), "{title:?} from {text:?}");
+        }
+    }
+
     fn names(title: &str, text: &str) -> bool {
         mentions_task(title, text, &|_| false)
     }
@@ -432,14 +784,21 @@ mod tests {
 
     #[test]
     fn time_qualifier_distinguishes_a_save_from_a_task_title() {
-        let mut task = todo("Research and save passwords");
-        task.completed_at_ms = Some(1);
-        for (suffix, in_title) in [("", true), (" please", true), (" today", false)] {
-            let input = format!("List research and save passwords{suffix}");
-            let clauses = command_clauses(&input, std::slice::from_ref(&task));
-            assert_eq!(clauses.len(), 2);
-            assert_eq!(clauses[1].text.trim(), format!("save passwords{suffix}"));
-            assert_eq!(clauses[1].in_title, in_title, "{input}");
+        for open in [true, false] {
+            let mut task = todo("Buy milk and add eggs");
+            task.completed_at_ms = (!open).then_some(1);
+            let tasks = [task];
+            for (suffix, in_title) in [("", true), (" please", true), (" today", open)] {
+                let input = format!("Show buy milk and add eggs{suffix}");
+                let clauses = command_clauses(&input, &tasks);
+                assert_eq!(clauses.len(), 2);
+                assert_eq!(clauses[1].text.trim(), format!("add eggs{suffix}"));
+                assert_eq!(clauses[1].in_title, in_title, "{input}");
+                assert_eq!(
+                    super::super::follow_up::remaining_actions(&input, &tasks),
+                    (!in_title, false)
+                );
+            }
         }
     }
 

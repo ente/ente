@@ -67,6 +67,12 @@ jobs:
               env:
                   GITHUB_TOKEN: ${{ github.token }}
 
+            - name: Test Space after the PQ switch
+              run: cargo test --locked -p ente-space --features museum,pq-cutoff-preview
+              if: matrix.suite == 'workspace'
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+
             # Avoid unifying SQLCipher into other packages' SQLite tests.
             - run: cargo test --locked -p ente-cli --features museum
               if: matrix.suite == 'cli'

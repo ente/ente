@@ -18,10 +18,12 @@ import 'package:ente_base/models/accounts.dart';
 import 'package:ente_base/models/key_attributes.dart';
 import 'package:ente_configuration/base_configuration.dart';
 import 'package:ente_events/event_bus.dart';
+import 'package:ente_events/models/signed_in_event.dart';
 import 'package:ente_events/models/user_details_changed_event.dart';
 import 'package:ente_network/network.dart';
 import 'package:ente_strings/ente_strings.dart';
 import "package:ente_ui/components/alert_bottom_sheet.dart";
+import 'package:ente_ui/components/buttons/resend_code_button.dart';
 import 'package:ente_ui/components/progress_dialog.dart';
 import 'package:ente_ui/pages/base_home_page.dart';
 import 'package:ente_ui/utils/dialog_util.dart';
@@ -31,6 +33,8 @@ import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import "package:uuid/uuid.dart";
+
+typedef PublicKeys = ({String publicKey, String? pqPublicKey});
 
 class UserService {
   static const keyHasEnabledTwoFactor = "has_enabled_two_factor";
@@ -75,6 +79,7 @@ class UserService {
     bool isCreateAccountScreen = false,
     bool isResetPasswordScreen = false,
     String? purpose,
+    bool isResend = false,
   }) async {
     final dialog = context != null && context.mounted
         ? createProgressDialog(context, context.strings.pleaseWait)
@@ -88,8 +93,11 @@ class UserService {
           mobile: Platform.isIOS || Platform.isAndroid,
         ),
       );
+      ResendCodeButton.recordSend(email);
       await dialog?.hide();
-      if (context == null || !context.mounted) {
+      if (context == null || !context.mounted) return;
+      if (isResend) {
+        showShortToast(context, context.strings.codeResent);
         return;
       }
       unawaited(
@@ -111,6 +119,8 @@ class UserService {
       await dialog?.hide();
       if (context == null || !context.mounted) return;
       final message = switch (e) {
+        const AccountsError.emailCodeRateLimited() =>
+          context.strings.tooManyCodeRequests,
         const AccountsError.alreadyRegistered() =>
           context.strings.emailAlreadyRegistered,
         const AccountsError.notRegistered() =>
@@ -149,14 +159,18 @@ class UserService {
     );
   }
 
-  Future<String?> getPublicKey(String email) async {
+  Future<PublicKeys?> getPublicKey(String email) async {
     try {
       final response = await _enteDio.get(
         "/users/public-key",
         queryParameters: {"email": email},
       );
-      final publicKey = response.data["publicKey"];
-      return publicKey;
+      final publicKey = response.data["publicKey"] as String?;
+      if (publicKey == null) return null;
+      return (
+        publicKey: publicKey,
+        pqPublicKey: response.data["pqPublicKey"] as String?,
+      );
     } on DioException catch (e) {
       if (e.response != null && e.response?.statusCode == 404) {
         return null;
@@ -165,37 +179,25 @@ class UserService {
     }
   }
 
-  Future<UserDetails> getUserDetailsV2({
-    bool memoryCount = false,
-    bool shouldCache = true,
-  }) async {
+  Future<UserDetails> getUserDetails() async {
+    final String json;
     try {
-      final response = await _enteDio.get(
-        "/users/details/v2",
-        queryParameters: {"memoryCount": memoryCount},
+      json = await _withAccountsClient(
+        (client) => client.accountDetailsJson(token: _config.getToken()!),
       );
-      final userDetails = UserDetails.fromMap(response.data);
-      if (shouldCache) {
-        await _preferences.setString(keyUserDetails, userDetails.toJson());
-        if (userDetails.profileData != null) {
-          await _preferences.setBool(
-            kIsEmailMFAEnabled,
-            userDetails.profileData!.isEmailMFAEnabled,
-          );
-        }
-        if (userDetails.email != _config.getEmail()) {
-          await setEmail(userDetails.email);
-        }
-      }
-      return userDetails;
-    } catch (e) {
-      _logger.warning("Failed to fetch", e);
-      if (e is DioException && e.response?.statusCode == 401) {
-        throw UnauthorizedError();
-      } else {
-        rethrow;
-      }
+    } on AccountsError_SessionInvalid {
+      throw UnauthorizedError();
     }
+    final userDetails = UserDetails.fromJson(json);
+    await _preferences.setString(keyUserDetails, userDetails.toJson());
+    final profile = userDetails.profileData;
+    if (profile != null) {
+      await _preferences.setBool(kIsEmailMFAEnabled, profile.isEmailMFAEnabled);
+    }
+    if (userDetails.email != _config.getEmail()) {
+      await setEmail(userDetails.email);
+    }
+    return userDetails;
   }
 
   UserDetails? getCachedUserDetails() {
@@ -299,7 +301,7 @@ class UserService {
         return;
       } else {
         Widget page;
-        if (_config.getEncryptedToken() != null) {
+        if (_config.hasEncryptedToken()) {
           await unlockAccount(
             userPassword,
             _config.getKeyAttributes()!,
@@ -372,7 +374,7 @@ class UserService {
         page = TwoFactorAuthenticationPage(twoFASessionID);
       } else {
         await _saveConfiguration(response.toMap());
-        if (_config.getEncryptedToken() != null) {
+        if (_config.hasEncryptedToken()) {
           if (isResettingPasswordScreen) {
             page = RecoveryPage(_config, _homePage);
           } else {
@@ -510,7 +512,7 @@ class UserService {
   }
 
   Future<void> setAttributes(SignupKeys result) async {
-    await _withAccountsClient(
+    final keyAttributes = await _withAccountsClient(
       (client) => client.completeSignup(
         email: _config.getEmail()!,
         token: _config.getToken()!,
@@ -521,8 +523,9 @@ class UserService {
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);
     await _config.setKeyAttributes(
-      KeyAttributes.fromMap(result.keyAttributes.toMap()),
+      KeyAttributes.fromMap(keyAttributes.toMap()),
     );
+    Bus.instance.fire(SignedInEvent());
   }
 
   Future<SrpAttributes> getSrpAttributes(String email) {
@@ -542,9 +545,8 @@ class UserService {
           id: _config.getUserID()!,
           keyAttributes: accountsKeyAttributes(attributes.toMap()),
           encryptedToken: _config.getEncryptedToken(),
-          token: _config.getEncryptedToken() == null
-              ? _config.getToken()
-              : null,
+          pqEncryptedToken: _config.getPqEncryptedToken(),
+          token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         password: password,
         keyEncryptionKey: keyEncryptionKey,
@@ -553,6 +555,7 @@ class UserService {
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);
     await _config.setToken(result.token);
+    Bus.instance.fire(SignedInEvent());
     return result.loginKey;
   }
 
@@ -603,7 +606,7 @@ class UserService {
       );
     } else {
       await _saveConfiguration(response.toMap());
-      if (_config.getEncryptedToken() != null) {
+      if (_config.hasEncryptedToken()) {
         await unlockAccount(
           userPassword,
           _config.getKeyAttributes()!,
@@ -659,9 +662,8 @@ class UserService {
             _config.getKeyAttributes()!.toMap(),
           ),
           encryptedToken: _config.getEncryptedToken(),
-          token: _config.getEncryptedToken() == null
-              ? _config.getToken()
-              : null,
+          pqEncryptedToken: _config.getPqEncryptedToken(),
+          token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         recoveryKey: recoveryKey,
       ),
@@ -669,6 +671,7 @@ class UserService {
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);
     await _config.setToken(result.token);
+    Bus.instance.fire(SignedInEvent());
   }
 
   Future<String> passkeyManagementUrl() => _withAccountsClient(
@@ -938,15 +941,20 @@ class UserService {
 
   Future<void> _saveConfiguration(Map responseData) async {
     await _config.setUserID(responseData["id"]);
-    if (responseData["encryptedToken"] != null) {
-      await _config.setEncryptedToken(responseData["encryptedToken"]);
+    final isSignUp =
+        responseData["encryptedToken"] == null &&
+        responseData["pqEncryptedToken"] == null;
+    if (isSignUp) {
+      await _config.setToken(responseData["token"]);
+    } else {
+      await _config.setEncryptedToken(
+        responseData["encryptedToken"],
+        responseData["pqEncryptedToken"],
+      );
       await _config.setKeyAttributes(
         KeyAttributes.fromMap(responseData["keyAttributes"]),
       );
-    } else {
-      await _config.setToken(responseData["token"]);
     }
-    final isSignUp = responseData["encryptedToken"] == null;
     unawaited(autoAttributeSource(isSignUp: isSignUp));
   }
 

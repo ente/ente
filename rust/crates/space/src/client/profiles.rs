@@ -79,12 +79,9 @@ impl AccountSpaceCtx {
                 Some(profile.version),
             )
             .await?;
-        let space_key = space_key.ok_or_else(|| {
-            Error::InvalidInput(format!(
-                "no key available for space {space_id} version {}",
-                profile.version
-            ))
-        })?;
+        let Some(space_key) = space_key else {
+            return Ok(space_profile_without_payload(&profile));
+        };
         match decrypt_space_profile(&profile, &space_key) {
             Ok(decrypted) => Ok(decrypted),
             Err(error) if error.is_content_error() => {

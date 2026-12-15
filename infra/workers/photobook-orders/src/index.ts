@@ -46,7 +46,7 @@ interface Ticket {
     pages: number;
     price: string;
     currency?: "USD" | "EUR";
-    title: string;
+    title?: string;
 }
 
 interface Receipt {
@@ -105,7 +105,7 @@ interface ShopifyLine {
     currentQuantity: number;
     variant: { id: string } | null;
     customAttributes: { key: string; value: string }[];
-    discountedUnitPriceAfterAllDiscountsSet: {
+    originalUnitPriceSet: {
         presentmentMoney: { amount: string; currencyCode: string };
     };
 }
@@ -243,7 +243,7 @@ interface PaidWebhook {
 const partBytes = 16 * 1024 * 1024;
 
 const editorOrigins = new Set([
-    "https://photobooks.ente.com",
+    "https://photobook.ente.com",
     "http://localhost:3014",
     "http://127.0.0.1:3014",
 ]);
@@ -1080,7 +1080,6 @@ async function startUpload(request: Request, env: Env) {
         book.bytes < 5 ||
         book.bytes > maxBytes ||
         typeof book.title !== "string" ||
-        !book.title.trim() ||
         [...book.title].length > 150
     ) {
         return new Response(
@@ -1293,7 +1292,7 @@ async function openCheckout(
                         countryCode: destination.countryCode,
                         zip: destination.postalCode || undefined,
                     },
-                    allowDiscountCodesInCheckout: false,
+                    allowDiscountCodesInCheckout: true,
                     acceptAutomaticDiscounts: false,
                     lineItems: [
                         {
@@ -1434,7 +1433,7 @@ async function printPaidOrder(
         `query PaidPhotobook($id: ID!) {
         draftOrder(id: $id) { order { id test cancelledAt displayFinancialStatus
             lineItems(first: 2) { nodes { currentQuantity variant { id } customAttributes { key value }
-                discountedUnitPriceAfterAllDiscountsSet { presentmentMoney { amount currencyCode } } } }
+                originalUnitPriceSet { presentmentMoney { amount currencyCode } } } }
         } }
     }`,
         { id: ticket.draftId },
@@ -1446,8 +1445,7 @@ async function printPaidOrder(
         );
     if (order.id !== orderId || order.test || order.cancelledAt) return;
     const line = order.lineItems.nodes[0];
-    const price =
-        line?.discountedUnitPriceAfterAllDiscountsSet?.presentmentMoney;
+    const price = line?.originalUnitPriceSet?.presentmentMoney;
     const attributes = new Map(
         line?.customAttributes?.map((a) => [a.key, a.value]),
     );
@@ -1728,8 +1726,26 @@ export default {
                         event,
                     );
                     if (result.busy) throw new Error(result.message);
-                    if (result.fulfillmentId)
+                    if (result.fulfillmentId) {
                         await env.BOOKS.delete("books/" + bookId + ".pdf");
+                        const key = "orders/" + bookId + "/draft.json";
+                        const record = await env.BOOKS.get(key);
+                        if (record) {
+                            const ticket = await record.json<Ticket>();
+                            if (ticket.title !== undefined) {
+                                delete ticket.title;
+                                const saved = await env.BOOKS.put(
+                                    key,
+                                    JSON.stringify(ticket),
+                                    { onlyIf: { etagMatches: record.etag } },
+                                );
+                                if (!saved)
+                                    throw new Error(
+                                        "Order changed while removing the spine title.",
+                                    );
+                            }
+                        }
+                    }
                     console.info(
                         "Photobook shipment",
                         receipt.reference,

@@ -1,11 +1,14 @@
 import 'dart:io';
 
+import 'package:ente_base/models/accounts.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/service_locator.dart';
+import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/session.dart';
 
 Session? _session;
 String? _sessionKey;
+Future<Session>? _withPqKey;
 
 Session authenticatedSession() {
   final config = Configuration.instance;
@@ -47,6 +50,7 @@ Session authenticatedSession() {
         secretKeyDecryptionNonce: keyAttributes.secretKeyDecryptionNonce,
         recoveryKeyEncryptedWithMasterKey: encryptedRecoveryKey,
         recoveryKeyDecryptionNonce: recoveryKeyNonce,
+        pqKeyAttributes: accountsPqKeyAttributes(keyAttributes.pqKeyAttributes),
       ),
       userAgent:
           services.enteDio.options.headers[HttpHeaders.userAgentHeader]
@@ -61,8 +65,34 @@ Session authenticatedSession() {
   return opened;
 }
 
+Future<Session> authenticatedSessionWithPqKey() async {
+  final session = authenticatedSession();
+  if (acceptsPq(session: session)) return session;
+  return _withPqKey ??= _openWithPqKey(session).onError((Object e, s) {
+    if (identical(session, _session)) _withPqKey = null;
+    Error.throwWithStackTrace(e, s);
+  });
+}
+
+Future<Session> _openWithPqKey(Session session) async {
+  final requested = await requestPqKey(session: session);
+  if (requested != null && identical(session, _session)) {
+    final config = Configuration.instance;
+    await config.setKeyAttributes(
+      config.getKeyAttributes()!.copyWith(pqKeyAttributes: requested.toMap()),
+    );
+  }
+  if (!identical(session, _session)) {
+    throw StateError('Authenticated session is not available');
+  }
+  if (requested == null) return session;
+  _session = null;
+  return authenticatedSession();
+}
+
 void clearAuthenticatedSession() {
   _session?.dispose();
   _session = null;
   _sessionKey = null;
+  _withPqKey = null;
 }

@@ -1,5 +1,4 @@
 import "package:ente_auth/store/code_display_store.dart";
-import "package:ente_auth/theme/ente_theme.dart";
 import 'package:ente_components/ente_components.dart';
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
@@ -12,6 +11,7 @@ class TagChip extends StatefulWidget {
     this.leading,
     this.onTap,
     this.onLongPress,
+    this.backgroundColor,
   });
 
   final String label;
@@ -19,6 +19,7 @@ class TagChip extends StatefulWidget {
   final Widget? leading;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final Color? backgroundColor;
 
   @override
   State<TagChip> createState() => _TagChipState();
@@ -62,8 +63,10 @@ class _TagChipState extends State<TagChip> {
             decoration: BoxDecoration(
               color: widget.selected
                   ? colors.primary
-                  : getEnteColorScheme(context).fillFaint,
-              borderRadius: BorderRadius.circular(Radii.lg),
+                  : widget.backgroundColor ?? Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(
+                MediaQuery.sizeOf(context).width < 720 ? 24 : Radii.lg,
+              ),
               border: Border.all(
                 color: _hasFocus ? colors.textBase : Colors.transparent,
               ),

@@ -188,7 +188,7 @@ func addShareTestShare(
 	role ente.CollectionParticipantRole,
 ) {
 	t.Helper()
-	if err := collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", role, 1); err != nil {
+	if err := collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", "", role, 1); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -292,7 +292,7 @@ func TestShareAuthorizesBeforeUserLookup(t *testing.T) {
 	_, err := controller.Share(ctx, ente.AlterShareRequest{
 		CollectionID: createShareTestCollection(t, collectionRepo, ownerID),
 		Email:        "target@example.com",
-		EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+		EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 	})
 	if !errors.Is(err, ente.ErrPermissionDenied) {
 		t.Fatalf("share error = %v, want %v", err, ente.ErrPermissionDenied)
@@ -331,7 +331,7 @@ func TestCollectionOwnerCannotBecomeShareeOrBeUnshared(t *testing.T) {
 	_, err := controller.Share(ctx, ente.AlterShareRequest{
 		CollectionID: collectionID,
 		Email:        "owner@example.com",
-		EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+		EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 	})
 	if !errors.Is(err, ente.ErrBadRequest) {
 		t.Fatalf("sharing to owner error = %v, want %v", err, ente.ErrBadRequest)
@@ -373,6 +373,7 @@ func TestAutomaticShareLifecycle(t *testing.T) {
 		ownerID,
 		shareeID,
 		"manual-key",
+		"",
 		ente.ADMIN,
 		1,
 	); err != nil {
@@ -384,6 +385,7 @@ func TestAutomaticShareLifecycle(t *testing.T) {
 		ownerID,
 		shareeID,
 		"automatic-key",
+		"",
 		ente.VIEWER,
 		2,
 	)
@@ -421,6 +423,7 @@ func TestAutomaticShareLifecycle(t *testing.T) {
 		ownerID,
 		shareeID,
 		"automatic-key",
+		"",
 		ente.VIEWER,
 		3,
 	)
@@ -433,6 +436,7 @@ func TestAutomaticShareLifecycle(t *testing.T) {
 		ownerID,
 		shareeID,
 		"automatic-key",
+		"",
 		ente.VIEWER,
 		1,
 	)
@@ -446,7 +450,7 @@ func TestAutomaticShareRejectsDeletedCollection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := collectionRepo.ShareAutomatically(context.Background(), collectionID, ownerID, shareeID, "share-key", ente.VIEWER, 2)
+	_, err := collectionRepo.ShareAutomatically(context.Background(), collectionID, ownerID, shareeID, "share-key", "", ente.VIEWER, 2)
 	if !errors.Is(err, ente.ErrCollectionDeleted) {
 		t.Fatalf("ShareAutomatically() error = %v, want %v", err, ente.ErrCollectionDeleted)
 	}
@@ -464,6 +468,7 @@ func TestUnShareContextBumpsCollectionForDeletedShareRow(t *testing.T) {
 		ownerID,
 		shareeID,
 		"share-key",
+		"",
 		ente.VIEWER,
 		1,
 	); err != nil {
@@ -497,7 +502,7 @@ func TestUncategorizedCollectionsOnlyAllowViewerShares(t *testing.T) {
 	controller := &CollectionController{CollectionRepo: collectionRepo}
 	item := ente.BulkCollectionShareItem{
 		CollectionID: collectionID,
-		EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+		EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 		Role:         ente.VIEWER,
 	}
 
@@ -552,12 +557,12 @@ func TestBulkShareAndUnshareReturnPerCollectionStatuses(t *testing.T) {
 		Collections: []ente.BulkCollectionShareItem{
 			{
 				CollectionID: albumID,
-				EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+				EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 				Role:         ente.VIEWER,
 			},
 			{
 				CollectionID: uncategorizedID,
-				EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+				EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 				Role:         ente.ADMIN,
 			},
 		},
@@ -603,7 +608,7 @@ func TestBulkShareAutomaticRecipientMustBeInSameFamily(t *testing.T) {
 			Source:          source,
 			Collections: []ente.BulkCollectionShareItem{{
 				CollectionID: collectionID,
-				EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+				EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 				Role:         ente.VIEWER,
 			}},
 		})
@@ -656,7 +661,7 @@ func TestBulkShareRejectsRecipientIdentityMismatchBeforeMutation(t *testing.T) {
 		Source:          ente.AutomaticShare,
 		Collections: []ente.BulkCollectionShareItem{{
 			CollectionID: collectionID,
-			EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+			EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 			Role:         ente.VIEWER,
 		}},
 	})
@@ -713,13 +718,13 @@ func TestBatchShareWritesEveryShareWithOneTimestamp(t *testing.T) {
 		{
 			CollectionID: collectionID,
 			Email:        "sharee@example.com",
-			EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+			EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 			Role:         &admin,
 		},
 		{
 			CollectionID: collectionID,
 			Email:        "second-sharee@example.com",
-			EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+			EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 			Role:         &collaborator,
 		},
 	})
@@ -780,12 +785,12 @@ func TestBatchShareDoesNotWriteWhenAnyLookupFails(t *testing.T) {
 		{
 			CollectionID: collectionID,
 			Email:        "sharee@example.com",
-			EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+			EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 		},
 		{
 			CollectionID: collectionID,
 			Email:        "missing@example.com",
-			EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+			EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 		},
 	})
 	if err == nil {
@@ -838,7 +843,7 @@ func TestBatchShareRejectsDeletedCollection(t *testing.T) {
 		{
 			CollectionID: collectionID,
 			Email:        "sharee@example.com",
-			EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+			EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 		},
 	})
 	if !errors.Is(err, ente.ErrCollectionDeleted) {
@@ -911,7 +916,7 @@ func TestBatchShareRejectsInvalidInputAsBadRequest(t *testing.T) {
 		{
 			CollectionID: collectionID,
 			Email:        "sharee@example.com",
-			EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+			EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 			Role:         &invalidRole,
 		},
 	})
@@ -940,8 +945,8 @@ func TestBatchShareRejectsNormalizedDuplicates(t *testing.T) {
 func TestBatchShareRejectsDifferentCollectionsBeforeWrites(t *testing.T) {
 	controller := &CollectionController{}
 	_, err := controller.BatchShare(&gin.Context{}, []ente.AlterShareRequest{
-		{CollectionID: 1, Email: "first@example.com", EncryptedKey: b64OfLen(sealedCollectionKeyLen)},
-		{CollectionID: 2, Email: "second@example.com", EncryptedKey: b64OfLen(sealedCollectionKeyLen)},
+		{CollectionID: 1, Email: "first@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength)},
+		{CollectionID: 2, Email: "second@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength)},
 	})
 	if !errors.Is(err, ente.ErrBadRequest) {
 		t.Fatalf("different collection IDs error = %v, want %v", err, ente.ErrBadRequest)
@@ -954,7 +959,7 @@ func TestBatchShareRejectsOversizedBatch(t *testing.T) {
 		shares[index] = ente.AlterShareRequest{
 			CollectionID: 1,
 			Email:        "sharee" + strconv.Itoa(index) + "@example.com",
-			EncryptedKey: b64OfLen(sealedCollectionKeyLen),
+			EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
 		}
 	}
 	controller := &CollectionController{}
@@ -964,10 +969,10 @@ func TestBatchShareRejectsOversizedBatch(t *testing.T) {
 	}
 }
 
-type albumSharePushFunc func(context.Context, []int64)
+type albumSharePushFunc func(context.Context, []int64, []int64)
 
-func (f albumSharePushFunc) NotifyAlbumShare(ctx context.Context, recipients []int64) {
-	f(ctx, recipients)
+func (f albumSharePushFunc) NotifyAlbumShare(ctx context.Context, recipients, collectionIDs []int64) {
+	f(ctx, recipients, collectionIDs)
 }
 
 func TestAlbumShareNotifiesAfterEverySuccessfulShare(t *testing.T) {
@@ -975,7 +980,8 @@ func TestAlbumShareNotifiesAfterEverySuccessfulShare(t *testing.T) {
 	c := newBatchShareTestController(db, r)
 	id := createShareTestCollection(t, r, owner)
 	notifications := make(chan []int64, 4)
-	c.PushCtrl = albumSharePushFunc(func(ctx context.Context, users []int64) {
+	c.PushCtrl = albumSharePushFunc(func(ctx context.Context, users, collectionIDs []int64) {
+		assert.Equal(t, []int64{id}, collectionIDs)
 		_, pooledContext := ctx.(*gin.Context)
 		assert.False(t, pooledContext)
 		var active bool
@@ -983,7 +989,7 @@ func TestAlbumShareNotifiesAfterEverySuccessfulShare(t *testing.T) {
 		assert.True(t, active, "notification must run after commit")
 		notifications <- users
 	})
-	request := ente.AlterShareRequest{CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(sealedCollectionKeyLen)}
+	request := ente.AlterShareRequest{CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength)}
 	_, err := c.Share(newBatchShareTestContext(owner), request)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return len(notifications) == 1 }, time.Second, time.Millisecond)
@@ -1022,13 +1028,14 @@ func TestBatchShareNotifiesAllRecipients(t *testing.T) {
 	addShareTestShare(t, r, id, owner, existingRecipient, ente.VIEWER)
 	c := newBatchShareTestController(db, r)
 	notifications := make(chan []int64, 1)
-	c.PushCtrl = albumSharePushFunc(func(_ context.Context, recipients []int64) {
+	c.PushCtrl = albumSharePushFunc(func(_ context.Context, recipients, collectionIDs []int64) {
+		assert.Equal(t, []int64{id}, collectionIDs)
 		notifications <- recipients
 	})
 	admin, collaborator := ente.ADMIN, ente.COLLABORATOR
 	_, err := c.BatchShare(newBatchShareTestContext(owner), []ente.AlterShareRequest{
-		{CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(sealedCollectionKeyLen), Role: &admin},
-		{CollectionID: id, Email: "new-sharee@example.com", EncryptedKey: b64OfLen(sealedCollectionKeyLen), Role: &collaborator},
+		{CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength), Role: &admin},
+		{CollectionID: id, Email: "new-sharee@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength), Role: &collaborator},
 	})
 	require.NoError(t, err)
 	select {
@@ -1044,13 +1051,19 @@ func TestBulkAlbumShareNotifiesOnceAfterAllMutations(t *testing.T) {
 	c := newBatchShareTestController(db, r)
 	request := ente.BulkCollectionShareRequest{RecipientUserID: recipient, RecipientEmail: "sharee@example.com", Source: ente.ManualShare}
 	for range 2 {
-		request.Collections = append(request.Collections, ente.BulkCollectionShareItem{CollectionID: createShareTestCollection(t, r, owner), EncryptedKey: b64OfLen(sealedCollectionKeyLen), Role: ente.VIEWER})
+		request.Collections = append(request.Collections, ente.BulkCollectionShareItem{CollectionID: createShareTestCollection(t, r, owner), EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength), Role: ente.VIEWER})
 	}
+	shared := []int64{request.Collections[0].CollectionID, request.Collections[1].CollectionID}
+	request.Collections = append(request.Collections, ente.BulkCollectionShareItem{
+		CollectionID: createShareTestCollection(t, r, owner), EncryptedKey: "invalid", Role: ente.VIEWER,
+	})
 	var calls atomic.Int32
-	c.PushCtrl = albumSharePushFunc(func(_ context.Context, _ []int64) {
-		for _, item := range request.Collections {
+	c.PushCtrl = albumSharePushFunc(func(_ context.Context, recipients, collectionIDs []int64) {
+		assert.Equal(t, []int64{recipient}, recipients)
+		assert.Equal(t, shared, collectionIDs)
+		for _, id := range shared {
 			var count int
-			assert.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM collection_shares WHERE collection_id=$1`, item.CollectionID).Scan(&count))
+			assert.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM collection_shares WHERE collection_id=$1`, id).Scan(&count))
 			assert.Equal(t, 1, count)
 		}
 		calls.Add(1)
@@ -1067,7 +1080,7 @@ func TestAlbumSharePushEligibility(t *testing.T) {
 	c := newBatchShareTestController(db, r)
 	var calls atomic.Int32
 	var expected int32
-	c.PushCtrl = albumSharePushFunc(func(context.Context, []int64) { calls.Add(1) })
+	c.PushCtrl = albumSharePushFunc(func(context.Context, []int64, []int64) { calls.Add(1) })
 	for _, collection := range []ente.Collection{
 		{Type: "album", App: string(ente.Photos)},
 		{Type: "album", App: string(ente.Locker)},
@@ -1079,7 +1092,7 @@ func TestAlbumSharePushEligibility(t *testing.T) {
 		_, err := db.Exec(`UPDATE collections SET type=$2, app=$3 WHERE collection_id=$1`, id, collection.Type, collection.App)
 		require.NoError(t, err)
 		for _, flow := range []string{"single", "batch", "bulk"} {
-			request := ente.AlterShareRequest{CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(sealedCollectionKeyLen)}
+			request := ente.AlterShareRequest{CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength)}
 			switch flow {
 			case "single":
 				_, err = c.Share(newBatchShareTestContext(owner), request)
@@ -1109,11 +1122,11 @@ func TestAlbumShareDoesNotWaitForPush(t *testing.T) {
 			db, r, owner, recipient := setupCollectionShareTest(t)
 			c := newBatchShareTestController(db, r)
 			id := createShareTestCollection(t, r, owner)
-			request := ente.AlterShareRequest{CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(sealedCollectionKeyLen)}
+			request := ente.AlterShareRequest{CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength)}
 			started := make(chan struct{})
 			release := make(chan struct{})
 			returned := make(chan struct{})
-			c.PushCtrl = albumSharePushFunc(func(context.Context, []int64) {
+			c.PushCtrl = albumSharePushFunc(func(context.Context, []int64, []int64) {
 				close(started)
 				<-release
 			})

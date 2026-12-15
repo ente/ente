@@ -1,6 +1,6 @@
 use super::{
-    AccountSpaceCtx, MESSAGE_KIND_POKE, MESSAGE_KIND_REGULAR, PostPhotoInput,
-    decrypt_post_object_metadata, ensure_post_objects_supported, retain_content_error,
+    AccountSpaceCtx, DecryptedFriendShare, MESSAGE_KIND_POKE, MESSAGE_KIND_REGULAR, PostPhotoInput,
+    cache_lock, decrypt_post_object_metadata, ensure_post_objects_supported, retain_content_error,
 };
 use crate::crypto::{decrypt_secretbox_payload, encrypt_secretbox_payload, generate_key};
 use crate::error::{Error, Result};
@@ -14,6 +14,7 @@ use crate::transport::{
     UpdatePostCaptionRequest,
 };
 use ente_core::{b64, http};
+use std::collections::BTreeMap;
 
 impl AccountSpaceCtx {
     pub fn generate_post_key(&self) -> Vec<u8> {
@@ -71,6 +72,7 @@ impl AccountSpaceCtx {
     ) -> Result<(i64, Vec<u8>)> {
         let post_key_bytes = post_key.map_or_else(generate_key, ToOwned::to_owned);
         ensure_post_objects_supported(objects, &post_key_bytes)?;
+        self.upgrade_space_keys().await?;
         let access = self
             .resolve_owned_space_access(space_id)
             .await?
@@ -120,8 +122,22 @@ impl AccountSpaceCtx {
         .map_err(|error| match &error {
             http::Error::Api { code, .. } if code == "CONFLICT" => Error::PostLimitReached,
             _ => error.into(),
-        })?;
-        Ok((response.post_id, post_key_bytes))
+        });
+        if let Err(Error::Http(http::Error::Api { status: 400, .. })) = &response {
+            self.clear_owned_space_cache()?;
+            let current = self.resolve_owned_space_access(space_id).await?;
+            if current.is_some_and(|current| current.key_version != access.key_version) {
+                return Box::pin(self.create_post_with_request_id(
+                    space_id,
+                    objects,
+                    caption_plaintext,
+                    Some(&post_key_bytes),
+                    request.client_request_id,
+                ))
+                .await;
+            }
+        }
+        Ok((response?.post_id, post_key_bytes))
     }
 
     pub async fn list_posts(
@@ -142,7 +158,7 @@ impl AccountSpaceCtx {
             query.push(("limit", value.to_string()));
         }
         let path = format!("/spaces/{space_id}/posts");
-        let page = self
+        let page: PostPageResponse = self
             .api()
             .get(&path)
             .query(&query)
@@ -151,7 +167,8 @@ impl AccountSpaceCtx {
             .error_for_status()?
             .json()
             .await?;
-        self.open_post_page(page).await
+        self.forget_outdated_friend_shares(&page.items)?;
+        self.open_post_page(page, viewer_space_id).await
     }
 
     pub async fn list_feed(
@@ -179,11 +196,16 @@ impl AccountSpaceCtx {
                 .json()
                 .await?)
         };
-        let (page, _) = futures_util::try_join!(
+        let had_friend_shares =
+            cache_lock(&self.friend_shares_cache, "friend shares")?.contains_key(space_id);
+        let (page, _): (PostPageResponse, _) = futures_util::try_join!(
             fetch_feed,
             self.list_decrypted_friend_shares_cached(space_id)
         )?;
-        self.open_post_page(page).await
+        if had_friend_shares {
+            self.forget_outdated_friend_shares(&page.items)?;
+        }
+        self.open_post_page(page, Some(space_id)).await
     }
 
     pub async fn unread_status(&self, space_id: &str) -> Result<SpaceUnreadStatusResponse> {
@@ -277,6 +299,7 @@ impl AccountSpaceCtx {
         post: PostResponse,
         viewer_space_id: Option<&str>,
     ) -> Result<Post> {
+        self.forget_outdated_friend_shares(std::slice::from_ref(&post))?;
         let post = self.open_post(post, viewer_space_id).await?;
         Ok(Post {
             content: Ok(post.content?),
@@ -284,10 +307,56 @@ impl AccountSpaceCtx {
         })
     }
 
-    async fn open_post_page(&self, page: PostPageResponse) -> Result<PostPage> {
+    fn forget_outdated_friend_shares(&self, posts: &[PostResponse]) -> Result<()> {
+        let mut shares = cache_lock(&self.friend_shares_cache, "friend shares")?;
+        let is_outdated = |share: &DecryptedFriendShare| {
+            posts
+                .iter()
+                .any(|post| post.space_id == share.space_id && post.key_version > share.key_version)
+        };
+        if shares.values().flatten().any(is_outdated) {
+            shares.clear();
+        }
+        Ok(())
+    }
+
+    async fn fetch_old_space_keys(
+        &self,
+        posts: &[PostResponse],
+        viewer_space_id: Option<&str>,
+    ) -> Result<()> {
+        let mut oldest = BTreeMap::new();
+        for post in posts {
+            let version = oldest
+                .entry(post.space_id.as_str())
+                .or_insert(post.key_version);
+            *version = post.key_version.min(*version);
+        }
+        for space_id in oldest.keys() {
+            let current = self
+                .resolve_space_key_for_version_for_viewer(space_id, viewer_space_id, None)
+                .await;
+            let _ = retain_content_error(current)?;
+        }
+        let keys = oldest.iter().map(|(space_id, version)| {
+            self.resolve_space_key_for_version_for_viewer(space_id, viewer_space_id, Some(*version))
+        });
+        for key in futures_util::future::join_all(keys).await {
+            let _ = retain_content_error(key)?;
+        }
+        Ok(())
+    }
+
+    async fn open_post_page(
+        &self,
+        page: PostPageResponse,
+        viewer_space_id: Option<&str>,
+    ) -> Result<PostPage> {
+        self.fetch_old_space_keys(&page.items, viewer_space_id)
+            .await?;
         let mut items = Vec::with_capacity(page.items.len());
         for post in page.items {
-            items.push(self.open_post(post, None).await?);
+            items.push(self.open_post(post, viewer_space_id).await?);
         }
         Ok(PostPage {
             items,
@@ -360,8 +429,7 @@ impl AccountSpaceCtx {
         let owned_records = self.list_owned_spaces().await?;
         let mut owned = Vec::with_capacity(owned_records.len());
         for record in owned_records {
-            let packed = b64::decode(&record.root_wrapped_space_key)?;
-            let space_key = decrypt_secretbox_payload(self.space_root_key(), &packed)?;
+            let space_key = self.open_owner_key(&record)?.space_key;
             owned.push((record.space_id, space_key));
         }
 
@@ -703,6 +771,7 @@ mod tests {
                 root_wrapped_space_key: b64::encode(&wrapped_space_key),
                 public_key: String::new(),
                 encrypted_secret_key: String::new(),
+                pq_encrypted_secret_key: String::new(),
                 encrypted_profile: String::new(),
                 key_version: 1,
             }]),
@@ -789,7 +858,7 @@ mod tests {
             read.assert_async().await;
         }
 
-        let page = ctx.open_post_page(page).await.unwrap();
+        let page = ctx.open_post_page(page, None).await.unwrap();
 
         assert_eq!(page.items.len(), 8);
         assert!(page.items[0].content.is_ok());
