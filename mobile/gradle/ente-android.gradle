@@ -11,8 +11,24 @@ def configureAndroid = { extension ->
     extension.compileOptions.targetCompatibility = javaVersion
 }
 
-subprojects {
-    if (!projectDir.toPath().normalize().startsWith(mobileDirectory)) return
+subprojects { subproject ->
+    if (!projectDir.toPath().normalize().startsWith(mobileDirectory)) {
+        pluginManager.withPlugin("com.android.library") {
+            // file_picker 11.0.3 assumes built-in Kotlin on all AGP 9 projects.
+            if (subproject.name == "file_picker") {
+                pluginManager.apply("org.jetbrains.kotlin.android")
+            }
+            androidComponents.finalizeDsl { extension ->
+                if (extension.compileSdk < compileSdk) extension.compileSdk = compileSdk
+
+                // sentry_flutter 9.6.0 pins Kotlin 1.8 and uses APIs rejected in 2.1.
+                if (subproject.name == "sentry_flutter") {
+                    android.kotlinOptions.languageVersion = "2.0"
+                }
+            }
+        }
+        return
+    }
 
     pluginManager.withPlugin("com.android.application") {
         configureAndroid(android)
