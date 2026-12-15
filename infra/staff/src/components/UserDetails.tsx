@@ -28,7 +28,6 @@ export interface UserDetailsData {
     email: string;
     userID: number;
     isSuspended: boolean;
-    showFileCountInitializer: boolean;
     user: UserTableRow[];
     storage: UserTableRow[];
     subscription: UserTableRow[];
@@ -52,15 +51,9 @@ type UserSectionKey = "user" | "storage" | "subscription" | "security";
 
 interface UserDetailsProps {
     userData: UserDetailsData;
-    fileCountInitPending: boolean;
-    onInitializeFileCounts: () => Promise<void>;
 }
 
-export const UserDetails: React.FC<UserDetailsProps> = ({
-    userData,
-    fileCountInitPending,
-    onInitializeFileCounts,
-}) => {
+export const UserDetails: React.FC<UserDetailsProps> = ({ userData }) => {
     const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
     const [emailMFAEnabled, setEmailMFAEnabled] = useState(
         userData.securityState.emailMFAEnabled,
@@ -138,18 +131,6 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
                     />
                 </Grid>
             ))}
-            {userData.showFileCountInitializer && (
-                <Button
-                    variant="contained"
-                    disabled={fileCountInitPending}
-                    onClick={onInitializeFileCounts}
-                    sx={{ textTransform: "none" }}
-                >
-                    {fileCountInitPending
-                        ? "Initializing..."
-                        : "Initialize file counts"}
-                </Button>
-            )}
 
             <DeleteAccount
                 open={deleteAccountOpen}

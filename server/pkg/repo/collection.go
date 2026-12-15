@@ -839,6 +839,12 @@ func (repo *CollectionRepository) AddFiles(
 	if len(trashedOrDeletedFileIDs) > 0 {
 		return stacktrace.Propagate(&ente.ErrFileInTrash, "")
 	}
+	finishPhase = dbmetrics.Start(dbmetrics.CollectionAddFiles, "check_app")
+	err = validateCollectionFilesApp(ctx, tx, collectionID, fileIDs)
+	finishPhase(err)
+	if err != nil {
+		return stacktrace.Propagate(err, "failed to validate collection app")
+	}
 	finishPhase = dbmetrics.Start(dbmetrics.CollectionAddFiles, "upsert_memberships")
 	err = upsertCollectionFiles(ctx, tx, collectionID, collectionOwnerID, files, fileOwnerID, updationTime)
 	finishPhase(err)
@@ -913,6 +919,52 @@ func upsertCollectionFiles(
 	return stacktrace.Propagate(err, "")
 }
 
+func validateCollectionFilesApp(ctx context.Context, tx *sql.Tx, collectionID int64, fileIDs []int64) error {
+	var app ente.App
+	err := tx.QueryRowContext(ctx, `SELECT app FROM collections WHERE collection_id = $1`, collectionID).Scan(&app)
+	if errors.Is(err, sql.ErrNoRows) {
+		return stacktrace.Propagate(ente.ErrNotFound, "collection %d not found", collectionID)
+	}
+	if err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	return validateFilesForApp(ctx, tx, app, fileIDs)
+}
+
+func validateFilesForApp(ctx context.Context, tx *sql.Tx, app ente.App, fileIDs []int64) error {
+	if !app.IsValidForCollection() {
+		return stacktrace.Propagate(ente.ErrInvalidApp, "unsupported collection app %s", app)
+	}
+	if len(fileIDs) == 0 {
+		return nil
+	}
+	var hasMismatch bool
+	err := tx.QueryRowContext(ctx, `SELECT
+		EXISTS (
+			SELECT 1 FROM files
+			WHERE file_id = ANY($1) AND app IS NOT NULL AND app <> $2
+		)
+		OR EXISTS (
+			SELECT 1
+			FROM collection_files AS cf
+			JOIN collections AS c ON c.collection_id = cf.collection_id
+			WHERE cf.file_id = ANY($1) AND cf.is_deleted = FALSE AND c.app <> $2
+		)
+		OR EXISTS (
+			SELECT 1
+			FROM trash AS t
+			JOIN collections AS c ON c.collection_id = t.collection_id
+			WHERE t.file_id = ANY($1) AND t.is_restored = FALSE AND c.app <> $2
+		)`, pq.Array(fileIDs), app).Scan(&hasMismatch)
+	if err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	if hasMismatch {
+		return stacktrace.Propagate(ente.ErrInvalidApp, "files do not match collection app %s", app)
+	}
+	return nil
+}
+
 func (repo *CollectionRepository) RestoreFiles(ctx context.Context, userID int64, collectionID int64, newCollectionFiles []ente.CollectionFileItem) error {
 	fileIDs := make([]int64, 0, len(newCollectionFiles))
 	for _, newFile := range newCollectionFiles {
@@ -952,6 +1004,10 @@ func (repo *CollectionRepository) RestoreFiles(ctx context.Context, userID int64
 			return stacktrace.Propagate(ente.ErrPermissionDenied, "restore destination is not an active owned collection")
 		}
 		return stacktrace.Propagate(err, "")
+	}
+
+	if err := validateFilesForApp(ctx, tx, app, fileIDs); err != nil {
+		return stacktrace.Propagate(err, "failed to validate restore collection app")
 	}
 
 	_, err = tx.ExecContext(ctx, `UPDATE trash SET is_restored = true
@@ -1059,6 +1115,9 @@ func (repo *CollectionRepository) MoveFiles(ctx context.Context,
 	}
 	if len(trashedOrDeletedFileIDs) > 0 {
 		return stacktrace.Propagate(&ente.ErrFileInTrash, "")
+	}
+	if err := validateCollectionFilesApp(ctx, tx, toCollectionID, fileIDs); err != nil {
+		return stacktrace.Propagate(err, "failed to validate destination collection app")
 	}
 	if err := upsertCollectionFiles(ctx, tx, toCollectionID, collectionOwner, fileItems, fileOwner, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")

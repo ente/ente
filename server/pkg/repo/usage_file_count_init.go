@@ -4,9 +4,40 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/sirupsen/logrus"
 )
 
 var ErrFileCountIneligible = errors.New("file counts are ineligible")
+
+func (repo *UsageRepository) InitializeFileCountsWithCleanup(ctx context.Context, userID int64) (bool, error) {
+	initialized, err := repo.InitializeFileCounts(ctx, userID)
+	if errors.Is(err, ErrFileCountIneligible) && repo.TrashRepo != nil {
+		fileIDs, cleanupErr := repo.TrashRepo.GetStaleDeletedFileIDs(ctx, userID)
+		if cleanupErr != nil {
+			logrus.WithError(cleanupErr).WithField("user_id", userID).Error("Failed to find stale deleted file memberships")
+			return false, err
+		}
+		cleaned := false
+		retryNow := len(fileIDs) < StaleDeletedFileLimit
+		for _, fileID := range fileIDs {
+			if cleanupErr := repo.TrashRepo.CleanUpDeletedFilesFromCollection(ctx, []int64{fileID}, userID); cleanupErr != nil {
+				retryNow = false
+				logrus.WithError(cleanupErr).WithFields(logrus.Fields{
+					"user_id": userID,
+					"file_id": fileID,
+				}).Error("Failed to clean stale deleted file membership")
+			} else {
+				cleaned = true
+			}
+		}
+		if !cleaned || !retryNow {
+			return false, err
+		}
+		initialized, err = repo.InitializeFileCounts(ctx, userID)
+	}
+	return initialized, err
+}
 
 func (repo *UsageRepository) InitializeFileCounts(ctx context.Context, userID int64) (bool, error) {
 	_, photos, _, err := repo.GetStoredFileCounts(ctx, userID)
