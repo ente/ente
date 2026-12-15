@@ -10,7 +10,7 @@ import {
 
 export const authLogout = async () => {
     clearAuthenticatedSession();
-    if (isExtensionPopup())
+    if (isExtension)
         await setExtensionLogoutPending(true).catch((error: unknown) =>
             log.error("Failed to mark extension logout", error),
         );

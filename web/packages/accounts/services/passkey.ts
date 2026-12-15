@@ -27,9 +27,10 @@ export const passkeyVerificationRedirectURL = (
         : `${window.location.origin}/passkeys/finish`;
     // The desktop app's own waiting screen already shows a recovery option, so
     // it does not ask the accounts app to show one.
-    const recoverOption: Record<string, string> = isDesktop
-        ? {}
-        : { recover: `${window.location.origin}/passkeys/recover` };
+    const recoverOption: Record<string, string> =
+        isDesktop || isExtension
+            ? {}
+            : { recover: `${window.location.origin}/passkeys/recover` };
     const params = new URLSearchParams({
         clientPackage: clientPackageName,
         passkeySessionID,
