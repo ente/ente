@@ -1,0 +1,1 @@
+- You can now review guest uploads before they appear in a shared album.
